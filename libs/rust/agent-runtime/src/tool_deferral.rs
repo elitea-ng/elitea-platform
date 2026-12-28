@@ -368,6 +368,7 @@ pub fn full_surface(
         deferred: BTreeSet::new(),
         index: String::new(),
         level: IndexLevel::Groups,
+        not_kept: Vec::new(),
     };
     plan.rewrite_history(&mut request.contents, record);
     Deferred {
