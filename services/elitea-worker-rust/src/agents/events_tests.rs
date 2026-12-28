@@ -4720,3 +4720,28 @@ fn a_nested_run_reports_the_recorded_run_step_frame() {
         "the worker reports: {steps:#}"
     );
 }
+
+/// ADR-0073: a refused `call_tool` shows the tool that was asked for, its own
+/// arguments, and never the word of the carrier.
+#[test]
+fn a_refused_call_tool_card_shows_the_tool_asked_for() {
+    use super::events::{deferral_card_arguments, deferral_card_name};
+    let asked = json!({"name": "create_issue", "arguments": {"title": "t"}});
+    assert_eq!(
+        deferral_card_name("call_tool", &asked).as_deref(),
+        Some("create_issue")
+    );
+    assert_eq!(
+        deferral_card_arguments("call_tool", asked),
+        json!({"title": "t"})
+    );
+    assert_eq!(
+        deferral_card_name("call_tool", &json!({})).as_deref(),
+        Some("A tool that does not exist")
+    );
+    assert_eq!(
+        deferral_card_name("read_tools", &json!({"names": ["a"]})).as_deref(),
+        Some("Read tool definitions")
+    );
+    assert_eq!(deferral_card_name("create_issue", &json!({})), None);
+}

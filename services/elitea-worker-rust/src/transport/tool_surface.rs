@@ -110,8 +110,16 @@ impl AdmittedTools {
                 if let Some(unknown) = undeclared {
                     super::model_facade::signal_undeclared_call(&unknown);
                 }
+                // The trace names the tool that was asked for when this request
+                // holds it, and says plainly when it does not.
+                let asked = args
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|asked| plan.knows(asked))
+                    .map(tool_deferral::noted_name);
                 tracing::warn!(
                     event = "model_tool_call_refused",
+                    asked_tool = asked.as_deref().unwrap_or("a tool that does not exist"),
                     "a call_tool call was refused; nothing ran"
                 );
                 (name, args)

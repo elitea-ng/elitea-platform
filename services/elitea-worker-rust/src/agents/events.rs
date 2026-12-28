@@ -3757,6 +3757,11 @@ impl AgentEventProjector {
             let inner = self
                 .toolkit_attribution
                 .inner_for_invoke(call.name, call.args);
+            // ADR-0073: a `call_tool` or `read_tools` call that was not read
+            // as the call of a tool (it was refused, nothing ran) shows the
+            // tool the model asked for, never the name of the carrier.
+            let asked = deferral_card_name(call.name, call.args);
+            let public_arguments = deferral_card_arguments(call.name, public_arguments);
             let active = ActiveToolCall {
                 name: call.name.to_owned(),
                 arguments: call.args.clone(),
@@ -3775,8 +3780,12 @@ impl AgentEventProjector {
                 toolkit: inner
                     .as_ref()
                     .map(|(toolkit, _)| toolkit.clone())
-                    .or_else(|| self.toolkit_attribution.get(call.name).cloned()),
-                display_name: inner.map(|(_, tool)| tool),
+                    .or_else(|| {
+                        self.toolkit_attribution
+                            .get(asked.as_deref().unwrap_or(call.name))
+                            .cloned()
+                    }),
+                display_name: inner.map(|(_, tool)| tool).or(asked),
                 fanout_member: event.provider_metadata.contains_key(FANOUT_MEMBER_CALL_KEY),
                 member_tier: fanout_member_tier(event)?,
             };
@@ -7797,6 +7806,36 @@ fn tool_entry(
         );
     }
     entry
+}
+
+/// The name a person reads on the card of a refused `call_tool` or of a
+/// `read_tools` call: the tool that was asked for when the call names one, and
+/// plain words otherwise.
+pub(super) fn deferral_card_name(name: &str, arguments: &Value) -> Option<String> {
+    use elitea_agent_runtime::tool_deferral::{CALL_TOOL, READ_TOOLS};
+    if name == READ_TOOLS {
+        return Some("Read tool definitions".to_owned());
+    }
+    if name != CALL_TOOL {
+        return None;
+    }
+    Some(match arguments.get("name").and_then(Value::as_str) {
+        Some(asked) if valid_tool_identity(asked) && asked.len() <= MAX_CONTEXT_TEXT_BYTES => {
+            asked.to_owned()
+        }
+        _ => "A tool that does not exist".to_owned(),
+    })
+}
+
+/// The arguments a card shows for a `call_tool` call: the tool's own.
+pub(super) fn deferral_card_arguments(name: &str, shown: Value) -> Value {
+    if name != elitea_agent_runtime::tool_deferral::CALL_TOOL {
+        return shown;
+    }
+    match shown.get("arguments") {
+        Some(inner) if inner.is_object() => inner.clone(),
+        _ => shown,
+    }
 }
 
 fn valid_tool_identity(value: &str) -> bool {
