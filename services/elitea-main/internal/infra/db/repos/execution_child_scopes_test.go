@@ -1736,9 +1736,10 @@ func TestRegisterSavedChildCumulativeDepthAcrossChainedScopes(t *testing.T) {
 	parentOrchThread := rootThread
 	var ancestors []objectids.ApplicationID
 	for d := 1; d <= 5; d++ {
-		appID, verID, defFull, srcRef := na(uint64(100+d)), nv(uint64(200+d)), agentChildFull, agentChildSrcRef
+		appID, verID := na(uint64(100+d)), nv(uint64(200+d))
+		defFull, srcRef := agentChildFull, agentChildSrcRef
 		if d == 5 {
-			appID, verID, defFull, srcRef = na(41), nv(42), agentChildFull, agentChildSrcRef
+			appID, verID = na(41), nv(42)
 		} else {
 			_, frozenDef, frozenSrc := freezeJSON(uint64(100+d), uint64(200+d), map[string]any{
 				"agent_type":   "agent",
