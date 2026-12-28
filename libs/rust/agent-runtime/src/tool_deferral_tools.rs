@@ -63,6 +63,13 @@ pub const REFUSALS_BEFORE_FALLBACK: u32 = 3;
 /// The same refusal in a row, after which the model is told to stop.
 pub const EQUAL_REFUSALS_BEFORE_STOP: u32 = 5;
 
+/// The argument that marks a `call_tool` the facade made out of an answer that
+/// only wrote a call as text: it answers with the fixed correction.
+pub const WRITTEN_AS_TEXT: &str = "written_as_text";
+/// Answers written as a call that are replaced by a correction in one run;
+/// after that the text is shown as it is.
+pub const MAX_TEXT_CORRECTIONS: u32 = 2;
+
 /// The calls of `call_tool` that were refused (not the tools that failed).
 #[derive(Debug, Default)]
 struct RefusedCalls {
@@ -70,6 +77,8 @@ struct RefusedCalls {
     /// The arguments of the latest refusal and how many in a row had them.
     streak: Mutex<(String, u32)>,
     fell_back: AtomicBool,
+    /// Written calls replaced by a correction.
+    corrections: AtomicU32,
 }
 
 /// Free reads in a row, before and after a summary of the history (decision
@@ -173,6 +182,13 @@ impl ToolSurfaceControl {
             *streak = (key, 1);
         }
         streak.1
+    }
+
+    /// Take one of the run's corrections for an answer that only wrote a
+    /// call. The number it is, or `None` when the run used them up.
+    pub fn take_text_correction(&self) -> Option<u32> {
+        let taken = self.refused.corrections.fetch_add(1, Ordering::AcqRel);
+        (taken < MAX_TEXT_CORRECTIONS).then_some(taken + 1)
     }
 
     /// Refused calls of `call_tool` so far.
@@ -419,6 +435,12 @@ impl Tool for CallTool {
             },
             |plan| {
                 let streak = self.control.note_refusal(&args);
+                if args.get(WRITTEN_AS_TEXT).is_some() {
+                    return json!({
+                        "error": "that call was written as text, so it was not made",
+                        "hint": "Nothing ran. Make the call with the tool call, do not write it as text.",
+                    });
+                }
                 if streak >= EQUAL_REFUSALS_BEFORE_STOP {
                     return json!({
                         "error": format!("this call was refused {streak} times in a row with the same values"),

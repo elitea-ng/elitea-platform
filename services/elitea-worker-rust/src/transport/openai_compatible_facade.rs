@@ -2242,6 +2242,8 @@ struct OpenAiStreamState {
     allowed_tools: super::tool_surface::AdmittedTools,
     tool_calls: ToolCallAssembler,
     accumulated_text: String,
+    /// Text held back while it can still be a call written as text.
+    hold: super::text_call::TextHold,
     semantic_bytes: usize,
     terminal: Option<LlmResponse>,
     completed_text: Option<String>,
@@ -2255,6 +2257,7 @@ impl OpenAiStreamState {
     fn new(allowed_tools: super::tool_surface::AdmittedTools) -> Self {
         Self {
             usage: None,
+            hold: super::text_call::TextHold::new(allowed_tools.offers_call_tool()),
             allowed_tools,
             tool_calls: ToolCallAssembler::new(ToolCallProfile::Strict, TOOL_CALL_LIMITS),
             accumulated_text: String::new(),
@@ -2285,7 +2288,9 @@ impl OpenAiStreamState {
         if let Some(content) = delta.content.filter(|value| !value.is_empty()) {
             self.add_semantic_bytes(content.len())?;
             self.accumulated_text.push_str(&content);
-            parts.push(Part::Text { text: content });
+            if let Some(text) = self.hold.push(&content) {
+                parts.push(Part::Text { text });
+            }
         }
         for call in delta.tool_calls {
             self.tool_calls
@@ -2304,6 +2309,7 @@ impl OpenAiStreamState {
             }));
         };
 
+        let written = self.end_hold(&finish, &mut parts);
         let mut has_tool_calls = matches!(finish, OpenAiFinish::ToolCalls);
         if has_tool_calls {
             let (calls, rejected) = self.finish_tool_calls()?;
@@ -2323,6 +2329,10 @@ impl OpenAiStreamState {
             parts.extend(calls);
         } else if !self.tool_calls.is_empty() {
             return Err(invalid_sse());
+        }
+        if let Some(call) = written {
+            parts.push(call);
+            has_tool_calls = true;
         }
         let finish_reason = match finish {
             OpenAiFinish::Stop | OpenAiFinish::ToolCalls => FinishReason::Stop,
@@ -2347,6 +2357,25 @@ impl OpenAiStreamState {
             ..LlmResponse::default()
         });
         Ok(None)
+    }
+
+    /// The answer ends: text still held is shown, unless all of it is a call
+    /// written as text, which becomes a refused call (nothing in it runs).
+    fn end_hold(&mut self, finish: &OpenAiFinish, parts: &mut Vec<Part>) -> Option<Part> {
+        if !self.hold.holding() {
+            return None;
+        }
+        let whole = matches!(finish, OpenAiFinish::Stop) && self.tool_calls.is_empty();
+        let call = whole
+            .then(|| self.allowed_tools.correction_for(self.hold.text()))
+            .flatten();
+        let held = self.hold.take();
+        if call.is_some() {
+            self.accumulated_text.clear();
+        } else {
+            parts.push(Part::Text { text: held });
+        }
+        call
     }
 
     fn record_usage(&mut self, usage: Option<Usage>) {

@@ -458,3 +458,34 @@ async fn five_equal_refusals_in_a_row_end_with_a_clear_error_and_another_call_st
         "the switch happens once"
     );
 }
+
+#[tokio::test]
+async fn an_answer_written_as_a_call_gets_the_fixed_correction_and_counts_as_a_refusal() {
+    use crate::tool_deferral_tools::{MAX_TEXT_CORRECTIONS, ToolSurfaceControl, WRITTEN_AS_TEXT};
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    control.record(Some(plan()));
+    let ctx: Arc<dyn adk_core::ToolContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let readonly: Arc<dyn adk_core::ReadonlyContext> =
+        Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let tools = control.toolset().tools(readonly).await.expect("tools");
+    let call = tools
+        .iter()
+        .find(|tool| tool.name() == CALL_TOOL)
+        .expect("call_tool");
+    let answer = call
+        .execute(ctx, json!({ WRITTEN_AS_TEXT: true }))
+        .await
+        .expect("answer");
+    assert!(
+        answer["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("do not write it as text")),
+        "{answer}"
+    );
+    assert_eq!(control.refusals(), 1);
+    // Two corrections a run, then none.
+    assert_eq!(control.take_text_correction(), Some(1));
+    assert_eq!(control.take_text_correction(), Some(2));
+    assert_eq!(control.take_text_correction(), None);
+    assert_eq!(MAX_TEXT_CORRECTIONS, 2);
+}

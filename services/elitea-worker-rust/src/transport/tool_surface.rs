@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use adk_rust::LlmRequest;
 use elitea_agent_runtime::tool_deferral::{self, CallOutcome, ToolPlan};
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
 use serde_json::Value;
 
 use super::openai_compatible_facade::ModelFacadeInvocation;
@@ -75,6 +76,9 @@ pub(crate) struct AdmittedTools {
     plan: Option<Arc<ToolPlan>>,
     /// Where the run notes how each call was produced.
     record: Option<Arc<tool_deferral::CallRecord>>,
+    /// The run's control, which gives out the corrections for a call that
+    /// was written as text.
+    control: Option<Arc<ToolSurfaceControl>>,
 }
 
 impl From<HashSet<String>> for AdmittedTools {
@@ -83,6 +87,7 @@ impl From<HashSet<String>> for AdmittedTools {
             names,
             plan: None,
             record: None,
+            control: None,
         }
     }
 }
@@ -92,6 +97,30 @@ impl AdmittedTools {
     /// deferred.
     pub(crate) fn contains(&self, name: &str) -> bool {
         self.names.contains(name)
+    }
+
+    /// Whether the request offered `call_tool`: only then can an answer that
+    /// writes a call as text be taken for one.
+    pub(crate) fn offers_call_tool(&self) -> bool {
+        self.plan.is_some() && self.names.contains(tool_deferral::CALL_TOOL)
+    }
+
+    /// The text of an answer, when all of it is a call written as text and
+    /// the run still has a correction: the refused `call_tool` that takes
+    /// its place. Nothing in the text runs.
+    pub(crate) fn correction_for(&self, text: &str) -> Option<adk_rust::Part> {
+        if !self.offers_call_tool()
+            || !super::text_call::is_written_call(text, &|name| self.contains(name))
+        {
+            return None;
+        }
+        let number = self.control.as_ref()?.take_text_correction()?;
+        tracing::warn!(
+            event = "model_call_written_as_text",
+            correction = number,
+            "an answer was a call written as text; it is replaced by a correction"
+        );
+        Some(super::text_call::correction_call(number))
     }
 
     /// Read one admitted call. A valid `call_tool` becomes the call of the
@@ -230,6 +259,7 @@ pub(crate) fn prepare<'a>(
             names,
             plan: deferred.plan,
             record: Some(Arc::clone(control.calls())),
+            control: Some(Arc::clone(control)),
         },
         bound,
         index_bytes,
