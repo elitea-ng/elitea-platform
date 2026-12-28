@@ -81,7 +81,7 @@ function RunHistoryPanelBody({
   }
 
   return (
-    <Box sx={bodySx}>
+    <Box sx={bodySx} data-testid="run-history-body">
       <Box sx={listPaneSx}>
         <RunHistoryList
           projectId={projectId}

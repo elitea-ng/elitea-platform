@@ -46,8 +46,8 @@ describe('the history of conversations', () => {
   it('has the scale between its parts, and between the list and the trace', async () => {
     chats();
     show(panel(false));
-    const trace = (await screen.findByTestId('run-history-no-selection')).parentElement;
-    expect(gapOf(trace?.parentElement)).toBe(spacingStep(3));
+    await screen.findByTestId('run-history-no-selection');
+    expect(gapOf(screen.getByTestId('run-history-body'))).toBe(spacingStep(3));
     expect(gapOf(screen.getByTestId('run-history-panel'))).toBe(spacingStep(1.5));
   });
 });
@@ -61,9 +61,9 @@ describe('the history of editor tests', () => {
       ),
     );
     show(panel(true));
-    const columns = (await screen.findByTestId('run-history-no-selection')).parentElement?.parentElement;
-    expect(gapOf(columns)).toBe(spacingStep(3));
-    expect(gapOf(columns?.parentElement)).toBe(spacingStep(1.5));
+    await screen.findByTestId('run-history-no-selection');
+    expect(gapOf(screen.getByTestId('editor-test-run-history-columns'))).toBe(spacingStep(3));
+    expect(gapOf(screen.getByTestId('editor-test-run-history-body'))).toBe(spacingStep(1.5));
     expect(gapOf(screen.getByTestId('run-history-panel'))).toBe(spacingStep(1.5));
   });
 

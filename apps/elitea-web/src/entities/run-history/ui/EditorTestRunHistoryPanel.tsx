@@ -170,6 +170,7 @@ function ContextRuns({
   };
   return (
     <Box
+      data-testid="editor-test-run-history-body"
       sx={{
         display: "flex",
         flexDirection: "column",
@@ -177,7 +178,7 @@ function ContextRuns({
         minHeight: 0,
       }}
     >
-      <Box sx={{ display: "flex", gap: 3, minHeight: 0 }}>
+      <Box data-testid="editor-test-run-history-columns" sx={{ display: "flex", gap: 3, minHeight: 0 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <RunStateFilter runs={page.rows} value={stateFilter} onChange={setStateFilter} />
           <EditorTestRunTable
