@@ -13,6 +13,7 @@ fn limits(window: u32, output: u32, fallback: bool) -> ModelContextLimits {
         context_window_fallback: fallback,
         max_output_fallback: false,
         max_input_tokens: None,
+        send_all_tools: false,
     }
 }
 

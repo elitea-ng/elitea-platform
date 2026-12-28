@@ -316,6 +316,63 @@ fn a_kept_toolkit_stays_direct_until_the_next_one_does_not_fit() {
 }
 
 #[test]
+fn send_all_beats_what_the_author_keeps_ready() {
+    let owned = big_tools();
+    let borrowed: Vec<(&str, usize)> = owned.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+    let settings = DeferralSettings {
+        send_all: true,
+        kept: vec!["beta".to_owned()],
+        ..DeferralSettings::default()
+    };
+    let deferred = defer_request(
+        request_of(&borrowed, true),
+        &big_groups(),
+        Some(20_000),
+        &settings,
+    );
+    assert!(deferred.plan.is_none());
+    assert!(
+        owned
+            .iter()
+            .all(|(name, _)| deferred.request.tools.contains_key(name.as_str()))
+    );
+}
+
+#[test]
+fn what_does_not_fit_is_named_in_the_plan_in_page_order() {
+    // 20,000 tokens: the share is 4,000, one toolkit fits. "beta" is first on
+    // the page and fits; "alpha" does not, and "gamma" after it is not tried:
+    // "until the next one does not fit". Both are named, in page order.
+    let owned = big_tools();
+    let borrowed: Vec<(&str, usize)> = owned.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+    let settings = DeferralSettings {
+        kept: vec!["beta".to_owned(), "alpha".to_owned(), "gamma".to_owned()],
+        ..DeferralSettings::default()
+    };
+    let deferred = defer_request(
+        request_of(&borrowed, true),
+        &big_groups(),
+        Some(20_000),
+        &settings,
+    );
+    let plan = deferred.plan.expect("deferred");
+    assert_eq!(plan.not_kept(), ["alpha".to_owned(), "gamma".to_owned()]);
+}
+
+#[test]
+fn nothing_kept_names_nothing_left_out() {
+    let owned = big_tools();
+    let borrowed: Vec<(&str, usize)> = owned.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+    let deferred = defer_request(
+        request_of(&borrowed, true),
+        &big_groups(),
+        Some(20_000),
+        &DeferralSettings::default(),
+    );
+    assert!(deferred.plan.expect("deferred").not_kept().is_empty());
+}
+
+#[test]
 fn kept_toolkits_never_pass_a_fifth_of_the_input() {
     let owned = big_tools();
     let borrowed: Vec<(&str, usize)> = owned.iter().map(|(n, w)| (n.as_str(), *w)).collect();

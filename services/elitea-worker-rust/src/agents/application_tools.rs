@@ -4542,7 +4542,12 @@ impl ApplicationAssemblyState<'_> {
         ]);
         // ADR-0073: the nested agent's own `read_tools` and `call_tool`, with
         // their names reserved against the tools of its toolkits.
-        let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
+        // The nested agent's own model decides: Send all of that model holds,
+        // and nothing is kept ready (the author's choice is the root's).
+        let tool_surface = ToolSurfaceControl::pending(DeferralSettings {
+            send_all: profile.send_all_tools(),
+            ..DeferralSettings::default()
+        });
         toolsets.push(tool_surface.toolset());
         let nested_toolset_name = nested_toolset
             .as_ref()

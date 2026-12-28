@@ -108,6 +108,7 @@ fn invocation(model: &str, control: &Arc<ToolSurfaceControl>) -> ModelFacadeInvo
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         }),
         &serde_json::Map::new(),
         Some(4_000),

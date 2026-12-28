@@ -5683,6 +5683,72 @@ mod internal_tools_graph {
             .collect()
     }
 
+    /// The bytes of the definitions one module adds to a request, as the model
+    /// request carries them (the two tools of the deferral excepted).
+    async fn module_definition_bytes(module: &str) -> usize {
+        let (runtime_context, _) = runtime_context_client();
+        let (assembler, captured) = assembler_with(
+            vec![TestModelGatewayOutcome::Response(text_response("ok"))],
+            runtime_context,
+            Arc::new(InMemorySessionService::new()),
+        );
+        run(
+            &assembler,
+            &with_toggles(AgentExecutionKind::Adhoc, &[module]),
+        )
+        .await;
+        let seen = requests(&captured);
+        seen[0]["tools"]
+            .as_array()
+            .map(|tools| {
+                tools
+                    .iter()
+                    .filter(|tool| {
+                        let name = tool["function"]["name"].as_str().unwrap_or("");
+                        name != elitea_agent_runtime::tool_deferral::READ_TOOLS
+                            && name != elitea_agent_runtime::tool_deferral::CALL_TOOL
+                    })
+                    .map(|tool| tool.to_string().len())
+                    .sum()
+            })
+            .unwrap_or(0)
+    }
+
+    /// ADR-0073, story 4812: the agent page shows about how many tokens a
+    /// module adds when it is kept ready. The platform serves the number from a
+    /// checked-in table of the size of each module's definitions
+    /// (`module_definitions.json` of the keepready package of elitea-main); this
+    /// test measures the same modules here and fails, with the table to paste,
+    /// when a definition changed. It also fails when a module of the worker's
+    /// keep-ready table has no size, because the page would offer a switch with
+    /// no estimate.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_size_table_of_the_modules_kept_ready_matches_their_definitions() {
+        let mut measured = serde_json::Map::new();
+        for (module, _) in super::super::keep_ready::MODULE_TOOLSETS {
+            let bytes = module_definition_bytes(module).await;
+            assert!(bytes > 0, "{module} binds no definition in this test");
+            measured.insert(module.to_owned(), serde_json::json!({ "bytes": bytes }));
+        }
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../elitea-main/internal/domain/keepready/module_definitions.json"
+        );
+        let stored: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("the size table"))
+                .expect("the size table is JSON");
+        let table = serde_json::json!({
+            "formula": "tokens = bytes * 3 / 8, rounded up",
+            "modules": serde_json::Value::Object(measured),
+        });
+        assert_eq!(
+            stored,
+            table,
+            "module_definitions.json is stale; write exactly this:\n{}",
+            serde_json::to_string_pretty(&table).expect("json")
+        );
+    }
+
     /// The ten data tools, as the data analysis toggle binds them with the
     /// code sandbox lent.
     async fn data_tools() -> Vec<SurfaceTool> {

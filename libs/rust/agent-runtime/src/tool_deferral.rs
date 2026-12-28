@@ -113,6 +113,9 @@ pub struct ToolPlan {
     deferred: BTreeSet<String>,
     index: String,
     level: IndexLevel,
+    /// The groups the author keeps ready that were not sent in full: the one
+    /// that did not fit the share of the model's input and every one after it.
+    not_kept: Vec<String>,
 }
 
 /// A request after the split.
@@ -295,7 +298,7 @@ fn plan_for(
             .map_or(OTHER_GROUP, String::as_str)
             .to_owned()
     };
-    let direct = direct_names(&candidates, groups, window, settings);
+    let (direct, not_kept) = direct_names(&candidates, groups, window, settings);
     let deferred: BTreeSet<String> = candidates
         .iter()
         .map(|(name, _)| (*name).clone())
@@ -328,6 +331,7 @@ fn plan_for(
         deferred,
         index,
         level,
+        not_kept,
     })
 }
 
@@ -339,7 +343,7 @@ fn direct_names(
     groups: &BTreeMap<String, String>,
     window: u64,
     settings: &DeferralSettings,
-) -> BTreeSet<String> {
+) -> (BTreeSet<String>, Vec<String>) {
     let limits = settings.limits;
     let mut direct = BTreeSet::new();
     let mut used = 0_u64;
@@ -352,8 +356,14 @@ fn direct_names(
     let share = window.saturating_mul(limits.kept_percent) / 100;
     let mut kept_used = 0_u64;
     let mut seen = BTreeSet::new();
+    let mut not_kept: Vec<String> = Vec::new();
+    let mut full = false;
     for group in &settings.kept {
         if !seen.insert(group.as_str()) {
+            continue;
+        }
+        if full {
+            not_kept.push(group.clone());
             continue;
         }
         let members: Vec<&(&String, u64)> = candidates
@@ -367,12 +377,16 @@ fn direct_names(
             .collect();
         let cost: u64 = members.iter().map(|(_, tokens)| tokens).sum();
         if kept_used + cost > share {
-            break;
+            // The next one does not fit: this one and every one after it are
+            // deferred like any other tool, and the plan says so.
+            full = true;
+            not_kept.push(group.clone());
+            continue;
         }
         kept_used += cost;
         direct.extend(members.iter().map(|(name, _)| (*name).clone()));
     }
-    direct
+    (direct, not_kept)
 }
 
 /// The text the model reads about one tool: its description's first line,
@@ -490,6 +504,14 @@ impl ToolPlan {
     #[must_use]
     pub const fn index_level(&self) -> IndexLevel {
         self.level
+    }
+
+    /// The groups the author keeps ready that did not fit the share of the
+    /// model's input, in the order of the agent page. They are deferred; a
+    /// request logs them so a trace shows what was left out.
+    #[must_use]
+    pub fn not_kept(&self) -> &[String] {
+        &self.not_kept
     }
 
     /// The names of the deferred tools, in order.

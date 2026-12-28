@@ -178,6 +178,16 @@ pub(crate) fn prepare<'a>(
     }
     let (invocation, index_bytes) = match &deferred.plan {
         Some(plan) => {
+            if !plan.not_kept().is_empty() {
+                // ADR-0073: what the author keeps ready never goes past the
+                // share of the model's input. What did not fit is deferred
+                // and named here, so the trace of the request shows it.
+                tracing::warn!(
+                    event = "keep_ready_over_share",
+                    not_kept = %plan.not_kept().join(","),
+                    "tool groups kept ready did not fit the share of the model input and are deferred"
+                );
+            }
             let mut with_index = invocation.clone();
             if !with_index.system_instruction.is_empty() {
                 with_index.system_instruction.push_str("\n\n");

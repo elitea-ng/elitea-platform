@@ -1,13 +1,23 @@
 {
   "formula": "tokens = bytes * 3 / 8, rounded up",
   "modules": {
-    "ask_user": {"bytes": 0},
-    "attachments": {"bytes": 0},
-    "data_analysis": {"bytes": 0},
-    "internal_mcp": {"bytes": 0},
-    "planner": {"bytes": 0},
-    "project_context_builder": {"bytes": 0},
-    "skills_builder": {"bytes": 0},
-    "subagents": {"bytes": 0}
+    "ask_user": {
+      "bytes": 0
+    },
+    "attachments": {
+      "bytes": 0
+    },
+    "planner": {
+      "bytes": 0
+    },
+    "project_context_builder": {
+      "bytes": 0
+    },
+    "skills_builder": {
+      "bytes": 0
+    },
+    "subagents": {
+      "bytes": 0
+    }
   }
 }

@@ -149,6 +149,22 @@ mod chat_history_ref_tests {
         assert!(chat_history_refs(&[reference("not-a-uuid")], 1).is_err());
     }
 
+    /// ADR-0073, story 4812: the model's "Tools in requests" travels with its
+    /// limits and reaches the worker's own limits, true or false.
+    #[test]
+    fn the_send_all_setting_of_the_model_is_mapped() {
+        use crate::protocol::elitea::runtime::v1::ModelContextLimitsV1;
+        for flag in [true, false] {
+            let limits = super::model_context_limits(ModelContextLimitsV1 {
+                context_window_tokens: 32000,
+                max_output_tokens: 1000,
+                send_all_tools: flag,
+                ..Default::default()
+            });
+            assert_eq!(limits.send_all_tools, flag);
+        }
+    }
+
     /// Main's contextview test pins the same vector.
     #[test]
     fn context_view_digest_matches_main() {
@@ -754,6 +770,8 @@ pub fn request_from(
                 .as_deref()
                 .map(image_generation_model)
                 .transpose()?,
+            keep_ready_toolkits: message.keep_ready_toolkits,
+            keep_ready_modules: message.keep_ready_modules,
             project_context: message.project_context.map(|context| {
                 super::request::ProjectContextSnapshot {
                     id: context.id,
@@ -1116,6 +1134,7 @@ fn model_context_limits(
         context_window_fallback: limits.context_window_fallback,
         max_output_fallback: limits.max_output_fallback,
         max_input_tokens: limits.max_input_tokens,
+        send_all_tools: limits.send_all_tools,
     }
 }
 

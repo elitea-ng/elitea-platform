@@ -216,6 +216,7 @@ fn a_child_binds_the_named_model_or_none() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         },
         model_reasoning: None,
     };

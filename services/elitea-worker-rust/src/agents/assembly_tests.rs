@@ -96,6 +96,7 @@ fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls()
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         });
         let snapshot = SummaryModelSnapshot {
             llm_settings: object(
@@ -107,6 +108,7 @@ fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls()
                 context_window_fallback: false,
                 max_output_fallback: false,
                 max_input_tokens: None,
+                send_all_tools: false,
             },
             model_reasoning: None,
         };
@@ -153,6 +155,7 @@ fn an_unadmittable_subagent_model_is_dropped_not_the_turn() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         },
         model_reasoning: None,
     };
@@ -277,6 +280,8 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             recalled_memory_tag: None,
             run_caps_carried: None,
             image_generation_model: None,
+            keep_ready_toolkits: Vec::new(),
+            keep_ready_modules: Vec::new(),
         },
     }
 }
@@ -384,6 +389,7 @@ fn both_execution_profiles_admit_model_budgets_before_provider_binding() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         });
         let profile = OrdinaryNoToolProfile::validate(&request).unwrap();
         let budget = profile.context_budget().unwrap();
@@ -1599,6 +1605,7 @@ fn nested_profiles_inherit_policy_and_recompute_their_own_model_capacity() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         });
         let parent = OrdinaryNoToolProfile::validate(&request).unwrap();
         for agent_type in ["agent", "pipeline"] {
@@ -2383,6 +2390,7 @@ fn trusted_skill_model_override_reconciles_model_provider() {
                 context_window_fallback: false,
                 max_output_fallback: false,
                 max_input_tokens: None,
+                send_all_tools: false,
             },
             model_reasoning: None,
         }],
@@ -2427,4 +2435,62 @@ fn the_profile_knows_whether_the_model_can_see_images() {
     assert!(!image_input(AgentExecutionKind::Application, Some(false)));
     assert!(!image_input(AgentExecutionKind::Application, None));
     assert!(!image_input(AgentExecutionKind::Adhoc, None));
+}
+
+/// ADR-0073, story 4812: what an agent version keeps ready reaches the run's
+/// profile as tool groups (the toolkits first, then the modules), for a saved
+/// agent. A chat without a version keeps nothing ready.
+#[test]
+fn the_profile_carries_what_the_version_keeps_ready_as_tool_groups() {
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    assert!(
+        OrdinaryNoToolProfile::validate(&request)
+            .unwrap()
+            .keep_ready()
+            .is_empty()
+    );
+    request.payload.keep_ready_toolkits = vec!["jira".to_owned(), "github".to_owned()];
+    request.payload.keep_ready_modules = vec!["attachments".to_owned(), "planner".to_owned()];
+    assert_eq!(
+        OrdinaryNoToolProfile::validate(&request)
+            .unwrap()
+            .keep_ready(),
+        ["jira", "github", "elitea_attachments", "planner"]
+    );
+    let mut chat = ordinary_request(AgentExecutionKind::Adhoc);
+    chat.payload.keep_ready_toolkits = vec!["jira".to_owned()];
+    assert!(
+        OrdinaryNoToolProfile::validate(&chat)
+            .unwrap()
+            .keep_ready()
+            .is_empty()
+    );
+}
+
+/// ADR-0073, story 4812: the model's Send all reaches the profile through the
+/// frozen limits, for a saved agent and for a chat; an input from before the
+/// setting, and the setting at Automatic, do not send all.
+#[test]
+fn the_profile_follows_the_send_all_setting_of_the_model() {
+    use super::request::ModelContextLimits;
+    for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {
+        for (send_all, expected) in [(true, true), (false, false)] {
+            let mut request = ordinary_request(kind);
+            request.payload.model_context_limits = Some(ModelContextLimits {
+                context_window_tokens: 200_000,
+                max_output_tokens: 16_000,
+                context_window_fallback: false,
+                max_output_fallback: false,
+                max_input_tokens: None,
+                send_all_tools: send_all,
+            });
+            assert_eq!(
+                OrdinaryNoToolProfile::validate(&request)
+                    .unwrap()
+                    .send_all_tools(),
+                expected,
+                "{kind:?} {send_all}"
+            );
+        }
+    }
 }
