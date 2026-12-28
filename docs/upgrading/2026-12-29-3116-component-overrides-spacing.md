@@ -8,7 +8,7 @@ In comfortable density these parts look different:
 
 | Part | Before | After |
 | --- | --- | --- |
-| `Button` and `BaseBtn`, space between the icon and the label: `tertiary`, `elitea` (tertiary, alarm), `text` | 10 px | 8 px, as in the other buttons |
+| `Button` and `BaseBtn`, space between the icon and the label: `tertiary`, `elitea` (tertiary, alarm), `text` | 10 px | 8 px, as in most buttons |
 | the same space in `iconLabel` | 6 px | 8 px |
 | `text` button, space at the left and right of the label | 6 px | 8 px |
 | small checkbox, the box that takes the click | 26 px | 30 px |
