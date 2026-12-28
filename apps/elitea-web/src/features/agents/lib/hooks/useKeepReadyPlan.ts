@@ -13,7 +13,7 @@ export interface ToolkitKeepReadyView {
   readonly doesNotFit: boolean;
 }
 
-export interface KeepReadyInput {
+interface KeepReadyInput {
   readonly modules: readonly string[];
   readonly onModulesChange: (next: readonly string[]) => void;
   /** The input the model of this agent can read; absent when the model is not known (no warning then). */
