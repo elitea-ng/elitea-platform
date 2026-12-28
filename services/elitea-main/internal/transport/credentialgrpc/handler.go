@@ -166,20 +166,24 @@ type Config struct {
 	// Logger and Meter may be nil for the default logger and global meter.
 	Logger *slog.Logger
 	Meter  metric.Meter
+	// HostsRequirement reads the administrator setting "a project secret needs
+	// a list of allowed hosts". Nil means the setting does not exist here.
+	HostsRequirement secrethosts.Requirement
 }
 
 // Server is the service.
 type Server struct {
 	gatewayv1.UnimplementedProviderCredentialServiceServer
 
-	rows      RowReader
-	vaults    storage.SecretVaultLoader
-	grants    GrantVerifier
-	clients   grpcauth.Allowlist
-	public    objectids.ProjectID
-	publicFor func(ctx context.Context, value string) (objectids.ProjectID, string, error)
-	logger    *slog.Logger
-	outcomes  metric.Int64Counter
+	requireHosts secrethosts.Requirement
+	rows         RowReader
+	vaults       storage.SecretVaultLoader
+	grants       GrantVerifier
+	clients      grpcauth.Allowlist
+	public       objectids.ProjectID
+	publicFor    func(ctx context.Context, value string) (objectids.ProjectID, string, error)
+	logger       *slog.Logger
+	outcomes     metric.Int64Counter
 }
 
 // NewServer builds the service.
@@ -217,8 +221,9 @@ func NewServer(cfg Config) (*Server, error) {
 		}
 	}
 	return &Server{
-		publicFor: publicFor,
-		rows:      cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
+		publicFor:    publicFor,
+		requireHosts: cfg.HostsRequirement,
+		rows:         cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
 		public: cfg.PublicProjectID, logger: cfg.Logger, outcomes: outcomes,
 	}, nil
 }
@@ -631,9 +636,13 @@ func (r *resolution) resolveFor(ctx context.Context, owner objectids.ProjectID, 
 	}
 	if len(secret.AllowedHosts) > 0 {
 		if checkErr := secrethosts.Check(name, secret.AllowedHosts, dests); checkErr != nil {
-			slog.WarnContext(ctx, "gateway credential: a secret with a list of allowed hosts was refused", "reason", checkErr.Error())
+			r.s.logger.WarnContext(ctx, "gateway credential: a secret with a list of allowed hosts was refused", "code", refusalCode(checkErr), "reason", checkErr.Error())
 			return "", refusalNotPermitted, nil
 		}
+	}
+	if requireErr := secrethosts.RequireList(ctx, r.s.requireHosts, name, secret.AllowedHosts); requireErr != nil {
+		r.s.logger.WarnContext(ctx, "gateway credential: a secret without a list of allowed hosts was refused", "code", refusalCode(requireErr), "reason", requireErr.Error())
+		return "", refusalNotPermitted, nil
 	}
 	return secret.Value, refusalNone, nil
 }
@@ -783,4 +792,13 @@ func guardrailProjects(doc map[string]any) ([]objectids.ProjectID, bool) {
 		out = append(out, id)
 	}
 	return out, true
+}
+
+// refusalCode is the fault code of a secrethosts refusal, for the log line.
+func refusalCode(err error) string {
+	var refusal *secrethosts.Refusal
+	if errors.As(err, &refusal) {
+		return string(refusal.Code())
+	}
+	return ""
 }

@@ -17,7 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"log/slog"
 	"net"
 	"net/url"
 	"sort"
@@ -26,6 +26,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 // MaxEntries bounds one list.
@@ -247,6 +248,42 @@ func Check(secret string, list, destinations []string) error {
 	return nil
 }
 
+// LogRefusal writes the structured line of a refusal (fault code, secret, host,
+// never a value) when err is one, and reports whether it was. It is for the
+// places whose caller can show only a fixed policy answer: an operator reads
+// the line and finds which secret and which host.
+func LogRefusal(ctx context.Context, place string, err error) bool {
+	var refusal *Refusal
+	if !errors.As(err, &refusal) {
+		return false
+	}
+	slog.WarnContext(ctx, "a secret was refused for its destination",
+		"place", place, "code", string(refusal.Code()), "secret", refusal.Secret, "host", refusal.Host)
+	return true
+}
+
+// Requirement reads the administrator setting "a project secret needs a list of
+// allowed hosts".
+type Requirement func(ctx context.Context) (bool, error)
+
+// RequireList is the one rule of that setting, for every reader that sends a
+// value to a host. A secret with a list passes. A secret without one is refused
+// when the setting is on, and so is any secret when the setting cannot be read.
+// A nil requirement means the reader has no setting to read: it passes.
+func RequireList(ctx context.Context, requirement Requirement, secret string, list []string) error {
+	if len(list) > 0 || requirement == nil {
+		return nil
+	}
+	required, err := requirement(ctx)
+	if err != nil {
+		return &Refusal{Secret: secret, Kind: KindUnreadable}
+	}
+	if required {
+		return &Refusal{Secret: secret, Kind: KindListRequired}
+	}
+	return nil
+}
+
 // urlKeySuffixes mark a settings key that holds an address.
 var urlKeySuffixes = []string{"url", "uri", "endpoint", "host", "hostname", "server", "domain"}
 
@@ -298,7 +335,7 @@ func collectDestinations(value any, key string, seen map[string]struct{}, out *[
 
 func addressOf(value, key string) (string, bool) {
 	text := strings.TrimSpace(value)
-	if text == "" || len(text) > 2048 || strings.ContainsAny(text, " \t\r\n") || strings.Contains(text, "{{secret.") {
+	if text == "" || text == "-" || len(text) > 2048 || strings.ContainsAny(text, " \t\r\n") || strings.Contains(text, "{{secret.") {
 		return "", false
 	}
 	lower := strings.ToLower(text)

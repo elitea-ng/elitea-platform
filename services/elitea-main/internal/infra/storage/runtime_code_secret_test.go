@@ -196,3 +196,25 @@ func TestCodeSecretWithAListOfAllowedHostsIsDenied(t *testing.T) {
 		t.Fatalf("value=%q err=%v", value, err)
 	}
 }
+
+// Issue 4105: with the administrator setting on, code is handed no secret
+// that lacks a list of allowed hosts, because it sends the value anywhere.
+// Fails without the change: the value was returned.
+func TestCodeSecretWithoutAListIsDeniedWhenTheSettingIsOn(t *testing.T) {
+	vault := &codeSecretVault{value: "plain-value", shared: true}
+	vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): vault}}
+	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+	for name, requirement := range map[string]func(context.Context) (bool, error){
+		"on":         func(context.Context) (bool, error) { return true, nil },
+		"unreadable": func(context.Context) (bool, error) { return false, errors.New("down") },
+	} {
+		value, err := service.WithHostsRequirement(requirement).Read(t.Context(), ContentClaim{}, "personal", "name")
+		if !errors.Is(err, ErrCodeSecretPolicyDenied) || value != "" {
+			t.Fatalf("%s: value=%q err=%v", name, value, err)
+		}
+	}
+	off := service.WithHostsRequirement(func(context.Context) (bool, error) { return false, nil })
+	if value, err := off.Read(t.Context(), ContentClaim{}, "personal", "name"); err != nil || value != "plain-value" {
+		t.Fatalf("off: value=%q err=%v", value, err)
+	}
+}

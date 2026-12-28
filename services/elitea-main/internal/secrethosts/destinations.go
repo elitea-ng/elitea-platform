@@ -3,6 +3,7 @@ package secrethosts
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -42,6 +43,9 @@ type declaration struct {
 	tcp     bool
 	portKey string
 	none    bool
+	// dynamic adds the hosts that the document's own choices imply (the
+	// providers a toolkit is set up with).
+	dynamic func(doc map[string]any) []string
 }
 
 // DeclKind says what Declare could tell.
@@ -92,9 +96,12 @@ func hostSuffixExtra(suffix string, extra ...string) func([]string) []string {
 }
 
 var table = map[string]declaration{
-	"jira":         withExtra(fieldsOf("base_url"), hostSuffixExtra("atlassian.net", "api.atlassian.com", "api.media.atlassian.com")),
-	"analyse_jira": withExtra(fieldsOf("base_url"), hostSuffixExtra("atlassian.net", "api.atlassian.com", "api.media.atlassian.com")),
-	"confluence":   withExtra(fieldsOf("base_url"), hostSuffixExtra("atlassian.net", "api.atlassian.com", "api.media.atlassian.com")),
+	// The Atlassian toolkits call the configured address only. The media host
+	// of a download is followed without the credential, and the gateway host is
+	// reached only when the configured address is that host.
+	"jira":         fieldsOf("base_url"),
+	"analyse_jira": fieldsOf("base_url"),
+	"confluence":   fieldsOf("base_url"),
 
 	"ado_boards": withExtra(fieldsOf("organization_url"), hostSuffixExtra("dev.azure.com", "almsearch.dev.azure.com")),
 	"ado_plans":  withExtra(fieldsOf("organization_url"), hostSuffixExtra("dev.azure.com", "almsearch.dev.azure.com")),
@@ -114,7 +121,7 @@ var table = map[string]declaration{
 	"zephyr":            fieldsOf("base_url"),
 	"zephyr_enterprise": fieldsOf("base_url"),
 	"keycloak":          fieldsOf("base_url"),
-	"xray_cloud":        withDefault(fieldsOf("base_url"), "https://xray.cloud.getxray.app"),
+	"xray_cloud":        withDefault(fieldsOf("base_url", "url"), "https://xray.cloud.getxray.app"),
 	"zephyr_essential":  withDefault(fieldsOf("base_url"), "https://prod-api.zephyr4jiracloud.com"),
 	"zephyr_scale":      withDefault(fieldsOf("base_url"), "https://api.zephyrscale.smartbear.com"),
 	"zephyr_squad":      fixedOf("prod-api.zephyr4jiracloud.com"),
@@ -138,7 +145,9 @@ var table = map[string]declaration{
 	"sql":     declaration{fields: []string{"host"}, tcp: true, portKey: "port"},
 	"yagmail": declaration{fields: []string{"host"}, def: []string{"tcp://smtp.gmail.com"}, tcp: true},
 
-	"azure":         fixedOf("login.microsoftonline.com", "management.azure.com"),
+	// The client secret goes to the sign-in host; the management host gets the
+	// token it returns.
+	"azure":         fixedOf("login.microsoftonline.com"),
 	"gcp":           fixedOf("*.googleapis.com"),
 	"bigquery":      fixedOf("bigquery.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com"),
 	"google_places": fixedOf("maps.googleapis.com", "places.googleapis.com"),
@@ -146,7 +155,9 @@ var table = map[string]declaration{
 	"slack":         fixedOf("slack.com"),
 	"tavily":        fixedOf("api.tavily.com"),
 	"host_intel":    fixedOf("api.shodan.io"),
-	"web":           fixedOf("api.duckduckgo.com", "api.firecrawl.dev", "api.search.brave.com", "api.shodan.io", "api.tavily.com"),
+	// A search key goes to the host of the provider it belongs to, and only the
+	// providers the toolkit is set up with count.
+	"web": declaration{dynamic: webProviderHosts},
 
 	"artifact":         noneDecl,
 	"browser":          noneDecl,
@@ -161,16 +172,22 @@ var table = map[string]declaration{
 	"xlsx":             noneDecl,
 
 	// Provider (credential) types of the model gateway.
-	"open_ai":       withDefault(fieldsOf("api_base"), "https://api.openai.com"),
-	"azure_open_ai": fieldsOf("api_base"),
-	"anthropic":     withDefault(fieldsOf("api_base"), "https://api.anthropic.com"),
+	"open_ai":        withDefault(fieldsOf("api_base"), "https://api.openai.com"),
+	"azure_open_ai":  fieldsOf("api_base"),
+	"ai_dial":        fieldsOf("api_base"),
+	"ollama":         fieldsOf("api_base"),
+	"vllm":           fieldsOf("api_base"),
+	"amazon_bedrock": fixedOf("*.amazonaws.com"),
+	"vertex_ai":      fixedOf("*.googleapis.com"),
+	"anthropic":      withDefault(fieldsOf("api_base"), "https://api.anthropic.com"),
 }
 
 var aliases = map[string]string{
-	"servicenow": "service_now",
-	"xray":       "xray_cloud",
-	"ado":        "ado_boards",
-	"kubernetes": "k8s",
+	"open_ai_azure": "azure_open_ai",
+	"servicenow":    "service_now",
+	"xray":          "xray_cloud",
+	"ado":           "ado_boards",
+	"kubernetes":    "k8s",
 }
 
 // KnownTypes lists the types of the table, for the registry test.
@@ -219,6 +236,9 @@ func Declare(typ string, doc map[string]any) ([]string, DeclKind) {
 		switch {
 		case d.tcp:
 			host := text
+			if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+				host = "[" + host + "]"
+			}
 			if port := scalarText(doc[d.portKey]); d.portKey != "" && port != "" {
 				host += ":" + port
 			}
@@ -237,6 +257,9 @@ func Declare(typ string, doc map[string]any) ([]string, DeclKind) {
 		if !found {
 			return nil, DeclNone
 		}
+	}
+	if d.dynamic != nil {
+		out = append(out, d.dynamic(doc)...)
 	}
 	if len(out) == 0 {
 		out = append(out, d.def...)
@@ -322,7 +345,11 @@ func Inherit(ctx context.Context, doc map[string]any) context.Context {
 func scalarText(value any) string {
 	switch typed := value.(type) {
 	case string:
-		return strings.TrimSpace(typed)
+		// "-" is the stored "no value" of a credential field.
+		if text := strings.TrimSpace(typed); text != "-" {
+			return text
+		}
+		return ""
 	case float64:
 		return strconv.FormatFloat(typed, 'f', -1, 64)
 	case int:
@@ -356,4 +383,30 @@ func ForSettings(ctx context.Context, typ string, settings map[string]any) conte
 		scope.Inherited = append(append([]string{}, scope.Inherited...), hosts...)
 	}
 	return WithScope(ctx, scope)
+}
+
+// providerHosts is the host each provider of the web toolkit sends its key to.
+var providerHosts = map[string]string{
+	"tavily":      "https://api.tavily.com",
+	"brave":       "https://api.search.brave.com",
+	"ddg_instant": "https://api.duckduckgo.com",
+	"firecrawl":   "https://api.firecrawl.dev",
+	"shodan":      "https://api.shodan.io",
+}
+
+// webProviderHosts reads the providers the toolkit is set up with.
+func webProviderHosts(doc map[string]any) []string {
+	providers, _ := doc["providers"].(map[string]any)
+	names := make([]string, 0, len(providers))
+	for name := range providers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var out []string
+	for _, name := range names {
+		if host, ok := providerHosts[name]; ok {
+			out = append(out, host)
+		}
+	}
+	return out
 }

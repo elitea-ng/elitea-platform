@@ -157,6 +157,9 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 		if isContextErr(ctx, err) {
 			return dbaction.MaterializedSQLCredential{}, contextErr(ctx, err)
 		}
+		if secrethosts.LogRefusal(ctx, "sql action", err) {
+			return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
+		}
 		if errors.Is(err, configurationapp.ErrInvalidCurrentExpansion) ||
 			errors.Is(err, configurationapp.ErrCurrentExpansionNotFound) ||
 			errors.Is(err, configurationapp.ErrCurrentExpansionRecursion) ||

@@ -2,6 +2,7 @@ package credentialgrpc
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
@@ -108,5 +109,24 @@ func TestAGuardrailSecretThatIsBoundIsRefused(t *testing.T) {
 	response, err := f.server.ResolveGuardrailSecret(gatewayContext(t), request)
 	if err != nil || response.GetRefusal() != refusalNotPermitted || response.GetSecret() != "" {
 		t.Fatalf("response = %v, %v", response, err)
+	}
+}
+
+// Issue 4105: with the administrator setting on, the resolver refuses a secret
+// that has no list of allowed hosts, for a row and for a guardrail, and a
+// listed secret still works. Fails without the change: the value was returned.
+func TestTheSettingRefusesAnUnlistedSecretAtTheGateway(t *testing.T) {
+	f := boundFixture(t)
+	f.server.requireHosts = func(context.Context) (bool, error) { return true, nil }
+	got := f.resolve(t, ref(callerProject, rowOwn), ref(callerProject, rowBound))
+	if got[0].GetRefusal() != refusalNotPermitted || len(got[0].GetMaterial()) != 0 {
+		t.Fatalf("an unlisted secret = %v", got[0])
+	}
+	if got[1].GetRefusal() != refusalNone || got[1].GetMaterial()[FieldAPIKey] != "sk-bound" {
+		t.Fatalf("a listed secret = %v", got[1])
+	}
+	f.server.requireHosts = func(context.Context) (bool, error) { return false, errors.New("down") }
+	if got := f.resolve(t, ref(callerProject, rowOwn)); got[0].GetRefusal() != refusalNotPermitted {
+		t.Fatalf("an unreadable setting = %v", got[0])
 	}
 }

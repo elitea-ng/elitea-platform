@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -118,11 +119,17 @@ func (a *hostsAudit) hook(ctx context.Context, tx pgx.Tx) error {
 	if !a.changed {
 		return nil
 	}
+	return appendHostsEvent(ctx, tx, hostsChangeEvent(a.project, a.name, a.principal, a.before, a.after))
+}
+
+// appendHostsEvent writes the event in the transaction of the vault write. A
+// test replaces it.
+var appendHostsEvent = func(ctx context.Context, tx pgx.Tx, event securityaudit.SecurityEvent) error {
 	appender, err := secretHostsAppender()
 	if err != nil {
 		return err
 	}
-	_, err = appender.AppendRecord(ctx, tx, hostsChangeEvent(a.project, a.name, a.principal, a.before, a.after))
+	_, err = appender.AppendRecord(ctx, tx, event)
 	return err
 }
 
@@ -168,4 +175,17 @@ func (v vaultData) hostsOf(name string) []string {
 		return hosts
 	}
 	return []string{}
+}
+
+// reservedSecretNames are read by the platform itself and never sent to a
+// host, so a list on them has no meaning and would only break that reader.
+var reservedSecretNames = map[string]bool{SecretsHeaderValueName: true, "context_manager": true}
+
+// refuseReservedHosts writes the 400 when a reserved name is to carry a list.
+func refuseReservedHosts(w http.ResponseWriter, name string, hosts []string) bool {
+	if len(hosts) == 0 || !reservedSecretNames[name] {
+		return false
+	}
+	apierr.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf("allowed_hosts: the secret %q is read by the platform and cannot have a list of allowed hosts", name))
+	return true
 }

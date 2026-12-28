@@ -356,6 +356,11 @@ func (w *currentUnsecretWalker) resolve(name string) (currentSecretResolution, e
 	if err == nil {
 		return w.cacheSecret(name, secret)
 	}
+	if errors.Is(err, centrysecrets.ErrSecretBound) {
+		// A global secret with a list of allowed hosts is read nowhere that
+		// can check the list: the refusal names the secret.
+		return currentSecretResolution{}, &secrethosts.Refusal{Secret: name, Kind: secrethosts.KindNoDestination}
+	}
 	if contextErr := w.ctx.Err(); contextErr != nil {
 		return currentSecretResolution{}, contextErr
 	}

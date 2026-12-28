@@ -148,7 +148,7 @@ func (r *CredentialResolver) Resolve(
 		secrethosts.WithDestinations(secrethosts.WithType(ctx, configuration.Type), "https://"+host),
 		projectID, configuration.Data)
 	if err != nil {
-		return ResolvedToolkit{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
+		return ResolvedToolkit{}, fmt.Errorf("%w: %w", ErrCredentialsUnavailable, err)
 	}
 	return ResolvedToolkit{Payload: material.RepositoryPayload(kind, expanded, repository, branch), Host: host}, nil
 }

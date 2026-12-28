@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
@@ -136,6 +137,12 @@ func (h *Handler) mcpOAuthProxy(w http.ResponseWriter, r *http.Request) {
 				response["error_description"] = description
 			}
 			writeJSON(w, resolutionError.status, response)
+			return
+		}
+		var refusal *secrethosts.Refusal
+		if errors.As(err, &refusal) {
+			// The person reads which secret and which host.
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": string(refusal.Code()), "error_description": refusal.Error()})
 			return
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "oauth_credentials_unavailable"})
@@ -432,8 +439,11 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	if h.delegatedAuth == nil {
 		return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusServiceUnavailable, "oauth_credentials_unavailable"}
 	}
+	// The token endpoint is the address that receives the client secret, so it
+	// is a destination of every project secret the settings name: a secret with
+	// a list of allowed hosts is redeemed only when this host is on it.
 	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(
-		ctx, projectID, actorID, toolkitID,
+		secrethosts.WithDestinations(ctx, tokenEndpoint.String()), projectID, actorID, toolkitID,
 	)
 	if err != nil {
 		return mcpOAuthCredentials{}, err

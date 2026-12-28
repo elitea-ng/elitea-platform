@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -140,8 +141,8 @@ func TestCheckCoversAFixedWildcard(t *testing.T) {
 
 func TestDeclare(t *testing.T) {
 	hosts, kind := Declare("jira_configuration", map[string]any{"base_url": "https://acme.atlassian.net"})
-	if kind != DeclHosts || len(hosts) != 3 {
-		t.Fatalf("jira cloud names its host and the two Atlassian hosts: %v %v", hosts, kind)
+	if kind != DeclHosts || len(hosts) != 1 || hosts[0] != "https://acme.atlassian.net" {
+		t.Fatalf("jira calls the configured address only: %v %v", hosts, kind)
 	}
 	if hosts, kind := Declare("github", map[string]any{}); kind != DeclHosts || len(hosts) != 1 || hosts[0] != "https://api.github.com" {
 		t.Fatalf("github defaults to its API host: %v %v", hosts, kind)
@@ -192,6 +193,69 @@ func TestRefusalCodesAreRegistered(t *testing.T) {
 		code := string((&Refusal{Secret: "s", Host: "h", Kind: kind}).Code())
 		if !strings.Contains(string(raw), `"code": "`+code+`"`) {
 			t.Errorf("the code %s of %s is not in the registry", code, kind)
+		}
+	}
+}
+
+func TestDeclareNamesWhatTheClientReallyCalls(t *testing.T) {
+	// An Azure DevOps organization adds the search host, nothing else.
+	hosts, _ := Declare("ado_boards", map[string]any{"organization_url": "https://dev.azure.com/acme"})
+	if !reflect.DeepEqual(hosts, []string{"https://dev.azure.com/acme", "https://almsearch.dev.azure.com"}) {
+		t.Fatalf("ado: %v", hosts)
+	}
+	// The web toolkit sends a key to the host of its provider only.
+	hosts, kind := Declare("web", map[string]any{"providers": map[string]any{"brave": map[string]any{"api_key": "x"}}})
+	if kind != DeclHosts || !reflect.DeepEqual(hosts, []string{"https://api.search.brave.com"}) {
+		t.Fatalf("web: %v %v", hosts, kind)
+	}
+	// The Azure client secret goes to the sign-in host only.
+	if hosts, _ := Declare("azure", nil); !reflect.DeepEqual(hosts, []string{"https://login.microsoftonline.com"}) {
+		t.Fatalf("azure: %v", hosts)
+	}
+	// Xray reads either address field.
+	hosts, _ = Declare("xray_cloud", map[string]any{"url": "https://x.example.com"})
+	if !reflect.DeepEqual(hosts, []string{"https://x.example.com"}) {
+		t.Fatalf("xray: %v", hosts)
+	}
+	// An IPv6 database host is written with brackets, so its port is not part of the address.
+	hosts, _ = Declare("sql", map[string]any{"host": "2001:db8::1", "port": float64(5432)})
+	if !reflect.DeepEqual(hosts, []string{"tcp://[2001:db8::1]:5432"}) || !Allows([]string{"[2001:db8::1]:5432"}, hosts[0]) {
+		t.Fatalf("sql ipv6: %v", hosts)
+	}
+	// "-" is the stored "no value": the provider default applies.
+	hosts, _ = Declare("open_ai", map[string]any{"api_base": "-"})
+	if !reflect.DeepEqual(hosts, []string{"https://api.openai.com"}) {
+		t.Fatalf("api_base -: %v", hosts)
+	}
+	for _, typ := range []string{"ai_dial", "open_ai_azure", "ollama", "vllm"} {
+		if got, kind := Declare(typ, map[string]any{"api_base": "https://llm.example.com/v1"}); kind != DeclHosts || len(got) != 1 {
+			t.Fatalf("%s: %v %v", typ, got, kind)
+		}
+	}
+}
+
+// Every credential type the gateway probes has a row: a type that was added
+// to the gateway without one would be refused for a bound secret, and this
+// test says so before it ships.
+func TestEveryGatewayProviderTypeIsDeclared(t *testing.T) {
+	raw, err := os.ReadFile("../../../elitea-llm-gateway/internal/llmproxy/checkconnection_model.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	start := strings.Index(text, "var modelCompletionProbes = map[string]modelCompletionProbe{")
+	if start < 0 {
+		t.Fatal("the gateway's list of provider types moved")
+	}
+	block := text[start:]
+	block = block[:strings.Index(block, "\n}\n")]
+	types := regexp.MustCompile(`(?m)^\s*"([a-z_]+)":`).FindAllStringSubmatch(block, -1)
+	if len(types) < 8 {
+		t.Fatalf("read %d provider types from the gateway", len(types))
+	}
+	for _, m := range types {
+		if _, kind := Declare(m[1], map[string]any{"api_base": "https://llm.example.com"}); kind != DeclHosts {
+			t.Errorf("the gateway provider type %q has no declaration (%v)", m[1], kind)
 		}
 	}
 }

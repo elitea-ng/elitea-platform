@@ -31,6 +31,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -52,6 +53,9 @@ import (
 // the kid that wrapped it (issue 2956).
 type Handler struct {
 	pool *pgxpool.Pool
+	// requireHosts replaces the read of the administrator setting "a project
+	// secret needs a list of allowed hosts" (tests only).
+	requireHosts secrethosts.Requirement
 	// ring holds every master key a stored key row may name. nil when no
 	// source is set (the development opt-out). New key rows are wrapped under
 	// its active kid; masterKey is that kid's raw key.
@@ -291,7 +295,7 @@ func (h *Handler) Routes() chi.Router {
 	// the `secrets_header_value` secret purely to decide whether to suppress
 	// default secret keys (`ignore_default_secret_api`), and it grants
 	// nothing.
-	r.Get("/secret/{projectID}/{name}", h.projectGate(permSecretUnsecret, h.Get))
+	r.Get("/secret/{projectID}/{name}", h.projectGate(permSecretUnsecret, h.GetForRuntime))
 	return r
 }
 
@@ -449,7 +453,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hosts, hostsOK := normalizeHostsBody(w, body.AllowedHosts)
-	if !hostsOK {
+	if !hostsOK || refuseReservedHosts(w, body.Name, hosts) {
 		return
 	}
 	audit := newHostsAudit(r)
@@ -506,6 +510,18 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Get returns a single secret including its plaintext value.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
+	h.get(w, r, false)
+}
+
+// GetForRuntime is the route the SDK clients call (/secret/{projectID}/{name}).
+// The value goes to code that sends it where it chooses, so a secret with a
+// list of allowed hosts is refused there. The person's own "show value" (Get)
+// still returns it.
+func (h *Handler) GetForRuntime(w http.ResponseWriter, r *http.Request) {
+	h.get(w, r, true)
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request, runtime bool) {
 	policy, policyOK := h.readDefaultSecretPolicy(w, r)
 	if !policyOK {
 		return
@@ -528,6 +544,12 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	if policy.suppressed(vault, r) {
 		writeJSON(w, http.StatusOK, SecretDetail{Name: name, SecretName: fmt.Sprintf("{{secret.%s}}", name)})
+		return
+	}
+	if runtime && len(vault.hostsOf(name)) > 0 {
+		refusal := &secrethosts.Refusal{Secret: name, Kind: secrethosts.KindNoDestination}
+		secrethosts.LogRefusal(r.Context(), "secrets runtime route", refusal)
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": refusal.Error(), "code": string(refusal.Code())})
 		return
 	}
 	if val, ok := vault.Secrets[name]; ok {
@@ -623,6 +645,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		value := vault.Secrets[oldName]
 		if body.Value != nil {
 			value = *body.Value
+		}
+		if refuseReservedHosts(w, body.Name, firstNonEmpty(newHosts, before)) {
+			return false, errMutationRefused
 		}
 		vault.rename(oldName, body.Name, value)
 		if newHosts != nil {
@@ -1601,17 +1626,26 @@ var ErrSecretNotString = errors.New("selected secret is not a string")
 // A secret with a list of allowed hosts is refused (a *secrethosts.Refusal):
 // the caller names no destination. Use ResolveSecretValueFor where it does.
 func (h *Handler) ResolveSecretValue(ctx context.Context, projectID, secretRef string) (string, error) {
-	return h.resolveSecretValue(ctx, projectID, secretRef, nil)
+	return h.resolveSecretValue(ctx, projectID, secretRef, nil, false)
 }
 
 // ResolveSecretValueFor is ResolveSecretValue for a caller that sends the value
 // to destinations (URLs): a secret with a list of allowed hosts resolves only
-// when every destination is on the list.
+// when every destination is on the list, and a secret without a list is refused
+// when the administrator requires one.
 func (h *Handler) ResolveSecretValueFor(ctx context.Context, projectID, secretRef string, destinations ...string) (string, error) {
-	return h.resolveSecretValue(ctx, projectID, secretRef, destinations)
+	return h.resolveSecretValue(ctx, projectID, secretRef, destinations, true)
 }
 
-func (h *Handler) resolveSecretValue(ctx context.Context, projectID, secretRef string, destinations []string) (string, error) {
+// ResolveSecretValueReturned is for a caller that hands the value on to a
+// reader that sends it (the expanded configuration an agent runtime receives).
+// It names no destination, so a secret with a list is refused, and a secret
+// without a list is refused when the administrator requires one.
+func (h *Handler) ResolveSecretValueReturned(ctx context.Context, projectID, secretRef string) (string, error) {
+	return h.resolveSecretValue(ctx, projectID, secretRef, nil, true)
+}
+
+func (h *Handler) resolveSecretValue(ctx context.Context, projectID, secretRef string, destinations []string, sent bool) (string, error) {
 	name := strings.TrimSuffix(strings.TrimPrefix(secretRef, "{{secret."), "}}")
 	plaintext, key, err := h.openVaultContents(ctx, h.pool, dbKey(projectID), false)
 	if err != nil {
@@ -1632,8 +1666,14 @@ func (h *Handler) resolveSecretValue(ctx context.Context, projectID, secretRef s
 	// A secret with a list of allowed hosts names no destination here: the
 	// callers of this method send the value where they choose, so they get
 	// none (issue 4105).
-	if list := vault.AllowedHosts[name]; len(list) > 0 {
+	list := vault.AllowedHosts[name]
+	if len(list) > 0 {
 		if err := secrethosts.Check(name, list, destinations); err != nil {
+			return "", err
+		}
+	}
+	if sent {
+		if err := secrethosts.RequireList(ctx, h.hostsRequirement, name, list); err != nil {
 			return "", err
 		}
 	}
@@ -1655,4 +1695,21 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// hostsRequirement reads the administrator setting on every use.
+func (h *Handler) hostsRequirement(ctx context.Context) (bool, error) {
+	if h.requireHosts != nil {
+		return h.requireHosts(ctx)
+	}
+	return platformconfig.LoadRequireSecretHosts(ctx, h.pool)
+}
+
+// firstNonEmpty is the list that will stand after an update: the one the body
+// sets, or else the one the secret has.
+func firstNonEmpty(set *[]string, current []string) []string {
+	if set != nil {
+		return *set
+	}
+	return current
 }

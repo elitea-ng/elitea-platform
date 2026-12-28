@@ -10,6 +10,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 )
 
 var (
@@ -41,6 +42,17 @@ type RuntimeCodeSecretService struct {
 	personal    CodePersonalScope
 	vaults      SecretVaultLoader
 	policy      CodeSecretPolicy
+	// requireHosts is the administrator setting "a project secret needs a list
+	// of allowed hosts". Code sends the value wherever it likes, so with the
+	// setting on, no secret is handed to it.
+	requireHosts secrethosts.Requirement
+}
+
+// WithHostsRequirement returns the service with the setting reader set.
+func (s *RuntimeCodeSecretService) WithHostsRequirement(requirement secrethosts.Requirement) *RuntimeCodeSecretService {
+	owned := *s
+	owned.requireHosts = requirement
+	return &owned
 }
 
 func NewRuntimeCodeSecretService(authorizer AgentRuntimeContextAuthorizer, permissions auth.PermissionResolver, personal CodePersonalScope, vaults SecretVaultLoader, policy CodeSecretPolicy) (*RuntimeCodeSecretService, error) {
@@ -138,6 +150,10 @@ func (s *RuntimeCodeSecretService) Read(ctx context.Context, claim ContentClaim,
 	}
 	if err != nil {
 		return "", err
+	}
+	// Lookup refused every secret with a list, so this one has none.
+	if refusal := secrethosts.RequireList(ctx, s.requireHosts, name, nil); refusal != nil {
+		return "", fmt.Errorf("%w: %w", ErrCodeSecretPolicyDenied, refusal)
 	}
 	if !utf8.ValidString(secret.Value) || len(secret.Value) > 256*1024 {
 		return "", ErrContentRejected
