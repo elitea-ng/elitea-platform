@@ -17,18 +17,11 @@ import { randomBytes } from 'node:crypto';
 
 import { expect, request as playwrightRequest, test } from '@playwright/test';
 
+import { resolveCatalogueProjectId } from '../../fixtures/api';
 import { withPlatformFlagLock } from '../../fixtures/platformFlags';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 const API = `${BASE_URL}/api/v2`;
-
-async function publicProjectId(request: Awaited<ReturnType<typeof playwrightRequest.newContext>>): Promise<string> {
-  const response = await request.get(`${API}/platform_settings/prompt_lib`);
-  expect(response.status()).toBe(200);
-  const body = (await response.json()) as { public_project_id?: string };
-  expect(body.public_project_id, 'the server names its public project').toBeTruthy();
-  return body.public_project_id as string;
-}
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -51,7 +44,7 @@ test('a role without platform.texts.manage cannot write either kind of row; the 
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });
   const manager = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.personas.llm_manager });
   try {
-    const projectId = await publicProjectId(admin);
+    const projectId = await resolveCatalogueProjectId(admin);
     const url = `${API}/configurations/configurations/${projectId}`;
     for (const type of ['service_prompt', 'environment_settings']) {
       const denied = await manager.post(url, {
