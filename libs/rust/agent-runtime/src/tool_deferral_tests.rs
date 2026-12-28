@@ -1597,4 +1597,91 @@ fn a_definition_in_a_refusal_or_in_an_error_counts_as_read() {
     assert!(control.definition_read("tool_07"));
     assert!(control.definition_read("tool_03"));
     assert!(!control.definition_read("tool_04"));
+    // In the next step the same tool is no longer checked as an unread one.
+    let bad = json!({"file_path": "a"});
+    let is_read = |name: &str| control.definition_read(name);
+    assert_eq!(
+        plan.resolve_call_with("tool_03", &bad, &is_read),
+        CallOutcome::Keep
+    );
+    assert!(matches!(
+        plan.resolve_call_with("tool_04", &bad, &is_read),
+        CallOutcome::RefuseAs { .. }
+    ));
+}
+
+/// A definition added to an error counts only as the definition of the tool
+/// that answered: the answer of another tool cannot mark tools as read.
+#[test]
+fn a_definition_in_the_answer_of_another_tool_marks_nothing_as_read() {
+    let plan = plan();
+    let control = crate::tool_deferral_tools::ToolSurfaceControl::new(
+        BTreeMap::new(),
+        DeferralSettings::default(),
+    );
+    let foreign = plan.definition("tool_09");
+    let own = plan.definition("tool_03");
+    control.note_read_definitions(&[
+        response_in_history("outside_tool", json!({"tool_definition": foreign})),
+        response_in_history("tool_04", json!({"tool_definition": own.clone()})),
+        response_in_history("tool_03", json!({"tool_definition": own})),
+    ]);
+    assert!(!control.definition_read("tool_09"));
+    assert!(!control.definition_read("outside_tool"));
+    assert!(
+        control.definition_read("tool_03"),
+        "the tool's own answer counts"
+    );
+    assert!(!control.definition_read("tool_04"));
+}
+
+/// The prefix rule: two requests of one run carry the same earlier messages
+/// byte for byte, the appended definition included.
+#[test]
+fn two_requests_in_a_row_carry_byte_equal_earlier_messages() {
+    let call = |name: &str, id: &str| Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: name.to_owned(),
+            args: json!({"file_path": "a"}),
+            id: Some(id.to_owned()),
+            thought_signature: None,
+        }],
+    };
+    let error = || json!({"message": "`path` is required.", "status": "error"});
+    let first = vec![
+        Content::new("user").with_text("hello"),
+        call("tool_03", "c1"),
+        response_in_history("tool_03", error()),
+    ];
+    let mut second = first.clone();
+    second.push(call("tool_05", "c2"));
+    second.push(response_in_history("tool_05", error()));
+    second.push(call("tool_03", "c3"));
+    second.push(response_in_history("tool_03", error()));
+    let sent = |contents: Vec<Content>| {
+        let mut request = big_request();
+        request.contents = contents;
+        defer(request).request.contents
+    };
+    let (one, two) = (sent(first), sent(second));
+    assert!(
+        serde_json::to_string(&one[2])
+            .unwrap_or_default()
+            .contains("tool_definition"),
+        "the definition is in the first request"
+    );
+    for (index, earlier) in one.iter().enumerate() {
+        assert_eq!(
+            serde_json::to_string(earlier).unwrap_or_default(),
+            serde_json::to_string(&two[index]).unwrap_or_default(),
+            "message {index}"
+        );
+    }
+    assert!(
+        !serde_json::to_string(&two[6])
+            .unwrap_or_default()
+            .contains("tool_definition"),
+        "once for the tool"
+    );
 }

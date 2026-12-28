@@ -692,6 +692,15 @@ async fn a_list_of_one_value_stands_for_a_single_text_parameter() {
         )
         .await;
     assert!(message.contains("`columns` takes one value"), "{message}");
+    // An optional parameter: not read as absent.
+    let message = rig
+        .err(
+            "pivot_data",
+            json!({"filename": "p.csv", "index": ["region"], "columns": "tier",
+                "values": "units", "function": ["sum", "mean"]}),
+        )
+        .await;
+    assert!(message.contains("`function` takes one value"), "{message}");
 }
 
 #[tokio::test]

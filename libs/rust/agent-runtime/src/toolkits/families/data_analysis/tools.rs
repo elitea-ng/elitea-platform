@@ -470,7 +470,7 @@ pub(crate) fn valid_bucket_name(bucket: &str) -> bool {
 }
 
 /// A text parameter. A list of exactly one text stands for that text; a list
-/// of several stands for none (see [`many_values`]).
+/// of several is refused before any tool reads it (see [`many_values`]).
 fn text_arg(args: &Value, key: &str) -> Option<String> {
     let value = match args.get(key)? {
         Value::Array(list) if list.len() == 1 => &list[0],
@@ -491,9 +491,6 @@ fn many_values(args: &Value, key: &str) -> Option<String> {
 }
 
 fn required(args: &Value, key: &str) -> Result<String, Sentence> {
-    if let Some(reason) = many_values(args, key) {
-        return Err(reason);
-    }
     text_arg(args, key).ok_or_else(|| format!("`{key}` is required."))
 }
 
@@ -686,6 +683,18 @@ impl DataToolImpl {
     async fn run(&self, args: &Value, call_id: &str) -> Result<Value, Sentence> {
         if !args.is_object() {
             return Err("The arguments must be a JSON object.".to_owned());
+        }
+        // One place for every text parameter, required or not: a list of
+        // several values is refused, never read as none.
+        let schema = self.tool.parameters_schema();
+        if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+            for (key, property) in properties {
+                if property.get("type").and_then(Value::as_str) == Some("string")
+                    && let Some(reason) = many_values(args, key)
+                {
+                    return Err(reason);
+                }
+            }
         }
         let deadline = Deadline::after(self.limits.deadline);
         // The platform names the attachment bucket (project policy, else its
@@ -1205,9 +1214,6 @@ fn compute(
 }
 
 fn required_arg(args: &Value, key: &str) -> DataResult<String> {
-    if let Some(reason) = many_values(args, key) {
-        return Err(argument(reason));
-    }
     text_arg(args, key).ok_or_else(|| argument(format!("`{key}` is required.")))
 }
 

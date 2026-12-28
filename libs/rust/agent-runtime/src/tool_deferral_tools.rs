@@ -529,7 +529,7 @@ impl Toolset for RecordingToolset {
 /// The names of the whole definitions an answer of tool `tool` holds: those of
 /// a `read_tools` answer, the one a refused `call_tool` call answered with, and
 /// the one added to the error of a tool that ran without having been read
-/// (`tool_definition`, in the answer of any tool).
+/// (`tool_definition`, in the answer of that same tool).
 pub(crate) fn read_definitions(tool: &str, answer: &Value, read: &mut BTreeSet<String>) {
     let whole = |definition: &Value, read: &mut BTreeSet<String>| {
         if let Some(name) = definition.get("name").and_then(Value::as_str)
@@ -545,7 +545,12 @@ pub(crate) fn read_definitions(tool: &str, answer: &Value, read: &mut BTreeSet<S
     {
         whole(definition, &mut *read);
     }
-    if let Some(definition) = answer.get("tool_definition") {
+    // Only the answer of the tool the definition is of: another tool's answer
+    // cannot mark tools as read.
+    if let Some(definition) = answer
+        .get("tool_definition")
+        .filter(|definition| definition.get("name").and_then(Value::as_str) == Some(tool))
+    {
         whole(definition, &mut *read);
     }
 }
