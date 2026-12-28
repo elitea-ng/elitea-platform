@@ -58,6 +58,11 @@ func (h *Handler) backupView(job projectbackup.Job, archive *projectbackup.Archi
 	schema := projectbackup.Schema
 	view.Schema = &schema
 	if archive == nil || archive.State != "ready" {
+		// A job that succeeded has its file until the file is deleted or ends. A
+		// person never reads "ready" next to a file that is not there.
+		if view.State == generated.ProjectBackupStateReady {
+			view.State = generated.ProjectBackupStateExpired
+		}
 		return view
 	}
 	view.ExpiresAt = &archive.ExpiresAt
@@ -92,6 +97,13 @@ func (h *Handler) backupView(job projectbackup.Job, archive *projectbackup.Archi
 		if summary.Platform != "" {
 			platform := summary.Platform
 			view.PlatformVersion = &platform
+		}
+	}
+	// A ready backup always says what it was asked to hold, also when its
+	// summary cannot be read.
+	if len(view.Categories) == 0 {
+		for _, category := range job.Categories {
+			view.Categories = append(view.Categories, generated.BackupCategorySummary{Category: generated.BackupCategoryId(category), Included: true})
 		}
 	}
 	return view

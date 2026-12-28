@@ -222,3 +222,34 @@ func TestTheDownloadIsNamedAfterTheProjectWithASafeName(t *testing.T) {
 		t.Errorf("an old name: %q", header)
 	}
 }
+
+// A backup that is "ready" has a size and says what it holds; one whose file
+// is gone reads "expired", never "ready" with nothing in it.
+func TestAReadyBackupNeverShowsNothingInIt(t *testing.T) {
+	f := newFixture(t)
+	id := readyBackup(t, f)
+	read := func() (state string, size *int64, categories int) {
+		recorder := f.do(t, http.MethodGet, "/backups/"+id, nil, true)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("get = %d %s", recorder.Code, recorder.Body.String())
+		}
+		var view struct {
+			State      string            `json:"state"`
+			SizeBytes  *int64            `json:"size_bytes"`
+			Categories []json.RawMessage `json:"categories"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &view); err != nil {
+			t.Fatal(err)
+		}
+		return view.State, view.SizeBytes, len(view.Categories)
+	}
+	if state, size, categories := read(); state != "ready" || size == nil || categories == 0 {
+		t.Fatalf("a ready backup: state %s, size %v, %d categories", state, size, categories)
+	}
+	if _, err := f.pool.Exec(context.Background(), `UPDATE centry.project_backup_archives SET state = 'deleted'`); err != nil {
+		t.Fatal(err)
+	}
+	if state, _, _ := read(); state != "expired" {
+		t.Errorf("a backup whose file is gone reads %q, want expired", state)
+	}
+}

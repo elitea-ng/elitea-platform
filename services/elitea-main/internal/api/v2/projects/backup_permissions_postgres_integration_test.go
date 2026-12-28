@@ -35,6 +35,9 @@ func TestTheAdminOfANewProjectHoldsWhatBackupAndRestoreAsk(t *testing.T) {
 		"project.backup.create", "project.backup.download", "project.restore.apply",
 		"configuration.secrets.secret.list", "configuration.secrets.secret.unsecret",
 		"configuration.secrets.secret.create", "configuration.secrets.secret.edit",
+		// The members category, and the approval of restored agent memory.
+		"configuration.users.users.view", "configuration.users.users.create", "configuration.users.users.edit",
+		"models.applications.memory.approve",
 	} {
 		if !slices.Contains(resolution.Permissions, need) {
 			t.Errorf("the admin of a new project lacks %s", need)
