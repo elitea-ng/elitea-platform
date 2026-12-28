@@ -34135,6 +34135,15 @@ components:
         secret_names: { type: array, items: { type: string } }
         enter_again: { type: array, items: { type: string }, description: Names of values that are hidden from people and so were not in the archive. }
         secrets_kept: { type: array, items: { type: string }, description: Names of secrets that the target already held. They were not changed. }
+        secret_hosts:
+          type: array
+          description: The lists of allowed hosts of secrets that are named above for reconnecting (hidden values, or names that toolkits use). The value is not in the file, the list is. Set it on the secret again.
+          items:
+            type: object
+            required: [name, hosts]
+            properties:
+              name: { type: string }
+              hosts: { type: array, items: { type: string } }
         hosts_missing: { type: array, items: { type: string }, description: Names of restored secrets that came without a list of allowed hosts. They have none until a person sets one. }
         models_missing: { type: array, items: { type: string }, description: 'Models that agents of the archive name and this installation does not hold. Those agents got the default model of the project.' }
         switched_off:

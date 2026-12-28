@@ -71,6 +71,60 @@ type SecretsVault interface {
 	WriteSecrets(ctx context.Context, project objectids.ProjectID, items []SecretItem) (written int, err error)
 }
 
+// SecretHostsReader is an optional part of the vault: the lists of allowed
+// hosts of the named secrets, for the reconnect list. A list is not a value; the
+// values are not read.
+type SecretHostsReader interface {
+	HostsOf(ctx context.Context, project objectids.ProjectID, names []string) (map[string][]string, error)
+}
+
+// secretHostsFor reads the lists of allowed hosts of the secrets that are named
+// for reconnecting. It asks for the same right as the secrets page and returns
+// nothing without it. A failure returns nothing: the reconnect list is help,
+// and it must not fail a backup.
+func (s *Service) secretHostsFor(ctx context.Context, project objectids.ProjectID, person objectids.UserID, names []string) []SecretHostsLine {
+	reader, ok := s.Secrets.(SecretHostsReader)
+	if !ok || s.SecretsPolicy == nil || len(names) == 0 {
+		return nil
+	}
+	if may, err := s.SecretsPolicy.MayManageSecrets(ctx, project, person); err != nil || !may {
+		return nil
+	}
+	hosts, err := reader.HostsOf(ctx, project, names)
+	if err != nil {
+		return nil
+	}
+	var out []SecretHostsLine
+	for _, name := range names {
+		if list := hosts[name]; len(list) > 0 && !reservedSecretNames[name] {
+			out = append(out, SecretHostsLine{Name: name, Hosts: append([]string(nil), list...)})
+		}
+	}
+	return out
+}
+
+// reconnectFromManifest takes the lists that the backup wrote into the manifest
+// of the file. The file may be edited by hand: a name that is not a secret name
+// and a list that is not valid are dropped, and the numbers are bounded.
+func reconnectFromManifest(m Manifest) (enterAgain []string, hosts []SecretHostsLine) {
+	for _, name := range m.Reconnect.EnterAgain {
+		if len(enterAgain) < MaxSecretsCount && centrysecrets.ValidSecretName(name) {
+			enterAgain = append(enterAgain, name)
+		}
+	}
+	for _, line := range m.Reconnect.SecretHosts {
+		if len(hosts) >= MaxSecretsCount || !centrysecrets.ValidSecretName(line.Name) {
+			continue
+		}
+		list, err := secrethosts.NormalizeList(line.Hosts)
+		if err != nil || len(list) == 0 {
+			continue
+		}
+		hosts = append(hosts, SecretHostsLine{Name: line.Name, Hosts: list})
+	}
+	return enterAgain, hosts
+}
+
 // SecretsPolicy answers the two questions that stand before every use of
 // passwords and keys.
 type SecretsPolicy interface {

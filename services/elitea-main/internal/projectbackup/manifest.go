@@ -86,6 +86,12 @@ type SwitchedOff struct {
 	Heartbeats int `json:"heartbeats"`
 }
 
+// SecretHostsLine is the list of allowed hosts of one secret.
+type SecretHostsLine struct {
+	Name  string   `json:"name"`
+	Hosts []string `json:"hosts"`
+}
+
 // Reconnect is what a person must enter or pick again after a restore: names
 // and types, never a value (ReconnectList in v2.yaml).
 type Reconnect struct {
@@ -105,6 +111,11 @@ type Reconnect struct {
 	DisabledMemory int `json:"disabled_memory,omitempty"`
 	// SecretsKept are secrets that the target already held; they were not changed.
 	SecretsKept []string `json:"secrets_kept,omitempty"`
+	// SecretHosts are the lists of allowed hosts of secrets that are named for
+	// reconnecting (hidden from people, or named by a toolkit): their values are
+	// not in the file, so the list is shown, and a person sets it on the secret
+	// again. A list is not a value.
+	SecretHosts []SecretHostsLine `json:"secret_hosts,omitempty"`
 	// HostsMissing are restored secrets that came without a list of allowed
 	// hosts, so they have none until a person sets one.
 	HostsMissing []string `json:"hosts_missing,omitempty"`

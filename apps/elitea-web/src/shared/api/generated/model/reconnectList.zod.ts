@@ -73,6 +73,17 @@ export const ReconnectList = zod
       .describe(
         "Names of secrets that the target already held. They were not changed.",
       ),
+    secret_hosts: zod
+      .array(
+        zod.object({
+          name: zod.string(),
+          hosts: zod.array(zod.string()),
+        }),
+      )
+      .optional()
+      .describe(
+        "The lists of allowed hosts of secrets that are named above for reconnecting (hidden values, or names that toolkits use). The value is not in the file, the list is. Set it on the secret again.",
+      ),
     hosts_missing: zod
       .array(zod.string())
       .optional()

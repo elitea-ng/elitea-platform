@@ -31,8 +31,10 @@ const (
 )
 
 type fakeVault struct {
-	items     []projectbackup.SecretItem
-	hidden    []string
+	items  []projectbackup.SecretItem
+	hidden []string
+	// hostsOf are the lists of allowed hosts of secrets whose value is not carried.
+	hostsOf   map[string][]string
 	existing  map[string]bool
 	written   []projectbackup.SecretItem
 	readError error
@@ -49,6 +51,16 @@ func (f *fakeVault) ReadSecrets(_ context.Context, _ objectids.ProjectID, yield 
 		}
 	}
 	return f.hidden, nil
+}
+
+func (f *fakeVault) HostsOf(_ context.Context, _ objectids.ProjectID, names []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, name := range names {
+		if list, ok := f.hostsOf[name]; ok {
+			out[name] = list
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeVault) ExistingNames(context.Context, objectids.ProjectID) (map[string]bool, error) {
@@ -91,6 +103,7 @@ func secretsHarness(t *testing.T) (*hostileHarness, *fakeVault, *fakePolicy, *by
 			{Name: "already_there", Value: canaryExists, AllowedHosts: hosts()},
 		},
 		hidden:   []string{"hidden_one"},
+		hostsOf:  map[string][]string{"hidden_one": {"hidden.example.invalid"}},
 		existing: map[string]bool{"already_there": true},
 	}
 	policy := &fakePolicy{allow: true, may: true}
@@ -226,6 +239,12 @@ func TestSecretsGoOnlyIntoTheEncryptedArchiveAndComeBackWithTheirHosts(t *testin
 		t.Errorf("the hidden name is not listed as enter again: %s", reconnect)
 	}
 
+	// A secret that is listed for reconnecting shows its list of allowed hosts:
+	// the value is not in the file, the list must not be lost.
+	if !strings.Contains(reconnect, "hidden.example.invalid") {
+		t.Errorf("the list of allowed hosts of the hidden secret is not in the reconnect list: %s", reconnect)
+	}
+
 	// Restore into project 2 (a project that the restore made): an existing name
 	// is kept, a missing list is named, the lists travel with the values.
 	vault.existing = map[string]bool{"already_there": true}
@@ -250,6 +269,9 @@ func TestSecretsGoOnlyIntoTheEncryptedArchiveAndComeBackWithTheirHosts(t *testin
 		t.Error("a missing list was turned into a list")
 	}
 	report := string(done.Report)
+	if !strings.Contains(report, "hidden.example.invalid") || !strings.Contains(report, "secret_hosts") {
+		t.Errorf("the restore report does not show the list of allowed hosts of the hidden secret: %s", report)
+	}
 	if !strings.Contains(report, "no_hosts") || !strings.Contains(report, "hosts_missing") || !strings.Contains(report, "secrets_kept") {
 		t.Errorf("the restore does not name the missing list and the kept secret: %s", report)
 	}

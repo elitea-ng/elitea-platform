@@ -69,6 +69,19 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		names := in.HostsMissing
 		out.HostsMissing = &names
 	}
+	if len(in.SecretHosts) > 0 {
+		lines := make([]struct {
+			Hosts []string `json:"hosts"`
+			Name  string   `json:"name"`
+		}, 0, len(in.SecretHosts))
+		for _, line := range in.SecretHosts {
+			lines = append(lines, struct {
+				Hosts []string `json:"hosts"`
+				Name  string   `json:"name"`
+			}{line.Hosts, line.Name})
+		}
+		out.SecretHosts = &lines
+	}
 	if len(in.EnterAgain) > 0 {
 		names := in.EnterAgain
 		out.EnterAgain = &names

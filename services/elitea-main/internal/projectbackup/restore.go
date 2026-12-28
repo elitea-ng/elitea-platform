@@ -137,6 +137,7 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	clashes, objects := PlanRenames(&defs, taken)
 	plan := Plan{Objects: objects, Clashes: clashes, Reconnect: ComputeReconnect(defs)}
 	plan.Reconnect.PendingMemory = o.Manifest.Count(CategoryAgentMemory)
+	plan.Reconnect.EnterAgain, plan.Reconnect.SecretHosts = reconnectFromManifest(o.Manifest)
 	if checker, ok := sink.(ModelChecker); ok && target.Valid() {
 		if missing, err := checker.ModelsMissing(ctx, target, defs); err == nil {
 			plan.Reconnect.ModelsMissing = missing
@@ -386,6 +387,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		return fail("failed", errors.New("projectbackup: no restore target"))
 	}
 	reconnect = ComputeReconnect(defs)
+	reconnect.EnterAgain, reconnect.SecretHosts = reconnectFromManifest(opened.Manifest)
 
 	// Passwords and keys: the platform setting and the person's rights are read
 	// again before anything is written, and again directly before the values are
