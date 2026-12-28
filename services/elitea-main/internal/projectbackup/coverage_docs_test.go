@@ -22,6 +22,17 @@ func TestTheDocsListEveryLeftOutTypeWithItsReason(t *testing.T) {
 			}
 		}
 	}
+	lines := map[string]string{
+		"configuration": ReasonCredentialNames, "shared_credentials": ReasonSharedCredentials, "sign_in_tokens": ReasonSignInTokens,
+	}
+	for name, reason := range PartlyLeftOut {
+		lines[name] = reason
+	}
+	for name, reason := range lines {
+		if !strings.Contains(page, "`"+name+"` | "+reason+" |") {
+			t.Errorf("the docs page has no row for %s with the reason %q", name, reason)
+		}
+	}
 }
 
 func TestEveryLeftOutTypeHasAReasonInSimpleWords(t *testing.T) {

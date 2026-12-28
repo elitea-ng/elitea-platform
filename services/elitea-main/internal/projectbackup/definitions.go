@@ -25,11 +25,22 @@ type Definitions struct {
 	Webhooks []map[string]any `json:"webhooks"`
 	// Heartbeats are the agents that had a heartbeat. They come back switched off.
 	Heartbeats []map[string]any `json:"heartbeats"`
+	// Dimensions are the scoring criteria of the project's evaluation library
+	// (tier project). A suite names them by import_uuid.
+	Dimensions []map[string]any `json:"dimensions,omitempty"`
+	// Suites are the evaluation suites: limits, mode, and the changes to
+	// dimensions. The cases that a suite excludes are not carried (a case gets a
+	// new id on restore).
+	Suites []map[string]any `json:"suites,omitempty"`
+	// Settings are the project settings that a backup holds: proactive_agents_enabled
+	// and webhook_run_without_asking (written back switched off; the switch is
+	// authority and a person turns it on).
+	Settings map[string]any `json:"settings,omitempty"`
 }
 
 // ObjectCount is the number of objects, for the limit of MaxObjects.
 func (d Definitions) ObjectCount() int {
-	return len(d.Applications) + len(d.Toolkits) + len(d.Skills) + len(d.Folders) + len(d.Schedules) + len(d.Webhooks) + len(d.Heartbeats)
+	return len(d.Applications) + len(d.Toolkits) + len(d.Skills) + len(d.Folders) + len(d.Schedules) + len(d.Webhooks) + len(d.Heartbeats) + len(d.Dimensions) + len(d.Suites)
 }
 
 // SkillFile is one package file of one version of a skill. The bytes are in the
@@ -131,6 +142,14 @@ type ApplyInput struct {
 	// archive, written as history only. WithHistory says whether it is read.
 	History     func(yield func(HistoryRecord) error) error
 	WithHistory bool
+	// KeepBindings keeps the references of toolkits to saved credentials and to
+	// secrets (passwords and keys were restored with the archive). Without it a
+	// toolkit lands unbound, as an import of a file does.
+	KeepBindings bool
+	// NewProject says that the target is a project that this restore made, so
+	// the settings of the project come with the objects. A project that exists
+	// keeps its own settings.
+	NewProject bool
 }
 
 // ApplyResult is what a restore wrote.

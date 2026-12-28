@@ -150,6 +150,25 @@ var TenantTables = map[string]TableRule{
 		"snapshot": "a copy of the settings of the run, not carried", "created_at": "set on restore", "heartbeat_at": "a running run is never carried",
 		"limit_reached": "run history only", "limit_unchecked": "run history only",
 	}),
+	"configuration": rule("elitea_title label type section data meta status_ok", map[string]string{
+		"id": "a new id is made on restore", "project_id": "the target project", "shared": "a credential that the project shares out is not carried",
+		"status_logs": "the log of the last check", "source": "set on restore", "author_id": "the person who restores",
+		"created_at": "set on restore", "updated_at": "set on restore", "seq": "an internal order number",
+	}),
+	"eval_dimensions": rule("name description tier allowed_engines scale_type scale_min scale_max polarity default_weight default_target default_target_operator code return_contract path_rule", map[string]string{
+		"id": "a new id is made on restore", "application_id": "a link to one agent; only dimensions of the project are carried",
+		"created_at": "set on restore", "updated_at": "set on restore",
+	}),
+	"eval_suites": rule("name description token_limit_per_case cost_limit_per_case token_limit_per_run cost_limit_per_run on_run_limit execution_mode step_limit_per_case time_limit_per_case_seconds store_tool_outputs dimension_overrides", map[string]string{
+		"id": "a new id is made on restore", "excluded_case_ids": "the cases get new ids, so the list is not carried (shown to the person)",
+		"created_at": "set on restore", "updated_at": "set on restore",
+	}),
+	"project_proactivity_settings": rule("proactive_agents_enabled", map[string]string{
+		"id": "a single row", "updated_by": "the person who restores", "updated_at": "set on restore",
+	}),
+	"inbound_webhook_project_settings": rule("webhook_grants", map[string]string{
+		"singleton": "a single row", "updated_by": "the person who restores", "updated_at": "set on restore",
+	}),
 	"pipeline_triggers": rule("", map[string]string{
 		"id": "triggers are not carried: a token cannot be carried", "application_id": "counted only", "version_id": "counted only",
 		"token_id": "a token; never carried", "token_hash": "a token; never carried", "secret_name": "a secret; never carried",
@@ -174,7 +193,8 @@ var ReadTables = []string{
 	"elitea_tools", "entity_tool_mapping", "entity_skill_mapping", "skills", "skill_versions", "skill_version_files",
 	"skill_version_tag_association", "eval_datasets", "eval_dataset_cases", "agent_memory_entries",
 	"project_folders", "project_folder_items", "pipeline_schedules", "inbound_webhooks", "agent_heartbeat_settings",
-	"pipeline_triggers", "eval_runs",
+	"pipeline_triggers", "eval_runs", "configuration", "eval_dimensions", "eval_suites",
+	"project_proactivity_settings", "inbound_webhook_project_settings",
 	"chat_conversations", "chat_participants", "chat_participant_mapping", "chat_message_group", "chat_message_items",
 	"chat_messages_text", "chat_messages_attachment", "chat_messages_canvas", "chat_canvas_versions", "personal_memory_entries",
 }

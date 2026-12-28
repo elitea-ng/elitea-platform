@@ -52,6 +52,8 @@ type CategoryRecord struct {
 type CountRecord struct {
 	Type  string `json:"type"`
 	Count int    `json:"count"`
+	// Code is a stable code of the line, for the app to translate the reason.
+	Code string `json:"code,omitempty"`
 	// Reason is why the backup leaves the type out, in simple English. The
 	// person reads it next to the count.
 	Reason string `json:"reason,omitempty"`

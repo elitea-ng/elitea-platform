@@ -183,7 +183,22 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 		kind     string
 	}{{CategorySecrets, "secret"}, {CategoryAgentMemory, "memory"}, {CategoryRunHistory, "run"}} {
 		if o.Manifest.Included(held.category) {
-			plan.Objects = append(plan.Objects, ObjectPlan{Type: held.kind, Create: o.Manifest.Count(held.category)})
+			count := o.Manifest.Count(held.category)
+			if held.category == CategorySecrets {
+				// The count of the category holds the credentials too; the table
+				// shows them on their own row.
+				credentials := 0
+				for _, record := range o.Manifest.Counts {
+					if record.Type == "credentials" && record.Count > 0 && record.Count <= count {
+						credentials = record.Count
+					}
+				}
+				count -= credentials
+				if credentials > 0 {
+					plan.Objects = append(plan.Objects, ObjectPlan{Type: "credential", Create: credentials})
+				}
+			}
+			plan.Objects = append(plan.Objects, ObjectPlan{Type: held.kind, Create: count})
 		}
 	}
 	for _, category := range AllCategories {
@@ -255,6 +270,8 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		_ = json.Unmarshal(job.Applied, &state)
 	}
 	var reconnect Reconnect
+	var notChosenList []NotChosen
+	var manifestOfFile Manifest
 	var sourceProject string
 	var sourceCreated any
 	report := func() map[string]any {
@@ -282,8 +299,15 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			skipped = append(skipped, state.Members.Skipped...)
 			rec.MembersNotFound = state.Members.NotFound
 		}
+		// What the person chose is in the table (a row with 0 when nothing was
+		// written), and what the file holds and the person did not choose is
+		// listed: the result is never silent about a difference to the preview.
+		objects = completeRows(objects, manifestOfFile, job.Categories)
 		out := map[string]any{"objects": objects, "skipped": skipped, "reconnect": rec,
 			"source_project": sourceProject, "source_created_at": sourceCreated}
+		if len(notChosenList) > 0 {
+			out["not_chosen"] = notChosenList
+		}
 		if len(state.Failed) > 0 {
 			out["failed_parts"] = state.Failed
 		}
@@ -352,6 +376,8 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		return fail(restoreReason(err), err)
 	}
 	defer opened.Close()
+	manifestOfFile = opened.Manifest
+	notChosenList = notChosenOf(opened.Manifest, job.Categories)
 	if cancel, cerr := tickCheck(check, 1, 4); !applied && (cerr != nil || cancel) {
 		return fail("canceled", ErrCanceled)
 	}
@@ -394,6 +420,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	// written; an unencrypted archive that holds them is refused whole.
 	var secrets SecretsFile
 	secretsLoaded := false
+	credentialsWritten, credentialsInvalid, credentialsInFile := 0, 0, 0
 	withSecrets := opened.Manifest.Included(CategorySecrets) && wants(job.Categories, CategorySecrets)
 	if !applied {
 		if withSecrets {
@@ -406,6 +433,19 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			secretsLoaded = true
 		} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
 			return fail("archive_unreadable", ErrUnreadable)
+		}
+		// Saved credentials and the values behind them are written first, so that
+		// the toolkits and agents are bound to them and the agents find their
+		// models. Nothing is called outside the platform.
+		if withSecrets && (len(secrets.Credentials) > 0 || len(secrets.HiddenSecrets) > 0) {
+			outcome, err := s.restoreCredentials(ctx, target, person, job.ID, &secrets, &defs)
+			if err != nil {
+				return fail(restoreReason(err), err)
+			}
+			credentialsWritten, credentialsInvalid, credentialsInFile = outcome.Written, outcome.Invalid, len(secrets.Credentials)
+			reconnect = ComputeReconnect(defs)
+			reconnect.EnterAgain, reconnect.SecretHosts = reconnectFromManifest(opened.Manifest)
+			subtractCarried(&reconnect, secrets, job.ID)
 		}
 		taken, err := sink.TakenNames(ctx, target)
 		if err != nil {
@@ -423,6 +463,10 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		input := ApplyInput{
 			JobID: job.ID, Target: target, Person: person, Definitions: defs, Files: index.Files, WithMemory: withMemory,
 			OpenFile: func(sha string) (io.ReadCloser, error) { return opened.Reader.Open(FilesPrefix + sha) },
+			// With passwords and keys the toolkits keep their references to
+			// credentials and secrets, which a restore has written.
+			KeepBindings: withSecrets,
+			NewProject:   job.TargetMode == TargetNewProject,
 		}
 		if withMemory {
 			input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
@@ -457,6 +501,12 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			state = restoreState{Objects: result.Objects, Skipped: result.Skipped, ModelsMissing: result.ModelsMissing}
 			// A sink that wrote the marker itself makes this a no-op.
 			_ = s.Store.MarkApplied(context.WithoutCancel(ctx), job.ID, state)
+		}
+		if credentialsInFile > 0 {
+			state.Objects = append(state.Objects, ObjectPlan{Type: "credential", Create: credentialsWritten, Skip: credentialsInFile - credentialsWritten})
+		}
+		if credentialsInvalid > 0 {
+			state.Skipped = append(state.Skipped, Skipped{Category: CategorySecrets, Reason: "credential_not_valid", Count: credentialsInvalid})
 		}
 		applied, made = true, objectids.ProjectID{}
 	}
@@ -493,6 +543,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 					return readErr
 				}
 			}
+			subtractCarried(&reconnect, secrets, job.ID)
 			outcome, err := s.restoreSecrets(ctx, target, secrets)
 			clear(secrets.Secrets)
 			if err != nil {
@@ -521,7 +572,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		reason = "failed"
 		return err
 	}
-	s.event(ctx, job, "project.restore.completed", map[string]any{"target": target.String(), "mode": job.TargetMode, "restored_secrets": state.Secrets != nil && state.Secrets.Written > 0})
+	s.event(ctx, job, "project.restore.completed", map[string]any{"target": target.String(), "mode": job.TargetMode, "restored_secrets": (state.Secrets != nil && state.Secrets.Written > 0) || credentialsWritten > 0})
 	return nil
 }
 
@@ -626,4 +677,39 @@ func readMemory(o *Opened, yield func(MemoryEntry) error) error {
 		}
 	}
 	return nil
+}
+
+// NotChosen is a category that the file holds and the person did not choose.
+type NotChosen struct {
+	Category Category `json:"category"`
+	Count    int      `json:"count"`
+}
+
+// notChosenOf lists the categories of the file that the person did not choose,
+// with the number the file holds. The definitions are always restored.
+func notChosenOf(m Manifest, chosen []string) []NotChosen {
+	var out []NotChosen
+	for _, category := range AllCategories {
+		if category != CategoryDefinitions && m.Included(category) && !wants(chosen, category) {
+			out = append(out, NotChosen{Category: category, Count: m.Count(category)})
+		}
+	}
+	return out
+}
+
+// completeRows adds a row of 0 for each chosen category of the file that has no
+// row, so that a chosen category is never missing from the table of the result.
+func completeRows(objects []ObjectPlan, m Manifest, chosen []string) []ObjectPlan {
+	for _, held := range []struct {
+		category Category
+		kind     string
+	}{{CategorySecrets, "secret"}, {CategoryAgentMemory, "memory"}, {CategoryChats, "chat"}, {CategoryMembers, "member"}, {CategoryRunHistory, "run"}} {
+		if !m.Included(held.category) || !wants(chosen, held.category) {
+			continue
+		}
+		if !slices.ContainsFunc(objects, func(o ObjectPlan) bool { return o.Type == held.kind }) {
+			objects = append(objects, ObjectPlan{Type: held.kind})
+		}
+	}
+	return objects
 }

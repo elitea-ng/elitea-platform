@@ -62,6 +62,8 @@ func (k *BackupSink) TakenNames(ctx context.Context, target objectids.ProjectID)
 		{projectbackup.TypeApplication, fmt.Sprintf(`SELECT lower(a.name) FROM %s.applications a WHERE `+repos.NotSystemApplicationSQL("a"), s)},
 		{projectbackup.TypeToolkit, fmt.Sprintf(`SELECT lower(name) FROM %s.elitea_tools`, s)},
 		{projectbackup.TypeSkill, fmt.Sprintf(`SELECT lower(name) FROM %s.skills`, s)},
+		{projectbackup.TypeDimension, fmt.Sprintf(`SELECT lower(name) FROM %s.eval_dimensions`, s)},
+		{projectbackup.TypeSuite, fmt.Sprintf(`SELECT lower(name) FROM %s.eval_suites`, s)},
 	}
 	for _, kind := range []string{"agent", "pipeline", "skill", "toolkit", "mcp"} {
 		queries = append(queries, struct{ key, sql string }{
@@ -154,6 +156,9 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if suspended {
 		return result, projectbackup.ErrTargetSuspended
 	}
+	if in.KeepBindings {
+		ctx = withKeptBindings(ctx)
+	}
 	entities := flatten(in.Definitions)
 	if refusal, err := k.h.validateImportEntities(ctx, projectID, entities); err != nil {
 		return result, err
@@ -233,6 +238,11 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if err != nil {
 		return result, err
 	}
+	evalSkipped, evalWritten, err := restoreEvaluation(ctx, tx, s, in.Person, in.Definitions, in.NewProject)
+	if err != nil {
+		return result, err
+	}
+	skipped, written = append(skipped, evalSkipped...), append(written, evalWritten...)
 	if chats != nil {
 		if err := k.writeChats(ctx, tx, s, in.Target, in.Person, outcome, *in.Chats, chats); err != nil {
 			return result, err

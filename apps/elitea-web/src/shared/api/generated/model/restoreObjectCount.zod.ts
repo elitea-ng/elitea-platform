@@ -61,9 +61,12 @@ export const RestoreObjectCount = zod.object({
       "personal_memory",
       "member",
       "run",
+      "credential",
+      "dimension",
+      "suite",
     ])
     .describe(
-      "The kind of object. `application` is an agent or a pipeline counted together, as a finished restore reports it.",
+      "The kind of object. `credential` is a saved credential with its values (passwords and keys). `application` is an agent or a pipeline counted together, as a finished restore reports it.",
     ),
   create: zod.int(),
   rename: zod

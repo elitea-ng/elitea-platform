@@ -46,6 +46,44 @@ func (b backupVault) ReadSecrets(ctx context.Context, project objectids.ProjectI
 	return hidden, nil
 }
 
+// ReadHidden calls yield for each hidden secret whose name is in names: the
+// value behind a reference of a saved credential or a toolkit. The value goes
+// to yield and nowhere else.
+func (b backupVault) ReadHidden(ctx context.Context, project objectids.ProjectID, names map[string]bool, yield func(projectbackup.SecretItem) error) error {
+	all, err := b.vault.ExportProjectSecrets(ctx, project)
+	if err != nil {
+		return err
+	}
+	for _, secret := range all {
+		if !secret.Hidden || !names[secret.Name] {
+			continue
+		}
+		item := projectbackup.SecretItem{Name: secret.Name, Value: secret.Value}
+		if len(secret.AllowedHosts) > 0 {
+			list := append([]string(nil), secret.AllowedHosts...)
+			item.AllowedHosts = &list
+		}
+		if err := yield(item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// WriteHidden writes hidden secrets through the vault's own transfer path. A
+// name that is taken is left alone.
+func (b backupVault) WriteHidden(ctx context.Context, project objectids.ProjectID, items []projectbackup.SecretItem) (int, error) {
+	secrets := make([]centrysecrets.TransferSecret, 0, len(items))
+	for _, item := range items {
+		secret := centrysecrets.TransferSecret{Name: item.Name, Value: item.Value, Hidden: true}
+		if item.AllowedHosts != nil {
+			secret.AllowedHosts = append([]string(nil), (*item.AllowedHosts)...)
+		}
+		secrets = append(secrets, secret)
+	}
+	return b.vault.ImportProjectSecrets(ctx, project, secrets)
+}
+
 // HostsOf reads the lists of allowed hosts of the named secrets, hidden or not.
 // The values are in memory for the call only and are not returned.
 func (b backupVault) HostsOf(ctx context.Context, project objectids.ProjectID, names []string) (map[string][]string, error) {

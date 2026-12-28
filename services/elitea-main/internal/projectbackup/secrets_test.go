@@ -51,11 +51,11 @@ func TestTheNamesThePlatformReadsItselfAreNeverCarriedIntoAnArchive(t *testing.T
 		{Name: "api", Value: "v", AllowedHosts: list("api.example.com")},
 	}}
 	s := &Service{Secrets: vault}
-	data, count, _, err := s.buildSecrets(context.Background(), objectids.ProjectIDFromTestNumber(1))
-	if err != nil || count != 1 {
-		t.Fatalf("count %d err %v", count, err)
+	built, err := s.buildSecrets(context.Background(), objectids.ProjectIDFromTestNumber(1), nil)
+	if err != nil || built.Count != 1 {
+		t.Fatalf("count %d err %v", built.Count, err)
 	}
-	if strings.Contains(string(data), rulesCanary) || strings.Contains(string(data), rulesCanaryB) {
+	if strings.Contains(string(built.Data), rulesCanary) || strings.Contains(string(built.Data), rulesCanaryB) {
 		t.Fatal("a reserved secret was carried")
 	}
 }
@@ -101,7 +101,7 @@ func TestAFailedSecretsWriteAndReadNameNothing(t *testing.T) {
 		failure: errors.New("vault says: " + rulesCanary + " api"),
 	}
 	s := &Service{Secrets: vault}
-	if _, _, _, err := s.buildSecrets(context.Background(), objectids.ProjectIDFromTestNumber(1)); err == nil || strings.Contains(err.Error(), rulesCanary) || strings.Contains(err.Error(), "api") {
+	if _, err := s.buildSecrets(context.Background(), objectids.ProjectIDFromTestNumber(1), nil); err == nil || strings.Contains(err.Error(), rulesCanary) || strings.Contains(err.Error(), "api") {
 		t.Fatalf("read error: %v", err)
 	}
 	_, err := s.restoreSecrets(context.Background(), objectids.ProjectIDFromTestNumber(2), SecretsFile{Secrets: []SecretItem{{Name: "api", Value: rulesCanary}}})
@@ -126,5 +126,114 @@ func TestTheReconnectListOfAFileKeepsOnlyValidNamesAndLists(t *testing.T) {
 	}
 	if len(hosts) != 1 || hosts[0].Name != "good_name" || hosts[0].Hosts[0] != "api.example.com" {
 		t.Errorf("secret hosts = %+v", hosts)
+	}
+}
+
+type fakeCredentialStore struct {
+	taken   map[string]string
+	written []CredentialItem
+}
+
+func (f *fakeCredentialStore) ReadCredentials(context.Context, objectids.ProjectID) (CredentialRead, error) {
+	return CredentialRead{}, nil
+}
+func (f *fakeCredentialStore) TakenTitles(context.Context, objectids.ProjectID) (map[string]string, error) {
+	return f.taken, nil
+}
+func (f *fakeCredentialStore) CountCredentials(context.Context, objectids.ProjectID) (int, error) {
+	return 0, nil
+}
+func (f *fakeCredentialStore) WriteCredentials(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, jobID string, rows []CredentialItem) (int, error) {
+	written := 0
+	for _, row := range rows {
+		if _, used := f.taken[row.Title]; used {
+			continue
+		}
+		f.taken[row.Title] = jobID
+		f.written = append(f.written, row)
+		written++
+	}
+	return written, nil
+}
+
+type fakeHiddenVault struct {
+	rulesVault
+	hidden map[string]SecretItem
+}
+
+func (f *fakeHiddenVault) ReadHidden(context.Context, objectids.ProjectID, map[string]bool, func(SecretItem) error) error {
+	return nil
+}
+func (f *fakeHiddenVault) WriteHidden(_ context.Context, _ objectids.ProjectID, items []SecretItem) (int, error) {
+	for _, item := range items {
+		if _, used := f.hidden[item.Name]; !used {
+			f.hidden[item.Name] = item
+		}
+	}
+	return len(items), nil
+}
+
+// A repeat of the same job makes the same names and the same titles, so a row
+// that the job wrote is its own and nothing is written twice; a title that
+// another row holds gets a free one, and the toolkit that named it follows.
+func TestARepeatOfARestoreMakesTheSameNamesAndWritesNothingTwice(t *testing.T) {
+	const oldName = "0123456789abcdef0123456789abcdef"
+	store := &fakeCredentialStore{taken: map[string]string{"gh": ""}}
+	vault := &fakeHiddenVault{hidden: map[string]SecretItem{}}
+	s := &Service{Secrets: vault, Credentials: store}
+	person := objectids.UserIDFromTestNumber(1)
+	run := func() (Definitions, CredentialOutcome) {
+		file := SecretsFile{
+			Credentials:   []CredentialItem{{Section: "credentials", Type: "github", Title: "gh", Data: map[string]any{"password": "{{secret." + oldName + "}}"}}},
+			HiddenSecrets: []SecretItem{{Name: oldName, Value: rulesCanary}},
+		}
+		defs := Definitions{Toolkits: []map[string]any{{"name": "t", "settings": map[string]any{
+			"cfg": map[string]any{"elitea_title": "gh"}, "key": "{{secret." + oldName + "}}"}}}}
+		out, err := s.restoreCredentials(context.Background(), objectids.ProjectIDFromTestNumber(2), person, "job-1", &file, &defs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return defs, out
+	}
+	defs, first := run()
+	if first.Written != 1 || len(store.written) != 1 || store.written[0].Title != "gh"+RestoredSuffix {
+		t.Fatalf("first run: %+v %+v", first, store.written)
+	}
+	settings, _ := defs.Toolkits[0]["settings"].(map[string]any)
+	cfg, _ := settings["cfg"].(map[string]any)
+	if cfg["elitea_title"] != "gh"+RestoredSuffix {
+		t.Errorf("the toolkit still names the old credential: %v", cfg)
+	}
+	fresh := hiddenName("job-1", oldName)
+	if settings["key"] != "{{secret."+fresh+"}}" || fresh == oldName {
+		t.Errorf("the toolkit does not name the new secret: %v", settings["key"])
+	}
+	if _, ok := vault.hidden[fresh]; !ok || len(vault.hidden) != 1 {
+		t.Errorf("hidden values: %v", vault.hidden)
+	}
+	_, second := run()
+	if second.Written != 0 || len(store.written) != 1 {
+		t.Errorf("the repeat wrote again: %+v rows %d", second, len(store.written))
+	}
+}
+
+// Removing restorableCredential lets a hand-made file write a row of a platform
+// text type or of a section that a backup never reads: this test fails then.
+func TestAHandMadeFileCannotWriteAPlatformTextOrAnUnknownSection(t *testing.T) {
+	store := &fakeCredentialStore{taken: map[string]string{}}
+	s := &Service{Secrets: &fakeHiddenVault{hidden: map[string]SecretItem{}}, Credentials: store}
+	file := SecretsFile{Credentials: []CredentialItem{
+		{Section: "credentials", Type: "github", Title: "fine", Data: map[string]any{}},
+		{Section: "credentials", Type: " Service_Prompt ", Title: "text one", Data: map[string]any{}},
+		{Section: "llm", Type: "ENVIRONMENT_SETTINGS", Title: "text two", Data: map[string]any{}},
+		{Section: "project_settings", Type: "github", Title: "other section", Data: map[string]any{}},
+		{Section: "", Type: "github", Title: "no section", Data: map[string]any{}},
+	}}
+	out, err := s.restoreCredentials(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(1), "job-2", &file, &Definitions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Written != 1 || out.Invalid != 4 || len(store.written) != 1 || store.written[0].Title != "fine" {
+		t.Errorf("outcome %+v written %+v", out, store.written)
 	}
 }

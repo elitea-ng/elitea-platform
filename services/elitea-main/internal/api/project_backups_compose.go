@@ -88,6 +88,7 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 			return dbrepos.RequireProjectBackupBucket(ctx, buckets, project)
 		}},
 		Secrets:       vault,
+		Credentials:   v2core.NewBackupCredentials(core),
 		SecretsPolicy: backupSecretsPolicy{pool: cfg.Pool, permissions: permissions},
 		Chats:         v2core.NewBackupChatSource(core, newAttachmentStore(cfg.Pool)),
 		ChatPolicy:    backupChatPolicy{pool: cfg.Pool},
@@ -260,4 +261,7 @@ func (a backupAuthority) StillMay(ctx context.Context, job projectbackup.Job) er
 var backupSecretPermissions = []string{
 	"configuration.secrets.secret.list", "configuration.secrets.secret.unsecret",
 	"configuration.secrets.secret.create", "configuration.secrets.secret.edit",
+	// The routes of the saved credentials: read (list, details) and create. A
+	// backup that carries them reads them, and a restore creates them.
+	"configurations.configurations.list", "configurations.configuration.details", "configurations.configuration.create",
 }
