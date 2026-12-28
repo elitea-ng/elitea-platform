@@ -73,9 +73,9 @@ function RulesEditor({
   readonly onChange: (form: PolicyForm) => void;
 }): ReactNode {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }} data-testid="agent-workforce-policy-rules">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid="agent-workforce-policy-rules">
       {form.rules.map((rule, ruleIndex) => (
-        <Box key={rule.id} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
+        <Box key={rule.id} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
           <Typography variant="labelMedium" sx={{ minWidth: '10rem' }}>
             {t('features.agentWorkforce.policy.rule', '{{rule}} → {{stage}}', { rule: rule.id, stage: stageLabel(rule.stage) })}
           </Typography>
@@ -133,13 +133,13 @@ function PolicyEditor({ projectId, policy }: { readonly projectId: string; reado
   const resetRules = (): void => edit(withRules(form, policy.default_rules));
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }} data-testid="agent-workforce-policy">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="agent-workforce-policy">
       {!policy.can_manage && (
         <Alert severity="info">
           {t('features.agentWorkforce.policy.readOnly', 'Only an agent manager changes this policy.')}
         </Alert>
       )}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <FormControlLabel
           control={
             <BaseSwitch
@@ -152,13 +152,13 @@ function PolicyEditor({ projectId, policy }: { readonly projectId: string; reado
           }
           label={t('features.agentWorkforce.policy.autoHire', 'Hire proposed agents automatically')}
         />
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t(
             'features.agentWorkforce.policy.autoHireHelp',
             'Only a low-tier, read-only proposal whose spec ran successfully enough times. The agent is created unpublished, with no tools bound, on a 14-day probation an agent manager can undo.',
           )}
         </Typography>
-        <Box sx={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
           <NumberField
             label={t('features.agentWorkforce.policy.minRuns', 'Successful runs needed (1–100)')}
             value={form.minSuccessfulRuns}
@@ -174,13 +174,13 @@ function PolicyEditor({ projectId, policy }: { readonly projectId: string; reado
             onChange={(value) => edit({ ...form, maxAutoHired: value })}
           />
         </Box>
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t(
             'features.agentWorkforce.policy.listingHelp',
             'A workforce manager can propose hiring a Marketplace listing. It is hired automatically only in Install mode, at low tier, with read-only tools, every requirement bindable to a toolkit of this project, and the numbers below.',
           )}
         </Typography>
-        <Box sx={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
           <NumberField
             label={t('features.agentWorkforce.policy.listingMinReviews', 'Listing: reviews needed (1–1000)')}
             value={form.listingMinReviews}
@@ -203,12 +203,12 @@ function PolicyEditor({ projectId, policy }: { readonly projectId: string; reado
             onChange={(value) => edit({ ...form, listingMaxDismissalRate: value })}
           />
         </Box>
-        <Typography variant="bodySmall" color="text.secondary" data-testid="agent-workforce-policy-open-hired">
+        <Typography variant="bodySmall" data-testid="agent-workforce-policy-open-hired">
           {t('features.agentWorkforce.policy.openHired', 'On probation now: {{count}}', { count: policy.open_auto_hired })}
         </Typography>
       </Box>
 
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <FormControlLabel
           control={
             <BaseSwitch
@@ -221,7 +221,7 @@ function PolicyEditor({ projectId, policy }: { readonly projectId: string; reado
           }
           label={t('features.agentWorkforce.policy.autoDismiss', 'Dismiss agents automatically by rule')}
         />
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t(
             'features.agentWorkforce.policy.autoDismissHelp',
             'A matching rule moves an agent to watch or suspend at once. Retiring waits for the grace period, during which the owner can object. The policy never demotes or deletes, never goes past retire, and leaves critical-tier agents and agents under legal hold alone.',
@@ -254,7 +254,7 @@ function PolicyEditor({ projectId, policy }: { readonly projectId: string; reado
         </Alert>
       )}
       {policy.can_manage && (
-        <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+        <Box sx={{ display: 'flex', gap: 1 }}>
           <Button variant="contained" disabled={disabled || input === undefined} onClick={submit} data-testid="agent-workforce-policy-save">
             {t('features.agentWorkforce.policy.save', 'Save policy')}
           </Button>
@@ -278,7 +278,7 @@ interface ActionButtonsProps {
 /** The decisions still open on one action: undo and keep a hire, object to a retire notice. */
 function ActionButtons({ action, canManage, needsConfirm, busy, onRun }: ActionButtonsProps): ReactNode {
   return (
-    <Box sx={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
       {action.can_undo && canManage && (
         <Button size="small" variant="outlined" disabled={busy} onClick={() => onRun('undo', needsConfirm)} data-testid={`agent-workforce-action-undo-${action.id}`}>
           {needsConfirm
@@ -325,7 +325,7 @@ function ActionRow({ projectId, action, canManage }: { readonly projectId: strin
   return (
     <Box
       data-testid={`agent-workforce-action-${action.id}`}
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', borderBottom: '1px solid', borderColor: 'divider', py: '0.5rem' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, borderBottom: '1px solid', borderColor: 'divider', py: 1 }}
     >
       <Typography variant="labelMedium">
         {t('features.agentWorkforce.automatic.heading', '{{agent}}: {{kind}} — {{status}}', {
@@ -335,12 +335,12 @@ function ActionRow({ projectId, action, canManage }: { readonly projectId: strin
         })}
       </Typography>
       {due !== '' && (action.can_undo || action.can_object || action.status === 'flagged') && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('features.agentWorkforce.automatic.due', 'Until {{due}}', { due })}
         </Typography>
       )}
       {action.note !== null && (
-        <Typography variant="bodySmall" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+        <Typography variant="bodySmall" sx={{ overflowWrap: 'anywhere' }}>
           {action.note}
         </Typography>
       )}
@@ -358,12 +358,12 @@ function ActionsList({ projectId, canManage }: { readonly projectId: string; rea
   const actions = useAutomaticActions(projectId);
   const rows = actions.data?.rows ?? [];
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} data-testid="agent-workforce-actions">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="agent-workforce-actions">
       <Typography variant="headingSmall">{t('features.agentWorkforce.automatic.title', 'Automatic actions')}</Typography>
       {actions.isLoading && <LinearProgress />}
       {actions.isError && <Alert severity="error">{t('features.agentWorkforce.automatic.loadFailed', 'Failed to load the automatic actions.')}</Alert>}
       {actions.isSuccess && rows.length === 0 && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="agent-workforce-actions-empty">
+        <Typography variant="bodySmall" data-testid="agent-workforce-actions-empty">
           {t('features.agentWorkforce.automatic.empty', 'The policy has not done anything yet.')}
         </Typography>
       )}
@@ -382,7 +382,7 @@ export function WorkforcePolicyPanel({ projectId }: WorkforcePolicyPanelProps): 
     return <Alert severity="error">{t('features.agentWorkforce.policy.loadFailed', 'Failed to load the workforce policy.')}</Alert>;
   }
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <PolicyEditor projectId={projectId} policy={policy.data} />
       <ActionsList projectId={projectId} canManage={policy.data.can_manage} />
     </Box>
