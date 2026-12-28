@@ -198,5 +198,6 @@ export const RESTORE_DONE: ProjectRestoreOutput = {
   objects: PREVIEW.objects,
   reconnect: { ...PREVIEW.reconnect, pending_memory: 3 },
   pending_memory_agents: [{ id: '11', name: 'Support agent', count: 3 }],
+  not_chosen: [{ category: 'secrets', count: 3 }],
   progress: { done: 4, total: 4 },
 };

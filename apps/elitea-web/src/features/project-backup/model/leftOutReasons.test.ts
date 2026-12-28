@@ -29,13 +29,13 @@ describe('why a backup leaves a type out', () => {
   it('has a text for every type of the reviewed list, equal to the server text in English', () => {
     for (const [type, reason] of reviewed) {
       expect(LEFT_OUT_TYPES, `no text for the left-out type ${type}`).toContain(type);
-      expect(leftOutReasonText(type), type).toBe(reason);
+      expect(leftOutReasonText({ type, code: `left_out_${type.replaceAll('.', '_')}` }), type).toBe(reason);
     }
     expect(LEFT_OUT_TYPES.length).toBe(reviewed.size);
   });
 
   it('keeps the server text for a type this build does not know', () => {
-    expect(leftOutReasonText('a_type_of_a_later_server')).toBeUndefined();
+    expect(leftOutReasonText({ type: 'a_type_of_a_later_server', code: 'left_out_a_type_of_a_later_server' })).toBeUndefined();
   });
 
   it('is translated in every language', () => {

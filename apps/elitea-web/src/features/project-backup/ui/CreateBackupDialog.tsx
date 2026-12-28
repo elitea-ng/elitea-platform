@@ -17,6 +17,7 @@ import { CATEGORY_ORDER, unavailableText } from '../model/categories';
 import { isChoosable, useCreateBackupForm, type CreateBackupForm } from '../model/useCreateBackupForm';
 import { CategoryChoice, type CategoryRow } from './CategoryChoice';
 import { FaultNotice } from './FaultNotice';
+import { LeftOutLink } from './LeftOutLink';
 import { PassphraseFields } from './PassphraseFields';
 
 export interface CreateBackupDialogProps {
@@ -85,6 +86,7 @@ function CreateBackupBody({
           { days: options.limits.keep_days },
         )}
       </Typography>
+      <LeftOutLink />
       <CategoryChoice
         rows={rowsOf(options, form, settingsHref)}
         onToggle={form.toggle}

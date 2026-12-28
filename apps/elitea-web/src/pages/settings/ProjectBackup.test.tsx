@@ -549,6 +549,7 @@ describe('Settings › Backup and restore — past restores', () => {
     const dialog = await screen.findByTestId('restore-result-dialog');
     expect(within(dialog).getByTestId('restore-result')).toBeInTheDocument();
     expect(within(dialog).getByTestId('backup-reconnect')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('restore-not-chosen')).toHaveTextContent('Passwords and keys: 3');
   });
 
   it('says so when no restore was made, and hides the list from a person who may not restore', async () => {
@@ -709,7 +710,7 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     const dialog = await screen.findByTestId('restore-dialog');
     await user.click(within(dialog).getByTestId('restore-preview-button'));
     const preview = await within(dialog).findByTestId('restore-preview');
-    expect(within(preview).getByTestId('restore-block-left-out')).toHaveTextContent('3 — Saved credentials and provider settings hold keys, so a backup never carries them.');
+    expect(within(preview).getByTestId('restore-block-left-out')).toHaveTextContent('3 — Only the names are in this backup. Choose Passwords and keys to include the credentials with their values.');
     expect(within(preview).getByTestId('backup-reconnect-secret-hosts')).toHaveTextContent('GITHUB_TOKEN: api.github.com, github.com');
   }, testTimeout(30_000));
 

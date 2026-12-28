@@ -176,7 +176,10 @@ test.describe('the long journey, with the platform setting on', () => {
     expect(uploads, 'the file is uploaded once').toHaveLength(1);
     expect(asks.length, 'the wrong and the right passphrase ask about the kept upload').toBe(2);
     await expect(restore.getByTestId('restore-objects')).toContainText('Secrets');
-    await restore.getByRole('radio', { name: /This project/ }).check();
+    // Passwords and keys is off in the preview by design: the person ticks it.
+  await expect(restore.getByTestId('backup-category-secrets')).toContainText('In the file, not chosen');
+  await restore.getByRole('checkbox', { name: 'Passwords and keys' }).check();
+  await restore.getByRole('radio', { name: /This project/ }).check();
     await restore.getByTestId('restore-start').click();
 
     // The result: the agent is in the second project, and the secret came without allowed hosts.

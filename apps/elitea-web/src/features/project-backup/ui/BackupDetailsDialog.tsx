@@ -16,6 +16,7 @@ import { formatDateTime } from '@/shared/ui/grid-table';
 
 import { categoryLabel, leftOutText, objectTypeLabel } from '../model/categories';
 import { LeftOutLines, leftOutTitle } from './LeftOutLines';
+import { LeftOutLink } from './LeftOutLink';
 import { formatBytes } from '../model/size';
 import { BackupNotes } from './BackupNotes';
 import { ReconnectListView } from './ReconnectListView';
@@ -63,6 +64,7 @@ function DetailsBody({ backup }: { readonly backup: ProjectBackupOutput }): Reac
       {excluded.length === 0 ? null : (
         <Section title={leftOutTitle()} testId="backup-details-excluded">
           <LeftOutLines entries={excluded} />
+          <LeftOutLink />
         </Section>
       )}
       {withheld.length === 0 ? null : (

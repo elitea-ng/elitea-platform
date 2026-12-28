@@ -22,6 +22,9 @@ import { RestorePeopleTable } from './RestorePeopleTable';
 import { RestorePreviewFacts } from './RestorePreviewFacts';
 import { RestoreTargetChoice } from './RestoreTargetChoice';
 
+const notChosenLine = (unticked: boolean): string[] =>
+  unticked ? [t('projectBackup.preview.notChosen', 'In the file, not chosen. Tick the box to restore it.')] : [];
+
 function rowsOf(preview: RestorePreviewOutput, flow: RestoreFlow): CategoryRow[] {
   return CATEGORY_ORDER.flatMap((category) => {
     const plan = preview.categories.find((entry) => entry.category === category);
@@ -40,6 +43,7 @@ function rowsOf(preview: RestorePreviewOutput, flow: RestoreFlow): CategoryRow[]
         note: choosable ? count : unavailableText(plan.in_archive ? plan.unavailable_reason : 'not_in_archive'),
         details: [
           ...(category === CHATS && choosable ? [chatsRestoreText()] : []),
+          ...notChosenLine(choosable && !flow.selected.has(category)),
           ...(plan.cannot_restore ?? []).map((entry) => cannotRestoreText(entry.reason, entry.count)),
         ],
       },

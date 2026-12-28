@@ -28,18 +28,18 @@ const REASONS: Readonly<Record<string, () => string>> = {
   'chat_message_subagent_lanes': () => t('projectBackup.leftOut.reason.chat_message_subagent_lanes', 'The lanes of sub-agents in a chat are run data.'),
   'chat_message_trace_step': () => t('projectBackup.leftOut.reason.chat_message_trace_step', 'The trace of tool calls in a chat is run data.'),
   'chat_messages_context': () => t('projectBackup.leftOut.reason.chat_messages_context', 'The context of chat turns is run data.'),
-  'configuration': () => t('projectBackup.leftOut.reason.configuration', 'Saved credentials and provider settings hold keys, so a backup never carries them. Make them again after the restore. The restore lists the ones that toolkits used.'),
+  'configuration': () => t('projectBackup.leftOut.reason.configuration', 'Only the names are in this backup. Choose Passwords and keys to include the credentials with their values.'),
+  'configuration_settings': () => t('projectBackup.leftOut.reason.configuration_settings', 'Project settings that are kept with the saved credentials (egress list, execution settings, environment, prompts) are not carried. Set them again.'),
   'conversation_skill_settings': () => t('projectBackup.leftOut.reason.conversation_skill_settings', 'The skill choices of one chat are not carried.'),
   'conversation_skills': () => t('projectBackup.leftOut.reason.conversation_skills', 'The skills that a person picked in one chat are not carried.'),
   'delegation_grants': () => t('projectBackup.leftOut.reason.delegation_grants', 'Delegation grants are authority. A backup never carries authority.'),
   'eval_case_runs': () => t('projectBackup.leftOut.reason.eval_case_runs', 'The results of single evaluation cases are not carried. The run history holds the summary of a run.'),
-  'eval_dimensions': () => t('projectBackup.leftOut.reason.eval_dimensions', 'Evaluation dimensions are not carried yet. Make them again.'),
+  'eval_dimensions_not_project': () => t('projectBackup.leftOut.reason.eval_dimensions_not_project', 'Evaluation dimensions that belong to one agent or to the platform catalogue are not carried.'),
   'eval_human_scores': () => t('projectBackup.leftOut.reason.eval_human_scores', 'Human scores of evaluation results are not carried.'),
   'eval_results': () => t('projectBackup.leftOut.reason.eval_results', 'The detailed results of evaluation runs are not carried.'),
-  'eval_suites': () => t('projectBackup.leftOut.reason.eval_suites', 'Evaluation suites are not carried yet. Make them again.'),
+  'eval_suite_excluded_cases': () => t('projectBackup.leftOut.reason.eval_suite_excluded_cases', 'The cases that an evaluation suite leaves out are not carried, because the cases get new ids. Choose them again.'),
   'inbound_webhook_deliveries': () => t('projectBackup.leftOut.reason.inbound_webhook_deliveries', 'The log of received webhook calls is history.'),
   'inbound_webhook_grants': () => t('projectBackup.leftOut.reason.inbound_webhook_grants', 'Grants that let a webhook run without asking are authority. A backup never carries them.'),
-  'inbound_webhook_project_settings': () => t('projectBackup.leftOut.reason.inbound_webhook_project_settings', 'The webhook limits of the project are not carried. Set them again.'),
   'index_schedule_mandates': () => t('projectBackup.leftOut.reason.index_schedule_mandates', 'The authority of an index schedule is never carried.'),
   'monitoring_analyses': () => t('projectBackup.leftOut.reason.monitoring_analyses', 'Monitoring analyses are run data.'),
   'monitoring_runs': () => t('projectBackup.leftOut.reason.monitoring_runs', 'Monitoring runs are run data.'),
@@ -47,19 +47,28 @@ const REASONS: Readonly<Record<string, () => string>> = {
   'pipeline_draft_sessions': () => t('projectBackup.leftOut.reason.pipeline_draft_sessions', 'Unsaved drafts of the pipeline editor are not carried.'),
   'pipeline_trigger_deliveries': () => t('projectBackup.leftOut.reason.pipeline_trigger_deliveries', 'The log of trigger calls is history.'),
   'project_entity_pins': () => t('projectBackup.leftOut.reason.project_entity_pins', 'Pins of agents and skills in the project list are set by each person.'),
-  'project_proactivity_settings': () => t('projectBackup.leftOut.reason.project_proactivity_settings', 'The proactivity settings of the project are not carried. Set them again.'),
   'public.auth_core__project_role': () => t('projectBackup.leftOut.reason.public_auth_core__project_role', 'Custom project roles are not carried. Members come back with the roles that exist in the target.'),
   'public.auth_core__project_role_permission': () => t('projectBackup.leftOut.reason.public_auth_core__project_role_permission', 'The permissions of custom project roles are not carried.'),
   'public.webhooks': () => t('projectBackup.leftOut.reason.public_webhooks', 'Old webhooks of the platform are not carried.'),
+  'shared_credentials': () => t('projectBackup.leftOut.reason.shared_credentials', 'Credentials that this project shares with others are not carried. Credentials that other projects or the platform share with it are not in the project, so they are listed by name to connect again.'),
+  'sign_in_tokens': () => t('projectBackup.leftOut.reason.sign_in_tokens', 'Sign-in tokens of a person are never carried. The person signs in again.'),
   'skill_trust': () => t('projectBackup.leftOut.reason.skill_trust', 'The trust given to a skill is authority. A backup never carries it.'),
   'social_feedbacks': () => t('projectBackup.leftOut.reason.social_feedbacks', 'Feedback on shared items is not carried.'),
   'social_likes': () => t('projectBackup.leftOut.reason.social_likes', 'Likes on shared items are not carried.'),
   'social_pins': () => t('projectBackup.leftOut.reason.social_pins', 'Pins on shared items are not carried.'),
 };
 
-/** The reason for a type, in the language of the page; undefined for a type this build does not know. */
-export function leftOutReasonText(type: string): string | undefined {
-  return REASONS[type]?.();
+const CODE_PREFIX = 'left_out_';
+
+/**
+ * The reason of a left-out line, in the language of the page. The server's stable
+ * `code` (`left_out_<type>`) names it; a line without a code is read by its type.
+ * Undefined for a line this build does not know: the server's text is shown then.
+ */
+export function leftOutReasonText(line: { readonly type: string; readonly code?: string | null | undefined }): string | undefined {
+  const code = line.code ?? '';
+  const type = code.startsWith(CODE_PREFIX) ? code.slice(CODE_PREFIX.length) : line.type;
+  return REASONS[type]?.() ?? REASONS[line.type.replaceAll('.', '_')]?.() ?? REASONS[line.type]?.();
 }
 
 /** The types this build has a reason for. */

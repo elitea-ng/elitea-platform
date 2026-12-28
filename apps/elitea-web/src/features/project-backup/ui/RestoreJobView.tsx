@@ -86,6 +86,26 @@ function ResultHeader({ job }: { readonly job: ProjectRestoreOutput }): ReactNod
   );
 }
 
+/** What the file holds and the person did not choose, so the result never differs from the preview in silence. */
+function NotChosen({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
+  const rows = job.not_chosen ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <Box data-testid="restore-not-chosen">
+      <Typography variant="labelMedium" component="h3">
+        {t('projectBackup.job.notChosen', 'In the file, not chosen')}
+      </Typography>
+      <Box component="ul" sx={linesSx}>
+        {rows.map((row) => (
+          <Typography key={row.category} component="li" variant="bodySmall">
+            {`${categoryLabel(row.category)}: ${row.count.toLocaleString()}`}
+          </Typography>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
 /** The result of a finished restore: what it made, what it left, and what to connect again. */
 function RestoreResult({ job, readProjectId }: { readonly job: ProjectRestoreOutput; readonly readProjectId: string }): ReactNode {
   const projectId = job.target.project_id ?? undefined;
@@ -104,6 +124,12 @@ function RestoreResult({ job, readProjectId }: { readonly job: ProjectRestoreOut
           ))}
         </Box>
       )}
+      <NotChosen job={job} />
+      {(job.objects ?? []).some((row) => row.type === 'credential' && row.create > 0) ? (
+        <Typography variant="bodySmall" sx={mutedSx} data-testid="restore-check-connection">
+          {t('projectBackup.job.checkConnection', 'Saved credentials keep the status they had. Use Test connection on each one.')}
+        </Typography>
+      ) : null}
       <Typography variant="labelMedium" component="h3">
         {t('projectBackup.job.reconnect', 'Connect these again, and switch on what you want to run')}
       </Typography>

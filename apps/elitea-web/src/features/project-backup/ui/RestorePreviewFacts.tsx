@@ -11,6 +11,7 @@ import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { objectTypeLabel } from '../model/categories';
 import { LeftOutLines, leftOutTitle } from './LeftOutLines';
+import { LeftOutLink } from './LeftOutLink';
 import { BackupNotes } from './BackupNotes';
 
 type ObjectCount = RestorePreviewOutput['objects'][number];
@@ -79,6 +80,7 @@ export function RestorePreviewFacts({ preview }: { readonly preview: RestorePrev
       {leftOut.length === 0 ? null : (
         <Block title={leftOutTitle()} testId="restore-block-left-out">
           <LeftOutLines entries={leftOut} />
+          <LeftOutLink />
         </Block>
       )}
       {clashes.length === 0 ? null : (

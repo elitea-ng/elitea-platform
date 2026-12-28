@@ -19,7 +19,7 @@ export const leftOutTitle = (): string => t('projectBackup.leftOut.title', 'Left
 
 /** A known type reads as its translated reason with the count; an unknown one as its name, the count and the server's text. */
 function lineOf(entry: BackupExcludedTypeOutput): string {
-  const known = leftOutReasonText(entry.type);
+  const known = leftOutReasonText(entry);
   if (known !== undefined) return `${entry.count.toLocaleString()} — ${known}`;
   const reason = entry.reason === undefined || entry.reason === '' ? '' : ` — ${entry.reason}`;
   return `${objectTypeLabel(entry.type)}: ${entry.count.toLocaleString()}${reason}`;

@@ -146,6 +146,20 @@ function attachmentRestoreText(reason: string, count: number): string | undefine
   }
 }
 
+/** The reasons a restore skips an object that is not valid here, and the general one. */
+function notValidText(reason: string, count: number): string {
+  switch (reason) {
+    case 'credential_not_valid':
+      return t('projectBackup.cannotRestore.credentialNotValid', '{{count}} cannot be restored: the saved credential is not valid here.', { count });
+    case 'suite_not_valid':
+      return t('projectBackup.cannotRestore.suiteNotValid', '{{count}} cannot be restored: the evaluation suite is not valid here.', { count });
+    case 'dimension_not_valid':
+      return t('projectBackup.cannotRestore.dimensionNotValid', '{{count}} cannot be restored: the evaluation dimension is not valid here.', { count });
+    default:
+      return t('projectBackup.cannotRestore.other', '{{count}} cannot be restored.', { count });
+  }
+}
+
 /** Why some objects of a category cannot be restored. */
 export function cannotRestoreText(reason: string, count: number): string {
   const attachment = attachmentRestoreText(reason, count);
@@ -172,7 +186,7 @@ export function cannotRestoreText(reason: string, count: number): string {
     case 'secret_not_valid':
       return t('projectBackup.cannotRestore.secretNotValid', '{{count}} cannot be restored: the secret is not valid here.', { count });
     default:
-      return t('projectBackup.cannotRestore.other', '{{count}} cannot be restored.', { count });
+      return notValidText(reason, count);
   }
 }
 
@@ -193,6 +207,10 @@ function definitionTypeLabel(type: string): string | undefined {
       return t('projectBackup.objectType.folder', 'Folders');
     case 'dataset':
       return t('projectBackup.objectType.dataset', 'Evaluation datasets');
+    case 'suite':
+      return t('projectBackup.objectType.suite', 'Evaluation suites');
+    case 'dimension':
+      return t('projectBackup.objectType.dimension', 'Evaluation dimensions');
     default:
       return undefined;
   }
@@ -212,6 +230,8 @@ function contentTypeLabel(type: string): string | undefined {
       return t('projectBackup.objectType.heartbeat', 'Heartbeats');
     case 'secret':
       return t('projectBackup.objectType.secret', 'Secrets');
+    case 'credential':
+      return t('projectBackup.objectType.credential', 'Saved credentials');
     case 'memory':
       return t('projectBackup.objectType.memory', 'Memory entries');
     case 'member':

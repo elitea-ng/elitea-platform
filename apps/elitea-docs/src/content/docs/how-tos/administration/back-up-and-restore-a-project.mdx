@@ -26,6 +26,17 @@ The dialog lists all six categories. A category that you cannot choose stays in 
 
 Under **Chats** the dialog says what the file will hold: your own chats and the shared chats you can read. The chats of other members and their private chats are held only when an administrator of the platform allows it; an administrator sees a link there to the backup settings in the console (**Access**, tab **Settings**). The same dialog shows **Passwords and keys** the same way, as the server answers: it is off until the platform allows it, it asks for a passphrase, and the server's rule for the length of the passphrase applies.
 
+### What each option brings
+
+| Option in the dialog | What comes along |
+|---|---|
+| **Definitions and skill files** (always on) | Agents, pipelines, toolkits without their credentials, skills with their files, variables, tags, folders and evaluation datasets. Also every toolkit that no agent uses, the schedules, webhooks and triggers (switched off after a restore), the evaluation suites and dimensions of the project, and the project settings that a restore can carry. |
+| **Agent memory** | What the agents remember for everyone. |
+| **Chats** | Your own chats and the shared chats you can read, with their attachments, and your personal memory. |
+| **Members** | The people of the project and their roles, by name of role. |
+| **Run history** | Past pipeline and evaluation runs, as history only. |
+| **Passwords and keys** | The named secrets with their allowed hosts, and the saved credentials and AI providers of the project with their values. The file is always encrypted. After a restore, the toolkits are connected to the restored credentials. Without this option the backup holds only the names of the credentials, and the restore lists them for you to pick again. |
+
 ### Members
 
 A backup lists each member by account id and e-mail address, with the project roles. The roles are listed by name. A member whose role comes from the identity provider is listed, and a restore leaves that member as it is. The internal system role and the emergency account are never listed.
@@ -65,14 +76,78 @@ A restore of chats follows these rules:
 - An erased person stays erased in a file of this installation: no name is shown and no account is made.
 - A restored chat keeps its title and its original dates. Its data holds the flag `restored_from_backup`, which the web can show.
 
-## What a backup never holds
+## What a backup leaves out, and why
 
-- Passwords, keys, tokens and the values of secrets, unless an administrator turned on the platform setting and you chose **Passwords and keys** (see [Passwords and keys](#passwords-and-keys)). Even then, the file is encrypted, and hidden secrets are never carried. Everywhere else a text that looks like a secret is cut out of the file. The backup lists the object and the field, never the text.
-- Audit records, sessions and access tokens, legal holds, retention rules.
-- Agent identities, delegation grants, approval grants, webhook consents and skill trust. A restore never gives any authority.
-- The steps of a run, budgets and usage, and search indexes. The restore lists the toolkits that name an index or an embedding model, so that you run their index again.
+A backup never leaves anything out without saying so. The details of a backup and the preview of a restore list every type that was left out, with the count in the project and the reason. The dialog and the preview link here (**What is left out?**). A backup holds **every** toolkit and skill of the project, also those that no agent uses.
 
-A backup never leaves anything out without saying so. The details of a backup and the preview of a restore list every type that was left out, with the count in the project and the reason. A backup holds **every** toolkit and skill of the project, also those that no agent uses.
+The groups below say what each kind is and what to do after a restore. The [full list](#the-full-list) follows, with the exact reason that the app shows.
+
+### Permissions and trust
+
+A backup never carries authority, so a restore never gives any.
+
+| Left out | What to do after a restore |
+|---|---|
+| Delegation grants, grants that let a webhook run without asking, the trust given to a skill, the authority of an index schedule | Give the permission again where you want it, for example approve the skill and grant the webhook again. |
+| Custom project roles and their permissions | Make the role again in the project, then set the roles of the members again. Members come back with the roles that already exist in the target. |
+
+### Decisions of an administrator
+
+| Left out | What to do after a restore |
+|---|---|
+| The limits of the project, the groups that see the project, the toolkit types the project may use | An administrator of the platform sets them again in the console. |
+
+### Records of this installation
+
+| Left out | What to do after a restore |
+|---|---|
+| Audit records, notifications, usage statistics, requests to connect outside services, old platform schedules and webhooks, feedback, likes and pins on shared items | Nothing. They belong to this installation and its history. A restore starts new records. |
+
+### Details of runs
+
+| Left out | What to do after a restore |
+|---|---|
+| The trace of tool calls, sub-agent lanes and context views of chat turns, detailed evaluation results, results of single evaluation cases, human scores, monitoring runs, and the logs of webhook and trigger calls | Nothing. The run history holds the summary of a run. Run an evaluation again when you need new details. |
+
+### Unfinished work
+
+| Left out | What to do after a restore |
+|---|---|
+| Open proposals of the agent builder, unsaved drafts of the pipeline editor, the cases that an evaluation suite leaves out | Ask the builder again, open the pipeline and edit it again, and choose the left-out cases of the suite again. |
+
+### Personal marks
+
+| Left out | What to do after a restore |
+|---|---|
+| Chat folders, archive marks, pins in the project list, likes and feedback on messages, the skills picked in one chat, the choice not to be remembered | Each person sets them again. |
+
+### Search indexes
+
+| Left out | What to do after a restore |
+|---|---|
+| Search indexes of toolkits | Run the index again. The result lists the toolkits that name an index or an embedding model. |
+
+### Credentials
+
+With **Passwords and keys** the backup carries the credentials of the project (see [Passwords and keys](#passwords-and-keys)). These are named in the backup and never carried:
+
+| Left out | What to do after a restore |
+|---|---|
+| Only the names of the saved credentials, when you did not choose **Passwords and keys** | Make the backup again with **Passwords and keys**, or enter the credentials again and pick them in the toolkits. |
+| Credentials that other projects or the platform share with this project. They are not rows of this project, so the result lists them by name. | Ask the owner to share them again, or pick a credential of your own in the toolkit. |
+| Credentials that this project shares with other projects | Share them again from the restored project. |
+| Credentials that belong to another person, not to the project. They are not in the project, so they are not in the file. | Pick a credential of your own in each toolkit that used one. The result lists the saved credentials to pick again. |
+| Sign-in tokens of a person | The person signs in again. |
+| Project settings that are kept with the saved credentials (egress list, execution settings, environment, prompts) | Set them again. |
+
+### What else is never in a file
+
+- Passwords, keys, tokens and the values of secrets, unless an administrator turned on the platform setting and you chose **Passwords and keys**. Everywhere else a text that looks like a secret is cut out of the file. The backup lists the object and the field, never the text.
+- Sessions and access tokens, legal holds and retention rules.
+- Agent identities and approval grants.
+- The steps of a run, budgets and usage.
+
+### The full list
 
 These are the types that a backup leaves out on purpose, with the reason that you read next to the count:
 
@@ -220,7 +295,7 @@ You need the rights to read and to create secrets and the rights to read and to 
 
 What is never carried: credentials that other projects or the platform share with this project (they are not rows of this project, so the result lists them by name to connect again), credentials that this project shares out, and the sign-in tokens of a person. A project setting that is kept with the credentials (egress list, execution settings, environment, prompts) is not carried either.
 
-A restore writes new credentials with new names for their values. If a title is already taken, the restored credential gets the name with " (restored)", and the toolkits that used it are bound to the restored one. Nothing starts by itself: the restore writes the rows and the values and makes no check, no index run and no call to a model. A restored credential keeps the status it had, so a model that worked keeps working. Check each credential once with **Check connection**. If a restore stops before the objects are written, the credentials it had already added stay in the project with the mark of the restore.
+A restore writes new credentials with new names for their values. If a title is already taken, the restored credential gets the name with " (restored)", and the toolkits that used it are bound to the restored one. Nothing starts by itself: the restore writes the rows and the values and makes no check, no index run and no call to a model. A restored credential keeps the status it had, so a model that worked keeps working. Check each credential once with **Test connection**. If a restore stops before the objects are written, the credentials it had already added stay in the project with the mark of the restore.
 
 Without **Passwords and keys**, the credentials are listed by name and type, and the left-out line says that only the names are in the backup.
 
