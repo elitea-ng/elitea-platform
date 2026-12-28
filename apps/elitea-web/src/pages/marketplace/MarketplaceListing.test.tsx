@@ -21,7 +21,7 @@ import { resetConfigForTests } from '@/shared/config/get-config';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { registerLocalThreadPinFinder } from '@/shared/desktop/localThreadPin';
 import { WorkspaceIpcError } from '@/shared/desktop/workspaceIpc';
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
 
 import { server } from '../../test/setup';
 
@@ -1110,5 +1110,22 @@ describe('the hire wizard state', () => {
     await user.click(within(wizard).getByRole('combobox', { name: 'triage for triage' }));
     expect(screen.getByRole('option', { name: 'Triage skill' })).toBeInTheDocument();
     expect(agentListReads).toBe(0);
+  });
+});
+
+describe('the versions of a listing on the scale (ADR-0062 stage 4)', () => {
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  it('have the scale between the versions, inside each and in its head', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockListing();
+    mount('/marketplace/agents/00000007-0000-4000-8001-000000000000');
+    const row = await screen.findByTestId('marketplace-version-00000311-0000-4000-8001-000000000000');
+    expect(getComputedStyle(row.parentElement as Element).gap).toBe(spacingStep(2));
+    expect(getComputedStyle(row).gap).toBe(spacingStep(1));
+    expect(getComputedStyle(row).paddingBottom).toBe(spacingStep(2));
+    expect(getComputedStyle(row.firstElementChild as Element).gap).toBe(spacingStep(1.5));
   });
 });

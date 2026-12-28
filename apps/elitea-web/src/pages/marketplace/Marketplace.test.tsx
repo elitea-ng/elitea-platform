@@ -16,7 +16,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { MarketplaceListingSummary } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { SidePanelHarness } from '@/test/sidePanelHarness';
 
 import { server } from '../../test/setup';
@@ -428,5 +429,48 @@ describe('Marketplace', () => {
 
     expect(await screen.findByText('The listings did not load. Reload the page to try again.')).toBeInTheDocument();
     expect(screen.queryByText('No listings match')).not.toBeInTheDocument();
+  });
+});
+
+describe('the Marketplace on the scale (ADR-0062 stage 4)', () => {
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  const gapOf = (element: Element | null | undefined): string => getComputedStyle(element as Element).gap;
+
+  it('has the scale around and between its sections, and in the grid of cards', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockSearch();
+    mount();
+    const section = await screen.findByTestId('marketplace-section-all');
+    const body = section.parentElement as Element;
+    expect(gapOf(body)).toBe(spacingStep(3));
+    expect(rulesOf(body)).toContain(`padding-left: ${spacingStep(3)};`);
+    expect(rulesOf(body)).toContain(`padding-bottom: ${spacingStep(3)};`);
+    expect(gapOf(section)).toBe(spacingStep(2));
+    expect(gapOf(section.children[1])).toBe(spacingStep(2));
+  });
+
+  it('has the scale inside a card, and its monogram in the text role', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockSearch();
+    mount();
+    const all = await screen.findByTestId('marketplace-section-all');
+    const header = within(all).getByTestId('marketplace-card-link-agents-00000001-0000-4000-8001-000000000000').firstElementChild;
+    const card = header?.closest('[data-testid="marketplace-card"]') as HTMLElement;
+    expect(gapOf(header)).toBe(spacingStep(1.5));
+    expect(rulesOf(header?.firstElementChild as Element)).toMatch(/[{;]\s*color: var\(--el-palette-role-text\)/);
+    expect(gapOf(within(card).getByText('Tier low').parentElement?.parentElement)).toBe(spacingStep(0.5));
+    expect(gapOf(within(card).getByText('9 hires').parentElement)).toBe(spacingStep(1));
+    expect(gapOf(within(card).getByRole('button', { name: 'Like Research Agent' }).parentElement)).toBe(spacingStep(1));
+  });
+
+  it('has the scale in the footer of a skill card, beside Try', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockSearch();
+    mount('/marketplace?kind=skills');
+    const card = (await screen.findAllByTestId('marketplace-card'))[0] as HTMLElement;
+    expect(gapOf(within(card).getByText('0 hires').parentElement)).toBe(spacingStep(1));
   });
 });
