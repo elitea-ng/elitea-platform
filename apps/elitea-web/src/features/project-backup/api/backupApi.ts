@@ -13,6 +13,7 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import type {
+  Application,
   CreateProjectBackupRequest,
   ProjectBackupListOutput,
   ProjectBackupOptionsOutput,
@@ -22,11 +23,14 @@ import type {
   RestorePreviewOutput,
   StartProjectRestoreRequest,
 } from '@/shared/api/generated/model';
+import { listApplications } from '@/shared/api/generated/applications/applications';
+import { approveAllAgentMemory } from '@/features/agent-memory';
 import {
   cancelProjectBackup,
   cancelProjectRestore,
   createProjectBackup,
   deleteProjectBackup,
+  deleteProjectRestorePreview,
   getDownloadProjectBackupUrl,
   getGetProjectBackupOptionsQueryKey,
   getGetProjectRestoreQueryKey,
@@ -40,7 +44,7 @@ import {
   previewProjectRestore,
   startProjectRestore,
 } from '@/shared/api/generated/projects/projects';
-import { unwrapBody } from '@/shared/api/unwrap';
+import { unwrapBody, unwrapList } from '@/shared/api/unwrap';
 import { getConfig } from '@/shared/config';
 import { downloadFromApi, type ApiDownloadResult } from '@/shared/lib/download';
 
@@ -145,6 +149,8 @@ export interface RestoreActions {
   readonly preview: UseMutationResult<RestorePreviewOutput, Error, PreviewRequest>;
   readonly start: UseMutationResult<ProjectRestoreOutput, Error, StartProjectRestoreRequest>;
   readonly cancel: UseMutationResult<unknown, Error, string>;
+  /** Deletes an uploaded file that was kept only to read its preview. */
+  readonly discardPreview: UseMutationResult<unknown, Error, string>;
 }
 
 /** The writes of a restore: preview (writes nothing), start, cancel. */
@@ -159,8 +165,6 @@ export function useRestoreActions(projectId: string): RestoreActions {
           : await previewProjectBackupRestore(projectId, request.backupId, passphrase === undefined ? {} : { passphrase });
       return unwrapBody(response) as RestorePreviewOutput;
     },
-    // An upload is kept as one of the archives of the project.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: getListProjectBackupsQueryKey(projectId) }),
   });
   const start = useMutation({
     mutationFn: async (body: StartProjectRestoreRequest) => unwrapBody(await startProjectRestore(projectId, body)) as ProjectRestoreOutput,
@@ -176,5 +180,29 @@ export function useRestoreActions(projectId: string): RestoreActions {
       await queryClient.invalidateQueries({ queryKey: getListProjectRestoresQueryKey(projectId) });
     },
   });
-  return { preview, start, cancel };
+  const discardPreview = useMutation({ mutationFn: (previewId: string) => deleteProjectRestorePreview(projectId, previewId) });
+  return { preview, start, cancel, discardPreview };
+}
+
+/**
+ * Approves the memory entries that one restore wrote, in every agent of the
+ * project that the caller may approve for. The server approves per agent, so
+ * the agents are listed and each is asked with the restore's id; an agent the
+ * caller may not approve for (403) or that is gone (404) is skipped.
+ */
+export function useApproveRestoredMemory(projectId: string, restoreId: string): UseMutationResult<number, Error, void> {
+  return useMutation({
+    mutationFn: async () => {
+      const agents = unwrapList<Application>(await listApplications(projectId, { limit: 1000, offset: 0 }), 'listApplications(restored memory)');
+      let approved = 0;
+      for (const agent of agents) {
+        try {
+          approved += await approveAllAgentMemory(projectId, String(agent.id), restoreId);
+        } catch {
+          // Not this caller's to approve, or gone: the next agent.
+        }
+      }
+      return approved;
+    },
+  });
 }

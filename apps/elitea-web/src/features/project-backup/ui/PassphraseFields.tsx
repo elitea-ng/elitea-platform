@@ -42,7 +42,7 @@ function problemText(problem: PassphraseFieldsProps['problem'], minLength: numbe
 }
 
 function fieldLabel(forReading: boolean, required: boolean): string {
-  if (forReading) return t('projectBackup.passphrase.readLabel', 'Passphrase of the file (only if it is encrypted)');
+  if (forReading) return t('projectBackup.passphrase.fileLabel', 'Passphrase of the file');
   return required
     ? t('projectBackup.passphrase.requiredLabel', 'Passphrase (required)')
     : t('projectBackup.passphrase.optionalLabel', 'Passphrase (optional)');

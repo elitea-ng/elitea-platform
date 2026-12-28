@@ -96,6 +96,8 @@ const PLACES: Readonly<Record<string, Place>> = {
   // Access, tab Settings.
   session_policy: 'access',
   entitlement_export: 'access',
+  // What a backup file may hold is a rule about data leaving the platform, like the entitlement export.
+  project_backups: 'access',
   // Security signals.
   security_signals: 'security-signals',
   // The subject's own page.

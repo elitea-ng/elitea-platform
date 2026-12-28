@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 
 import type { RestorePreviewOutput } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { formatDateTime } from '@/shared/ui/grid-table';
 
 import { CATEGORY_ORDER, cannotRestoreText, unavailableText } from '../model/categories';
@@ -42,12 +43,32 @@ function rowsOf(preview: RestorePreviewOutput, flow: RestoreFlow): CategoryRow[]
   });
 }
 
+function UploadNotice({ flow, preview }: { readonly flow: RestoreFlow; readonly preview: RestorePreviewOutput }): ReactNode {
+  if (flow.source?.kind !== 'file') return null;
+  return (
+    <Box sx={uploadSx} data-testid="restore-upload-notice">
+      <Typography variant="bodySmall" sx={mutedSx}>
+        {t('projectBackup.preview.uploadKept', 'The file you uploaded stays on the server until {{date}} so that you can start the restore. You can delete it now.', {
+          date: formatDateTime(preview.expires_at),
+        })}
+      </Typography>
+      <BaseBtn variant="secondary" size="small" onClick={flow.discardUpload} disabled={flow.discarding} data-testid="restore-discard-upload">
+        {t('projectBackup.preview.discardUpload', 'Delete the uploaded file')}
+      </BaseBtn>
+      {flow.discardError === undefined || flow.discardError === null ? null : (
+        <FaultNotice error={flow.discardError} fallback={t('projectBackup.preview.discardFailed', 'The uploaded file could not be deleted.')} />
+      )}
+    </Box>
+  );
+}
+
 export function RestorePreviewStep({ flow, preview }: { readonly flow: RestoreFlow; readonly preview: RestorePreviewOutput }): ReactNode {
   return (
     <Box sx={columnSx} data-testid="restore-preview">
       <Typography variant="bodySmall" sx={mutedSx}>
         {t('projectBackup.preview.source', 'Backup made {{date}}. Nothing has been written yet.', { date: formatDateTime(preview.source.created_at) })}
       </Typography>
+      <UploadNotice flow={flow} preview={preview} />
       <Box component="section" sx={sectionSx}>
         <Typography variant="labelMedium" component="h3">
           {t('projectBackup.preview.categories', 'What to restore')}
@@ -71,4 +92,5 @@ export function RestorePreviewStep({ flow, preview }: { readonly flow: RestoreFl
 
 const columnSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const sectionSx = { display: 'flex', flexDirection: 'column', gap: 1 } as const;
+const uploadSx = { display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-start' } as const;
 const mutedSx = { color: 'role.textMuted' } as const;

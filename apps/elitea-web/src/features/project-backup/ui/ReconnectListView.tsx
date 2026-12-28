@@ -47,6 +47,9 @@ const schedulesText = (count: number): string => (count > 0 ? t('projectBackup.r
 const webhooksText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.webhooksOff', '{{count}} webhooks', { count }) : '');
 const heartbeatsText = (count: number): string => (count > 0 ? t('projectBackup.reconnect.heartbeats', '{{count}} heartbeats', { count }) : '');
 
+const pendingLine = (count: number | undefined): string[] =>
+  count === undefined || count === 0 ? [] : [t('projectBackup.reconnect.pendingMemoryCount', '{{count}} entries', { count })];
+
 function groupsOf(reconnect: ReconnectListOutput): Group[] {
   const fields = reconnect.toolkit_fields ?? [];
   const fieldsByToolkit = new Map<string, string[]>();
@@ -80,6 +83,26 @@ function groupsOf(reconnect: ReconnectListOutput): Group[] {
       lines: reconnect.enter_again ?? [],
     },
     {
+      id: 'secrets-kept',
+      title: t('projectBackup.reconnect.secretsKept', 'Secrets that the project already had'),
+      hint: t('projectBackup.reconnect.secretsKeptHint', 'They were not changed.'),
+      lines: reconnect.secrets_kept ?? [],
+    },
+    {
+      id: 'hosts-missing',
+      title: t('projectBackup.reconnect.hostsMissing', 'Secrets that need their allowed hosts'),
+      hint: t('projectBackup.reconnect.hostsMissingHint', 'They came without a list of allowed hosts and have none until a person sets one.'),
+      lines: reconnect.hosts_missing ?? [],
+      path: '/settings/secrets',
+      linkText: t('projectBackup.reconnect.openSecrets', 'Open the secrets'),
+    },
+  ];
+  return [...groups, ...laterGroups(reconnect)].filter((group) => group.lines.length > 0);
+}
+
+function laterGroups(reconnect: ReconnectListOutput): Group[] {
+  const groups: Group[] = [
+    {
       id: 'models',
       title: t('projectBackup.reconnect.models', 'Models this platform does not have'),
       hint: t('projectBackup.reconnect.modelsHint', 'The agent uses the default model of the project until you choose another.'),
@@ -110,6 +133,14 @@ function groupsOf(reconnect: ReconnectListOutput): Group[] {
       linkText: t('projectBackup.reconnect.openToolkits', 'Open the toolkits'),
     },
     {
+      id: 'pending-memory',
+      title: t('projectBackup.reconnect.pendingMemory', 'Agent memory that waits for approval'),
+      hint: t('projectBackup.reconnect.pendingMemoryHint', 'An agent does not read it before the owner of the agent approves it, on the Memory tab of the agent.'),
+      lines: pendingLine(reconnect.pending_memory),
+      path: '/agents',
+      linkText: t('projectBackup.reconnect.openAgents', 'Open the agents'),
+    },
+    {
       id: 'members-not-found',
       title: t('projectBackup.reconnect.membersNotFound', 'People who were not found'),
       hint: t('projectBackup.reconnect.membersNotFoundHint', 'Nobody is created or invited by a restore. Invite them to the project if they need access.'),
@@ -118,7 +149,7 @@ function groupsOf(reconnect: ReconnectListOutput): Group[] {
       linkText: t('projectBackup.reconnect.openUsers', 'Open the users'),
     },
   ];
-  return groups.filter((group) => group.lines.length > 0);
+  return groups;
 }
 
 function GroupLink({ group, projectId }: { readonly group: Group; readonly projectId: string | undefined }): ReactNode {

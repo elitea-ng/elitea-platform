@@ -6,3 +6,4 @@ export { MemoryPanel } from './ui/MemoryPanel';
 export { RememberedChips } from './ui/RememberedChips';
 export type { TraceStepBodyHook } from './ui/RememberedChips';
 export type { RememberToolAction } from './lib/rememberedEntries';
+export { approveAllAgentMemory } from './api/agentMemoryApi';

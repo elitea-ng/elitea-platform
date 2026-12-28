@@ -107,6 +107,14 @@ export function useMemoryPanel(projectId: string, applicationId: AgentId) {
     });
   }, [writes.clear, fail]);
 
+  const approveAll = useCallback(() => {
+    writes.approveAll.mutate(undefined, {
+      onSuccess: (approved) =>
+        setNotice({ severity: 'success', message: t('features.agentMemory.approvedAll', '{{count}} memories approved.', { count: approved }) }),
+      onError: fail(t('features.agentMemory.error.approveAll', 'Nothing was approved. Try again.')),
+    });
+  }, [writes.approveAll, fail]);
+
   const toggleOptOut = useCallback(
     (optedOut: boolean) => writes.optOut.mutate(optedOut, { onError: fail(t('features.agentMemory.error.optOut', 'The setting was not saved. Try again.')) }),
     [writes.optOut, fail],
@@ -150,6 +158,9 @@ export function useMemoryPanel(projectId: string, applicationId: AgentId) {
     exportAll,
     exporting,
     clearing: writes.clear.isPending,
+    approveAll,
+    approvingAll: writes.approveAll.isPending,
+    hasPending: (list.data?.rows ?? NO_ROWS).some((row) => row.status === 'pending'),
     notice,
     closeNotice: () => setNotice(undefined),
   };

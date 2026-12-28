@@ -27,6 +27,7 @@ import { justAgreedToLeave, UNSAVED_QUESTION } from './UnsavedChangesGuard';
 import { useAdminDeepLink } from './adminDeepLink';
 import { homeOf, isOwnPage, type SectionHome } from './configurationPlacement';
 import { codingClientsWidens } from './codingClientsSave';
+import { projectBackupsWidens } from './projectBackupsSave';
 import { agenticSave, maintenanceSave } from './sectionSaveKinds';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
@@ -90,6 +91,7 @@ export interface AdminConfigurationPageState {
    * server asks a reason of exactly these saves.
    */
   readonly codingClientsSave: boolean;
+  readonly projectBackupsSave: boolean;
   readonly onDiscard: () => void;
   readonly saveError: string | undefined;
   readonly savedAt: number | undefined;
@@ -315,6 +317,7 @@ export function useConfigSectionState(
     maintenanceSave: maintenanceSave(activeSection, serverValues, draft),
     agenticSave: agenticSave(activeSection, serverValues, draft),
     codingClientsSave: codingClientsWidens(activeSection, serverValues, draft),
+    projectBackupsSave: projectBackupsWidens(activeSection, serverValues, draft),
     onDiscard,
     saveError,
     savedAt,

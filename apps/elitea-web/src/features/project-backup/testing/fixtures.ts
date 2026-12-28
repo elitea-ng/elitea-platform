@@ -128,6 +128,7 @@ export const RESTORE_RUNNING: ProjectRestoreOutput = {
   created_at: '2026-12-27T11:00:00Z',
   target: { mode: 'new_project', name: 'Copy', project_id: NEW_PROJECT_ID },
   categories: ['definitions'],
+  source: { kind: 'backup', created_at: '2026-12-27T09:00:00Z', backup_id: guid(41) },
   progress: { done: 1, total: 4 },
 };
 
@@ -136,6 +137,6 @@ export const RESTORE_DONE: ProjectRestoreOutput = {
   state: 'succeeded',
   finished_at: '2026-12-27T11:01:00Z',
   objects: PREVIEW.objects,
-  reconnect: PREVIEW.reconnect,
+  reconnect: { ...PREVIEW.reconnect, pending_memory: 3 },
   progress: { done: 4, total: 4 },
 };

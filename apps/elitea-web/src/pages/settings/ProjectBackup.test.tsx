@@ -319,14 +319,16 @@ describe('Settings › Backup and restore — restore', () => {
     return dialog;
   }
 
-  it('previews first, sends the passphrase before the file, and writes nothing until "Start restore"', async () => {
+  it('asks for the passphrase only after the server says the file is encrypted, sends it before the file, and writes nothing until "Start restore"', async () => {
     serve();
     let upload = '';
     let started = 0;
     server.use(
       http.post(`${PROJECT_PATH}/restore_previews`, async ({ request }) => {
         upload = await request.text();
-        return HttpResponse.json(PREVIEW);
+        return upload.includes('name="passphrase"')
+          ? HttpResponse.json(PREVIEW)
+          : HttpResponse.json({ code: 'backup.passphrase_required', error: 'x' }, { status: 422 });
       }),
       http.post(`${PROJECT_PATH}/restores`, () => {
         started += 1;
@@ -336,7 +338,11 @@ describe('Settings › Backup and restore — restore', () => {
     const user = userEvent.setup();
     mount();
     const dialog = await chooseFile(user);
-    await user.type(within(dialog).getByTestId('backup-passphrase-input'), 'secret words here');
+    // No passphrase field before the server asks for one.
+    expect(within(dialog).queryByTestId('backup-passphrase-input')).toBeNull();
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    expect(await within(dialog).findByText(/needs a passphrase/)).toBeInTheDocument();
+    await user.type(await within(dialog).findByTestId('backup-passphrase-input'), 'secret words here');
     await user.click(within(dialog).getByTestId('restore-preview-button'));
     expect(await within(dialog).findByTestId('restore-preview')).toBeInTheDocument();
     expect(upload.indexOf('name="passphrase"')).toBeGreaterThan(-1);
@@ -393,6 +399,57 @@ describe('Settings › Backup and restore — restore', () => {
     expect(pathOf(within(dialog).getByTestId('backup-reconnect-link-configurations'))).toMatch(new RegExp(`/${NEW_PROJECT_ID}/credentials$`));
     expect(pathOf(within(dialog).getByTestId('backup-reconnect-link-switched-off'))).toMatch(new RegExp(`/${NEW_PROJECT_ID}/pipelines$`));
     expect(within(dialog).getByTestId('backup-reconnect-switched-off')).toHaveTextContent('2 schedules');
+  }, testTimeout(30_000));
+
+  it('deletes the uploaded file on request and goes back to the first step', async () => {
+    serve();
+    let deleted = '';
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW)),
+      http.delete(`${PROJECT_PATH}/restore_previews/:id`, ({ params }) => {
+        deleted = String(params['id']);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await within(dialog).findByTestId('restore-preview');
+    await user.click(within(dialog).getByTestId('restore-discard-upload'));
+    await waitFor(() => expect(deleted).toBe(PREVIEW.id));
+    expect(await within(dialog).findByTestId('restore-source-name')).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('restore-preview')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('approves the memory a restore wrote, in the agents the person may approve for', async () => {
+    serve();
+    const asked: unknown[] = [];
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW)),
+      http.post(`${PROJECT_PATH}/restores`, () => HttpResponse.json(RESTORE_DONE, { status: 202 })),
+      http.get(`${PROJECT_PATH}/restores/${RESTORE_DONE.id}`, () => HttpResponse.json(RESTORE_DONE)),
+      http.get('*/elitea_core/applications/prompt_lib/:projectId', () =>
+        HttpResponse.json({ rows: [{ id: 11, name: 'A' }, { id: 12, name: 'B' }], total: 2, page: 0, page_size: 1000, total_pages: 1 }),
+      ),
+      http.post('*/elitea_core/agent_memory_approvals/prompt_lib/:projectId/:applicationId', async ({ params, request }) => {
+        asked.push({ agent: params['applicationId'], body: await request.json() });
+        return params['applicationId'] === '11' ? HttpResponse.json({ approved: 3, more: false }) : HttpResponse.json({ code: 'memory_change_forbidden' }, { status: 403 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await within(dialog).findByTestId('restore-preview');
+    await user.click(within(dialog).getByTestId('restore-start'));
+    const approve = await within(dialog).findByTestId('restore-approve-all', undefined, { timeout: testTimeout(15_000) });
+    await user.click(approve);
+    expect(await within(dialog).findByTestId('restore-approve-done')).toHaveTextContent('3 memory entries approved.');
+    expect(asked).toEqual([
+      { agent: '11', body: { restore_id: RESTORE_DONE.id } },
+      { agent: '12', body: { restore_id: RESTORE_DONE.id } },
+    ]);
   }, testTimeout(30_000));
 
   it('restores into this project when the person chooses it, and not into a new one when the console does not allow it', async () => {
@@ -475,6 +532,7 @@ describe('Settings › Backup and restore — past restores', () => {
     const row = await screen.findByTestId(`restore-history-row-${RESTORE_DONE.id}`);
     expect(within(row).getByText('New project Copy')).toBeInTheDocument();
     expect(within(row).getByText('Objects made: 16')).toBeInTheDocument();
+    expect(within(row).getByText(/Backup made /)).toBeInTheDocument();
     expect(screen.getByTestId(`restore-history-state-${FAILED_RESTORE_ID}`)).toHaveTextContent('Failed');
     await userEvent.setup().click(within(row).getByTestId('restore-history-open'));
     const dialog = await screen.findByTestId('restore-result-dialog');

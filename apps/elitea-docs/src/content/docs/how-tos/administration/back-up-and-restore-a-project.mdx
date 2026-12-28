@@ -56,8 +56,8 @@ The server keeps the file for 7 days, and at most 10 files for each project. A f
 
 ## Restore
 
-1. Choose **Restore** on a kept backup, or choose **Restore from file** at the top of the page and **Choose a file**. If the file is encrypted, type its passphrase. Choose **Show preview**.
-2. Read the **preview**. It writes nothing. It shows what will be created, renamed and left out for each type, which names are taken, the texts that were cut out of the file, and what you must connect again. A file that you upload is kept on the server like a backup and counts as one of the 10.
+1. Choose **Restore** on a kept backup, or choose **Restore from file** at the top of the page and **Choose a file**. Choose **Show preview**. The passphrase field appears only when the file is encrypted: the server says so, and then you type the passphrase and choose **Show preview** again. For a kept backup that is encrypted, the field is there from the start.
+2. Read the **preview**. It writes nothing. It shows what will be created, renamed and left out for each type, which names are taken, the texts that were cut out of the file, and what you must connect again. A file that you upload is kept on the server for 24 hours only. In the preview, choose **Delete the uploaded file** to remove it at once.
 3. Clear the categories you do not want. A category that the file does not hold, or that the platform does not allow here, is switched off with the reason.
 4. Choose where to restore: **A new project** (you need the right to create projects in the console; give it a name) or **This project**. A way that is not allowed is switched off with the reason. A project under a legal hold takes a restore as an addition only.
 5. Choose **Start restore**. The dialog shows the progress. You can choose **Cancel restore** until the definitions are written. You can also close the dialog and open it again from the same button: the restore keeps running.
@@ -75,7 +75,7 @@ Rules of a restore:
 
 ## Look at past restores
 
-Under the list of backups, **Past restores** lists every restore of the project: when it was made, its state, where it wrote to (a new project, or this project), the categories, who made it, and how many objects it made. Choose **Open** on a row to read its result again, with the list of what to connect again and its links. You see this list only with `project.restore.apply`.
+Under the list of backups, **Past restores** lists every restore of the project: when it was made, its state, where it came from (a kept backup, or an uploaded file, with its date), where it wrote to (a new project, or this project), the categories, who made it, and how many objects it made. Choose **Open** on a row to read its result again, with the list of what to connect again and its links. You see this list only with `project.restore.apply`.
 
 ## Legal hold
 

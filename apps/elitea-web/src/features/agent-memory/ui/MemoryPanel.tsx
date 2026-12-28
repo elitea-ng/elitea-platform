@@ -134,6 +134,11 @@ function MemoryToolbar({ panel }: { readonly panel: MemoryPanelModel }): ReactNo
         label={t('features.agentMemory.rememberMe', 'Remember things about me')}
       />
       <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+        {panel.abilities.canApprove && panel.hasPending && (
+          <Button variant="contained" size="small" onClick={panel.approveAll} disabled={panel.approvingAll} data-testid="agent-memory-approve-all">
+            {t('features.agentMemory.approveAll', 'Approve all')}
+          </Button>
+        )}
         <Button variant="outlined" size="small" onClick={() => void panel.exportAll()} disabled={panel.exporting || panel.total === 0} data-testid="agent-memory-export">
           {t('features.agentMemory.export', 'Export')}
         </Button>

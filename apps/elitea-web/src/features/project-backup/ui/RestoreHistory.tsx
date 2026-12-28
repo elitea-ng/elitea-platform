@@ -38,6 +38,13 @@ function targetText(restore: ProjectRestoreOutput): string {
     : t('projectBackup.history.targetThis', 'This project');
 }
 
+function sourceText(restore: ProjectRestoreOutput): string {
+  const source = restore.source;
+  if (source === undefined) return '';
+  if (source.kind === 'backup') return t('projectBackup.history.sourceBackup', 'Backup made {{date}}', { date: formatDateTime(source.created_at) });
+  return t('projectBackup.history.sourceUpload', 'Uploaded file made {{date}}', { date: formatDateTime(source.archive_created_at ?? source.created_at) });
+}
+
 function resultText(restore: ProjectRestoreOutput): string {
   if (restore.state === 'succeeded') return t('projectBackup.history.made', 'Objects made: {{total}}', { total: madeCount(restore) });
   if (restore.state === 'failed') {
@@ -61,6 +68,7 @@ function columnsOf(props: RestoreHistoryProps): GridTableColumn<ProjectRestoreOu
       width: 'minmax(8rem, 1fr)',
       render: (restore) => <StatusChip tone={stateTone(restore.state)} label={stateLabel(restore.state)} data-testid={`restore-history-state-${restore.id}`} />,
     },
+    { field: 'source', label: t('projectBackup.history.column.source', 'Restored from'), width: 'minmax(10rem, 1.2fr)', hideBelow: 900, render: sourceText },
     {
       field: 'target',
       label: t('projectBackup.history.column.target', 'Restored into'),

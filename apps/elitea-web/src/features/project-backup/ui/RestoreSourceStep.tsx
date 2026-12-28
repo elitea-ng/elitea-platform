@@ -62,12 +62,9 @@ export function RestoreSourceStep({ flow }: RestoreSourceStepProps): ReactNode {
           </>
         )}
       </Box>
-      <PassphraseFields
-        passphrase={flow.passphrase}
-        onPassphrase={flow.setPassphrase}
-        minLength={0}
-        forReading
-      />
+      {flow.needsPassphrase ? (
+        <PassphraseFields passphrase={flow.passphrase} onPassphrase={flow.setPassphrase} minLength={0} forReading />
+      ) : null}
       {flow.previewError === undefined || flow.previewError === null ? null : (
         <FaultNotice error={flow.previewError} fallback={t('projectBackup.restore.previewFailed', 'The file could not be read. Nothing was written.')} />
       )}

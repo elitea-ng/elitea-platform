@@ -20,6 +20,7 @@ import { isActive, percentDone, stateLabel, stateTone } from '../model/backupSta
 import { categoryLabel, cannotRestoreText } from '../model/categories';
 import { codedFaultText } from '../model/faults';
 import type { RestoreFlow } from '../model/useRestoreFlow';
+import { ApproveRestoredMemory } from './ApproveRestoredMemory';
 import { FaultNotice } from './FaultNotice';
 import { ReconnectListView } from './ReconnectListView';
 import { ObjectCounts } from './RestorePreviewFacts';
@@ -55,6 +56,12 @@ function Progress({ job, cancelError }: { readonly job: ProjectRestoreOutput; re
   );
 }
 
+function PendingMemory({ job, projectId }: { readonly job: ProjectRestoreOutput; readonly projectId: string | undefined }): ReactNode {
+  const pending = job.reconnect?.pending_memory ?? 0;
+  if (projectId === undefined || pending === 0) return null;
+  return <ApproveRestoredMemory projectId={projectId} restoreId={job.id} pending={pending} />;
+}
+
 /** The result of a finished restore: what it made, what it left, and what to connect again. */
 function RestoreResult({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
   const projectId = job.target.project_id ?? undefined;
@@ -81,6 +88,7 @@ function RestoreResult({ job }: { readonly job: ProjectRestoreOutput }): ReactNo
         {t('projectBackup.job.reconnect', 'Connect these again, and switch on what you want to run')}
       </Typography>
       <ReconnectListView reconnect={job.reconnect ?? {}} projectId={projectId} />
+      <PendingMemory job={job} projectId={projectId} />
     </Box>
   );
 }

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 
@@ -9,6 +10,14 @@ const meta = {
   title: 'features/project-backup/RestoreDialog',
   component: RestoreDialog,
   parameters: { a11y: { test: 'error' } },
+  // The result of a restore has a button that writes, so it needs a query client.
+  decorators: [
+    (Story) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <Story />
+      </QueryClientProvider>
+    ),
+  ],
   args: { open: true, onClose: fn(), flow: flowStub() },
 } satisfies Meta<typeof RestoreDialog>;
 
@@ -45,6 +54,20 @@ export const WrongPassphrase: Story = {
   },
 };
 
+/** The server said the file is encrypted: only now the passphrase field shows. */
+export const AsksForPassphrase: Story = {
+  args: {
+    flow: flowStub({
+      source: { kind: 'file', file: new File(['x'], 'project.elitea-backup') },
+      needsPassphrase: true,
+      previewError: Object.assign(new Error('refused'), { code: 'backup.passphrase_required' }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement.ownerDocument.body).getByTestId('backup-passphrase-input')).toBeInTheDocument();
+  },
+};
+
 /** Step 2: what is created, renamed and left out, and what must be connected again. */
 export const Preview: Story = {
   args: { flow: flowStub({ step: 'preview', preview: PREVIEW }) },
@@ -55,6 +78,16 @@ export const Preview: Story = {
     await expect(dialog.getByRole('checkbox', { name: 'Chats' })).toBeDisabled();
     await expect(dialog.getByTestId('backup-reconnect')).toBeInTheDocument();
     await expect(dialog.getByTestId('restore-start')).toBeEnabled();
+  },
+};
+
+/** An uploaded file stays 24 hours; the person may delete it at once. */
+export const UploadedFile: Story = {
+  args: { flow: flowStub({ step: 'preview', preview: PREVIEW, source: { kind: 'file', file: new File(['x'], 'project.elitea-backup') } }) },
+  play: async ({ canvasElement, args }) => {
+    const dialog = within(canvasElement.ownerDocument.body);
+    await userEvent.click(dialog.getByTestId('restore-discard-upload'));
+    await expect(args.flow.discardUpload).toBeDefined();
   },
 };
 
@@ -96,6 +129,7 @@ export const Done: Story = {
     const dialog = within(canvasElement.ownerDocument.body);
     await expect(dialog.getByTestId('restore-result')).toBeInTheDocument();
     await expect(dialog.getByTestId('backup-reconnect-webhooks')).toBeInTheDocument();
+    await expect(dialog.getByTestId('restore-approve-all')).toBeEnabled();
     await expect(dialog.getByTestId('restore-done')).toHaveTextContent('Done');
   },
 };

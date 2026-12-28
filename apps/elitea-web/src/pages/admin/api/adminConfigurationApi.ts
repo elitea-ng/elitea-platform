@@ -326,6 +326,9 @@ export const AGENTIC_WIDEN_ACTION: DangerousActionKey =
 /** The action table key of a save of the Coding clients section that widens it. */
 export const CODING_CLIENTS_WIDEN_ACTION: DangerousActionKey =
   'PUT /api/v2/console/plugin_config_values/console/{plugin} coding_clients:widen';
+/** The action table key of a save of the Project backups section that turns a switch on. */
+export const PROJECT_BACKUPS_WIDEN_ACTION: DangerousActionKey =
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} project_backups:widen';
 export const AGENTIC_WIDEN_CRITICAL_ACTION: DangerousActionKey =
   'PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen_critical';
 
@@ -336,6 +339,8 @@ function reasonActionOf(sectionId: string): DangerousActionKey {
       return AGENTIC_WIDEN_ACTION;
     case 'coding_clients':
       return CODING_CLIENTS_WIDEN_ACTION;
+    case 'project_backups':
+      return PROJECT_BACKUPS_WIDEN_ACTION;
     default:
       return MAINTENANCE_ON_ACTION;
   }

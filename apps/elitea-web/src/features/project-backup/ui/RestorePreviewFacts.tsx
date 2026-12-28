@@ -51,6 +51,8 @@ function warningText(code: string): string {
   switch (code) {
     case 'legal_hold_additive_only':
       return t('projectBackup.warning.legalHold', 'This project is under a legal hold, so a restore can only add objects to it.');
+    case 'category_not_restorable':
+      return t('projectBackup.warning.categoryNotRestorable', 'The file holds a category that this server cannot restore yet. It is left out.');
     default:
       return t('projectBackup.warning.other', 'Notice from the server: {{code}}', { code });
   }

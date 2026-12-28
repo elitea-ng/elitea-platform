@@ -99,6 +99,12 @@ export function leftOutText(reason: string | null | undefined, count: number): s
   switch (reason) {
     case 'private_chats_of_others':
       return t('projectBackup.leftOut.privateChats', '{{count}} private chats of other members were left out.', { count });
+    case 'not_in_archive':
+      return t('projectBackup.leftOut.notInArchive', '{{count}} objects are not in the file.', { count });
+    case 'not_yet_available':
+      return t('projectBackup.leftOut.notYetAvailable', '{{count}} objects were left out: this server cannot hold them yet.', { count });
+    case 'setting_off':
+      return t('projectBackup.leftOut.settingOff', '{{count}} objects were left out: a setting of the platform does not allow them.', { count });
     case 'hidden_value':
       return t('projectBackup.leftOut.hiddenValue', '{{count}} values hidden from people were left out. Enter them again after a restore.', { count });
     default:
@@ -117,18 +123,26 @@ export function cannotRestoreText(reason: string, count: number): string {
       return t('projectBackup.cannotRestore.retention', '{{count}} cannot be restored: the retention rules of the project you restore into would remove them.', { count });
     case 'secret_exists':
       return t('projectBackup.cannotRestore.secretExists', '{{count}} are kept as they are: a secret of that name already exists in the project you restore into.', { count });
+    case 'directory_managed':
+      return t('projectBackup.cannotRestore.directoryManaged', '{{count}} cannot be restored: your directory manages them.', { count });
+    case 'role_above_own':
+      return t('projectBackup.cannotRestore.roleAboveOwn', '{{count}} cannot be restored: the role is above your own rights.', { count });
+    case 'secret_not_valid':
+      return t('projectBackup.cannotRestore.secretNotValid', '{{count}} cannot be restored: the secret is not valid here.', { count });
     default:
       return t('projectBackup.cannotRestore.other', '{{count}} cannot be restored.', { count });
   }
 }
 
-/** The name of an object type (`agent`, `pipeline`, ...); a type this build does not know is printed as the server wrote it. */
-export function objectTypeLabel(type: string): string {
+/** The types a backup holds as definitions. */
+function definitionTypeLabel(type: string): string | undefined {
   switch (type) {
     case 'agent':
       return t('projectBackup.objectType.agent', 'Agents');
     case 'pipeline':
       return t('projectBackup.objectType.pipeline', 'Pipelines');
+    case 'application':
+      return t('projectBackup.objectType.application', 'Agents and pipelines');
     case 'skill':
       return t('projectBackup.objectType.skill', 'Skills');
     case 'toolkit':
@@ -137,13 +151,39 @@ export function objectTypeLabel(type: string): string {
       return t('projectBackup.objectType.folder', 'Folders');
     case 'dataset':
       return t('projectBackup.objectType.dataset', 'Evaluation datasets');
+    default:
+      return undefined;
+  }
+}
+
+/** The types that run or carry content: schedules and the like, memory, and what the private categories hold. */
+function contentTypeLabel(type: string): string | undefined {
+  switch (type) {
     case 'schedule':
       return t('projectBackup.objectType.schedule', 'Schedules');
     case 'trigger':
+    case 'pipeline_triggers':
       return t('projectBackup.objectType.trigger', 'Triggers');
     case 'webhook':
       return t('projectBackup.objectType.webhook', 'Webhooks');
+    case 'heartbeat':
+      return t('projectBackup.objectType.heartbeat', 'Heartbeats');
+    case 'secret':
+      return t('projectBackup.objectType.secret', 'Secrets');
+    case 'memory':
+      return t('projectBackup.objectType.memory', 'Memory entries');
+    case 'chat':
+      return t('projectBackup.objectType.chat', 'Chats');
+    case 'member':
+      return t('projectBackup.objectType.member', 'Members');
+    case 'run':
+      return t('projectBackup.objectType.run', 'Runs');
     default:
-      return type.replaceAll('_', ' ');
+      return undefined;
   }
+}
+
+/** The name of an object type (`agent`, `pipeline`, ...); a type this build does not know is printed as the server wrote it. */
+export function objectTypeLabel(type: string): string {
+  return definitionTypeLabel(type) ?? contentTypeLabel(type) ?? type.replaceAll('_', ' ');
 }

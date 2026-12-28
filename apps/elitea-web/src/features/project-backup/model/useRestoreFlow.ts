@@ -17,6 +17,7 @@ import {
 
 import { useRestoreActions, useRestoreJob, type PreviewRequest } from '../api/backupApi';
 import { isActive } from './backupState';
+import { faultCodeOf } from './faults';
 
 type RestoreStep = 'source' | 'preview' | 'job';
 type RestoreSource = { readonly kind: 'file'; readonly file: File } | { readonly kind: 'kept'; readonly backup: ProjectBackupOutput };
@@ -29,6 +30,8 @@ export interface RestoreFlow {
   readonly source: RestoreSource | undefined;
   readonly chooseFile: (file: File | undefined) => void;
   readonly chooseKept: (backup: ProjectBackupOutput) => void;
+  /** The passphrase field is shown: a kept backup says it is encrypted, or the server asked for one. */
+  readonly needsPassphrase: boolean;
   readonly passphrase: string;
   readonly setPassphrase: (value: string) => void;
   readonly previewing: boolean;
@@ -50,6 +53,10 @@ export interface RestoreFlow {
   readonly canceling: boolean;
   readonly cancelError: unknown;
   readonly cancelJob: () => void;
+  /** The uploaded file is deleted from the server (it is kept 24 hours only to read the preview). */
+  readonly discardUpload: () => void;
+  readonly discarding: boolean;
+  readonly discardError: unknown;
   /** Back to the first step (after a result, a refusal or a change of mind). */
   readonly reset: () => void;
   /** Back from the preview to the choice of the archive, keeping what was chosen. */
@@ -64,6 +71,14 @@ function defaultMode(preview: RestorePreviewOutput): RestoreMode {
 
 function defaultSelection(preview: RestorePreviewOutput): ReadonlySet<BackupCategoryId> {
   return new Set(preview.categories.filter((plan) => plan.in_archive && plan.selectable && plan.selected_by_default).map((plan) => plan.category));
+}
+
+/** Asked for only when the file is known to be encrypted: a kept backup says so, an upload is told by the server. */
+function passphraseNeeded(source: RestoreSource | undefined, previewError: unknown): boolean {
+  if (source === undefined) return false;
+  if (source.kind === 'kept') return source.backup.encrypted;
+  const code = previewError === undefined || previewError === null ? undefined : faultCodeOf(previewError);
+  return code === 'backup.passphrase_required' || code === 'backup.passphrase_wrong';
 }
 
 function previewRequest(source: RestoreSource, passphrase: string): PreviewRequest {
@@ -143,6 +158,7 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
     source,
     chooseFile: (file) => choose(file === undefined ? undefined : { kind: 'file', file }),
     chooseKept: (backup) => choose({ kind: 'kept', backup }),
+    needsPassphrase: passphraseNeeded(source, actions.preview.error),
     passphrase,
     setPassphrase,
     previewing: actions.preview.isPending,
@@ -172,6 +188,18 @@ export function useRestoreFlow(projectId: string, projectName: string): RestoreF
     cancelJob: () => {
       if (jobId !== undefined) actions.cancel.mutate(jobId);
     },
+    discardUpload: () => {
+      if (preview === undefined || source?.kind !== 'file') return;
+      actions.discardPreview.mutate(preview.id, {
+        onSuccess: () => {
+          setPreview(undefined);
+          setSelected(new Set());
+          setStep('source');
+        },
+      });
+    },
+    discarding: actions.discardPreview.isPending,
+    discardError: actions.discardPreview.error,
     reset,
     back: () => {
       actions.start.reset();

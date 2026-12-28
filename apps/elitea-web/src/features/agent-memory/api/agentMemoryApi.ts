@@ -12,6 +12,7 @@
  * the permission list.
  */
 import {
+  approveAgentMemory,
   clearAgentMemory,
   deleteAgentMemoryEntry,
   getAgentMemoryEntry,
@@ -59,4 +60,26 @@ export async function clearAllAgentMemory(projectId: string, applicationId: Agen
 /* manifest: agentMemory.optOut */
 export async function setAgentMemoryOptedOut(projectId: string, applicationId: AgentId, optedOut: boolean): Promise<void> {
   await setAgentMemoryOptOut(projectId, applicationId, { opted_out: optedOut });
+}
+
+/** Most calls of one approval: each approves at most 200 entries, and the loop stops here whatever the server says. */
+const APPROVE_ROUNDS_MAX = 50;
+
+/**
+ * Approves the pending entries of one agent that the caller may approve. The
+ * server takes at most 200 entries in one transaction and says `more` when
+ * some are left, so the call is repeated. `restoreId` limits it to the entries
+ * one restore wrote.
+ */
+/* manifest: agentMemory.approveAll */
+export async function approveAllAgentMemory(projectId: string, applicationId: AgentId, restoreId?: string): Promise<number> {
+  let approved = 0;
+  for (let round = 0; round < APPROVE_ROUNDS_MAX; round += 1) {
+    const answer = bodyOf<{ readonly approved: number; readonly more: boolean }>(
+      await approveAgentMemory(projectId, applicationId, restoreId === undefined ? {} : { restore_id: restoreId }),
+    );
+    approved += answer.approved;
+    if (!answer.more || answer.approved === 0) break;
+  }
+  return approved;
 }
