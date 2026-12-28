@@ -21,6 +21,8 @@ import { GridRowModes } from '@mui/x-data-grid';
 
 import { handleCopy } from '@/shared/lib/clipboard';
 
+import { hostListProblem, normalizeHostList, splitHostText } from '@/shared/lib/secretHosts';
+
 import type { Secret } from './types';
 
 /* ── Row representation ────────────────────────────────────────────────── */
@@ -30,13 +32,16 @@ export interface SecretRow extends Secret {
   /** Display value — masked by default, plaintext when revealed. */
   secretValue: string;
   readonly isNew: boolean;
+  /** The allowed hosts as typed: separated by commas, spaces or lines. */
+  hostsText: string;
 }
 
 /* ── Mutation callback types ──────────────────────────────────────────── */
 
 export interface SecretMutations {
-  createSecret: (name: string, value: string) => void;
-  updateSecret: (oldName: string, name: string, value: string) => void;
+  createSecret: (name: string, value: string, allowedHosts: readonly string[]) => void;
+  /** `value` undefined keeps the stored value; `allowedHosts` undefined keeps the stored list. */
+  updateSecret: (oldName: string, name: string, value: string | undefined, allowedHosts: readonly string[] | undefined) => void;
   deleteSecret: (name: string) => void;
   hideSecret: (name: string) => void;
   showSecret: (name: string) => Promise<{ value: string; secretName: string }>;
@@ -202,14 +207,24 @@ export function useSecretsActions(): SecretsActionsResult {
       const mutations = mutationsRef.current;
       if (!mutations) return;
 
+      const typedHosts = splitHostText(row.hostsText);
+      if (hostListProblem(typedHosts)) return;
       if (row.isNew) {
         if (row.name && row.secretValue) {
-          mutations.createSecret(row.name, row.secretValue);
+          mutations.createSecret(row.name, row.secretValue, normalizeHostList(typedHosts));
         }
         setRows((prev) => prev.filter((r) => r.id !== rowId));
       } else {
-        if (row.name && row.secretValue) {
-          mutations.updateSecret(row.name, row.name, row.secretValue);
+        const hosts = normalizeHostList(typedHosts);
+        const hostsChanged = hosts.join('\n') !== row.allowedHosts.join('\n');
+        // An empty value keeps the stored one: a change of the list alone is saved.
+        if (row.name && (row.secretValue || hostsChanged)) {
+          mutations.updateSecret(
+            row.name,
+            row.name,
+            row.secretValue || undefined,
+            hostsChanged ? hosts : undefined,
+          );
         }
         setRowModesModel((prev) => ({
           ...prev,
@@ -229,7 +244,7 @@ export function useSecretsActions(): SecretsActionsResult {
         if (!row) return prev;
         if (row.isNew) return prev.filter((r) => r.id !== rowId);
         return prev.map((r) =>
-          r.id === rowId ? { ...r, secretValue: r.secretName } : r,
+          r.id === rowId ? { ...r, secretValue: r.secretName, hostsText: r.allowedHosts.join(', ') } : r,
         );
       });
 

@@ -7,6 +7,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 )
 
 // projectVaultHeaderSecrets reads the `{{secret.NAME}}` references of the
@@ -18,7 +19,9 @@ type projectVaultHeaderSecrets struct {
 }
 
 func (s projectVaultHeaderSecrets) ReadMCPHeaderSecret(ctx context.Context, projectID objectids.ProjectID, name string) (string, bool, error) {
-	value, err := s.vault.ResolveSecretValue(ctx, projectID.String(), "{{secret."+name+"}}")
+	// Load Tools sends the headers to one server URL (in ctx): a secret with a
+	// list of allowed hosts resolves only for a URL on the list.
+	value, err := s.vault.ResolveSecretValueFor(ctx, projectID.String(), "{{secret."+name+"}}", secrethosts.DestinationsFrom(ctx)...)
 	if errors.Is(err, v2secrets.ErrSecretNotFound) || errors.Is(err, v2secrets.ErrVaultAbsent) ||
 		errors.Is(err, v2secrets.ErrSecretNotString) {
 		return "", false, nil

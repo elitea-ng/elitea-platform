@@ -2085,11 +2085,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// previous path, with the reason of the setting that switches it off. No
 	// permission.
 	//
-	// 452: shared/0452_project_backups.sql, the journal of project backups and
+	// 450: shared/0450_console_assistant_panels.sql, the panel of the console
+	// assistant and the turns it starts (the fifteen minutes count from the
+	// panel's opening). No permission.
+	//
+	// 451: shared/0451_project_backups.sql, the journal of project backups and
 	// restores, the archives the server keeps for 7 days, and the permissions
 	// project.backup.create, project.backup.download and project.restore.apply for
-	// the project role admin (issue 3920). 450 and 451 belong to other branches.
-	require.EqualValues(t, 452, Head(shared))
+	// the project role admin (issue 3920).
+	require.EqualValues(t, 451, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

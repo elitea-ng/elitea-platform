@@ -16,14 +16,22 @@ const (
 	AdminAssistantGrantInvalid Code = "admin_assistant.grant_invalid"
 	// The grant of the console assistant is accepted by its own tool calls and by no other request, so this request was refused.
 	AdminAssistantGrantNotAccepted Code = "admin_assistant.grant_not_accepted"
+	// The console assistant is not ready on this deployment yet, so it could not be opened.
+	AdminAssistantNotReady Code = "admin_assistant.not_ready"
+	// This assistant panel was closed or ran out of its fifteen minutes, so no turn can start in it.
+	AdminAssistantPanelClosed Code = "admin_assistant.panel_closed"
 	// The person this assistant turn acts for is suspended or was removed, so the call was refused.
 	AdminAssistantPersonUnavailable Code = "admin_assistant.person_unavailable"
+	// The console assistant does not open in a sealed session.
+	AdminAssistantSealedSession Code = "admin_assistant.sealed_session"
 	// The browser sign-in this assistant turn was started from has ended, so the call was refused.
 	AdminAssistantSessionEnded Code = "admin_assistant.session_ended"
 	// The console assistant is switched off on this deployment, so the call was refused.
 	AdminAssistantSwitchedOff Code = "admin_assistant.switched_off"
 	// This administration tool is not offered to the assistant, so nothing was run.
 	AdminAssistantToolNotOffered Code = "admin_assistant.tool_not_offered"
+	// The assistant is still starting the last turn of this panel, so a new turn was not started.
+	AdminAssistantTurnPending Code = "admin_assistant.turn_pending"
 	// The grant of this assistant turn belongs to another person, so the call was refused.
 	AdminAssistantWrongPerson Code = "admin_assistant.wrong_person"
 	// The tool arguments are not valid for this tool, so nothing was run.
@@ -902,6 +910,14 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// The secret is limited to listed hosts, and this place does not name a host.
+	SecretDestinationUnknown Code = "secret.destination_unknown"
+	// The secret is limited to other hosts, so it was not sent to this host.
+	SecretHostNotAllowed Code = "secret.host_not_allowed"
+	// The secret has no list of allowed hosts, and this deployment requires one.
+	SecretHostsRequired Code = "secret.hosts_required"
+	// The list of allowed hosts could not be read, so the secret was not used.
+	SecretHostsUnreadable Code = "secret.hosts_unreadable"
 	// The skill chosen to be replaced has a base version that is not a draft, so it cannot be replaced.
 	SkillBaseNotDraft Code = "skill.base_not_draft"
 	// A skill with this name already exists in the project.

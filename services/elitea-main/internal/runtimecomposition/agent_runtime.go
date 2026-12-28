@@ -203,6 +203,7 @@ func (runtime *CurrentConfigurationsRuntime) NewProjectOwnedToolkitSettingsResol
 	if err != nil {
 		return nil, err
 	}
+	unsecreter = unsecreter.WithHostsRequirement(secretHostsRequirement(pool))
 	expander, err := configurationapp.NewCurrentExpansionService(runtime.scope, runtime.rows, unsecreter)
 	if err != nil {
 		return nil, err

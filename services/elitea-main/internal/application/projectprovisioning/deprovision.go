@@ -199,7 +199,7 @@ WHERE (resource_project_id = $1 OR projection_project_id = $1)
 
 // backupJobActiveSQL tells whether the project has a backup or restore job that
 // is queued or running. to_regclass keeps the statement valid on a database
-// that has not run migration 0452.
+// that has not run migration 0451.
 const backupJobActiveSQL = `
 SELECT CASE WHEN to_regclass('centry.project_backup_jobs') IS NULL THEN false
   ELSE EXISTS (SELECT 1 FROM centry.project_backup_jobs WHERE (project_guid = $1 OR target_project_guid = $1) AND state IN ('queued', 'running')) END`

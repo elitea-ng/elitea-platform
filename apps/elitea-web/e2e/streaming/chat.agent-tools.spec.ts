@@ -77,7 +77,7 @@ const INTERNAL_TOOL_NAMES = [
 const testIdFor = (toolName: string): string => `internal-tool-${toolName}`;
 
 test('internal tools all on, agent-as-tool attached — and the agent still answers', async ({ page }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(900_000);
   const name = `${AUTOTEST_PREFIX}tools-${Date.now() % 1_000_000}`;
 
   // ── 1. Author the agent through the form ────────────────────────────────
@@ -223,7 +223,8 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
       // ~11k prompt tokens of tool schemas to prefill on a CPU runner, on top
       // of the turn: the 16k slot (deploy/real-llm/models.ini) holds them, the
       // old 90 s did not hold the prefill of a retry that missed the slot's cache.
-      timeout: 180_000,
+      // A slow runner reads 25 tokens per second: 8 minutes.
+      timeout: 600_000,
       message: 'no stored answer — the runtime refused a profile the admission gates let through',
     });
   } finally {

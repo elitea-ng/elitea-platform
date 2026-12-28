@@ -51,7 +51,8 @@ jobs:
   real-llm:
     name: Real model, ${{ matrix.worker }} runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A cold image cache makes the build alone take about 55 minutes.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +106,15 @@ jobs:
           # A scheduled run on main is a cache writer by default, and this lane
           # is not the one that should be: it reads main's caches and writes nothing into the 10 GB cap.
           cache-write: "false"
+      # The agent with every built-in tool sends about 12,000 tokens of tool
+      # schemas. The runner's CPU reads 25 to 50 of them per second, so the
+      # worker's default of 120 s without a first byte ends the call. The limit's
+      # maximum is 300 s.
+      - name: Give the worker time for a model on a CPU
+        working-directory: ${{ github.workspace }}/deploy/runtime
+        run: |
+          jq '.limits.model_response_header_timeout_millis = 300000 | .limits.model_stream_idle_timeout_millis = 300000' \
+            worker-runtime.rust.json > worker-runtime.real-llm.json
       - name: Run the superset against a fresh real-model stack
         working-directory: ${{ github.workspace }}
         env:
@@ -112,6 +122,7 @@ jobs:
           CI: "true"
           STANDALONE_SKIP_BUILD: "1"
           STANDALONE_WORKER: ${{ matrix.worker }}
+          STANDALONE_WORKER_RUNTIME: ./runtime/worker-runtime.real-llm.json
           COMPOSE_PROFILES: real-llm
           LLM_PROVIDER: vllm
           LLM_API_BASE: http://llm-real:8090

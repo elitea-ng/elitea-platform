@@ -48,6 +48,16 @@ export function stepMarks(step: AgentPlanStep): readonly { readonly tone: Status
 }
 
 /** What the plan asks of its person now, in a sentence. */
+/** The stored client of a plan the console assistant made, as the server writes it. */
+const ASSISTANT_CLIENT = 'console_assistant';
+
+/** The name of who made the plan: the assistant by its own name, any client as registered. */
+export function planClientName(plan: Pick<AgentPlan, 'client' | 'via'>): string {
+  return plan.client === ASSISTANT_CLIENT || (plan.via === 'assistant' && plan.client === '')
+    ? t('pages.admin.agentPlan.clientConsoleAssistant', 'Console assistant')
+    : plan.client;
+}
+
 export function planNotice(plan: AgentPlan): string {
   switch (plan.state) {
     case 'pending_slots':

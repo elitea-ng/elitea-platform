@@ -36,9 +36,19 @@ const (
 // Failure is a typed refusal with a stable code. invalid_input and
 // inputs_too_large wrap ErrInvalid; policy_denied wraps ErrUnauthorized;
 // nondeterministic_inputs wraps ErrNonDeterministic.
-type Failure struct{ Code string }
+type Failure struct {
+	Code string
+	// Detail is a sentence for the person who runs the action (which secret
+	// may not go to which host). It never holds a value.
+	Detail string
+}
 
-func (f *Failure) Error() string { return "HTTP action refused: " + f.Code }
+func (f *Failure) Error() string {
+	if f.Detail != "" {
+		return "HTTP action refused: " + f.Code + ": " + f.Detail
+	}
+	return "HTTP action refused: " + f.Code
+}
 func (f *Failure) Unwrap() error {
 	switch f.Code {
 	case CodePolicyDenied:

@@ -43,6 +43,7 @@ function elevationEndingIn(seconds: number): AdminConsoleElevation {
 /** The document: `configuration` at `level` (or closed), and the elevation. */
 function documentOf(level: 'write' | null, elevation: AdminConsoleElevation | null): AdminConsoleDocument {
   return {
+    assistant_available: false,
     areas: [
       {
         id: 'security',

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
@@ -270,7 +272,7 @@ func (w *currentExpansionWalker) expandReference(
 		return err
 	}
 	if w.request.Unsecret {
-		unsecreted, unsecretErr := w.service.unsecreter.Unsecret(ctx, configuration.ProjectID, data)
+		unsecreted, unsecretErr := w.service.unsecreter.Unsecret(secrethosts.WithType(ctx, configuration.Type), configuration.ProjectID, data)
 		if unsecretErr != nil {
 			return currentExpansionDependencyError(ctx, unsecretErr)
 		}
@@ -516,6 +518,10 @@ func currentExpansionDependencyError(ctx context.Context, err error) error {
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	var refusal *secrethosts.Refusal
+	if errors.As(err, &refusal) {
+		return fmt.Errorf("%w: %w", ErrCurrentExpansionForbidden, refusal)
 	}
 	return newCurrentExpansionError(CurrentExpansionDependencyCode)
 }

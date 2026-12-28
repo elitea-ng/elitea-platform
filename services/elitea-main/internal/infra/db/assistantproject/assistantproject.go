@@ -67,6 +67,11 @@ func ID(ctx context.Context, q Querier) (objectids.ProjectID, bool, error) {
 	return read(ctx, q, ` WHERE ready_at IS NOT NULL`)
 }
 
+// Current returns the hidden project, ready or not, and false when none exists.
+func Current(ctx context.Context, q Querier) (objectids.ProjectID, bool, error) {
+	return read(ctx, q, ``)
+}
+
 // Pending returns the half-made project of an interrupted start, and false when
 // there is none.
 func Pending(ctx context.Context, q Querier) (objectids.ProjectID, bool, error) {

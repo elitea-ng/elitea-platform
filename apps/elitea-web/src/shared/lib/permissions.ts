@@ -202,7 +202,7 @@ export const PERMISSIONS = {
   },
   /**
    * Project backup and restore (issue 3920), granted to the project role admin
-   * by `migrations/shared/0452_project_backups.sql`.
+   * by `migrations/shared/0451_project_backups.sql`.
    */
   projectBackup: {
     create: 'project.backup.create',

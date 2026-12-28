@@ -4,5 +4,11 @@
     "display_name": "E2E Agent",
     "kind": "mcp",
     "redirect_uris": ["http://127.0.0.1/callback"]
+  },
+  {
+    "client_id": "e2e.admin.agent.burst",
+    "display_name": "E2E Agent Burst",
+    "kind": "mcp",
+    "redirect_uris": ["http://127.0.0.1/callback"]
   }
 ]

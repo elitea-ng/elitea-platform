@@ -99,7 +99,7 @@ const SECRET_NAME_RE = /^[A-Za-z0-9_]{1,128}$/;
 /** A blank, editable row for a secret not saved yet, named `name` when that is a valid secret name. */
 function newSecretRow(name = ''): SecretRow {
   const initialName = SECRET_NAME_RE.test(name) ? name : '';
-  return { id: `new-${Date.now()}`, name: initialName, secretName: '', isDefault: false, secretValue: '', isNew: true };
+  return { id: `new-${Date.now()}`, name: initialName, secretName: '', isDefault: false, allowedHosts: [], hostsText: '', secretValue: '', isNew: true };
 }
 
 /** Split out purely to keep `SecretsContent`'s own `useEffect` count within the §3.5 budget (3) — syncs the memoized mutations wrapper into the actions hook whenever either reference changes. */
@@ -177,6 +177,8 @@ export const SecretsContent = memo(function SecretsContent({
           name: s.name,
           secretName: s.secretName,
           isDefault: s.isDefault,
+          allowedHosts: s.allowedHosts,
+          hostsText: s.allowedHosts.join(', '),
           secretValue: s.secretName,
           isNew: false,
         }));
@@ -226,9 +228,9 @@ export const SecretsContent = memo(function SecretsContent({
   // Memoize the mutations wrapper so the hook doesn't get a new ref every render
   const mutationsWrapper = useMemo(
     () => ({
-      createSecret: (name: string, value: string) => {
+      createSecret: (name: string, value: string, allowedHosts: readonly string[]) => {
         createMutation.mutate(
-          { name, value },
+          { name, value, allowedHosts },
           {
             onError: (err: unknown) => {
               setToast({
@@ -241,9 +243,9 @@ export const SecretsContent = memo(function SecretsContent({
           },
         );
       },
-      updateSecret: (oldName: string, name: string, value: string) => {
+      updateSecret: (oldName: string, name: string, value: string | undefined, allowedHosts: readonly string[] | undefined) => {
         updateMutation.mutate(
-          { name: oldName, params: { name, value } },
+          { name: oldName, params: { name, value, allowedHosts } },
           {
             onError: (err: unknown) => {
               setToast({

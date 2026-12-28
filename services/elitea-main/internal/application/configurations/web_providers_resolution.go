@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -202,7 +203,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		data = map[string]any{}
 	}
 	if w.request.Mode == CurrentToolkitSettingsClaimMode {
-		unsecreted, err := w.resolver.unsecreter.Unsecret(ctx, configuration.ProjectID, data)
+		unsecreted, err := w.resolver.unsecreter.Unsecret(secrethosts.WithType(ctx, configuration.Type), configuration.ProjectID, data)
 		if err != nil {
 			return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 		}

@@ -88,11 +88,11 @@ test('ELITEA-1073/1070/1071: the "Create new secret" shortcut opens Settings →
   expect(secretsPage.url()).toContain('/settings/secrets');
   expect(secretsPage.url()).toContain('createSecret=1');
 
-  // The creation row is already active: a grid with two textboxes (name, value) and a Save button, with no manual "+" click.
+  // The creation row is already active: a grid with three textboxes (name, value, the optional allowed hosts) and a Save button, with no manual "+" click.
   const grid = secretsPage.getByRole('grid');
   await expect(grid).toBeVisible({ timeout: 20_000 });
   const rowInputs = grid.getByRole('textbox');
-  await expect(rowInputs).toHaveCount(2, { timeout: 10_000 });
+  await expect(rowInputs).toHaveCount(3, { timeout: 10_000 });
 
   const secretName = `${AUTOTEST_PREFIX}secret_${RUN_ID}`;
   await rowInputs.nth(0).fill(secretName);

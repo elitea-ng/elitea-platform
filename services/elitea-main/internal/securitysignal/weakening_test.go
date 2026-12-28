@@ -37,6 +37,9 @@ var adrDecision8Kinds = []string{
 	// ADR-0039 Amendment 2, A2.9 (issue 4134): the delegation setting that
 	// requires a second approver is turned off.
 	"delegation_second_approver_off",
+	// Issue 4105: the setting that makes a project secret need a list of
+	// allowed hosts is turned off.
+	"secret_hosts_requirement_off",
 	// ADR-0039 Amendment 2, A2.6 (issue 4133): the credential governance mode
 	// is lowered.
 	"credential_governance_weakened",

@@ -1,0 +1,66 @@
+# The answers of the console assistant's routes (assistant_routes_postgres_integration_test.go).
+# state route principal answer
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} super_admin 204
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} admin 204
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} llm_manager 204
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} project_administrator 204
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} security_auditor 204
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} emergency_access 204
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} member_no_role 204
+switched_off DELETE /api/v2/console/assistant/panels/{panelID} no_credential 401 no_credential
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events super_admin 204
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events admin 204
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events llm_manager 204
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events project_administrator 204
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events security_auditor 204
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events emergency_access 204
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events member_no_role 204
+switched_off GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events no_credential 401 no_credential
+switched_off POST /api/v2/console/assistant/panels super_admin 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels admin 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels llm_manager 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels project_administrator 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels security_auditor 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels emergency_access 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels member_no_role 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels no_credential 401 no_credential
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns super_admin 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns admin 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns llm_manager 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns project_administrator 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns security_auditor 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns emergency_access 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns member_no_role 403 admin_assistant.switched_off
+switched_off POST /api/v2/console/assistant/panels/{panelID}/turns no_credential 401 no_credential
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} super_admin 204
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} admin 204
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} llm_manager 204
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} project_administrator 204
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} security_auditor 204
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} emergency_access 204
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} member_no_role 204
+switched_on DELETE /api/v2/console/assistant/panels/{panelID} no_credential 401 no_credential
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events super_admin 204
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events admin 204
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events llm_manager 204
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events project_administrator 204
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events security_auditor 204
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events emergency_access 204
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events member_no_role 204
+switched_on GET /api/v2/console/assistant/turns/{projectID}/{executionID}/events no_credential 401 no_credential
+switched_on POST /api/v2/console/assistant/panels super_admin 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels admin 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels llm_manager 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels project_administrator 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels security_auditor 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels emergency_access 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels member_no_role 403 admin.permission_not_held
+switched_on POST /api/v2/console/assistant/panels no_credential 401 no_credential
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns super_admin 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns admin 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns llm_manager 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns project_administrator 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns security_auditor 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns emergency_access 503 admin_assistant.not_ready
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns member_no_role 403 admin.permission_not_held
+switched_on POST /api/v2/console/assistant/panels/{panelID}/turns no_credential 401 no_credential

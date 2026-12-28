@@ -20,6 +20,7 @@ pub mod browser;
 pub(crate) mod carrier;
 pub(crate) mod confluence;
 pub(crate) mod connector_client;
+pub mod console_assistant;
 #[cfg(feature = "toolkit-data-analysis")]
 pub mod data_analysis;
 #[cfg(feature = "toolkit-delta-lake")]
