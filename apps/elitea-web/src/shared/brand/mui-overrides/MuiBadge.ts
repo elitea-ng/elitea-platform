@@ -11,7 +11,7 @@ export const MuiBadge: EliteaComponents['MuiBadge'] = {
       height: '1rem',
       minWidth: '1rem',
       borderRadius: theme.vars.shape.radiusMd,
-      padding: `0 ${theme.spacing(0.5625)}`,
+      padding: theme.spacing(0, 0.5),
       background: theme.vars.palette.background.tabButton.active,
     }),
   },

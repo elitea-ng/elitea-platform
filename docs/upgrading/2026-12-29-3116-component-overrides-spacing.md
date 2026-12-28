@@ -1,0 +1,31 @@
+# The component styles of the web theme take their spacing from the scale (#3116, ADR-0062)
+
+**What changed.** The styles that the web theme gives to its components take each padding and gap from the spacing scale.
+Before, 27 of them were lengths in rem or steps that are not on the scale. The loading ring in a button takes the colour of
+the button's label.
+
+In comfortable density these parts look different:
+
+| Part | Before | After |
+| --- | --- | --- |
+| `Button` and `BaseBtn`, space between the icon and the label: `tertiary`, `elitea` (tertiary, alarm), `text` | 10 px | 8 px, as in the other buttons |
+| the same space in `iconLabel` | 6 px | 8 px |
+| `text` button, space at the left and right of the label | 6 px | 8 px |
+| small checkbox, the box that takes the click | 26 px | 30 px |
+| large checkbox, the same box | 40 px | 36 px |
+| badge, space at each side of the number | 4.5 px | 4 px |
+
+The height of a button (28 px), of an icon button (28 px) and of a toggle (28 px) does not change on the web. In the desktop
+app a button has no fixed height, so its height follows the smaller padding.
+
+In compact density these spacings now shrink with the rest of the page. A toggle has the height of a button, 28 px, in
+compact density too. Before, it was 25 px.
+
+**The loading ring.** The ring in a button (`Button`, `BaseBtn`) reads `currentColor` in place of `role.primary`.
+`role.primary` is the fill of a primary button, so the ring could not be seen on that fill, and on a dark page it read
+2.2–2.7 to 1. Rings outside a button do not change.
+
+**Who is affected.** Each deployment, with each brand pack: no token changes. If you compare pictures of the pages, the parts
+in the table differ.
+
+**What to do.** Nothing. A call site that wants another colour for its ring passes `color` to `CircularProgress`.

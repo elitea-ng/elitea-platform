@@ -18,9 +18,10 @@ export const MuiToggleButton: EliteaComponents['MuiToggleButton'] = {
       alignItems: 'center',
       justifyContent: 'center',
       marginLeft: 0,
-      // Baseline `TabGroupButton.jsx:139` is `0.375rem 0.5rem` = 6px 8px.
-      // `spacing(0.375)` is 3px — the vertical padding was half the baseline.
-      padding: theme.spacing(0.75, 1),
+      // The height of a button beside it, in each density: the padding alone
+      // gives 24px in comfortable and 22px in compact.
+      minHeight: '1.75rem',
+      padding: theme.spacing(0.5, 1),
       textTransform: 'none',
       fontFamily: theme.typography.fontFamily,
       ...typeScale(theme.typography.labelSmall),

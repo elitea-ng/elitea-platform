@@ -32,7 +32,9 @@ import { typeScale } from '../typeScale';
  * Its own file purely for `MuiButton.ts`'s `max-lines` budget — R-T12 wants
  * one MUI key per file, and this is still that key.
  *
- * TWO DELIBERATE DEVIATIONS from the baseline text:
+ * THREE DELIBERATE DEVIATIONS from the baseline text:
+ *  - `padding` is a step of the spacing scale, 4px above and below in place
+ *    of 6px. The fixed height sets the size, so the button looks the same.
  *  - font is `theme.typography.labelSmall` rather than a literal
  *    `0.75rem/500/1rem`. Identical values at the default pack, but R-T11
  *    bans ad-hoc sizes, and going through the variant means a pack that
@@ -58,7 +60,7 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     borderRadius: theme.vars.shape.radiusPill,
     gap: theme.spacing(1),
     height: '1.75rem',
-    padding: theme.spacing(0.75, 2),
+    padding: theme.spacing(0.5, 2),
     minWidth: '3rem',
     '& .MuiButton-startIcon': {
       margin: 0,

@@ -74,23 +74,23 @@ export const MuiCheckbox: EliteaComponents['MuiCheckbox'] = {
   variants: [
     {
       props: { size: 'xs' },
-      style: { padding: '0.25rem', '& .MuiSvgIcon-root': { width: '0.75rem', height: '0.75rem' } },
+      style: ({ theme }) => ({ padding: theme.spacing(0.5), '& .MuiSvgIcon-root': { width: '0.75rem', height: '0.75rem' } }),
     },
     {
       props: { size: 'small' },
-      style: { padding: '0.375rem', '& .MuiSvgIcon-root': { width: '0.875rem', height: '0.875rem' } },
+      style: ({ theme }) => ({ padding: theme.spacing(1), '& .MuiSvgIcon-root': { width: '0.875rem', height: '0.875rem' } }),
     },
     {
       props: { size: 'medium' },
-      style: { padding: '0.5rem', '& .MuiSvgIcon-root': { width: '1rem', height: '1rem' } },
+      style: ({ theme }) => ({ padding: theme.spacing(1), '& .MuiSvgIcon-root': { width: '1rem', height: '1rem' } }),
     },
     {
       props: { size: 'large' },
-      style: { padding: '0.625rem', '& .MuiSvgIcon-root': { width: '1.25rem', height: '1.25rem' } },
+      style: ({ theme }) => ({ padding: theme.spacing(1), '& .MuiSvgIcon-root': { width: '1.25rem', height: '1.25rem' } }),
     },
     {
       props: { size: 'xl' },
-      style: { padding: '0.75rem', '& .MuiSvgIcon-root': { width: '1.5rem', height: '1.5rem' } },
+      style: ({ theme }) => ({ padding: theme.spacing(1.5), '& .MuiSvgIcon-root': { width: '1.5rem', height: '1.5rem' } }),
     },
   ],
 };

@@ -21,6 +21,13 @@ describe('BaseModal', () => {
     expect(queryByText('Hidden')).not.toBeInTheDocument();
   });
 
+  it('the close button has the narrow side padding of an icon, so it stays a circle', () => {
+    const { getByRole } = renderWithTheme(<BaseModal open title="T" content="c" onClose={vi.fn()} />);
+    const close = getComputedStyle(getByRole('button', { name: 'Close' }));
+    expect(close.paddingLeft).toMatch(/^calc\(0\.5 \* var\(--el-spacing\b/);
+    expect(close.paddingRight).toBe(close.paddingLeft);
+  });
+
   it('a wide complex modal is wider than the default one (#2097)', () => {
     const widthOf = (wide: boolean): number => {
       const { getByRole, unmount } = renderWithTheme(
