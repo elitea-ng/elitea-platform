@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AgentAutomaticAction, AgentWorkforcePolicy } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
 
@@ -94,6 +95,10 @@ function mock(current: AgentWorkforcePolicy, actions: AgentAutomaticAction[] = [
   );
   return record;
 }
+
+const parentOf = (element: Element): Element => element.parentElement as Element;
+/** The text field around its input: the input stands in its frame, the frame in the field. */
+const fieldOf = (input: Element): Element => parentOf(parentOf(input));
 
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
@@ -204,6 +209,29 @@ describe('WorkforcePolicyPanel', () => {
     expect(screen.queryByTestId('agent-workforce-action-keep-00000013-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId('agent-workforce-action-object-00000013-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-workforce-action-error-00000013-0000-4000-8001-000000000000')).toHaveTextContent('The grace period is over.');
+  });
+
+  it('spaces the policy and its rules on the spacing scale', async () => {
+    mock(policy());
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
+    const form = await screen.findByTestId('agent-workforce-policy');
+    const gapAround = (element: Element): string => getComputedStyle(parentOf(element)).gap;
+    expect(getComputedStyle(parentOf(form)).gap).toBe(spacingStep(3));
+    expect(getComputedStyle(form).gap).toBe(spacingStep(2));
+    for (const name of ['auto-hire', 'auto-dismiss', 'auto-feedback']) expect(gapAround(screen.getByTestId(`agent-workforce-policy-${name}`).closest('label') as Element), name).toBe(spacingStep(1));
+    for (const name of ['min-runs', 'listing-min-reviews']) expect(gapAround(fieldOf(screen.getByTestId(`agent-workforce-policy-${name}`))), name).toBe(spacingStep(2));
+    expect(getComputedStyle(screen.getByTestId('agent-workforce-policy-rules')).gap).toBe(spacingStep(1.5));
+    expect(gapAround(fieldOf(screen.getByTestId('agent-workforce-rule-unused-0')))).toBe(spacingStep(1));
+    expect(getComputedStyle(parentOf(screen.getByTestId('agent-workforce-policy-save'))).gap).toBe(spacingStep(1));
+  });
+
+  it('spaces the automatic actions on the spacing scale', async () => {
+    mock(policy(), [action()]);
+    renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
+    const row = getComputedStyle(await screen.findByTestId('agent-workforce-action-00000012-0000-4000-8001-000000000000'));
+    expect([row.gap, row.paddingTop, row.paddingBottom]).toEqual([spacingStep(0.5), spacingStep(1), spacingStep(1)]);
+    expect(getComputedStyle(screen.getByTestId('agent-workforce-actions')).gap).toBe(spacingStep(1));
+    expect(getComputedStyle(parentOf(screen.getByTestId('agent-workforce-action-undo-00000012-0000-4000-8001-000000000000'))).gap).toBe(spacingStep(1));
   });
 });
 
