@@ -529,6 +529,72 @@ async fn a_launch_without_a_version_sends_an_empty_version_id() {
 }
 
 #[tokio::test]
+async fn admit_delegated_launch_round_trips_claim_lineage_and_receipt() {
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
+    use elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchRequest;
+    use elitea_platform_rpc::pb;
+    let app = ApplicationId::from_test_number(12);
+    let version = ApplicationVersionId::from_test_number(34);
+    let launch_id = "a".repeat(64);
+    let launch_digest = "b".repeat(64);
+    let def_digest = "c".repeat(64);
+    let args_digest = "d".repeat(64);
+    let tools = FakeInternalTools::new("actor").with_admit_launch(
+        "pipeline",
+        app,
+        pb::AdmitDelegatedLaunchResponseV1 {
+            admitted: true,
+            application_id: app.to_string(),
+            version_id: version.to_string(),
+            kind: "pipeline".to_owned(),
+            name: "Report".to_owned(),
+            launch_id: launch_id.clone(),
+            launch_digest_sha256: launch_digest.clone(),
+            definition_sha256: def_digest.clone(),
+            admitted_depth: 1,
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
+        },
+    );
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let resp = client
+        .admit_delegated_launch(
+            &bearer,
+            AdmitDelegatedLaunchRequest {
+                project_id: project(7),
+                parent_execution_id: "0123456789abcdef0123456789abcdef".to_owned(),
+                parent_generation: 2,
+                kind: "pipeline".to_owned(),
+                id: app,
+                version_id: Some(version),
+                active_ancestor_ids: Vec::new(),
+                current_depth: 0,
+                claim_id: "claim-1".to_owned(),
+                fence_token: Bytes::from(vec![0x5a; 32]),
+                parent_launch_id: String::new(),
+                call_id: "call-1".to_owned(),
+                batch_event_id: "evt-1".to_owned(),
+                ordinal: 1,
+                arguments_sha256: args_digest.clone(),
+            },
+        )
+        .await
+        .expect("admit");
+    assert_eq!(resp.launch_id, launch_id);
+    assert_eq!(resp.launch_digest_sha256, launch_digest);
+    assert_eq!(resp.definition_sha256, def_digest);
+    assert_eq!(resp.admitted_depth, 1);
+    let sent = tools.admit_requests();
+    assert_eq!(sent[0].claim_id, "claim-1");
+    assert_eq!(sent[0].fence_token.as_ref(), &[0x5a; 32]);
+    assert_eq!(sent[0].parent_launch_id, "");
+    assert_eq!(sent[0].call_id, "call-1");
+    assert_eq!(sent[0].batch_event_id, "evt-1");
+    assert_eq!(sent[0].ordinal, 1);
+    assert_eq!(sent[0].arguments_sha256, args_digest);
+}
+
+#[tokio::test]
 async fn a_skill_search_answers_its_entries_and_counts() {
     let entry = pb::SkillSearchEntryV1 {
         skill_id: SkillId::from_test_number(3).to_string(),

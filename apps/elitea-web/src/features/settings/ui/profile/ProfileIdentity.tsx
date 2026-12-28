@@ -39,6 +39,8 @@ import { performLogout } from '@/shared/api/auth';
 import { t } from '@/shared/i18n';
 import { LogoutIcon } from '@/shared/ui/icons/logout-icon';
 
+import { profileAvatarColor } from '../../lib/avatarColor';
+
 export interface ProfileIdentityProps {
   name: string;
   email: string;
@@ -49,16 +51,6 @@ export interface ProfileIdentityProps {
   /** The caller's federated sign-in references. Empty for a Form login. */
   providerRefs?: readonly string[];
   isFetching: boolean;
-}
-
-/** Deterministic per-name avatar colour — same function `ProfileUserInfo` uses. */
-function stringToColor(str: string): string {
-  let hash = 0;
-  for (let index = 0; index < str.length; index += 1) {
-    hash = str.charCodeAt(index) + ((hash << 5) - hash);
-  }
-  // oxlint-disable-next-line elitea/no-raw-color -- deterministic per-user-name avatar colour, not a brand token.
-  return `hsl(${hash % 360}, 50%, 40%)`;
 }
 
 function getInitials(name: string): string {
@@ -121,7 +113,7 @@ export const ProfileIdentity = memo(function ProfileIdentity({
           ) : avatar ? (
             <Box component="img" src={avatar} alt={name} sx={avatarImageSx} />
           ) : (
-            <Box sx={avatarFallbackSx(stringToColor(name))}>{getInitials(name)}</Box>
+            <Box sx={avatarFallbackSx(profileAvatarColor(name))}>{getInitials(name)}</Box>
           )}
           <Typography variant="labelMedium" sx={nameSx}>
             {name}

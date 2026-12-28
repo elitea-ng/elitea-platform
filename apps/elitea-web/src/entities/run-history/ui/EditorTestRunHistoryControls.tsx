@@ -9,7 +9,7 @@ const MAX_RUN_OFFSET = 10000;
 
 export function HistoryLoading(): ReactNode {
   return (
-    <Box data-testid="run-history-loading" sx={{ padding: "2rem" }}>
+    <Box data-testid="run-history-loading" sx={{ padding: 4 }}>
       <CircularProgress size={28} />
     </Box>
   );
@@ -28,7 +28,7 @@ export function PageControls({
 }): ReactNode {
   return (
     <Box
-      sx={{ display: "flex", gap: "0.75rem" }}
+      sx={{ display: "flex", gap: 1.5 }}
       data-testid={
         bounded ? "editor-test-run-pages" : "editor-test-context-pages"
       }
