@@ -1,0 +1,246 @@
+package eliteacore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
+)
+
+// ProjectLifecycle makes and removes the project of a restore into a new
+// project. The product code composes it from the provisioner.
+type ProjectLifecycle interface {
+	Create(ctx context.Context, name string, person objectids.UserID) (objectids.ProjectID, error)
+	Remove(ctx context.Context, project objectids.ProjectID) error
+}
+
+// BackupSink writes a restore (issue 3920). It does not write a second import:
+// the definitions go through the same validators and the same runImport as the
+// import routes, in one transaction.
+type BackupSink struct {
+	h        *Handler
+	projects ProjectLifecycle
+}
+
+// NewBackupSink builds the writer on the handler that owns the import code.
+func NewBackupSink(h *Handler, projects ProjectLifecycle) *BackupSink {
+	return &BackupSink{h: h, projects: projects}
+}
+
+var _ projectbackup.Sink = (*BackupSink)(nil)
+
+// CreateProject makes the project of a restore into a new project.
+func (k *BackupSink) CreateProject(ctx context.Context, name string, person objectids.UserID) (objectids.ProjectID, error) {
+	if k.projects == nil {
+		return objectids.ProjectID{}, errors.New("restore: no project lifecycle")
+	}
+	return k.projects.Create(ctx, name, person)
+}
+
+// RemoveProject removes a project that a failed restore made.
+func (k *BackupSink) RemoveProject(ctx context.Context, project objectids.ProjectID) error {
+	if k.projects == nil {
+		return nil
+	}
+	return k.projects.Remove(ctx, project)
+}
+
+// TakenNames lists the names in use, by type, in lower case.
+func (k *BackupSink) TakenNames(ctx context.Context, target objectids.ProjectID) (map[string]map[string]bool, error) {
+	s, err := tenantschema.Quote(target.String())
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]bool{}
+	queries := []struct{ key, sql string }{
+		{projectbackup.TypeApplication, fmt.Sprintf(`SELECT lower(a.name) FROM %s.applications a WHERE `+repos.NotSystemApplicationSQL("a"), s)},
+		{projectbackup.TypeToolkit, fmt.Sprintf(`SELECT lower(name) FROM %s.elitea_tools`, s)},
+		{projectbackup.TypeSkill, fmt.Sprintf(`SELECT lower(name) FROM %s.skills`, s)},
+	}
+	for _, q := range queries {
+		rows, err := k.h.pool.Query(ctx, q.sql)
+		if err != nil {
+			return nil, fmt.Errorf("restore: read the names in use: %w", err)
+		}
+		set := map[string]bool{}
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			set[name] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		out[q.key] = set
+	}
+	return out, nil
+}
+
+func flatten(defs projectbackup.Definitions) []any {
+	entities := make([]any, 0, len(defs.Applications)+len(defs.Toolkits)+len(defs.Skills))
+	for _, entry := range defs.Applications {
+		entry["entity"] = "applications"
+		entities = append(entities, entry)
+	}
+	for _, entry := range defs.Toolkits {
+		entry["entity"] = "toolkits"
+		entities = append(entities, entry)
+	}
+	for _, entry := range defs.Skills {
+		entry["entity"] = "skills"
+		entities = append(entities, entry)
+	}
+	return entities
+}
+
+// ErrRestoreRefused is a refusal of the import validators. Its text names a
+// field and a rule, never a value of the archive.
+var ErrRestoreRefused = errors.New("restore: the archive was refused by the import rules")
+
+// Validate runs the validators of the import and writes nothing.
+func (k *BackupSink) Validate(ctx context.Context, target objectids.ProjectID, person objectids.UserID, defs projectbackup.Definitions) error {
+	if !target.Valid() {
+		// A new project has no run caps yet; the validators run again against
+		// the project once it exists.
+		return nil
+	}
+	refusal, err := k.h.validateImportEntities(ctx, target.String(), flatten(defs))
+	if err != nil {
+		return err
+	}
+	if refusal != nil {
+		return fmt.Errorf("%w: %s (%s)", ErrRestoreRefused, refusal.Field, refusal.Rule)
+	}
+	return nil
+}
+
+// Apply writes everything in one transaction: the definitions through runImport,
+// the skill file rows, and the agent memory. The bytes of the skill files are
+// stored first, content addressed; if the transaction fails they are orphans
+// that the sweep removes.
+func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (projectbackup.ApplyResult, error) {
+	var result projectbackup.ApplyResult
+	user, err := ownership.NewUserID(in.Person)
+	if err != nil {
+		return result, err
+	}
+	projectID := in.Target.String()
+	s, err := tenantschema.Quote(projectID)
+	if err != nil {
+		return result, err
+	}
+	entities := flatten(in.Definitions)
+	if refusal, err := k.h.validateImportEntities(ctx, projectID, entities); err != nil {
+		return result, err
+	} else if refusal != nil {
+		return result, fmt.Errorf("%w: %s (%s)", ErrRestoreRefused, refusal.Field, refusal.Rule)
+	}
+	for _, file := range in.Files {
+		entry := skills.SkillFileEntry{Path: file.Path, Size: file.Size, SHA256: file.SHA256, ContentType: file.ContentType, IsText: file.IsText}
+		body, err := in.OpenFile(file.SHA256)
+		if err != nil {
+			return result, err
+		}
+		stageErr := repos.StageSkillFileBlob(ctx, k.h.store, projectID, entry, body)
+		_, drain := io.Copy(io.Discard, body) // reaching the end makes the archive reader check the hash
+		_ = body.Close()
+		if stageErr != nil {
+			return result, fmt.Errorf("restore: store a skill file: %w", stageErr)
+		}
+		if drain != nil {
+			return result, projectbackup.ErrUnreadable
+		}
+	}
+
+	tx, err := k.h.pool.Begin(ctx)
+	if err != nil {
+		return result, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // no-op once Commit has run
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "elitea.project_restore:"+projectID); err != nil {
+		return result, err
+	}
+	outcome := k.h.runImport(ctx, tx, s, projectID, user, entities, nil)
+	if outcome.failed() {
+		return result, fmt.Errorf("restore: the import rules refused an object: %s", firstImportError(outcome))
+	}
+	if err := attachRestoredSkillFiles(ctx, tx, projectID, outcome, in.Files); err != nil {
+		return result, err
+	}
+	if in.WithMemory && in.Memory != nil {
+		if err := restoreAgentMemory(ctx, tx, in.Target, in.Person, outcome, in.Memory); err != nil {
+			return result, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return result, err
+	}
+	result.Objects = []projectbackup.ObjectPlan{
+		{Type: "application", Create: len(outcome.resultAgents)},
+		{Type: "toolkit", Create: len(outcome.resultToolkits)},
+		{Type: "skill", Create: len(outcome.resultSkills)},
+	}
+	return result, nil
+}
+
+func attachRestoredSkillFiles(ctx context.Context, tx pgx.Tx, projectID string, outcome importOutcome, files []projectbackup.SkillFile) error {
+	type key struct{ skill, version string }
+	grouped := map[key][]skills.SkillFileEntry{}
+	for _, file := range files {
+		k := key{file.Skill, file.Version}
+		grouped[k] = append(grouped[k], skills.SkillFileEntry{
+			Path: file.Path, PathLower: strings.ToLower(file.Path), Size: file.Size, SHA256: file.SHA256,
+			ContentType: file.ContentType, IsText: file.IsText,
+		})
+	}
+	for k, entries := range grouped {
+		created, ok := outcome.skills[k.skill]
+		if !ok {
+			return fmt.Errorf("restore: a file names a skill that the archive does not hold")
+		}
+		versionID, ok := created.versionID(k.version)
+		if !ok {
+			return fmt.Errorf("restore: a file names a skill version that was not written")
+		}
+		if err := repos.AttachSkillVersionFiles(ctx, tx, projectID, versionID.String(), entries); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// restoreAgentMemory writes the memory of the agents as PENDING entries, written
+// by the person who restores, through the one write that an import uses. The
+// owner of the agent reviews them, as for the memory seeds of an agent file: a
+// memory is text that a model reads later, so it is not trusted on arrival.
+func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, person objectids.UserID, outcome importOutcome, memory func(func(projectbackup.MemoryEntry) error) error) error {
+	return memory(func(entry projectbackup.MemoryEntry) error {
+		agent, ok := outcome.agents[entry.Agent]
+		if !ok {
+			return nil // the agent is not in this archive
+		}
+		kind := agentmemory.Kind(entry.Kind)
+		if !kind.AgentWritable() {
+			return nil
+		}
+		_, err := repos.InsertAgentMemorySeed(ctx, tx, target, agent.appID, person, repos.AgentMemorySeed{
+			Kind: kind, Content: entry.Content, Pinned: entry.Pinned,
+		})
+		return err
+	})
+}

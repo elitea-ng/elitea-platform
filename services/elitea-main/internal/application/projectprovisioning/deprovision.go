@@ -197,6 +197,13 @@ SELECT count(*) FROM elitea_runtime.execution_jobs
 WHERE (resource_project_id = $1 OR projection_project_id = $1)
   AND state = ANY($2::text[])`
 
+// backupJobActiveSQL tells whether the project has a backup or restore job that
+// is queued or running. to_regclass keeps the statement valid on a database
+// that has not run migration 0452.
+const backupJobActiveSQL = `
+SELECT CASE WHEN to_regclass('centry.project_backup_jobs') IS NULL THEN false
+  ELSE EXISTS (SELECT 1 FROM centry.project_backup_jobs WHERE project_guid = $1 AND state IN ('queued', 'running')) END`
+
 // DeprovisionOption adjusts one Deprovision call.
 type DeprovisionOption func(*deprovisionConfig)
 
@@ -740,6 +747,18 @@ func (p *Provisioner) decideDeletion(ctx context.Context, projectID objectids.Pr
 	if active > 0 && !skipActiveWork {
 		p.logger.WarnContext(ctx, "project delete refused: work is active",
 			"project_id", projectID, "active_runs", active)
+		return nil, ErrProjectWorkActive
+	}
+
+	// A running backup or restore reads or writes the project: the delete
+	// waits for it (issue 3920). The job table comes from a shared migration,
+	// so a database that does not have it yet holds no job.
+	var backupRunning bool
+	if err := transaction.QueryRow(ctx, backupJobActiveSQL, projectID).Scan(&backupRunning); err != nil {
+		return nil, notRemoved("count active backup jobs", err)
+	}
+	if backupRunning && !skipActiveWork {
+		p.logger.WarnContext(ctx, "project delete refused: a backup or restore is active", "project_id", projectID)
 		return nil, ErrProjectWorkActive
 	}
 

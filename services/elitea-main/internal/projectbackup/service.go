@@ -1,0 +1,435 @@
+package projectbackup
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"sort"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
+
+// Blobs stores the bytes of an archive under a project, in the hidden bucket.
+type Blobs interface {
+	Put(ctx context.Context, project, key string, r io.Reader, size int64) error
+	Get(ctx context.Context, project, key string) (io.ReadCloser, error)
+	Delete(ctx context.Context, project, key string) error
+}
+
+// KeySealer seals the key of an encrypted archive for the journal. It is the
+// platform sealer. The label of the use goes in aad.
+type KeySealer interface {
+	Seal(plaintext, aad []byte) []byte
+	Open(envelope, aad []byte) ([]byte, error)
+}
+
+// Auditor records what happened. Names and counts only: it is never given a
+// value, a passphrase or a key.
+type Auditor interface {
+	Event(ctx context.Context, project, person, event string, detail map[string]any)
+}
+
+// Service runs backups. It holds no state of a job: the journal does.
+type Service struct {
+	Store   *Store
+	Source  Source
+	Blobs   Blobs
+	Sealer  KeySealer
+	Audit   Auditor
+	Logger  *slog.Logger
+	Version string
+	Now     func() time.Time
+	Owner   string
+	TempDir string
+}
+
+// SealAAD binds a sealed key to the job.
+func SealAAD(jobID string) []byte { return []byte("elitea.project-backup/job-key/" + jobID) }
+
+// unavailable answers the categories that this build cannot make.
+func buildable(c Category) bool { return c == CategoryDefinitions || c == CategoryAgentMemory }
+
+// Summary is what the archive row keeps for the list.
+type Summary struct {
+	Categories []CategoryRecord `json:"categories"`
+	Counts     []CountRecord    `json:"counts"`
+	Withheld   int              `json:"withheld"`
+}
+
+// RunBackup makes one archive for a claimed job and ends the job. It checks the
+// cancel flag between its steps through check. Every failure becomes a fixed
+// reason on the job; the archive of a failed job is removed.
+func (s *Service) RunBackup(ctx context.Context, job Job, check func(done, total int) (cancel bool, err error)) (err error) {
+	var archiveID string
+	reason := ""
+	defer func() {
+		if reason == "" {
+			return
+		}
+		if archiveID != "" {
+			_ = s.Store.FailArchive(context.WithoutCancel(ctx), archiveID)
+		}
+		state := StateFailed
+		if reason == "canceled" {
+			state = StateCanceled
+		}
+		_ = s.Store.Finish(context.WithoutCancel(ctx), job.ID, s.Owner, state, reason, "", map[string]any{})
+		s.event(ctx, job, "project.backup.failed", map[string]any{"reason": reason})
+	}()
+	fail := func(r string, cause error) error {
+		reason = r
+		return cause
+	}
+
+	categories, parseErr := ParseCategories(job.Categories)
+	if parseErr != nil {
+		return fail("category_unavailable", parseErr)
+	}
+	for _, category := range categories {
+		if !buildable(category) {
+			return fail("category_unavailable", fmt.Errorf("projectbackup: category %s is not built", category))
+		}
+	}
+	var key Key
+	if job.Encrypted {
+		if s.Sealer == nil || len(job.SealedKey) == 0 {
+			return fail("passphrase_required", ErrPassphraseRequired)
+		}
+		plain, openErr := s.Sealer.Open(job.SealedKey, SealAAD(job.ID))
+		if openErr != nil {
+			return fail("failed", errors.New("projectbackup: the sealed key cannot be opened"))
+		}
+		key, openErr = ParseKey(plain)
+		clear(plain)
+		if openErr != nil {
+			return fail("failed", openErr)
+		}
+		defer key.Destroy()
+	}
+	project, ok := objectids.Param[objectids.ProjectID](job.Project)
+	if !ok {
+		return fail("failed", errors.New("projectbackup: the project id is not valid"))
+	}
+	archive, err := s.Store.CreateArchive(ctx, job.Project, "backup", job.CreatedBy, job.Encrypted, categories)
+	if err != nil {
+		if errors.Is(err, ErrLimitReached) {
+			return fail("limit_reached", err)
+		}
+		return fail("failed", err)
+	}
+	archiveID = archive.ID
+	s.event(ctx, job, "project.backup.started", map[string]any{"categories": Names(categories), "encrypted": job.Encrypted})
+
+	temp, err := os.CreateTemp(s.TempDir, "project-backup-*")
+	if err != nil {
+		return fail("storage_unavailable", err)
+	}
+	defer func() { _ = temp.Close(); _ = os.Remove(temp.Name()) }()
+
+	var sink io.Writer = temp
+	var sealed *SealedWriter
+	if job.Encrypted {
+		sealed, err = NewSealedWriter(temp, key)
+		if err != nil {
+			return fail("failed", err)
+		}
+		sink = sealed
+	}
+	hash := sha256.New()
+	summary, err := s.writeArchive(ctx, project, categories, io.MultiWriter(sink), job, check)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrCanceled):
+			return fail("canceled", err)
+		case errors.Is(err, ErrScan):
+			return fail("scan_failed", err)
+		case errors.Is(err, ErrLimits):
+			return fail("archive_limits_exceeded", err)
+		}
+		return fail("failed", err)
+	}
+	if sealed != nil {
+		if err := sealed.Close(); err != nil {
+			return fail("failed", err)
+		}
+	}
+	size, err := temp.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return fail("storage_unavailable", err)
+	}
+	if size > MaxArchiveBytes {
+		return fail("archive_limits_exceeded", ErrLimits)
+	}
+	if _, err := temp.Seek(0, io.SeekStart); err != nil {
+		return fail("storage_unavailable", err)
+	}
+	objectKey := "archives/" + archive.ID
+	if err := s.Blobs.Put(ctx, job.Project, objectKey, io.TeeReader(temp, hash), size); err != nil {
+		return fail("storage_unavailable", err)
+	}
+	if err := s.Store.ReadyArchive(ctx, archive.ID, objectKey, size, hex.EncodeToString(hash.Sum(nil)), summary); err != nil {
+		_ = s.Blobs.Delete(context.WithoutCancel(ctx), job.Project, objectKey)
+		return fail("failed", err)
+	}
+	if err := s.Store.Finish(ctx, job.ID, s.Owner, StateSucceeded, "", archive.ID, summary); err != nil {
+		return fail("failed", err)
+	}
+	s.event(ctx, job, "project.backup.completed", map[string]any{"archive": archive.ID, "size": size, "withheld": summary.Withheld, "encrypted": job.Encrypted})
+	return nil
+}
+
+func (s *Service) event(ctx context.Context, job Job, name string, detail map[string]any) {
+	if s.Audit != nil {
+		s.Audit.Event(context.WithoutCancel(ctx), job.Project, job.CreatedBy, name, detail)
+	}
+}
+
+// writeArchive reads the project and writes the zip to w. Everything it writes
+// went through the scrubber.
+func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID, categories []Category, w io.Writer, job Job, check func(int, int) (bool, error)) (Summary, error) {
+	step := 0
+	const steps = 4
+	tick := func() error {
+		step++
+		if check == nil {
+			return nil
+		}
+		cancel, err := check(step, steps)
+		if err != nil {
+			return err
+		}
+		if cancel {
+			return ErrCanceled
+		}
+		return nil
+	}
+	if err := tick(); err != nil {
+		return Summary{}, err
+	}
+	scrub := NewPlatformScrubber()
+	defs, err := s.Source.Definitions(ctx, project)
+	if err != nil {
+		return Summary{}, err
+	}
+	if defs.ObjectCount() > MaxObjects {
+		return Summary{}, ErrLimits
+	}
+	if err := RemoveSourceNames(&defs); err != nil {
+		return Summary{}, err
+	}
+	if err := scrubDefinitions(scrub, &defs); err != nil {
+		return Summary{}, err
+	}
+	archive := NewWriter(w)
+	encoded, err := json.Marshal(defs)
+	if err != nil {
+		return Summary{}, err
+	}
+	if len(encoded) > MaxDefinitionsBytes {
+		return Summary{}, ErrLimits
+	}
+	if err := archive.AddBytes(DefinitionsName, encoded); err != nil {
+		return Summary{}, err
+	}
+	if err := tick(); err != nil {
+		return Summary{}, err
+	}
+
+	index, err := s.writeSkillFiles(ctx, project, archive, scrub)
+	if err != nil {
+		return Summary{}, err
+	}
+	if len(index.Files) > 0 {
+		if err := archive.AddJSON(FilesIndexName, index); err != nil {
+			return Summary{}, err
+		}
+	}
+	if err := tick(); err != nil {
+		return Summary{}, err
+	}
+
+	records := []CategoryRecord{{Category: CategoryDefinitions, Included: true, Count: defs.ObjectCount()}}
+	memoryCount := 0
+	wantMemory := false
+	for _, category := range categories {
+		wantMemory = wantMemory || category == CategoryAgentMemory
+	}
+	if wantMemory {
+		var buffer bytes.Buffer
+		line := json.NewEncoder(&buffer)
+		err := s.Source.AgentMemory(ctx, project, func(entry MemoryEntry) error {
+			text, scanErr := scrub.Text("agent_memory", entry.Agent, "content", entry.Content)
+			if scanErr != nil {
+				return scanErr
+			}
+			entry.Content = text
+			memoryCount++
+			if buffer.Len() > MaxDefinitionsBytes {
+				return ErrLimits
+			}
+			return line.Encode(entry)
+		})
+		if err != nil {
+			return Summary{}, err
+		}
+		if err := archive.AddBytes(MemoryName, buffer.Bytes()); err != nil {
+			return Summary{}, err
+		}
+		records = append(records, CategoryRecord{Category: CategoryAgentMemory, Included: true, Count: memoryCount})
+	}
+	for _, category := range AllCategories {
+		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) {
+			continue
+		}
+		reason := ReasonNotInArchive
+		if !buildable(category) {
+			reason = ReasonNotYetAvailable
+		}
+		records = append(records, CategoryRecord{Category: category, LeftOutReason: reason})
+	}
+	excluded, notIncluded, err := s.Source.LeftOut(ctx, project)
+	if err != nil {
+		return Summary{}, err
+	}
+	if err := tick(); err != nil {
+		return Summary{}, err
+	}
+	counts := []CountRecord{
+		{Type: "applications", Count: len(defs.Applications)}, {Type: "toolkits", Count: len(defs.Toolkits)},
+		{Type: "skills", Count: len(defs.Skills)}, {Type: "folders", Count: len(defs.Folders)},
+		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "skill_files", Count: len(index.Files)},
+	}
+	manifest := Manifest{
+		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(),
+		Categories: records, Counts: counts, Excluded: excluded, NotIncluded: notIncluded,
+		Withheld: scrub.Withheld(), Reconnect: ComputeReconnect(defs),
+	}
+	if err := archive.Close(manifest); err != nil {
+		return Summary{}, err
+	}
+	return Summary{Categories: records, Counts: counts, Withheld: len(manifest.Withheld)}, nil
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// scrubDefinitions runs the scrubber over every object of the definitions.
+func scrubDefinitions(scrub *Scrubber, defs *Definitions) error {
+	lists := []struct {
+		kind    string
+		entries []map[string]any
+	}{
+		{"agent", defs.Applications}, {"toolkit", defs.Toolkits}, {"skill", defs.Skills},
+		{"folder", defs.Folders}, {"schedule", defs.Schedules},
+	}
+	for _, list := range lists {
+		for index, entry := range list.entries {
+			name, _ := entry["name"].(string)
+			cleaned, err := scrub.Value(list.kind, name, "", entry)
+			if err != nil {
+				return err
+			}
+			asMap, ok := cleaned.(map[string]any)
+			if !ok {
+				return ErrScan
+			}
+			list.entries[index] = asMap
+		}
+	}
+	return nil
+}
+
+// writeSkillFiles adds the package files of the skills, once for each hash. A
+// text file that looks like it holds a credential is left out whole and is
+// listed in the withheld fields; a file that does not match its hash fails the
+// backup.
+func (s *Service) writeSkillFiles(ctx context.Context, project objectids.ProjectID, archive *Writer, scrub *Scrubber) (FilesIndex, error) {
+	var index FilesIndex
+	files, err := s.Source.SkillFiles(ctx, project)
+	if err != nil {
+		return index, err
+	}
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].Skill != files[j].Skill {
+			return files[i].Skill < files[j].Skill
+		}
+		if files[i].Version != files[j].Version {
+			return files[i].Version < files[j].Version
+		}
+		return files[i].Path < files[j].Path
+	})
+	written := map[string]bool{}
+	skipped := map[string]bool{}
+	for _, file := range files {
+		if !validHexSHA256(file.SHA256) || file.Size < 0 || file.Size > MaxFileBytes {
+			return index, ErrLimits
+		}
+		if skipped[file.SHA256] {
+			continue
+		}
+		if !written[file.SHA256] {
+			held, err := s.addSkillFile(ctx, project, archive, scrub, file)
+			if err != nil {
+				return index, err
+			}
+			if held {
+				skipped[file.SHA256] = true
+				continue
+			}
+			written[file.SHA256] = true
+		}
+		index.Files = append(index.Files, file)
+	}
+	return index, nil
+}
+
+func (s *Service) addSkillFile(ctx context.Context, project objectids.ProjectID, archive *Writer, scrub *Scrubber, file SkillFile) (withheld bool, err error) {
+	reader, err := s.Source.OpenSkillFile(ctx, project, file)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = reader.Close() }()
+	name := FilesPrefix + file.SHA256
+	if file.IsText {
+		data, err := io.ReadAll(io.LimitReader(reader, MaxScanBytes+1))
+		if err != nil {
+			return false, err
+		}
+		if len(data) > MaxScanBytes {
+			return false, ErrScan
+		}
+		cleaned, err := scrub.Text("skill_file", file.Skill, file.Path, string(data))
+		if err != nil {
+			return false, err
+		}
+		if cleaned != string(data) {
+			// The text changed, so it no longer has its hash. The file is
+			// left out whole; the report names it.
+			return true, nil
+		}
+		if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != file.SHA256 {
+			return false, ErrUnreadable
+		}
+		return false, archive.AddBytes(name, data)
+	}
+	if err := archive.Add(name, reader); err != nil {
+		return false, err
+	}
+	record := archive.Records()
+	if last := record[len(record)-1]; last.SHA256 != file.SHA256 {
+		return false, ErrUnreadable
+	}
+	return false, nil
+}

@@ -126,6 +126,11 @@ type Skipped struct {
 // Sink writes a restore. It is implemented by the product code and runs the same
 // validators as a normal import.
 type Sink interface {
+	// CreateProject makes an empty project owned by the person, for a restore
+	// into a new project.
+	CreateProject(ctx context.Context, name string, person objectids.UserID) (objectids.ProjectID, error)
+	// RemoveProject removes a project that a failed restore made. Best effort.
+	RemoveProject(ctx context.Context, project objectids.ProjectID) error
 	// TakenNames lists the names in use in the target, by type, in lower case.
 	TakenNames(ctx context.Context, target objectids.ProjectID) (map[string]map[string]bool, error)
 	// Validate runs the validators of the import on the definitions of the

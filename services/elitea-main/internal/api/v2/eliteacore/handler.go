@@ -4297,6 +4297,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		resultSkills: resultSkills, errorSkills: errorSkills,
 		agents:   importedByUUID,
 		toolkits: newToolkitIDs(importUUIDToToolID, reusedToolIDs),
+		skills:   importedSkills,
 	}
 }
 
