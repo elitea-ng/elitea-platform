@@ -110,7 +110,6 @@ const READS: Record<string, string[]> = {
     'MuiSelect | standard | &:not(.-error).Input-underline.-disabled:before | borderBottom',
   ],
   primary: [
-    'MuiButton | root | & .CircularProgress-root | color',
     'MuiChip | filled primary | background',
   ],
   success: [

@@ -41,7 +41,7 @@ import { typeScale } from '../typeScale';
  *    1rem !important`, needed because CircularProgress writes its size to
  *    the `style` attribute. R-T5 bans `!important` without a waiver, and a
  *    rule that loses to an inline style is worse than no rule, so only the
- *    spinner's COLOUR is set here. Call sites needing 1rem pass `size` to
+ *    spinner's COLOUR is set here: the label's (`currentColor`). Call sites needing 1rem pass `size` to
  *    CircularProgress themselves.
  */
 export const MuiButtonDefaultProps: NonNullable<EliteaComponents['MuiButton']>['defaultProps'] = {
@@ -73,6 +73,8 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     '& .MuiButton-endIcon': {
       '& > svg': { display: 'block', maxWidth: '1rem', maxHeight: '1rem' },
     },
-    '& .MuiCircularProgress-root': { color: theme.vars.palette.role.primary },
+    // The ring takes the label's colour: `role.primary` is the fill of a primary
+    // button, so a ring in it vanished on that fill and read 2.2–2.7:1 on dark.
+    '& .MuiCircularProgress-root': { color: 'currentColor' },
   }),
 };
