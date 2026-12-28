@@ -109,9 +109,12 @@ describe('an opened welcome message', () => {
     // jsdom lays nothing out, so a clamp never cuts: the text is made taller than its box, as a long message is.
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(160);
-    renderWithTheme(<AgentWelcomeMessage welcome_message="Hello, I check invoices." />);
-    await userEvent.setup().click(await screen.findByTestId('agent-welcome-message-show-more'));
-    vi.restoreAllMocks();
+    try {
+      renderWithTheme(<AgentWelcomeMessage welcome_message="Hello, I check invoices." />);
+      await userEvent.setup().click(await screen.findByTestId('agent-welcome-message-show-more'));
+    } finally {
+      vi.restoreAllMocks();
+    }
     expect(styleOf(screen.getByText('Welcome Message').parentElement).gap).toBe(spacingStep(1.5));
     expectRule(screen.getByTestId('agent-welcome-message-text'), 'color: var(--el-palette-role-text);');
   });
