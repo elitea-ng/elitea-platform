@@ -5636,6 +5636,9 @@ mod internal_tools_graph {
         group: &'static str,
         name: String,
         bytes: usize,
+        /// The declaration a request's `tools` holds: name, description and
+        /// parameters.
+        declaration: serde_json::Value,
     }
 
     /// The tools the worker's own modules bind (the builders of skills and
@@ -5675,6 +5678,7 @@ mod internal_tools_graph {
                 group: "worker modules",
                 name: tool["function"]["name"].as_str().unwrap_or("?").to_owned(),
                 bytes: tool.to_string().len(),
+                declaration: tool["function"].clone(),
             })
             .collect()
     }
@@ -5744,6 +5748,7 @@ mod internal_tools_graph {
                     tool.name(),
                     &tool.declaration(),
                 ),
+                declaration: tool.declaration(),
             })
             .collect()
     }
@@ -5767,6 +5772,11 @@ mod internal_tools_graph {
                     tool["description"].as_str(),
                     &tool["inputSchema"],
                 ),
+                declaration: serde_json::json!({
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["inputSchema"],
+                }),
             })
             .collect()
     }
@@ -5831,6 +5841,88 @@ mod internal_tools_graph {
             "{too_long} definitions are over {SURFACE_DEFINITION_LIMIT_BYTES} bytes; heaviest first: {}",
             heaviest(too_long),
         );
+    }
+
+    /// ADR-0073, story 6: the first request of the agent with every module
+    /// carries the index, the tools that stay direct and the two tools, and
+    /// no more than 2,500 tokens of it; no definition is longer than 700.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_first_request_of_the_all_modules_agent_fits_2500_tokens() {
+        use adk_rust::LlmRequest;
+        use elitea_agent_runtime::tool_deferral::{
+            CALL_TOOL, CALL_TOOL_DESCRIPTION, DeferralSettings, READ_TOOLS, READ_TOOLS_DESCRIPTION,
+            call_tool_parameters, declaration_bytes, defer_request, definition_tokens,
+            index_tokens, read_tools_parameters,
+        };
+
+        let mut surface = worker_module_tools().await;
+        surface.extend(data_tools().await);
+        surface.extend(builder_tools());
+        let mut tools: std::collections::HashMap<String, serde_json::Value> = surface
+            .iter()
+            .map(|tool| (tool.name.clone(), tool.declaration.clone()))
+            .collect();
+        for (name, description, parameters) in [
+            (READ_TOOLS, READ_TOOLS_DESCRIPTION, read_tools_parameters()),
+            (CALL_TOOL, CALL_TOOL_DESCRIPTION, call_tool_parameters()),
+        ] {
+            tools.insert(
+                name.to_owned(),
+                serde_json::json!({
+                    "name": name,
+                    "description": description,
+                    "parameters": parameters,
+                }),
+            );
+        }
+        let groups: BTreeMap<String, String> = surface
+            .iter()
+            .map(|tool| (tool.name.clone(), tool.group.to_owned()))
+            .collect();
+        let request = LlmRequest {
+            model: "fixture".to_owned(),
+            contents: Vec::new(),
+            config: None,
+            tools,
+            previous_response_id: None,
+        };
+        let deferred = defer_request(
+            request,
+            &groups,
+            Some(128_000),
+            &DeferralSettings::default(),
+        );
+        let plan = deferred.plan.expect("the whole surface is deferred");
+        let direct: u64 = deferred
+            .request
+            .tools
+            .iter()
+            .filter(|(name, _)| *name != READ_TOOLS && *name != CALL_TOOL)
+            .map(|(name, declaration)| definition_tokens(declaration_bytes(name, declaration)))
+            .sum();
+        let two: u64 = [READ_TOOLS, CALL_TOOL]
+            .iter()
+            .map(|name| definition_tokens(declaration_bytes(name, &deferred.request.tools[*name])))
+            .sum();
+        let index = index_tokens(plan.index().len());
+        let total = direct + two + index;
+        assert!(
+            total <= 2_500,
+            "the first request costs {total} tokens: index {index} ({} bytes, {:?}), direct {direct}, the two tools {two}",
+            plan.index().len(),
+            plan.index_level(),
+        );
+        let heaviest = surface
+            .iter()
+            .map(|tool| {
+                (
+                    definition_tokens(declaration_bytes(&tool.name, &tool.declaration)),
+                    &tool.name,
+                )
+            })
+            .max();
+        let (tokens, name) = heaviest.expect("tools");
+        assert!(tokens <= 700, "{name} costs {tokens} tokens");
     }
 
     const PLAN_TOOLS: [&str; 5] = [
