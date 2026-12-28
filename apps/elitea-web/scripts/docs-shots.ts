@@ -443,7 +443,7 @@ async function runAction(page: Page, action: ShotAction): Promise<void> {
           (action.value as
             "visible" | "hidden" | "attached" | "detached" | undefined) ??
           "visible",
-        timeout: 20_000,
+        timeout: action.timeoutMs ?? 20_000,
       });
       return;
     case "select-text": {

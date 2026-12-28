@@ -15,6 +15,7 @@
  * production still lands on the right screen.
  */
 import { t } from '@/shared/i18n';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DESKTOP_SETTINGS_TABS, type DesktopSettingsTab } from '@/shared/ui/settings/desktopSettingsTabs';
 import type { SettingsSection } from '@/shared/ui/settings/SettingsDrawer';
 
@@ -60,6 +61,12 @@ export interface SettingsSectionGates {
    * anyone else.
    */
   readonly monitoringViewer: boolean;
+  /**
+   * The caller holds `project.backup.create` in the selected project (issue
+   * 3920): backing up and restoring a project is the project admin's, and the
+   * server refuses the backup routes to anyone else.
+   */
+  readonly backupAdmin: boolean;
 }
 
 /** The permission the Agent workforce page requires. */
@@ -68,11 +75,14 @@ export const WORKFORCE_MANAGE_PERMISSION = 'agents.workforce.manage';
 /** The permission the project Security page requires. */
 export const SECURITY_VIEW_PERMISSION = 'security.signals.project.view';
 
+/** The permission the project Backup and restore page requires. */
+export const BACKUP_PERMISSION = PERMISSIONS.projectBackup.create;
+
 /** The permission the project Monitoring page requires. */
 export const MONITORING_READ_PERMISSION = 'models.applications.evaluation.monitoring.read';
 
 /** The tabs whose gate is a permission of the selected project: they wait for the permission list. */
-export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security', 'monitoring'];
+export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security', 'monitoring', 'backup'];
 
 /** Tabs whose visibility is decided by the public-project answer. */
 const PUBLIC_DEPENDENT_TABS: readonly string[] = ['project-params'];
@@ -95,6 +105,7 @@ export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates
   if (tab === 'agent-workforce') return !gates.workforceManager;
   if (tab === 'security') return !gates.securityViewer;
   if (tab === 'monitoring') return !gates.monitoringViewer;
+  if (tab === 'backup') return !gates.backupAdmin;
   return false;
 }
 
@@ -131,15 +142,14 @@ function desktopLabel(id: DesktopSettingsTab): string {
  * - Personal: what belongs to the person, not the project.
  * - This device (desktop build only): the desktop app's own rows.
  *
- * Backup and restore arrives from its own branch and belongs at the end of
- * Insight and governance, after Security.
+ * Backup and restore (issue 3920) ends Insight and governance, after Security.
  *
  * Merged pages keep the slug of their first half (`webhooks`, `analytics`,
  * `preferences`) or take a new one (`action-rules`); every old address still
  * redirects (`routes/-lib/settingsRedirect.ts`).
  */
 export function buildSettingsSections(gates: SettingsSectionGates): SettingsSection[] {
-  const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer, monitoringViewer } =
+  const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer, monitoringViewer, backupAdmin } =
     gates;
 
   const publicKnown = gates.publicProjectSettled !== false;
@@ -168,6 +178,8 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
     ...(workforceManager ? [{ id: 'agent-workforce', label: t('settings.menu.agentWorkforce', 'Agent workforce') }] : []),
     // ADR-0058 E5.11 (issue 2413): the project's security signals.
     ...(securityViewer ? [{ id: 'security', label: t('settings.menu.security', 'Security') }] : []),
+    // Issue 3920: back up and restore the project, for a holder of project.backup.create (the project admin).
+    ...(backupAdmin ? [{ id: 'backup', label: t('settings.menu.backupAndRestore', 'Backup and restore') }] : []),
   ];
 
   const personal = [

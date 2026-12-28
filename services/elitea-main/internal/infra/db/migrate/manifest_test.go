@@ -2089,11 +2089,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// assistant and the turns it starts (the fifteen minutes count from the
 	// panel's opening). No permission.
 	//
+	// 451: shared/0451_project_backups.sql, the journal of project backups and
+	// restores, the archives the server keeps for 7 days, and the permissions
+	// project.backup.create, project.backup.download and project.restore.apply for
+	// the project role admin (issue 3920).
+	//
 	// 452: shared/0452_platform_texts_permissions.sql, platform.texts.view and
 	// platform.texts.manage for super_admin and admin: a write of an AI
 	// instruction (service_prompt) or a display setting (environment_settings)
-	// takes platform.texts.manage. (0451 is reserved by another branch; the
-	// number is renumbered at merge.)
+	// takes platform.texts.manage.
 	require.EqualValues(t, 452, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
@@ -2565,7 +2569,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 283: tenant/0283_agent_key.sql, the stable key of an agent and the lock that keeps a
 	// new webhook out of an apply of an agent file (ADR-0070, issues 4562 and 4565).
-	require.EqualValues(t, 283, Head(tenant))
+	//
+	// 284: tenant/0284_restored_run_history.sql, the table that holds the run
+	// history that a project restore brings back, as history only (issue 3920).
+	// No permission.
+	require.EqualValues(t, 284, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

@@ -725,8 +725,26 @@ impl OrdinaryNativeAgentAssembler {
                     "model_project_id": model_project_id,
                     "openai_compatible": adapter == ModelAdapterKind::OpenAiCompatible,
                 });
-                let launcher =
-                    Arc::new(super::orchestrator::RuntimeLaunchCapabilityRunner { deps });
+                let binding = runtime_context.redemption_binding();
+                let launcher = Arc::new(super::orchestrator::RuntimeLaunchCapabilityRunner {
+                    deps: Arc::clone(&deps),
+                });
+                let egress = Arc::new(tool_policy.egress().policy().clone());
+                let resume_preparer = Arc::new(super::orchestrator::RuntimeLaunchResumePreparer {
+                    deps: Arc::clone(&deps),
+                    client: elitea_platform_rpc::internal_tools::InternalToolClient::new(
+                        platform_channel.clone(),
+                    ),
+                    bearer_token: context.model_facade_token(),
+                    project_id: context.resource_project_id(),
+                    parent_execution_id: context.execution_id().to_owned(),
+                    parent_generation: binding.generation,
+                    claim_id: binding.claim_id.to_owned(),
+                    fence_token: zeroize::Zeroizing::new(binding.fence_token.to_vec()),
+                    delegation_scope: delegation_root.clone(),
+                    egress: Arc::clone(&egress),
+                    fallback_llm_settings: Some(fallback_llm.clone()),
+                });
                 let orch_runtime = Arc::new(super::orchestrator::OrchestratorRuntime {
                     client: elitea_platform_rpc::internal_tools::InternalToolClient::new(
                         platform_channel,
@@ -734,17 +752,25 @@ impl OrdinaryNativeAgentAssembler {
                     bearer_token: context.model_facade_token(),
                     project_id: context.resource_project_id(),
                     parent_execution_id: context.execution_id().to_owned(),
-                    parent_generation: runtime_context.redemption_binding().generation,
+                    parent_generation: binding.generation,
+                    claim_id: binding.claim_id.to_owned(),
+                    fence_token: zeroize::Zeroizing::new(binding.fence_token.to_vec()),
+                    resume: deps.resume.clone(),
                     fallback_llm_settings: Some(fallback_llm),
                     delegation_scope: delegation_root.clone(),
-                    egress: Arc::new(tool_policy.egress().policy().clone()),
+                    egress,
                     budget,
                     launcher,
                     active_ancestors: std::sync::Mutex::new(Vec::new()),
                 });
-                runtime = runtime.with_orchestrator_toolset(
-                    super::orchestrator::orchestrator_toolset(orch_runtime),
-                );
+                let orch_toolset = super::orchestrator::orchestrator_toolset(orch_runtime);
+                let orch_toolset = match deps.resume.as_ref() {
+                    Some(resume) => resume.turn_hold().hold_orchestrator(orch_toolset),
+                    None => orch_toolset,
+                };
+                runtime = runtime
+                    .with_launch_resume_preparer(Some(resume_preparer))
+                    .with_orchestrator_toolset(orch_toolset);
             }
             runtime
         } else {
@@ -1299,33 +1325,19 @@ impl OrdinaryNativeAgentAssembler {
             ),
         ));
         let governed = governed_client(&self.platform, runtime_context);
-        let launch_deps = orchestrator_enabled.then(|| {
-            Arc::new(super::orchestrator::LaunchMaterializationDeps {
-                platform: Arc::clone(&self.platform),
-                runtime_context: Arc::clone(runtime_context),
-                elitea_context: Arc::clone(&context),
-                fallback_profile: profile.clone(),
-                model_facade: Arc::clone(&self.model_facade),
-                policy: Arc::clone(tool_policy),
-                mcp_connector: Arc::clone(&mcp_connector),
-                mcp_tokens: mcp_tokens.clone(),
-                model_scopes: model_scopes.clone(),
-                conversation_thread_id: conversation_thread_id.clone(),
-                pipeline_tool_journals: pipeline_tool_journals.clone(),
-                code: code.clone(),
-                artifacts: Some(nested_artifact_authority.clone()),
-                index_tools: index_authority.clone(),
-                attachment_library: nested_attachment_library.clone(),
-                caller_attachments_enabled,
-                agent_memory: nested_agent_memory.clone(),
-                execution_deadline,
-                http_executor: http_executor.clone(),
-                saved_child_registrar: saved_child_registrar.clone(),
-                db_executor: shared_db_executor.clone(),
-                db_session_journal: db_session_journal.clone(),
-                governed: governed.clone(),
-            })
+        let orchestrator_stream = orchestrator_enabled.then(|| {
+            let (tx, rx) = tokio::sync::mpsc::channel(64);
+            (
+                tx,
+                super::application_tools::ApplicationEventReceiver::from_receiver(rx),
+                super::application_tools::ApplicationResumeCoordinator::default(),
+            )
         });
+        let (shared_event_sender, shared_event_receiver, shared_resume) = match orchestrator_stream
+        {
+            Some((tx, rx, resume)) => (Some(tx), Some(rx), Some(resume)),
+            None => (None, None, None),
+        };
         let super::application_tools::RootApplicationToolset {
             materialized,
             skipped: skipped_pipelines,
@@ -1334,7 +1346,7 @@ impl OrdinaryNativeAgentAssembler {
             tool_snapshot,
             self.platform.as_ref(),
             runtime_context.as_ref(),
-            context,
+            Arc::clone(&context),
             profile,
             ApplicationToolDependencies::new(
                 self.model_facade.clone(),
@@ -1342,17 +1354,20 @@ impl OrdinaryNativeAgentAssembler {
                 Arc::clone(&mcp_connector),
                 mcp_tokens,
             )
-            .with_model_scopes(model_scopes)
-            .with_conversation_thread(conversation_thread_id)
-            .with_pipeline_tool_journals(pipeline_tool_journals)
-            .with_code(code)
-            .with_artifacts(Some(nested_artifact_authority))
-            .with_index_tools(index_authority)
-            .with_attachments(nested_attachment_library, caller_attachments_enabled)
-            .with_agent_memory(nested_agent_memory)
+            .with_model_scopes(model_scopes.clone())
+            .with_conversation_thread(conversation_thread_id.clone())
+            .with_pipeline_tool_journals(pipeline_tool_journals.clone())
+            .with_code(code.clone())
+            .with_artifacts(Some(nested_artifact_authority.clone()))
+            .with_index_tools(index_authority.clone())
+            .with_attachments(
+                nested_attachment_library.clone(),
+                caller_attachments_enabled,
+            )
+            .with_agent_memory(nested_agent_memory.clone())
             .with_execution_deadline(execution_deadline)
-            .with_http_action_capabilities(http_executor, saved_child_registrar)
-            .with_db_action_capabilities(shared_db_executor, db_session_journal)
+            .with_http_action_capabilities(http_executor.clone(), saved_child_registrar.clone())
+            .with_db_action_capabilities(shared_db_executor.clone(), db_session_journal.clone())
             .with_delegation(super::application_tools::root_delegation_scope(
                 runtime_context,
                 profile.kind(),
@@ -1360,8 +1375,10 @@ impl OrdinaryNativeAgentAssembler {
             ))
             // A governed run (#1474): nested agents and saved pipelines
             // redeem through the same seam as this agent's own toolkits.
-            .with_governed(governed)
-            .with_steering_lease(steering_lease),
+            .with_governed(governed.clone())
+            .with_event_sender(shared_event_sender.clone())
+            .with_resume(shared_resume.clone())
+            .with_steering_lease(steering_lease.clone()),
         )
         .await?;
         // #990 review 4: named whether or not a single child survived — an
@@ -1380,17 +1397,71 @@ impl OrdinaryNativeAgentAssembler {
         // tools may call a nested agent that can pause. Its turn stops at the
         // child's pause (`turn_hold.rs`), so it is no longer refused here.
         let mut parent_hold = None;
-        if let Some(materialized) = materialized {
-            if materialized.presentations.has_pausing_descendant() {
-                parent_hold = Some(materialized.resume.turn_hold().clone());
+        let dynamic_presentations = if let Some(materialized) = materialized {
+            if materialized.presentations.has_pausing_descendant() || orchestrator_enabled {
+                parent_hold = Some(
+                    shared_resume
+                        .as_ref()
+                        .unwrap_or(&materialized.resume)
+                        .turn_hold()
+                        .clone(),
+                );
             }
             toolsets.push(materialized.toolset);
-            application_runtime = ApplicationRuntimeProjection::streaming(
-                materialized.presentations,
-                materialized.events,
-                materialized.resume,
-            );
-        }
+            let presentations = if orchestrator_enabled {
+                materialized.presentations.with_dynamic_calls()
+            } else {
+                materialized.presentations
+            };
+            let events = shared_event_receiver.unwrap_or(materialized.events);
+            let resume = shared_resume.clone().unwrap_or(materialized.resume);
+            application_runtime =
+                ApplicationRuntimeProjection::streaming(presentations.clone(), events, resume);
+            Some(presentations)
+        } else if let (Some(events), Some(resume)) = (shared_event_receiver, shared_resume.clone())
+        {
+            if orchestrator_enabled {
+                parent_hold = Some(resume.turn_hold().clone());
+            }
+            let presentations =
+                super::events::ApplicationToolPresentationCatalog::default().with_dynamic_calls();
+            application_runtime =
+                ApplicationRuntimeProjection::streaming(presentations.clone(), events, resume);
+            Some(presentations)
+        } else {
+            None
+        };
+        let launch_deps = orchestrator_enabled.then(|| {
+            Arc::new(super::orchestrator::LaunchMaterializationDeps {
+                platform: Arc::clone(&self.platform),
+                runtime_context: Arc::clone(runtime_context),
+                elitea_context: Arc::clone(&context),
+                fallback_profile: profile.clone(),
+                model_facade: Arc::clone(&self.model_facade),
+                policy: Arc::clone(tool_policy),
+                mcp_connector: Arc::clone(&mcp_connector),
+                mcp_tokens: mcp_tokens.clone(),
+                model_scopes,
+                conversation_thread_id,
+                pipeline_tool_journals,
+                code,
+                artifacts: Some(nested_artifact_authority),
+                index_tools: index_authority,
+                attachment_library: nested_attachment_library,
+                caller_attachments_enabled,
+                agent_memory: nested_agent_memory,
+                execution_deadline,
+                http_executor,
+                saved_child_registrar,
+                db_executor: shared_db_executor,
+                db_session_journal,
+                governed,
+                event_sender: shared_event_sender,
+                resume: shared_resume,
+                presentations: dynamic_presentations,
+                steering_lease,
+            })
+        });
         let reserved_toolsets = BTreeSet::from([
             ASK_USER_TOOLSET_NAME.to_owned(),
             super::instruction_authority::TOOLSET_NAME.to_owned(),
@@ -1657,9 +1728,10 @@ impl OrdinaryNativeAgentAssembler {
         // turn waits for the child's resume once the child paused.
         let toolsets = match parent_hold {
             Some(hold)
-                if toolsets
-                    .iter()
-                    .any(|toolset| toolset.name() != ROOT_APPLICATIONS_TOOLSET) =>
+                if orchestrator_enabled
+                    || toolsets
+                        .iter()
+                        .any(|toolset| toolset.name() != ROOT_APPLICATIONS_TOOLSET) =>
             {
                 hold.mark_mixed_root();
                 hold.wrap_parent(toolsets, ROOT_APPLICATIONS_TOOLSET)
@@ -1674,6 +1746,7 @@ impl OrdinaryNativeAgentAssembler {
         }
         tracing::Span::current().record("materialized_toolset_count", toolsets.len());
         let fresh_execution_mode = if application_only
+            && !orchestrator_enabled
             && sensitive_tools.is_empty()
             && delegated_authorization.is_empty()
             && internal_tools.is_empty()

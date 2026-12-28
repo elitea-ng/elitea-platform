@@ -4084,7 +4084,13 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		// toolkit carries no credential and keeps its resolved ids.
 		var unbound []string
 		if tkType != "application" {
-			settings, unbound = unboundToolkitSettings(settings)
+			if kept, ok := keptBindingsOf(ctx); ok {
+				// A restore with passwords and keys keeps the references to what
+				// it wrote itself, and drops and lists every other one.
+				settings, unbound = boundToolkitSettings(settings, kept)
+			} else {
+				settings, unbound = unboundToolkitSettings(settings)
+			}
 		}
 
 		settingsJSON, settingsErr := importedJSONEncode("settings", settings)
@@ -4297,6 +4303,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		resultSkills: resultSkills, errorSkills: errorSkills,
 		agents:   importedByUUID,
 		toolkits: newToolkitIDs(importUUIDToToolID, reusedToolIDs),
+		skills:   importedSkills,
 	}
 }
 

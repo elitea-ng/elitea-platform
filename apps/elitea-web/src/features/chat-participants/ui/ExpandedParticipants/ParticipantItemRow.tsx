@@ -69,10 +69,12 @@ function computeRowState(participant: TransformedParticipant, currentUserId: str
   const entityMeta = participant.entity_meta;
   const meta = participant.meta;
 
-  const name =
+  const written =
     entityMeta?.name ||
     (meta?.user_name as string | undefined) ||
     t('chat-participants.row.defaultUserName', 'User');
+  // A writer a restore made from a name in the file has no account: the name carries the "restored" label.
+  const name = meta?.restored_from_backup === true ? t('chatMessages.writerRestored', '{{name}} (restored)', { name: written }) : written;
 
   const participantId = entityMeta?.id ?? '';
   const isOtherUser = currentUserId === undefined || String(currentUserId) !== String(participantId);

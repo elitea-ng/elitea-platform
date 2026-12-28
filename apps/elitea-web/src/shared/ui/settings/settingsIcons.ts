@@ -2,6 +2,7 @@
 import type { ComponentType } from 'react';
 
 import AnchorOutlinedIcon from '@mui/icons-material/AnchorOutlined';
+import BackupOutlinedIcon from '@mui/icons-material/BackupOutlined';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined';
@@ -53,6 +54,7 @@ export const ICON_COMPONENTS: Record<string, ComponentType> = {
   monitoring: MonitorHeartOutlinedIcon,
   'agent-workforce': GroupsOutlinedIcon,
   security: ShieldOutlinedIcon,
+  backup: BackupOutlinedIcon,
   // Personal
   preferences: PersonalizationIcon,
   'ai-personality': ReasonIcon,

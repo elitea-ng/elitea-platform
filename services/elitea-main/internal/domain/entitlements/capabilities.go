@@ -127,6 +127,10 @@ const (
 	ManageSecurityExport Capability = "manage_security_export"
 	// ReidentifySecuritySignals resolves a pseudonym to a person.
 	ReidentifySecuritySignals Capability = "reidentify_security_signals"
+	// ManageProjectBackups makes, downloads and restores archives of a project's
+	// definitions and, by choice, its memory, chats, members and secrets (issue
+	// 3920).
+	ManageProjectBackups Capability = "manage_project_backups"
 )
 
 // ExportPermission gates the admin export (administration mode). Shared
@@ -150,7 +154,12 @@ var Capabilities = map[string][]Capability{
 	"models.applications.version.update":             {ConfigureAgents},
 	// Seeing and managing every webhook of a project, which includes changing the
 	// owner whose authority a webhook runs with (ADR-0069 decision 12).
-	"models.applications.webhooks.manage":      {ConfigureAgents},
+	"models.applications.webhooks.manage": {ConfigureAgents},
+	// Backing up and restoring a project (issue 3920). An archive holds what the
+	// holder may not read one object at a time.
+	"project.backup.create":                    {ManageProjectBackups},
+	"project.backup.download":                  {ManageProjectBackups},
+	"project.restore.apply":                    {ManageProjectBackups},
 	"models.applications.version.delete":       {ConfigureAgents},
 	"models.applications.export_import.import": {ConfigureAgents},
 	"models.applications.fork.post":            {ConfigureAgents},

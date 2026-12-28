@@ -27,6 +27,8 @@ export interface ShotAction {
   readonly type: string;
   readonly selector: string;
   readonly value?: string;
+  /** How long a `wait-for` may wait, in milliseconds (default 20 000). */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -1041,5 +1043,58 @@ export const shots: readonly Shot[] = [
     persona: "admin",
     notes:
       "Heatmap plus filtered table; the actions from other admin shots produce rows — capture this shot last.",
+  },
+  {
+    id: "settings-backup-list",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    notes:
+      "Settings > Backup and restore as the whole page, with the finished backup docs-seed.ts makes through the API (ensureBackup).",
+  },
+  {
+    id: "settings-backup-create",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    selector: '[data-testid="backup-create-dialog"]',
+    actions: [
+      { type: "click", selector: '[data-testid="backup-create-button"]' },
+      { type: "wait-for", selector: '[data-testid="backup-passphrase"]' },
+    ],
+    notes:
+      "The Back up dialog: definitions fixed on, agent memory on, the closed categories shown with their reason, the passphrase fields and the warning.",
+  },
+  {
+    id: "settings-backup-restore-preview",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    selector: '[data-testid="restore-dialog"]',
+    actions: [
+      { type: "click", selector: '[data-testid="backup-action-restore"]' },
+      { type: "click", selector: '[data-testid="restore-preview-button"]' },
+      { type: "wait-for", selector: '[data-testid="restore-preview"]' },
+    ],
+    notes:
+      "The restore preview of the finished backup docs-seed.ts makes: what is created and renamed, the categories to restore, what must be connected again, and the target.",
+  },
+  {
+    id: "settings-backup-restore-result",
+    route: "/app/settings/backup",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    selector: '[data-testid="restore-dialog"]',
+    actions: [
+      { type: "click", selector: '[data-testid="backup-action-restore"]' },
+      { type: "click", selector: '[data-testid="restore-preview-button"]' },
+      { type: "wait-for", selector: '[data-testid="restore-preview"]' },
+      { type: "click", selector: '[data-testid="restore-target"] input[value="new_project"]' },
+      { type: "fill", selector: '[data-testid="restore-target-name"]', value: "autotest_docs_restored" },
+      { type: "click", selector: '[data-testid="restore-start"]' },
+      { type: "wait-for", selector: '[data-testid="restore-result"]', timeoutMs: 120000 },
+    ],
+    notes:
+      "A real restore of the finished backup into a NEW project (autotest_docs_restored), so no restored copy lands in the seeded project's lists, ending on the result with the reconnect list. It is the LAST entry on purpose: the new project shows in the switcher and the admin project lists only after every other shot is taken. A second run on the same stack needs that project deleted first (the name is taken).",
   },
 ];

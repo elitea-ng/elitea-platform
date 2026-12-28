@@ -6,7 +6,7 @@ import { DESKTOP_SETTINGS_TABS } from '@/shared/ui/settings/desktopSettingsTabs'
 import { ICON_COMPONENTS } from '@/shared/ui/settings/settingsIcons';
 
 import { routeTree } from '../../../routeTree.gen';
-import { buildSettingsSections, isTabHidden, isTabPending } from './settingsSections';
+import { PERMISSION_GATED_TABS, buildSettingsSections, isTabHidden, isTabPending } from './settingsSections';
 
 const ALL_OPEN = {
   isPublicProject: false,
@@ -16,6 +16,7 @@ const ALL_OPEN = {
   workforceManager: true,
   securityViewer: true,
   monitoringViewer: true,
+  backupAdmin: true,
 };
 
 /** Every row id, group by group, flattened. */
@@ -39,7 +40,7 @@ describe('buildSettingsSections — PROJECT', () => {
     expect(buildSettingsSections(ALL_OPEN).map((group) => [group.id, group.tabs.map((tab) => tab.id)])).toEqual([
       ['project', ['project-general', 'users', 'model-configuration', 'project-params']],
       ['build', ['secrets', 'webhooks', 'action-rules']],
-      ['insight', ['analytics', 'monitoring', 'agent-workforce', 'security']],
+      ['insight', ['analytics', 'monitoring', 'agent-workforce', 'security', 'backup']],
       ['personal', ['preferences', 'ai-personality', 'memory', 'tokens', 'devices', 'privacy']],
     ]);
   });
@@ -74,6 +75,7 @@ describe('buildSettingsSections — PROJECT', () => {
       'monitoring',
       'agent-workforce',
       'security',
+      'backup',
       'preferences',
       'ai-personality',
       'memory',
@@ -130,6 +132,16 @@ describe('buildSettingsSections — PROJECT', () => {
     expect(isTabHidden('monitoring', ALL_OPEN)).toBe(false);
   });
 
+  it('shows Backup and restore to a holder of project.backup.create only, after Security (issue 3920)', () => {
+    // The backup routes are refused to anyone else; a member without the
+    // permission must not see a row that opens a 403. It waits for the list.
+    expect(groupIds(ALL_OPEN, 'insight').at(-1)).toBe('backup');
+    expect(projectTabIds({ ...ALL_OPEN, backupAdmin: false })).not.toContain('backup');
+    expect(isTabHidden('backup', { ...ALL_OPEN, backupAdmin: false })).toBe(true);
+    expect(isTabHidden('backup', ALL_OPEN)).toBe(false);
+    expect(PERMISSION_GATED_TABS).toContain('backup');
+  });
+
   it('Analytics is in the menu when EITHER platform flag allows one of its tabs', () => {
     const analytics = (analyticsVisible: boolean, usageVisible: boolean) =>
       rowIds({ ...ALL_OPEN, analyticsVisible, usageVisible }).includes('analytics');
@@ -141,7 +153,7 @@ describe('buildSettingsSections — PROJECT', () => {
 });
 
 describe('buildSettingsSections — rights matrix', () => {
-  const NONE = { ...ALL_OPEN, workforceManager: false, securityViewer: false, monitoringViewer: false, analyticsVisible: false, usageVisible: false };
+  const NONE = { ...ALL_OPEN, workforceManager: false, securityViewer: false, monitoringViewer: false, backupAdmin: false, analyticsVisible: false, usageVisible: false };
 
   it('a person with no right and no flag sees no Insight group at all, not an empty heading', () => {
     expect(buildSettingsSections(NONE).map((group) => group.id)).toEqual(['project', 'build', 'personal']);
@@ -154,6 +166,7 @@ describe('buildSettingsSections — rights matrix', () => {
       ['monitoring', { monitoringViewer: true }],
       ['agent-workforce', { workforceManager: true }],
       ['security', { securityViewer: true }],
+      ['backup', { backupAdmin: true }],
     ];
     for (const [row, grant] of cases) {
       expect(groupIds({ ...NONE, ...grant }, 'insight'), JSON.stringify(grant)).toEqual([row]);
