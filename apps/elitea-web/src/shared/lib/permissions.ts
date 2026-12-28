@@ -200,6 +200,15 @@ export const PERMISSIONS = {
   inboundWebhooks: {
     manage: 'models.applications.webhooks.manage',
   },
+  /**
+   * Project backup and restore (issue 3920), granted to the project role admin
+   * by `migrations/shared/0452_project_backups.sql`.
+   */
+  projectBackup: {
+    create: 'project.backup.create',
+    download: 'project.backup.download',
+    restore: 'project.restore.apply',
+  },
   /** The analytics reads: usage and cost, by user too. The server gates every analytics route on it. */
   analytics: {
     view: 'models.monitoring.tracing.view',

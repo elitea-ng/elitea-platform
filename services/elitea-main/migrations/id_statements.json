@@ -75,5 +75,7 @@
   {"scope": "project", "table": "skill_versions", "column": "run_settings", "holds": "no object id", "reason": "The run settings of a skill: limits and names."},
   {"scope": "project", "table": "social_feedbacks", "column": "meta", "holds": "no object id", "reason": "Free data that a reviewer attached to a rating."},
   {"scope": "project", "table": "tags", "column": "data", "holds": "no object id", "reason": "The colour and text of a tag."},
-  {"scope": "shared", "table": "provider_hub.provider_policy_overlay", "column": "body", "holds": "no object id", "reason": "Policy text of a model provider."}
+  {"scope": "shared", "table": "provider_hub.provider_policy_overlay", "column": "body", "holds": "no object id", "reason": "Policy text of a model provider."},
+  {"scope": "shared", "table": "centry.project_backup_archives", "column": "summary", "holds": "no object id", "reason": "Counts per category and type, the names of withheld fields, the reconnect list. Names and numbers only; no object id of the project and no value."},
+  {"scope": "shared", "table": "centry.project_backup_jobs", "column": "report", "holds": "no object id", "reason": "Counts, names and codes of a backup or a restore. No object id and no value."}
 ]

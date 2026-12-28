@@ -2084,7 +2084,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// sign-in requests and sessions issued for the console's MCP endpoint at its
 	// previous path, with the reason of the setting that switches it off. No
 	// permission.
-	require.EqualValues(t, 449, Head(shared))
+	//
+	// 452: shared/0452_project_backups.sql, the journal of project backups and
+	// restores, the archives the server keeps for 7 days, and the permissions
+	// project.backup.create, project.backup.download and project.restore.apply for
+	// the project role admin (issue 3920). 450 and 451 belong to other branches.
+	require.EqualValues(t, 452, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
