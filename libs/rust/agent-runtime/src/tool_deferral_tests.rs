@@ -61,7 +61,7 @@ fn request_of(tools: &[(&str, usize)], with_control: bool) -> LlmRequest {
 
 /// Twenty tools of about 400 tokens each, in two toolkits.
 fn big_tools() -> Vec<(String, usize)> {
-    (0..20).map(|n| (format!("tool_{n:02}"), 230)).collect()
+    (0..20).map(|n| (format!("tool_{n:02}"), 120)).collect()
 }
 
 fn big_request() -> LlmRequest {
@@ -169,7 +169,7 @@ fn without_the_two_tools_bound_nothing_can_be_deferred() {
 #[test]
 fn the_threshold_is_the_smaller_of_4000_tokens_and_5_percent_of_the_input() {
     // About 3,300 tokens of definitions: below 4,000 on a large model.
-    let owned: Vec<(String, usize)> = (0..10).map(|n| (format!("t{n}"), 230)).collect();
+    let owned: Vec<(String, usize)> = (0..10).map(|n| (format!("t{n}"), 85)).collect();
     let borrowed: Vec<(&str, usize)> = owned.iter().map(|(n, w)| (n.as_str(), *w)).collect();
     let large = defer_request(
         request_of(&borrowed, true),

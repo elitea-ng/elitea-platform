@@ -5762,7 +5762,7 @@ mod internal_tools_graph {
             .map(|tool| SurfaceTool {
                 group: "builder (elitea-main)",
                 name: tool["name"].as_str().expect("a name").to_owned(),
-                bytes: crate::transport::tool_surface::definition_bytes(
+                bytes: elitea_agent_runtime::tool_deferral::definition_bytes(
                     tool["name"].as_str().expect("a name"),
                     tool["description"].as_str(),
                     &tool["inputSchema"],
