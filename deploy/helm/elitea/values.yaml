@@ -7283,7 +7283,7 @@ llmGateway:
     automountToken: false
 
   # Keyless PLATFORM credentials (GATEWAY_WORKLOAD_IDENTITY_ENABLED). When true,
-  # a platform provider (Administration, LLM providers) of type vertex_ai or
+  # a platform provider (Console › Models and spend › Providers and models) of type vertex_ai or
   # ai_dial can set `auth_mode: workload_identity` and hold no key. The gateway
   # then signs in with the pod's Google identity (Application Default
   # Credentials): an OAuth access token for Vertex AI, and a Google ID token for

@@ -303,7 +303,7 @@ test("the words gate finds an old address in the pattern of a client's test, and
   assert.deepEqual(found.map((f) => `${f.file}:${f.line}`), ["apps/elitea-web/e2e/a.spec.ts:1", "apps/elitea-web/e2e/a.spec.ts:2"]);
 });
 
-test("the words gate finds the old menu written as a path with commas, in the apps only, and not a list of names", async () => {
+test("the words gate finds the old menu written as a path with commas, in the apps and the services, and not a list of names", async () => {
   const { findings } = await import("./check-console-words.mjs");
   const lines = [
     "An administrator can turn it on in Admin, Configuration, Cloud executor.",
@@ -315,5 +315,5 @@ test("the words gate finds the old menu written as a path with commas, in the ap
   ];
   const found = findings(["apps/elitea-web/src/x.json"], () => lines.join("\n"), []);
   assert.deepEqual(found.map((f) => f.line), [1, 2, 3, 4]);
-  assert.deepEqual(findings(["services/x/a.go"], () => lines.join("\n"), []), []);
+  assert.deepEqual(findings(["services/x/a.go"], () => lines.join("\n"), []).map((f) => f.line), [1, 2, 3, 4]);
 });
