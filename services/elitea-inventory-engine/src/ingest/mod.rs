@@ -469,13 +469,7 @@ pub async fn model_relations(
                 dropped += left_out;
                 progress.file_finished(&path, false);
                 pending.remove(&path);
-                if let (Some(checkpoints), Some((version, prompt_hash))) =
-                    (checkpoints, asked.get(path.as_str()))
-                {
-                    checkpoints
-                        .keep_relations(&path, version, prompt_hash, &answer)
-                        .await;
-                }
+                keep_answer(checkpoints, asked.get(path.as_str()), &path, &answer).await;
                 let relations = extract::resolve_relations(&answer, &path, &resolver);
                 by_file.insert(path, relations);
             }
@@ -508,6 +502,21 @@ pub async fn model_relations(
         dropped,
         halted,
     })
+}
+
+/// Keeps a file's relation answer in the checkpoints, with the hash of the
+/// file and of the prompt it was asked with.
+async fn keep_answer(
+    checkpoints: Option<&Checkpoints>,
+    asked: Option<&(&str, String)>,
+    path: &str,
+    answer: &[serde_json::Value],
+) {
+    if let (Some(checkpoints), Some((version, prompt_hash))) = (checkpoints, asked) {
+        checkpoints
+            .keep_relations(path, version, prompt_hash, answer)
+            .await;
+    }
 }
 
 /// Where one run (or one investigation's checkout) clones, removed when it
