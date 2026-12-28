@@ -9,7 +9,7 @@
 //! and its own system prompt. It is offered the turn's bound toolsets, which
 //! the runtime filters to the read-only tools; this host also leaves out the
 //! nested applications (one depth budget: a sub-agent never runs an
-//! application child), Smart Tools Selection's meta-tools and every tool
+//! application child) and every tool
 //! that needs a confirmation or a delegated authorization (a child has no
 //! way to ask).
 //!
@@ -168,9 +168,8 @@ pub(crate) fn subagent_pause_channel() -> (SubAgentPauseSignal, SubAgentPauseRec
 }
 
 /// Toolsets a child is never offered, by name.
-pub(crate) const WITHHELD_TOOLSETS: [&str; 6] = [
+pub(crate) const WITHHELD_TOOLSETS: [&str; 5] = [
     "elitea_nested_applications",
-    elitea_agent_runtime::lazy_tools::TOOLSET_NAME,
     // A child gets its own `read_tools` and `call_tool` (ADR-0073).
     elitea_agent_runtime::tool_deferral::TOOLSET_NAME,
     super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,

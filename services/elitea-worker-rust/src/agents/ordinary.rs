@@ -520,7 +520,7 @@ impl OrdinaryNativeAgentAssembler {
             None => None,
         };
         // Built once per assembly (#1820): the sub-agent grant below and
-        // `materialize_runtime` (envelope, Smart Tools Selection) share it.
+        // `materialize_runtime` (envelope) share it.
         let toolkit_kinds = toolkit_kinds(&tool_snapshot);
         let pipeline_tool_journals = event_source
             .as_ref()
@@ -1062,12 +1062,6 @@ impl OrdinaryNativeAgentAssembler {
             governed_client(&self.platform, runtime_context).as_ref(),
         )
         .await?;
-        // The configured toolkits and MCP connections, by name: the only
-        // toolsets Smart Tools Selection may move behind its meta-tools.
-        let configured_toolsets: BTreeSet<String> = toolsets
-            .iter()
-            .map(|toolset| toolset.name().to_owned())
-            .collect();
         let unattended = profile.unattended_grant().is_some()
             || profile
                 .floor()
@@ -1365,7 +1359,6 @@ impl OrdinaryNativeAgentAssembler {
             super::attachment_tools::TOOLSET_NAME.to_owned(),
             super::skills_runtime::SKILL_RUNTIME_TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::planner::TOOLSET_NAME.to_owned(),
-            elitea_agent_runtime::lazy_tools::TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::tool_deferral::TOOLSET_NAME.to_owned(),
             ROOT_APPLICATIONS_TOOLSET.to_owned(),
             elitea_agent_runtime::subagents::TOOLSET_NAME.to_owned(),
@@ -1495,60 +1488,6 @@ impl OrdinaryNativeAgentAssembler {
                     .map_err(tool_binding_error)?,
             );
         }
-        // Smart Tools Selection: a tool that needs a confirmation or a
-        // delegated authorization stays bound directly, because both are
-        // properties of the call the model makes (see `lazy_tools`).
-        let (frozen, lazy_tools_index, lazy_directory) = if SMART_TOOLS_SELECTION_ACTIVE
-            && internal_tools.lazy_tools_enabled()
-        {
-            let kinds = toolkit_kinds.clone();
-            let unpartitioned = frozen.clone();
-            let partition = elitea_agent_runtime::lazy_tools::partition(
-                frozen,
-                |toolset| configured_toolsets.contains(toolset),
-                |toolset, tool| {
-                    // A browser call is gated by its arguments: it stays
-                    // bound directly, as a confirmed tool does.
-                    browser_toolkits.contains(toolset)
-                        || sensitive_tools.policy_for_scoped(toolset, tool).is_some()
-                        || delegated_authorization
-                            .requirement_for_direct(toolset, tool)
-                            .is_some()
-                },
-                |toolset| kinds.get(toolset).cloned(),
-            );
-            match partition.index {
-                // The index goes into the system prompt. If it cannot fit
-                // beside the agent's own instructions, do not hide the tools:
-                // a model with meta-tools and no index cannot find anything.
-                Some(index)
-                    if !super::session::lazy_index_fits(
-                        profile.instructions(),
-                        internal_tools,
-                        &index,
-                    ) =>
-                {
-                    tracing::warn!(
-                        event = "agent_internal_tool_lazy_tools_skipped",
-                        reason_code = "instruction_budget",
-                        index_bytes = index.len(),
-                        "smart tools selection is off for this turn: its tool index does not fit beside the agent's instructions, so every tool stays bound"
-                    );
-                    (
-                        unpartitioned,
-                        None,
-                        elitea_agent_runtime::lazy_tools::Directory::default(),
-                    )
-                }
-                index => (partition.toolsets, index, partition.directory),
-            }
-        } else {
-            (
-                frozen,
-                None,
-                elitea_agent_runtime::lazy_tools::Directory::default(),
-            )
-        };
         // ADR-0073: `read_tools` and `call_tool`, bound for the run so that a
         // call of either is never answered "tool not found". The binder
         // reserves the two names against the toolkits' tools.
@@ -1630,11 +1569,8 @@ impl OrdinaryNativeAgentAssembler {
                     )
                 })
         };
-        // Calls made through `invoke_tool` are recorded against the toolkit and
-        // tool they resolve to (`with_lazy_tools`).
         let toolkit_attribution =
-            ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings())
-                .with_lazy_tools(lazy_directory, attributable());
+            ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings());
         let toolsets = binding.into_toolsets();
         // C0 (#4112): beside a child that can pause, every other tool of this
         // turn waits for the child's resume once the child paused.
@@ -1674,7 +1610,6 @@ impl OrdinaryNativeAgentAssembler {
             application_runtime,
         )
         .with_internal_tools(internal_tools)
-        .with_lazy_tools_index(lazy_tools_index)
         .with_tool_surface(tool_surface)
         .with_instruction_plan(instruction_plan)
         .with_skipped_application_children(skipped_applications)
@@ -1842,12 +1777,6 @@ impl OrdinaryNativeAgentAssembler {
             .with_grounding(cites))
     }
 }
-
-/// Smart tools selection (`lazy_tools_mode`) is replaced by tools on demand
-/// (ADR-0073): an agent that still has it on is served by the new mechanism,
-/// and the old one does nothing. Its code leaves with the story that removes
-/// the switch.
-const SMART_TOOLS_SELECTION_ACTIVE: bool = false;
 
 /// The agent's model call: its model and generation controls, and its turns.
 fn model_invocation(

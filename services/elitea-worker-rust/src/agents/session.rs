@@ -425,9 +425,6 @@ pub(crate) struct OrdinaryRuntimeBindings {
     toolkit_attribution: ToolkitAttributionCatalog,
     application_runtime: ApplicationRuntimeProjection,
     instruction_plan: super::instruction_authority::InstructionPlan,
-    /// The Smart Tools Selection index for the system prompt, when the mode
-    /// is on and has enough tools to be worth it.
-    lazy_tools_index: Option<String>,
     /// The cloud workspace's argument-aware confirmation (ADR-0034): a
     /// destructive or escaping `run_command` is a HITL interrupt.
     tool_call_confirmation: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
@@ -476,7 +473,6 @@ impl OrdinaryRuntimeBindings {
             left_out_toolkits: Vec::new(),
             toolkit_attribution: ToolkitAttributionCatalog::default(),
             application_runtime,
-            lazy_tools_index: None,
             tool_call_confirmation: None,
             steering: None,
             egress: elitea_agent_runtime::egress::RunEgress::closed(),
@@ -651,23 +647,13 @@ impl OrdinaryRuntimeBindings {
         self.tool_surface.as_ref()
     }
 
-    #[must_use]
-    pub(crate) fn with_lazy_tools_index(mut self, index: Option<String>) -> Self {
-        self.lazy_tools_index = index;
-        self
-    }
-
     /// What the system prompt gets after the agent's own instructions, in the
     /// SDK's order and with its separators: the internal tools' guidance
-    /// joined by `\n\n---\n\n`, and then the Smart Tools Selection index
-    /// after a blank line (the SDK appends it per call, to the system message).
+    /// joined by `\n\n---\n\n`.
     #[must_use]
     pub(crate) fn instruction_suffix(&self, instructions: &str) -> String {
-        let mut text = compose_instructions(
-            instructions,
-            self.internal_tools.instruction_addendum(),
-            self.lazy_tools_index.as_deref(),
-        );
+        let mut text =
+            compose_instructions(instructions, self.internal_tools.instruction_addendum());
         if text.len() > elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES {
             // Instructions admitted at their own bound leave no room for the
             // guidance: serve the agent's own text rather than fail the turn.
@@ -5262,7 +5248,6 @@ fn build_runtime_agent(
         application_runtime,
         instruction_plan,
         // Already part of the bound model's system instruction (ordinary.rs).
-        lazy_tools_index: _,
         tool_call_confirmation,
         steering,
         egress,
@@ -5470,7 +5455,6 @@ async fn prepare_direct_resume(
         application_runtime,
         instruction_plan,
         // Already part of the bound model's system instruction (ordinary.rs).
-        lazy_tools_index: _,
         tool_call_confirmation,
         steering,
         egress,
@@ -6897,15 +6881,9 @@ fn pipeline_configuration_error(error: &PipelineConfigurationError) -> NativeAge
 }
 
 /// The system instruction: the agent's own `instructions`, then the internal
-/// tools' guidance after the SDK's separator, then the Smart Tools Selection
-/// index after a blank line. The ONE function that builds it, and the one the
-/// fit check measures, so the check and the build cannot disagree.
+/// tools' guidance after the SDK's separator. The ONE function that builds it.
 #[must_use]
-pub(crate) fn compose_instructions(
-    instructions: &str,
-    guidance: Option<&str>,
-    index: Option<&str>,
-) -> String {
+pub(crate) fn compose_instructions(instructions: &str, guidance: Option<&str>) -> String {
     let mut text = instructions.to_owned();
     if let Some(guidance) = guidance {
         if text.is_empty() {
@@ -6915,32 +6893,7 @@ pub(crate) fn compose_instructions(
             text.push_str(guidance);
         }
     }
-    if let Some(index) = index {
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        text.push_str(index);
-    }
     text
-}
-
-/// Whether the Smart Tools Selection `index` fits in the system prompt beside
-/// the agent's `instructions` and the other internal tools' guidance: the
-/// length of the string [`compose_instructions`] would build, against the cap
-/// [`OrdinaryRuntimeBindings::instruction_suffix`] enforces.
-#[must_use]
-pub(crate) fn lazy_index_fits(
-    instructions: &str,
-    internal_tools: InternalToolCatalog,
-    index: &str,
-) -> bool {
-    compose_instructions(
-        instructions,
-        internal_tools.instruction_addendum(),
-        Some(index),
-    )
-    .len()
-        <= elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES
 }
 
 #[cfg(test)]

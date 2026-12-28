@@ -11,8 +11,7 @@
 //!   no digest depends on `serde_json`'s `preserve_order`;
 //! * [`exact_number`] — exact integer reading of JSON number text, never
 //!   through `f64`, shared by typed state reducers and data shaping;
-//! * [`planner`], [`lazy_tools`], [`subagents`] — the `planner`,
-//!   `lazy_tools_mode` (Smart Tools Selection) and `subagents` internal
+//! * [`planner`], [`subagents`] — the `planner` and `subagents` internal
 //!   tools;
 //! * [`memory_tools`] — `save_memory`, `search_memory` and `delete_memory`
 //!   over the host's [`host::MemoryStore`] (decision 8, gate 7b);
@@ -87,7 +86,6 @@ pub mod hand_floor;
 pub mod host;
 pub mod image_result;
 pub mod instruction_authority;
-pub mod lazy_tools;
 pub mod memory_tools;
 pub mod output_contract;
 pub mod planner;

@@ -3895,7 +3895,7 @@ async fn an_approved_effectful_sensitive_call_runs_once_at_the_root() {
 /// Sub-agents (#1226) are bound last, over every toolset bound before them,
 /// and a child is never offered a tool that needs a confirmation (the
 /// workspace command's conditional entry included): it has no way to ask.
-/// The nested applications and Smart Tools Selection's meta-tools are not
+/// The nested applications are not
 /// offered either.
 #[test]
 fn subagents_see_the_bound_toolsets_less_what_needs_a_person() {
@@ -3906,11 +3906,7 @@ fn subagents_see_the_bound_toolsets_less_what_needs_a_person() {
     let seen = Arc::new(Mutex::new(None));
     let record = Arc::clone(&seen);
     let _runtime = OrdinaryRuntimeBindings::new(
-        vec![
-            named("github"),
-            named("elitea_nested_applications"),
-            named(elitea_agent_runtime::lazy_tools::TOOLSET_NAME),
-        ],
+        vec![named("github"), named("elitea_nested_applications")],
         sensitive,
         DelegatedAuthorizationCatalog::default(),
         ApplicationRuntimeProjection::default(),
