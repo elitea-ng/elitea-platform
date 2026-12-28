@@ -30,6 +30,12 @@ export const PATTERNS = [
   ['the old name of the console', /\badmin (console|app|panel|UI|dashboard)\b/i],
   ['the old name of the console', /\badministration (console|app|panel|UI)\b/i],
   ['the old name of the console, in a menu path', /\bAdmin (→|›|>) /],
+  // A path through the old menu written with commas (`in Admin, Configuration, Cloud executor`), in English and in
+  // the Latin-script languages (`unter Admin, Konfiguration`, `en Administración, Configuración`), and in the
+  // Cyrillic ones (`«Админ», «Конфигурация»`). A preposition before the name keeps "Bo Admin, Cy Admin" out. Limited to
+  // the apps: the same words in the services and the chart are a story of their own (listed in the rename's backlog).
+  ['the old name of the console, in a path with commas', /\b(in|under|from|via|at|en|unter|dans|in der|nel|em|w|via) (the )?Admin(istration|istración)?, /u, /^apps\/elitea-(web|mobile|desktop|cli)\//],
+  ['the old name of the console, in a path with commas', /«(Админ|Адмін)»,/, /^apps\/elitea-(web|mobile|desktop|cli)\//],
   ['the old name of the assistant', /\b(admin|administration) assistant\b/i],
 ];
 
