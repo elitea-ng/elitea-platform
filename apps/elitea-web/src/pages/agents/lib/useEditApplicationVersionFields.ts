@@ -221,6 +221,10 @@ function areContentControlsEqual(a: EditApplicationVersionFields, b: EditApplica
   );
 }
 
+function areNameListsEqual(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((name, index) => b[index] === name);
+}
+
 function areEqual(a: EditApplicationVersionFields, b: EditApplicationVersionFields): boolean {
   if (a.instructions !== b.instructions) return false;
   if (a.welcomeMessage !== b.welcomeMessage) return false;
@@ -230,10 +234,8 @@ function areEqual(a: EditApplicationVersionFields, b: EditApplicationVersionFiel
   // Key by key, never by identity: the settings dialog hands back a fresh
   // object each time, so identity would report "dirty" from the first render.
   if (!areAgentLlmSettingsEqual(a.llmSettings, b.llmSettings)) return false;
-  if (a.internalTools.length !== b.internalTools.length) return false;
-  if (a.internalTools.some((name, index) => b.internalTools[index] !== name)) return false;
-  if (a.keepReadyModules.length !== b.keepReadyModules.length) return false;
-  if (a.keepReadyModules.some((name, index) => b.keepReadyModules[index] !== name)) return false;
+  if (!areNameListsEqual(a.internalTools, b.internalTools)) return false;
+  if (!areNameListsEqual(a.keepReadyModules, b.keepReadyModules)) return false;
   if (a.tags.length !== b.tags.length) return false;
   // Compared by NAME, not by id: a tag the user just typed carries a
   // placeholder id (`AgentTagEditor`), so an id comparison would report the
