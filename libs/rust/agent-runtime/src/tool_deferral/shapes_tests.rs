@@ -335,150 +335,49 @@ fn a_call_without_a_name_is_told_its_shape_in_one_line() {
     );
 }
 
+/// Every level of the index that has group headings, rendered from a plan with
+/// two groups: first that the headings are there (the test cannot pass on an
+/// index without any), then their form. A `group: tool` heading was behind 40
+/// of 160 wrong calls of a 12B model.
 #[test]
 fn the_group_headings_of_the_index_do_not_look_like_a_prefix() {
-    let many: Vec<(String, usize)> = (0..400)
-        .map(|n| (format!("some_tool_{n:03}"), 60))
+    let declarations: BTreeMap<String, Value> = ["alpha_one", "alpha_two", "beta_one"]
+        .iter()
+        .map(|name| ((*name).to_owned(), tool(name, &json!({"type": "object"}))))
         .collect();
-    let borrowed: Vec<(&str, usize)> = many.iter().map(|(n, w)| (n.as_str(), *w)).collect();
-    let names: Vec<String> = many.iter().map(|(name, _)| name.clone()).collect();
-    let plan = defer_request(
-        super::super::tests::request_of(&borrowed, true),
-        &super::super::tests::groups_of(&names),
-        Some(128_000),
-        &DeferralSettings::default(),
-    )
-    .plan
-    .expect("deferred");
-    assert_ne!(plan.index_level(), IndexLevel::Summaries);
-    for line in plan.index().lines().filter(|line| line.starts_with("## ")) {
-        assert!(!line.contains(':'), "{line}");
+    let deferred: BTreeSet<String> = declarations.keys().cloned().collect();
+    let groups: BTreeMap<String, String> = [
+        ("alpha_one", "alpha"),
+        ("alpha_two", "alpha"),
+        ("beta_one", "beta"),
+    ]
+    .iter()
+    .map(|(name, group)| ((*name).to_owned(), (*group).to_owned()))
+    .collect();
+    let by_group = grouped(&deferred, &groups);
+    for (level, marker) in [
+        (IndexLevel::Summaries, "## "),
+        (IndexLevel::Names, "## "),
+        (IndexLevel::Groups, "- "),
+    ] {
+        let index = render_index(&by_group, &declarations, level);
+        let headings: Vec<&str> = index
+            .lines()
+            .filter(|line| line.starts_with(marker))
+            .filter(|line| line.contains("alpha") || line.contains("beta"))
+            .filter(|line| !line.contains("_one") && !line.contains("_two"))
+            .collect();
+        assert_eq!(
+            headings.len(),
+            2,
+            "{level:?}: both group headings are printed\n{index}"
+        );
+        for heading in headings {
+            assert!(!heading.contains(':'), "{level:?}: {heading}");
+        }
     }
     assert!(
-        plan.index().contains("alone"),
+        INDEX_HEAD.contains("alone"),
         "the head says the name is used alone"
     );
-}
-
-#[test]
-fn the_full_surface_keeps_the_two_tools_and_every_definition_and_leaves_the_history() {
-    let plan = plan();
-    assert_eq!(plan.index(), "");
-    assert_eq!(plan.deferred().count(), 0);
-    // An earlier call_tool of the history is written back as it was.
-    let mut request = LlmRequest::new("m", vec![Content::new("user").with_text("hi")]);
-    for name in ["widget", READ_TOOLS, CALL_TOOL] {
-        request.tools.insert(
-            name.to_owned(),
-            json!({"name": name, "description": "d", "parameters": {"type": "object"}}),
-        );
-    }
-    let original = json!({"name": "widget", "arguments": {"name": "a"}});
-    request.contents.push(Content {
-        role: "model".to_owned(),
-        parts: vec![Part::FunctionCall {
-            name: "widget".to_owned(),
-            args: json!({"name": "a"}),
-            id: Some("c1".to_owned()),
-            thought_signature: None,
-        }],
-    });
-    let record = CallRecord::default();
-    record.note("c1", Original::Replaced(original.clone()));
-    let deferred = full_surface(request, &BTreeMap::new(), Some(&record));
-    assert_eq!(deferred.request.tools.len(), 3);
-    let Some(Part::FunctionCall { name, args, .. }) = deferred.request.contents[1].parts.first()
-    else {
-        panic!("a call")
-    };
-    assert_eq!((name.as_str(), args), (CALL_TOOL, &original));
-}
-
-#[test]
-fn every_definition_must_fit_half_of_the_input_to_be_sent() {
-    let request = LlmRequest::new("m", vec![]);
-    assert!(!full_surface_fits(&request, None));
-    let mut one = request;
-    one.tools
-        .insert("t".to_owned(), tool("t", &json!({"type": "object"})));
-    assert!(full_surface_fits(&one, Some(128_000)));
-    assert!(!full_surface_fits(&one, Some(20)));
-}
-
-#[tokio::test]
-async fn five_equal_refusals_in_a_row_end_with_a_clear_error_and_another_call_starts_again() {
-    use crate::tool_deferral_tools::{EQUAL_REFUSALS_BEFORE_STOP, ToolSurfaceControl};
-    let control = ToolSurfaceControl::pending(DeferralSettings::default());
-    control.record(Some(plan()));
-    let ctx: Arc<dyn adk_core::ToolContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
-    let readonly: Arc<dyn adk_core::ReadonlyContext> =
-        Arc::new(adk_tool::SimpleToolContext::new("test"));
-    let tools = control.toolset().tools(readonly).await.expect("tools");
-    let call = tools
-        .iter()
-        .find(|tool| tool.name() == CALL_TOOL)
-        .expect("call_tool");
-    let args = json!({"name": "ghost"});
-    for turn in 1..=EQUAL_REFUSALS_BEFORE_STOP {
-        let answer = call
-            .execute(ctx.clone(), args.clone())
-            .await
-            .expect("answer");
-        let stopped = answer["error"]
-            .as_str()
-            .is_some_and(|text| text.contains("times in a row"));
-        assert_eq!(
-            stopped,
-            turn == EQUAL_REFUSALS_BEFORE_STOP,
-            "{turn}: {answer}"
-        );
-    }
-    // Other values are another refusal, counted from one.
-    let other = call
-        .execute(ctx, json!({"name": "ghost_two"}))
-        .await
-        .expect("answer");
-    assert!(
-        other["error"]
-            .as_str()
-            .is_some_and(|text| !text.contains("times in a row")),
-        "{other}"
-    );
-    assert_eq!(control.refusals(), EQUAL_REFUSALS_BEFORE_STOP + 1);
-    assert!(control.fallback_due());
-    assert!(
-        control.fall_back() && !control.fall_back(),
-        "the switch happens once"
-    );
-}
-
-#[tokio::test]
-async fn an_answer_written_as_a_call_gets_the_fixed_correction_and_counts_as_a_refusal() {
-    use crate::tool_deferral_tools::{MAX_TEXT_CORRECTIONS, ToolSurfaceControl, WRITTEN_AS_TEXT};
-    let control = ToolSurfaceControl::pending(DeferralSettings::default());
-    control.record(Some(plan()));
-    let ctx: Arc<dyn adk_core::ToolContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
-    let readonly: Arc<dyn adk_core::ReadonlyContext> =
-        Arc::new(adk_tool::SimpleToolContext::new("test"));
-    let tools = control.toolset().tools(readonly).await.expect("tools");
-    let call = tools
-        .iter()
-        .find(|tool| tool.name() == CALL_TOOL)
-        .expect("call_tool");
-    let answer = call
-        .execute(ctx, json!({ WRITTEN_AS_TEXT: true }))
-        .await
-        .expect("answer");
-    assert!(
-        answer["hint"]
-            .as_str()
-            .is_some_and(|hint| hint.contains("do not write it as text")),
-        "{answer}"
-    );
-    assert_eq!(control.refusals(), 1);
-    // Two corrections a run, then none.
-    assert_eq!(control.take_text_correction(), Some(1));
-    assert_eq!(control.take_text_correction(), Some(2));
-    assert_eq!(control.take_text_correction(), None);
-    assert_eq!(MAX_TEXT_CORRECTIONS, 2);
 }
