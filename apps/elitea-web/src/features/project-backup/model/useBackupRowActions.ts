@@ -5,7 +5,7 @@ import type { ResultToastValue } from '@/shared/ui/ResultToast';
 
 import type { BackupActions } from '../api/backupApi';
 import type { BackupRowActions } from '../ui/BackupList';
-import { faultText } from './faults';
+import { codedFaultText, faultText } from './faults';
 import type { RestoreFlow } from './useRestoreFlow';
 
 export interface BackupRowActionsDeps {
@@ -17,6 +17,16 @@ export interface BackupRowActionsDeps {
   readonly onRestoreOpen: () => void;
 }
 
+/**
+ * Why a download was refused. The download route answers 503 only when it could not write the audit record
+ * (`backup.audit_unavailable`) and 404 for a backup that is gone or not ready, so the status carries the code.
+ */
+function downloadRefusal(error: { readonly kind: string; readonly status?: number; readonly reason?: string | undefined }, fallback: string): string {
+  if (error.kind !== 'http') return fallback;
+  const coded = error.status === 503 ? codedFaultText('backup.audit_unavailable') : error.status === 404 ? codedFaultText('backup.not_found') : undefined;
+  return coded ?? error.reason ?? fallback;
+}
+
 export function useBackupRowActions({ actions, flow, onToast, onDetails, onDelete, onRestoreOpen }: BackupRowActionsDeps): BackupRowActions {
   const downloadFailed = t('projectBackup.toast.downloadFailed', 'The backup could not be downloaded.');
   return {
@@ -26,7 +36,7 @@ export function useBackupRowActions({ actions, flow, onToast, onDetails, onDelet
           onToast(
             result.ok
               ? { severity: 'success', message: t('projectBackup.toast.downloaded', 'The download started.') }
-              : { severity: 'error', message: result.error.kind === 'http' ? (result.error.reason ?? downloadFailed) : downloadFailed },
+              : { severity: 'error', message: downloadRefusal(result.error, downloadFailed) },
           ),
         onError: (error) => onToast({ severity: 'error', message: faultText(error, downloadFailed) }),
       }),

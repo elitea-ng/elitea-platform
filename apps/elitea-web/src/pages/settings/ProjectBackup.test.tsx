@@ -1,0 +1,466 @@
+/**
+ * Settings › Backup and restore (issue 3920): the list, the "Back up" dialog,
+ * the delete confirmation and the three steps of a restore, through MSW.
+ * Each test names the rule it holds.
+ */
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  BACKUP_FAILED,
+  BACKUP_READY,
+  BACKUP_RUNNING,
+  NEW_PROJECT_ID,
+  OPTIONS_ALL,
+  OPTIONS_TODAY,
+  PREVIEW,
+  PROJECT_ID,
+  RESTORE_DONE,
+  RESTORE_RUNNING,
+} from '@/features/project-backup/testing/fixtures';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { resetConfigForTests } from '@/shared/config/get-config';
+import { PERMISSIONS } from '@/shared/lib/permissions';
+import { server } from '@/test/setup';
+import { testTimeout } from '@/test/timeouts';
+import { useSelectedProjectStore } from '@/widgets/app-shell';
+
+import { renderAdminRoute } from '../admin/__tests__/testRouter';
+import { ProjectBackupContent } from './ProjectBackup';
+
+
+const ADMIN = [PERMISSIONS.projectBackup.create, PERMISSIONS.projectBackup.download, PERMISSIONS.projectBackup.restore];
+const PROJECT_PATH = `*/projects/${PROJECT_ID}`;
+
+interface Wire {
+  options?: typeof OPTIONS_TODAY;
+  backups?: unknown[];
+  permissions?: string[];
+}
+
+/** The routes of the page. A test that sends a write adds its own handler before it acts. */
+function serve({ options = OPTIONS_TODAY, backups = [BACKUP_READY, BACKUP_RUNNING, BACKUP_FAILED], permissions = ADMIN }: Wire = {}): void {
+  server.use(
+    http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json(permissions.map((name) => ({ name, enabled: true })))),
+    http.get(`${PROJECT_PATH}/backup_options`, () => HttpResponse.json(options)),
+    http.get(`${PROJECT_PATH}/backups`, () => HttpResponse.json({ items: backups })),
+  );
+}
+
+function mount(): void {
+  renderAdminRoute(<ProjectBackupContent />);
+}
+
+/** The path of a link the page draws: the project segment selects the project, then the page. */
+function pathOf(element: HTMLElement): string {
+  return new URL(element.getAttribute('href') ?? '', window.location.origin).pathname;
+}
+
+beforeEach(() => {
+  // The links of the result are built from the deployment's configuration.
+  vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
+  vi.stubEnv('VITE_BASE_URI', '/app/');
+  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', PROJECT_ID);
+  resetConfigForTests();
+  configureGeneratedClient({ baseUrl: 'https://elitea.example' });
+  useSelectedProjectStore.setState({ project: { id: PROJECT_ID, name: 'Project A' } });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetConfigForTests();
+  vi.restoreAllMocks();
+  useSelectedProjectStore.setState({ project: null });
+  resetGeneratedClient();
+});
+
+describe('Settings › Backup and restore — the list', () => {
+  it('lists each backup with its state, and offers only the actions that fit the state', async () => {
+    serve();
+    mount();
+    const ready = await screen.findByTestId(`backup-row-${BACKUP_READY.id}`);
+    expect(within(ready).getByTestId(`backup-state-${BACKUP_READY.id}`)).toHaveTextContent('Ready');
+    expect(within(ready).getByText('Definitions and skill files (42), Agent memory (7)')).toBeInTheDocument();
+    for (const action of ['download', 'restore', 'details', 'delete']) {
+      expect(within(ready).getByTestId(`backup-action-${action}`)).toBeInTheDocument();
+    }
+    // A running backup can be canceled, not downloaded, restored or deleted.
+    const running = screen.getByTestId(`backup-row-${BACKUP_RUNNING.id}`);
+    expect(within(running).getByTestId('backup-action-cancel')).toBeInTheDocument();
+    expect(within(running).queryByTestId('backup-action-delete')).toBeNull();
+    expect(within(running).queryByTestId('backup-action-download')).toBeNull();
+    // A failed one says why, in words, and can be deleted.
+    const failed = screen.getByTestId(`backup-row-${BACKUP_FAILED.id}`);
+    expect(within(failed).getByText(/could not be checked for passwords and keys/)).toBeInTheDocument();
+    expect(within(failed).getByTestId('backup-action-delete')).toBeInTheDocument();
+    expect(screen.getByTestId('backup-retention')).toHaveTextContent('at most 10 backups for 7 days');
+  });
+
+  it('shows the empty state of a project with no backup', async () => {
+    serve({ backups: [] });
+    mount();
+    expect(await screen.findByText('There is no backup yet. Choose Back up to make one.')).toBeInTheDocument();
+  });
+
+  it('says the load failed, with the server sentence, and asks again on "Try again"', async () => {
+    serve();
+    server.use(http.get(`${PROJECT_PATH}/backups`, () => HttpResponse.json({ code: 'backup.audit_unavailable', error: 'x' }, { status: 503 })));
+    mount();
+    expect(await screen.findByText(/could not be recorded in the audit log/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('tells a person without project.backup.create so, and asks for nothing', async () => {
+    serve({ permissions: [] });
+    const asked: string[] = [];
+    server.events.on('request:start', ({ request }) => asked.push(new URL(request.url).pathname));
+    mount();
+    expect(await screen.findByTestId('backup-no-rights')).toBeInTheDocument();
+    expect(screen.queryByTestId('backup-create-button')).toBeNull();
+    expect(asked.some((path) => path.includes('/backups') || path.includes('/backup_options'))).toBe(false);
+    server.events.removeAllListeners();
+  });
+
+  it('hides Download and Restore from a person who may only create', async () => {
+    serve({ permissions: [PERMISSIONS.projectBackup.create] });
+    mount();
+    const ready = await screen.findByTestId(`backup-row-${BACKUP_READY.id}`);
+    expect(within(ready).queryByTestId('backup-action-download')).toBeNull();
+    expect(within(ready).queryByTestId('backup-action-restore')).toBeNull();
+    expect(screen.queryByTestId('backup-restore-button')).toBeNull();
+  });
+});
+
+describe('Settings › Backup and restore — the "Back up" dialog', () => {
+  it('always includes definitions, ticks agent memory, leaves the rest off, and shows a closed category disabled with its reason', async () => {
+    serve();
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    const box = (name: string): HTMLInputElement => within(dialog).getByRole('checkbox', { name });
+    expect(box('Definitions and skill files')).toBeChecked();
+    expect(box('Definitions and skill files')).toBeDisabled();
+    expect(box('Agent memory')).toBeChecked();
+    expect(box('Chats')).not.toBeChecked();
+    expect(box('Chats')).toBeDisabled();
+    expect(within(dialog).getByTestId('backup-category-chats-note')).toHaveTextContent('Not available yet on this server.');
+    expect(box('Passwords and keys')).toBeDisabled();
+    expect(within(dialog).getByTestId('backup-category-secrets-note')).toHaveTextContent('An administrator of the platform has not allowed backups');
+    expect(within(dialog).getByTestId('backup-passphrase-warning')).toHaveTextContent('A lost passphrase cannot be recovered');
+  });
+
+  it('starts a backup of the default categories without a passphrase', async () => {
+    serve();
+    let body: unknown;
+    server.use(
+      http.post(`${PROJECT_PATH}/backups`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(BACKUP_RUNNING, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Start backup' }));
+    await waitFor(() => expect(body).toEqual({ categories: ['definitions', 'agent_memory'] }));
+    await waitFor(() => expect(screen.queryByTestId('backup-create-dialog')).toBeNull());
+    expect(await screen.findByText('The backup has started.')).toBeInTheDocument();
+  });
+
+  it('asks for a passphrase of the minimum length, typed twice, once passwords and keys are ticked', async () => {
+    serve({ options: OPTIONS_ALL });
+    let body: unknown;
+    server.use(
+      http.post(`${PROJECT_PATH}/backups`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(BACKUP_RUNNING, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    const start = within(dialog).getByRole('button', { name: 'Start backup' });
+    expect(start).toBeEnabled();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Passwords and keys' }));
+    expect(start).toBeDisabled();
+    expect(within(dialog).getByLabelText('Passphrase (required)')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByTestId('backup-passphrase-input'), 'too short');
+    expect(await within(dialog).findByText('Use at least 14 characters.')).toBeInTheDocument();
+    expect(start).toBeDisabled();
+
+    await user.clear(within(dialog).getByTestId('backup-passphrase-input'));
+    await user.type(within(dialog).getByTestId('backup-passphrase-input'), 'a long enough passphrase');
+    await user.type(within(dialog).getByTestId('backup-passphrase-confirm'), 'another passphrase here');
+    expect(await within(dialog).findByText('The two passphrases are not the same.')).toBeInTheDocument();
+    expect(start).toBeDisabled();
+
+    await user.clear(within(dialog).getByTestId('backup-passphrase-confirm'));
+    await user.type(within(dialog).getByTestId('backup-passphrase-confirm'), 'a long enough passphrase');
+    expect(start).toBeEnabled();
+    await user.click(start);
+    await waitFor(() => expect(body).toEqual({ categories: ['definitions', 'agent_memory', 'secrets'], passphrase: 'a long enough passphrase' }));
+  });
+
+  it('recommends a passphrase when chats are ticked, and does not require one', async () => {
+    serve({ options: OPTIONS_ALL });
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    expect(within(dialog).queryByTestId('backup-passphrase-recommended')).toBeNull();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Chats' }));
+    expect(within(dialog).getByTestId('backup-passphrase-recommended')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Start backup' })).toBeEnabled();
+  });
+
+  it('keeps the dialog open and says why when the server refuses the start', async () => {
+    serve();
+    server.use(
+      http.post(`${PROJECT_PATH}/backups`, () =>
+        HttpResponse.json({ code: 'backup.in_progress', error: 'busy', support_ref: 'ref-1' }, { status: 409 }),
+      ),
+    );
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByTestId('backup-create-button'));
+    const dialog = await screen.findByTestId('backup-create-dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Start backup' }));
+    expect(await within(dialog).findByText(/already running in this project/)).toBeInTheDocument();
+  });
+});
+
+describe('Settings › Backup and restore — cancel and download', () => {
+  it('cancels a running backup through its own route', async () => {
+    serve();
+    let canceled = 0;
+    server.use(
+      http.post(`${PROJECT_PATH}/backups/${BACKUP_RUNNING.id}\\:cancel`, () => {
+        canceled += 1;
+        return new HttpResponse(null, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const running = await screen.findByTestId(`backup-row-${BACKUP_RUNNING.id}`);
+    await user.click(within(running).getByTestId('backup-action-cancel'));
+    await waitFor(() => expect(canceled).toBe(1));
+  });
+
+  it('downloads through the download route of the backup, and says so; a refusal is said with its reason', async () => {
+    serve();
+    let asked = 0;
+    server.use(
+      http.get(`${PROJECT_PATH}/backups/${BACKUP_READY.id}/download`, () => {
+        asked += 1;
+        return asked === 1
+          ? new HttpResponse('bytes', { headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="a.elitea-backup"' } })
+          : HttpResponse.json({ code: 'backup.audit_unavailable', error: 'The audit log is not available.' }, { status: 503 });
+      }),
+    );
+    // The browser's save-as flow is not there in jsdom: only its two doors are shut.
+    Object.defineProperty(URL, 'createObjectURL', { value: () => 'blob:backup', configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: () => undefined, configurable: true });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    mount();
+    const ready = await screen.findByTestId(`backup-row-${BACKUP_READY.id}`);
+    await user.click(within(ready).getByTestId('backup-action-download'));
+    expect(await screen.findByText('The download started.')).toBeInTheDocument();
+    expect(click).toHaveBeenCalledTimes(1);
+    await user.click(within(ready).getByTestId('backup-action-download'));
+    // The server says it could not record the download, so it sent nothing: the sentence is the code's own.
+    expect(await screen.findByText(/could not be recorded in the audit log/)).toBeInTheDocument();
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Settings › Backup and restore — delete', () => {
+  it('deletes after a confirmation, and keeps the dialog with the refusal when the server says no', async () => {
+    serve();
+    let deleted = 0;
+    server.use(
+      http.delete(`${PROJECT_PATH}/backups/${BACKUP_READY.id}`, () => {
+        deleted += 1;
+        return deleted === 1
+          ? HttpResponse.json({ code: 'backup.running', error: 'running' }, { status: 409 })
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const ready = await screen.findByTestId(`backup-row-${BACKUP_READY.id}`);
+    await user.click(within(ready).getByTestId('backup-action-delete'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete this backup?')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete backup' }));
+    expect(await within(dialog).findByText(/still running. Cancel it first/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete backup' }));
+    await waitFor(() => expect(deleted).toBe(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('Settings › Backup and restore — restore', () => {
+  async function chooseFile(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    await user.click(await screen.findByTestId('backup-restore-button'));
+    const dialog = await screen.findByTestId('restore-dialog');
+    const file = new File(['archive'], 'project.elitea-backup', { type: 'application/octet-stream' });
+    await user.upload(within(dialog).getByTestId('restore-file-input'), file);
+    expect(await within(dialog).findByTestId('restore-source-name')).toHaveTextContent('project.elitea-backup');
+    return dialog;
+  }
+
+  it('previews first, sends the passphrase before the file, and writes nothing until "Start restore"', async () => {
+    serve();
+    let upload = '';
+    let started = 0;
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, async ({ request }) => {
+        upload = await request.text();
+        return HttpResponse.json(PREVIEW);
+      }),
+      http.post(`${PROJECT_PATH}/restores`, () => {
+        started += 1;
+        return HttpResponse.json(RESTORE_RUNNING, { status: 202 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.type(within(dialog).getByTestId('backup-passphrase-input'), 'secret words here');
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    expect(await within(dialog).findByTestId('restore-preview')).toBeInTheDocument();
+    expect(upload.indexOf('name="passphrase"')).toBeGreaterThan(-1);
+    expect(upload.indexOf('name="passphrase"')).toBeLessThan(upload.indexOf('name="file"'));
+    expect(started).toBe(0);
+    // What is created, renamed, left out; the clash; what to connect again.
+    const objects = within(dialog).getByTestId('restore-objects');
+    expect(within(objects).getByText('Agents')).toBeInTheDocument();
+    expect(within(dialog).getByText('Support agent becomes Support agent (restored)')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('backup-reconnect-configurations')).toHaveTextContent('Company OpenAI (open_ai)');
+    expect(within(dialog).getByTestId('backup-category-agent_memory')).toHaveTextContent('5 of 7 can be restored.');
+    expect(within(dialog).getByText(/retention rules of the target would remove them/)).toBeInTheDocument();
+    // A category that is not in the file is disabled, with the reason.
+    expect(within(dialog).getByRole('checkbox', { name: 'Chats' })).toBeDisabled();
+    expect(within(dialog).getByTestId('backup-category-chats-note')).toHaveTextContent('This file does not hold it.');
+  }, testTimeout(30_000));
+
+  it('restores the chosen categories into a new project, follows the job and lists what to connect again with links', async () => {
+    serve();
+    let body: Record<string, unknown> = {};
+    let polls = 0;
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW)),
+      http.post(`${PROJECT_PATH}/restores`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(RESTORE_RUNNING, { status: 202 });
+      }),
+      http.get(`${PROJECT_PATH}/restores/${RESTORE_RUNNING.id}`, () => {
+        polls += 1;
+        return HttpResponse.json(polls < 2 ? RESTORE_RUNNING : RESTORE_DONE);
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await within(dialog).findByTestId('restore-preview');
+    // Untick agent memory: only definitions are restored.
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Agent memory' }));
+    expect(within(dialog).getByTestId('restore-target-name')).toHaveValue('Project A (restored)');
+    await user.click(within(dialog).getByTestId('restore-start'));
+    await waitFor(() =>
+      expect(body).toEqual({
+        preview_id: PREVIEW.id,
+        target: { mode: 'new_project', name: 'Project A (restored)' },
+        categories: ['definitions'],
+      }),
+    );
+    expect(await within(dialog).findByTestId('restore-progress')).toBeInTheDocument();
+    expect(await within(dialog).findByTestId('restore-result', undefined, { timeout: testTimeout(15_000) })).toBeInTheDocument();
+    // Every link names the NEW project first, so it opens there and not in the one the person came from.
+    expect(pathOf(within(dialog).getByTestId('restore-open-new-project'))).toMatch(new RegExp(`/${NEW_PROJECT_ID}/agents$`));
+    expect(pathOf(within(dialog).getByTestId('backup-reconnect-link-toolkit-fields'))).toMatch(new RegExp(`/${NEW_PROJECT_ID}/toolkits$`));
+    expect(pathOf(within(dialog).getByTestId('backup-reconnect-link-configurations'))).toMatch(new RegExp(`/${NEW_PROJECT_ID}/credentials$`));
+    expect(pathOf(within(dialog).getByTestId('backup-reconnect-link-switched-off'))).toMatch(new RegExp(`/${NEW_PROJECT_ID}/pipelines$`));
+    expect(within(dialog).getByTestId('backup-reconnect-switched-off')).toHaveTextContent('2 schedules');
+  }, testTimeout(30_000));
+
+  it('restores into this project when the person chooses it, and not into a new one when the console does not allow it', async () => {
+    serve();
+    let body: Record<string, unknown> = {};
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () =>
+        HttpResponse.json({ ...PREVIEW, targets: { new_project_allowed: false, this_project_allowed: true, this_project_additive_only: true } }),
+      ),
+      http.post(`${PROJECT_PATH}/restores`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(RESTORE_RUNNING, { status: 202 });
+      }),
+      http.get(`${PROJECT_PATH}/restores/${RESTORE_RUNNING.id}`, () => HttpResponse.json(RESTORE_RUNNING)),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await within(dialog).findByTestId('restore-preview');
+    expect(within(dialog).getByRole('radio', { name: 'A new project' })).toBeDisabled();
+    expect(within(dialog).getByTestId('restore-target-new-reason')).toHaveTextContent('You may not create a project');
+    expect(within(dialog).getByRole('radio', { name: /^This project/ })).toBeChecked();
+    expect(within(dialog).getByText(/legal hold/)).toBeInTheDocument();
+    await user.click(within(dialog).getByTestId('restore-start'));
+    await waitFor(() => expect(body['target']).toEqual({ mode: 'this_project' }));
+  }, testTimeout(30_000));
+
+  it('refuses to start with nothing chosen', async () => {
+    serve();
+    server.use(http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW)));
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await within(dialog).findByTestId('restore-preview');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Definitions and skill files' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Agent memory' }));
+    expect(within(dialog).getByTestId('restore-start')).toBeDisabled();
+  }, testTimeout(30_000));
+
+  it('says in words that the passphrase is wrong, and stays on the first step', async () => {
+    serve();
+    server.use(
+      http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json({ code: 'backup.passphrase_wrong', error: 'wrong' }, { status: 422 })),
+    );
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    expect(await within(dialog).findByText('The passphrase is wrong. Nothing was read.')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('restore-step-source')).toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('previews a kept backup from its row, with the passphrase in the body', async () => {
+    serve();
+    let body: unknown;
+    server.use(
+      http.post(`${PROJECT_PATH}/backups/${BACKUP_READY.id}\\:preview`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(PREVIEW);
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+    const ready = await screen.findByTestId(`backup-row-${BACKUP_READY.id}`);
+    await user.click(within(ready).getByTestId('backup-action-restore'));
+    const dialog = await screen.findByTestId('restore-dialog');
+    expect(within(dialog).getByTestId('restore-source-name')).toHaveTextContent('The backup made');
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    await within(dialog).findByTestId('restore-preview');
+    expect(body).toEqual({});
+  }, testTimeout(30_000));
+});

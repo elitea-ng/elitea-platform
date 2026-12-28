@@ -1,0 +1,38 @@
+/** A `RestoreFlow` that stands still, for the stories of the restore dialog (issue 3920). */
+import type { RestoreFlow } from '../model/useRestoreFlow';
+
+const nothing = (): void => undefined;
+
+export function flowStub(overrides: Partial<RestoreFlow> = {}): RestoreFlow {
+  return {
+    step: 'source',
+    source: undefined,
+    chooseFile: nothing,
+    chooseKept: nothing,
+    passphrase: '',
+    setPassphrase: nothing,
+    previewing: false,
+    previewError: undefined,
+    runPreview: nothing,
+    preview: undefined,
+    selected: new Set(['definitions', 'agent_memory']),
+    toggle: nothing,
+    mode: 'new_project',
+    setMode: nothing,
+    name: 'Project A (restored)',
+    setName: nothing,
+    canStart: true,
+    starting: false,
+    startError: undefined,
+    start: nothing,
+    job: undefined,
+    jobError: undefined,
+    canceling: false,
+    cancelError: undefined,
+    cancelJob: nothing,
+    reset: nothing,
+    back: nothing,
+    busy: false,
+    ...overrides,
+  };
+}
