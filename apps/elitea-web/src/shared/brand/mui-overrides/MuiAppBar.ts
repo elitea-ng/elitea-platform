@@ -15,7 +15,7 @@ export const MuiAppBar: EliteaComponents['MuiAppBar'] = {
   styleOverrides: {
     root: ({ theme }) => ({
       background: theme.vars.palette.background.eliteaDefault,
-      color: theme.vars.palette.text.primary,
+      color: theme.vars.palette.role.textMuted,
     }),
   },
 };

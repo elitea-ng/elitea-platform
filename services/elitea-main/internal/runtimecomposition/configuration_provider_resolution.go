@@ -3,6 +3,8 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
@@ -69,7 +71,7 @@ func (resolution *currentProviderConfigurationResolution) ResolveCurrentProvider
 	// Resolve the snapshot owner's own secret references first. Expansion then
 	// resolves each nested configuration through that nested configuration's
 	// owning project, avoiding cross-project vault fallback.
-	owned, err := resolution.unsecreter.Unsecret(ctx, snapshot.ProjectID, snapshot.Data)
+	owned, err := resolution.unsecreter.Unsecret(unsecretScope(ctx, snapshot.Type), snapshot.ProjectID, snapshot.Data)
 	if err != nil {
 		return currentProviderConfigurationResolutionError(ctx, err)
 	}
@@ -102,7 +104,21 @@ func currentProviderConfigurationResolutionError(ctx context.Context, err error)
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+	var refusal *secrethosts.Refusal
+	if errors.As(err, &refusal) {
+		return fmt.Errorf("%w: %w", errCurrentProviderConfigurationResolution, refusal)
+	}
 	return errCurrentProviderConfigurationResolution
 }
 
 var _ configurationapp.CurrentProviderConfigurationResolver = (*currentProviderConfigurationResolution)(nil)
+
+// unsecretScope names the type of the row that is resolved, so a secret with a
+// list of allowed hosts is checked against where that type sends it. An empty
+// type names none: such a secret is refused.
+func unsecretScope(ctx context.Context, configType string) context.Context {
+	if configType == "" {
+		return ctx
+	}
+	return secrethosts.WithType(ctx, configType)
+}

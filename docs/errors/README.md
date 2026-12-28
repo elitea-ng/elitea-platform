@@ -617,6 +617,15 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `sandbox.signal_report.unconfigured` | The sandbox supervisor cannot report security signals to Main. | Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name. | operator | no | elitea-worker-rust |
 | `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
 
+### secret
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `secret.destination_unknown` | The secret is limited to listed hosts, and this place does not name a host. | Use the secret in a toolkit field that names a host, or remove the allowed hosts of the secret. | user | no | elitea-main |
+| `secret.host_not_allowed` | The secret is limited to other hosts, so it was not sent to this host. | Add the host to the allowed hosts of the secret, or use another secret. | user | no | elitea-main |
+| `secret.hosts_required` | The secret has no list of allowed hosts, and this deployment requires one. | Add the hosts the secret is meant for to the secret. | user | no | elitea-main |
+| `secret.hosts_unreadable` | The list of allowed hosts could not be read, so the secret was not used. | Try again. If it keeps failing, ask an administrator to check the service. | user | no | elitea-main |
+
 ### skill
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

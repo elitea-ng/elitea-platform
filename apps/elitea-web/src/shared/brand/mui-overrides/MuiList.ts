@@ -34,7 +34,7 @@ export const MuiList: EliteaComponents['MuiList'] = {
         padding: `${theme.spacing(1)} 0`,
         backgroundColor: theme.vars.palette.background.secondary,
         borderRadius: theme.vars.shape.radiusMd,
-        border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         boxShadow: theme.vars.palette.boxShadow.default,
       }),
     },

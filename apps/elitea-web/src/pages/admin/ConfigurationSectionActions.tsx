@@ -23,6 +23,7 @@ import {
   AGENTIC_WIDEN_CRITICAL_ACTION,
   CODING_CLIENTS_WIDEN_ACTION,
   MAINTENANCE_ON_ACTION,
+  SECRET_HOSTS_OFF_ACTION,
 } from './api/adminConfigurationApi';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import type { ConfigSectionState } from './useAdminConfigurationPage';
@@ -61,6 +62,21 @@ export function ConfigurationSectionActions({ state }: { readonly state: Omit<Co
         ),
         reach: { count: undefined, unit: 'people' },
         target: 'coding_clients',
+        confirmLabel: t('pages.admin.configuration.save', 'Save'),
+        run: (reason) => state.onSave(reason),
+      });
+      return;
+    }
+    if (state.secretHostsOff) {
+      dangerous.ask({
+        action: SECRET_HOSTS_OFF_ACTION,
+        title: t('pages.admin.configuration.secretHostsOff.title', 'Turn off the requirement of allowed hosts'),
+        change: t(
+          'pages.admin.configuration.secretHostsOff.change',
+          'A project secret without a list of allowed hosts is sent to any host again. It is recorded as a security signal.',
+        ),
+        reach: { count: undefined, unit: 'people' },
+        target: 'default_secrets',
         confirmLabel: t('pages.admin.configuration.save', 'Save'),
         run: (reason) => state.onSave(reason),
       });

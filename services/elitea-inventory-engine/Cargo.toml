@@ -73,7 +73,7 @@ serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundt
 sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "uuid"] }
 # Chunking a file for the model (by syntax where a grammar exists).
 text-splitter = { version = "=0.33.6", features = ["code"] }
-thiserror = "=2.0.21"
+thiserror = "=2.0.24"
 # The investigation's cancellation token (adk's runner takes one).
 tokio-util = { version = "=0.7.20", default-features = false }
 tokio = { version = "=1.55.0", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }

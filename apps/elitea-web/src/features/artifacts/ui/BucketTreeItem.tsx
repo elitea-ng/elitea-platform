@@ -125,7 +125,7 @@ const folderIconSx: SxProps<Theme> = (theme) => ({
 /** Same 12px/24px as the bucket row above it — see `BucketList.tsx`'s `nameSx`. */
 const nameSx: SxProps<Theme> = (theme) => ({
   ...theme.typography.bodySmall,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   lineHeight: '1.5rem',
   flex: 1,
   minWidth: 0,

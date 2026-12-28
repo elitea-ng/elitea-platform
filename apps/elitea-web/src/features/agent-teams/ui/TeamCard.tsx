@@ -219,7 +219,7 @@ const nameSx: SxProps<Theme> = (theme: Theme) => ({
   flex: 1,
   minWidth: 0,
   margin: 0,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
@@ -227,7 +227,7 @@ const nameSx: SxProps<Theme> = (theme: Theme) => ({
 });
 
 const descriptionSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   wordBreak: 'break-word',
   overflow: 'hidden',
   display: '-webkit-box',
@@ -237,10 +237,10 @@ const descriptionSx: SxProps<Theme> = (theme: Theme) => ({
 
 const footerSx: SxProps<Theme> = (theme: Theme) => ({ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: theme.spacing(1), minWidth: 0 });
 
-const updatedSx: SxProps<Theme> = (theme: Theme) => ({ ...theme.typography.bodySmall, color: theme.vars.palette.text.primary, whiteSpace: 'nowrap' });
+const updatedSx: SxProps<Theme> = (theme: Theme) => ({ ...theme.typography.bodySmall, color: theme.vars.palette.role.textMuted, whiteSpace: 'nowrap' });
 
 const startSx: SxProps<Theme> = { marginLeft: 'auto', flexShrink: 0 };
 
-const dangerSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.error.main });
+const dangerSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.danger });
 
 const inheritColorSx: SxProps<Theme> = { color: 'inherit' };

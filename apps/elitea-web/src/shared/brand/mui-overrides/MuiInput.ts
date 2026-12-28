@@ -3,7 +3,7 @@ import { typeScale } from '../typeScale';
 
 /**
  * `MuiInput` (R-T12). Ported from `input/textFieldVariants.js`'s
- * `eliteaInputVariants` — colours the raw `<input>` from `text.secondary`.
+ * `eliteaInputVariants` — colours the raw `<input>` from `role.text`.
  * `Input`'s `variant` is a single fixed literal (`'standard'`) with no
  * `PropsVariantOverrides` mechanism, so `styleOverrides.root` (applies
  * unconditionally) is the direct equivalent of the baseline's one-entry
@@ -18,7 +18,7 @@ export const MuiInput: EliteaComponents['MuiInput'] = {
         // 1rem body font while its label and helper text used the brand
         // scale, so every standard input sat a step too large.
         ...typeScale(theme.typography.bodyMedium),
-        color: theme.vars.palette.text.secondary,
+        color: theme.vars.palette.role.text,
       },
     }),
   },

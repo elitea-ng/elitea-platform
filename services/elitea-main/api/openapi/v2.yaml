@@ -32450,6 +32450,18 @@ components:
           type: boolean
           description: >
             True when the configured default-secret policy includes this name.
+        allowed_hosts:
+          type: array
+          maxItems: 32
+          items: { type: string, maxLength: 261 }
+          description: >
+            The hosts this secret may be sent to. An entry is a host name, a
+            host name with a port, or `*.example.com` (the sub-domains, not
+            the domain itself). When the list is empty, the secret has no
+            limit, unless the administrator requires a list. When it is set, a
+            reference to the secret resolves only for a destination whose host
+            is on the list. The server writes each entry in lower case with the
+            default port left out.
       required: [name, secret_name, is_default]
 
     SecretDetail:
@@ -32467,6 +32479,18 @@ components:
         value:
           type: string
           description: The plaintext secret value.
+        allowed_hosts:
+          type: array
+          maxItems: 32
+          items: { type: string, maxLength: 261 }
+          description: >
+            The hosts this secret may be sent to. An entry is a host name, a
+            host name with a port, or `*.example.com` (the sub-domains, not
+            the domain itself). When the list is empty, the secret has no
+            limit, unless the administrator requires a list. When it is set, a
+            reference to the secret resolves only for a destination whose host
+            is on the list. The server writes each entry in lower case with the
+            default port left out.
       required: [name, secret_name, is_default, is_hidden, value]
 
     SecretCreateRequest:
@@ -32474,6 +32498,18 @@ components:
       properties:
         name: { type: string }
         value: { type: string }
+        allowed_hosts:
+          type: array
+          maxItems: 32
+          items: { type: string, maxLength: 261 }
+          description: >
+            The hosts this secret may be sent to. An entry is a host name, a
+            host name with a port, or `*.example.com` (the sub-domains, not
+            the domain itself). When the list is empty, the secret has no
+            limit, unless the administrator requires a list. When it is set, a
+            reference to the secret resolves only for a destination whose host
+            is on the list. The server writes each entry in lower case with the
+            default port left out.
       required: [name, value]
 
     SecretUpdateRequest:
@@ -32484,8 +32520,23 @@ components:
         "") keeps the path name (handler.go's Update).
       properties:
         name: { type: string }
-        value: { type: string }
-      required: [value]
+        value:
+          type: string
+          description: >
+            The new value. Leave it out to keep the value and change the name
+            or the list only.
+        allowed_hosts:
+          type: array
+          maxItems: 32
+          items: { type: string, maxLength: 261 }
+          description: >
+            The hosts this secret may be sent to. Send the whole list; an empty list removes it, and leaving the field out keeps it. An entry is a host name, a
+            host name with a port, or `*.example.com` (the sub-domains, not
+            the domain itself). When the list is empty, the secret has no
+            limit, unless the administrator requires a list. When it is set, a
+            reference to the secret resolves only for a destination whose host
+            is on the list. The server writes each entry in lower case with the
+            default port left out.
 
     # ---- Secrets, administration mode (the GLOBAL vault) -------------------
     #

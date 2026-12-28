@@ -37,11 +37,11 @@ export interface NotificationMessageProps {
 export function NotificationMessage(props: NotificationMessageProps): ReactElement {
   const { notification, onCloseNotificationList, textVariant = 'bodySmall' } = props;
   const theme = useTheme();
-  const textColor = notification.isSeen ? theme.vars.palette.text.primary : theme.vars.palette.text.secondary;
+  const textColor = notification.isSeen ? theme.vars.palette.role.textMuted : theme.vars.palette.role.text;
   const message = notification.meta?.message;
   const segments = useMemo(() => parseNotificationMessage(message), [message]);
   const resolvedHref = resolveNotificationHref(notification.eventType, notification.meta, notification.projectId);
-  const linkColor = notification.isSeen ? theme.vars.palette.text.linkSeen : theme.vars.palette.text.link;
+  const linkColor = notification.isSeen ? theme.vars.palette.text.linkSeen : theme.vars.palette.role.signal;
 
   if (notification.eventType === 'run_finished') {
     return (

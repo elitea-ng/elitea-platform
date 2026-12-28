@@ -15,6 +15,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { GridRowModes } from '@mui/x-data-grid';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import type { SecretRow } from '@/entities/secret';
@@ -77,6 +78,8 @@ const existingRow: SecretRow = {
   isDefault: false,
   secretValue: '{{secret.API_KEY}}',
   isNew: false,
+  allowedHosts: [],
+  hostsText: '',
 };
 
 describe('SecretsTable', () => {
@@ -161,6 +164,8 @@ describe('SecretsTable — creating a row while on a later page (elitea_issues 4
       isDefault: false,
       secretValue: `{{secret.KEY_${String(i).padStart(2, '0')}}}`,
       isNew: false,
+      allowedHosts: [],
+      hostsText: '',
     }));
   }
 
@@ -177,11 +182,26 @@ describe('SecretsTable — creating a row while on a later page (elitea_issues 4
     // The "+" action (owned by the caller, above this component) prepends a
     // new draft row — simulated here by re-rendering with one added.
     const rowsWithDraft: SecretRow[] = [
-      { id: 'draft-1', name: '', secretName: '', isDefault: false, secretValue: '', isNew: true },
+      { id: 'draft-1', name: '', secretName: '', isDefault: false, secretValue: '', isNew: true, allowedHosts: [], hostsText: '' },
       ...rows,
     ];
     rerender(<SecretsTable {...makeProps({ rows: rowsWithDraft })} />);
 
     expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument();
+  });
+});
+
+describe('SecretsTable — the height of a row in edit mode', () => {
+  it('lets the edited row grow with its content and keeps the others at the fixed height', () => {
+    const row = (id: string): SecretRow => ({
+      id, name: id, secretName: id, isDefault: false, secretValue: '', isNew: false, allowedHosts: [], hostsText: '',
+    });
+    renderWithTheme(
+      <SecretsTable {...makeProps({ rows: [row('alpha'), row('beta')], rowModesModel: { alpha: { mode: GridRowModes.Edit } } })} />,
+    );
+    const [, edited, fixed] = screen.getAllByRole('row');
+    expect(within(edited!).getAllByRole('textbox').length).toBeGreaterThan(0);
+    expect(edited).toHaveClass('MuiDataGrid-row--dynamicHeight');
+    expect(fixed).not.toHaveClass('MuiDataGrid-row--dynamicHeight');
   });
 });

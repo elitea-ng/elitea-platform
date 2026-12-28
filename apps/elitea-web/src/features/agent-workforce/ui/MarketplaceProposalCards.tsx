@@ -29,11 +29,11 @@ const failed = (): string => t('features.agentWorkforce.decision.failed', 'That 
 const cardSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
+  gap: 1,
   border: '1px solid',
   borderColor: 'divider',
   borderRadius: theme.vars.shape.radiusMd,
-  p: '0.75rem',
+  p: 1.5,
 });
 
 function figure(label: string, value: number | undefined, digits = 1): string {
@@ -50,7 +50,7 @@ function Evidence({ proposal }: { readonly proposal: AgentWorkforceProposal }): 
   ].filter((part) => part !== '');
   if (parts.length === 0) return null;
   return (
-    <Typography variant="bodySmall" color="text.secondary" data-testid={`agent-workforce-hire-evidence-${proposal.id}`}>
+    <Typography variant="bodySmall" data-testid={`agent-workforce-hire-evidence-${proposal.id}`}>
       {parts.join(' · ')}
     </Typography>
   );
@@ -85,7 +85,7 @@ export function HireProposalCard({ projectId, proposal, onOpenWizard }: HireProp
         {t('features.agentWorkforce.marketplace.byAgent', 'A workforce manager proposed it: {{rationale}}', { rationale: proposal.rationale })}
       </Typography>
       <Evidence proposal={proposal} />
-      <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+      <Box sx={{ display: 'flex', gap: 1 }}>
         <Button size="small" variant="contained" disabled={discard.isPending} onClick={() => onOpenWizard(proposal)} data-testid={`agent-workforce-hire-open-${proposal.id}`}>
           {t('features.agentWorkforce.marketplace.openWizard', 'Open hire wizard')}
         </Button>
@@ -129,11 +129,11 @@ export function ReportProposalCard({ projectId, proposal }: ReportProposalCardPr
           stage: stageLabel(view.stage),
         })}
       </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('features.agentWorkforce.marketplace.reportHelp', 'A workforce manager drafted this. It publishes to the listing as "Workforce report from a hiring project", with the platform’s summary and never a transcript. Edit it first if you wish.')}
       </Typography>
       {view.scorecard.length > 0 && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid={`agent-workforce-report-scorecard-${proposal.id}`}>
+        <Typography variant="bodySmall" data-testid={`agent-workforce-report-scorecard-${proposal.id}`}>
           {view.scorecard.map(([key, value]) => `${key.replace('_', ' ')} ${Number.isInteger(value) ? value : value.toFixed(2)}`).join(' · ')}
         </Typography>
       )}
@@ -148,7 +148,7 @@ export function ReportProposalCard({ projectId, proposal }: ReportProposalCardPr
         helperText={t('features.agentWorkforce.marketplace.reportCount', '{{count}} of {{max}} characters', { count: draft.length, max: REPORT_TEXT_MAX })}
         slotProps={{ htmlInput: { 'data-testid': `agent-workforce-report-text-${proposal.id}` } }}
       />
-      <Box sx={{ display: 'flex', gap: '0.5rem' }}>
+      <Box sx={{ display: 'flex', gap: 1 }}>
         <Button size="small" variant="contained" disabled={busy || !valid} onClick={() => run('publish')} data-testid={`agent-workforce-report-publish-${proposal.id}`}>
           {t('features.agentWorkforce.marketplace.publish', 'Publish')}
         </Button>

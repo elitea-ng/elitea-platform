@@ -154,13 +154,13 @@ function ProposalReviewForm({ projectId, proposal, onClose, onCreated }: Proposa
       }}
       content={
         <Box sx={formSx}>
-          <Typography variant="bodyMedium" color="text.secondary" data-testid="agent-proposal-rationale">
+          <Typography variant="bodyMedium" data-testid="agent-proposal-rationale">
             {t('features.agentProposals.review.proposedBy', '{{name}} proposes saving a sub-agent it ran: {{rationale}}', {
               name: proposal.proposer_name,
               rationale: proposal.rationale,
             })}
           </Typography>
-          <Typography variant="bodySmall" color="text.secondary" data-testid="agent-proposal-tier">
+          <Typography variant="bodySmall" data-testid="agent-proposal-tier">
             {t('features.agentProposals.review.lowTier', 'The new agent starts at the Low risk tier. Nothing is saved until you press Create agent.')}
           </Typography>
           <TextField
@@ -223,7 +223,7 @@ function ProposalReviewForm({ projectId, proposal, onClose, onCreated }: Proposa
             </Box>
           )}
           {decided && (
-            <Typography variant="bodySmall" color="text.secondary" data-testid="agent-proposal-decided">
+            <Typography variant="bodySmall" data-testid="agent-proposal-decided">
               {t('features.agentProposals.review.decided', 'This proposal was already decided.')}
             </Typography>
           )}
@@ -238,5 +238,5 @@ function ProposalReviewForm({ projectId, proposal, onClose, onCreated }: Proposa
   );
 }
 
-const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '32rem' };
-const seedsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem' };
+const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: '32rem' };
+const seedsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };

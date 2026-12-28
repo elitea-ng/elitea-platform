@@ -35,6 +35,9 @@ type Mutation struct {
 	Value        string
 	IntegerValue *int64
 	Delete       bool
+	// AllowedHosts sets the secret's list of allowed hosts: nil keeps the
+	// list as it is, an empty list removes it.
+	AllowedHosts *[]string
 }
 
 // RewriteUnwrapped applies mutations and returns a new Python-compatible
@@ -80,6 +83,9 @@ type mutableStoredVault struct {
 	Secrets        map[string]json.RawMessage `json:"secrets"`
 	HiddenSecrets  map[string]json.RawMessage `json:"hidden_secrets"`
 	ExternalAccess map[string]bool            `json:"external_access,omitempty"`
+	// AllowedHosts is the list of allowed hosts per secret name (issue 4105).
+	// It is kept whole across a rewrite, and a deleted secret loses its entry.
+	AllowedHosts map[string][]string `json:"allowed_hosts,omitempty"`
 }
 
 func rewrite(
@@ -118,7 +124,18 @@ func rewrite(
 		}
 		if mutation.Delete {
 			delete(target, mutation.Name)
+			delete(stored.AllowedHosts, mutation.Name)
 			continue
+		}
+		if mutation.AllowedHosts != nil {
+			if len(*mutation.AllowedHosts) == 0 {
+				delete(stored.AllowedHosts, mutation.Name)
+			} else {
+				if stored.AllowedHosts == nil {
+					stored.AllowedHosts = map[string][]string{}
+				}
+				stored.AllowedHosts[mutation.Name] = append([]string{}, *mutation.AllowedHosts...)
+			}
 		}
 		var encoded []byte
 		if mutation.IntegerValue != nil {
