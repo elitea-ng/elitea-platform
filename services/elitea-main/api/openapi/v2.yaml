@@ -34092,7 +34092,8 @@ components:
       properties:
         type: { type: string, description: 'A type the backup never holds, for example `audit_events` or `legal_holds`.' }
         count: { type: integer }
-        reason: { type: string, description: 'Why the backup leaves it out, in plain words. Shown next to the count.' }
+        reason: { type: string, description: 'Why the backup leaves it out, in plain words (English). Shown next to the count.' }
+        code: { type: string, description: 'A stable code of the line, for example `left_out_eval_results`. The app translates the reason by this code and shows `reason` for a code it does not know.' }
     BackupNote:
       type: object
       description: >
@@ -34216,8 +34217,8 @@ components:
       properties:
         type:
           type: string
-          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, attachment, personal_memory, member, run]
-          description: The kind of object. `application` is an agent or a pipeline counted together, as a finished restore reports it.
+          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, attachment, personal_memory, member, run, credential, dimension, suite]
+          description: The kind of object. `credential` is a saved credential with its values (passwords and keys). `application` is an agent or a pipeline counted together, as a finished restore reports it.
         create: { type: integer }
         rename: { type: integer, description: How many get " (restored)" because the name is taken. }
         skip: { type: integer }
@@ -34249,7 +34250,7 @@ components:
             properties:
               reason:
                 type: string
-                enum: [person_not_found, person_not_confirmed, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid, attachment_not_valid, attachment_too_large]
+                enum: [person_not_found, person_not_confirmed, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid, attachment_not_valid, attachment_too_large, dimension_not_valid, suite_not_valid, credential_not_valid]
                 description: Why some objects of the category cannot be restored.
               count: { type: integer }
         people:

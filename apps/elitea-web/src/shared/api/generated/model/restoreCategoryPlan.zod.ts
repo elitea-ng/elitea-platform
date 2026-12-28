@@ -71,6 +71,9 @@ export const RestoreCategoryPlan = zod.object({
             "secret_not_valid",
             "attachment_not_valid",
             "attachment_too_large",
+            "dimension_not_valid",
+            "suite_not_valid",
+            "credential_not_valid",
           ])
           .describe("Why some objects of the category cannot be restored."),
         count: zod.int(),

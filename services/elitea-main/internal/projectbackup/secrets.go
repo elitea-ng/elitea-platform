@@ -53,6 +53,10 @@ type SecretsFile struct {
 	// EnterAgain are the names of secrets that the vault marks hidden: they are
 	// listed and never carried.
 	EnterAgain []string `json:"enter_again,omitempty"`
+	// Credentials are the saved credentials of the project itself, and
+	// HiddenSecrets the values behind their references (credentials.go).
+	Credentials   []CredentialItem `json:"credentials,omitempty"`
+	HiddenSecrets []SecretItem     `json:"hidden_secrets,omitempty"`
 }
 
 // SecretsVault is the part of the vault that a backup uses. It reads the
@@ -157,8 +161,9 @@ func (s *Service) allowSecrets(ctx context.Context, project objectids.ProjectID,
 // values live in the returned buffer only until the archive writer has taken
 // them into the encrypted stream; they are in no log, no row and no file in
 // clear.
-func (s *Service) buildSecrets(ctx context.Context, project objectids.ProjectID) (data []byte, count int, hidden []string, err error) {
+func (s *Service) buildSecrets(ctx context.Context, project objectids.ProjectID, defs *Definitions) (built builtSecrets, err error) {
 	file := SecretsFile{Secrets: []SecretItem{}}
+	var hidden []string
 	size := 0
 	hidden, err = s.Secrets.ReadSecrets(ctx, project, func(item SecretItem) error {
 		if reservedSecretNames[item.Name] {
@@ -176,18 +181,65 @@ func (s *Service) buildSecrets(ctx context.Context, project objectids.ProjectID)
 	})
 	if err != nil {
 		if errors.Is(err, ErrLimits) {
-			return nil, 0, nil, ErrLimits
+			return built, ErrLimits
 		}
 		// The text of a vault error is never passed on: it may name a secret.
-		return nil, 0, nil, errSecretsRead
+		return built, errSecretsRead
 	}
-	sort.Strings(hidden)
-	file.EnterAgain = hidden
-	data, err = json.Marshal(file)
+	if defs == nil {
+		defs = &Definitions{}
+	}
+	credentials, read, carriedHidden, err := s.carryCredentials(ctx, project, defs, &file, &size)
 	if err != nil {
-		return nil, 0, nil, errors.New("projectbackup: encode the secrets")
+		return built, err
 	}
-	return data, len(file.Secrets), hidden, nil
+	// A hidden value that travels is not "enter again".
+	var enterAgain []string
+	for _, name := range hidden {
+		if !carriedHidden[name] {
+			enterAgain = append(enterAgain, name)
+		}
+	}
+	sort.Strings(enterAgain)
+	file.EnterAgain = enterAgain
+	data, err := json.Marshal(file)
+	if err != nil {
+		return built, errors.New("projectbackup: encode the secrets")
+	}
+	_, hasHidden := s.Secrets.(HiddenVault)
+	carried := map[string]bool{}
+	for _, item := range file.Secrets {
+		carried[item.Name] = true
+	}
+	for name := range carriedHidden {
+		carried[name] = true
+	}
+	titles := map[string]bool{}
+	for _, row := range file.Credentials {
+		titles[row.Title] = true
+	}
+	return builtSecrets{
+		Data: data, Count: len(file.Secrets), EnterAgain: enterAgain,
+		Credentials: credentials, SharedLeftOut: read.Shared, TokensDropped: read.TokensDropped,
+		CredentialsOn: s.Credentials != nil && hasHidden, CarriedNames: carried, CarriedTitles: titles,
+	}, nil
+}
+
+// builtSecrets is the result of buildSecrets: the bytes of secrets.json and the
+// numbers for the manifest.
+type builtSecrets struct {
+	Data          []byte
+	Count         int
+	EnterAgain    []string
+	Credentials   int
+	SharedLeftOut int
+	TokensDropped int
+	// CredentialsOn says that this installation carries saved credentials.
+	CredentialsOn bool
+	// CarriedNames are the secrets (named and hidden) that travel with their
+	// value, CarriedTitles the credentials that travel.
+	CarriedNames  map[string]bool
+	CarriedTitles map[string]bool
 }
 
 // readSecrets reads secrets.json of an opened archive. An archive that holds

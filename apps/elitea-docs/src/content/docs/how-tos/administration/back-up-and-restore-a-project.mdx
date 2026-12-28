@@ -96,18 +96,18 @@ These are the types that a backup leaves out on purpose, with the reason that yo
 | `chat_message_subagent_lanes` | The lanes of sub-agents in a chat are run data. |
 | `chat_message_trace_step` | The trace of tool calls in a chat is run data. |
 | `chat_messages_context` | The context of chat turns is run data. |
-| `configuration` | Saved credentials and provider settings hold keys, so a backup never carries them. Make them again after the restore. The restore lists the ones that toolkits used. |
+| `configuration` | Only the names are in this backup. Choose Passwords and keys to include the credentials with their values. |
+| `configuration_settings` | Project settings that are kept with the saved credentials (egress list, execution settings, environment, prompts) are not carried. Set them again. |
 | `conversation_skill_settings` | The skill choices of one chat are not carried. |
 | `conversation_skills` | The skills that a person picked in one chat are not carried. |
 | `delegation_grants` | Delegation grants are authority. A backup never carries authority. |
 | `eval_case_runs` | The results of single evaluation cases are not carried. The run history holds the summary of a run. |
-| `eval_dimensions` | Evaluation dimensions are not carried yet. Make them again. |
+| `eval_dimensions_not_project` | Evaluation dimensions that belong to one agent or to the platform catalogue are not carried. |
 | `eval_human_scores` | Human scores of evaluation results are not carried. |
 | `eval_results` | The detailed results of evaluation runs are not carried. |
-| `eval_suites` | Evaluation suites are not carried yet. Make them again. |
+| `eval_suite_excluded_cases` | The cases that an evaluation suite leaves out are not carried, because the cases get new ids. Choose them again. |
 | `inbound_webhook_deliveries` | The log of received webhook calls is history. |
 | `inbound_webhook_grants` | Grants that let a webhook run without asking are authority. A backup never carries them. |
-| `inbound_webhook_project_settings` | The webhook limits of the project are not carried. Set them again. |
 | `index_schedule_mandates` | The authority of an index schedule is never carried. |
 | `monitoring_analyses` | Monitoring analyses are run data. |
 | `monitoring_runs` | Monitoring runs are run data. |
@@ -115,10 +115,11 @@ These are the types that a backup leaves out on purpose, with the reason that yo
 | `pipeline_draft_sessions` | Unsaved drafts of the pipeline editor are not carried. |
 | `pipeline_trigger_deliveries` | The log of trigger calls is history. |
 | `project_entity_pins` | Pins of agents and skills in the project list are set by each person. |
-| `project_proactivity_settings` | The proactivity settings of the project are not carried. Set them again. |
 | `public.auth_core__project_role` | Custom project roles are not carried. Members come back with the roles that exist in the target. |
 | `public.auth_core__project_role_permission` | The permissions of custom project roles are not carried. |
 | `public.webhooks` | Old webhooks of the platform are not carried. |
+| `shared_credentials` | Credentials that this project shares with others are not carried. Credentials that other projects or the platform share with it are not in the project, so they are listed by name to connect again. |
+| `sign_in_tokens` | Sign-in tokens of a person are never carried. The person signs in again. |
 | `skill_trust` | The trust given to a skill is authority. A backup never carries it. |
 | `social_feedbacks` | Feedback on shared items is not carried. |
 | `social_likes` | Likes on shared items are not carried. |
@@ -172,7 +173,19 @@ When a switch is off, the matching category is shown in the dialog with the reas
 
 ## Passwords and keys
 
-When the first switch is on and you choose **Passwords and keys**, the backup holds the values of the secrets that were named on the Secrets page, each with its list of allowed hosts. The archive is always encrypted, so a passphrase is needed to make it and to restore it. Hidden secrets, which the platform keeps for saved credentials, are never carried. They are listed so that you can enter them again. The two secrets the platform reads itself, `secrets_header_value` and `context_manager`, are never carried either.
+When the first switch is on and you choose **Passwords and keys**, the backup holds three things, all in the encrypted part of the file:
+
+- the secrets that were named on the Secrets page, each with its list of allowed hosts;
+- the saved credentials of the project itself (provider keys, models, toolkit credentials, storage), with the values behind them and the allowed hosts of those values;
+- the values that toolkits keep inline in their own settings.
+
+You need the rights to read and to create secrets and the rights to read and to create saved credentials. The archive is always encrypted, so a passphrase is needed to make it and to restore it. The two secrets the platform reads itself, `secrets_header_value` and `context_manager`, are never carried.
+
+What is never carried: credentials that other projects or the platform share with this project (they are not rows of this project, so the result lists them by name to connect again), credentials that this project shares out, and the sign-in tokens of a person. A project setting that is kept with the credentials (egress list, execution settings, environment, prompts) is not carried either.
+
+A restore writes new credentials with new names for their values. If a title is already taken, the restored credential gets the name with " (restored)", and the toolkits that used it are bound to the restored one. Nothing starts by itself: the restore writes the rows and the values and makes no check, no index run and no call to a model. A restored credential keeps the status it had, so a model that worked keeps working. Check each credential once with **Check connection**. If a restore stops before the objects are written, the credentials it had already added stay in the project with the mark of the restore.
+
+Without **Passwords and keys**, the credentials are listed by name and type, and the left-out line says that only the names are in the backup.
 
 A restore writes only the secrets that the target project does not hold. A secret that is already there keeps its value and its list, and its name appears in the result. A secret that came without a list of allowed hosts is listed in the result too. When the console requires a list for every secret, such a secret is refused when an agent uses it, until someone adds the hosts. A value or a name is never written to a log, an audit entry or an error text.
 

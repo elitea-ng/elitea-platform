@@ -53,7 +53,13 @@ export const BackupExcludedType = zod.object({
     .string()
     .optional()
     .describe(
-      "Why the backup leaves it out, in plain words. Shown next to the count.",
+      "Why the backup leaves it out, in plain words (English). Shown next to the count.",
+    ),
+  code: zod
+    .string()
+    .optional()
+    .describe(
+      "A stable code of the line, for example `left_out_eval_results`. The app translates the reason by this code and shows `reason` for a code it does not know.",
     ),
 });
 

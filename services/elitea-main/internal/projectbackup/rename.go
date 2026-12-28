@@ -18,6 +18,8 @@ const (
 	TypeApplication  = "application"
 	TypeSkill        = "skill"
 	TypeToolkit      = "toolkit"
+	TypeDimension    = "dimension"
+	TypeSuite        = "suite"
 	TypeFolderPrefix = "folder:"
 )
 
@@ -81,6 +83,12 @@ func PlanRenames(defs *Definitions, taken map[string]map[string]bool) ([]Clash, 
 	}
 	for _, entry := range defs.Skills {
 		rename(TypeSkill, "skill", entry)
+	}
+	for _, entry := range defs.Dimensions {
+		rename(TypeDimension, "dimension", entry)
+	}
+	for _, entry := range defs.Suites {
+		rename(TypeSuite, "suite", entry)
 	}
 	for _, entry := range defs.Folders {
 		kind, _ := entry["kind"].(string)

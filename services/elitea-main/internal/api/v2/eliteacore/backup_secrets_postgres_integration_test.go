@@ -39,6 +39,28 @@ type fakeVault struct {
 	written   []projectbackup.SecretItem
 	readError error
 	failWrite bool
+	// hiddenValues are the values behind the references of saved credentials and
+	// toolkits; writtenHidden is what a restore wrote.
+	hiddenValues  []projectbackup.SecretItem
+	writtenHidden []projectbackup.SecretItem
+	hiddenReads   int
+}
+
+func (f *fakeVault) ReadHidden(_ context.Context, _ objectids.ProjectID, names map[string]bool, yield func(projectbackup.SecretItem) error) error {
+	f.hiddenReads++
+	for _, item := range f.hiddenValues {
+		if names[item.Name] {
+			if err := yield(item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (f *fakeVault) WriteHidden(_ context.Context, _ objectids.ProjectID, items []projectbackup.SecretItem) (int, error) {
+	f.writtenHidden = append(f.writtenHidden, items...)
+	return len(items), nil
 }
 
 func (f *fakeVault) ReadSecrets(_ context.Context, _ objectids.ProjectID, yield func(projectbackup.SecretItem) error) ([]string, error) {
@@ -283,11 +305,21 @@ func TestSecretsGoOnlyIntoTheEncryptedArchiveAndComeBackWithTheirHosts(t *testin
 // restoreSecrets queues and runs a restore of a backup of project 1 into project 2.
 func restoreSecrets(t *testing.T, h *hostileHarness, archive projectbackup.Archive, cats []projectbackup.Category, passphrase string) projectbackup.Job {
 	t.Helper()
+	return restoreSecretsInto(t, h, archive, cats, passphrase, projectbackup.TargetNewProject)
+}
+
+// restoreSecretsInto restores into a new project (project 2) or into the project
+// of the backup itself.
+func restoreSecretsInto(t *testing.T, h *hostileHarness, archive projectbackup.Archive, cats []projectbackup.Category, passphrase string, mode string) projectbackup.Job {
+	t.Helper()
 	ctx := context.Background()
 	id := uuid.NewString()
 	in := projectbackup.NewJob{
 		ID: id, Project: h.source, Kind: projectbackup.KindRestore, CreatedBy: importLinkPrincipal.String(), Categories: cats,
-		ArchiveID: archive.ID, TargetMode: projectbackup.TargetNewProject, TargetName: "copy", TargetProject: projectOf(2).String(),
+		ArchiveID: archive.ID, TargetMode: mode, TargetName: "copy", TargetProject: projectOf(2).String(),
+	}
+	if mode == projectbackup.TargetThisProject {
+		in.TargetName, in.TargetProject = "", ""
 	}
 	if archive.Encrypted {
 		key, err := h.service.KeyFor(ctx, h.source, archive, passphrase)

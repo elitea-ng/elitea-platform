@@ -58,6 +58,9 @@ type Service struct {
 	// passwords and keys (step C). Without them the category is not built.
 	Secrets       SecretsVault
 	SecretsPolicy SecretsPolicy
+	// Credentials is set when this installation can carry the saved credentials
+	// of a project with their values (needs Secrets that is also a HiddenVault).
+	Credentials CredentialStore
 	// Chats and ChatPolicy are set when this installation can carry chats and
 	// personal memory (step D). Without them the category is not built.
 	Chats      ChatSource
@@ -392,6 +395,8 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		records = append(records, CategoryRecord{Category: category, LeftOutReason: reason})
 	}
 	var enterAgain []string
+	var credentialsCarried, credentialsShared, tokensDropped int
+	var carriedSecrets builtSecrets
 	if wantSecrets {
 		owner, ownerOK := objectids.Param[objectids.UserID](job.CreatedBy)
 		if !ownerOK {
@@ -402,17 +407,19 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		if err := s.allowSecrets(ctx, project, owner); err != nil {
 			return Summary{}, err
 		}
-		data, count, hidden, err := s.buildSecrets(ctx, project)
+		built, err := s.buildSecrets(ctx, project, &defs)
 		if err != nil {
 			return Summary{}, err
 		}
-		err = archive.AddBytes(SecretsName, data)
-		clear(data)
+		err = archive.AddBytes(SecretsName, built.Data)
+		clear(built.Data)
 		if err != nil {
 			return Summary{}, err
 		}
-		enterAgain = hidden
-		records = append(records, CategoryRecord{Category: CategorySecrets, Included: true, Count: count})
+		enterAgain = built.EnterAgain
+		credentialsCarried, credentialsShared, tokensDropped = built.Credentials, built.SharedLeftOut, built.TokensDropped
+		carriedSecrets = built
+		records = append(records, CategoryRecord{Category: CategorySecrets, Included: true, Count: built.Count + built.Credentials})
 	}
 	if wantMembers {
 		person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
@@ -450,10 +457,29 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		{Type: "skills", Count: len(defs.Skills)}, {Type: "folders", Count: len(defs.Folders)},
 		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "webhooks", Count: len(defs.Webhooks)},
 		{Type: "heartbeats", Count: len(defs.Heartbeats)}, {Type: "skill_files", Count: len(index.Files)},
+		{Type: "dimensions", Count: len(defs.Dimensions)}, {Type: "suites", Count: len(defs.Suites)},
+	}
+	if credentialsCarried > 0 {
+		counts = append(counts, CountRecord{Type: "credentials", Count: credentialsCarried})
+	}
+	if carriedSecrets.CredentialsOn {
+		// The credentials travel: the line "only the names" no longer holds, and
+		// what is still left out is the part that is not the project's own.
+		excluded = slices.DeleteFunc(excluded, func(r CountRecord) bool { return r.Type == "configuration" })
+		if credentialsShared > 0 {
+			excluded = append(excluded, CountRecord{Type: "shared_credentials", Count: credentialsShared, Reason: ReasonSharedCredentials, Code: "left_out_shared_credentials"})
+		}
+		if tokensDropped > 0 {
+			excluded = append(excluded, CountRecord{Type: "sign_in_tokens", Count: tokensDropped, Reason: ReasonSignInTokens, Code: "left_out_sign_in_tokens"})
+		}
 	}
 	counts = append(counts, chatCounts...)
 	excluded = append(excluded, chatExcluded...)
 	reconnect := ComputeReconnect(defs)
+	if carriedSecrets.CredentialsOn {
+		reconnect.Configurations = slices.DeleteFunc(reconnect.Configurations, func(c ConfigurationName) bool { return carriedSecrets.CarriedTitles[c.Title] })
+		reconnect.SecretNames = slices.DeleteFunc(reconnect.SecretNames, func(name string) bool { return carriedSecrets.CarriedNames[name] })
+	}
 	reconnect.EnterAgain = append(reconnect.EnterAgain, enterAgain...)
 	if owner, ok := objectids.Param[objectids.UserID](job.CreatedBy); ok {
 		// The lists of allowed hosts of the secrets that are named for
@@ -498,6 +524,7 @@ func scrubDefinitions(scrub *Scrubber, defs *Definitions) error {
 		{"agent", defs.Applications}, {"toolkit", defs.Toolkits}, {"skill", defs.Skills},
 		{"folder", defs.Folders}, {"schedule", defs.Schedules},
 		{"webhook", defs.Webhooks}, {"heartbeat", defs.Heartbeats},
+		{"dimension", defs.Dimensions}, {"suite", defs.Suites},
 	}
 	for _, list := range lists {
 		for index, entry := range list.entries {
@@ -512,6 +539,17 @@ func scrubDefinitions(scrub *Scrubber, defs *Definitions) error {
 			}
 			list.entries[index] = asMap
 		}
+	}
+	if defs.Settings != nil {
+		cleaned, err := scrub.Value("settings", "project", "", defs.Settings)
+		if err != nil {
+			return err
+		}
+		asMap, ok := cleaned.(map[string]any)
+		if !ok {
+			return ErrScan
+		}
+		defs.Settings = asMap
 	}
 	return nil
 }

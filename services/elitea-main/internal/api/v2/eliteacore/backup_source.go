@@ -161,6 +161,9 @@ func (b *BackupSource) Definitions(ctx context.Context, project objectids.Projec
 	if err := b.readAutomation(ctx, s, &out); err != nil {
 		return out, err
 	}
+	if err := b.readEvaluation(ctx, s, &out); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
@@ -267,7 +270,7 @@ func (b *BackupSource) LeftOut(ctx context.Context, project objectids.ProjectID)
 			return fmt.Errorf("backup: count %s: %w", label, err)
 		}
 		if n > 0 {
-			excluded = append(excluded, projectbackup.CountRecord{Type: label, Count: n, Reason: reason})
+			excluded = append(excluded, projectbackup.CountRecord{Type: label, Count: n, Reason: reason, Code: "left_out_" + strings.ReplaceAll(label, ".", "_")})
 		}
 		return nil
 	}
@@ -296,6 +299,27 @@ func (b *BackupSource) LeftOut(ctx context.Context, project objectids.ProjectID)
 			query += " WHERE " + left.Where
 		}
 		if err := count(name, left.Reason, query); err != nil {
+			return nil, nil, err
+		}
+	}
+	// Tables that a backup carries in part: the line says what is not carried.
+	// The credentials are carried only with passwords and keys, and the service
+	// takes the line out when they travel.
+	if err := count("configuration", projectbackup.ReasonCredentialNames,
+		fmt.Sprintf(`SELECT count(*) FROM %s.configuration WHERE section = ANY($1::text[])`, s), projectbackup.CredentialSections); err != nil {
+		return nil, nil, err
+	}
+	partly := []struct{ name, query string }{
+		{"configuration_settings", fmt.Sprintf(`SELECT count(*) FROM %s.configuration WHERE NOT (COALESCE(section, '') = ANY($1::text[]))`, s)},
+		{"eval_dimensions_not_project", fmt.Sprintf(`SELECT count(*) FROM %s.eval_dimensions WHERE tier <> 'project'`, s)},
+		{"eval_suite_excluded_cases", fmt.Sprintf(`SELECT count(*) FROM %s.eval_suites WHERE jsonb_array_length(excluded_case_ids) > 0`, s)},
+	}
+	for _, line := range partly {
+		var args []any
+		if line.name == "configuration_settings" {
+			args = []any{projectbackup.CredentialSections}
+		}
+		if err := count(line.name, projectbackup.PartlyLeftOut[line.name], line.query, args...); err != nil {
 			return nil, nil, err
 		}
 	}

@@ -4084,7 +4084,13 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		// toolkit carries no credential and keeps its resolved ids.
 		var unbound []string
 		if tkType != "application" {
-			settings, unbound = unboundToolkitSettings(settings)
+			if bindingsKept(ctx) {
+				// A restore with passwords and keys wrote the credentials and the
+				// secrets that the toolkit names: it keeps those references.
+				settings, unbound = forkedToolkitSettings(settings)
+			} else {
+				settings, unbound = unboundToolkitSettings(settings)
+			}
 		}
 
 		settingsJSON, settingsErr := importedJSONEncode("settings", settings)

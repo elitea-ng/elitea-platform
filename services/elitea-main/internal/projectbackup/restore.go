@@ -183,7 +183,22 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 		kind     string
 	}{{CategorySecrets, "secret"}, {CategoryAgentMemory, "memory"}, {CategoryRunHistory, "run"}} {
 		if o.Manifest.Included(held.category) {
-			plan.Objects = append(plan.Objects, ObjectPlan{Type: held.kind, Create: o.Manifest.Count(held.category)})
+			count := o.Manifest.Count(held.category)
+			if held.category == CategorySecrets {
+				// The count of the category holds the credentials too; the table
+				// shows them on their own row.
+				credentials := 0
+				for _, record := range o.Manifest.Counts {
+					if record.Type == "credentials" && record.Count > 0 && record.Count <= count {
+						credentials = record.Count
+					}
+				}
+				count -= credentials
+				if credentials > 0 {
+					plan.Objects = append(plan.Objects, ObjectPlan{Type: "credential", Create: credentials})
+				}
+			}
+			plan.Objects = append(plan.Objects, ObjectPlan{Type: held.kind, Create: count})
 		}
 	}
 	for _, category := range AllCategories {
@@ -394,6 +409,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	// written; an unencrypted archive that holds them is refused whole.
 	var secrets SecretsFile
 	secretsLoaded := false
+	credentialsWritten, credentialsInvalid := 0, 0
 	withSecrets := opened.Manifest.Included(CategorySecrets) && wants(job.Categories, CategorySecrets)
 	if !applied {
 		if withSecrets {
@@ -406,6 +422,19 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			secretsLoaded = true
 		} else if _, present := opened.Manifest.Entry(SecretsName); present && !job.Encrypted {
 			return fail("archive_unreadable", ErrUnreadable)
+		}
+		// Saved credentials and the values behind them are written first, so that
+		// the toolkits and agents are bound to them and the agents find their
+		// models. Nothing is called outside the platform.
+		if withSecrets && (len(secrets.Credentials) > 0 || len(secrets.HiddenSecrets) > 0) {
+			outcome, err := s.restoreCredentials(ctx, target, person, job.ID, &secrets, &defs)
+			if err != nil {
+				return fail(restoreReason(err), err)
+			}
+			credentialsWritten, credentialsInvalid = outcome.Written, outcome.Invalid
+			reconnect = ComputeReconnect(defs)
+			reconnect.EnterAgain, reconnect.SecretHosts = reconnectFromManifest(opened.Manifest)
+			subtractCarried(&reconnect, secrets, job.ID)
 		}
 		taken, err := sink.TakenNames(ctx, target)
 		if err != nil {
@@ -423,6 +452,10 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		input := ApplyInput{
 			JobID: job.ID, Target: target, Person: person, Definitions: defs, Files: index.Files, WithMemory: withMemory,
 			OpenFile: func(sha string) (io.ReadCloser, error) { return opened.Reader.Open(FilesPrefix + sha) },
+			// With passwords and keys the toolkits keep their references to
+			// credentials and secrets, which a restore has written.
+			KeepBindings: withSecrets,
+			NewProject:   job.TargetMode == TargetNewProject,
 		}
 		if withMemory {
 			input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
@@ -457,6 +490,12 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 			state = restoreState{Objects: result.Objects, Skipped: result.Skipped, ModelsMissing: result.ModelsMissing}
 			// A sink that wrote the marker itself makes this a no-op.
 			_ = s.Store.MarkApplied(context.WithoutCancel(ctx), job.ID, state)
+		}
+		if credentialsWritten > 0 {
+			state.Objects = append(state.Objects, ObjectPlan{Type: "credential", Create: credentialsWritten})
+		}
+		if credentialsInvalid > 0 {
+			state.Skipped = append(state.Skipped, Skipped{Category: CategorySecrets, Reason: "credential_not_valid", Count: credentialsInvalid})
 		}
 		applied, made = true, objectids.ProjectID{}
 	}
@@ -493,6 +532,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 					return readErr
 				}
 			}
+			subtractCarried(&reconnect, secrets, job.ID)
 			outcome, err := s.restoreSecrets(ctx, target, secrets)
 			clear(secrets.Secrets)
 			if err != nil {
@@ -521,7 +561,7 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		reason = "failed"
 		return err
 	}
-	s.event(ctx, job, "project.restore.completed", map[string]any{"target": target.String(), "mode": job.TargetMode, "restored_secrets": state.Secrets != nil && state.Secrets.Written > 0})
+	s.event(ctx, job, "project.restore.completed", map[string]any{"target": target.String(), "mode": job.TargetMode, "restored_secrets": (state.Secrets != nil && state.Secrets.Written > 0) || credentialsWritten > 0})
 	return nil
 }
 

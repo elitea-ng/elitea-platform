@@ -433,6 +433,11 @@ func contentDisposition(project string, at time.Time) string {
 // excludedView is one line of what a backup leaves out, with its reason.
 func excludedView(record projectbackup.CountRecord) generated.BackupExcludedType {
 	out := generated.BackupExcludedType{Type: record.Type, Count: record.Count}
+	code := record.Code
+	if code == "" {
+		code = "left_out_" + strings.ReplaceAll(record.Type, ".", "_")
+	}
+	out.Code = &code
 	if record.Reason != "" {
 		reason := record.Reason
 		out.Reason = &reason

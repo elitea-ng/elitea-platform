@@ -41,7 +41,6 @@ func out(reason string) LeftOutTable { return LeftOutTable{Reason: reason} }
 // LeftOut is the list of tables that a backup leaves out on purpose. The reason
 // is shown to the person with the count of this project.
 var LeftOut = map[string]LeftOutTable{
-	"configuration":                    out("Saved credentials and provider settings hold keys, so a backup never carries them. Make them again after the restore. The restore lists the ones that toolkits used."),
 	"builder_changesets":               out("Open proposals of the agent builder are working drafts. Ask the builder again."),
 	"pipeline_draft_sessions":          out("Unsaved drafts of the pipeline editor are not carried."),
 	"chat_conversation_folders":        out("Chat folders are set by each person for their own view."),
@@ -57,12 +56,9 @@ var LeftOut = map[string]LeftOutTable{
 	"agent_memory_subject_optouts":     out("The choice of a person not to be remembered is personal and is not carried."),
 	"delegation_grants":                out("Delegation grants are authority. A backup never carries authority."),
 	"inbound_webhook_grants":           out("Grants that let a webhook run without asking are authority. A backup never carries them."),
-	"inbound_webhook_project_settings": out("The webhook limits of the project are not carried. Set them again."),
 	"inbound_webhook_deliveries":       out("The log of received webhook calls is history."),
 	"pipeline_trigger_deliveries":      out("The log of trigger calls is history."),
 	"index_schedule_mandates":          out("The authority of an index schedule is never carried."),
-	"eval_suites":                      out("Evaluation suites are not carried yet. Make them again."),
-	"eval_dimensions":                  out("Evaluation dimensions are not carried yet. Make them again."),
 	"eval_case_runs":                   out("The results of single evaluation cases are not carried. The run history holds the summary of a run."),
 	"eval_results":                     out("The detailed results of evaluation runs are not carried."),
 	"eval_human_scores":                out("Human scores of evaluation results are not carried."),
@@ -70,7 +66,6 @@ var LeftOut = map[string]LeftOutTable{
 	"monitoring_analyses":              out("Monitoring analyses are run data."),
 	"monitoring_turn_results":          out("Monitoring results are run data."),
 	"project_entity_pins":              out("Pins of agents and skills in the project list are set by each person."),
-	"project_proactivity_settings":     out("The proactivity settings of the project are not carried. Set them again."),
 	"skill_trust":                      out("The trust given to a skill is authority. A backup never carries it."),
 	"social_feedbacks":                 out("Feedback on shared items is not carried."),
 	"social_likes":                     out("Likes on shared items are not carried."),
@@ -125,4 +120,29 @@ var SharedTechnical = map[string]string{
 	"centry.project_deletions":           "The journal of deleted projects.",
 	"centry.toolkit_deletions":           "The journal of deleted toolkits.",
 	"public.webhook_deliveries":          "The log of old webhooks.",
+}
+
+// Reasons of the left-out lines that depend on what a backup carries.
+const (
+	// ReasonCredentialNames is the line for saved credentials in a backup that
+	// does not carry passwords and keys.
+	ReasonCredentialNames = "Only the names are in this backup. Choose Passwords and keys to include the credentials with their values."
+	// ReasonSharedCredentials is the line for credentials that the project shares out.
+	ReasonSharedCredentials = "Credentials that this project shares with others are not carried. Credentials that other projects or the platform share with it are not in the project, so they are listed by name to connect again."
+	// ReasonSignInTokens is the line for sign-in tokens cut out of credentials.
+	ReasonSignInTokens = "Sign-in tokens of a person are never carried. The person signs in again."
+)
+
+// ConditionalLeftOut are tables that a backup carries when Passwords and keys
+// is chosen and leaves out otherwise. They are also in TenantTables.
+var ConditionalLeftOut = map[string]string{
+	"configuration": ReasonCredentialNames,
+}
+
+// PartlyLeftOut are lines for tables that a backup carries in part. The key is a
+// name for the part that is left out; it is not a table.
+var PartlyLeftOut = map[string]string{
+	"configuration_settings":      "Project settings that are kept with the saved credentials (egress list, execution settings, environment, prompts) are not carried. Set them again.",
+	"eval_dimensions_not_project": "Evaluation dimensions that belong to one agent or to the platform catalogue are not carried.",
+	"eval_suite_excluded_cases":   "The cases that an evaluation suite leaves out are not carried, because the cases get new ids. Choose them again.",
 }
