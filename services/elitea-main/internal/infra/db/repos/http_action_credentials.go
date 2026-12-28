@@ -177,7 +177,8 @@ func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admiss
 	resolved, err := c.unsecreter.Unsecret(secrethosts.WithType(ctx, "openapi"), admitted.ProjectID, data)
 	if err != nil {
 		if secrethosts.LogRefusal(ctx, "http action", err) {
-			return app.Credential{}, httpPolicyDenied(nil)
+			refusal, _ := secrethosts.AsRefusal(err)
+			return app.Credential{}, &app.Failure{Code: app.CodePolicyDenied, Detail: refusal.Error()}
 		}
 		return app.Credential{}, app.ErrUnavailable
 	}

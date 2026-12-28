@@ -591,7 +591,10 @@ func TestMCPOAuthProxyChecksTheTokenEndpointAsADestinationOfTheSecret(t *testing
 	if text, _ := response["error_description"].(string); !strings.Contains(text, "client_key") || !strings.Contains(text, "identity.example") {
 		t.Fatalf("the message names neither the secret nor the host: %#v", response)
 	}
-	if got := secrethosts.DestinationsFrom(resolver.ctx); len(got) != 1 || got[0] != "https://identity.example/oauth2/token" {
-		t.Fatalf("the token endpoint was not a destination: %v", got)
+	if got := secrethosts.FieldDestinationsFrom(resolver.ctx)["client_secret"]; len(got) != 1 || got[0] != "https://identity.example/oauth2/token" {
+		t.Fatalf("the token endpoint was not the destination of the client secret: %v", got)
+	}
+	if got := secrethosts.DestinationsFrom(resolver.ctx); len(got) != 0 {
+		t.Fatalf("the token endpoint must not be a destination of the whole toolkit: %v", got)
 	}
 }

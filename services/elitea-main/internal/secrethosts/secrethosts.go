@@ -199,6 +199,9 @@ type Refusal struct {
 	Secret string
 	Host   string
 	Kind   Kind
+	// Type is the toolkit or credential type that names no host, for
+	// KindNoDestination.
+	Type string
 }
 
 // Code is the registered fault code of the refusal (libs/go/faults).
@@ -220,6 +223,9 @@ func (e *Refusal) Error() string {
 	case KindNotListed:
 		return fmt.Sprintf("The secret %q is limited to other hosts. It cannot be sent to %s.", e.Secret, e.Host)
 	case KindNoDestination:
+		if e.Type != "" {
+			return fmt.Sprintf("The secret %q has a list of allowed hosts, but the type %q names no host, so a secret with a host list cannot be used here.", e.Secret, e.Type)
+		}
 		return fmt.Sprintf("The secret %q is limited to listed hosts. This place does not name a host, so the secret cannot be used here.", e.Secret)
 	case KindListRequired:
 		return fmt.Sprintf("The secret %q has no list of allowed hosts, and this deployment requires one.", e.Secret)
@@ -253,13 +259,24 @@ func Check(secret string, list, destinations []string) error {
 // places whose caller can show only a fixed policy answer: an operator reads
 // the line and finds which secret and which host.
 func LogRefusal(ctx context.Context, place string, err error) bool {
-	var refusal *Refusal
-	if !errors.As(err, &refusal) {
+	refusal, ok := AsRefusal(err)
+	if !ok {
 		return false
 	}
 	slog.WarnContext(ctx, "a secret was refused for its destination",
 		"place", place, "code", string(refusal.Code()), "secret", refusal.Secret, "host", refusal.Host)
 	return true
+}
+
+// AsRefusal finds a refusal in err. Its text names the secret and the host and
+// never a value, so a caller that has only a fixed policy answer adds it to
+// that answer for the person who runs or tests the toolkit.
+func AsRefusal(err error) (*Refusal, bool) {
+	var refusal *Refusal
+	if errors.As(err, &refusal) {
+		return refusal, true
+	}
+	return nil, false
 }
 
 // Requirement reads the administrator setting "a project secret needs a list of
@@ -368,6 +385,34 @@ func WithDestinations(ctx context.Context, destinations ...string) context.Conte
 	}
 	merged := append(append([]string{}, DestinationsFrom(ctx)...), destinations...)
 	return context.WithValue(ctx, ctxKey{}, merged)
+}
+
+type fieldCtxKey struct{}
+
+// WithFieldDestinations says where the value of one settings field goes, when
+// that is not where the rest of the document goes (an OAuth client secret goes
+// to the token endpoint and nowhere else). A secret that is referenced only in
+// that field is checked against these destinations alone; a secret referenced
+// elsewhere too is checked against both.
+func WithFieldDestinations(ctx context.Context, field string, destinations ...string) context.Context {
+	if len(destinations) == 0 {
+		return ctx
+	}
+	merged := map[string][]string{}
+	for key, list := range FieldDestinationsFrom(ctx) {
+		merged[key] = list
+	}
+	merged[field] = append(append([]string{}, merged[field]...), destinations...)
+	return context.WithValue(ctx, fieldCtxKey{}, merged)
+}
+
+// FieldDestinationsFrom returns what WithFieldDestinations stored.
+func FieldDestinationsFrom(ctx context.Context) map[string][]string {
+	if ctx == nil {
+		return nil
+	}
+	fields, _ := ctx.Value(fieldCtxKey{}).(map[string][]string)
+	return fields
 }
 
 // DestinationsFrom returns what WithDestinations stored.

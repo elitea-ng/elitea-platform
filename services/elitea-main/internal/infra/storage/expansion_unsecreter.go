@@ -165,9 +165,13 @@ type currentUnsecretWalker struct {
 	adminVault    SecretVault
 	adminLoaded   bool
 	resolved      map[string]currentSecretResolution
-	nodes         int
-	references    int
-	outputBytes   int
+	// key is the settings field whose value is being read; usedAt lists, per
+	// secret, the fields that referenced it.
+	key         string
+	usedAt      map[string][]string
+	nodes       int
+	references  int
+	outputBytes int
 }
 
 func (w *currentUnsecretWalker) clone(value any, depth int) (any, error) {
@@ -189,11 +193,14 @@ func (w *currentUnsecretWalker) clone(value any, depth int) (any, error) {
 		}
 		sort.Strings(keys)
 		cloned := make(map[string]any, len(value))
+		outer := w.key
 		for _, key := range keys {
 			if err := w.addOutputBytes(len(key)); err != nil {
 				return nil, err
 			}
+			w.key = key
 			item, err := w.clone(value[key], depth+1)
+			w.key = outer
 			if err != nil {
 				return nil, err
 			}
@@ -269,6 +276,10 @@ func (w *currentUnsecretWalker) replace(value string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if w.usedAt == nil {
+			w.usedAt = map[string][]string{}
+		}
+		w.usedAt[name] = append(w.usedAt[name], w.key)
 		replacement := value[start:end]
 		if resolution.found {
 			replacement = resolution.value
@@ -518,22 +529,57 @@ func (w *currentUnsecretWalker) enforceHosts(result map[string]any, requirement 
 	if len(bound) == 0 {
 		return nil
 	}
-	scope, hasScope := secrethosts.ScopeFrom(w.ctx)
-	if !hasScope || scope.Refuse {
-		return &secrethosts.Refusal{Secret: bound[0], Kind: secrethosts.KindNoDestination}
-	}
-	var declared []string
-	if !scope.Complete {
-		hosts, kind := secrethosts.Declare(scope.Type, result)
-		if kind != secrethosts.DeclHosts {
-			return &secrethosts.Refusal{Secret: bound[0], Kind: secrethosts.KindNoDestination}
+	fields := secrethosts.FieldDestinationsFrom(w.ctx)
+	// destinations of the whole document, read once and only when a secret
+	// is used somewhere that has no destination of its own.
+	var general []string
+	var generalErr error
+	generalRead := false
+	readGeneral := func(name string) ([]string, error) {
+		if generalRead {
+			return general, generalErr
 		}
-		declared = hosts
+		generalRead = true
+		scope, hasScope := secrethosts.ScopeFrom(w.ctx)
+		if !hasScope || scope.Refuse {
+			generalErr = &secrethosts.Refusal{Secret: name, Kind: secrethosts.KindNoDestination, Type: scope.Type}
+			return nil, generalErr
+		}
+		var declared []string
+		if !scope.Complete {
+			hosts, kind := secrethosts.Declare(scope.Type, result)
+			if kind != secrethosts.DeclHosts {
+				generalErr = &secrethosts.Refusal{Secret: name, Kind: secrethosts.KindNoDestination, Type: scope.Type}
+				return nil, generalErr
+			}
+			declared = hosts
+		}
+		declared = append(declared, scope.Inherited...)
+		scanned := append(secrethosts.DestinationsIn(result), secrethosts.DestinationsFrom(w.ctx)...)
+		general = secrethosts.Merge(declared, scanned)
+		if len(general) == 0 {
+			generalErr = &secrethosts.Refusal{Secret: name, Kind: secrethosts.KindNoDestination, Type: scope.Type}
+			return nil, generalErr
+		}
+		return general, nil
 	}
-	declared = append(declared, scope.Inherited...)
-	scanned := append(secrethosts.DestinationsIn(result), secrethosts.DestinationsFrom(w.ctx)...)
-	destinations := secrethosts.Merge(declared, scanned)
 	for _, name := range bound {
+		var destinations []string
+		needsGeneral := len(w.usedAt[name]) == 0
+		for _, key := range w.usedAt[name] {
+			if own, ok := fields[key]; ok {
+				destinations = append(destinations, own...)
+			} else {
+				needsGeneral = true
+			}
+		}
+		if needsGeneral {
+			list, err := readGeneral(name)
+			if err != nil {
+				return err
+			}
+			destinations = append(destinations, list...)
+		}
 		if err := secrethosts.Check(name, w.resolved[name].hosts, destinations); err != nil {
 			return err
 		}

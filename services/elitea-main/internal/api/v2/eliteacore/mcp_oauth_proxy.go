@@ -439,11 +439,12 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	if h.delegatedAuth == nil {
 		return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusServiceUnavailable, "oauth_credentials_unavailable"}
 	}
-	// The token endpoint is the address that receives the client secret, so it
-	// is a destination of every project secret the settings name: a secret with
-	// a list of allowed hosts is redeemed only when this host is on it.
+	// The token endpoint receives the client secret and nothing else the
+	// settings hold, so it is the destination of that field alone: a client
+	// secret with a list of allowed hosts is redeemed only when this host is on
+	// it, and a header secret is checked against the toolkit's own address.
 	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(
-		secrethosts.WithDestinations(ctx, tokenEndpoint.String()), projectID, actorID, toolkitID,
+		secrethosts.WithFieldDestinations(ctx, "client_secret", tokenEndpoint.String()), projectID, actorID, toolkitID,
 	)
 	if err != nil {
 		return mcpOAuthCredentials{}, err

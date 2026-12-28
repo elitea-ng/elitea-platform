@@ -259,3 +259,48 @@ func TestEveryGatewayProviderTypeIsDeclared(t *testing.T) {
 		}
 	}
 }
+
+// A settings document as the web app saves a web toolkit (its served schema has
+// no key field: the provider keys are the platform's) names no host, so a
+// secret with a list is refused there with the type named. The shape the
+// runtime parses, with a providers map, names the host of each provider.
+func TestWebToolkitDestinationsFollowTheRealShapes(t *testing.T) {
+	saved := map[string]any{
+		"default_search_provider": "tavily", "default_fetch_backend": "direct",
+		"strict_options": true, "selected_tools": []any{"web_search", "web_fetch"},
+	}
+	hosts, kind := Declare("web", saved)
+	if kind != DeclHosts || len(hosts) != 0 {
+		t.Fatalf("a saved web toolkit names no host: %v %v", hosts, kind)
+	}
+	err := Check("key", []string{"api.tavily.com"}, hosts)
+	var refusal *Refusal
+	if !errors.As(err, &refusal) || refusal.Kind != KindNoDestination {
+		t.Fatalf("a bound secret has no destination here: %v", err)
+	}
+	withProviders := map[string]any{"providers": map[string]any{"tavily": map[string]any{"api_key": "x"}, "brave": map[string]any{"api_key": "y"}}}
+	hosts, _ = Declare("web", withProviders)
+	if !reflect.DeepEqual(hosts, []string{"https://api.search.brave.com", "https://api.tavily.com"}) {
+		t.Fatalf("providers: %v", hosts)
+	}
+}
+
+// Jira and Confluence send a project secret to the configured address. A
+// governed OAuth token reaches api.atlassian.com/ex/... but it is the broker's
+// token, not a project secret; when the configured address itself is the
+// gateway form, the destination is that host.
+func TestAtlassianSecretsGoToTheConfiguredAddress(t *testing.T) {
+	for _, typ := range []string{"jira", "confluence"} {
+		site, _ := Declare(typ, map[string]any{"base_url": "https://acme.atlassian.net"})
+		if !reflect.DeepEqual(site, []string{"https://acme.atlassian.net"}) {
+			t.Fatalf("%s site: %v", typ, site)
+		}
+		gateway, _ := Declare(typ, map[string]any{"base_url": "https://api.atlassian.com/ex/" + typ + "/11223344-a1b2-c3d4-e5f6-77889900aabb"})
+		if len(gateway) != 1 || HostOf(gateway[0]) != "api.atlassian.com" {
+			t.Fatalf("%s gateway: %v", typ, gateway)
+		}
+		if err := Check("token", []string{"acme.atlassian.net"}, gateway); err == nil {
+			t.Fatalf("%s: a secret limited to the site must not go to the gateway", typ)
+		}
+	}
+}

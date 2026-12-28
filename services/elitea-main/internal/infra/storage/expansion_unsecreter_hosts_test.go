@@ -45,11 +45,17 @@ func hostsUnsecreter(t *testing.T, requirement HostsRequirement) *CurrentVaultUn
 				"plain":    "plain-value",
 				"hostname": "https://other.example.net",
 				"pinned":   "pinned-value",
+				"hdr":      "hdr-value",
+				"cs_token": "cs-token-value",
+				"cs_mcp":   "cs-mcp-value",
 			}},
 			hosts: map[string][]string{
 				"token":    {"jira.example.com", "*.atlassian.net", "api.atlassian.com", "api.media.atlassian.com"},
 				"hostname": {"jira.example.com"},
 				"pinned":   {"jira.example.com:8443"},
+				"hdr":      {"mcp.example.com"},
+				"cs_token": {"auth.example.org"},
+				"cs_mcp":   {"mcp.example.com"},
 			},
 		}},
 		projectLoads: map[objectids.ProjectID]int{},
@@ -216,4 +222,39 @@ func (o onlyLookup) LookupRegularProjectID(name string) (centrysecrets.Secret, e
 }
 func (o onlyLookup) LookupRegularInteger(name string) (centrysecrets.Secret, error) {
 	return o.inner.LookupRegularInteger(name)
+}
+
+// Issue 4105: the OAuth token endpoint is the destination of the client secret
+// alone. A header secret limited to the MCP host and a client secret limited to
+// the token host sign in together; a client secret limited to the MCP host is
+// refused for a token endpoint elsewhere, and the message names the secret and
+// the token host. Fails without the change: the endpoint was required of every
+// secret of the toolkit.
+func TestTokenEndpointIsTheDestinationOfTheClientSecretOnly(t *testing.T) {
+	u := hostsUnsecreter(t, nil)
+	ctx := secrethosts.WithFieldDestinations(secrethosts.WithType(context.Background(), "mcp"), "client_secret", "https://auth.example.org/token")
+	doc := func(clientSecret string) map[string]any {
+		return map[string]any{
+			"url":           "https://mcp.example.com/mcp",
+			"headers":       map[string]any{"Authorization": "Bearer {{secret.hdr}}"},
+			"client_secret": "{{secret." + clientSecret + "}}",
+		}
+	}
+	got, err := unsecret(ctx, t, u, doc("cs_token"))
+	require.NoError(t, err)
+	require.Equal(t, "cs-token-value", got["client_secret"])
+	require.Equal(t, "Bearer hdr-value", got["headers"].(map[string]any)["Authorization"])
+
+	_, err = unsecret(ctx, t, u, doc("cs_mcp"))
+	refusal := requireRefusal(t, err, secrethosts.KindNotListed)
+	require.Equal(t, "cs_mcp", refusal.Secret)
+	require.Equal(t, "auth.example.org", refusal.Host)
+
+	// A secret used in the client secret field and in a header needs both.
+	both := doc("cs_token")
+	both["headers"] = map[string]any{"Authorization": "Bearer {{secret.cs_token}}"}
+	_, err = unsecret(ctx, t, u, both)
+	refusal = requireRefusal(t, err, secrethosts.KindNotListed)
+	require.Equal(t, "cs_token", refusal.Secret)
+	require.Equal(t, "mcp.example.com", refusal.Host)
 }

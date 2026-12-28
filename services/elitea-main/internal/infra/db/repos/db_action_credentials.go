@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"strings"
 	"unicode"
@@ -158,7 +159,8 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 			return dbaction.MaterializedSQLCredential{}, contextErr(ctx, err)
 		}
 		if secrethosts.LogRefusal(ctx, "sql action", err) {
-			return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
+			refusal, _ := secrethosts.AsRefusal(err)
+			return dbaction.MaterializedSQLCredential{}, fmt.Errorf("%w: %s", dbaction.ErrPolicyDenied, refusal.Error())
 		}
 		if errors.Is(err, configurationapp.ErrInvalidCurrentExpansion) ||
 			errors.Is(err, configurationapp.ErrCurrentExpansionNotFound) ||

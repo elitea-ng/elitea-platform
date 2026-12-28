@@ -54,6 +54,27 @@ type CurrentAgentPrebuiltMCPResolver interface {
 	) (map[string]any, bool, error)
 }
 
+// prebuiltDestinations is what a prebuilt MCP resolver offers that names the
+// address of the catalogue entry of a type: the host the secrets of a toolkit
+// of that type are sent to, read from the catalogue and not copied.
+type prebuiltDestinations interface {
+	PrebuiltDestinations(ctx context.Context, toolkitType string, settings map[string]any) ([]string, error)
+}
+
+// withCatalogueDestinations adds the catalogue address of a prebuilt type to
+// ctx. A catalogue that names none leaves ctx as it is.
+func (m *CurrentConfigurationsMaterializer) withCatalogueDestinations(ctx context.Context, toolkitType string, settings map[string]any) (context.Context, error) {
+	source, ok := m.prebuilt.(prebuiltDestinations)
+	if !ok || !(toolkitType == "mcp_config" || strings.HasPrefix(toolkitType, "mcp_")) {
+		return ctx, nil
+	}
+	destinations, err := source.PrebuiltDestinations(ctx, toolkitType, settings)
+	if err != nil {
+		return nil, err
+	}
+	return secrethosts.WithDestinations(ctx, destinations...), nil
+}
+
 func NewCurrentConfigurationsMaterializer(
 	unsecreter configurationapp.CurrentExpansionUnsecreter,
 ) (*CurrentConfigurationsMaterializer, error) {
@@ -539,6 +560,10 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 			if m.prebuilt == nil {
 				return errInvalidCurrentFrozenConfiguration
 			}
+			catalogueCtx, err := m.withCatalogueDestinations(ctx, toolkitType, settings)
+			if err != nil {
+				return err
+			}
 			materialized, ok, err = m.prebuilt.ResolveCurrentAgentPrebuiltMCP(
 				ctx,
 				projectID,
@@ -546,7 +571,7 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 				toolkitType,
 				settings,
 				func(admitted map[string]any) (map[string]any, error) {
-					return walker.materializeOwnedMap(secrethosts.ForSettings(ctx, toolkitType, admitted), projectID, admitted, 0, true)
+					return walker.materializeOwnedMap(secrethosts.ForSettings(catalogueCtx, toolkitType, admitted), projectID, admitted, 0, true)
 				},
 			)
 			if err != nil {
@@ -604,7 +629,11 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkit(
 		toolkit = maps.Clone(toolkit)
 		toolkit["settings"] = settings
 	}
-	materialized, err := walker.materializeOwnedMap(secrethosts.ForSettings(ctx, toolkitType, settings), projectID, toolkit, 0, true)
+	settingsCtx, err := m.withCatalogueDestinations(ctx, toolkitType, settings)
+	if err != nil {
+		return nil, currentMaterializationError(ctx, err)
+	}
+	materialized, err := walker.materializeOwnedMap(secrethosts.ForSettings(settingsCtx, toolkitType, settings), projectID, toolkit, 0, true)
 	if err != nil {
 		return nil, currentMaterializationError(ctx, err)
 	}
@@ -614,7 +643,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkit(
 			return nil, ErrContentRejected
 		}
 		// The headers go to the address the expanded settings hold.
-		resolved, err := m.projectOnlyHeaders(secrethosts.ForSettings(ctx, toolkitType, materializedSettings), projectID, headers)
+		resolved, err := m.projectOnlyHeaders(secrethosts.ForSettings(settingsCtx, toolkitType, materializedSettings), projectID, headers)
 		if err != nil {
 			return nil, currentMaterializationError(ctx, err)
 		}
