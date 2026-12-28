@@ -276,7 +276,7 @@ func (h *Handler) PreviewBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, person, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "backupID")
+	id, idOK := idParam(r, "backup_id")
 	if !ok {
 		return
 	}
@@ -571,7 +571,7 @@ func (h *Handler) ListRestoredRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, run := range runs {
 		item := generated.RestoredRun{Kind: generated.RestoredRunKind(run.Kind), RestoredAt: run.RestoredAt}
-		if id, err := uuid.Parse(run.ID); err == nil {
+		if id, ok := objectids.Param[objectids.ObjectID](run.ID); ok {
 			item.Id = id
 		}
 		if run.Agent != "" {
@@ -592,7 +592,7 @@ func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, person, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "restoreID")
+	id, idOK := idParam(r, "restore_id")
 	if !ok {
 		return
 	}
@@ -638,7 +638,7 @@ func (h *Handler) CancelRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, _, _, ok := h.who(w, r)
-	id, idOK := idParam(r, "restoreID")
+	id, idOK := idParam(r, "restore_id")
 	if !ok {
 		return
 	}
@@ -700,7 +700,6 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		key, err := h.Service.KeyFor(ctx, project.String(), archive, passphrase)
-		passphrase = ""
 		if err != nil || key == nil || h.Service.Sealer == nil {
 			if err == nil {
 				err = projectbackup.ErrPassphraseRequired

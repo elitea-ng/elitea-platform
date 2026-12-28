@@ -105,7 +105,7 @@ The `saml` project runs the plain SAML sign-in journey and the break-glass journ
 - Per role, from the fixture `e2e/fixtures/adminPersonas.ts`: the consent page offers the scopes that the role's golden names, and `tools/list` equals the golden in `services/elitea-main/internal/api/v2/adminmcp/testdata/tools` (the stack has writes on, so the list may add plan tools, and nothing else). One read per area follows, then refresh. The session must show in the person's device list with its scopes. Every call must be in the Audit Trail with `via=mcp` and the client. A revoke ends the session: on one version through `/api/v2/auth/native/revoke`, on the other through the device list. `emergency_access` holds no scope an agent could use, so its sign-in must stop at the page.
 - No page the client opens, and no answer it reads, may show a credential: the suite scans each for the shape of a native token and for every value it held. A failure names the page and never the value.
 
-The client is registered in `deploy/e2e-native-clients/clients.json` as `e2e.admin.agent`, and the seed turns the endpoint, its writes and personal data for external clients on. To run it, bring the stack up and seed it, then:
+The client is registered in `deploy/e2e-native-clients/clients.json` as `e2e.admin.agent` (and as `e2e.admin.agent.burst`, for the refusal burst alone), and the seed turns the endpoint, its writes and personal data for external clients on. To run it, bring the stack up and seed it, then:
 
 ```bash
 cd conformance/adminmcp
@@ -129,7 +129,20 @@ With `ELITEA_ADMINMCP_EVIDENCE=<file>` the client also keeps one session per per
 
 The journeys use names of their own (`e2e-conf-...`) and touch no project, provider, default model or setting that another journey reads. The e2e seed raises the plan and apply limits of agent administration to their ceilings, because the journeys plan and apply in minutes what the default limits allow in an hour. The `admin-mcp-reads` project also runs `admin.agent-mcp-writes.spec.ts`: the same plans in a browser, with the confirmation, the key and the apply done on the pages of the console.
 
-No tool of this release plans a dangerous change, so the form that confirms a dangerous plan on `2026-07-28` is held by the Go tests of the endpoint and not by this suite.
+### The full journey per role
+
+The legs of the per-role journey (ADR-0064) are held as follows. What each built-in role may plan is read from `testdata/tools/plan_entries.golden.json` in the endpoint's test data, which the endpoint's own test makes from the tool declarations, the action table and the built-in roles. The suite holds each role's live administration set (`whoami`) to it, so a prediction is never a list written beside the suite.
+
+| Leg | Where |
+| --- | --- |
+| Connect, list against the golden, read (one per area, with no relay login in the e-mail settings) | `TestAdminMCPConformance` |
+| Plan, apply a plain plan, confirm an access plan on its page, apply a critical plan in the console | `TestAdminMCPWrites` |
+| Apply a dangerous plan confirmed by a form of the client (`plan_user_lifecycle`, suspending `e2e-suspend-mcp@autotest.local`), and by the page for a client that shows no form | `TestAdminMCPFull` |
+| The refusal the golden predicts for a role without the permission | `TestAdminMCPWrites`, `TestAdminMCPFull` |
+| Apply a critical plan from the client after the approval page and a fresh sign-in at the mock identity provider, for every role that may plan a provider | `admin.agent-mcp-full.spec.ts`, project `agent-approval` |
+| A refusal burst from one client raises `derived.agent_admin_refusal_burst` once | `TestAdminMCPRefusalBurst`, with the client `e2e.admin.agent.burst` registered for it alone |
+
+With `ELITEA_ADMINMCP_EVIDENCE` set, `TestAdminMCPFull` writes `admin-mcp-full-evidence.json` beside the reads evidence: the provider tool's permission and the roles that hold it. The browser journey reads the roles from it. It reads `critical_in_client` first, turns it on, and puts back what it read after the last role.
 
 ## Running Playwright
 

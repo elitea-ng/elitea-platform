@@ -291,8 +291,14 @@ func decidedAfterTheDatabase(entry adminaccess.Action) bool {
 	// apart from the stored value and the new one (it asks the reason only when
 	// the save turns maintenance on), so this test, which has no database,
 	// cannot give the REST answer. The journeys over PostgreSQL in
-	// admin_mcp_plan_config_postgres_integration_test.go do.
-	return entry.Classifier == adminaccess.ClassifyIdentityProvider || entry.Classifier == adminaccess.ClassifyMaintenance
+	// admin_mcp_plan_config_postgres_integration_test.go do. The default_secrets
+	// section is the same: it asks the reason only when the save turns the
+	// requirement of allowed hosts off. So is project_backups: it asks the reason
+	// only when the save turns a switch on, which the route tells from the stored
+	// value (config_values_postgres_integration_test.go in internal/api/v2/admin).
+	return entry.Classifier == adminaccess.ClassifyIdentityProvider || entry.Classifier == adminaccess.ClassifyMaintenance ||
+		entry.Classifier == adminaccess.ClassifySecretHostsRequirement ||
+		entry.Classifier == adminaccess.ClassifyProjectBackups
 }
 
 func writeScopes(entry adminaccess.Action) []string {

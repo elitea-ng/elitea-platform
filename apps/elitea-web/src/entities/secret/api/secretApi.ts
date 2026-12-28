@@ -113,12 +113,14 @@ export function useListSecretsQuery(projectId: string, options: { enabled?: bool
 export interface CreateSecretParams {
   readonly name: string;
   readonly value: string;
+  /** Omitted: no list. */
+  readonly allowedHosts?: readonly string[];
 }
 
 export async function createSecret(projectId: ProjectId, params: CreateSecretParams): Promise<void> {
   await eliteaFetch<unknown>(secretsBasePath(projectId), {
     method: 'POST',
-    body: JSON.stringify({ name: params.name, value: params.value }),
+    body: JSON.stringify({ name: params.name, value: params.value, allowed_hosts: params.allowedHosts ?? [] }),
     headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -144,13 +146,17 @@ export async function showSecret(projectId: ProjectId, name: string): Promise<Re
 
 export interface UpdateSecretParams {
   readonly name: string;
-  readonly value: string;
+  /** Omitted: the stored value is kept (a change of the list alone). */
+  readonly value?: string | undefined;
+  /** Omitted: the stored list is kept. An empty list removes it. */
+  readonly allowedHosts?: readonly string[] | undefined;
 }
 
 export async function updateSecret(projectId: ProjectId, name: string, params: UpdateSecretParams): Promise<void> {
   await eliteaFetch<unknown>(secretPath(projectId, name), {
     method: 'PUT',
-    body: JSON.stringify({ name: params.name, value: params.value }),
+    // JSON.stringify leaves out what is undefined: the server keeps that part.
+    body: JSON.stringify({ name: params.name, value: params.value, allowed_hosts: params.allowedHosts }),
     headers: { 'Content-Type': 'application/json' },
   });
 }

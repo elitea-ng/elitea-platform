@@ -138,6 +138,12 @@ In the console, **Access**, tab **Settings**, the section **Project backups** ha
 
 When a switch is off, the matching category is shown in the dialog with the reason.
 
+## Passwords and keys
+
+When the first switch is on and you choose **Passwords and keys**, the backup holds the values of the secrets that were named on the Secrets page, each with its list of allowed hosts. The archive is always encrypted, so a passphrase is needed to make it and to restore it. Hidden secrets, which the platform keeps for saved credentials, are never carried. They are listed so that you can enter them again. The two secrets the platform reads itself, `secrets_header_value` and `context_manager`, are never carried either.
+
+A restore writes only the secrets that the target project does not hold. A secret that is already there keeps its value and its list, and its name appears in the result. A secret that came without a list of allowed hosts is listed in the result too. When the console requires a list for every secret, such a secret is refused when an agent uses it, until someone adds the hosts. A value or a name is never written to a log, an audit entry or an error text.
+
 ## The list of restores
 
 The list of restores shows, for each restore, where its file came from: a kept backup (with its date), or an uploaded file (with its date and, when the file says it, the project that made it).

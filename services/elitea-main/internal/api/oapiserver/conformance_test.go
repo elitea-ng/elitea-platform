@@ -56,6 +56,7 @@ import (
 	v2mandateattachments "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mandateattachments"
 	v2memories "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/memories"
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
+	v2projectbackups "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectbackups"
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -176,6 +177,10 @@ func buildFullSurfaceConfig() api.RouterConfig {
 			ProvisionalGrants: func() bool { return true },
 		},
 		ElevationStarts: inertElevationStarts{},
+		// Project backup and restore (issue 3920). Mounted by the router only when
+		// the pool and the object store are there; this walk has neither, and
+		// Mount only registers routes.
+		ProjectBackups: &v2projectbackups.Handler{},
 		Auth: api.AuthDeps{
 			SessionHandler: &v2auth.SessionHandler{},
 			OIDCHandler:    &v2auth.OIDCHandler{},

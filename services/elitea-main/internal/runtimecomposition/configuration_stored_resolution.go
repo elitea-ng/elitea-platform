@@ -3,6 +3,8 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -81,7 +83,7 @@ func (resolution *CurrentStoredConfigurationResolution) ResolveStoredConfigurati
 		return nil, err
 	}
 
-	owned, err := resolution.unsecreter.Unsecret(ctx, request.ProjectID, request.Data)
+	owned, err := resolution.unsecreter.Unsecret(unsecretScope(ctx, request.ConfigType), request.ProjectID, request.Data)
 	if err != nil {
 		return nil, currentStoredConfigurationResolutionError(ctx, err)
 	}
@@ -123,6 +125,10 @@ func currentStoredConfigurationResolutionError(ctx context.Context, err error) e
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	var refusal *secrethosts.Refusal
+	if errors.As(err, &refusal) {
+		return fmt.Errorf("%w: %w", errCurrentStoredConfigurationResolution, refusal)
 	}
 	return errCurrentStoredConfigurationResolution
 }

@@ -329,6 +329,9 @@ export const CODING_CLIENTS_WIDEN_ACTION: DangerousActionKey =
 /** The action table key of a save of the Project backups section that turns a switch on. */
 export const PROJECT_BACKUPS_WIDEN_ACTION: DangerousActionKey =
   'PUT /api/v2/console/plugin_config_values/console/{plugin} project_backups:widen';
+/** The action table key of a save of the Secrets settings that turns the requirement of allowed hosts off. */
+export const SECRET_HOSTS_OFF_ACTION: DangerousActionKey =
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} default_secrets:off';
 export const AGENTIC_WIDEN_CRITICAL_ACTION: DangerousActionKey =
   'PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen_critical';
 
@@ -341,6 +344,8 @@ function reasonActionOf(sectionId: string): DangerousActionKey {
       return CODING_CLIENTS_WIDEN_ACTION;
     case 'project_backups':
       return PROJECT_BACKUPS_WIDEN_ACTION;
+    case 'default_secrets':
+      return SECRET_HOSTS_OFF_ACTION;
     default:
       return MAINTENANCE_ON_ACTION;
   }

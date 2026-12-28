@@ -1,6 +1,7 @@
 package runtimecomposition
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -85,6 +87,9 @@ func NewCurrentConfigurationsRuntime(
 		return nil, fmt.Errorf("construct current Configurations scope: %w", err)
 	}
 	unsecreter, err := storage.NewCurrentVaultUnsecreter(vaultLoader)
+	if err == nil {
+		unsecreter = unsecreter.WithHostsRequirement(secretHostsRequirement(pool))
+	}
 	if err != nil {
 		destroyCurrentConfigurationsPersistence(vaultLoader, vaultWriter, mutationRows)
 		return nil, fmt.Errorf("construct current Configurations unsecreter: %w", err)
@@ -325,4 +330,12 @@ func (runtime *CurrentConfigurationsRuntime) NewPlatformModelDefaults(
 	return configurationapp.NewPlatformModelDefaultService(
 		candidates, store, runtime.vaultWriter, rows, rows, vaults, runtime.publicProjectID,
 	)
+}
+
+// secretHostsRequirement reads the administrator setting "a project secret
+// needs a list of allowed hosts" on every use, so a change applies at once.
+func secretHostsRequirement(pool *pgxpool.Pool) storage.HostsRequirement {
+	return func(ctx context.Context) (bool, error) {
+		return platformconfig.LoadRequireSecretHosts(ctx, pool)
+	}
 }

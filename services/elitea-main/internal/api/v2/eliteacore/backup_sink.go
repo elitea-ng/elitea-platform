@@ -260,7 +260,7 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 			projectbackup.ObjectPlan{Type: "attachment", Create: done.Attachments},
 			projectbackup.ObjectPlan{Type: "personal_memory", Create: done.PersonalMemory})
 		for _, cannot := range done.Cannot {
-			result.Skipped = append(result.Skipped, projectbackup.Skipped{Category: cannot.Category, Reason: cannot.Reason, Count: cannot.Count})
+			result.Skipped = append(result.Skipped, projectbackup.Skipped(cannot))
 		}
 	}
 	return result, nil

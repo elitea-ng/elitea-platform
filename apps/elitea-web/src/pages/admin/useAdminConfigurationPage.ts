@@ -27,8 +27,7 @@ import { justAgreedToLeave, UNSAVED_QUESTION } from './UnsavedChangesGuard';
 import { useAdminDeepLink } from './adminDeepLink';
 import { homeOf, isOwnPage, type SectionHome } from './configurationPlacement';
 import { codingClientsWidens } from './codingClientsSave';
-import { projectBackupsWidens } from './projectBackupsSave';
-import { agenticSave, maintenanceSave } from './sectionSaveKinds';
+import { agenticSave, maintenanceSave, projectBackupsWidens, secretHostsOff } from './sectionSaveKinds';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
 import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
@@ -92,6 +91,11 @@ export interface AdminConfigurationPageState {
    */
   readonly codingClientsSave: boolean;
   readonly projectBackupsSave: boolean;
+  /**
+   * True when a save of the Secrets settings turns the requirement of allowed
+   * hosts off: the server asks a reason of exactly this save.
+   */
+  readonly secretHostsOff: boolean;
   readonly onDiscard: () => void;
   readonly saveError: string | undefined;
   readonly savedAt: number | undefined;
@@ -318,6 +322,7 @@ export function useConfigSectionState(
     agenticSave: agenticSave(activeSection, serverValues, draft),
     codingClientsSave: codingClientsWidens(activeSection, serverValues, draft),
     projectBackupsSave: projectBackupsWidens(activeSection, serverValues, draft),
+    secretHostsOff: secretHostsOff(activeSection, serverValues, draft),
     onDiscard,
     saveError,
     savedAt,

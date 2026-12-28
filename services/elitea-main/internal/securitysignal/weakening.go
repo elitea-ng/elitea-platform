@@ -104,6 +104,9 @@ const (
 	// second approver for a delegation grant outside the governed profile was
 	// turned off (ADR-0039 Amendment 2, A2.9; issue 4134).
 	ChangeDelegationSecondApproverOff = "delegation_second_approver_off"
+	// ChangeSecretHostsRequirementOff: the platform setting that makes a
+	// project secret need a list of allowed hosts was turned off (issue 4105).
+	ChangeSecretHostsRequirementOff = "secret_hosts_requirement_off"
 	// ChangeCredentialGovernanceWeakened: the credential governance mode was
 	// lowered (Enforce to Audit only or Off, Audit only to Off), by a console
 	// change or by a boot change (ADR-0039 Amendment 2, A2.6; issue 4133).
@@ -169,6 +172,9 @@ var weakeningCatalog = []WeakeningKind{
 	// Raised by a save of the delegation section that turns the second
 	// approver setting off (signalconfig.RecordDelegationSecondApproverChangeTx).
 	{Kind: ChangeDelegationSecondApproverOff, Owner: "ADR-0039 A2.9 (#4134)"},
+	// Raised when the secret hosts requirement is turned off
+	// (signalconfig.RecordSecretHostsRequirementChangeTx).
+	{Kind: ChangeSecretHostsRequirementOff, Owner: "secret destination binding (#4105)"},
 	// Raised by a lowering of the credential governance mode
 	// (repos.CredentialGovernanceChanges).
 	{Kind: ChangeCredentialGovernanceWeakened, Owner: "ADR-0039 A2.6 (#4133)"},

@@ -42,6 +42,10 @@
  */
 import * as zod from "zod";
 
+export const secretListItemAllowedHostsItemMax = 261;
+
+export const secretListItemAllowedHostsMax = 32;
+
 export const SecretListItem = zod
   .object({
     name: zod
@@ -54,6 +58,13 @@ export const SecretListItem = zod
       .boolean()
       .describe(
         "True when the configured default-secret policy includes this name.\n",
+      ),
+    allowed_hosts: zod
+      .array(zod.string().max(secretListItemAllowedHostsItemMax))
+      .max(secretListItemAllowedHostsMax)
+      .optional()
+      .describe(
+        "The hosts this secret may be sent to. An entry is a host name, a host name with a port, or `*.example.com` (the sub-domains, not the domain itself). When the list is empty, the secret has no limit, unless the administrator requires a list. When it is set, a reference to the secret resolves only for a destination whose host is on the list. The server writes each entry in lower case with the default port left out.\n",
       ),
   })
   .describe(

@@ -8,6 +8,8 @@ import (
 	"sort"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 )
 
 // Passwords and keys (issue 3920, step C). They travel only in an encrypted
@@ -29,6 +31,11 @@ var (
 	errSecretsRead  = errors.New("projectbackup: the secrets could not be read")
 	errSecretsWrite = errors.New("projectbackup: the secrets could not be written")
 )
+
+// reservedSecretNames are read by the platform itself (the key the indexer
+// compares with, the context manager's key). They are made again for each
+// project, belong to this installation, and are never carried, either way.
+var reservedSecretNames = map[string]bool{"secrets_header_value": true, "context_manager": true}
 
 // SecretItem is one user-named secret of the project. AllowedHosts is the list
 // of hosts that the secret may be sent to (issue 4105). A nil list means the
@@ -100,6 +107,9 @@ func (s *Service) buildSecrets(ctx context.Context, project objectids.ProjectID)
 	file := SecretsFile{Secrets: []SecretItem{}}
 	size := 0
 	hidden, err = s.Secrets.ReadSecrets(ctx, project, func(item SecretItem) error {
+		if reservedSecretNames[item.Name] {
+			return nil
+		}
 		if len(file.Secrets) >= MaxSecretsCount {
 			return ErrLimits
 		}
@@ -172,16 +182,29 @@ func (s *Service) restoreSecrets(ctx context.Context, target objectids.ProjectID
 	var items []SecretItem
 	seen := map[string]bool{}
 	for _, item := range file.Secrets {
-		if item.Name == "" || len(item.Name) > 255 || len(item.Value) > MaxSecretValueBytes || seen[item.Name] {
+		if reservedSecretNames[item.Name] {
+			continue
+		}
+		if !centrysecrets.ValidSecretName(item.Name) || len(item.Value) > MaxSecretValueBytes || seen[item.Name] {
 			out.Invalid++
 			continue
+		}
+		// A list from a file is checked like one typed on the secrets page.
+		if item.AllowedHosts != nil {
+			list, listErr := secrethosts.NormalizeList(*item.AllowedHosts)
+			if listErr != nil {
+				out.Invalid++
+				continue
+			}
+			item.AllowedHosts = &list
 		}
 		seen[item.Name] = true
 		if taken[item.Name] {
 			out.Existing = append(out.Existing, item.Name)
 			continue
 		}
-		if item.AllowedHosts == nil {
+		if item.AllowedHosts == nil || len(*item.AllowedHosts) == 0 {
+			item.AllowedHosts = nil
 			out.HostsMissing = append(out.HostsMissing, item.Name)
 		}
 		items = append(items, item)

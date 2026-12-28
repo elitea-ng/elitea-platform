@@ -47,6 +47,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"log/slog"
 	"reflect"
 	"regexp"
@@ -165,20 +166,24 @@ type Config struct {
 	// Logger and Meter may be nil for the default logger and global meter.
 	Logger *slog.Logger
 	Meter  metric.Meter
+	// HostsRequirement reads the administrator setting "a project secret needs
+	// a list of allowed hosts". Nil means the setting does not exist here.
+	HostsRequirement secrethosts.Requirement
 }
 
 // Server is the service.
 type Server struct {
 	gatewayv1.UnimplementedProviderCredentialServiceServer
 
-	rows      RowReader
-	vaults    storage.SecretVaultLoader
-	grants    GrantVerifier
-	clients   grpcauth.Allowlist
-	public    objectids.ProjectID
-	publicFor func(ctx context.Context, value string) (objectids.ProjectID, string, error)
-	logger    *slog.Logger
-	outcomes  metric.Int64Counter
+	requireHosts secrethosts.Requirement
+	rows         RowReader
+	vaults       storage.SecretVaultLoader
+	grants       GrantVerifier
+	clients      grpcauth.Allowlist
+	public       objectids.ProjectID
+	publicFor    func(ctx context.Context, value string) (objectids.ProjectID, string, error)
+	logger       *slog.Logger
+	outcomes     metric.Int64Counter
 }
 
 // NewServer builds the service.
@@ -216,8 +221,9 @@ func NewServer(cfg Config) (*Server, error) {
 		}
 	}
 	return &Server{
-		publicFor: publicFor,
-		rows:      cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
+		publicFor:    publicFor,
+		requireHosts: cfg.HostsRequirement,
+		rows:         cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
 		public: cfg.PublicProjectID, logger: cfg.Logger, outcomes: outcomes,
 	}, nil
 }
@@ -486,6 +492,9 @@ func (r *resolution) credential(ctx context.Context, owner objectids.ProjectID, 
 		// The gateway skips a row it cannot decode; it is not a usable row.
 		return nil, refusalNotFound, nil
 	}
+	// Where the row's secrets are sent: a secret with a list of allowed hosts
+	// resolves only when every one of them is on it (issue 4105).
+	dests, destsKnown := rowDestinations(row)
 	material := make(map[string]string, len(fields))
 	// A fixed order, so a row whose fields fail differently answers the
 	// same outcome on every call.
@@ -494,7 +503,7 @@ func (r *resolution) credential(ctx context.Context, owner objectids.ProjectID, 
 		if !present {
 			continue
 		}
-		plain, refusal, err := r.resolve(ctx, owner, stored)
+		plain, refusal, err := r.resolveFor(ctx, owner, stored, dests, destsKnown)
 		if err != nil || refusal != refusalNone {
 			clearMaterial(material)
 			return nil, refusal, err
@@ -563,6 +572,34 @@ func (r *resolution) guardrail(ctx context.Context, guardrailID, detector, field
 // verbatim (today's behaviour; the literal policy of #2964 applies here once
 // it lands).
 func (r *resolution) resolve(ctx context.Context, owner objectids.ProjectID, stored string) (string, gatewayv1.CredentialRefusal, error) {
+	return r.resolveFor(ctx, owner, stored, nil, false)
+}
+
+// boundLookup is what a vault offers that answers a secret with a list of
+// allowed hosts (centrysecrets.Vault).
+type boundLookup interface {
+	LookupBound(string) (centrysecrets.Secret, error)
+}
+
+// rowDestinations is where the secrets of a credential row are sent: the
+// hosts its type declares and every address its data holds. known is false for
+// a row type that declares none.
+func rowDestinations(row CredentialRow) ([]string, bool) {
+	var doc map[string]any
+	if len(row.Data) > 0 && json.Unmarshal(row.Data, &doc) != nil {
+		return nil, false
+	}
+	declared, kind := secrethosts.Declare(row.Type, doc)
+	if kind != secrethosts.DeclHosts {
+		return nil, false
+	}
+	return secrethosts.Merge(declared, secrethosts.DestinationsIn(doc)), true
+}
+
+// resolveFor is resolve for a value that is sent to dests (known: they are the
+// complete list). A secret with a list of allowed hosts is refused when they
+// are not known or one of them is not on the list.
+func (r *resolution) resolveFor(ctx context.Context, owner objectids.ProjectID, stored string, dests []string, known bool) (string, gatewayv1.CredentialRefusal, error) {
 	name, isRef := secretReference(stored)
 	if !isRef {
 		return stored, refusalNone, nil
@@ -579,12 +616,33 @@ func (r *resolution) resolve(ctx context.Context, owner objectids.ProjectID, sto
 		vault = loaded
 		r.vaults[owner] = vault
 	}
-	secret, err := vault.Lookup(name)
+	var (
+		secret centrysecrets.Secret
+		err    error
+	)
+	if bound, ok := vault.(boundLookup); ok && known {
+		secret, err = bound.LookupBound(name)
+	} else {
+		secret, err = vault.Lookup(name)
+	}
 	if errors.Is(err, centrysecrets.ErrSecretNotFound) || errors.Is(err, centrysecrets.ErrInvalidSecret) {
 		return "", refusalSecretMissing, nil
 	}
+	if errors.Is(err, centrysecrets.ErrSecretBound) {
+		return "", refusalNotPermitted, nil
+	}
 	if err != nil {
 		return "", refusalNone, fmt.Errorf("%w: vault lookup", storage.ErrContentUnavailable)
+	}
+	if len(secret.AllowedHosts) > 0 {
+		if checkErr := secrethosts.Check(name, secret.AllowedHosts, dests); checkErr != nil {
+			r.s.logger.WarnContext(ctx, "gateway credential: a secret with a list of allowed hosts was refused", "code", refusalCode(checkErr), "reason", checkErr.Error())
+			return "", refusalNotPermitted, nil
+		}
+	}
+	if requireErr := secrethosts.RequireList(ctx, r.s.requireHosts, name, secret.AllowedHosts); requireErr != nil {
+		r.s.logger.WarnContext(ctx, "gateway credential: a secret without a list of allowed hosts was refused", "code", refusalCode(requireErr), "reason", requireErr.Error())
+		return "", refusalNotPermitted, nil
 	}
 	return secret.Value, refusalNone, nil
 }
@@ -734,4 +792,13 @@ func guardrailProjects(doc map[string]any) ([]objectids.ProjectID, bool) {
 		out = append(out, id)
 	}
 	return out, true
+}
+
+// refusalCode is the fault code of a secrethosts refusal, for the log line.
+func refusalCode(err error) string {
+	var refusal *secrethosts.Refusal
+	if errors.As(err, &refusal) {
+		return string(refusal.Code())
+	}
+	return ""
 }

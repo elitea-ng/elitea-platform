@@ -29,6 +29,9 @@
  * Above the page, the break-glass banner (R3.10b, issue 2617) shows on every
  * page of an elevated session, from the same document.
  *
+ * The console assistant's button and panel sit beside the page
+ * (`./assistant/AdminAssistantLauncher`), loaded when first opened.
+ *
  * It also mounts the round trip of a critical action (ADR-0059 R4.1): a
  * write refused for want of a recent sign-in goes through the sign-in and is
  * offered again on return (`./useCriticalActionSignIn`).
@@ -52,9 +55,10 @@ import { SealedSessionEnded } from './SealedSessionEnded';
 import { useSectionAwareLevel } from './useSectionAwareLevel';
 import { useAdminPaletteShortcuts } from './useAdminPaletteShortcuts';
 import { useCriticalActionSignIn } from './useCriticalActionSignIn';
+import { AdminAssistantLauncher } from './assistant/AdminAssistantLauncher';
 
 export function AdminLayout(): ReactNode {
-  const { status, retry, itemLevel: consoleLevel, holdsAction } = useAdminConsole();
+  const { status, retry, itemLevel: consoleLevel, holdsAction, assistantAvailable } = useAdminConsole();
   // The page of a setting opens, with the part the caller may see, when only the setting is open (issue 4788).
   const holdsSettings = useHoldsSettings();
   const itemLevel = useSectionAwareLevel(consoleLevel, status === 'success' && holdsSettings);
@@ -86,6 +90,8 @@ export function AdminLayout(): ReactNode {
           {areas === undefined ? <Outlet /> : <AdminConsoleOutlet itemLevel={itemLevel} areas={areas} />}
         </Box>
       </Box>
+      {/* The console assistant (ADR-0064 section 4): offered when the document says it is available. An open panel stays until the server ends it. */}
+      {status === 'success' ? <AdminAssistantLauncher available={assistantAvailable} /> : null}
       {hasPalette ? (
         <AdminPalette open={paletteOpen} onClose={closePalette} areas={areas} itemLevel={itemLevel} holds={holdsAction} />
       ) : null}

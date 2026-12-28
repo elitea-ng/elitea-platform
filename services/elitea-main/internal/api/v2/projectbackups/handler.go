@@ -12,7 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -36,16 +35,16 @@ const (
 const (
 	OptionsPath         = "/projects/{projectID}/backup_options"
 	BackupsPath         = "/projects/{projectID}/backups"
-	BackupPath          = "/projects/{projectID}/backups/{backupID}"
-	BackupCancelPath    = "/projects/{projectID}/backups/{backupID}:cancel"
-	BackupDownloadPath  = "/projects/{projectID}/backups/{backupID}/download"
-	BackupPreviewPath   = "/projects/{projectID}/backups/{backupID}:preview"
+	BackupPath          = "/projects/{projectID}/backups/{backup_id}"
+	BackupCancelPath    = "/projects/{projectID}/backups/{backup_id}:cancel"
+	BackupDownloadPath  = "/projects/{projectID}/backups/{backup_id}/download"
+	BackupPreviewPath   = "/projects/{projectID}/backups/{backup_id}:preview"
 	RestorePreviewsPath = "/projects/{projectID}/restore_previews"
 	RestorePreviewPath  = "/projects/{projectID}/restore_previews/{previewID}"
 	RestoredRunsPath    = "/projects/{projectID}/restored_runs"
 	RestoresPath        = "/projects/{projectID}/restores"
-	RestorePath         = "/projects/{projectID}/restores/{restoreID}"
-	RestoreCancelPath   = "/projects/{projectID}/restores/{restoreID}:cancel"
+	RestorePath         = "/projects/{projectID}/restores/{restore_id}"
+	RestoreCancelPath   = "/projects/{projectID}/restores/{restore_id}:cancel"
 )
 
 // ProjectMaker makes the project of a restore into a new project, and removes
@@ -303,8 +302,3 @@ func userOf(s string) objectids.UserID {
 }
 
 func intPtr(v int) *int { return &v }
-
-func atoi(s string) int {
-	n, _ := strconv.Atoi(s)
-	return n
-}

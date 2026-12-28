@@ -271,7 +271,7 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.reason})
 			return
 		}
-		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errProjectBackupsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) {
+		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errProjectBackupsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) || errors.Is(err, errSecretHostsReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
 			})
@@ -531,6 +531,13 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 
+	// The default_secrets section as stored before the save: the setting that
+	// requires a list of allowed hosts is audited when a save changes it.
+	secretHostsPrior, err := readSecretHostsPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+
 	// The agentic_administration section as stored before the save: its audit
 	// event says what the save widened, and a kill switch turned off runs the
 	// subscribers once the save has committed.
@@ -551,6 +558,9 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 	if err := requireMaintenanceReason(ctx, section, maintenancePrior, values); err != nil {
+		return err
+	}
+	if err := requireSecretHostsReason(ctx, section, secretHostsPrior, values); err != nil {
 		return err
 	}
 	if err := validateCodingClientsValues(section, codingPrior, values); err != nil {
@@ -636,6 +646,11 @@ func (h *Handler) storeSectionValues(
 	// A delegation save that changes the second approver setting is one
 	// config.changed event; turning it off raises platform.control_disabled.
 	if err := recordDelegationTx(ctx, tx, section, delegationPrior, values, author); err != nil {
+		return err
+	}
+	// A default_secrets save that changes require_secret_hosts is one
+	// config.changed event; turning it off raises platform.control_disabled.
+	if err := recordSecretHostsTx(ctx, tx, section, secretHostsPrior, values, author); err != nil {
 		return err
 	}
 	// Every agentic_administration save is one config.changed event; a

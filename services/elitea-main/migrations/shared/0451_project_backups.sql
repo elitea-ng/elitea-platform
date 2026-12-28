@@ -1,4 +1,4 @@
--- 0452_project_backups.sql — project backup and restore (issue 3920).
+-- 0451_project_backups.sql — project backup and restore (issue 3920).
 --
 -- centry.project_backup_jobs
 --     the journal of the work: one row for a backup and one row for a restore.
@@ -54,7 +54,7 @@ BEGIN
      ORDER BY attname = 'uuid' DESC
      LIMIT 1;
     IF guid_column IS NULL THEN
-        RAISE EXCEPTION '0452: centry.project has no GUID column (shared 0407 adds it)';
+        RAISE EXCEPTION '0451: centry.project has no GUID column (shared 0407 adds it)';
     END IF;
 
     EXECUTE format($table$
@@ -153,7 +153,7 @@ BEGIN
 
 IF to_regclass('public.auth_core__role') IS NULL
    OR to_regclass('public.auth_core__role_permission') IS NULL THEN
-    RAISE NOTICE '0452: auth_core tables absent, nothing to grant';
+    RAISE NOTICE '0451: auth_core tables absent, nothing to grant';
     RETURN;
 END IF;
 
@@ -170,7 +170,7 @@ ON CONFLICT (role_id, permission) DO NOTHING;
 
 IF to_regclass('public.auth_core__project_role') IS NULL
    OR to_regclass('public.auth_core__project_role_permission') IS NULL THEN
-    RAISE NOTICE '0452: no per-project permission tables, central grants are the whole story here';
+    RAISE NOTICE '0451: no per-project permission tables, central grants are the whole story here';
     RETURN;
 END IF;
 

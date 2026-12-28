@@ -2,7 +2,7 @@
 
 **What changed.** A project administrator can back up and restore a project. The work runs in the platform and keeps its archives in the object store.
 
-**Permissions.** Three new project permissions: `project.backup.create`, `project.backup.download` and `project.restore.apply`. A migration (shared 0452) gives them to the project role `admin` in every project, including a project role that was saved with its own permission list. No other role holds them.
+**Permissions.** Three new project permissions: `project.backup.create`, `project.backup.download` and `project.restore.apply`. A migration (shared 0451) gives them to the project role `admin` in every project, including a project role that was saved with its own permission list. No other role holds them.
 
 **Storage.** Each backup file is kept for 7 days, at most 10 for each project, in a hidden system bucket named `project-backups` of the project. Plan for the size of your projects. A deleted project removes its archives with its other buckets. The object store must be configured: without it the routes are not mounted.
 

@@ -360,6 +360,14 @@ pub struct ModelRelations {
     /// passing reason, or a refusal ([`Self::halted`]) stopped the step
     /// before them. Each is recorded as incomplete (#3925).
     pub unread: Vec<String>,
+    /// The files whose relation answer was unusable after every retry for a
+    /// lasting reason (not JSON, the wrong form, a refused request): they
+    /// give no relation and are not read again, but the run counts and
+    /// reports them ([`Outcome::unreadable_model_answers`]).
+    pub unreadable: usize,
+    /// Items of the relation answers that were not of the form asked for
+    /// and were left out ([`Outcome::dropped_model_items`]).
+    pub dropped: usize,
     /// The refusal that stopped the step ([`extract::halting`]); the
     /// relations read before it are kept.
     pub halted: Option<EngineError>,
@@ -407,6 +415,8 @@ pub async fn model_relations(
     let mut asked: HashMap<&str, (&str, String)> = HashMap::new();
     let mut pending = std::collections::BTreeSet::new();
     let mut reused = 0usize;
+    let mut unreadable = 0usize;
+    let mut dropped = 0usize;
     for file in to_read {
         let Some(entities) = per_file.get(&file.path).filter(|e| e.len() >= 2) else {
             continue;
@@ -416,7 +426,6 @@ pub async fn model_relations(
         };
         let prompt_hash = files::content_hash(&prompt);
         if let Some(answer) = checkpoints.and_then(|c| c.relations(&file.path, &prompt_hash)) {
-            // Done already: an earlier attempt's answer is resolved again.
             progress.file_reused();
             reused += 1;
             by_file.insert(
@@ -447,7 +456,6 @@ pub async fn model_relations(
     while let Some(joined) = tasks.join_next().await {
         let (path, answer) = match joined {
             Ok(done) => done,
-            // Aborted below, after a refusal: the file stays unread.
             Err(join) if join.is_cancelled() => continue,
             Err(join) => {
                 return Err(EngineError::new(
@@ -457,35 +465,29 @@ pub async fn model_relations(
             }
         };
         match answer {
-            Ok(extract::RelationAnswer::Answered(answer)) => {
+            Ok(extract::RelationAnswer::Answered(answer, left_out)) => {
+                dropped += left_out;
                 progress.file_finished(&path, false);
                 pending.remove(&path);
-                if let (Some(checkpoints), Some((version, prompt_hash))) =
-                    (checkpoints, asked.get(path.as_str()))
-                {
-                    checkpoints
-                        .keep_relations(&path, version, prompt_hash, &answer)
-                        .await;
-                }
+                keep_answer(checkpoints, asked.get(path.as_str()), &path, &answer).await;
                 let relations = extract::resolve_relations(&answer, &path, &resolver);
                 by_file.insert(path, relations);
             }
-            // A lasting failure: no relation, as in Python, and nothing is
-            // kept of it.
-            Ok(extract::RelationAnswer::Nothing) => {
+            // A lasting failure: no relation, counted and told.
+            Ok(extract::RelationAnswer::Nothing(reason)) => {
+                tracing::warn!(%path, %reason, "the model gave no usable relations for the file; they are left out and the file is not read again");
+                unreadable += 1;
                 progress.file_finished(&path, false);
                 pending.remove(&path);
             }
-            // A passing failure: the file stays unread, and is counted as
-            // failed.
+            // A passing failure: the file stays unread and counts as failed.
             Ok(extract::RelationAnswer::Unread(reason)) => {
                 tracing::warn!(%path, %reason, "the model relation step failed after every retry; the next run reads the file again");
                 progress.file_finished(&path, true);
             }
             Err(error) if error == EngineError::cancelled() => return Err(error),
             Err(error) => {
-                // A refusal (extract::halting): every other call gets the
-                // same answer.
+                // A refusal (extract::halting): all other calls get it too.
                 if halted.is_none() {
                     tasks.abort_all();
                     halted = Some(error);
@@ -496,8 +498,25 @@ pub async fn model_relations(
     Ok(ModelRelations {
         relations: by_file.into_values().flatten().collect(),
         unread: pending.into_iter().collect(),
+        unreadable,
+        dropped,
         halted,
     })
+}
+
+/// Keeps a file's relation answer in the checkpoints, with the hash of the
+/// file and of the prompt it was asked with.
+async fn keep_answer(
+    checkpoints: Option<&Checkpoints>,
+    asked: Option<&(&str, String)>,
+    path: &str,
+    answer: &[serde_json::Value],
+) {
+    if let (Some(checkpoints), Some((version, prompt_hash))) = (checkpoints, asked) {
+        checkpoints
+            .keep_relations(path, version, prompt_hash, answer)
+            .await;
+    }
 }
 
 /// Where one run (or one investigation's checkout) clones, removed when it
@@ -593,6 +612,8 @@ async fn build(
         for path in &found.unread {
             outcome.mark_incomplete(path);
         }
+        outcome.unreadable_model_answers += found.unreadable;
+        outcome.dropped_model_items += found.dropped;
         halted = found.halted;
     }
     progress.phase(Phase::Quality, 0);
@@ -1052,21 +1073,44 @@ async fn run_started(
 }
 
 /// What a completed run says about the files the model read only in part
-/// (#3925); `None` when there are none.
+/// (#3925) and the model answers it left out; `None` when there are none.
+///
+/// A model answer is left out when it stays unusable after every retry for
+/// a lasting reason: text that is not JSON, JSON of the wrong form, or a
+/// refused request. The file is not read again until it changes, so the
+/// warning says how many there are.
 #[must_use]
 pub fn incomplete_warning(outcome: &Outcome) -> Option<String> {
     let files = outcome.failed_model_files;
-    if files == 0 {
+    let left_out = outcome.unreadable_model_answers;
+    let items = outcome.dropped_model_items;
+    if files == 0 && left_out == 0 && items == 0 {
         return None;
     }
-    let (file_word, them) = if files == 1 {
-        ("file", "it")
+    let mut parts = Vec::new();
+    if files > 0 {
+        let (file_word, them) = if files == 1 {
+            ("file", "it")
+        } else {
+            ("files", "them")
+        };
+        parts.push(format!(
+            "Completed with {files} {file_word} failed: the model failed on part of {them} after every retry. The next run reads {them} again."
+        ));
     } else {
-        ("files", "them")
-    };
-    Some(format!(
-        "Completed with {files} {file_word} failed: the model failed on part of {them} after every retry. The next run reads {them} again."
-    ))
+        parts.push("Completed with a warning.".to_owned());
+    }
+    if left_out > 0 {
+        parts.push(format!(
+            "Model answers left out: {left_out}. They came back as text that is not JSON, in the wrong form, or refused, after every retry. They are not read again until the file changes or a full rebuild runs. A chunk the model failed on for a passing reason is counted under files failed, not here."
+        ));
+    }
+    if items > 0 {
+        parts.push(format!(
+            "Items left out: {items}. They were in answers that were used, but were not in the form asked for."
+        ));
+    }
+    Some(parts.join(" "))
 }
 
 /// A process-unique suffix for a scratch directory.

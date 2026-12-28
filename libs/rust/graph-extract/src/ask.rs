@@ -7,7 +7,7 @@
 //! returns at once.
 
 use crate::json::parse_model_json;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::future::Future;
 
 /// Why a model call gave no usable answer after every attempt.
@@ -54,6 +54,56 @@ pub fn as_list(value: Value) -> Vec<Value> {
     }
 }
 
+/// The items of an answer that wrapped its list in one object: `{"entities":
+/// [...]}`, or the same inside a copy of the schema (`{"type": "object",
+/// "properties": {"entities": [...]}}`). Only an answer of exactly one
+/// object that is not an item itself (`is_item`) is unwrapped, and only
+/// when exactly one of `keys` holds a list, at the top or, when none of
+/// `keys` is at the top, inside `properties`. Any other answer, an
+/// ambiguous one included, is returned as it is.
+#[must_use]
+pub fn unwrap_list(
+    answer: Vec<Value>,
+    keys: &[&str],
+    is_item: impl Fn(&Value) -> bool,
+) -> Vec<Value> {
+    if answer.len() != 1 || is_item(&answer[0]) {
+        return answer;
+    }
+    let Value::Object(object) = &answer[0] else {
+        return answer;
+    };
+    if let Some(list) = only_list(object, keys) {
+        return list;
+    }
+    if keys.iter().any(|key| object.contains_key(*key)) {
+        return answer;
+    }
+    if let Some(Value::Object(inner)) = object.get("properties")
+        && let Some(list) = only_list(inner, keys)
+    {
+        return list;
+    }
+    answer
+}
+
+/// The list under the one of `keys` that `fields` has (`null` is an empty
+/// list); `None` when it has none, more than one, or a value that is neither
+/// (a string, an object: the wrong form).
+fn only_list(fields: &Map<String, Value>, keys: &[&str]) -> Option<Vec<Value>> {
+    let mut present = keys.iter().filter_map(|key| fields.get(*key));
+    let first = present.next()?;
+    if present.next().is_some() {
+        return None;
+    }
+    match first {
+        Value::Array(list) => Some(list.clone()),
+        // `null` for a list is nothing, as it is in an answer's own lists.
+        Value::Null => Some(Vec::new()),
+        _ => None,
+    }
+}
+
 /// Ask until a parsable answer or the attempts run out (at least one attempt
 /// is always made). The prompt is sent as it is on every attempt.
 ///
@@ -73,11 +123,48 @@ where
     P: Fn(u32) -> PF,
     PF: Future<Output = Result<(), E>>,
 {
+    ask_checked(model, prompt, attempts, Ok).await
+}
+
+/// [`ask_json`], and the answer must also have the form the caller expects.
+///
+/// `check` gets the answer as a list ([`as_list`]) and gives the items to
+/// use, or the reason the form is wrong. A wrong form is a failed attempt
+/// like an answer that is not JSON: the prompt is sent again while attempts
+/// are left, and when none is, the result is [`Unanswered::Persistent`]
+/// with the reason. An empty list is an honest answer; whether it passes is
+/// up to `check`.
+///
+/// # Errors
+///
+/// [`Unanswered`] when no attempt gave an answer of the right form, or at
+/// once when a failure is classified as ending the run.
+pub async fn ask_checked<E, A, AF, C, P, PF, K>(
+    model: &Model<A, C, P>,
+    prompt: &str,
+    attempts: u32,
+    check: K,
+) -> Result<Vec<Value>, Unanswered<E>>
+where
+    A: Fn(String) -> AF,
+    AF: Future<Output = Result<String, E>>,
+    C: Fn(E) -> Unanswered<E>,
+    P: Fn(u32) -> PF,
+    PF: Future<Output = Result<(), E>>,
+    K: Fn(Vec<Value>) -> Result<Vec<Value>, String>,
+{
     let mut last = Unanswered::Persistent(String::new());
     for attempt in 1..=attempts.max(1) {
         match (model.ask)(prompt.to_owned()).await {
             Ok(text) => match parse_model_json(&text) {
-                Some(value) => return Ok(as_list(value)),
+                Some(value) => match check(as_list(value)) {
+                    Ok(items) => return Ok(items),
+                    Err(reason) => {
+                        last = Unanswered::Persistent(format!(
+                            "the answer has the wrong form: {reason}"
+                        ));
+                    }
+                },
                 None => last = Unanswered::Persistent("the answer is not JSON".to_owned()),
             },
             Err(error) => match (model.classify)(error) {

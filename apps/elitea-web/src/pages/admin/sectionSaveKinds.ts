@@ -43,6 +43,39 @@ function agenticWidens(key: string, value: unknown, before: unknown): boolean {
   return typeof before !== 'number' || value > before;
 }
 
+/**
+ * True when saving the draft of the Secrets settings turns the requirement of
+ * allowed hosts from on to off, as the server's `SecretHostsRequirementAction`
+ * names it. A stored value that is not a boolean counts as on, as it does there.
+ */
+export function secretHostsOff(
+  section: AdminConfigSection | undefined,
+  stored: Readonly<Record<string, unknown>> | undefined,
+  draft: Readonly<Record<string, unknown>>,
+): boolean {
+  if (section?.id !== SECRET_HOSTS_SECTION || draft[SECRET_HOSTS_KEY] !== false) return false;
+  const before = stored?.[SECRET_HOSTS_KEY];
+  return before !== undefined && before !== false;
+}
+
+/**
+ * True when saving the draft of the Project backups section turns a switch on ("may contain
+ * passwords and keys", "may contain the chats of other members"), as the server's
+ * `project_backups:widen` names it. A save that only turns a switch off, or leaves it, has no reason.
+ */
+export function projectBackupsWidens(
+  section: AdminConfigSection | undefined,
+  stored: Readonly<Record<string, unknown>> | undefined,
+  draft: Readonly<Record<string, unknown>>,
+): boolean {
+  if (section?.id !== PROJECT_BACKUPS_SECTION) return false;
+  return Object.entries(draft).some(([key, value]) => value === true && stored?.[key] !== true);
+}
+
+const PROJECT_BACKUPS_SECTION = 'project_backups';
+const SECRET_HOSTS_SECTION = 'default_secrets';
+const SECRET_HOSTS_KEY = 'require_secret_hosts';
+
 const AGENTIC_SECTION = 'agentic_administration';
 const AGENTIC_CRITICAL_KEYS: readonly string[] = ['writes_enabled', 'critical_in_client'];
 const AGENTIC_LIMIT_PREFIXES: readonly string[] = ['rate_limit_', 'pending_plans_'];

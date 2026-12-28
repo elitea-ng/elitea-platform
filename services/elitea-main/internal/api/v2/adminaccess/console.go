@@ -104,6 +104,15 @@ type Handler struct {
 	roles      RoleReader
 	elevations ElevationReader
 	now        func() time.Time
+	assistant  func(context.Context, auth.User) bool
+}
+
+// WithAssistantAvailability sets the function that says whether the console
+// assistant is available to a caller: the assistant's own admission. Without
+// it the document says false.
+func (h *Handler) WithAssistantAvailability(available func(context.Context, auth.User) bool) *Handler {
+	h.assistant = available
+	return h
 }
 
 // NewHandler returns the handler. A nil resolver or role reader answers 503;
@@ -141,6 +150,11 @@ type documentBody struct {
 	Actions   []string       `json:"actions"`
 	Roles     []roleBody     `json:"roles"`
 	Elevation *elevationBody `json:"elevation"`
+	// AssistantAvailable is true when the caller's browser session could open
+	// the console assistant now but for the age of its sign-in. It is decided
+	// by the assistant's own admission (adminassistant.Handler.Available), not
+	// by a copy of its rules; a failure to decide is false.
+	AssistantAvailable bool `json:"assistant_available"`
 }
 
 type areaBody struct {
@@ -313,6 +327,9 @@ func (h *Handler) Document(ctx context.Context, user auth.User) (Document, error
 				}
 			}
 		}
+	}
+	if h.assistant != nil {
+		body.AssistantAvailable = h.assistant(ctx, user)
 	}
 	return body, nil
 }
