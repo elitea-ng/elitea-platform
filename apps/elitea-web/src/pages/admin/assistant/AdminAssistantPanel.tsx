@@ -119,7 +119,7 @@ export function AdminAssistantPanel({ onClose, onNavigate, navigator }: AdminAss
       sx={{
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: (theme) => theme.vars.palette.background.default,
+        backgroundColor: (theme) => theme.vars.palette.role.bg,
         borderInlineStart: (theme) => `1px solid ${theme.vars.palette.divider}`,
         ...(wide
           ? { width: WIDTH, flexShrink: 0, height: '100%' }
