@@ -12,7 +12,7 @@ const LABEL_MIN = 4.5;
  * the group. `labelRole` is the label role of the fill, when it has one.
  */
 const FILLS = [
-  { role: 'primary', main: 'primary.main' },
+  { role: 'primary', main: 'primary.main', labelRole: 'onPrimary' },
   { role: 'success', main: 'success.main', label: 'success.contrastText' },
   { role: 'warning', main: 'warning.main' },
   { role: 'dangerFill', main: 'error.main', label: 'error.contrastText', labelRole: 'onDangerFill' },
@@ -27,10 +27,11 @@ const FILLS = [
  *
  *  - the legacy `main` follows the role when the pack does not state it (a
  *    pack that states both keeps both as stated);
- *  - a label the pack does not state is the first of the old label, white and
- *    the dark ink of the reference pack that reads 4.5:1 on the fill, else
- *    the best of them. `primary` and `warning` have no label id: MUI reads
- *    their `contrastText` from the `main` that has just followed the role.
+ *  - a label the pack does not state (the label id, or the label role
+ *    `onPrimary` / `onDangerFill`) is the first of the old label, white and the
+ *    dark ink of the reference pack that reads 4.5:1 on the fill, else the best
+ *    of them. `warning` has no label id: MUI reads its `contrastText` from the
+ *    `main` that has just followed the role, as it does for `primary`.
  *
  * A pack that states no role, or states it at its default, is not touched: the
  * default pack and a pack with only a hue resolve as before.
@@ -40,20 +41,24 @@ export function followRoleFills(
   record: SchemeRecord,
   tunes: (id: string) => boolean,
 ): void {
-  const reference = DEFAULT_BRAND_PACK.schemes;
-  const white = reference.light[`${ROLE_GROUP}.onPrimary`] as string;
-  const ink = reference.light[`${ROLE_GROUP}.text`] as string;
   for (const fill of FILLS) {
     const fillId = `${ROLE_GROUP}.${fill.role}`;
-    if (record[fillId] === undefined || !tunes(fillId) || record[fill.main] !== undefined) continue;
-    const painted = resolved[fillId] as string;
-    resolved[fill.main] = painted;
-    if (!('label' in fill)) continue;
+    if (record[fillId] === undefined || !tunes(fillId)) continue;
+    if (record[fill.main] === undefined) resolved[fill.main] = resolved[fillId] as string;
     const labelRoleId = 'labelRole' in fill ? `${ROLE_GROUP}.${fill.labelRole}` : undefined;
-    const statesLabel = record[fill.label] !== undefined || (labelRoleId !== undefined && tunes(labelRoleId));
-    if (statesLabel) continue;
-    const label = readableOn(painted, [resolved[fill.label] as string, white, ink], LABEL_MIN);
-    resolved[fill.label] = label;
-    if (labelRoleId !== undefined) resolved[labelRoleId] = label;
+    const labelId = 'label' in fill ? fill.label : undefined;
+    const stated = (labelId !== undefined && record[labelId] !== undefined) || (labelRoleId !== undefined && tunes(labelRoleId));
+    if (!stated) giveLabel(resolved, resolved[fillId] as string, [labelId, labelRoleId]);
   }
+}
+
+/** Gives each id of `ids` the label that reads on `fill`: the first id's old value, white or ink. */
+function giveLabel(resolved: Record<string, string>, fill: string, ids: readonly (string | undefined)[]): void {
+  const own = ids.filter((id): id is string => id !== undefined);
+  const [first] = own;
+  if (first === undefined) return;
+  const white = DEFAULT_BRAND_PACK.schemes.light[`${ROLE_GROUP}.onPrimary`] as string;
+  const ink = DEFAULT_BRAND_PACK.schemes.light[`${ROLE_GROUP}.text`] as string;
+  const label = readableOn(fill, [resolved[first] as string, white, ink], LABEL_MIN);
+  for (const id of own) resolved[id] = label;
 }

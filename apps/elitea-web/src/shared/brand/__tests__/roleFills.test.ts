@@ -34,6 +34,7 @@ const roleOnly = () =>
 /** The ids that a filled chip or alert paints: the fill and the label on it. */
 const PAIRS: readonly (readonly [string, keyof (typeof FILLS)['light'], string])[] = [
   ['chip primary', 'role.primary', 'primary.contrastText'],
+  ['lead badge', 'role.primary', 'role.onPrimary'],
   ['chip success', 'role.success', 'success.contrastText'],
   ['chip warning', 'role.warning', 'warning.contrastText'],
   ['chip error', 'role.dangerFill', 'role.onDangerFill'],
@@ -99,13 +100,12 @@ describe('a pack that states only the fill roles', () => {
 });
 
 describe('a pack that states both the role and the legacy main', () => {
-  it('keeps both as stated, and the label it does not state', () => {
+  it('keeps both as stated, and gives the label it does not state a colour that reads on the fill', () => {
     for (const scheme of SCHEMES) {
-      const at = DEFAULT_BRAND_PACK.schemes[scheme];
       const resolved = resolveScheme({ 'role.success': FILLS.light['role.success'], 'success.main': STATED }, DEFAULT_BRAND_PACK.brand, scheme);
       expect(resolved['role.success'], scheme).toBe(FILLS.light['role.success']);
       expect(resolved['success.main'], scheme).toBe(STATED);
-      expect(resolved['success.contrastText'], scheme).toBe(at['success.contrastText']);
+      expect(contrastRatio(resolved['success.contrastText'] as string, resolved['role.success'] as string), scheme).toBeGreaterThanOrEqual(WCAG_AA_NORMAL_TEXT);
     }
   });
 
