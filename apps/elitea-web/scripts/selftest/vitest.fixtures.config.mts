@@ -15,13 +15,17 @@ const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export default defineConfig({
   // Booting the REAL src/test/setup.ts means honouring the real paths of
   // tsconfig.json: `@/*` → `./src/*`, and `@elitea/client-core/*`, which the theme
-  // reads. The plugin is the one of vite.config.ts and vitest.config.ts, so a new
-  // path needs no line here. Without them, any such import setup.ts grows
+  // reads. The plugin is the one of vite.config.ts and vitest.config.ts; it serves
+  // the files of tsconfig's `include` only, so the alias stays for the fixtures,
+  // which live outside src/. Without them, any such import setup.ts grows
   // fails the whole fixture run with ERR_MODULE_NOT_FOUND, which reads as "the
   // rule's failing fixture passed" and reds the gate for an unrelated reason —
   // exactly what `@/shared/lib/webstorage.testshim` did when setup.ts began
   // importing it.
   plugins: [tsconfigPaths({ projects: [resolve(APP_DIR, 'tsconfig.json')] })],
+  resolve: {
+    alias: { '@': resolve(APP_DIR, 'src') },
+  },
   test: {
     environment: 'node',
     setupFiles: [resolve(APP_DIR, 'src/test/setup.ts')],

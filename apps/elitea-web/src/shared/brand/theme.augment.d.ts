@@ -76,18 +76,15 @@ declare module '@mui/material/styles' {
   /**
    * The brand durations (`fast` 120 ms, `base` 200 ms, `handoff` 400 ms) and
    * the brand curve, from `MOTION_TOKENS` (see buildTheme.ts). Read them as
-   * `theme.vars.brandMotion.*`: the variable is 0 under reduced motion, the
-   * plain `theme.brandMotion.*` is not.
+   * `theme.vars.brandMotion.*`: the variable is 0 under reduced motion. The
+   * plain `theme.brandMotion.*` is not, so `Theme` does not declare it and a
+   * read of it is a type error.
    */
   interface BrandMotion {
     fast: string;
     base: string;
     handoff: string;
     easing: string;
-  }
-
-  interface Theme {
-    brandMotion: BrandMotion;
   }
 
   interface ThemeOptions {

@@ -58,6 +58,11 @@ describe('motion', () => {
     }
   });
 
+  it('offers no plain value, which keeps its time under reduced motion', () => {
+    // @ts-expect-error `Theme` declares `vars.brandMotion` only
+    expect(theme.brandMotion).toMatchObject({ fast: MOTION_TOKENS.fast });
+  });
+
   it('sets the durations, and not the curve, to 0 under reduced motion', () => {
     expect(baselineOf(theme)['@media (prefers-reduced-motion: reduce)']).toEqual({
       ':root:root': { '--el-brandMotion-fast': '0s', '--el-brandMotion-base': '0s', '--el-brandMotion-handoff': '0s' },
