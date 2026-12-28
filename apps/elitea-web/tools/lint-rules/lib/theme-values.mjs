@@ -52,20 +52,21 @@ function withoutCalls(v) {
   return text;
 }
 
+/** A read with the text that stands on it (`…px`, `…40`), or a length that is not a part of a name or a colour. */
+const PART_RE = /…\w*|(?<![\w.#-])-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em)?(?![\w%])/g;
+
 /**
- * True when a layer of the shadow has a blur, its third length: an edge or a
- * ring has none. A read is a length when it has a unit or stands between two
- * lengths; it keeps its place as 0. Any other read is the colour.
+ * True when a shadow layer has a blur, its third length: an edge or a ring has
+ * none. A read keeps its place as 0. After the last length it is the colour; the
+ * first part of a layer can be the colour or an offset, so both are tried.
  */
-function hasBlur(v) {
-  const lengths = (layer) => layer.match(/(?<![\w.#-])-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em)?(?![\w%])/g) ?? [];
-  return withoutCalls(v)
-    .replace(/…(?:px|rem|em)\b/g, '0')
-    .replace(/(?<=[\d.](?:px|rem|em)?\s+)…(?=\s+-?[\d.])/g, '0')
-    .replace(/…\w*/g, '')
-    .split(',')
-    .some((layer) => Number.parseFloat(lengths(layer)[2] ?? '0') > 0);
+function layerHasBlur(layer) {
+  const parts = (layer.match(PART_RE) ?? []).map((part) => (/^…(?!(?:px|rem|em)$)/.test(part) ? null : Number.parseFloat(part.replace(READ, '0'))));
+  const lengths = parts.slice(0, parts.findLastIndex((part) => part !== null) + 1);
+  return lengths[2] > 0 || (lengths[0] === null && lengths[3] > 0);
 }
+
+const hasBlur = (shadow) => withoutCalls(shadow).split(',').some(layerHasBlur);
 
 /** The value as text, with no `!important`. */
 const plain = (value) => String(value).replace(/!\s*important\s*$/, '').trim();
@@ -132,6 +133,9 @@ function caseFix(value) {
   return 'write the text in its case';
 }
 
+/** A family of code, with or without «mono» in its name. */
+const CODE_FAMILY_RE = /mono|menlo|monaco|consolas|courier|fira code/i;
+
 /** The fix that the message of `kind` names for `value` (the table of item 3). */
 export function fixFor(kind, value) {
   switch (kind) {
@@ -144,7 +148,7 @@ export function fixFor(kind, value) {
     case 'text-case':
       return caseFix(plain(value));
     case 'font-family':
-      return /mono/i.test(value) ? 'use monoFontFamily from shared/brand/typeScale' : 'remove it, the text style has the family of the brand';
+      return CODE_FAMILY_RE.test(value) ? 'use monoFontFamily from shared/brand/typeScale' : 'remove it, the text style has the family of the brand';
     case 'transition-duration':
       return `use ${nearestDuration(typeof value === 'number' ? value : timesMs(value)[0])}`;
     case 'raw-shadow':

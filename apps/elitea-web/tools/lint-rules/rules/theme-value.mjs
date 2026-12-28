@@ -80,7 +80,7 @@ function selectorsAround(node) {
 /** The declarations of a CSS template and its width queries, each with the selectors around it. */
 function* cssParts(css) {
   const open = [];
-  for (const [, text, end] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^;{}]*)([;{}]|$)/g)) {
+  for (const [, text, end] of css.replace(/\/\*[\s\S]*?\*\/|(?<!\S)\/\/[^\n]*/g, '').matchAll(/([^;{}]*)([;{}]|$)/g)) {
     if (end === '{') {
       open.push(text.trim());
       if (/@media/.test(text)) yield { query: text.trim() };
@@ -94,9 +94,9 @@ function* cssParts(css) {
 
 /** False where item 4 leaves the kind out. */
 function countsIn(kind, selectors) {
-  // `:focus-visible`, `.Mui-focused`, `[data-focus]`; a style that is only named `focusedRow` is not a selector.
-  if (kind === 'focus-ring') return /[:.[][\w-]*focus/i.test(selectors);
-  if (kind === 'transition-duration') return !/autofill/.test(selectors);
+  // `:focus-visible`, `.Mui-focused`, `[data-focus]`; not `:not(:focus)`, and not a style that is only named `focusedRow`.
+  if (kind === 'focus-ring') return /[:.[][\w-]*focus/i.test(selectors.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, ''));
+  if (kind === 'transition-duration') return !/:(?:-webkit-)?autofill\b/.test(selectors);
   return true;
 }
 

@@ -132,8 +132,8 @@ export function checkSubAppStrings(files) {
  * swap. Six such literals existed when this check landed. A literal that is
  * exactly one CSS generic family or keyword (`'monospace'`, `'inherit'`, …)
  * passes: it names no font, only a class the browser resolves. Check 10 counts
- * those as `font-family`, so a new `'monospace'` fails there and the ones that
- * exist stay legal (ADR-0062 Amendment 6, item 5). Any non-literal value
+ * those as `font-family`, per folder and not in tests, so a folder may not get
+ * more of them (ADR-0062 Amendment 6, item 5). Any non-literal value
  * (`theme.typography.fontFamily`, `theme.vars.…`) passes too. Test files are
  * scanned as well: a fixture that states a family is the same drift.
  *
