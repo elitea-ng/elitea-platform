@@ -611,6 +611,6 @@ async fn anthropic_refuses_an_undeclared_name_and_reads_a_direct_name_as_valid()
     // Thinking was already streamed, so the undeclared call is dropped, as
     // it is without the deferral.
     let responses = run.responses.expect("the call is dropped");
-    assert!(calls_of(&responses).is_empty());
+    assert_eq!(calls_of(&responses).len(), 0);
     assert_eq!(recording.drafts().len(), 1);
 }
