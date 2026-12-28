@@ -43,7 +43,13 @@ type fakeVault struct {
 	// toolkits; writtenHidden is what a restore wrote.
 	hiddenValues  []projectbackup.SecretItem
 	writtenHidden []projectbackup.SecretItem
+	deletedHidden []string
 	hiddenReads   int
+}
+
+func (f *fakeVault) DeleteHidden(_ context.Context, _ objectids.ProjectID, names []string) error {
+	f.deletedHidden = append(f.deletedHidden, names...)
+	return nil
 }
 
 func (f *fakeVault) ReadHidden(_ context.Context, _ objectids.ProjectID, names map[string]bool, yield func(projectbackup.SecretItem) error) error {
@@ -105,10 +111,17 @@ type fakePolicy struct {
 	allow bool
 	err   error
 	may   bool
+	// noRestore and noBackup take away the right of one use: the right to create
+	// credentials in the target (restore) or to read them in the source (backup).
+	noRestore bool
+	noBackup  bool
 }
 
 func (p *fakePolicy) AllowSecrets(context.Context) (bool, error) { return p.allow, p.err }
-func (p *fakePolicy) MayManageSecrets(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) {
+func (p *fakePolicy) MayManageSecrets(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, use projectbackup.SecretsUse) (bool, error) {
+	if (use == projectbackup.SecretsRestore && p.noRestore) || (use == projectbackup.SecretsBackup && p.noBackup) {
+		return false, nil
+	}
 	return p.may, nil
 }
 
@@ -312,6 +325,13 @@ func restoreSecrets(t *testing.T, h *hostileHarness, archive projectbackup.Archi
 // of the backup itself.
 func restoreSecretsInto(t *testing.T, h *hostileHarness, archive projectbackup.Archive, cats []projectbackup.Category, passphrase string, mode string) projectbackup.Job {
 	t.Helper()
+	return restoreSecretsWith(t, h, archive, cats, passphrase, mode, nil)
+}
+
+// restoreSecretsWith is restoreSecretsInto with the check of the runner, which
+// can cancel the job at a step.
+func restoreSecretsWith(t *testing.T, h *hostileHarness, archive projectbackup.Archive, cats []projectbackup.Category, passphrase string, mode string, check func(int, int) (bool, error)) projectbackup.Job {
+	t.Helper()
 	ctx := context.Background()
 	id := uuid.NewString()
 	in := projectbackup.NewJob{
@@ -336,7 +356,7 @@ func restoreSecretsInto(t *testing.T, h *hostileHarness, archive projectbackup.A
 	if err != nil || !ok {
 		t.Fatalf("claim restore: %v %v", ok, err)
 	}
-	_ = h.service.RunRestore(ctx, h.sink, job, archive, nil)
+	_ = h.service.RunRestore(ctx, h.sink, job, archive, check)
 	done, err := h.service.Store.Job(ctx, h.source, id)
 	if err != nil {
 		t.Fatal(err)

@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "مجموعه‌های ارزیابی",
   "projectBackup.preview.notChosen": "در فایل، انتخاب‌نشده. برای بازیابی، کادر را علامت بزنید.",
   "projectBackup.job.checkConnection": "اعتبارنامه‌های ذخیره‌شده وضعیت پیشین خود را حفظ می‌کنند. برای هرکدام از «آزمایش اتصال» استفاده کنید.",
-  "projectBackup.leftOut.link": "چه چیزی کنار گذاشته می‌شود؟"
+  "projectBackup.leftOut.link": "چه چیزی کنار گذاشته می‌شود؟",
+  "projectBackup.cannotRestore.credentialNotAllowed": "بازیابی {{count}} مورد ممکن نیست: اجازهٔ نوشتن این اعتبارنامه را ندارید، یا نوع آن اینجا مجاز نیست.",
+  "projectBackup.job.credentialsCleanupFailed": "بازیابی کامل نشد. حذف برخی از اعتبارنامه‌هایی که افزوده بود ممکن نشد. آن‌ها نشان این بازیابی را دارند؛ آن‌ها را در صفحهٔ اعتبارنامه‌ها حذف کنید."
 }

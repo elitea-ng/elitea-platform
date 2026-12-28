@@ -49,7 +49,7 @@ func (m backupProjectMaker) Remove(ctx context.Context, project objectids.Projec
 // composeProjectBackups builds the handler and the runner of project backup and
 // restore. It answers nil when the composition has no pool or no object store:
 // the routes are then not mounted and answer like any unknown path.
-func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *projectprovisioning.Provisioner, provisionerOK bool, permissions auth.PermissionResolver) *v2projectbackups.Handler {
+func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *projectprovisioning.Provisioner, provisionerOK bool, permissions auth.PermissionResolver, credentials v2core.CredentialRoutes) *v2projectbackups.Handler {
 	if cfg.Pool == nil || cfg.ObjectStore == nil || core == nil {
 		return nil
 	}
@@ -88,7 +88,8 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 			return dbrepos.RequireProjectBackupBucket(ctx, buckets, project)
 		}},
 		Secrets:       vault,
-		Credentials:   v2core.NewBackupCredentials(core),
+		Credentials:   v2core.NewBackupCredentials(core, credentials),
+		PlatformOwned: v2secrets.IsAdminHiddenName,
 		SecretsPolicy: backupSecretsPolicy{pool: cfg.Pool, permissions: permissions},
 		Chats:         v2core.NewBackupChatSource(core, newAttachmentStore(cfg.Pool)),
 		ChatPolicy:    backupChatPolicy{pool: cfg.Pool},
@@ -158,9 +159,14 @@ func (p backupSecretsPolicy) AllowSecrets(ctx context.Context) (bool, error) {
 	return policy.Secrets, nil
 }
 
-func (p backupSecretsPolicy) MayManageSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID) (bool, error) {
-	return personHolds(ctx, p.permissions, project, person,
-		backupSecretPermissions...)
+func (p backupSecretsPolicy) MayManageSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID, use projectbackup.SecretsUse) (bool, error) {
+	needs := append([]string(nil), backupSecretPermissions...)
+	if use == projectbackup.SecretsRestore {
+		needs = append(needs, backupCredentialWritePermissions...)
+	} else {
+		needs = append(needs, backupCredentialReadPermissions...)
+	}
+	return personHolds(ctx, p.permissions, project, person, needs...)
 }
 
 // personHolds says whether the person holds every one of the permissions in the
@@ -261,7 +267,12 @@ func (a backupAuthority) StillMay(ctx context.Context, job projectbackup.Job) er
 var backupSecretPermissions = []string{
 	"configuration.secrets.secret.list", "configuration.secrets.secret.unsecret",
 	"configuration.secrets.secret.create", "configuration.secrets.secret.edit",
-	// The routes of the saved credentials: read (list, details) and create. A
-	// backup that carries them reads them, and a restore creates them.
-	"configurations.configurations.list", "configurations.configuration.details", "configurations.configuration.create",
 }
+
+// A backup reads the saved credentials of the source project: it needs the right
+// to list them and to see one. A restore creates them in the target: it needs
+// the right to create one. Each right is asked in the project it is used in.
+var (
+	backupCredentialReadPermissions  = []string{"configurations.configurations.list", "configurations.configuration.details"}
+	backupCredentialWritePermissions = []string{"configurations.configuration.create"}
+)

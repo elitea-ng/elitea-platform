@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Evaluierungssuites",
   "projectBackup.preview.notChosen": "In der Datei, nicht ausgewählt. Aktivieren Sie das Kontrollkästchen, um es wiederherzustellen.",
   "projectBackup.job.checkConnection": "Gespeicherte Zugangsdaten behalten ihren bisherigen Status. Nutzen Sie bei jeder einzelnen „Verbindung testen“.",
-  "projectBackup.leftOut.link": "Was wird weggelassen?"
+  "projectBackup.leftOut.link": "Was wird weggelassen?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} können nicht wiederhergestellt werden: Sie dürfen diese Zugangsdaten nicht schreiben, oder ihr Typ ist hier nicht erlaubt.",
+  "projectBackup.job.credentialsCleanupFailed": "Die Wiederherstellung wurde nicht abgeschlossen. Einige Zugangsdaten, die sie angelegt hatte, konnten nicht entfernt werden. Sie tragen die Markierung dieser Wiederherstellung; löschen Sie sie auf der Seite „Zugangsdaten“."
 }

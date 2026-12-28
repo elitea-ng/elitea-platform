@@ -3221,7 +3221,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// right, checked in the handler.
 			backups := cfg.ProjectBackups
 			if backups == nil {
-				backups = composeProjectBackups(cfg, coreHandler, projectProvisioner, projectProvisionerOK, permissionResolver)
+				backups = composeProjectBackups(cfg, coreHandler, projectProvisioner, projectProvisionerOK, permissionResolver, configurationsHandler)
 			}
 			if backups != nil {
 				backups.Mount(r, func(permission string) func(http.Handler) http.Handler {

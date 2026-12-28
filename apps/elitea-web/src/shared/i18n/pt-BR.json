@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Conjuntos de avaliação",
   "projectBackup.preview.notChosen": "No arquivo, não selecionado. Marque a caixa para restaurar.",
   "projectBackup.job.checkConnection": "As credenciais salvas mantêm o status que tinham. Use “Testar conexão” em cada uma.",
-  "projectBackup.leftOut.link": "O que fica de fora?"
+  "projectBackup.leftOut.link": "O que fica de fora?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} não podem ser restaurados: você não pode gravar esta credencial, ou o tipo dela não é permitido aqui.",
+  "projectBackup.job.credentialsCleanupFailed": "A restauração não foi concluída. Algumas credenciais que ela havia adicionado não puderam ser removidas. Elas têm a marca desta restauração; exclua-as na página de credenciais."
 }

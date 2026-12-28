@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "مجموعات التقييم",
   "projectBackup.preview.notChosen": "في الملف، غير مختار. حدّد خانة الاختيار لاستعادته.",
   "projectBackup.job.checkConnection": "تحتفظ بيانات الاعتماد المحفوظة بحالتها السابقة. استخدم «اختبار الاتصال» لكل واحدة منها.",
-  "projectBackup.leftOut.link": "ما الذي يُترك خارج النسخة؟"
+  "projectBackup.leftOut.link": "ما الذي يُترك خارج النسخة؟",
+  "projectBackup.cannotRestore.credentialNotAllowed": "تعذّرت استعادة {{count}}: لا يحق لك كتابة بيانات الاعتماد هذه، أو أن نوعها غير مسموح به هنا.",
+  "projectBackup.job.credentialsCleanupFailed": "لم تكتمل الاستعادة. تعذّرت إزالة بعض بيانات الاعتماد التي أضافتها. تحمل علامة هذه الاستعادة؛ احذفها في صفحة بيانات الاعتماد."
 }

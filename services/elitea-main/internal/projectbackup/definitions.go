@@ -142,10 +142,12 @@ type ApplyInput struct {
 	// archive, written as history only. WithHistory says whether it is read.
 	History     func(yield func(HistoryRecord) error) error
 	WithHistory bool
-	// KeepBindings keeps the references of toolkits to saved credentials and to
-	// secrets (passwords and keys were restored with the archive). Without it a
-	// toolkit lands unbound, as an import of a file does.
-	KeepBindings bool
+	// KeptTitles and KeptSecrets are the saved credentials (by their title now)
+	// and the secrets (by their name now) that THIS restore wrote. A toolkit keeps
+	// its reference to exactly these; every other reference is dropped and
+	// listed, as an import of a file does.
+	KeptTitles  []string
+	KeptSecrets []string
 	// NewProject says that the target is a project that this restore made, so
 	// the settings of the project come with the objects. A project that exists
 	// keeps its own settings.

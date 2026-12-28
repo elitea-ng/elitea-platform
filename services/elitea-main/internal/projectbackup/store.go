@@ -296,7 +296,7 @@ func (s *Store) SetTarget(ctx context.Context, id, project string) error {
 // report of the apply as JSON, so that no crash can leave objects without the
 // marker. It changes nothing when the marker is set.
 const MarkAppliedSQL = `UPDATE centry.project_backup_jobs SET applied_at = COALESCE(applied_at, clock_timestamp()),
-	applied_report = COALESCE(applied_report, $2::jsonb) WHERE id = $1::uuid`
+	applied_report = CASE WHEN applied_at IS NULL THEN $2::jsonb ELSE applied_report END WHERE id = $1::uuid`
 
 // MarkApplied is the same statement run on its own. A sink that wrote the
 // marker itself makes this a no-op; a test sink that did not gets it here.
@@ -644,6 +644,61 @@ func (s *Store) RestoreSources(ctx context.Context, project string, archiveIDs [
 			return nil, err
 		}
 		out[id] = source
+	}
+	return out, rows.Err()
+}
+
+// SaveLedger records, before the first write of a restore, what the job is about
+// to put outside the transaction of the objects (saved credentials and the values
+// of toolkits), so that a job that does not finish can be cleaned up. It holds
+// names only. The apply replaces it with the report.
+func (s *Store) SaveLedger(ctx context.Context, id string, led any) error {
+	data, err := json.Marshal(map[string]any{ledgerKey: led})
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `UPDATE centry.project_backup_jobs SET applied_report = $2::jsonb
+		WHERE id = $1::uuid AND applied_at IS NULL`, id, string(data))
+	return err
+}
+
+// ClearLedger forgets the ledger of a job that was cleaned up.
+func (s *Store) ClearLedger(ctx context.Context, id string) error {
+	_, err := s.db.Exec(ctx, `UPDATE centry.project_backup_jobs SET applied_report = NULL
+		WHERE id = $1::uuid AND applied_at IS NULL`, id)
+	return err
+}
+
+// ledgerOf reads the ledger of a job that was never applied.
+func ledgerOf(job Job) (ledger, bool) {
+	var holder struct {
+		Ledger *ledger `json:"credential_ledger"`
+	}
+	if job.AppliedAt != nil || len(job.Applied) == 0 || json.Unmarshal(job.Applied, &holder) != nil || holder.Ledger == nil {
+		return ledger{}, false
+	}
+	return *holder.Ledger, true
+}
+
+// AbandonedLedgers lists the restores into an existing project that ended
+// without applying and still hold a ledger: what they wrote must be removed. A
+// restore into a new project loses its project whole, so none is listed.
+func (s *Store) AbandonedLedgers(ctx context.Context, limit int) ([]Job, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+jobColumns+` FROM centry.project_backup_jobs
+		WHERE kind = 'restore' AND target_mode = 'this_project' AND applied_at IS NULL
+			AND state IN ('failed', 'canceled') AND applied_report ? 'credential_ledger'
+		ORDER BY finished_at LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Job
+	for rows.Next() {
+		job, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, job)
 	}
 	return out, rows.Err()
 }

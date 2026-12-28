@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Набори оцінювання",
   "projectBackup.preview.notChosen": "У файлі, не вибрано. Позначте прапорець, щоб відновити.",
   "projectBackup.job.checkConnection": "Збережені облікові дані зберігають попередній стан. Для кожних скористайтеся «Перевірити підключення».",
-  "projectBackup.leftOut.link": "Що не включається?"
+  "projectBackup.leftOut.link": "Що не включається?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "Не вдається відновити {{count}}: у вас немає права записувати ці облікові дані, або їхній тип тут не дозволений.",
+  "projectBackup.job.credentialsCleanupFailed": "Відновлення не завершено. Частину доданих ним облікових даних не вдалося видалити. Вони позначені цим відновленням; видаліть їх на сторінці облікових даних."
 }

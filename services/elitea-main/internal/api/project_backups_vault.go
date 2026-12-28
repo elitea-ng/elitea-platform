@@ -14,6 +14,7 @@ type projectVault interface {
 	ExportProjectSecrets(ctx context.Context, project objectids.ProjectID) ([]centrysecrets.TransferSecret, error)
 	ProjectSecretNames(ctx context.Context, project objectids.ProjectID) (map[string]bool, error)
 	ImportProjectSecrets(ctx context.Context, project objectids.ProjectID, secrets []centrysecrets.TransferSecret) (int, error)
+	MutateProject(ctx context.Context, project objectids.ProjectID, mutations []centrysecrets.Mutation) error
 }
 
 // backupVault is projectbackup.SecretsVault over the real vault. It carries the
@@ -118,4 +119,16 @@ func (b backupVault) WriteSecrets(ctx context.Context, project objectids.Project
 		secrets = append(secrets, secret)
 	}
 	return b.vault.ImportProjectSecrets(ctx, project, secrets)
+}
+
+// DeleteHidden removes hidden secrets by name from the project's vault.
+func (b backupVault) DeleteHidden(ctx context.Context, project objectids.ProjectID, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	mutations := make([]centrysecrets.Mutation, 0, len(names))
+	for _, name := range names {
+		mutations = append(mutations, centrysecrets.Mutation{Collection: centrysecrets.HiddenSecrets, Name: name, Delete: true})
+	}
+	return b.vault.MutateProject(ctx, project, mutations)
 }

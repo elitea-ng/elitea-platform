@@ -140,6 +140,19 @@ function RestoreResult({ job, readProjectId }: { readonly job: ProjectRestoreOut
   );
 }
 
+/** A restore that stopped could not remove every credential it had added: they carry its mark, and a person deletes them. */
+function CleanupNotice({ job }: { readonly job: ProjectRestoreOutput }): ReactNode {
+  if (job.credentials_cleanup_failed !== true) return null;
+  return (
+    <Alert severity="warning" data-testid="restore-credentials-cleanup-failed">
+      {t(
+        'projectBackup.job.credentialsCleanupFailed',
+        'The restore did not finish. Some credentials it had added could not be removed. They carry the mark of this restore; delete them on the credentials page.',
+      )}
+    </Alert>
+  );
+}
+
 /** The state of one restore job: its chip, the progress while it works, its result, or why it ended. */
 export function RestoreJobBody({
   job,
@@ -156,6 +169,7 @@ export function RestoreJobBody({
     <Box sx={columnSx} data-testid="restore-job" data-state={job.state}>
       <StatusChip tone={stateTone(job.state)} label={stateLabel(job.state)} data-testid="restore-job-state" />
       {isActive(job.state) ? <Progress job={job} cancelError={cancelError} /> : null}
+      <CleanupNotice job={job} />
       {job.state === 'succeeded' || job.state === 'partial' ? <RestoreResult job={job} readProjectId={readProjectId} /> : null}
       {job.state === 'failed' ? (
         <Alert severity="error" role="alert" data-testid="restore-failed">

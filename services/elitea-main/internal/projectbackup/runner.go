@@ -176,6 +176,13 @@ func (r *Runner) sweep(ctx context.Context, logger *slog.Logger) {
 			}
 		}
 	}
+	// A restore into an existing project that died, or ended without applying,
+	// may have written credentials before its objects. They are removed here, and
+	// the ledger is cleared only when everything is gone, so a failure is tried
+	// again at the next sweep.
+	if r.Service.Credentials != nil {
+		r.Service.CleanAbandonedCredentials(ctx, logger)
+	}
 	if _, err := r.Service.Store.DeleteOldRows(ctx); err != nil {
 		logger.WarnContext(ctx, "project backup: delete old rows failed", "error", err)
 	}

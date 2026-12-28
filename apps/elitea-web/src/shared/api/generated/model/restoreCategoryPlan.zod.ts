@@ -74,6 +74,7 @@ export const RestoreCategoryPlan = zod.object({
             "dimension_not_valid",
             "suite_not_valid",
             "credential_not_valid",
+            "credential_not_allowed",
           ])
           .describe("Why some objects of the category cannot be restored."),
         count: zod.int(),

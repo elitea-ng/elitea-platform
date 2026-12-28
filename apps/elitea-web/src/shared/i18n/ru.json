@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Наборы оценки",
   "projectBackup.preview.notChosen": "В файле, не выбрано. Отметьте флажок, чтобы восстановить.",
   "projectBackup.job.checkConnection": "Сохранённые учётные данные сохраняют прежний статус. Для каждых используйте «Проверить подключение».",
-  "projectBackup.leftOut.link": "Что не включается?"
+  "projectBackup.leftOut.link": "Что не включается?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "Не удаётся восстановить {{count}}: у вас нет права записывать эти учётные данные, либо их тип здесь не разрешён.",
+  "projectBackup.job.credentialsCleanupFailed": "Восстановление не завершено. Часть добавленных им учётных данных не удалось удалить. Они помечены этим восстановлением; удалите их на странице учётных данных."
 }

@@ -159,7 +159,7 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 		inArchive := manifest.Included(category)
 		item := generated.RestoreCategoryPlan{
 			Category: generated.BackupCategoryId(category), InArchive: inArchive, Count: manifest.Count(category),
-			Selectable: inArchive && h.categoryReason(ctx, project, person, category) == "", SelectedByDefault: inArchive && category.DefaultSelected(),
+			Selectable: inArchive && h.categoryReason(ctx, project, person, category, projectbackup.SecretsRestore) == "", SelectedByDefault: inArchive && category.DefaultSelected(),
 		}
 		restorable := item.Count
 		if category == projectbackup.CategoryChats && plan.Chats != nil {
@@ -170,7 +170,7 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 		if !inArchive {
 			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotInArchive)
 			item.UnavailableReason = &reason
-		} else if why := h.categoryReason(ctx, project, person, category); why != "" {
+		} else if why := h.categoryReason(ctx, project, person, category, projectbackup.SecretsRestore); why != "" {
 			reason := generated.BackupCategoryUnavailableReason(why)
 			item.UnavailableReason = &reason
 		}
@@ -557,6 +557,9 @@ func (h *Handler) restoreView(ctx context.Context, job projectbackup.Job) genera
 		Reconnect *projectbackup.Reconnect   `json:"reconnect"`
 		Failed    []projectbackup.FailedPart `json:"failed_parts"`
 		NotChosen []projectbackup.NotChosen  `json:"not_chosen"`
+		// CleanupFailed is set when a restore that did not finish could not remove
+		// the credentials it had written.
+		CleanupFailed bool `json:"credentials_cleanup_failed"`
 	}
 	if len(job.Report) > 0 && json.Unmarshal(job.Report, &report) == nil {
 		if len(report.Failed) > 0 {
@@ -578,6 +581,10 @@ func (h *Handler) restoreView(ctx context.Context, job projectbackup.Job) genera
 			objects = append(objects, generated.RestoreObjectCount{Type: generated.RestoreObjectCountType(o.Type), Create: o.Create, Rename: o.Rename, Skip: &skip})
 		}
 		view.Objects = &objects
+		if report.CleanupFailed {
+			failed := true
+			view.CredentialsCleanupFailed = &failed
+		}
 		if len(report.NotChosen) > 0 {
 			left := make([]struct {
 				Category generated.BackupCategoryId `json:"category"`
@@ -783,7 +790,7 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, category := range categories {
-		if why := h.categoryReason(ctx, project, person, category); why != "" {
+		if why := h.categoryReason(ctx, project, person, category, projectbackup.SecretsRestore); why != "" {
 			h.refuseCategory(w, r, why)
 			return
 		}

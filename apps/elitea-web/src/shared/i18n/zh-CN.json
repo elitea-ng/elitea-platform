@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "评估套件",
   "projectBackup.preview.notChosen": "在文件中，未选择。勾选复选框即可还原。",
   "projectBackup.job.checkConnection": "已保存的凭据保持原来的状态。请对每一项使用“测试连接”。",
-  "projectBackup.leftOut.link": "哪些内容不包含？"
+  "projectBackup.leftOut.link": "哪些内容不包含？",
+  "projectBackup.cannotRestore.credentialNotAllowed": "无法还原 {{count}} 项：你无权写入此凭据，或其类型在此处不被允许。",
+  "projectBackup.job.credentialsCleanupFailed": "还原未完成。它已添加的部分凭据无法移除。这些凭据带有本次还原的标记，请在凭据页面中删除。"
 }

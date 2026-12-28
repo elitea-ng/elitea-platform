@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Suites d’évaluation",
   "projectBackup.preview.notChosen": "Dans le fichier, non sélectionné. Cochez la case pour le restaurer.",
   "projectBackup.job.checkConnection": "Les identifiants enregistrés gardent l’état qu’ils avaient. Utilisez « Tester la connexion » pour chacun.",
-  "projectBackup.leftOut.link": "Qu’est-ce qui est exclu?"
+  "projectBackup.leftOut.link": "Qu’est-ce qui est exclu?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} ne peuvent pas être restaurés : vous n’avez pas le droit d’écrire cet identifiant, ou son type n’est pas autorisé ici.",
+  "projectBackup.job.credentialsCleanupFailed": "La restauration n’a pas été menée à terme. Certains identifiants qu’elle avait ajoutés n’ont pas pu être supprimés. Ils portent la marque de cette restauration; supprimez-les sur la page des identifiants."
 }

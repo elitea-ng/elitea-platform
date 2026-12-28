@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "جانچ کے سیٹس",
   "projectBackup.preview.notChosen": "فائل میں ہے، منتخب نہیں۔ بحال کرنے کے لیے باکس پر نشان لگائیں۔",
   "projectBackup.job.checkConnection": "محفوظ شدہ اسناد اپنی پچھلی حالت برقرار رکھتی ہیں۔ ہر ایک پر «کنکشن ٹیسٹ کریں» استعمال کریں۔",
-  "projectBackup.leftOut.link": "کیا چھوڑ دیا جاتا ہے؟"
+  "projectBackup.leftOut.link": "کیا چھوڑ دیا جاتا ہے؟",
+  "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} بحال نہیں کیے جا سکتے: آپ کو یہ اسناد لکھنے کی اجازت نہیں، یا ان کی قسم یہاں مجاز نہیں۔",
+  "projectBackup.job.credentialsCleanupFailed": "بحالی مکمل نہیں ہوئی۔ اس نے جو کچھ اسناد شامل کی تھیں ان میں سے بعض ہٹائی نہ جا سکیں۔ ان پر اس بحالی کا نشان ہے؛ انہیں اسناد کے صفحے پر حذف کریں۔"
 }

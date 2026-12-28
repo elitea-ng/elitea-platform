@@ -151,6 +151,8 @@ function notValidText(reason: string, count: number): string {
   switch (reason) {
     case 'credential_not_valid':
       return t('projectBackup.cannotRestore.credentialNotValid', '{{count}} cannot be restored: the saved credential is not valid here.', { count });
+    case 'credential_not_allowed':
+      return t('projectBackup.cannotRestore.credentialNotAllowed', '{{count}} cannot be restored: you may not write this credential, or its type is not allowed here.', { count });
     case 'suite_not_valid':
       return t('projectBackup.cannotRestore.suiteNotValid', '{{count}} cannot be restored: the evaluation suite is not valid here.', { count });
     case 'dimension_not_valid':

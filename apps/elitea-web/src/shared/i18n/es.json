@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Suites de evaluación",
   "projectBackup.preview.notChosen": "En el archivo, sin elegir. Marca la casilla para restaurarlo.",
   "projectBackup.job.checkConnection": "Las credenciales guardadas conservan el estado que tenían. Usa «Probar conexión» en cada una.",
-  "projectBackup.leftOut.link": "¿Qué queda fuera?"
+  "projectBackup.leftOut.link": "¿Qué queda fuera?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "No se pueden restaurar {{count}}: no tienes permiso para escribir esta credencial, o su tipo no está permitido aquí.",
+  "projectBackup.job.credentialsCleanupFailed": "La restauración no terminó. No se pudieron eliminar algunas credenciales que había añadido. Llevan la marca de esta restauración; elimínalas en la página de credenciales."
 }

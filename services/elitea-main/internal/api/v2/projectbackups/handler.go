@@ -210,7 +210,7 @@ func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
 		}
 		recommend := category.RecommendPassphrase()
 		option.RecommendPassphrase = &recommend
-		if why := h.categoryReason(r.Context(), project, person, category); why != "" {
+		if why := h.categoryReason(r.Context(), project, person, category, projectbackup.SecretsBackup); why != "" {
 			option.Available = false
 			reason := generated.BackupCategoryUnavailableReason(why)
 			option.UnavailableReason = &reason
@@ -232,7 +232,7 @@ func (h *Handler) Options(w http.ResponseWriter, r *http.Request) {
 // wire reasons, or "" when it is available. Passwords and keys also need the
 // platform setting and the person's right to manage the project's secrets; an
 // unreadable setting reads as off.
-func (h *Handler) categoryReason(ctx context.Context, project objectids.ProjectID, person objectids.UserID, category projectbackup.Category) string {
+func (h *Handler) categoryReason(ctx context.Context, project objectids.ProjectID, person objectids.UserID, category projectbackup.Category, use projectbackup.SecretsUse) string {
 	if !h.Service.Builds(category) {
 		return projectbackup.ReasonNotYetAvailable
 	}
@@ -252,7 +252,7 @@ func (h *Handler) categoryReason(ctx context.Context, project objectids.ProjectI
 	if !allowed {
 		return projectbackup.ReasonSettingOff
 	}
-	if may, err := h.Service.SecretsPolicy.MayManageSecrets(ctx, project, person); err != nil || !may {
+	if may, err := h.Service.SecretsPolicy.MayManageSecrets(ctx, project, person, use); err != nil || !may {
 		return projectbackup.ReasonPermissionMissing
 	}
 	return ""

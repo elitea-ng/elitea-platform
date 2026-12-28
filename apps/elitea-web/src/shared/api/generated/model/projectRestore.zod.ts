@@ -74,6 +74,12 @@ export const ProjectRestore = zod.object({
     )
     .optional(),
   reconnect: ReconnectList.optional(),
+  credentials_cleanup_failed: zod
+    .boolean()
+    .optional()
+    .describe(
+      "True when the restore did not finish and the credentials it had already written could not all be removed. Each carries the mark of the restore; the project owner can delete them.\n",
+    ),
   not_chosen: zod
     .array(
       zod.object({

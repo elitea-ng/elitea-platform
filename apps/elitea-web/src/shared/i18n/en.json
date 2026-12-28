@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.dimension": "Evaluation dimensions",
   "projectBackup.objectType.suite": "Evaluation suites",
   "projectBackup.preview.notChosen": "In the file, not chosen. Tick the box to restore it.",
-  "projectBackup.leftOut.link": "What is left out?"
+  "projectBackup.leftOut.link": "What is left out?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} cannot be restored: you may not write this credential, or its type is not allowed here.",
+  "projectBackup.job.credentialsCleanupFailed": "The restore did not finish. Some credentials it had added could not be removed. They carry the mark of this restore; delete them on the credentials page."
 }

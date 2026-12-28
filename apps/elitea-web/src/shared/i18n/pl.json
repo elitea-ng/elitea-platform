@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Zestawy ewaluacyjne",
   "projectBackup.preview.notChosen": "W pliku, niewybrane. Zaznacz pole, aby to przywrócić.",
   "projectBackup.job.checkConnection": "Zapisane dane uwierzytelniające zachowują poprzedni stan. Użyj opcji „Testuj połączenie” przy każdej z nich.",
-  "projectBackup.leftOut.link": "Co zostaje pominięte?"
+  "projectBackup.leftOut.link": "Co zostaje pominięte?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "Nie można przywrócić {{count}}: nie masz prawa zapisać tych danych uwierzytelniających albo ich typ nie jest tu dozwolony.",
+  "projectBackup.job.credentialsCleanupFailed": "Przywracanie nie zostało ukończone. Nie udało się usunąć części dodanych przez nie danych uwierzytelniających. Mają one oznaczenie tego przywracania; usuń je na stronie danych uwierzytelniających."
 }

@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Evaluatiesuites",
   "projectBackup.preview.notChosen": "In het bestand, niet gekozen. Vink het vakje aan om het te herstellen.",
   "projectBackup.job.checkConnection": "Opgeslagen inloggegevens behouden de status die ze hadden. Gebruik bij elk ervan ‘Verbinding testen’.",
-  "projectBackup.leftOut.link": "Wat wordt weggelaten?"
+  "projectBackup.leftOut.link": "Wat wordt weggelaten?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} kunnen niet worden hersteld: je mag deze inloggegevens niet schrijven, of het type is hier niet toegestaan.",
+  "projectBackup.job.credentialsCleanupFailed": "Het herstel is niet voltooid. Sommige inloggegevens die het had toegevoegd, konden niet worden verwijderd. Ze dragen de markering van dit herstel; verwijder ze op de pagina met inloggegevens."
 }

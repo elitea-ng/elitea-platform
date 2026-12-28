@@ -11947,5 +11947,7 @@
   "projectBackup.objectType.suite": "Suite di valutazione",
   "projectBackup.preview.notChosen": "Nel file, non selezionato. Seleziona la casella per ripristinarlo.",
   "projectBackup.job.checkConnection": "Le credenziali salvate mantengono lo stato che avevano. Usa «Testa connessione» su ciascuna.",
-  "projectBackup.leftOut.link": "Cosa viene escluso?"
+  "projectBackup.leftOut.link": "Cosa viene escluso?",
+  "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} non possono essere ripristinati: non hai il permesso di scrivere questa credenziale, oppure il suo tipo non è consentito qui.",
+  "projectBackup.job.credentialsCleanupFailed": "Il ripristino non è stato completato. Alcune credenziali che aveva aggiunto non è stato possibile rimuoverle. Portano il contrassegno di questo ripristino; eliminale nella pagina delle credenziali."
 }

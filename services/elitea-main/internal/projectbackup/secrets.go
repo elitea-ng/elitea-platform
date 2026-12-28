@@ -91,7 +91,7 @@ func (s *Service) secretHostsFor(ctx context.Context, project objectids.ProjectI
 	if !ok || s.SecretsPolicy == nil || len(names) == 0 {
 		return nil
 	}
-	if may, err := s.SecretsPolicy.MayManageSecrets(ctx, project, person); err != nil || !may {
+	if may, err := s.SecretsPolicy.MayManageSecrets(ctx, project, person, SecretsBackup); err != nil || !may {
 		return nil
 	}
 	hosts, err := reader.HostsOf(ctx, project, names)
@@ -137,12 +137,25 @@ type SecretsPolicy interface {
 	AllowSecrets(ctx context.Context) (bool, error)
 	// MayManageSecrets says whether the person holds the existing rights to
 	// manage the secrets of the project (the same rights as the secrets page).
-	MayManageSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID) (bool, error)
+	// A backup (SecretsBackup) needs the right to read the saved credentials of
+	// the source project; a restore (SecretsRestore) needs the right to create
+	// them in the target. Each is asked again at the moment of use.
+	MayManageSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID, use SecretsUse) (bool, error)
 }
+
+// SecretsUse says what the passwords and keys are used for.
+type SecretsUse int
+
+const (
+	// SecretsBackup reads the secrets and the saved credentials of a project.
+	SecretsBackup SecretsUse = iota
+	// SecretsRestore writes them into a project.
+	SecretsRestore
+)
 
 // allowSecrets checks the platform setting and the person at the start of a
 // job. Off or unreadable is a refusal; a missing right is a refusal.
-func (s *Service) allowSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID) error {
+func (s *Service) allowSecrets(ctx context.Context, project objectids.ProjectID, person objectids.UserID, use SecretsUse) error {
 	if s.SecretsPolicy == nil || s.Secrets == nil {
 		return ErrSecretsNotAllowed
 	}
@@ -150,7 +163,7 @@ func (s *Service) allowSecrets(ctx context.Context, project objectids.ProjectID,
 	if err != nil || !allowed {
 		return ErrSecretsNotAllowed
 	}
-	may, err := s.SecretsPolicy.MayManageSecrets(ctx, project, person)
+	may, err := s.SecretsPolicy.MayManageSecrets(ctx, project, person, use)
 	if err != nil || !may {
 		return ErrSecretsNotAllowed
 	}
@@ -327,3 +340,25 @@ func (s *Service) restoreSecrets(ctx context.Context, target objectids.ProjectID
 
 // MaxSecretValueBytes bounds one value.
 const MaxSecretValueBytes = 64 << 10
+
+// writableSecrets lists the names of the named secrets of the file that a
+// restore into the target writes: valid names that the target does not hold yet.
+// A name that the target holds is left as it is, and a toolkit never refers to
+// it from the restore.
+func (s *Service) writableSecrets(ctx context.Context, target objectids.ProjectID, file SecretsFile) ([]string, error) {
+	if len(file.Secrets) == 0 {
+		return nil, nil
+	}
+	taken, err := s.Secrets.ExistingNames(ctx, target)
+	if err != nil {
+		return nil, errSecretsWrite
+	}
+	var out []string
+	for _, item := range file.Secrets {
+		if reservedSecretNames[item.Name] || taken[item.Name] || !centrysecrets.ValidSecretName(item.Name) || len(item.Value) > MaxSecretValueBytes {
+			continue
+		}
+		out = append(out, item.Name)
+	}
+	return out, nil
+}
