@@ -52,6 +52,7 @@ const (
 	EntriesPath = "/agent_memory/prompt_lib/{projectID}/{applicationID}"
 	EntryPath   = "/agent_memory/prompt_lib/{projectID}/{applicationID}/{entryID}"
 	OptOutPath  = "/agent_memory_opt_out/prompt_lib/{projectID}/{applicationID}"
+	ApprovePath = "/agent_memory_approvals/prompt_lib/{projectID}/{applicationID}"
 	maxBody     = 8 << 10
 )
 
@@ -62,6 +63,7 @@ type Store interface {
 	UpdateMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID objectids.ObjectID, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error)
 	DeleteMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID objectids.ObjectID, viewer repos.AgentMemoryViewer) error
 	ClearMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID) (int64, error)
+	ApproveAllMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer repos.AgentMemoryViewer, restoreID string) (repos.AgentMemoryApproveAll, error)
 	SetSubjectOptOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID, optOut bool) error
 	SubjectOptedOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID) (bool, error)
 	IsAgentOwner(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.UserID) (bool, error)
@@ -292,6 +294,40 @@ func (h *Handler) Clear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"cleared": cleared})
+}
+
+// ApproveAll approves the pending entries of the agent, at most
+// repos.MaxApproveAll per call, in one transaction. It takes the same right as
+// approving one entry: ownership or models.applications.memory.approve. The
+// answer says how many were approved and whether more are left; the caller
+// calls again.
+func (h *Handler) ApproveAll(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.caller(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		RestoreID string `json:"restore_id"`
+	}
+	if r.ContentLength != 0 && !decode(w, r, &body) {
+		return
+	}
+	if body.RestoreID != "" {
+		if _, ok := objectids.Param[objectids.ObjectID](body.RestoreID); !ok {
+			apierr.Write(w, apierr.BadRequest("restore_id is not valid"))
+			return
+		}
+	}
+	if !c.owner && !c.approve {
+		writeError(w, r, repos.ErrAgentMemoryForbidden)
+		return
+	}
+	result, err := h.store.ApproveAllMemory(r.Context(), c.projectID, c.applicationID, c.viewer(), body.RestoreID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"approved": result.Approved, "more": result.More})
 }
 
 // SetOptOut switches the agent's memory of the caller off or back on.

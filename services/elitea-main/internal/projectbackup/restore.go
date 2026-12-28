@@ -127,6 +127,7 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	}
 	clashes, objects := PlanRenames(&defs, taken)
 	plan := Plan{Objects: objects, Clashes: clashes, Reconnect: ComputeReconnect(defs)}
+	plan.Reconnect.PendingMemory = o.Manifest.Count(CategoryAgentMemory)
 	if err := sink.Validate(ctx, target, person, defs); err != nil {
 		return Plan{}, err
 	}
@@ -260,6 +261,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 		return fail("restore_failed", err)
 	}
 	reconnect := ComputeReconnect(defs)
+	for _, object := range result.Objects {
+		if object.Type == "memory" {
+			reconnect.PendingMemory = object.Create
+		}
+	}
 	if withSecrets {
 		outcome, err := s.restoreSecrets(ctx, target, secrets)
 		clear(secrets.Secrets)

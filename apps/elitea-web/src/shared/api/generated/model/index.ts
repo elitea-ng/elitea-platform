@@ -271,6 +271,8 @@ export * from "./applicationVersionExport.zod";
 export * from "./applicationVersionSummary.zod";
 export * from "./applyAgentFileHeaders.zod";
 export * from "./applyAgentPlanHeaders.zod";
+export * from "./approveAgentMemory200.zod";
+export * from "./approveAgentMemoryBody.zod";
 export * from "./approveDelegationGrantHeaders.zod";
 export * from "./approveDelegationGrantRequest.zod";
 export * from "./archiveConversationHeaders.zod";

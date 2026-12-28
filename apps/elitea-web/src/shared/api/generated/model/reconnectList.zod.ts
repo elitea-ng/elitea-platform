@@ -96,6 +96,12 @@ export const ReconnectList = zod
         heartbeats: zod.int().optional(),
       })
       .optional(),
+    pending_memory: zod
+      .int()
+      .optional()
+      .describe(
+        "How many memory entries come back as pending. A person approves them before an agent reads them: approveAgentMemory approves many at once.",
+      ),
     needs_indexing: zod.array(zod.string()).optional(),
     members_not_found: zod
       .array(zod.string())

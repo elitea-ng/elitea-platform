@@ -34007,6 +34007,7 @@ components:
             schedules: { type: integer }
             webhooks: { type: integer }
             heartbeats: { type: integer }
+        pending_memory: { type: integer, description: 'How many memory entries come back as pending. A person approves them before an agent reads them: approveAgentMemory approves many at once.' }
         needs_indexing: { type: array, items: { type: string } }
         members_not_found: { type: array, items: { type: string }, description: E-mail addresses or names that matched nobody. }
     ProjectBackupState:
@@ -34063,7 +34064,7 @@ components:
       properties:
         type:
           type: string
-          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, chat, member, run]
+          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, member, run]
           description: The kind of object. `application` is an agent or a pipeline counted together, as a finished restore reports it.
         create: { type: integer }
         rename: { type: integer, description: How many get " (restored)" because the name is taken. }
@@ -51455,6 +51456,52 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AgentMemoryRefusal' }
 
+  /elitea_core/agent_memory_approvals/prompt_lib/{project_id}/{application_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: approveAgentMemory
+      summary: Approve the pending memory entries of an agent at once
+      description: >
+        Issue 3920. Moves the pending entries that the caller may see to
+        active, at most 200 per call, in one transaction. Each entry gets a new
+        version and the same audit event as approving it alone. It needs the
+        same right as approving one entry (ownership of the agent or
+        `models.applications.memory.approve`). When `more` is true, call again.
+        `restore_id` limits the call to the entries that one restore wrote.
+        Requires `models.applications.memory.list`.
+      tags: [applications]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                restore_id: { type: string, format: uuid, description: 'A restore of this project. Only the entries it wrote are approved.' }
+      responses:
+        '200':
+          description: How many were approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approved, more]
+                properties:
+                  approved: { type: integer }
+                  more: { type: boolean, description: More pending entries are left. }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: (code memory_change_forbidden) The caller may not approve
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentMemoryRefusal' }
   /elitea_core/agent_memory_opt_out/prompt_lib/{project_id}/{application_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'

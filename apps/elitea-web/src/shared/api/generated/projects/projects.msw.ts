@@ -292,6 +292,10 @@ export const getListProjectBackupsResponseMock = (
           },
           undefined,
         ]),
+        pending_memory: faker.helpers.arrayElement([
+          faker.number.int(),
+          undefined,
+        ]),
         needs_indexing: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
@@ -499,6 +503,10 @@ export const getCreateProjectBackupResponseMock = (
             undefined,
           ]),
         },
+        undefined,
+      ]),
+      pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
         undefined,
       ]),
       needs_indexing: faker.helpers.arrayElement([
@@ -709,6 +717,10 @@ export const getGetProjectBackupResponseMock = (
         },
         undefined,
       ]),
+      pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
       needs_indexing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -917,6 +929,10 @@ export const getCancelProjectBackupResponseMock = (
         },
         undefined,
       ]),
+      pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
       needs_indexing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1031,6 +1047,7 @@ export const getPreviewProjectBackupRestoreResponseMock = (
       "webhook",
       "heartbeat",
       "secret",
+      "memory",
       "chat",
       "member",
       "run",
@@ -1139,6 +1156,7 @@ export const getPreviewProjectBackupRestoreResponseMock = (
       },
       undefined,
     ]),
+    pending_memory: faker.helpers.arrayElement([faker.number.int(), undefined]),
     needs_indexing: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1245,6 +1263,7 @@ export const getPreviewProjectRestoreResponseMock = (
       "webhook",
       "heartbeat",
       "secret",
+      "memory",
       "chat",
       "member",
       "run",
@@ -1353,6 +1372,7 @@ export const getPreviewProjectRestoreResponseMock = (
       },
       undefined,
     ]),
+    pending_memory: faker.helpers.arrayElement([faker.number.int(), undefined]),
     needs_indexing: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1451,6 +1471,7 @@ export const getListProjectRestoresResponseMock = (
           "webhook",
           "heartbeat",
           "secret",
+          "memory",
           "chat",
           "member",
           "run",
@@ -1563,6 +1584,10 @@ export const getListProjectRestoresResponseMock = (
           },
           undefined,
         ]),
+        pending_memory: faker.helpers.arrayElement([
+          faker.number.int(),
+          undefined,
+        ]),
         needs_indexing: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1660,6 +1685,7 @@ export const getStartProjectRestoreResponseMock = (
         "webhook",
         "heartbeat",
         "secret",
+        "memory",
         "chat",
         "member",
         "run",
@@ -1764,6 +1790,10 @@ export const getStartProjectRestoreResponseMock = (
             undefined,
           ]),
         },
+        undefined,
+      ]),
+      pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
         undefined,
       ]),
       needs_indexing: faker.helpers.arrayElement([
@@ -1862,6 +1892,7 @@ export const getGetProjectRestoreResponseMock = (
         "webhook",
         "heartbeat",
         "secret",
+        "memory",
         "chat",
         "member",
         "run",
@@ -1966,6 +1997,10 @@ export const getGetProjectRestoreResponseMock = (
             undefined,
           ]),
         },
+        undefined,
+      ]),
+      pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
         undefined,
       ]),
       needs_indexing: faker.helpers.arrayElement([
@@ -2064,6 +2099,7 @@ export const getCancelProjectRestoreResponseMock = (
         "webhook",
         "heartbeat",
         "secret",
+        "memory",
         "chat",
         "member",
         "run",
@@ -2168,6 +2204,10 @@ export const getCancelProjectRestoreResponseMock = (
             undefined,
           ]),
         },
+        undefined,
+      ]),
+      pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
         undefined,
       ]),
       needs_indexing: faker.helpers.arrayElement([

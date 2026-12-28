@@ -80,6 +80,10 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		Webhooks   *int `json:"webhooks,omitempty"`
 	}{intPtr(in.SwitchedOff.Heartbeats), intPtr(in.SwitchedOff.Schedules), intPtr(in.SwitchedOff.Triggers), intPtr(in.SwitchedOff.Webhooks)}
 	out.SwitchedOff = &switched
+	if in.PendingMemory > 0 {
+		pending := in.PendingMemory
+		out.PendingMemory = &pending
+	}
 	return out
 }
 

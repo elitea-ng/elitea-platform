@@ -55,6 +55,7 @@ export const RestoreObjectCount = zod.object({
       "webhook",
       "heartbeat",
       "secret",
+      "memory",
       "chat",
       "member",
       "run",

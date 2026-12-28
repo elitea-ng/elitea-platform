@@ -188,8 +188,10 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 	if err := attachRestoredSkillFiles(ctx, tx, projectID, outcome, in.Files); err != nil {
 		return result, err
 	}
+	pendingMemory := 0
 	if in.WithMemory && in.Memory != nil {
-		if err := restoreAgentMemory(ctx, tx, in.Target, in.Person, outcome, in.Memory); err != nil {
+		var err error
+		if pendingMemory, err = restoreAgentMemory(ctx, tx, in.Target, in.Person, outcome, in.Memory); err != nil {
 			return result, err
 		}
 	}
@@ -205,6 +207,9 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 		{Type: "toolkit", Create: len(outcome.resultToolkits)},
 		{Type: "skill", Create: len(outcome.resultSkills)},
 	}, written...)
+	if pendingMemory > 0 {
+		result.Objects = append(result.Objects, projectbackup.ObjectPlan{Type: "memory", Create: pendingMemory})
+	}
 	result.Skipped = append(result.Skipped, skipped...)
 	return result, nil
 }
@@ -239,8 +244,9 @@ func attachRestoredSkillFiles(ctx context.Context, tx pgx.Tx, projectID string, 
 // by the person who restores, through the one write that an import uses. The
 // owner of the agent reviews them, as for the memory seeds of an agent file: a
 // memory is text that a model reads later, so it is not trusted on arrival.
-func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, person objectids.UserID, outcome importOutcome, memory func(func(projectbackup.MemoryEntry) error) error) error {
-	return memory(func(entry projectbackup.MemoryEntry) error {
+func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.ProjectID, person objectids.UserID, outcome importOutcome, memory func(func(projectbackup.MemoryEntry) error) error) (int, error) {
+	written := 0
+	err := memory(func(entry projectbackup.MemoryEntry) error {
 		agent, ok := outcome.agents[entry.Agent]
 		if !ok {
 			return nil // the agent is not in this archive
@@ -252,6 +258,10 @@ func restoreAgentMemory(ctx context.Context, tx pgx.Tx, target objectids.Project
 		_, err := repos.InsertAgentMemorySeed(ctx, tx, target, agent.appID, person, repos.AgentMemorySeed{
 			Kind: kind, Content: entry.Content, Pinned: entry.Pinned,
 		})
+		if err == nil {
+			written++
+		}
 		return err
 	})
+	return written, err
 }
