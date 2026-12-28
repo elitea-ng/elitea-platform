@@ -559,6 +559,32 @@ impl ParallelBranchExecution {
         }
     }
 
+    /// Test-only constructor for resolver unit tests outside `graph::parallel`.
+    #[cfg(test)]
+    pub(crate) fn for_saved_http_member_test(
+        activation: ParallelActivation,
+        owned_node: String,
+        ordinal: usize,
+        family_size: usize,
+        thread_id: String,
+    ) -> Self {
+        let admitted_threads = BTreeSet::from([thread_id.clone()]);
+        let checkpoint = Arc::new(BranchReceiptCheckpointer::new(
+            Arc::new(adk_rust::graph::MemoryCheckpointer::new()),
+            thread_id.clone(),
+        ));
+        Self::new(
+            checkpoint,
+            activation,
+            owned_node,
+            ordinal,
+            thread_id,
+            admitted_threads,
+            None,
+        )
+        .with_family_size(family_size)
+    }
+
     /// The frozen occurrence's child count (W3-2).
     pub(super) const fn with_family_size(mut self, family_size: usize) -> Self {
         self.family_size = family_size;

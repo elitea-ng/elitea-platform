@@ -42,6 +42,27 @@ pub(crate) struct StaticToolDecision {
 }
 
 impl StaticToolDecision {
+    /// Construct one validated static/Printer decision for a fan-out member pause.
+    pub(crate) fn for_fanout_member(
+        pause_id: &str,
+        child_thread_id: &str,
+        tool_call_id: &str,
+        action: &str,
+        value: &str,
+    ) -> Result<Self, StaticToolPauseError> {
+        let decision = Self {
+            pause_id: pause_id.to_owned(),
+            child_thread_id: child_thread_id.to_owned(),
+            tool_call_id: tool_call_id.to_owned(),
+            action: action.to_owned(),
+            value: value.to_owned(),
+        };
+        decision
+            .validate()
+            .then_some(decision)
+            .ok_or(StaticToolPauseError::Invalid)
+    }
+
     pub(crate) fn pause_id(&self) -> &str {
         &self.pause_id
     }

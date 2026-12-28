@@ -185,6 +185,7 @@ pub(crate) fn strip_descendant_private_metadata(event: &mut Event) {
         super::application_pipeline::BOUNDARY_LEDGER_KEY,
         super::application_pipeline::STATIC_TOOL_THREAD_METADATA_KEY,
         super::graph::tool_pipeline_threads::DURABLE_TOOL_THREAD_METADATA_KEY,
+        super::graph::tool_pipeline_threads::DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY,
         super::pipeline::scoped_applications::PIPELINE_APPLICATION_SCOPE_METADATA_KEY,
         super::pipeline::scoped_applications::PIPELINE_ROOT_PROJECTION_METADATA_KEY,
         super::pipeline::scoped_applications::ACTIVATION_CHAIN_KEY,
@@ -845,10 +846,7 @@ impl ApplicationToolPresentationCatalog {
             .values()
             .find_map(|entry| match entry.agent_type.as_str() {
                 "pipeline" => entry.guards.tool_pipeline_refusal,
-                _ => entry
-                    .child_tools
-                    .has_pipeline_descendant()
-                    .then_some(super::graph::compiler::ToolPipelineCause::NestedAgents),
+                _ => entry.child_tools.direct_tool_pipeline_refusal(),
             })
     }
 
@@ -9194,10 +9192,18 @@ pub(crate) fn fanout_member_card_parts(
     let kind = match object.get("kind")?.as_str()? {
         "tool_guard" => CardKind::ToolGuard,
         "ask_user" => CardKind::AskUser,
+        "hitl_node" => CardKind::HitlNode,
         _ => return None,
     };
     let interrupt_id = text(object, "interrupt_id").filter(|id| valid_tool_identity(id))?;
-    let tool_call_id = text(object, "tool_call_id").filter(|id| valid_tool_identity(id))?;
+    let tool_call_id = match kind {
+        CardKind::HitlNode => object
+            .get("tool_call_id")
+            .and_then(Value::as_str)
+            .filter(|id| id.is_empty() || valid_tool_identity(id))
+            .map(str::to_owned)?,
+        _ => text(object, "tool_call_id").filter(|id| valid_tool_identity(id))?,
+    };
     let available_actions = object
         .get("available_actions")?
         .as_array()?
@@ -9211,13 +9217,17 @@ pub(crate) fn fanout_member_card_parts(
     let guardrail_type = match (kind, display.get("guardrail_type")?.as_str()?) {
         (CardKind::AskUser, ASK_USER_GUARDRAIL_TYPE) => ASK_USER_GUARDRAIL_TYPE,
         (CardKind::ToolGuard, "sensitive_tool") => "sensitive_tool",
+        (CardKind::HitlNode, "pipeline_hitl") => "pipeline_hitl",
+        (CardKind::HitlNode, "pipeline_static") => "pipeline_static",
         _ => return None,
     };
     let display = CardDisplay {
         action_label: text(display, "action_label"),
         argument_digest: text(display, "argument_digest")
             .filter(|value| card_argument_digest(value)),
+        edit_state_key: text(display, "edit_state_key"),
         guardrail_type,
+        interaction_type: text(display, "interaction_type"),
         message: text(display, "message")?,
         node_name: text(display, "node_name"),
         policy_message: text(display, "policy_message"),
@@ -9240,6 +9250,29 @@ pub(crate) fn fanout_member_card_parts(
             payload_sha256,
         },
     ))
+}
+
+/// Build the closed 6-field fan-out member card descriptor consumed by
+/// [`fanout_member_card_parts`] from proven [`FanoutCardParts`].
+pub(crate) fn fanout_member_card_json(
+    interrupt_id: &str,
+    tool_call_id: &str,
+    parts: &super::graph::fanout_frames::FanoutCardParts,
+) -> Value {
+    let kind = match parts.kind {
+        super::graph::fanout_frames::CardKind::ToolGuard => "tool_guard",
+        super::graph::fanout_frames::CardKind::AskUser => "ask_user",
+        super::graph::fanout_frames::CardKind::HitlNode => "hitl_node",
+        super::graph::fanout_frames::CardKind::DelegatedAuth => "delegated_auth",
+    };
+    json!({
+        "kind": kind,
+        "interrupt_id": interrupt_id,
+        "tool_call_id": tool_call_id,
+        "available_actions": parts.available_actions,
+        "display": parts.display,
+        "payload_sha256": parts.payload_sha256,
+    })
 }
 
 /// FU-342 (folded into FU-323a): the saved pipeline tool a nested Agent calls

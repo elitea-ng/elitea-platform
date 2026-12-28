@@ -519,3 +519,109 @@ fn a_nested_pipeline_thread_is_proved_by_its_receipt_and_the_member_registry() {
             .is_err()
     );
 }
+
+#[test]
+fn nested_pt1_descendant_and_agent_leaf_require_exact_chained_proof() {
+    use crate::agents::graph::tool_pipeline_threads::tests::{admitted_with_descendants, lineage};
+    use crate::agents::graph::tool_pipeline_threads::{
+        ToolPipelineThreads, stamp_durable_tool_thread_with_descendants, tool_pipeline_thread,
+    };
+    let agent = "hashed-branch/owned";
+    let call_1 = lineage("call-1", "outer");
+    let call_2 = lineage("call-2", "inner");
+    let pt1_1 = tool_pipeline_thread(agent, &call_1).unwrap();
+    let inner_agent = format!("{pt1_1}/inner");
+    let pt1_2 = tool_pipeline_thread(&inner_agent, &call_2).unwrap();
+    let sub_leaf = format!("{pt1_2}/sub");
+
+    let registry = Arc::new(ToolPipelineThreads::new(threads().len()));
+    registry.register(admitted_with_descendants(agent, &call_1, &["inner"]));
+    registry.register(admitted_with_descendants(&inner_agent, &call_2, &["sub"]));
+    let mut scope = binding(Some(parent()));
+    scope.tool_threads = Some(Arc::clone(&registry));
+    let (member, _) = sender(scope);
+    let project = |event: &mut Event| {
+        member.project_parallel_application_event(event, None, "root-invocation", None)
+    };
+
+    let make_chained = |named: &str| {
+        let mut event = Event::new("nested-chained");
+        event.provider_metadata.insert(
+            DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+            "member-agent".to_owned(),
+        );
+        event
+            .provider_metadata
+            .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), "call-1".to_owned());
+        stamp_durable_tool_thread_with_descendants(
+            &mut event,
+            &inner_agent,
+            &call_2,
+            &["sub".to_owned()],
+        )
+        .unwrap();
+        event.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            named.to_owned(),
+        );
+        stamp_durable_tool_thread_with_descendants(
+            &mut event,
+            agent,
+            &call_1,
+            &["inner".to_owned()],
+        )
+        .unwrap();
+        event
+    };
+
+    // Exact admitted descendant across 2-hop chain passes.
+    project(&mut make_chained(&sub_leaf)).unwrap();
+    // Prefix-spoofed descendant is rejected.
+    assert_eq!(
+        project(&mut make_chained(&format!("{pt1_2}/sub_evil")))
+            .unwrap_err()
+            .code,
+        "elitea_pipeline.node_event_channel_unavailable"
+    );
+
+    // Agent-leaf projection arm (no DESCENDANT_CHECKPOINT_THREAD_KEY) verifies
+    // activation.thread_id() via `proves_tool_thread`.
+    let def = crate::agents::graph::compiler::PipelineDefinition::from_yaml(
+        "state: {input: str, out: str}\nentry_point: inner\nnodes:\n  - id: inner\n    type: agent\n    tool: helper\n    input_mapping: {task: {type: variable, value: input}}\n    output: [out]\n    transition: END\n",
+    )
+    .unwrap();
+    let scope_obj = crate::agents::pipeline::scoped_applications::PipelineApplicationScope::new(
+        String::new(),
+        &def,
+        None,
+    )
+    .unwrap();
+    let activation = scope_obj.activate(&pt1_1, "inner", 1).unwrap();
+    let mut agent_leaf = Event::new("agent-leaf");
+    agent_leaf.provider_metadata.insert(
+        DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+        "member-agent".to_owned(),
+    );
+    agent_leaf
+        .provider_metadata
+        .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), "call-1".to_owned());
+    activation
+        .stamp_with_branch(
+            &mut agent_leaf,
+            crate::agents::events::APPLICATION_BRANCH_ROOT.to_owned(),
+        )
+        .unwrap();
+    // Without the durable receipt, the Agent leaf under `<pt1>` is rejected.
+    assert_eq!(
+        project(&mut agent_leaf.clone()).unwrap_err().code,
+        "elitea_pipeline.node_event_channel_unavailable"
+    );
+    stamp_durable_tool_thread_with_descendants(
+        &mut agent_leaf,
+        agent,
+        &call_1,
+        &["inner".to_owned()],
+    )
+    .unwrap();
+    project(&mut agent_leaf).unwrap();
+}
