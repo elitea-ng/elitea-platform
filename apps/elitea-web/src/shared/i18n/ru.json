@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Повторить",
   "projectBackup.state.partial": "Готово, с ошибками",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tЧаты вместе с их вложениями, а также ваша личная память. Восстановленный чат — это закрытая история: его сообщения нельзя запустить снова.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tСоздана {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tСоздана {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tВы потеряли право записывать эту часть, пока шло восстановление."
 }

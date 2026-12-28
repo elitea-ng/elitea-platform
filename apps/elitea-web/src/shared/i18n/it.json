@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Riprova",
   "projectBackup.state.partial": "Completato, con errori",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChat con i relativi allegati e la tua memoria personale. Una chat ripristinata è una cronologia chiusa: i suoi messaggi non possono essere eseguiti di nuovo.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreato il {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreato il {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tHai perso il diritto di scrivere questa parte mentre il ripristino era in corso."
 }

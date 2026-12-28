@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "다시 시도",
   "projectBackup.state.partial": "완료됨(일부 실패)",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t채팅(첨부 파일 포함)과 개인 메모리입니다. 복원된 채팅은 닫힌 기록이므로 메시지를 다시 실행할 수 없습니다.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t생성일 {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t생성일 {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t복원이 실행되는 동안 이 부분을 쓸 권한을 잃었습니다."
 }

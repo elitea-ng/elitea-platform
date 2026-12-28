@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Повторити",
   "projectBackup.state.partial": "Готово, зі збоями",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tЧати разом з їхніми вкладеннями, а також ваша особиста пам’ять. Відновлений чат — це закрита історія: його повідомлення не можна запустити знову.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tСтворено {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tСтворено {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tВи втратили право записувати цю частину, поки тривало відновлення."
 }

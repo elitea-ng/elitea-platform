@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Erneut versuchen",
   "projectBackup.state.partial": "Fertig, mit Fehlern",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats samt Anhängen sowie Ihr persönliches Gedächtnis. Ein wiederhergestellter Chat ist ein abgeschlossener Verlauf: Seine Nachrichten können nicht erneut ausgeführt werden.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tErstellt {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tErstellt {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tSie haben das Recht, diesen Teil zu schreiben, während der Wiederherstellung verloren."
 }

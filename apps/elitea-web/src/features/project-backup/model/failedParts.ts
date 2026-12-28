@@ -31,6 +31,8 @@ export function partReasonText(reason: FailedPart['reason']): string {
       return t('projectBackup.partReason.membersNotAllowed', 'You lack the rights to see, add and change the users of this project.');
     case 'backup.archive_unreadable':
       return t('projectBackup.partReason.archiveUnreadable', 'The file could not be read for this part.');
+    case 'backup.no_longer_allowed':
+      return t('projectBackup.partReason.noLongerAllowed', 'You lost the right to write this part while the restore was running.');
     case 'backup.restore_failed':
       return t('projectBackup.partReason.other', 'The part could not be written.');
   }

@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "重試",
   "projectBackup.state.partial": "已完成，但有失敗項目",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\t聊天（含附件），以及你的個人記憶。已還原的聊天是已關閉的歷史記錄：其中的訊息無法再次執行。",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t建立於 {{date}}。"
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t建立於 {{date}}。",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t還原執行期間，你失去了寫入此部分的權限。"
 }

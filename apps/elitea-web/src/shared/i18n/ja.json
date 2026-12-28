@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "もう一度試す",
   "projectBackup.state.partial": "完了(一部失敗)",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tチャット(添付ファイルを含む)と、個人用メモリです。復元されたチャットは閉じた履歴であり、そのメッセージを再び実行することはできません。",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t作成日時: {{date}}。"
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\t作成日時: {{date}}。",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\t復元の実行中に、この部分を書き込む権限を失いました。"
 }

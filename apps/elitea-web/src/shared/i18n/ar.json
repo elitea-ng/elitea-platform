@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "حاول مرة أخرى",
   "projectBackup.state.partial": "اكتملت مع وجود إخفاقات",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tالمحادثات مع مرفقاتها، وذاكرتك الشخصية. المحادثة المستعادة سجل مغلق: لا يمكن تشغيل رسائلها مرة أخرى.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tأُنشئت {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tأُنشئت {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tفقدتَ حق كتابة هذا الجزء أثناء تشغيل الاستعادة."
 }

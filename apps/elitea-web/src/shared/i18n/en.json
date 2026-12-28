@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Try again",
   "projectBackup.state.partial": "Done, with failures",
   "projectBackup.categoryHelp.chatsShort": "Chats with their attachments, and your personal memory. A restored chat is closed history: its messages cannot run again.",
-  "projectBackup.details.summaryNoSize": "Made {{date}}."
+  "projectBackup.details.summaryNoSize": "Made {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "You lost the right to write this part while the restore was running."
 }

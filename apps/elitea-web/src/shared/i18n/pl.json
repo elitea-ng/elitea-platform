@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Spróbuj ponownie",
   "projectBackup.state.partial": "Ukończono, z błędami",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tCzaty wraz z załącznikami oraz Twoja pamięć osobista. Przywrócony czat to zamknięta historia: jego wiadomości nie mogą zostać uruchomione ponownie.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tUtworzono {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tUtworzono {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tUtracono prawo do zapisania tej części w trakcie przywracania."
 }

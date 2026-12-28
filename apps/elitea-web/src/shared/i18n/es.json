@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Reintentar",
   "projectBackup.state.partial": "Listo, con errores",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats con sus archivos adjuntos, y tu memoria personal. Un chat restaurado es un historial cerrado: sus mensajes no se pueden volver a ejecutar.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreada el {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCreada el {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tPerdiste el derecho a escribir esta parte mientras se ejecutaba la restauración."
 }

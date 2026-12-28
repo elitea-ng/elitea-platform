@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "تلاش دوباره",
   "projectBackup.state.partial": "انجام شد، با خطا",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچت‌ها همراه با پیوست‌هایشان، و حافظهٔ شخصی شما. چت بازیابی‌شده تاریخچه‌ای بسته است: پیام‌های آن دیگر اجرا نمی‌شوند.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tساخته‌شده در {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tساخته‌شده در {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tدر حین اجرای بازیابی، حق نوشتن این بخش را از دست دادید."
 }

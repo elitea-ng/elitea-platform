@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Tentar novamente",
   "projectBackup.state.partial": "Concluído, com falhas",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats com seus anexos e a sua memória pessoal. Um chat restaurado é um histórico encerrado: suas mensagens não podem ser executadas de novo.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCriado em {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCriado em {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tVocê perdeu o direito de gravar esta parte enquanto a restauração era executada."
 }

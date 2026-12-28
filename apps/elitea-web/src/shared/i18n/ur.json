@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "دوبارہ کوشش",
   "projectBackup.state.partial": "مکمل، مگر کچھ ناکامیوں کے ساتھ",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tچیٹس ان کے منسلکات سمیت، اور آپ کی ذاتی یادداشت۔ بحال کی گئی چیٹ بند تاریخ ہے: اس کے پیغامات دوبارہ نہیں چلائے جا سکتے۔",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tبنایا گیا {{date}}۔"
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tبنایا گیا {{date}}۔",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tبحالی کے چلنے کے دوران آپ اس حصے کو لکھنے کا حق کھو بیٹھے۔"
 }

@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Opnieuw proberen",
   "projectBackup.state.partial": "Klaar, met fouten",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tChats met hun bijlagen, en je persoonlijke geheugen. Een herstelde chat is afgesloten geschiedenis: de berichten kunnen niet opnieuw worden uitgevoerd.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tGemaakt op {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tGemaakt op {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tJe hebt het recht om dit onderdeel te schrijven verloren terwijl het herstel liep."
 }

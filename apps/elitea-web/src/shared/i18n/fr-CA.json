@@ -11886,5 +11886,6 @@
   "projectBackup.restore.busyRetry": "Réessayer",
   "projectBackup.state.partial": "Terminé, avec des échecs",
   "projectBackup.categoryHelp.chatsShort": "projectBackup.categoryHelp.chatsShort\tConversations avec leurs pièces jointes, ainsi que votre mémoire personnelle. Une conversation restaurée est un historique clos : ses messages ne peuvent plus être exécutés.",
-  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCréée le {{date}}."
+  "projectBackup.details.summaryNoSize": "projectBackup.details.summaryNoSize\tCréée le {{date}}.",
+  "projectBackup.partReason.noLongerAllowed": "projectBackup.partReason.noLongerAllowed\tVous avez perdu le droit d’écrire cette partie pendant la restauration."
 }
