@@ -6,6 +6,8 @@
  */
 import { useState, type ReactNode } from 'react';
 
+import type { Theme } from '@mui/material/styles';
+
 import AddIcon from '@mui/icons-material/Add';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -137,7 +139,7 @@ function ProviderBlock({ group, open, onToggle, actions, children }: {
             <Summary group={group} />
           </Box>
           {group.provider === undefined ? null : (
-            <Box sx={{ minWidth: 0, flex: '0 1 22rem', overflowWrap: 'anywhere', [STACK]: { order: 3, flexBasis: '100%', paddingInlineStart: 'calc(2.5rem + 16px)' } }}>
+            <Box sx={{ minWidth: 0, flex: '0 1 22rem', overflowWrap: 'anywhere', [STACK]: { order: 3, flexBasis: '100%', paddingInlineStart: (theme: Theme) => `calc(2.5rem + ${theme.spacing(2)})` } }}>
               <ModelStatus row={group.provider} />
             </Box>
           )}
