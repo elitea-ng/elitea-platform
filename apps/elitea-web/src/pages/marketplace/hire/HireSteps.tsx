@@ -74,7 +74,7 @@ export function VersionStep({
               </Typography>
             )}
             {version.release_notes !== '' && (
-              <Typography variant="bodySmall" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>
+              <Typography variant="bodySmall" sx={{ whiteSpace: 'pre-wrap' }}>
                 {version.release_notes}
               </Typography>
             )}
@@ -105,7 +105,7 @@ export function ModeStep({
           label={t('marketplace.hire.mode.install', 'Install (recommended)')}
           data-testid="hire-mode-install"
         />
-        <Typography variant="bodySmall" color="text.secondary" sx={helpSx}>
+        <Typography variant="bodySmall" sx={helpSx}>
           {t(
             'marketplace.hire.mode.installHelp',
             'The definition is read-only and pinned to this version. Upgrades are your choice.',
@@ -117,7 +117,7 @@ export function ModeStep({
           label={t('marketplace.hire.mode.fork', 'Fork')}
           data-testid="hire-mode-fork"
         />
-        <Typography variant="bodySmall" color="text.secondary" sx={helpSx}>
+        <Typography variant="bodySmall" sx={helpSx}>
           {t('marketplace.hire.mode.forkHelp', 'You get an editable copy. It remembers the version it came from.')}
         </Typography>
       </RadioGroup>
@@ -164,7 +164,7 @@ function BindingRow({ requirement, options, value, onChange }: BindingRowProps):
         </Typography>
       )}
       {options.length === 0 && mustBind(requirement) && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('marketplace.hire.bindings.none', 'This project has no {{type}} toolkit.', { type: requirement.type })}{' '}
           <Link component={RouterLink} to="/toolkits/create" target="_blank" rel="noopener">
             {t('marketplace.hire.bindings.create', 'Create a toolkit')}
@@ -200,7 +200,6 @@ export function BindingsStep({ requirements, choices, optionsFor, onChoose }: Bi
             <Typography
               key={requirement.key}
               variant="bodySmall"
-              color="text.secondary"
               data-testid={`hire-agent-${requirement.key}`}
             >
               {t('marketplace.hire.bindings.agent', 'Nested agent {{name}} comes with this agent.', {
@@ -277,4 +276,4 @@ const fieldsetSx: SxProps<Theme> = {
   minWidth: 0,
 };
 const versionRowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };
-const helpSx: SxProps<Theme> = { marginLeft: '2rem', marginTop: '-0.25rem' };
+const helpSx: SxProps<Theme> = { marginLeft: 4, marginTop: -0.5 };

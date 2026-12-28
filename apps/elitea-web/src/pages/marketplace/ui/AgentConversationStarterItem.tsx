@@ -34,9 +34,10 @@ AgentConversationStarterItem.displayName = 'AgentConversationStarterItem';
 
 const styles = {
   item: {
-    padding: '0.75rem 1rem',
+    py: 1.5,
+    px: 2,
     borderRadius: '1rem',
-    backgroundColor: 'background.default',
+    backgroundColor: 'role.bg',
     cursor: 'pointer',
     minHeight: '2.5rem',
     display: 'flex',
