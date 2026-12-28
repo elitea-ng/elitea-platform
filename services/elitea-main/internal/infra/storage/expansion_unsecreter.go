@@ -46,7 +46,7 @@ type CurrentVaultUnsecreter struct {
 
 // HostsRequirement reads the administrator setting "a project secret needs a
 // list of allowed hosts". An error is a refusal, never "not required".
-type HostsRequirement func(ctx context.Context) (bool, error)
+type HostsRequirement = secrethosts.Requirement
 
 // WithHostsRequirement returns the unsecreter with the setting reader set. It
 // keeps the fallback mode of u.
