@@ -81,7 +81,7 @@ fn is_content(object: &Map<String, Value>) -> bool {
 }
 
 /// The form of an answer: an empty list (nothing found), or an object whose
-/// lists are lists. The first object with any of the [`LISTS`] is the one
+/// lists are lists. The first object with any of the lists is the one
 /// [`read_answer`] reads. An answer that wrapped its content in a copy of the
 /// schema (`{"type": "object", "properties": {"entities": [...]}}`) is
 /// unwrapped when it is the only object and holds none of the lists itself.
