@@ -13,9 +13,13 @@ describe('resolveTab', () => {
     }
   });
 
-  it('a part the person may not see is absent: the first visible part opens instead', () => {
-    expect(resolveTab('activity', ['spend'], ANALYTICS_TABS)).toEqual({ active: 'spend', showStrip: false });
-    expect(resolveTab('spend', ['activity'], ANALYTICS_TABS)).toEqual({ active: 'activity', showStrip: false });
+  it('a part the person may not see is absent from the strip, yet a link that names it answers as before', () => {
+    expect(resolveTab('spend', ['activity'], ANALYTICS_TABS)).toEqual({ active: 'spend', showStrip: false });
+    expect(resolveTab('activity', ['spend'], ANALYTICS_TABS)).toEqual({ active: 'activity', showStrip: false });
+  });
+
+  it('with no tab named, the first visible part opens even when the first part is hidden', () => {
+    expect(resolveTab('', ['spend'], ANALYTICS_TABS)).toEqual({ active: 'spend', showStrip: false });
   });
 
   it('with no visible part a direct link answers as the old page did, without a strip', () => {

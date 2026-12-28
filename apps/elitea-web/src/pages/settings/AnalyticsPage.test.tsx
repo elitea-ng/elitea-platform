@@ -49,16 +49,25 @@ describe('Analytics tabs by platform flag', () => {
     expect(built).toEqual(['spend']);
   });
 
-  it('only analytics_enabled: no Spend tab, and a link to Spend opens Activity', async () => {
-    mount('spend', true, false);
+  it('only analytics_enabled: no Spend tab, no strip, and Activity opens for no tab', async () => {
+    mount('', true, false);
     expect(await screen.findByText('activity screen')).toBeInTheDocument();
     expect(strip()).toEqual([]);
   });
 
-  it('only cost_budgets_enabled: Spend alone, and a link to Activity opens Spend', async () => {
-    mount('activity', false, true);
+  it('only analytics_enabled: a link that names Spend (the budget banner) still answers as Usage did', async () => {
+    mount('spend', true, false);
     expect(await screen.findByText('spend screen')).toBeInTheDocument();
     expect(strip()).toEqual([]);
+    expect(built).toEqual(['spend']);
+  });
+
+  it('only cost_budgets_enabled: Spend alone, no strip, for no tab; a link to Activity answers as before', async () => {
+    mount('', false, true);
+    expect(await screen.findByText('spend screen')).toBeInTheDocument();
+    expect(strip()).toEqual([]);
+    mount('activity', false, true);
+    expect(await screen.findByText('activity screen')).toBeInTheDocument();
   });
 
   it('neither flag: no strip, and a direct link answers as the old page did', async () => {

@@ -5,8 +5,11 @@
  * Three pages hold two parts each (Webhooks: outgoing and incoming; Action
  * rules: HTTP and database; Analytics: activity and spend). The open part is
  * the `tab` search parameter, so a reload, Back and a shared link all land on
- * it. A part a person may not see is absent from the strip, and a link that
- * names it opens the first part that is visible instead.
+ * it. A part a person may not see is absent from the strip (and from the menu
+ * when none is visible). A link that names such a part still opens it, as that
+ * page answered before the merge, because the budget banner and bookmarks
+ * carry those addresses; it opens without a strip, since the strip lists only
+ * what the person may choose. A name that is no part opens the first visible one.
  */
 
 export const WEBHOOK_TABS = ['outgoing', 'incoming'] as const;
@@ -30,9 +33,11 @@ export interface ResolvedTab<T extends string> {
  * - `requested` is the raw `tab` value; anything that is not one of `all` is
  *   ignored.
  * - `visible` are the parts the person may see, in strip order.
- * - When no part is visible the page is hidden from the menu, and a direct
- *   link answers as that part did before the merge: the requested part (else
- *   the first one) renders, without a strip.
+ * - A part that is named but not visible renders without a strip: the page
+ *   answers as that part did before the merge (what it shows is checked by the
+ *   server, as before).
+ * - When no part is visible the page is hidden from the menu, and the
+ *   requested part (else the first one) renders, without a strip.
  */
 export function resolveTab<T extends string>(
   requested: string,
@@ -41,6 +46,6 @@ export function resolveTab<T extends string>(
 ): ResolvedTab<T> {
   const asked = all.find((tab) => tab === requested);
   if (visible.length === 0) return { active: asked ?? all[0]!, showStrip: false };
-  const active = asked !== undefined && visible.includes(asked) ? asked : visible[0]!;
-  return { active, showStrip: visible.length > 1 };
+  if (asked !== undefined && !visible.includes(asked)) return { active: asked, showStrip: false };
+  return { active: asked ?? visible[0]!, showStrip: visible.length > 1 };
 }
