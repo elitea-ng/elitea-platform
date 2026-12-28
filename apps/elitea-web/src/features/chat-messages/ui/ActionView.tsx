@@ -323,7 +323,7 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
                   fontSize: theme.typography.labelSmall.fontSize,
                   fontWeight: 500,
                   '&:hover': {
-                    color: theme.vars.palette.role.primary,
+                    color: theme.vars.palette.role.primaryText,
                     textDecoration: 'underline',
                   },
                 })}

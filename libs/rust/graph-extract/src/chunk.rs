@@ -9,7 +9,7 @@
 //! `other`), so no record points at nothing. Every record carries the chunk
 //! and the document it was read from.
 
-use crate::ask::{Model, Unanswered, ask_json};
+use crate::ask::{Model, Unanswered, ask_checked};
 use crate::normalise::{self, OTHER, name_key};
 use crate::prompts;
 use crate::record::{Claim, Endpoint, Entity, Extraction, Origin, Relation};
@@ -42,11 +42,12 @@ pub struct Passage<'a> {
 ///
 /// `extra_types` are the index's own entity types, offered after the default
 /// ones. `attempts` is how many times a failed call is tried
-/// ([`ask_json`]).
+/// ([`ask_checked`]): an answer that is not JSON, or is JSON of the wrong
+/// form ([`check_form`]), is a failed attempt.
 ///
 /// # Errors
 ///
-/// [`Unanswered`], as [`ask_json`] gives it.
+/// [`Unanswered`], as [`ask_checked`] gives it.
 pub async fn extract<E, A, AF, C, P, PF>(
     model: &Model<A, C, P>,
     passage: &Passage<'_>,
@@ -64,12 +65,51 @@ where
         return Ok(Extraction::default());
     }
     let prompt = prompts::build(passage.title, passage.text, extra_types);
-    let answer = ask_json(model, &prompt, attempts).await?;
+    let answer = ask_checked(model, &prompt, attempts, check_form).await?;
     let origin = Origin::new(passage.document, passage.chunk);
     Ok(read_answer(&answer, &origin, extra_types))
 }
 
-/// The records in a model's answer (as [`ask_json`] lists it): the first
+/// The lists an answer holds.
+const LISTS: [&str; 3] = ["entities", "relations", "claims"];
+
+/// Whether `object` is the content of an answer: it has at least one of the
+/// [`LISTS`], and each it has is a list (or `null`, nothing).
+fn is_content(object: &Map<String, Value>) -> bool {
+    let mut present = LISTS.iter().filter_map(|key| object.get(*key)).peekable();
+    present.peek().is_some() && present.all(|value| value.is_array() || value.is_null())
+}
+
+/// The form of an answer: an empty list (nothing found), or an object whose
+/// lists are lists. The first object with any of the lists is the one
+/// [`read_answer`] reads. An answer that wrapped its content in a copy of the
+/// schema (`{"type": "object", "properties": {"entities": [...]}}`) is
+/// unwrapped when it is the only object and holds none of the lists itself.
+///
+/// # Errors
+///
+/// The reason the form is wrong.
+pub fn check_form(answer: Vec<Value>) -> Result<Vec<Value>, String> {
+    if answer.is_empty() {
+        return Ok(answer);
+    }
+    let first = answer
+        .iter()
+        .filter_map(Value::as_object)
+        .find(|object| LISTS.iter().any(|key| object.contains_key(*key)));
+    match first {
+        Some(object) if is_content(object) => Ok(answer),
+        Some(_) => Err("a list of the answer is not a list".to_owned()),
+        None => match answer.as_slice() {
+            [Value::Object(object)] if matches!(object.get("properties"), Some(Value::Object(inner)) if is_content(inner)) => {
+                Ok(object.get("properties").cloned().into_iter().collect())
+            }
+            _ => Err("the answer has none of entities, relations and claims".to_owned()),
+        },
+    }
+}
+
+/// The records in a model's answer (as [`ask_checked`] lists it): the first
 /// object that has `entities`, `relations` or `claims`. An answer without
 /// one reads as nothing.
 #[must_use]

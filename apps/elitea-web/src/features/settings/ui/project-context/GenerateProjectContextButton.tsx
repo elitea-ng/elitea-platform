@@ -120,5 +120,5 @@ export function GenerateProjectContextButton({
 
 const buttonSx: SxProps<Theme> = (theme: Theme) => ({
   borderRadius: theme.vars.shape.radiusPill,
-  color: theme.vars.palette.primary.main,
+  color: theme.vars.palette.role.primaryText,
 });

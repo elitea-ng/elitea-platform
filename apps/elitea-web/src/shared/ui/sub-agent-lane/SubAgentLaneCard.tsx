@@ -191,7 +191,7 @@ const openTranscriptPillSx = (theme: Theme) => ({
   fontWeight: 600,
   lineHeight: 1,
   '&:hover': {
-    color: theme.vars.palette.role.primary,
+    color: theme.vars.palette.role.primaryText,
   },
 });
 

@@ -1,10 +1,10 @@
 //! Per-chunk extraction with recorded model answers: a page and a ticket, and
 //! the loop that retries and repairs.
 
-use elitea_graph_extract::ask::{Model, Unanswered, ask_json};
+use elitea_graph_extract::ask::{Model, Unanswered, ask_checked, ask_json, unwrap_list};
 use elitea_graph_extract::chunk::{Passage, extract, read_answer};
 use elitea_graph_extract::{Extraction, Origin};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::{Future, Ready, ready};
@@ -340,5 +340,129 @@ fn a_relation_to_an_entity_that_was_not_listed_adds_it() {
         read.relations[0].weight.to_bits(),
         1.0_f64.to_bits(),
         "capped at 10 of 10"
+    );
+}
+
+/// The answer the schema describes, copied into the answer: its lists are
+/// descriptions, not lists.
+const SCHEMA_COPY: &str = r#"{"type": "object", "properties": {"entities": {"type": "array", "items": {"type": "object"}}, "relations": {"type": "array"}, "claims": {"type": "array"}}}"#;
+
+#[test]
+fn a_copy_of_the_schema_is_asked_again_and_the_next_answer_is_used() {
+    let script = Script::new(vec![Ok(SCHEMA_COPY.to_owned()), Ok(PAGE_ANSWER.to_owned())]);
+    let extraction = block_on(extract(&script.model(), &page(), &[], 3)).expect("answered");
+    assert_eq!(script.asked(), 2);
+    assert_ne!(extraction.entities.len(), 0);
+}
+
+#[test]
+fn an_answer_of_the_wrong_form_every_time_is_unanswered_not_empty() {
+    let wrong = [
+        SCHEMA_COPY,
+        r#"{"unrelated": 1}"#,
+        r#"{"entities": {"a": 1}}"#,
+        r#"[{"name": "x"}]"#,
+    ];
+    for answer in wrong {
+        let script = Script::new(vec![Ok(answer.to_owned()); 3]);
+        let result = block_on(extract(&script.model(), &page(), &[], 3));
+        assert!(
+            matches!(&result, Err(Unanswered::Persistent(reason)) if reason.contains("wrong form")),
+            "{answer}: {result:?}"
+        );
+        assert_eq!(script.asked(), 3, "{answer}: no more than the attempts");
+    }
+}
+
+#[test]
+fn an_empty_list_and_empty_lists_are_honest_answers() {
+    for answer in ["[]", r#"{"entities": [], "relations": [], "claims": []}"#] {
+        let script = Script::new(vec![Ok(answer.to_owned())]);
+        let extraction = block_on(extract(&script.model(), &page(), &[], 3)).expect("answered");
+        assert_eq!(extraction, Extraction::default(), "{answer}");
+        assert_eq!(script.asked(), 1, "{answer}");
+    }
+}
+
+#[test]
+fn schema_copy_holding_the_content_is_unwrapped() {
+    let wrapped = r#"{"type": "object", "properties": {"entities": [{"name": "Billing", "type": "service", "description": "d"}], "relations": [], "claims": []}}"#;
+    let script = Script::new(vec![Ok(wrapped.to_owned())]);
+    let extraction = block_on(extract(&script.model(), &page(), &[], 3)).expect("answered");
+    assert_eq!(script.asked(), 1);
+    assert_eq!(extraction.entities.len(), 1);
+    assert_eq!(extraction.entities[0].name, "Billing");
+}
+
+fn is_named(value: &Value) -> bool {
+    value.get("name").is_some()
+}
+
+#[test]
+fn a_list_in_an_object_is_unwrapped_only_when_it_is_unambiguous() {
+    let one = vec![json!({"entities": [{"name": "a"}, {"name": "b"}]})];
+    assert_eq!(
+        unwrap_list(one, &["entities"], is_named),
+        vec![json!({"name": "a"}), json!({"name": "b"})]
+    );
+    let nested = vec![json!({"type": "object", "properties": {"entities": [{"name": "a"}]}})];
+    assert_eq!(
+        unwrap_list(nested, &["entities"], is_named),
+        vec![json!({"name": "a"})]
+    );
+    // An item itself, two keys with lists, a value that is no list, several
+    // objects: left as they are.
+    let item = vec![json!({"name": "a", "entities": [{"name": "b"}]})];
+    assert_eq!(unwrap_list(item.clone(), &["entities"], is_named), item);
+    let two = vec![json!({"entities": [{"name": "a"}], "items": [{"name": "b"}]})];
+    assert_eq!(
+        unwrap_list(two.clone(), &["entities", "items"], is_named),
+        two
+    );
+    let schema = vec![json!({"properties": {"entities": {"type": "array"}}})];
+    assert_eq!(unwrap_list(schema.clone(), &["entities"], is_named), schema);
+    let many = vec![json!({"entities": [{"name": "a"}]}), json!({"x": 1})];
+    assert_eq!(unwrap_list(many.clone(), &["entities"], is_named), many);
+}
+
+#[test]
+fn the_check_decides_the_retry() {
+    let script = Script::new(vec![Ok("[1]".to_owned()), Ok("[2]".to_owned())]);
+    let only_two = |answer: Vec<Value>| {
+        if answer == vec![json!(2)] {
+            Ok(answer)
+        } else {
+            Err("not two".to_owned())
+        }
+    };
+    let answer = block_on(ask_checked(&script.model(), "p", 3, only_two)).expect("answered");
+    assert_eq!(answer, vec![json!(2)]);
+    assert_eq!(script.asked(), 2);
+    assert_eq!(script.pauses.get(), 1);
+}
+
+#[test]
+fn null_is_nothing_and_a_string_is_the_wrong_form() {
+    let wrapped_null = vec![json!({"entities": null})];
+    assert_eq!(
+        unwrap_list(wrapped_null, &["entities"], is_named),
+        Vec::<Value>::new()
+    );
+    let wrapped_string = vec![json!({"entities": "none"})];
+    assert_eq!(
+        unwrap_list(wrapped_string.clone(), &["entities"], is_named),
+        wrapped_string
+    );
+    // In the prose extractor: null lists are an answer, a string is not.
+    let null_lists = Script::new(vec![Ok(
+        r#"{"entities": null, "relations": [], "claims": null}"#.to_owned(),
+    )]);
+    let extraction = block_on(extract(&null_lists.model(), &page(), &[], 3)).expect("answered");
+    assert_eq!(extraction, Extraction::default());
+    let string_list = Script::new(vec![Ok(r#"{"entities": "none"}"#.to_owned()); 3]);
+    let result = block_on(extract(&string_list.model(), &page(), &[], 3));
+    assert!(
+        matches!(result, Err(Unanswered::Persistent(_))),
+        "{result:?}"
     );
 }

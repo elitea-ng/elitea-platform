@@ -202,7 +202,7 @@ func validateEntra(document *OIDCDocument) error {
 // with exactly one possible intent — unlike every refusal above it.
 func normalizeScopes(raw []string) ([]string, error) {
 	seen := map[string]bool{}
-	scopes := make([]string, 0, len(raw)+1)
+	scopes := make([]string, 0, len(raw))
 	for _, scope := range raw {
 		scope = strings.TrimSpace(scope)
 		if scope == "" {

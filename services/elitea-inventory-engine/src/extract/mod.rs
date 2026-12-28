@@ -208,7 +208,7 @@ pub fn gateway_model_with_usage(
 /// tests fail until it is: one while the prompts asset differs from
 /// [`PROMPTS_SHA256`], one while a fixed sample extraction differs from
 /// [`EXTRACTION_SHA256`]. Update the version and the digest together.
-pub const PROMPT_VERSION: &str = "2";
+pub const PROMPT_VERSION: &str = "3";
 
 /// The SHA-256 of the prompts asset ([`assets::ASSET`]) that
 /// [`PROMPT_VERSION`] was set for.
@@ -220,7 +220,7 @@ pub const PROMPTS_SHA256: &str = "72cf48ae618ef4d6fe1a3073fa1ed7c04dc037f2ee0871
 /// relation prompt. It moves with the chunking and the conversion of an
 /// answer, which the prompts asset's digest does not see.
 pub const EXTRACTION_SHA256: &str =
-    "edde75e3fe933f0834581134532eb8a60590e96e52b41707e09b12b197295106";
+    "c8e7da61a97dc83e17c6e72d57734a06e12f536b97c9d6679ffd24d2101c574e";
 
 /// How the extractors retry a failed call (a refusal, a transport error,
 /// an answer that is not JSON) and how much runs at once.
@@ -275,15 +275,16 @@ fn classify(error: EngineError) -> Unanswered {
     }
 }
 
-/// Ask until a parsable answer or the attempts run out (the loop is
-/// `elitea_graph_extract::ask::ask_json`; this gives it the engine's model,
-/// its stop flag and its waits).
+/// Ask until a parsable answer of the right form (`check`) or the attempts
+/// run out (the loop is `elitea_graph_extract::ask::ask_checked`; this gives
+/// it the engine's model, its stop flag and its waits).
 async fn ask_json(
     model: &Model,
     prompt: &str,
     tuning: Tuning,
     delay: impl Fn(u32) -> Duration,
     stop: &StopSignal,
+    check: impl Fn(Vec<Value>) -> Result<Vec<Value>, String>,
 ) -> Result<Vec<Value>, Unanswered> {
     let delay = &delay;
     let model = elitea_graph_extract::ask::Model {
@@ -301,7 +302,81 @@ async fn ask_json(
             }
         },
     };
-    elitea_graph_extract::ask::ask_json(&model, prompt, tuning.attempts).await
+    elitea_graph_extract::ask::ask_checked(&model, prompt, tuning.attempts, check).await
+}
+
+/// The items of an answer that have the form of one kind (`is_item`), for
+/// [`ask_json`]'s check. An answer that wrapped its list in an object
+/// (`{"<key>": [...]}`) is unwrapped when that is unambiguous
+/// ([`elitea_graph_extract::ask::unwrap_list`]). An empty list is an honest
+/// answer. Items that are not of the form are dropped, logged and added to
+/// `dropped` (the run reports the count); an answer without a single item of
+/// the form is the wrong form (it is asked again, and counted when it stays
+/// wrong). `dropped` counts the answer that was kept, not the attempts.
+fn listed(
+    answer: Vec<Value>,
+    key: &str,
+    what: &str,
+    is_item: fn(&Value) -> bool,
+    dropped: &std::sync::atomic::AtomicUsize,
+) -> Result<Vec<Value>, String> {
+    let answer = elitea_graph_extract::ask::unwrap_list(answer, &[key], is_item);
+    let total = answer.len();
+    let items: Vec<Value> = answer.into_iter().filter(is_item).collect();
+    if items.is_empty() && total > 0 {
+        return Err(format!("none of the {total} items is {what}"));
+    }
+    if items.len() < total {
+        tracing::warn!(
+            dropped = total - items.len(),
+            kept = items.len(),
+            what,
+            "items of the model's answer are not of the form asked for and are left out"
+        );
+        dropped.store(total - items.len(), std::sync::atomic::Ordering::Relaxed);
+    }
+    Ok(items)
+}
+
+/// The text of a string, a number or a boolean; `None` for anything else.
+/// An object or a list is not a name: a copy of the schema has
+/// `{"type": "string"}` where a name goes.
+fn scalar_text(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::String(_) | Value::Number(_) | Value::Bool(_) => text_of(value),
+        _ => None,
+    }
+}
+
+/// The text a model entity is called by: its `name`, else the `name` of its
+/// `properties`, else its `id`; `None` when none has text.
+fn entity_name(entity: &Map<String, Value>) -> Option<String> {
+    [
+        entity.get("name"),
+        entity.get("properties").and_then(|p| p.get("name")),
+        entity.get("id"),
+    ]
+    .into_iter()
+    .find_map(|value| scalar_text(value).filter(|text| !text.trim().is_empty()))
+}
+
+fn is_entity(item: &Value) -> bool {
+    item.as_object()
+        .is_some_and(|entity| entity_name(entity).is_some())
+}
+
+fn is_fact(item: &Value) -> bool {
+    item.as_object().is_some_and(|fact| {
+        scalar_text(fact.get("fact_type")).is_some_and(|text| !text.trim().is_empty())
+    })
+}
+
+fn is_relation(item: &Value) -> bool {
+    item.as_object().is_some_and(|relation| {
+        ["source_id", "target_id"]
+            .iter()
+            .all(|key| scalar_text(relation.get(*key)).is_some_and(|text| !text.trim().is_empty()))
+    })
 }
 
 fn text_of(value: Option<&Value>) -> Option<String> {
@@ -416,11 +491,28 @@ async fn chunk_entities(
     source_toolkit: &str,
     tuning: Tuning,
     stop: &StopSignal,
-) -> Result<Vec<Map<String, Value>>, Unanswered> {
+) -> Result<(Vec<Map<String, Value>>, usize), Unanswered> {
     let prompt = entity_prompt(&chunk.text, file_path, source_toolkit);
     let total_lines = i64::try_from(chunk.text.split('\n').count()).unwrap_or(i64::MAX);
-    let answer = ask_json(model, &prompt, tuning, |n| tuning.retry_unit * n, stop).await?;
-    Ok(answer
+    let dropped = std::sync::atomic::AtomicUsize::new(0);
+    let answer = ask_json(
+        model,
+        &prompt,
+        tuning,
+        |n| tuning.retry_unit * n,
+        stop,
+        |answer| {
+            listed(
+                answer,
+                "entities",
+                "an entity with a name",
+                is_entity,
+                &dropped,
+            )
+        },
+    )
+    .await?;
+    let kept = answer
         .into_iter()
         .filter_map(|value| match value {
             Value::Object(fields) => Some(fields),
@@ -429,14 +521,9 @@ async fn chunk_entities(
         .map(|mut entity| {
             entity.insert("source_toolkit".to_owned(), json!(source_toolkit));
             entity.insert("file_path".to_owned(), json!(file_path));
-            if !entity.contains_key("name") {
-                let name = entity
-                    .get("properties")
-                    .and_then(|p| p.get("name"))
-                    .cloned()
-                    .or_else(|| entity.get("id").cloned())
-                    .unwrap_or_else(|| json!("unnamed"));
-                entity.insert("name".to_owned(), name);
+            // The check kept only entities that have a name somewhere.
+            if let Some(name) = entity_name(&entity) {
+                entity.insert("name".to_owned(), json!(name));
             }
             let start = line_of(entity.get("line_start")).unwrap_or(1);
             let end = line_of(entity.get("line_end")).unwrap_or(start);
@@ -447,7 +534,8 @@ async fn chunk_entities(
             }
             entity
         })
-        .collect())
+        .collect();
+    Ok((kept, dropped.into_inner()))
 }
 
 /// `EntityExtractor._deduplicate_entities`.
@@ -456,11 +544,16 @@ fn dedupe_entities(entities: Vec<Map<String, Value>>) -> Vec<Map<String, Value>>
     let mut index: HashMap<(String, String), usize> = HashMap::new();
     for entity in entities {
         let kind = text_of(entity.get("type")).unwrap_or_else(|| "unknown".to_owned());
+        // `properties.name`, else `id`, as before (so entities that worked
+        // keep their key), else the accepted name of `entity_name`: an
+        // entity that carries only a top-level `name` is its own entity.
         let name = entity
             .get("properties")
             .and_then(|p| p.get("name"))
             .or_else(|| entity.get("id"))
             .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| entity_name(&entity))
             .unwrap_or_default();
         let normalized =
             elitea_engine_core::pystr::strip(&name.to_lowercase()).replace(['_', '-'], " ");
@@ -493,7 +586,7 @@ async fn chunk_facts(
     code: bool,
     tuning: Tuning,
     stop: &StopSignal,
-) -> Result<Vec<Map<String, Value>>, Unanswered> {
+) -> Result<(Vec<Map<String, Value>>, usize), Unanswered> {
     let tables = assets::assets();
     let prompt = if code {
         assets::render(
@@ -518,13 +611,30 @@ async fn chunk_facts(
     };
     // A fact chunk that fails gives no fact, as in Python; one that failed
     // for a passing reason is counted, and its file read again (#3925).
-    let answer = ask_json(model, &prompt, tuning, |n| tuning.retry_unit * n, stop).await?;
+    let dropped = std::sync::atomic::AtomicUsize::new(0);
+    let answer = ask_json(
+        model,
+        &prompt,
+        tuning,
+        |n| tuning.retry_unit * n,
+        stop,
+        |answer| {
+            listed(
+                answer,
+                "facts",
+                "a fact with a fact_type",
+                is_fact,
+                &dropped,
+            )
+        },
+    )
+    .await?;
     let allowed = if code {
         &tables.code_fact_types
     } else {
         &tables.fact_types
     };
-    Ok(answer
+    let kept = answer
         .into_iter()
         .filter_map(|value| match value {
             Value::Object(fields) => Some(fields),
@@ -550,7 +660,8 @@ async fn chunk_facts(
             fact.entry("confidence").or_insert(json!(0.7));
             Some(fact)
         })
-        .collect())
+        .collect();
+    Ok((kept, dropped.into_inner()))
 }
 
 fn md5_hex(text: &str) -> String {
@@ -747,16 +858,20 @@ pub async fn extract_file(
     });
     let fact_calls = async {
         let mut facts = Vec::new();
-        let mut failed = HashSet::new();
+        let mut tally = Tally::default();
         for (index, chunk) in chunks.iter().enumerate() {
             let found =
                 match chunk_facts(model, chunk, path, source_toolkit, code, tuning, stop).await {
-                    Ok(found) => found,
+                    Ok((found, dropped)) => {
+                        tally.dropped += dropped;
+                        found
+                    }
                     Err(Unanswered::Ended(error)) => return Err(error),
                     Err(unanswered) => {
-                        if unanswered_chunk(path, chunk.start_line, "facts", &unanswered) {
-                            failed.insert(index);
-                        }
+                        tally.record(
+                            index,
+                            unanswered_chunk(path, chunk.start_line, "facts", &unanswered),
+                        );
                         continue;
                     }
                 };
@@ -765,52 +880,94 @@ pub async fn extract_file(
                 facts.push(fact);
             }
         }
-        Ok::<_, EngineError>((dedupe_facts(facts), failed))
+        Ok::<_, EngineError>((dedupe_facts(facts), tally))
     };
     let (entity_results, facts) =
         tokio::join!(futures_util::future::join_all(entity_calls), fact_calls);
     if stop.is_requested() {
         return Err(EngineError::cancelled());
     }
-    let (facts, mut failed) = facts?;
+    let (facts, mut tally) = facts?;
     let mut raw_entities = Vec::new();
     for (index, start_line, result) in entity_results {
         match result {
-            Ok(entities) => raw_entities.extend(entities.into_iter().map(|mut entity| {
-                shift_lines(&mut entity, start_line);
-                entity
-            })),
+            Ok((entities, dropped)) => {
+                tally.dropped += dropped;
+                raw_entities.extend(entities.into_iter().map(|mut entity| {
+                    shift_lines(&mut entity, start_line);
+                    entity
+                }));
+            }
             Err(Unanswered::Ended(error)) => return Err(error),
             Err(unanswered) => {
-                if unanswered_chunk(path, start_line, "entities", &unanswered) {
-                    failed.insert(index);
-                }
+                tally.record(
+                    index,
+                    unanswered_chunk(path, start_line, "entities", &unanswered),
+                );
             }
         }
     }
     // A chunk whose entities or facts failed is one failed chunk.
-    let failed_chunks = failed.len();
+    // A chunk is counted once: a chunk whose entities failed for a passing
+    // reason and whose facts were unusable is a failed chunk (it is read
+    // again), not an unreadable one.
+    let failed_chunks = tally.failed.len();
+    let unreadable_chunks = tally.unreadable.difference(&tally.failed).count();
+    let dropped_items = tally.dropped;
     let mut entities = convert_entities(raw_entities, input);
     entities.extend(convert_facts(facts, input));
     Ok(ModelExtraction {
         entities,
         failed_chunks,
+        unreadable_chunks,
+        dropped_items,
     })
 }
 
-/// Log a chunk the model gave nothing for; whether it counts as failed
-/// (its file is read again): only for a passing reason.
-fn unanswered_chunk(path: &str, start_line: usize, what: &str, unanswered: &Unanswered) -> bool {
+/// What became of a chunk the model gave nothing for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lost {
+    /// A passing reason: the chunk counts as failed, and its file is read
+    /// again.
+    Failed,
+    /// A lasting reason (not JSON, the wrong form, a refused request): the
+    /// chunk gives nothing, is counted and reported, and is not read again.
+    Unreadable,
+    /// A stop or a refusal: the caller passes it on.
+    Ended,
+}
+
+/// The chunks of one file the model gave nothing for, by index.
+#[derive(Debug, Default)]
+struct Tally {
+    failed: HashSet<usize>,
+    unreadable: HashSet<usize>,
+    /// Items of usable answers that were not of the form asked for.
+    dropped: usize,
+}
+
+impl Tally {
+    fn record(&mut self, index: usize, lost: Lost) {
+        match lost {
+            Lost::Failed => self.failed.insert(index),
+            Lost::Unreadable => self.unreadable.insert(index),
+            Lost::Ended => false,
+        };
+    }
+}
+
+/// Log a chunk the model gave nothing for, and say what becomes of it.
+fn unanswered_chunk(path: &str, start_line: usize, what: &str, unanswered: &Unanswered) -> Lost {
     match unanswered {
         Unanswered::Transient(reason) => {
             tracing::warn!(path, start_line, what, %reason, "a model chunk failed after every retry; the next run reads the file again");
-            true
+            Lost::Failed
         }
         Unanswered::Persistent(reason) => {
-            tracing::debug!(path, start_line, what, %reason, "a model chunk gave nothing");
-            false
+            tracing::warn!(path, start_line, what, %reason, "a model chunk gave no usable answer after every retry; it is left out and counted");
+            Lost::Unreadable
         }
-        Unanswered::Ended(_) => false,
+        Unanswered::Ended(_) => Lost::Ended,
     }
 }
 
@@ -849,7 +1006,11 @@ fn convert_entities(
     ];
     let mut converted = Vec::new();
     for entity in dedupe_entities(raw_entities) {
-        let name = text_of(entity.get("name")).unwrap_or_else(|| "unnamed".to_owned());
+        // No entity is made up for an item without a name: the answer's
+        // form was checked, and a checkpoint of an older run is not trusted.
+        let Some(name) = entity_name(&entity) else {
+            continue;
+        };
         let kind = types::normalize_ingestion(
             &text_of(entity.get("type")).unwrap_or_else(|| "unknown".to_owned()),
         );
@@ -1121,12 +1282,15 @@ pub async fn extract_relations(
         return Ok(Some(Vec::new()));
     };
     Ok(match ask_relations(model, &prompt, tuning, stop).await? {
-        RelationAnswer::Answered(answer) => Some(resolve_relations(&answer, path, resolver)),
+        RelationAnswer::Answered(answer, _) => Some(resolve_relations(&answer, path, resolver)),
         RelationAnswer::Unread(reason) => {
             tracing::warn!(path, %reason, "the model relation step failed after every retry; the next run reads the file again");
             None
         }
-        RelationAnswer::Nothing => Some(Vec::new()),
+        RelationAnswer::Nothing(reason) => {
+            tracing::warn!(path, %reason, "the model gave no usable relations for the file; they are left out and the file is not read again");
+            Some(Vec::new())
+        }
     })
 }
 
@@ -1170,14 +1334,18 @@ pub fn relation_prompt(text: &str, file_entities: &[(String, String, String)]) -
 #[derive(Debug)]
 pub enum RelationAnswer {
     /// The model's answer.
-    Answered(Vec<Value>),
+    /// The relation items, and how many of the answer's items were not of
+    /// the form asked for and were left out.
+    Answered(Vec<Value>, usize),
     /// Every attempt failed for a passing reason (`transient_failure`):
     /// the file is recorded as incomplete and read again (#3925).
     Unread(String),
     /// Every attempt failed for a lasting reason (an answer that is not
-    /// JSON, a refused request): no relation, as in Python, and the file is
-    /// not read again.
-    Nothing,
+    /// JSON or has the wrong form, a refused request): no relation, as in
+    /// Python, and the file is not read again. The run counts it
+    /// ([`ModelRelations::unreadable`](crate::ingest::ModelRelations)) and
+    /// says so. The reason is the last attempt's.
+    Nothing(String),
 }
 
 /// The model's answer to a relation prompt.
@@ -1192,11 +1360,21 @@ pub async fn ask_relations(
     stop: &StopSignal,
 ) -> Result<RelationAnswer, EngineError> {
     let delay = |n: u32| tuning.retry_unit / 10 * 2u32.saturating_pow(n - 1);
-    match ask_json(model, prompt, tuning, delay, stop).await {
-        Ok(answer) => Ok(RelationAnswer::Answered(answer)),
+    let dropped = std::sync::atomic::AtomicUsize::new(0);
+    let relations = |answer| {
+        listed(
+            answer,
+            "relations",
+            "a relation with source_id and target_id",
+            is_relation,
+            &dropped,
+        )
+    };
+    match ask_json(model, prompt, tuning, delay, stop, relations).await {
+        Ok(answer) => Ok(RelationAnswer::Answered(answer, dropped.into_inner())),
         Err(Unanswered::Ended(error)) => Err(error),
         Err(Unanswered::Transient(reason)) => Ok(RelationAnswer::Unread(reason)),
-        Err(Unanswered::Persistent(_)) => Ok(RelationAnswer::Nothing),
+        Err(Unanswered::Persistent(reason)) => Ok(RelationAnswer::Nothing(reason)),
     }
 }
 
@@ -1257,7 +1435,12 @@ pub fn extraction_to_value(extraction: &ModelExtraction) -> Value {
             })
         })
         .collect();
-    json!({"entities": entities, "failed_chunks": extraction.failed_chunks})
+    json!({
+        "entities": entities,
+        "failed_chunks": extraction.failed_chunks,
+        "unreadable_chunks": extraction.unreadable_chunks,
+        "dropped_items": extraction.dropped_items,
+    })
 }
 
 /// [`extraction_to_value`] read back; `None` for a value it did not write.
@@ -1279,9 +1462,22 @@ pub fn extraction_from_value(value: &Value) -> Option<ModelExtraction> {
         })
         .collect::<Option<Vec<_>>>()?;
     let failed_chunks = usize::try_from(value.get("failed_chunks")?.as_u64()?).ok()?;
+    // Absent in a checkpoint written before the count existed.
+    let unreadable_chunks = value
+        .get("unreadable_chunks")
+        .and_then(Value::as_u64)
+        .and_then(|count| usize::try_from(count).ok())
+        .unwrap_or(0);
+    let dropped_items = value
+        .get("dropped_items")
+        .and_then(Value::as_u64)
+        .and_then(|count| usize::try_from(count).ok())
+        .unwrap_or(0);
     Some(ModelExtraction {
         entities,
         failed_chunks,
+        unreadable_chunks,
+        dropped_items,
     })
 }
 
