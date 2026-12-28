@@ -29,6 +29,7 @@ func TestTheAssistantGateAdmitsAReadAndAPlanStepAndRefusesEveryChange(t *testing
 	// A plan step is admitted, whatever method it plans: a plan changes nothing.
 	// An entry marked console only may not be planned.
 	write := adminaccess.Action{Method: http.MethodPut, Pattern: "/api/v2/console/auth_users/{mode}"}
+	adminaccess.RegisterPlannable(write)
 	if refusal := adminaccess.AssistantGate([]adminaccess.Action{read, write}, true); refusal != nil {
 		t.Errorf("a plan step of the assistant is refused: %+v", refusal)
 	}
@@ -45,5 +46,25 @@ func TestTheAssistantGateAdmitsAReadAndAPlanStepAndRefusesEveryChange(t *testing
 	group := []adminaccess.Action{read, {Method: http.MethodPost, Pattern: "/api/v2/console/x"}}
 	if refusal := adminaccess.AssistantGate(group, false); refusal == nil {
 		t.Error("a group with a write is admitted")
+	}
+}
+
+// The gate itself admits only the steps of plan tools: the gate step of apply_plan
+// (a POST of the MCP endpoint) names no declared entry, so a plan step with it is
+// refused although it is a plan step.
+func TestTheAssistantGateRefusesThePlanStepOfAVerbOnAPlan(t *testing.T) {
+	declared := adminaccess.Action{Method: http.MethodPut, Pattern: "/api/v2/console/declared/{id}"}
+	adminaccess.RegisterPlannable(declared)
+	if refusal := adminaccess.AssistantGate([]adminaccess.Action{declared}, true); refusal != nil {
+		t.Errorf("a step of a declared plan tool is refused: %+v", refusal)
+	}
+	for name, verb := range map[string]adminaccess.Action{
+		"apply_plan": {Method: http.MethodPost, Pattern: "/mcp/console"},
+		"a confirm":  {Method: http.MethodPost, Pattern: "/api/v2/console/plans/{id}/confirm"},
+	} {
+		refusal := adminaccess.AssistantGate([]adminaccess.Action{verb}, true)
+		if refusal == nil || refusal.Code != adminaccess.CodeTokenCriticalAction {
+			t.Errorf("the plan step of %s is admitted: %+v", name, refusal)
+		}
 	}
 }

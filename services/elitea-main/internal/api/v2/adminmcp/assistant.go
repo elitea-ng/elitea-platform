@@ -61,9 +61,12 @@ type AssistantDB interface {
 // row that is not committed yet.
 //
 // The dispatcher refuses apply_plan and every other tool that writes, whatever
-// the person holds: only the reads and the tools that make a plan are offered, and the step runner's own gate
-// (adminaccess.AssistantGate) refuses a step that would change anything even
-// for a tool that is not in the list.
+// the person holds: only the reads and the tools that make a plan are offered.
+// The step runner's own gate (adminaccess.AssistantGate) is the second barrier,
+// for a tool that is not in the list: it admits a step that would change
+// something only when it is a step of a declared plan tool (the entries of
+// WriteDecls), so the gate steps of apply_plan, confirm, discard and approve
+// are refused by the gate itself.
 type Assistant struct {
 	tools       *Tools
 	db          AssistantDB
