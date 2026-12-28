@@ -125,8 +125,8 @@ describe('finding 2 — filters, search and more rows are all reachable', () => 
         capturedUrls.push(request.url);
         return HttpResponse.json({
           rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: true }],
-          // Three pages at 50 a page, so "Show more" is live.
-          total: 120,
+          // Four pages at 100 a page, so "Show more" is live.
+          total: 320,
         });
       }),
     );
@@ -136,7 +136,7 @@ describe('finding 2 — filters, search and more rows are all reachable', () => 
     await waitFor(() => expect(capturedUrls.length).toBeGreaterThan(0));
     const initial = new URL(capturedUrls[0]!);
     expect(initial.searchParams.get('offset')).toBe('0');
-    expect(initial.searchParams.get('limit')).toBe('50');
+    expect(initial.searchParams.get('limit')).toBe('100');
     expect(initial.searchParams.get('sort_by')).toBe('created_at');
     expect(initial.searchParams.get('sort_order')).toBe('desc');
     expect(initial.searchParams.get('only_new')).toBeNull();
@@ -144,7 +144,7 @@ describe('finding 2 — filters, search and more rows are all reachable', () => 
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Show more' }));
-    await waitFor(() => expect(new URL(capturedUrls.at(-1)!).searchParams.get('offset')).toBe('50'));
+    await waitFor(() => expect(new URL(capturedUrls.at(-1)!).searchParams.get('offset')).toBe('100'));
 
     await user.click(screen.getByRole('tab', { name: 'Unread' }));
     await waitFor(() => expect(new URL(capturedUrls.at(-1)!).searchParams.get('only_new')).toBe('true'));

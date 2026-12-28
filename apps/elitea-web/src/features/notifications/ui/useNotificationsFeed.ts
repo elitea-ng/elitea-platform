@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { useBulkDeleteNotifications, useBulkMarkSeenNotifications, useNotificationsInfiniteList } from '../api/useNotifications';
+import { idsToMarkRead } from '../api/siblings';
 import { describeNotification } from '../lib/describe';
 import { groupNotifications } from '../lib/group';
 import type { NotificationGroup } from '../lib/group';
@@ -9,7 +10,7 @@ import type { NotificationDay } from '../lib/timestamp';
 import type { FeedFilter, FeedKind } from './NotificationsFeedToolbar';
 import type { NotificationToastKind } from './NotificationsToast';
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 100;
 const SEARCH_MIN_LENGTH = 2;
 
 function readParams(filter: FeedFilter, term: string): Record<string, string | boolean> {
@@ -74,8 +75,9 @@ export function useNotificationsFeed(projectId: string) {
   }, []);
   const markSelected = useCallback(() => {
     if (selectedIds.length === 0) return;
-    bulkMark.mutate({ projectId, ids: selectedIds, isSeen: markAsRead }, { onSuccess: () => done(markAsRead ? 'read' : 'unread'), onError: () => setToast('error') });
-  }, [bulkMark, projectId, selectedIds, markAsRead, done]);
+    const wanted = markAsRead ? Promise.all(selectedGroups.map((group) => idsToMarkRead(projectId, group))).then((lists) => [...new Set(lists.flat())]) : Promise.resolve(selectedIds);
+    void wanted.then((ids) => bulkMark.mutate({ projectId, ids, isSeen: markAsRead }, { onSuccess: () => done(markAsRead ? 'read' : 'unread'), onError: () => setToast('error') }));
+  }, [bulkMark, projectId, selectedGroups, selectedIds, markAsRead, done]);
   const deleteSelected = useCallback(() => {
     if (selectedIds.length === 0) return;
     bulkDelete.mutate({ projectId, ids: selectedIds }, { onSuccess: () => done('deleted'), onError: () => setToast('error') });

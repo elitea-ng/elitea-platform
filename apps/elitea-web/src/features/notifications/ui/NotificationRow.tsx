@@ -23,6 +23,7 @@ import { MarkUnreadIcon } from '@/shared/ui/icons/mark-unread-icon';
 import { useBulkMarkSeenNotifications } from '../api/useNotifications';
 import { describeNotification } from '../lib/describe';
 import type { NotificationDescription, NotificationSeverity, NotificationTarget } from '../lib/describe';
+import { idsToMarkRead } from '../api/siblings';
 import { notificationErrorMessage } from '../lib/errorMessage';
 import type { NotificationGroup } from '../lib/group';
 import { notificationBaseUrl } from '../lib/routes';
@@ -92,12 +93,11 @@ export function NotificationRow(props: NotificationRowProps): ReactElement {
   const mark = useCallback(
     (isSeen: boolean) => {
       if (projectId === undefined) return;
-      markSeen.mutate(
-        { projectId, ids: group.ids, isSeen },
-        { onError: (error) => onMarkError?.(notificationErrorMessage(error)) },
-      );
+      void (isSeen ? idsToMarkRead(projectId, group) : Promise.resolve(group.ids)).then((ids) => {
+        markSeen.mutate({ projectId, ids, isSeen }, { onError: (error) => onMarkError?.(notificationErrorMessage(error)) });
+      });
     },
-    [projectId, group.ids, markSeen, onMarkError],
+    [projectId, group, markSeen, onMarkError],
   );
 
   const open = useCallback(

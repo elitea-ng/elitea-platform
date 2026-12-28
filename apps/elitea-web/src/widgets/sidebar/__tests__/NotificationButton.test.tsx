@@ -398,7 +398,7 @@ describe('NotificationButton — popover', () => {
     server.use(
       http.get(LIST_PATH, ({ request }) => {
         const url = new URL(request.url);
-        if (url.searchParams.get('limit') === '20') seen.push(url.searchParams.get('only_new'));
+        if (url.searchParams.get('limit') === '100') seen.push(url.searchParams.get('only_new'));
         return HttpResponse.json({ rows: [], total: 0 });
       }),
     );
@@ -490,12 +490,12 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         const url = new URL(request.url);
         const offset = url.searchParams.get('offset');
         // The bell's own unread-badge query (`pageSize: 1`) also hits this
-        // route at `offset=0`; only the popover's own `limit=20` requests
+        // route at `offset=0`; only the popover's own `limit=100` requests
         // are the ones this test is about.
-        if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
+        if (url.searchParams.get('limit') !== '100') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 22 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 2), total: 22 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 100), total: 102 });
+        if (offset === '100') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 2), total: 22 });
         return HttpResponse.json({ rows: [], total: 22 });
       }),
     );
@@ -503,21 +503,21 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
     await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
 
-    // Group 1: 20 rows, nothing more loaded yet.
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(20));
+    // Group 1: 100 rows, nothing more loaded yet.
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(100));
 
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
 
-    // Group 2 (the last, partial one) APPENDS — group 1's 20 rows are still
+    // Group 2 (the last, partial one) APPENDS — group 1's 100 rows are still
     // on screen, not replaced (ELITEA-0748's own core assertion).
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(22));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(102));
     expect(screen.queryByText('No new notifications right now')).toBeNull();
 
     // A further scroll past the last group must not fire a third request —
     // `hasNextPage` is false once every row is accounted for against `total`.
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(offsetsRequested).toEqual(['0', '20']);
+    expect(offsetsRequested).toEqual(['0', '100']);
   });
 
   it('ELITEA-0747: resets to the first group on close and reopen, and can page again from there', async () => {
@@ -526,10 +526,10 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
       http.get(LIST_PATH, ({ request }) => {
         const url = new URL(request.url);
         const offset = url.searchParams.get('offset');
-        if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
+        if (url.searchParams.get('limit') !== '100') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 25 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 5), total: 25 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 100), total: 105 });
+        if (offset === '100') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 5), total: 25 });
         return HttpResponse.json({ rows: [], total: 25 });
       }),
     );
@@ -537,9 +537,9 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
     await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
 
     await user.click(screen.getByTestId('sidebar-notification-button'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(20));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(100));
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(25));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(105));
 
     await user.click(screen.getByRole('button', { name: 'Close notifications' }));
     await waitFor(() => expect(screen.queryByText('See all notifications')).toBeNull());
@@ -547,11 +547,11 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
     // Reopen: no stale, already-accumulated 25 rows — back to group 1 alone,
     // exactly like the very first open of the session.
     await user.click(screen.getByTestId('sidebar-notification-button'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(20));
-    expect(offsetsRequested).toEqual(['0', '20', '0']);
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(100));
+    expect(offsetsRequested).toEqual(['0', '100', '0']);
 
     // And scrolling still loads the next group correctly post-reopen.
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(25));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(105));
   });
 });

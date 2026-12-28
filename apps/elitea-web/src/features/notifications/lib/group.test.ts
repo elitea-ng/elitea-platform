@@ -21,6 +21,14 @@ describe('groupNotifications', () => {
     expect(groups[0]?.latest.id).toBe('b');
   });
 
+  it('turns 73 old rows of one signal, each with its own signal id, into one group', () => {
+    const rows = Array.from({ length: 73 }, (_, i) => row(`r${i}`, `2026-12-28T10:${String(i % 60).padStart(2, '0')}:00Z`, { ...chain, signalId: `s${i}`, message: 'Critical security signal platform.chain_broken on the platform.' }));
+    const groups = groupNotifications(rows);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.count).toBe(73);
+    expect(new Set(groups[0]?.ids).size).toBe(73);
+  });
+
   it('keeps different types, severities and read states apart', () => {
     const groups = groupNotifications([
       row('a', '2026-12-28T10:00:00Z', chain),

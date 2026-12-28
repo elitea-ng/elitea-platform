@@ -25,7 +25,7 @@ import {
 import { t } from '@/shared/i18n';
 
 /** One group of rows per request; the next group loads when the list is scrolled near its end. */
-const POPOVER_GROUP_SIZE = 20;
+const POPOVER_GROUP_SIZE = 100;
 const SCROLL_LOAD_MORE_THRESHOLD_PX = 48;
 
 type Filter = 'unread' | 'all';
