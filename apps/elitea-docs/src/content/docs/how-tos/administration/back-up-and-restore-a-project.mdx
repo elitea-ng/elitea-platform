@@ -1,0 +1,71 @@
+---
+title: "Back up and restore a project"
+description: "Make a copy of the agents, pipelines, toolkits, skills and agent memory of a project, keep it or download it, and restore it into a new project or into the same one. What is included, what is not, what you must connect again, and the limits."
+---
+
+A **backup** is a file that holds the definitions of a project. A **restore** reads such a file and makes new objects from it. A restore never replaces anything.
+
+Only a project administrator can do this. Three permissions control it: `project.backup.create`, `project.backup.download` and `project.restore.apply`. The project role `admin` holds them. No other role holds them. A platform administrator gets them only when they enter the project through the console in the normal administration mode.
+
+## What a backup holds
+
+| Held | How |
+|---|---|
+| Agents and pipelines, with all their versions, tools, variables and tags | Always (category *Definitions*) |
+| Toolkits and the toolkit settings | Always. Credentials are never in the file. |
+| Skills, with all their versions and package files | Always |
+| Evaluation datasets of agents | Always |
+| What the agents remember for everyone | On by default (category *Agent memory*). You can clear the box. |
+
+The backup also lists what it **does not** hold, with a count, so you can see the gap: for example the files of the project buckets.
+
+Some categories are shown in the dialog but cannot be chosen yet: chats, members, run history, and passwords and keys. The dialog says why for each one.
+
+## What a backup never holds
+
+- Passwords, keys, tokens and the values of secrets. A text that looks like a secret is cut out of the file. The backup lists the object and the field, never the text.
+- Audit records, sessions and access tokens, legal holds, retention rules.
+- Agent identities, delegation grants, approval grants, webhook consents and skill trust. A restore never gives any authority.
+- Budgets and usage, and search indexes. The restore tells you what needs to be indexed again.
+
+If a text is too long to check, or the check fails, the backup fails. It does not skip the text.
+
+## Make a backup
+
+1. Open the project and choose **Back up**.
+2. Choose the categories.
+3. Optional: set a passphrase of at least 14 characters. The whole file is then encrypted. A lost passphrase cannot be recovered.
+4. Start the backup. One backup or restore can run in a project at a time.
+
+The server keeps the file for 7 days, and at most 10 files for each project. You can download it or delete it. Every download is written to the audit log before the first byte is sent. If the audit log cannot be written, nothing is sent.
+
+## Restore
+
+1. Choose **Restore**. Pick a kept backup, or upload a file.
+2. Read the **preview**. It writes nothing. It shows what will be created, which names are taken, and what you must connect again.
+3. Choose the target: **a new project** (you need the right to create projects in the console) or **this project**.
+4. Start the restore. It runs as one step for the definitions: it all happens or none of it happens.
+
+Rules of a restore:
+
+- A name that is taken gets the suffix " (restored)". Nothing is replaced or merged.
+- Every object gets a new id. You become the owner and the author.
+- Triggers, schedules, webhooks and the heartbeat come back switched off. A webhook has no usable secret: use **Regenerate** to see a new one once.
+- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it.
+- A file that was edited by hand cannot add a credential, an id of another project, a system application or any authority. Every object passes the same checks as a normal import.
+
+## Connect again after a restore
+
+The result lists, by name only:
+
+- the credential fields of toolkits that you must enter again;
+- the saved credentials and providers that the toolkits used, which you must pick again;
+- the names of secrets that agents refer to;
+- the models that this installation does not have.
+
+## Limits
+
+- At most 5000 objects, 20000 files in the archive, and 5 GiB for the file.
+- One file of a skill can be 32 MiB at most.
+- A file that is over a limit is refused with a clear message.
+- A file from a newer major version of the format is refused.
