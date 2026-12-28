@@ -13,11 +13,11 @@
 //! the call of the real tool when the model's answer is read. What reaches it
 //! is a call that was refused, and it answers with the reason. Nothing runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use adk_core::{Tool, ToolContext, Toolset};
+use adk_core::{Content, Part, Tool, ToolContext, Toolset};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -70,6 +70,13 @@ struct FreeReads {
     segment: AtomicU32,
     total: AtomicU32,
     history_len: AtomicUsize,
+    /// The tools whose whole definition is in the history of the latest
+    /// request (a `read_tools` answer that is still there).
+    in_history: Mutex<BTreeSet<String>>,
+    /// The answers of the step in progress that brought a definition, and
+    /// those that only pointed back to one in the history.
+    fresh: AtomicBool,
+    repeated: AtomicBool,
 }
 
 impl ToolSurfaceControl {
@@ -105,9 +112,15 @@ impl ToolSurfaceControl {
     #[must_use]
     pub fn free_read(&self, names: &[String]) -> bool {
         let reads = &self.reads;
+        let fresh = reads.fresh.swap(false, Ordering::AcqRel);
+        let repeated = reads.repeated.swap(false, Ordering::AcqRel);
         if names.is_empty() || names.iter().any(|name| name != READ_TOOLS) {
             // A step that calls another tool ends the stretch of reads.
             reads.segment.store(0, Ordering::Release);
+            return false;
+        }
+        if repeated && !fresh {
+            // Everything it asked for is above: a step like any other.
             return false;
         }
         if reads.segment.load(Ordering::Acquire) >= FREE_READS_PER_SEGMENT
@@ -132,6 +145,27 @@ impl ToolSurfaceControl {
     #[must_use]
     pub fn granted_reads(&self) -> u32 {
         self.reads.total.load(Ordering::Acquire)
+    }
+
+    /// Remember which definitions are still whole in the history of the
+    /// request about to be sent: a compaction that removed an answer takes
+    /// its names out again.
+    pub fn note_read_definitions(&self, contents: &[Content]) {
+        let mut read = BTreeSet::new();
+        for part in contents.iter().flat_map(|content| content.parts.iter()) {
+            if let Part::FunctionResponse {
+                function_response, ..
+            } = part
+                && function_response.name == READ_TOOLS
+            {
+                collect_read_names(&function_response.response, &mut read, 0);
+            }
+        }
+        *self
+            .reads
+            .in_history
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = read;
     }
 
     /// The history of a request is shorter than the last one's: it was
@@ -259,7 +293,23 @@ impl Tool for ReadTools {
                     "hint": "Nothing was read.",
                 })
             },
-            |plan| plan.read(&args),
+            |plan| {
+                let read = self
+                    .control
+                    .reads
+                    .in_history
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                let (answer, new) = plan.read_with(&args, &read);
+                let flag = if new {
+                    &self.control.reads.fresh
+                } else {
+                    &self.control.reads.repeated
+                };
+                flag.store(true, Ordering::Release);
+                answer
+            },
         ))
     }
 }
@@ -332,5 +382,25 @@ impl Toolset for RecordingToolset {
             listed.insert(tool.name().to_owned(), self.inner.name().to_owned());
         }
         Ok(tools)
+    }
+}
+
+/// The names of the whole definitions in a `read_tools` answer: the members of
+/// its `tools` that still have their `parameters` (an elided answer has none).
+fn collect_read_names(answer: &Value, read: &mut BTreeSet<String>, depth: usize) {
+    let Some(object) = answer.as_object().filter(|_| depth < 3) else {
+        return;
+    };
+    if let Some(tools) = object.get("tools").and_then(Value::as_array) {
+        for tool in tools {
+            if let Some(name) = tool.get("name").and_then(Value::as_str)
+                && tool.get("parameters").is_some()
+            {
+                read.insert(name.to_owned());
+            }
+        }
+    }
+    for inner in object.values() {
+        collect_read_names(inner, read, depth + 1);
     }
 }

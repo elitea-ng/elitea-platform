@@ -154,7 +154,17 @@ impl Llm for ChildModel {
         _stream: bool,
     ) -> adk_core::Result<LlmResponseStream> {
         let n = self.calls.fetch_add(1, Ordering::SeqCst);
-        let mut offered: Vec<String> = request.tools.keys().cloned().collect();
+        // The two tools of tools on demand (ADR-0073) are bound to every
+        // child; what a child may do is what is left.
+        let mut offered: Vec<String> = request
+            .tools
+            .keys()
+            .filter(|name| {
+                name.as_str() != crate::tool_deferral::READ_TOOLS
+                    && name.as_str() != crate::tool_deferral::CALL_TOOL
+            })
+            .cloned()
+            .collect();
         offered.sort();
         self.offered.lock().unwrap().push(offered);
         let texts = user_texts(&request);
