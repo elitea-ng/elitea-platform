@@ -280,6 +280,10 @@ type Scope struct {
 	Inherited []string
 	// Refuse is set when the enclosing document cannot name its destination.
 	Refuse bool
+	// Complete is set when Inherited already holds every declared destination,
+	// so the resolver does not declare again from the (partial) document it
+	// expands.
+	Complete bool
 }
 
 type scopeKey struct{}
@@ -329,4 +333,27 @@ func scalarText(value any) string {
 		return typed.String()
 	}
 	return ""
+}
+
+// WithType returns a context that names the type of the document that is
+// resolved next. What an enclosing document declared stays in the scope.
+func WithType(ctx context.Context, typ string) context.Context {
+	scope, _ := ScopeFrom(ctx)
+	scope.Type, scope.Complete = typ, false
+	return WithScope(ctx, scope)
+}
+
+// ForSettings returns a context for resolving secret fields of the settings of
+// a document of type typ, where the document that is expanded holds only the
+// secret fields: the destinations are declared from settings.
+func ForSettings(ctx context.Context, typ string, settings map[string]any) context.Context {
+	scope, _ := ScopeFrom(ctx)
+	scope.Type, scope.Complete = typ, true
+	hosts, kind := Declare(typ, settings)
+	if kind != DeclHosts {
+		scope.Refuse = true
+	} else {
+		scope.Inherited = append(append([]string{}, scope.Inherited...), hosts...)
+	}
+	return WithScope(ctx, scope)
 }

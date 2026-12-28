@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
@@ -142,7 +143,10 @@ func (r *CredentialResolver) Resolve(
 		return ResolvedToolkit{}, err
 	}
 
-	expanded, err := r.unsecreter.Unsecret(ctx, projectID, configuration.Data)
+	// The repository host is where the credentials go.
+	expanded, err := r.unsecreter.Unsecret(
+		secrethosts.WithDestinations(secrethosts.WithType(ctx, configuration.Type), "https://"+host),
+		projectID, configuration.Data)
 	if err != nil {
 		return ResolvedToolkit{}, fmt.Errorf("%w: %s", ErrCredentialsUnavailable, err)
 	}

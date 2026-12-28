@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"io"
 	"maps"
 	"math"
@@ -406,7 +408,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 			return err
 		}
 		walker.configurations++
-		unsecretedPasswordMap, err := m.unsecreter.Unsecret(ctx, ownerProjectID, map[string]any{"password": rawPassword})
+		unsecretedPasswordMap, err := m.unsecreter.Unsecret(secrethosts.ForSettings(ctx, "sql", sqlCfg), ownerProjectID, map[string]any{"password": rawPassword})
 		if err != nil {
 			return err
 		}
@@ -544,7 +546,7 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 				toolkitType,
 				settings,
 				func(admitted map[string]any) (map[string]any, error) {
-					return walker.materializeOwnedMap(ctx, projectID, admitted, 0, true)
+					return walker.materializeOwnedMap(secrethosts.ForSettings(ctx, toolkitType, admitted), projectID, admitted, 0, true)
 				},
 			)
 			if err != nil {
@@ -559,7 +561,7 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 				return err
 			}
 		} else {
-			materialized, err = walker.materializeOwnedMap(ctx, projectID, settings, 0, true)
+			materialized, err = walker.materializeOwnedMap(secrethosts.ForSettings(ctx, toolkitType, settings), projectID, settings, 0, true)
 			if err != nil {
 				return err
 			}
@@ -602,18 +604,19 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkit(
 		toolkit = maps.Clone(toolkit)
 		toolkit["settings"] = settings
 	}
-	materialized, err := walker.materializeOwnedMap(ctx, projectID, toolkit, 0, true)
+	materialized, err := walker.materializeOwnedMap(secrethosts.ForSettings(ctx, toolkitType, settings), projectID, toolkit, 0, true)
 	if err != nil {
 		return nil, currentMaterializationError(ctx, err)
 	}
 	if mcpHeaders {
-		resolved, err := m.projectOnlyHeaders(ctx, projectID, headers)
-		if err != nil {
-			return nil, currentMaterializationError(ctx, err)
-		}
 		materializedSettings, ok := materialized["settings"].(map[string]any)
 		if !ok {
 			return nil, ErrContentRejected
+		}
+		// The headers go to the address the expanded settings hold.
+		resolved, err := m.projectOnlyHeaders(secrethosts.ForSettings(ctx, toolkitType, materializedSettings), projectID, headers)
+		if err != nil {
+			return nil, currentMaterializationError(ctx, err)
 		}
 		materializedSettings[mcpHeadersSetting] = resolved
 	}
@@ -711,7 +714,11 @@ func (w *currentFrozenConfigurationWalker) maskNestedConfigurations(
 				return nil, nil, errInvalidCurrentFrozenConfiguration
 			}
 			w.configurations++
-			materialized, err := w.materializeOwnedMap(ctx, projectID, value, depth, false)
+			nestedCtx := ctx
+			if nestedType, _ := value["configuration_type"].(string); nestedType != "" {
+				nestedCtx = secrethosts.WithType(ctx, nestedType)
+			}
+			materialized, err := w.materializeOwnedMap(nestedCtx, projectID, value, depth, false)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -943,6 +950,12 @@ func currentMaterializationError(ctx context.Context, err error) error {
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	// A reference that a list of allowed hosts refuses keeps its message: it
+	// names the secret and the host, never a value.
+	var refusal *secrethosts.Refusal
+	if errors.As(err, &refusal) {
+		return fmt.Errorf("%w: %w", ErrContentRejected, refusal)
 	}
 	if errors.Is(err, configurationapp.ErrInvalidCurrentExpansion) ||
 		errors.Is(err, configurationapp.ErrCurrentExpansionNotFound) ||

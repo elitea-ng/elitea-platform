@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"strings"
 	"unicode"
 
@@ -151,7 +152,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 	}
 	// Unsecret strictly the sealed password field; never pass host, username,
 	// or nested structures through vault expansion.
-	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, ownerProjectID, map[string]any{"password": rawPassword})
+	unsecretedPasswordMap, err := c.unsecreter.Unsecret(secrethosts.ForSettings(ctx, "sql", frozenConfig), ownerProjectID, map[string]any{"password": rawPassword})
 	if err != nil {
 		if isContextErr(ctx, err) {
 			return dbaction.MaterializedSQLCredential{}, contextErr(ctx, err)

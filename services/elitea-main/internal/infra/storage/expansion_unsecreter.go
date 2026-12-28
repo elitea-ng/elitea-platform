@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 )
 
 const (
@@ -38,6 +39,27 @@ type CurrentVaultUnsecreter struct {
 	// projectOnly disables the admin-vault fallback. See
 	// NewCurrentProjectVaultUnsecreter.
 	projectOnly bool
+	// requireHosts answers whether a project secret must carry a list of
+	// allowed hosts (the administrator setting of issue 4105). nil: it need not.
+	requireHosts HostsRequirement
+}
+
+// HostsRequirement reads the administrator setting "a project secret needs a
+// list of allowed hosts". An error is a refusal, never "not required".
+type HostsRequirement func(ctx context.Context) (bool, error)
+
+// WithHostsRequirement returns the unsecreter with the setting reader set. It
+// keeps the fallback mode of u.
+func (u *CurrentVaultUnsecreter) WithHostsRequirement(requirement HostsRequirement) *CurrentVaultUnsecreter {
+	owned := *u
+	owned.requireHosts = requirement
+	return &owned
+}
+
+// boundLookup is what a vault offers that answers a secret with a list of
+// allowed hosts (centrysecrets.Vault). A vault without it holds no list.
+type boundLookup interface {
+	LookupBound(string) (centrysecrets.Secret, error)
 }
 
 func NewCurrentVaultUnsecreter(vaults SecretVaultLoader) (*CurrentVaultUnsecreter, error) {
@@ -95,6 +117,9 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 		return nil, err
 	}
 	result := value.(map[string]any)
+	if err := walker.enforceHosts(result, u.requireHosts); err != nil {
+		return nil, err
+	}
 	encoded, err := json.Marshal(result)
 	if err != nil || len(encoded) > maxCurrentUnsecretOutput {
 		clearContentBytes(encoded)
@@ -124,6 +149,10 @@ func ToolkitSecretCredentialID(projectID objectids.ProjectID, name string) strin
 type currentSecretResolution struct {
 	value string
 	found bool
+	// hosts is the list of allowed hosts of the secret; empty: none.
+	hosts []string
+	// fromProject is set for a secret the project's own vault held.
+	fromProject bool
 }
 
 type currentUnsecretWalker struct {
@@ -292,9 +321,20 @@ func (w *currentUnsecretWalker) resolve(name string) (currentSecretResolution, e
 	if err != nil {
 		return currentSecretResolution{}, err
 	}
-	secret, err := projectVault.Lookup(name)
+	var secret centrysecrets.Secret
+	if bound, ok := projectVault.(boundLookup); ok {
+		secret, err = bound.LookupBound(name)
+	} else {
+		secret, err = projectVault.Lookup(name)
+	}
 	if err == nil {
-		return w.cacheSecret(name, secret)
+		resolution, cacheErr := w.cacheSecret(name, secret)
+		if cacheErr == nil {
+			resolution.fromProject = true
+			resolution.hosts = secret.AllowedHosts
+			w.resolved[name] = resolution
+		}
+		return resolution, cacheErr
 	}
 	if contextErr := w.ctx.Err(); contextErr != nil {
 		return currentSecretResolution{}, contextErr
@@ -431,3 +471,67 @@ func currentUnsecretDependencyError(ctx context.Context, err error) error {
 }
 
 var _ configurationapp.CurrentExpansionUnsecreter = (*CurrentVaultUnsecreter)(nil)
+
+// enforceHosts applies the lists of allowed hosts (issue 4105) to the document
+// that was just expanded. It runs after the expansion, so an address that
+// itself comes from a secret is read as the value it has.
+//
+//   - A project secret with no list is used as before, unless the
+//     administrator setting requires one.
+//   - A secret with a list is used only when the document names where it goes
+//     (secrethosts.Declare for its type, the destinations the caller or the
+//     enclosing toolkit gave, and every address found in the document) and
+//     every one of them is on the list.
+//
+// Every refusal is a *secrethosts.Refusal that names the secret and the host.
+func (w *currentUnsecretWalker) enforceHosts(result map[string]any, requirement HostsRequirement) error {
+	var bound, unbound []string
+	for name, resolution := range w.resolved {
+		if !resolution.found || !resolution.fromProject {
+			continue
+		}
+		if len(resolution.hosts) > 0 {
+			bound = append(bound, name)
+		} else {
+			unbound = append(unbound, name)
+		}
+	}
+	sort.Strings(bound)
+	sort.Strings(unbound)
+	if len(unbound) > 0 && requirement != nil {
+		required, err := requirement(w.ctx)
+		if err != nil {
+			if contextErr := w.ctx.Err(); contextErr != nil {
+				return contextErr
+			}
+			return &secrethosts.Refusal{Secret: unbound[0], Kind: secrethosts.KindUnreadable}
+		}
+		if required {
+			return &secrethosts.Refusal{Secret: unbound[0], Kind: secrethosts.KindListRequired}
+		}
+	}
+	if len(bound) == 0 {
+		return nil
+	}
+	scope, hasScope := secrethosts.ScopeFrom(w.ctx)
+	if !hasScope || scope.Refuse {
+		return &secrethosts.Refusal{Secret: bound[0], Kind: secrethosts.KindNoDestination}
+	}
+	var declared []string
+	if !scope.Complete {
+		hosts, kind := secrethosts.Declare(scope.Type, result)
+		if kind != secrethosts.DeclHosts {
+			return &secrethosts.Refusal{Secret: bound[0], Kind: secrethosts.KindNoDestination}
+		}
+		declared = hosts
+	}
+	declared = append(declared, scope.Inherited...)
+	scanned := append(secrethosts.DestinationsIn(result), secrethosts.DestinationsFrom(w.ctx)...)
+	destinations := secrethosts.Merge(declared, scanned)
+	for _, name := range bound {
+		if err := secrethosts.Check(name, w.resolved[name].hosts, destinations); err != nil {
+			return err
+		}
+	}
+	return nil
+}
