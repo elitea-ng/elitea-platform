@@ -279,6 +279,17 @@ impl ToolSurfaceControl {
             .unwrap_or_else(PoisonError::into_inner) = read;
     }
 
+    /// Whether the whole definition of `name` is in the history of the latest
+    /// request (a `read_tools` answer that is still there).
+    #[must_use]
+    pub fn definition_read(&self, name: &str) -> bool {
+        self.reads
+            .in_history
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(name)
+    }
+
     /// The history of a request is shorter than the last one's: it was
     /// summarized, and 5 more reads are free.
     pub fn note_history(&self, len: usize) {
@@ -483,7 +494,7 @@ impl Tool for CallTool {
                         "hint": "Nothing ran. Stop repeating it. Tell the person what you could not do, or use another tool.",
                     });
                 }
-                plan.refusal_for(&args)
+                plan.refusal_for_with(&args, &|name| self.control.definition_read(name))
             },
         ))
     }

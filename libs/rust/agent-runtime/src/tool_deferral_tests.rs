@@ -1347,3 +1347,100 @@ fn the_two_control_tools_have_schemas_every_provider_profile_accepts() {
         "{arguments}"
     );
 }
+
+fn read_file_declaration() -> Value {
+    // The schema of the artifact toolkit's `read_file`, as bound.
+    json!({
+        "name": "read_file",
+        "description": "Read one file from this project's artifact bucket.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "filename": {"type": "string", "minLength": 1},
+                "bucket_name": {"type": "string"},
+                "filepath": {"type": "string", "minLength": 1},
+                "start_line": {"type": "integer", "minimum": 1}
+            },
+            "additionalProperties": false
+        }
+    })
+}
+
+/// A call of a deferred tool whose definition the run has not read, with an
+/// argument its schema does not declare, is refused with the definition. A
+/// tool whose schema allows other keys, a read tool, a call after the
+/// definition was read, and a direct tool are not.
+#[test]
+fn guessed_argument_names_of_an_unread_definition_are_refused_with_it() {
+    let mut request = big_request();
+    request
+        .tools
+        .insert("read_file".to_owned(), read_file_declaration());
+    request.tools.insert(
+        "free_form".to_owned(),
+        json!({"name": "free_form", "description": "d", "parameters": {
+            "type": "object",
+            "properties": {"a": {"type": "string"}},
+            "additionalProperties": true
+        }}),
+    );
+    request.tools.insert(
+        "patterned".to_owned(),
+        json!({"name": "patterned", "description": "d", "parameters": {
+            "type": "object",
+            "properties": {"a": {"type": "string"}},
+            "patternProperties": {"^x_": {"type": "string"}}
+        }}),
+    );
+    request.tools.insert(
+        "typed_extras".to_owned(),
+        json!({"name": "typed_extras", "description": "d", "parameters": {
+            "type": "object",
+            "properties": {"a": {"type": "string"}},
+            "additionalProperties": {"type": "string"}
+        }}),
+    );
+    let plan = defer(request).plan.expect("deferred");
+    for name in ["read_file", "free_form", "patterned", "typed_extras"] {
+        assert!(plan.is_deferred(name), "{name} is deferred");
+    }
+    let unread = |_: &str| false;
+    let guessed = json!({"name": "read_file", "arguments": {"name": "registry-a.txt"}});
+    assert!(matches!(
+        plan.resolve_call_with(CALL_TOOL, &guessed, &unread),
+        CallOutcome::Refuse { .. }
+    ));
+    let answer = plan.refusal_for_with(&guessed, &unread);
+    assert!(
+        answer["error"]
+            .as_str()
+            .is_some_and(|text| text.contains("not an argument")),
+        "{answer}"
+    );
+    assert_eq!(
+        answer["definition"]["parameters"]["properties"]["filename"]["type"], "string",
+        "{answer}"
+    );
+    // The right name passes without a read.
+    let right = json!({"name": "read_file", "arguments": {"filename": "registry-a.txt"}});
+    assert!(matches!(
+        plan.resolve_call_with(CALL_TOOL, &right, &unread),
+        CallOutcome::Replace { .. }
+    ));
+    // After the definition was read, the call goes on to the tool.
+    assert!(matches!(
+        plan.resolve_call_with(CALL_TOOL, &guessed, &|name| name == "read_file"),
+        CallOutcome::Replace { .. }
+    ));
+    // A tool that allows other keys.
+    for name in ["free_form", "patterned", "typed_extras"] {
+        let call = json!({"name": name, "arguments": {"a": "1", "x_other": "2"}});
+        assert!(
+            matches!(
+                plan.resolve_call_with(CALL_TOOL, &call, &unread),
+                CallOutcome::Replace { .. }
+            ),
+            "{name}"
+        );
+    }
+}

@@ -154,7 +154,11 @@ impl AdmittedTools {
         {
             control.note_surface_used();
         }
-        let outcome = plan.resolve_call(&name, &args);
+        let outcome = plan.resolve_call_with(&name, &args, &|tool| {
+            self.control
+                .as_ref()
+                .is_none_or(|control| control.definition_read(tool))
+        });
         if let Some(record) = &self.record {
             // How the model produced it, for writing the history back exactly:
             // under the name the call has in the history.
