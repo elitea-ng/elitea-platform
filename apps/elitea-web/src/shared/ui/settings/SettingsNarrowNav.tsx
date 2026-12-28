@@ -50,7 +50,13 @@ export function SettingsNarrowNav({ sections, currentLabel, onItemClick }: Setti
 }
 
 // An unfolded menu is taller than a short window: it scrolls inside, and the page below keeps its room.
-const panelSx: SxProps<Theme> = { maxHeight: '60vh', overflowY: 'auto' };
+const panelSx: SxProps<Theme> = (theme) => ({
+  maxHeight: '50vh',
+  overflowY: 'auto',
+  // The edge says where the menu ends and the page begins.
+  borderBottom: `0.0625rem solid ${theme.vars.palette.border.table ?? 'transparent'}`,
+  boxShadow: `0 0.5rem 0.5rem -0.5rem ${theme.vars.palette.border.table ?? 'transparent'}`,
+});
 
 const rootSx: SxProps<Theme> = { flexShrink: 0, width: '100%' };
 

@@ -83,7 +83,8 @@ function projectAIConfigurationStyles(theme: ReturnType<typeof useTheme>) {
     },
     fieldsGrid: {
       display: 'grid',
-      gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+      // By the width of the pane, not of the window: Settings keeps a menu beside it.
+      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 18rem), 1fr))',
       gap: '1rem',
     },
   };
