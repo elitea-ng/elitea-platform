@@ -20,11 +20,36 @@ const permissionsUrl = (url: URL): boolean => /\/api\/v2\/auth\/permissions\/pro
 
 const projectOf = (route: Route): string => new URL(route.request().url()).pathname.split('/').pop() ?? '';
 
-function provider(project: string, id: string, title: string, type: string, host: string, ok = true): Record<string, unknown> {
-  return { id, project_id: project, elitea_title: title, label: title, type, section: 'ai_credentials', shared: false, status_ok: ok, data: { api_base: `https://${host}/v1` } };
+function provider(
+  project: string,
+  id: string,
+  title: string,
+  type: string,
+  host: string,
+  ok = true,
+): Record<string, unknown> {
+  return {
+    id,
+    project_id: project,
+    elitea_title: title,
+    label: title,
+    type,
+    section: 'ai_credentials',
+    shared: false,
+    status_ok: ok,
+    data: { api_base: `https://${host}/v1` },
+  };
 }
 
-function model(project: string, id: string, name: string, section: string, ref: string, extra: Record<string, unknown> = {}, ok = true): Record<string, unknown> {
+function model(
+  project: string,
+  id: string,
+  name: string,
+  section: string,
+  ref: string,
+  extra: Record<string, unknown> = {},
+  ok = true,
+): Record<string, unknown> {
   return {
     id,
     project_id: project,
@@ -54,16 +79,34 @@ function rowsFor(project: string): Record<string, unknown[]> {
   };
 }
 
-const CATALOGUE = (project: string): Record<string, unknown> => ({
-  total: 3,
-  items: [
-    { name: 'gpt-4o', project_id: project, shared: false, default: true, supports_vision: true, supports_reasoning: false },
-    { name: 'gpt-4o-mini', project_id: project, shared: false, default: false },
-    { name: 'qwen3-32b', project_id: project, shared: false, default: false, supports_reasoning: true },
-  ],
-  default_model_name: 'gpt-4o',
-  default_model_project_id: project,
-});
+const CATALOGUE = (project: string, section: string): Record<string, unknown> => {
+  if (section === 'embedding') {
+    return {
+      total: 1,
+      items: [{ name: 'text-embedding-3-small', project_id: project, shared: false, default: true }],
+      default_model_name: 'text-embedding-3-small',
+      default_model_project_id: project,
+    };
+  }
+  if (section !== 'llm') return { total: 0, items: [] };
+  return {
+    total: 3,
+    items: [
+      {
+        name: 'gpt-4o',
+        project_id: project,
+        shared: false,
+        default: true,
+        supports_vision: true,
+        supports_reasoning: false,
+      },
+      { name: 'gpt-4o-mini', project_id: project, shared: false, default: false },
+      { name: 'qwen3-32b', project_id: project, shared: false, default: false, supports_reasoning: true },
+    ],
+    default_model_name: 'gpt-4o',
+    default_model_project_id: project,
+  };
+};
 
 interface Served {
   readonly rows?: (project: string) => Record<string, unknown[]>;
@@ -73,12 +116,17 @@ interface Served {
 
 async function serve(page: Page, served: Served): Promise<void> {
   await page.route(configurationsUrl, (route) => {
-    if (served.fail !== undefined) return route.fulfill({ status: served.fail, json: { message: 'The configurations service did not answer.' } });
+    if (served.fail !== undefined)
+      return route.fulfill({ status: served.fail, json: { message: 'The configurations service did not answer.' } });
     const section = new URL(route.request().url()).searchParams.get('section') ?? '';
     const items = (served.rows?.(projectOf(route)) ?? {})[section] ?? [];
     return route.fulfill({ json: { total: items.length, items } });
   });
-  await page.route(modelsUrl, (route) => route.fulfill({ json: CATALOGUE(projectOf(route)) }));
+  await page.route(modelsUrl, (route) =>
+    route.fulfill({
+      json: CATALOGUE(projectOf(route), new URL(route.request().url()).searchParams.get('section') ?? 'llm'),
+    }),
+  );
   if (served.readOnly === true) {
     await page.route(permissionsUrl, async (route) => {
       const response = await route.fetch();
@@ -89,17 +137,24 @@ async function serve(page: Page, served: Served): Promise<void> {
   }
 }
 
-async function open(page: Page, served: Served, landmark: string): Promise<void> {
+async function open(page: Page, served: Served, landmark: string, narrow = false): Promise<void> {
   const projectName = await selectProject(page, undefined);
   await serve(page, served);
   await page.goto(BASE_URL + '/app/settings/model-configuration', { waitUntil: 'domcontentloaded' });
   await shellSettled(page, projectName);
   await expect(page.getByTestId(landmark)).toBeVisible({ timeout: 20_000 });
+  // The narrow window is applied after the shell has settled at full width: its sidebar folds away below the
+  // breakpoint, and `shellSettled` looks for the sidebar's links.
+  if (narrow) await page.setViewportSize({ width: 390, height: 844 });
   await settle(page);
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
-  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: false, mask: volatileRegions(page), ...SNAPSHOT_TOLERANCE });
+  await expect(page).toHaveScreenshot(`${name}.png`, {
+    fullPage: false,
+    mask: volatileRegions(page),
+    ...SNAPSHOT_TOLERANCE,
+  });
 }
 
 test.describe('AI Providers states', () => {
@@ -138,8 +193,7 @@ test.describe('AI Providers states', () => {
 
   test('@visual ai-providers-narrow', async ({ page }) => {
     // @covers /settings/model-configuration
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, { rows: rowsFor }, 'provider-prov-openai');
+    await open(page, { rows: rowsFor }, 'provider-prov-openai', true);
     await shoot(page, 'ai-providers-narrow');
   });
 });

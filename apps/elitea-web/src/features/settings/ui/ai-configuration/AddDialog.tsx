@@ -100,7 +100,6 @@ export function AddDialog({ open, kind, disabledReason, hasProviders, onChoose, 
       title={t('ai-providers.add.title', 'Add to AI providers')}
       onClose={onClose}
       data-testid="add-dialog"
-      actions={{ node: <Box /> }}
       content={
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {disabledReason === undefined ? null : (

@@ -36,7 +36,8 @@ export interface AIConfigurationProps {
   revealConfigurationId?: string;
 }
 
-function platformLevelReason(addDisabled: boolean): string | undefined {
+function addDisabledReasonOf(addDisabled: boolean, canEdit: boolean): string | undefined {
+  if (!canEdit) return t('ai-providers.readOnly.permission', 'You need the right to edit configurations in this project.');
   return addDisabled ? t('ai-configuration.addModelDisabled', 'This deployment keeps models at the platform level. Ask your administrator to add one.') : undefined;
 }
 
@@ -62,7 +63,7 @@ export const AIConfiguration = memo(function AIConfiguration({ projectId, reveal
   const data = useProviderPage(projectId);
   const { page, isLoading, error, connections } = data;
   const { actions, add, remove } = useAIProvidersActions({ projectId, saveDefault: data.defaults.handleDefaultChange, check: connections.revalidate });
-  const addReason = platformLevelReason(data.addDisabled);
+  const addReason = addDisabledReasonOf(data.addDisabled, data.canEdit);
   const ready = !isLoading && error === null;
   const empty = ready && page.providers.length === 0 && page.models.length === 0;
 

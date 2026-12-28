@@ -307,7 +307,9 @@ export function groupByProvider(page: ProviderPageModel, filter: RowFilter): Pro
     if (isFiltering(filter) && models.length === 0 && !providerOnlyHit) continue;
     groups.push({ key: provider.id, provider, models: sortModels(models), needAttention: models.filter(needsAttention).length });
   }
-  groups.sort((a, b) => (a.provider?.name ?? '').localeCompare(b.provider?.name ?? ''));
+  /* What needs a person first, then what works, then the providers with no model; each by name. */
+  const rank = (group: ProviderGroup): number => (group.needAttention > 0 ? 0 : group.models.length > 0 ? 1 : 2);
+  groups.sort((a, b) => rank(a) - rank(b) || (a.provider?.name ?? '').localeCompare(b.provider?.name ?? ''));
   const orphanGroups = [...orphans.entries()]
     .map(([ref, members]): ProviderGroup => {
       const models = visibleModels(members, [ref], filter);

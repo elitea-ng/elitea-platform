@@ -128,6 +128,7 @@ describe('AI Providers', () => {
     renderPage();
 
     expect(await screen.findByTestId('ai-providers-read-only')).toHaveTextContent(/right to edit/i);
+    expect(screen.getByTestId('add-open')).toBeDisabled();
   });
 
   it('shows a first-run state with a way to connect a provider when the project has none', async () => {

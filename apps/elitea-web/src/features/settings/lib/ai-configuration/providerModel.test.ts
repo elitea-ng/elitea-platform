@@ -161,9 +161,9 @@ describe('groupByProvider', () => {
   const page = buildPageModel(input({ configurationsBySection: sections }));
   const all = { query: '', purpose: 'all' as const };
 
-  it('lists providers by name, keeps one with no model, and puts unlinked models last', () => {
+  it('lists providers that need attention first, then those with models, then those with none, and puts unlinked models last', () => {
     const groups = groupByProvider(page, all);
-    expect(groups.map((group) => group.key)).toEqual(['p2', 'p3', 'p1', '', 'ref:gone']);
+    expect(groups.map((group) => group.key)).toEqual(['p1', 'p2', 'p3', '', 'ref:gone']);
     expect(groups.find((group) => group.key === 'p3')?.models).toEqual([]);
   });
 

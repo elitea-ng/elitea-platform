@@ -36,8 +36,11 @@ const CONFIG_PROVIDER_ICONS: Record<string, { path: string }> = {
   },
 };
 
+/** A server tile for a provider whose type has no mark of its own (vLLM, a custom one). */
+const FALLBACK_PATH = 'M4 3h16c.55 0 1 .45 1 1v5c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1V4c0-.55.45-1 1-1zm1 2v3h2V5H5zm-1 8h16c.55 0 1 .45 1 1v5c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-5c0-.55.45-1 1-1zm1 2v3h2v-3H5z';
+
 const resolveIconPath = (iconType: string): string => {
-  return CONFIG_PROVIDER_ICONS[iconType]?.path ?? '';
+  return CONFIG_PROVIDER_ICONS[iconType]?.path ?? FALLBACK_PATH;
 };
 
 export const ProviderIcon = memo(({ iconType }: { iconType: string }) => {
