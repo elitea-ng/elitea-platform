@@ -103,6 +103,11 @@ func readDefinitions(o *Opened) (Definitions, error) {
 	if err := Sanitize(&defs); err != nil {
 		return Definitions{}, err
 	}
+	// A credential that a person put into the file by hand is cut out here,
+	// the same way a backup cuts one out: the file cannot plant one.
+	if err := scrubDefinitions(NewPlatformScrubber(), &defs); err != nil {
+		return Definitions{}, err
+	}
 	return defs, nil
 }
 
@@ -273,6 +278,8 @@ func restoreReason(err error) string {
 		return "archive_limits_exceeded"
 	case errors.Is(err, ErrUnreadable):
 		return "archive_unreadable"
+	case errors.Is(err, ErrScan):
+		return "scan_failed"
 	case errors.Is(err, ErrTargetSuspended):
 		return "project_suspended"
 	}
