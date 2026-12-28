@@ -20,6 +20,7 @@ func (s *Service) chatRestore(ctx context.Context, o *Opened, withChats, withMem
 		}
 	}
 	now := s.now()
+	in.SameInstallation = o.Manifest.Installation != "" && o.Manifest.Installation == s.installationMark(ctx)
 	if _, present := o.Manifest.Entry(ChatsName); !present {
 		return nil, ErrUnreadable
 	}

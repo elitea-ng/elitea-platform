@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"os"
@@ -79,6 +81,7 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 		SecretsPolicy: backupSecretsPolicy{pool: cfg.Pool, permissions: permissions},
 		Chats:         v2core.NewBackupChatSource(core, newAttachmentStore(cfg.Pool)),
 		ChatPolicy:    backupChatPolicy{pool: cfg.Pool},
+		Installation:  installationMark(cfg.Pool),
 		Sealer:        sealer, Audit: auditor, Version: buildinfo.Version, Owner: backupWorkerName(),
 	}
 	sink := v2core.NewBackupSink(core, lifecycle).WithAttachments(newAttachmentStore(cfg.Pool))
@@ -90,6 +93,21 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 		CanCreateProject: func(r *http.Request) (bool, error) {
 			return apimw.HoldsCentralPermission(r.Context(), permissions, adminaccess.ProjectsProjectCreate)
 		},
+	}
+}
+
+// installationMark answers a hash of the identifier of the database cluster. It
+// is written to each archive; a restore compares it with its own. When it cannot
+// be read the answer is empty, and an archive then counts as one of another
+// installation.
+func installationMark(pool *pgxpool.Pool) func(context.Context) string {
+	return func(ctx context.Context) string {
+		var id string
+		if err := pool.QueryRow(ctx, `SELECT system_identifier::text FROM pg_control_system()`).Scan(&id); err != nil || id == "" {
+			return ""
+		}
+		sum := sha256.Sum256([]byte("elitea-installation-v1:" + id))
+		return hex.EncodeToString(sum[:16])
 	}
 }
 

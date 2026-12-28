@@ -61,7 +61,7 @@ func TestALineThatIsBothAChatAndAMessageIsRefused(t *testing.T) {
 
 // Checked by removing the map of known kinds: the kind "system" would then reach
 // the sink as it is, a participant that speaks for the platform.
-func TestAPlantedKindIsNotKeptAndThePersonKeepsNoName(t *testing.T) {
+func TestAPlantedKindIsNotKept(t *testing.T) {
 	lines, err := chatLines(t, headLine)
 	if err != nil || len(lines) != 1 {
 		t.Fatalf("%v %v", lines, err)
@@ -70,8 +70,8 @@ func TestAPlantedKindIsNotKeptAndThePersonKeepsNoName(t *testing.T) {
 	if participants[1].Kind != "dummy" {
 		t.Fatalf("kind %q", participants[1].Kind)
 	}
-	if participants[0].Name != "" {
-		t.Fatalf("the name of a person is kept: %q", participants[0].Name)
+	if participants[0].Name != "Mallory Hacker" {
+		t.Fatalf("the name of a writer is plain text: %q", participants[0].Name)
 	}
 }
 
@@ -375,6 +375,7 @@ func TestTheSettingForOthersIsOffWhenItCannotBeRead(t *testing.T) {
 func TestTheRecordSaysWhatWasLeftOut(t *testing.T) {
 	source := newFakeChats()
 	source.memoryOut = 3
+	source.plan.OtherSources = 4
 	written := writeTestChats(t, source, fakePolicy{}, Definitions{})
 	record := written.result.record
 	if record.Category != CategoryChats || !record.Included || record.Count != 1 {
@@ -389,6 +390,15 @@ func TestTheRecordSaysWhatWasLeftOut(t *testing.T) {
 	}
 	if counts["chats"] != 1 || counts["chat_messages"] != 1 || counts["chat_attachments"] != 2 || counts["personal_memory"] != 1 {
 		t.Fatalf("counts %v", counts)
+	}
+	excluded := map[string]int{}
+	for _, count := range written.result.excluded {
+		excluded[count.Type] = count.Count
+	}
+	// Checked by removing the counts: the summary then says nothing of the chats
+	// of other sources and of the files that no check could read.
+	if excluded["chats_other_sources"] != 4 || excluded["chat_attachments_not_scanned"] != 1 {
+		t.Fatalf("excluded %v", excluded)
 	}
 	data, err := written.reader.ReadAll(PersonalMemoryName, 1<<20)
 	if err != nil || strings.Contains(string(data), "SECRETVALUE") {

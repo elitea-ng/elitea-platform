@@ -122,6 +122,10 @@ type Manifest struct {
 	FormatMinor     int       `json:"format_minor"`
 	CreatedAt       time.Time `json:"created_at"`
 	PlatformVersion string    `json:"platform_version"`
+	// Installation is a mark of the installation that made the archive (a hash,
+	// never an address). A restore compares it with its own mark: a missing or
+	// an unknown mark counts as another installation.
+	Installation string `json:"installation,omitempty"`
 	// SourceProject is information only. A restore never trusts it.
 	SourceProject string           `json:"source_project,omitempty"`
 	Categories    []CategoryRecord `json:"categories"`

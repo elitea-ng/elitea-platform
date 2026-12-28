@@ -158,6 +158,8 @@ func (s *chatSetting) set(on bool) {
 	s.on = on
 }
 
+const testInstallation = "test-installation"
+
 type chatHarness struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
@@ -187,6 +189,7 @@ func newChatHarness(t *testing.T) *chatHarness {
 		Store: projectbackup.NewStore(pool), Source: eliteacore.NewBackupSource(handler), Blobs: h.blobs,
 		Sealer: plainSealer{}, Audit: &recordingAudit{}, Version: "test", Owner: "test-worker", TempDir: t.TempDir(),
 		Chats: eliteacore.NewBackupChatSource(handler, h.records), ChatPolicy: h.setting,
+		Installation: func(context.Context) string { return testInstallation },
 	}
 	h.sink = eliteacore.NewBackupSink(handler, nil).WithAttachments(h.records)
 	h.user(h.person, "owner@chat.test", true)
@@ -475,21 +478,22 @@ func TestChatRoundTripMapsEveryReferenceAndCarriesNoRunData(t *testing.T) {
 	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE entity_name = 'application' AND entity_meta->>'id' = $1 AND entity_meta->>'project_id' = $2`, restoredAgent.String(), h.target.String()); n != 1 {
 		t.Fatalf("the agent participant: %d", n)
 	}
-	// Bob is not a member of the target: his words are a former member's. The
-	// person who restores did not become the author of them.
+	// Bob is not a member of the target: his words have a writer of their own,
+	// with his display name as text, marked as restored and linked to no
+	// account. The person who restores did not become the author of them.
 	var bobAuthors, personAuthors, former int
 	_ = h.pool.QueryRow(context.Background(), fmt.Sprintf(`
 		SELECT count(*) FILTER (WHERE p.entity_meta->>'id' = $1), count(*) FILTER (WHERE p.entity_meta->>'id' = $2),
-		       count(*) FILTER (WHERE p.entity_name = 'user' AND p.entity_meta->>'id' IS NULL AND p.meta->>'user_name' = $3)
+		       count(*) FILTER (WHERE p.entity_name = 'user' AND p.entity_meta->>'id' IS NULL AND p.meta->>'user_name' = $3 AND p.meta->>'restored_from_backup' = 'true')
 		FROM %[1]s.chat_message_group g JOIN %[1]s.chat_participants p ON p.id = g.author_participant_id
 		JOIN %[1]s.chat_message_items i ON i.message_group_id = g.id JOIN %[1]s.chat_messages_text t ON t.id = i.id WHERE t.content = 'from bob'`, schemaOf(2)),
-		h.bob.String(), h.person.String(), projectbackup.FormerMemberName).Scan(&bobAuthors, &personAuthors, &former)
+		h.bob.String(), h.person.String(), "Real Name Of A Person").Scan(&bobAuthors, &personAuthors, &former)
 	if bobAuthors != 0 || personAuthors != 0 || former != 1 {
 		t.Fatalf("the author of Bob's text: bob %d person %d former %d", bobAuthors, personAuthors, former)
 	}
 	// Nothing of the archive names a source id, a person's name or Bob.
 	for _, query := range []string{
-		`SELECT count(*) FROM %s.chat_participants WHERE entity_meta::text LIKE '%%` + h.bob.String() + `%%' OR meta::text LIKE '%%Real Name%%'`,
+		`SELECT count(*) FROM %s.chat_participants WHERE entity_meta::text LIKE '%%` + h.bob.String() + `%%' OR meta::text LIKE '%%@%%'`,
 		`SELECT count(*) FROM %s.chat_conversations WHERE meta::text LIKE '%%` + conversation.String() + `%%'`,
 	} {
 		if n := h.count(2, query); n != 0 {
@@ -727,7 +731,7 @@ func TestAHandEditedChatFileCannotPlantAnything(t *testing.T) {
 		`{"message":{"ref":"m4","chat":"c1","author":"p3","created_at":"2026-01-01T00:03:00Z","items":[{"type":"text","text":"by the foreign agent"}]}}`,
 		`{"message":{"ref":"m5","chat":"c1","author":"p4","created_at":"2026-01-01T00:04:00Z","items":[{"type":"text","text":"by a stranger"}]}}`,
 	}
-	job := h.restoreRaw(map[string][]byte{projectbackup.ChatsName: []byte(strings.Join(lines, "\n") + "\n")})
+	job := h.restoreRaw(map[string][]byte{projectbackup.ChatsName: []byte(strings.Join(lines, "\n") + "\n")}, "")
 	if job.State != projectbackup.StateSucceeded {
 		t.Fatalf("state %s %s", job.State, job.ErrorReason)
 	}
@@ -739,7 +743,7 @@ func TestAHandEditedChatFileCannotPlantAnything(t *testing.T) {
 		`SELECT count(*) FROM %s.chat_message_group WHERE author_kind = 'system'`,
 		`SELECT count(*) FROM %s.chat_message_items WHERE item_type NOT IN ('text_message', 'attachment_message', 'canvas_message')`,
 		`SELECT count(*) FROM %[1]s.chat_message_group g JOIN %[1]s.chat_participants p ON p.id = g.author_participant_id WHERE p.entity_meta->>'id' = '` + h.person.String() + `' AND p.entity_name = 'user'`,
-		`SELECT count(*) FROM %s.chat_participants WHERE entity_meta::text LIKE '%%` + foreignAgent + `%%' OR meta::text LIKE '%%Bob Real%%'`,
+		`SELECT count(*) FROM %s.chat_participants WHERE entity_meta::text LIKE '%%` + foreignAgent + `%%' OR meta::text LIKE '%%someone@else.test%%'`,
 		`SELECT count(*) FROM %s.chat_message_group WHERE reply_to_id IS NOT NULL`,
 	} {
 		if n := h.count(2, query); n != 0 {
@@ -750,6 +754,14 @@ func TestAHandEditedChatFileCannotPlantAnything(t *testing.T) {
 	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE entity_meta->>'id' = '`+h.bob.String()+`'`); n != 0 {
 		t.Errorf("a member was matched while the setting was off")
 	}
+	// The file is from an unmarked installation: Bob shows by his name from the
+	// file, marked as restored; the stranger has no name and is "Former member".
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE meta->>'user_name' = 'Bob Real' AND meta->>'restored_from_backup' = 'true' AND entity_meta->>'id' IS NULL`); n != 1 {
+		t.Errorf("the name of Bob from the file: %d", n)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE meta->>'user_name' ~ '^Former member [0-9]+$'`); n != 2 {
+		t.Errorf("the writers without a name: %d, want 2 (the stranger and the unknown author)", n)
+	}
 	// The unknown author, the stranger and the unresolved agent each have no id.
 	if n := h.count(2, `SELECT count(*) FROM %s.chat_message_group g JOIN %[1]s.chat_participants p ON p.id = g.author_participant_id WHERE p.entity_meta->>'id' IS NULL`); n < 3 {
 		t.Errorf("only %d texts have an author without an id", n)
@@ -757,7 +769,7 @@ func TestAHandEditedChatFileCannotPlantAnything(t *testing.T) {
 }
 
 // restoreRaw restores a hand-made archive of chats into the target.
-func (h *chatHarness) restoreRaw(files map[string][]byte) projectbackup.Job {
+func (h *chatHarness) restoreRaw(files map[string][]byte, installation string) projectbackup.Job {
 	h.t.Helper()
 	ctx := context.Background()
 	var buf bytes.Buffer
@@ -772,7 +784,7 @@ func (h *chatHarness) restoreRaw(files map[string][]byte) projectbackup.Job {
 		}
 	}
 	manifest := projectbackup.Manifest{
-		CreatedAt: time.Now().UTC(), PlatformVersion: "test", SourceProject: h.source.String(),
+		CreatedAt: time.Now().UTC(), PlatformVersion: "test", SourceProject: h.source.String(), Installation: installation,
 		Categories: []projectbackup.CategoryRecord{
 			{Category: projectbackup.CategoryDefinitions, Included: true},
 			{Category: projectbackup.CategoryChats, Included: true, Count: 1},
@@ -860,5 +872,78 @@ func TestAMalformedChatFileWritesNothing(t *testing.T) {
 	}
 	if n := h.count(2, `SELECT count(*) FROM %s.chat_conversations`) + h.count(2, `SELECT count(*) FROM %s.chat_message_group`); n != 0 {
 		t.Fatalf("%d rows were written", n)
+	}
+}
+
+func rawChat(people ...string) []byte {
+	lines := []string{`{"chat":{"ref":"c1","name":"Group","private":false,"created_at":"2026-01-01T00:00:00Z","participants":[` + strings.Join(people, ",") + `]}}`}
+	for index := range people {
+		lines = append(lines, fmt.Sprintf(`{"message":{"ref":"m%d","chat":"c1","author":"p%d","created_at":"2026-01-01T00:0%d:00Z","items":[{"type":"text","text":"words %d"}]}}`, index+1, index+1, index, index+1))
+	}
+	return []byte(strings.Join(lines, "\n") + "\n")
+}
+
+// In a shared chat one sees who said what: each writer who is not linked to an
+// account has a participant of their own. With an archive of this installation
+// a gone account shows as "Former member N" (numbers per chat, no name) and an
+// account that exists shows the name of the file. Checked by removing the state
+// lookup in analyzeChatLines (the gone accounts would show their names) and the
+// per-writer participant (all would be one).
+func TestWritersOfASharedChatAreToldApart(t *testing.T) {
+	h := newChatHarness(t)
+	ghostOne, ghostTwo := uuid.NewString(), uuid.NewString()
+	people := []string{
+		fmt.Sprintf(`{"ref":"p1","kind":"user","user":%q,"name":"Ghost One"}`, ghostOne),
+		fmt.Sprintf(`{"ref":"p2","kind":"user","user":%q,"name":"Ghost Two"}`, ghostTwo),
+		fmt.Sprintf(`{"ref":"p3","kind":"user","user":%q,"name":"Bob   Shown\u0007"}`, h.bob.String()),
+	}
+	job := h.restoreRaw(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, testInstallation)
+	if job.State != projectbackup.StateSucceeded {
+		t.Fatalf("state %s", job.State)
+	}
+	names := map[string]string{}
+	rows, err := h.pool.Query(context.Background(), fmt.Sprintf(`
+		SELECT t.content, p.meta->>'user_name' FROM %[1]s.chat_messages_text t JOIN %[1]s.chat_message_items i ON i.id = t.id
+		JOIN %[1]s.chat_message_group g ON g.id = i.message_group_id JOIN %[1]s.chat_participants p ON p.id = g.author_participant_id`, schemaOf(2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var text, name string
+		if err := rows.Scan(&text, &name); err != nil {
+			t.Fatal(err)
+		}
+		names[text] = name
+	}
+	rows.Close()
+	if names["words 1"] != "Former member 1" || names["words 2"] != "Former member 2" || names["words 3"] != "Bob Shown" {
+		t.Fatalf("names: %v", names)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE entity_meta->>'id' IS NOT NULL`); n != 0 {
+		t.Fatalf("%d participants are linked to an account", n)
+	}
+}
+
+// An archive of another installation never links a writer to a member, even with
+// the setting on and a member with the same id: the names show as text.
+// Checked by removing the SameInstallation test in match().
+func TestAnArchiveOfAnotherInstallationLinksNoMember(t *testing.T) {
+	h := newChatHarness(t)
+	h.user(h.bob, "bob@chat.test", true)
+	h.setting.set(true)
+	people := []string{fmt.Sprintf(`{"ref":"p1","kind":"user","user":%q,"name":"Bob Elsewhere"}`, h.bob.String())}
+	for _, mark := range []string{"another-installation", ""} {
+		h.restoreRaw(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, mark)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE entity_meta->>'id' = '`+h.bob.String()+`'`); n != 0 {
+		t.Fatalf("a member was linked by an archive of another installation (%d)", n)
+	}
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE meta->>'user_name' = 'Bob Elsewhere' AND meta->>'restored_from_backup' = 'true'`); n != 2 {
+		t.Fatalf("the name of the file should show, marked as restored (%d)", n)
+	}
+	// The same archive from this installation links the member under the setting.
+	h.restoreRaw(map[string][]byte{projectbackup.ChatsName: rawChat(people...)}, testInstallation)
+	if n := h.count(2, `SELECT count(*) FROM %s.chat_participants WHERE entity_meta->>'id' = '`+h.bob.String()+`'`); n != 1 {
+		t.Fatalf("a member of this installation should be linked (%d)", n)
 	}
 }

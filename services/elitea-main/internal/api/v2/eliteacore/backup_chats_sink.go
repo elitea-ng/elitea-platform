@@ -24,12 +24,16 @@ import (
 
 // The restore of chats and personal memory (issue 3920, step D).
 //
-// WHO WRITES A TEXT. A message keeps its author only when the person is the one
-// who restores, or (with the platform setting on) a member of the target
-// project. Anybody else becomes the one participant "Former member". The name of
+// WHO WRITES A TEXT. A message is linked to an account only when the writer is
+// the person who restores, or (with the platform setting on, and only for an
+// archive that this installation made) a member of the target project. Every
+// other writer gets a participant of their own in that chat, with no account:
+// the display name of the archive as plain text (when the account still exists
+// here, or the archive is from another installation), or "Former member N"
+// (when the account is gone here). Such a participant is marked as restored,
+// because a name in a file proves nothing about who wrote the text. The name of
 // the person who restores is never put on the text of somebody else, and no
-// name or address of the archive is shown for a person: an erased person stays
-// erased, and a hand-edited name has no effect.
+// e-mail address is written.
 //
 // WHAT A MESSAGE CAN DO. Nothing. A restored message has no run, no task, no
 // stream, no pending approval and no pause key; its group meta holds four
@@ -39,13 +43,6 @@ import (
 
 // chatRestoredFlag marks what a restore wrote.
 const chatRestoredFlag = "restored_from_backup"
-
-// formerMemberMeta is the display meta of the participant of a person who is
-// not a member of the target.
-func formerMemberMeta() []byte {
-	data, _ := json.Marshal(map[string]any{"user_name": projectbackup.FormerMemberName})
-	return data
-}
 
 // WithAttachments sets the store for the attachment records of restored chats.
 // Without it a restore cannot store attachments and refuses them.
@@ -69,8 +66,33 @@ type chatDecision struct {
 	id       objectids.ConversationID
 	reason   string // empty when the chat is restored
 	users    map[string]objectids.UserID
+	writers  map[string]writerName
 	owner    objectids.UserID
 	messages int
+	// formerCount numbers the writers of this chat that have no name.
+	formerCount int
+}
+
+// writerName is the shown name of a writer who is not linked to an account.
+type writerName struct {
+	text   string
+	former int // the number of "Former member N", 0 when the writer has a name
+}
+
+// nextFormer takes the next "Former member N" of the chat.
+func (d *chatDecision) nextFormer() writerName {
+	d.formerCount++
+	return writerName{text: fmt.Sprintf("%s %d", projectbackup.FormerMemberName, d.formerCount), former: d.formerCount}
+}
+
+// shownName cleans a name of the archive for display: plain text, one line,
+// at most 80 characters.
+func shownName(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if runes := []rune(name); len(runes) > 80 {
+		name = string(runes[:80])
+	}
+	return name
 }
 
 type chatAttachmentPlan struct {
@@ -219,7 +241,10 @@ func (r *chatRun) match(ctx context.Context, user, email string) (objectids.User
 	if id == r.person {
 		return r.person, nil
 	}
-	if !r.in.Others || !r.target.Valid() {
+	// A member of the target is linked only under the setting, and only when
+	// this installation made the archive: an id in a file from elsewhere proves
+	// nothing about who wrote the text.
+	if !r.in.Others || !r.in.SameInstallation || !r.target.Valid() {
 		return objectids.UserID{}, nil
 	}
 	state, err := r.state(ctx, id)
@@ -283,7 +308,7 @@ func (r *chatRun) analyzeChatLines(ctx context.Context, analysis *chatAnalysis) 
 				return err
 			}
 			head, last = *line.Chat, line.Chat.CreatedAt
-			current = &chatDecision{id: objectids.New[objectids.ConversationID](), users: map[string]objectids.UserID{}}
+			current = &chatDecision{id: objectids.New[objectids.ConversationID](), users: map[string]objectids.UserID{}, writers: map[string]writerName{}}
 			for _, participant := range head.Participants {
 				if participant.Kind != "user" {
 					continue
@@ -297,6 +322,22 @@ func (r *chatRun) analyzeChatLines(ctx context.Context, analysis *chatAnalysis) 
 					if participant.User == head.Owner {
 						current.owner = id
 					}
+					continue
+				}
+				name := shownName(participant.Name)
+				if account, ok := objectids.Param[objectids.UserID](participant.User); ok && r.in.SameInstallation {
+					state, err := r.state(ctx, account)
+					if err != nil {
+						return err
+					}
+					if state == userAbsent {
+						name = "" // the account is gone here: no name
+					}
+				}
+				if name == "" {
+					current.writers[participant.Ref] = current.nextFormer()
+				} else {
+					current.writers[participant.Ref] = writerName{text: name}
 				}
 			}
 			analysis.decisions[head.Ref] = current
@@ -395,8 +436,14 @@ func (k *BackupSink) storeChatAttachments(ctx context.Context, target objectids.
 		if int64(len(content)) > projectbackup.MaxChatAttachmentBytes {
 			return stored, projectbackup.ErrLimits
 		}
+		// The stored type is the bare media type, as a download then serves it
+		// with the same safe headers as any upload.
+		mediaType, _, parseErr := mime.ParseMediaType(plan.meta.ContentType)
+		if parseErr != nil {
+			mediaType = "application/octet-stream"
+		}
 		filepath, err := conversations.StoreConversationAttachment(ctx, k.h.store, k.attachments, target,
-			decision.id.String(), plan.meta.Name, plan.meta.ContentType, content)
+			decision.id.String(), plan.meta.Name, mediaType, content)
 		var refusal *apierr.APIError
 		if errors.As(err, &refusal) && refusal.Status == 400 {
 			plan.reason = projectbackup.ReasonAttachmentNotValid
@@ -452,7 +499,7 @@ type chatWriter struct {
 	person   objectids.UserID
 	outcome  importOutcome
 	analysis *chatAnalysis
-	former   objectids.ParticipantID
+	unknown  objectids.ParticipantID
 	named    map[string]objectids.ParticipantID
 }
 
@@ -529,17 +576,33 @@ func (w *chatWriter) participant(ctx context.Context, entity string, meta map[st
 	return id, nil
 }
 
-// formerMember is the one participant that stands for every person who is not a
-// member of the target. It has no id, so it gives access to nobody.
-func (w *chatWriter) formerMember(ctx context.Context) (objectids.ParticipantID, error) {
-	if w.former.Valid() {
-		return w.former, nil
+// writer makes the participant of a writer who is not linked to an account. It
+// is new for each chat, has no id in its meta, and is marked as restored; the
+// shown text is the name or "Former member N".
+func (w *chatWriter) writer(ctx context.Context, name writerName) (objectids.ParticipantID, error) {
+	meta := map[string]any{"user_name": name.text, chatRestoredFlag: true}
+	if name.former > 0 {
+		meta["former_member"] = name.former
 	}
-	id, err := w.participant(ctx, "user", map[string]any{}, formerMemberMeta())
+	shown, _ := json.Marshal(meta)
+	id := objectids.New[objectids.ParticipantID]()
+	if _, err := w.tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
+		VALUES ($1, 'user', '{}'::jsonb, $2::json)`, w.s), id, shown); err != nil {
+		return id, fmt.Errorf("restore: make a participant: %w", err)
+	}
+	return id, nil
+}
+
+// unknownWriter is the writer of a message whose author the file does not list.
+func (w *chatWriter) unknownWriter(ctx context.Context, decision *chatDecision) (objectids.ParticipantID, error) {
+	if w.unknown.Valid() {
+		return w.unknown, nil
+	}
+	id, err := w.writer(ctx, decision.nextFormer())
 	if err != nil {
 		return id, err
 	}
-	w.former = id
+	w.unknown = id
 	return id, nil
 }
 
@@ -552,7 +615,7 @@ func (w *chatWriter) nameOnly(ctx context.Context, name string) (objectids.Parti
 	if id, ok := w.named[name]; ok {
 		return id, nil
 	}
-	shown, _ := json.Marshal(map[string]any{"name": name})
+	shown, _ := json.Marshal(map[string]any{"name": name, chatRestoredFlag: true})
 	id := objectids.New[objectids.ParticipantID]()
 	if _, err := w.tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 		VALUES ($1, 'dummy', '{}'::jsonb, $2::json)`, w.s), id, shown); err != nil {
@@ -598,6 +661,7 @@ func (w *chatWriter) chats(ctx context.Context, in projectbackup.ChatRestore) er
 				return err
 			}
 			messages = map[string]objectids.MessageID{}
+			w.unknown = objectids.ParticipantID{}
 			return nil
 		}
 		if current == nil {
@@ -657,7 +721,7 @@ func (w *chatWriter) chatHead(ctx context.Context, decision *chatDecision, head 
 			if user, ok := decision.users[participant.Ref]; ok {
 				id, err = w.participant(ctx, "user", map[string]any{"id": user.String()}, []byte(`{}`))
 			} else {
-				id, err = w.formerMember(ctx)
+				id, err = w.writer(ctx, decision.writers[participant.Ref])
 			}
 		case "application":
 			if agent, ok := w.outcome.agents[participant.Entity]; ok && participant.Entity != "" {
@@ -715,7 +779,7 @@ func (w *chatWriter) message(ctx context.Context, batch *pgx.Batch, decision *ch
 		// An author that the head does not list is a forged or a broken ref: it
 		// is a former member, never the person who restores.
 		var err error
-		if author, err = w.formerMember(ctx); err != nil {
+		if author, err = w.unknownWriter(ctx, decision); err != nil {
 			return err
 		}
 	}

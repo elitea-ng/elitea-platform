@@ -114,6 +114,9 @@ type ChatPlan struct {
 	Chats []string
 	// LeftOut counts the private chats of other members that were not taken.
 	LeftOut int
+	// OtherSources counts the conversations of other sources (support,
+	// evaluation, heartbeat, local work and so on) that are not chats of a person.
+	OtherSources int
 }
 
 // ChatParticipant is one participant of a chat.
@@ -293,6 +296,10 @@ type ChatRestore struct {
 	Others bool
 	// WithChats and WithMemory say which of the parts the person chose.
 	WithChats, WithMemory bool
+	// SameInstallation is true when the archive says it was made by this
+	// installation. Only then may a writer of a message be linked to a member of
+	// the target, and only then does an account that is gone mean an erased person.
+	SameInstallation bool
 	// Chats streams chats/chats.jsonl.
 	Chats func(yield func(ChatLine) error) error
 	// Attachments is the index of the attachments.
@@ -422,10 +429,6 @@ func ReadChatLines(r io.Reader, now time.Time, yield func(ChatLine) error) error
 				participant.Email = chatText(participant.Email, 320)
 				participant.User = chatText(participant.User, maxRefBytes)
 				participant.Entity = chatText(participant.Entity, maxRefBytes)
-				if participant.Kind == "user" {
-					// The text of the archive for a person is not kept.
-					participant.Name = ""
-				}
 			}
 			head.Name = chatText(head.Name, MaxChatNameRunes)
 			if head.Name == "" {

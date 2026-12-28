@@ -93,12 +93,13 @@ func (b *BackupChatSource) PlanChats(ctx context.Context, project objectids.Proj
 	if len(plan.Chats) > projectbackup.MaxChats {
 		return plan, projectbackup.ErrLimits
 	}
+	var total, other int
+	if err := b.h.pool.QueryRow(ctx, fmt.Sprintf(
+		`SELECT count(*) FILTER (WHERE c.source = 'elitea'), count(*) FILTER (WHERE c.source <> 'elitea') FROM %s.chat_conversations c`, s)).Scan(&total, &other); err != nil {
+		return plan, fmt.Errorf("backup: count the chats: %w", err)
+	}
+	plan.OtherSources = other
 	if !sel.Others {
-		var total int
-		if err := b.h.pool.QueryRow(ctx, fmt.Sprintf(
-			`SELECT count(*) FROM %s.chat_conversations c WHERE c.source = 'elitea'`, s)).Scan(&total); err != nil {
-			return plan, fmt.Errorf("backup: count the chats: %w", err)
-		}
 		plan.LeftOut = max(0, total-len(plan.Chats))
 	}
 	return plan, nil
@@ -161,6 +162,9 @@ func (b *BackupChatSource) ReadChat(ctx context.Context, project objectids.Proje
 		switch row.entity {
 		case "user":
 			participant.User, _ = row.meta["id"].(string)
+			// The display name is kept as plain text: a restore shows it for a
+			// writer who is not linked to an account.
+			participant.Name, _ = row.shown["user_name"].(string)
 			if participant.User == sel.Person.String() {
 				if email == "" {
 					email = b.personEmail(ctx, sel.Person)

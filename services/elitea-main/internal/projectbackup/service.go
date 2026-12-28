@@ -57,6 +57,8 @@ type Service struct {
 	// personal memory (step D). Without them the category is not built.
 	Chats      ChatSource
 	ChatPolicy ChatPolicy
+	// Installation answers the mark of this installation, or "" when it cannot.
+	Installation func(context.Context) string
 }
 
 // SealAAD binds a sealed key to the job.
@@ -336,7 +338,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		records = append(records, CategoryRecord{Category: CategoryAgentMemory, Included: true, Count: memoryCount})
 	}
-	var chatCounts []CountRecord
+	var chatCounts, chatExcluded []CountRecord
 	if wantChats {
 		person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
 		if !ok {
@@ -347,7 +349,7 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 			return Summary{}, err
 		}
 		records = append(records, written.record)
-		chatCounts = written.counts
+		chatCounts, chatExcluded = written.counts, written.excluded
 	}
 	for _, category := range AllCategories {
 		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) || (category == CategoryChats && wantChats) {
@@ -390,10 +392,11 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		{Type: "heartbeats", Count: len(defs.Heartbeats)}, {Type: "skill_files", Count: len(index.Files)},
 	}
 	counts = append(counts, chatCounts...)
+	excluded = append(excluded, chatExcluded...)
 	reconnect := ComputeReconnect(defs)
 	reconnect.EnterAgain = append(reconnect.EnterAgain, enterAgain...)
 	manifest := Manifest{
-		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(),
+		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(), Installation: s.installationMark(ctx),
 		Categories: records, Counts: counts, Excluded: excluded, NotIncluded: notIncluded,
 		Withheld: scrub.Withheld(), Reconnect: reconnect,
 	}
@@ -401,6 +404,14 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		return Summary{}, err
 	}
 	return Summary{Categories: records, Counts: counts, Excluded: excluded, Withheld: manifest.Withheld, Reconnect: reconnect, Platform: s.Version}, nil
+}
+
+// installationMark is the mark of this installation, "" when it is not known.
+func (s *Service) installationMark(ctx context.Context) string {
+	if s.Installation == nil {
+		return ""
+	}
+	return s.Installation(ctx)
 }
 
 func (s *Service) now() time.Time {

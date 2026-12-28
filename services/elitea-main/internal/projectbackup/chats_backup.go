@@ -23,6 +23,8 @@ var ErrChatAttachmentMissing = errors.New("projectbackup: the bytes of an attach
 type chatsWritten struct {
 	record CategoryRecord
 	counts []CountRecord
+	// excluded lists what the chats category does not hold, for the summary.
+	excluded []CountRecord
 }
 
 // streamEntry writes one entry of the archive from a producer that runs in its
@@ -148,7 +150,7 @@ func (s *Service) writeChats(ctx context.Context, project objectids.ProjectID, p
 		return out, err
 	}
 	var total int64
-	carried, leftOutFiles := 0, 0
+	carried, leftOutFiles, unscanned := 0, 0, 0
 	for index := range metas {
 		if err := alive(); err != nil {
 			return out, err
@@ -159,6 +161,9 @@ func (s *Service) writeChats(ctx context.Context, project objectids.ProjectID, p
 		}
 		if written {
 			carried++
+			if !textContent(metas[index].ContentType, metas[index].Name) {
+				unscanned++
+			}
 		} else {
 			leftOutFiles++
 		}
@@ -253,6 +258,13 @@ func (s *Service) writeChats(ctx context.Context, project objectids.ProjectID, p
 	out.counts = []CountRecord{
 		{Type: "chats", Count: chatCount}, {Type: "chat_messages", Count: messageCount},
 		{Type: "chat_attachments", Count: carried}, {Type: "personal_memory", Count: memoryCount},
+	}
+	if plan.OtherSources > 0 {
+		out.excluded = append(out.excluded, CountRecord{Type: "chats_other_sources", Count: plan.OtherSources})
+	}
+	if unscanned > 0 {
+		// Files that are not text cannot be checked for secrets.
+		out.excluded = append(out.excluded, CountRecord{Type: "chat_attachments_not_scanned", Count: unscanned})
 	}
 	if leftOutFiles > 0 {
 		out.counts = append(out.counts, CountRecord{Type: "chat_attachments_left_out", Count: leftOutFiles})
