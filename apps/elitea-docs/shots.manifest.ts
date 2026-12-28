@@ -250,7 +250,7 @@ export const shots: readonly Shot[] = [
     // The capture waits for the field and crops to the field itself (the browser scrolls to it; it is
     // the last field of the form, under Maximum Input Tokens): when the field is not on the page, the
     // capture fails instead of showing another part of the form.
-    selector: ".MuiFormControl-root:has-text('Tools in requests') >> nth=-1",
+    selector: ".index-config-field:has-text('Tools in requests') >> nth=-1",
     actions: [{ type: "wait-for", selector: "text=Tools in requests" }],
     persona: "member",
     notes:
