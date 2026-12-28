@@ -1,0 +1,172 @@
+package projectbackup
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"testing"
+)
+
+const testPassphrase = "correct horse battery staple"
+
+func testManifest() Manifest {
+	return Manifest{Categories: []CategoryRecord{{Category: string(CategoryDefinitions), Included: true}}}
+}
+
+func buildArchive(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	w := NewWriter(&out)
+	if _, ok := files[DefinitionsName]; !ok {
+		files[DefinitionsName] = []byte(`{"applications":[],"toolkits":[],"skills":[]}`)
+	}
+	for name, data := range files {
+		if err := w.AddBytes(name, data); err != nil {
+			t.Fatalf("add %s: %v", name, err)
+		}
+	}
+	if err := w.Close(testManifest()); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	return out.Bytes()
+}
+
+func TestWriterReaderRoundTrip(t *testing.T) {
+	data := buildArchive(t, map[string][]byte{DefinitionsName: []byte(`{"a":1}`)})
+	r, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.ReadAll(DefinitionsName, 1<<20)
+	if err != nil || string(got) != `{"a":1}` {
+		t.Fatalf("read: %q %v", got, err)
+	}
+}
+
+func TestReaderRefusesBadNames(t *testing.T) {
+	for _, name := range []string{"../evil", "/abs", "a\\b", "files/../x", "other.txt", "files/zz"} {
+		var out bytes.Buffer
+		zw := zip.NewWriter(&out)
+		f, _ := zw.Create(name)
+		_, _ = f.Write([]byte("x"))
+		_ = zw.Close()
+		if _, err := Open(bytes.NewReader(out.Bytes()), int64(out.Len())); !errors.Is(err, ErrUnreadable) {
+			t.Errorf("name %q: got %v", name, err)
+		}
+	}
+}
+
+func TestReaderRefusesDuplicateNames(t *testing.T) {
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for range 2 {
+		f, _ := zw.Create(DefinitionsName)
+		_, _ = f.Write([]byte("{}"))
+	}
+	_ = zw.Close()
+	if _, err := Open(bytes.NewReader(out.Bytes()), int64(out.Len())); !errors.Is(err, ErrUnreadable) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestReaderRefusesUnknownMajor(t *testing.T) {
+	m := testManifest()
+	m.Schema, m.FormatMajor = Schema, FormatMajor+1
+	if err := m.Validate(); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestReaderChecksHash(t *testing.T) {
+	sum := sha256.Sum256([]byte("hello"))
+	name := FilesPrefix + hex.EncodeToString(sum[:])
+	data := buildArchive(t, map[string][]byte{name: []byte("hello")})
+	r, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReadAll(name, 100); err != nil {
+		t.Fatal(err)
+	}
+	// Change the manifest hash of the entry: reading must fail.
+	r.manifest.Entries[0].SHA256 = strings.Repeat("0", 64)
+	for i := range r.manifest.Entries {
+		if r.manifest.Entries[i].Name == name {
+			r.manifest.Entries[i].SHA256 = strings.Repeat("0", 64)
+		}
+	}
+	if _, err := r.ReadAll(name, 100); !errors.Is(err, ErrUnreadable) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSealedRoundTripAndTamper(t *testing.T) {
+	plain := bytes.Repeat([]byte("secret-free data "), 20000)
+	key, err := NewKey(testPassphrase, KDFParams{Time: 1, MemoryKiB: 1024, Threads: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	sw, _ := NewSealedWriter(&out, key)
+	if _, err := sw.Write(plain); err != nil {
+		t.Fatal(err)
+	}
+	if err := sw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	enc := out.Bytes()
+	if bytes.Contains(enc, []byte("secret-free")) {
+		t.Fatal("plaintext in ciphertext")
+	}
+	derived, err := KeyFromPassphrase(bytes.NewReader(enc), testPassphrase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sr, err := OpenSealed(bytes.NewReader(enc), int64(len(enc)), derived)
+	if err != nil || sr.Verify() != nil {
+		t.Fatalf("open: %v", err)
+	}
+	buf := make([]byte, len(plain))
+	if n, _ := sr.ReadAt(buf, 0); n != len(plain) || !bytes.Equal(buf, plain) {
+		t.Fatal("round trip differs")
+	}
+	// wrong passphrase
+	wrong, _ := KeyFromPassphrase(bytes.NewReader(enc), "another passphrase here")
+	if sr2, err := OpenSealed(bytes.NewReader(enc), int64(len(enc)), wrong); err == nil {
+		if sr2.Verify() == nil {
+			t.Fatal("wrong passphrase opened")
+		}
+	}
+	// truncation (drops the final segment)
+	cut := enc[:len(enc)-(segmentSize+sealTagSize)]
+	if sr3, err := OpenSealed(bytes.NewReader(cut), int64(len(cut)), derived); err == nil && sr3.Verify() == nil {
+		t.Fatal("truncated archive verified")
+	}
+	// flipped byte
+	flipped := append([]byte(nil), enc...)
+	flipped[len(flipped)/2] ^= 1
+	if sr4, err := OpenSealed(bytes.NewReader(flipped), int64(len(flipped)), derived); err == nil && sr4.Verify() == nil {
+		t.Fatal("changed archive verified")
+	}
+}
+
+func TestPassphraseStrength(t *testing.T) {
+	if err := CheckPassphrase("short"); !errors.Is(err, ErrPassphraseWeak) {
+		t.Fatalf("got %v", err)
+	}
+	if err := CheckPassphrase(testPassphrase); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestKeyNeverPrints(t *testing.T) {
+	key, _ := NewKey(testPassphrase, KDFParams{Time: 1, MemoryKiB: 1024, Threads: 1})
+	for _, text := range []string{key.String(), key.GoString()} {
+		if strings.Contains(text, hex.EncodeToString(key.bytes[:4])) {
+			t.Fatal("key printed")
+		}
+	}
+}

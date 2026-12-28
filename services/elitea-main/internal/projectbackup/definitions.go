@@ -1,0 +1,137 @@
+package projectbackup
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
+
+// Definitions is definitions.json: the objects of a project that make it work,
+// in the shape the import reads. Agents, toolkits and skills link to each other
+// by import_uuid, which is only a name inside the file: a restore makes new ids.
+type Definitions struct {
+	Applications []map[string]any `json:"applications"`
+	Toolkits     []map[string]any `json:"toolkits"`
+	Skills       []map[string]any `json:"skills"`
+	// Folders are the folders of the project with the items in them. An item
+	// names its object by import_uuid and kind.
+	Folders []map[string]any `json:"folders"`
+	// Schedules are the schedules of pipelines. They come back switched off.
+	Schedules []map[string]any `json:"schedules"`
+}
+
+// ObjectCount is the number of objects, for the limit of MaxObjects.
+func (d Definitions) ObjectCount() int {
+	return len(d.Applications) + len(d.Toolkits) + len(d.Skills) + len(d.Folders) + len(d.Schedules)
+}
+
+// SkillFile is one package file of one version of a skill. The bytes are in the
+// entry files/<sha256>, once for every version that uses them.
+type SkillFile struct {
+	Skill       string `json:"skill"`
+	Version     string `json:"version"`
+	Path        string `json:"path"`
+	SHA256      string `json:"sha256"`
+	Size        int64  `json:"size"`
+	ContentType string `json:"content_type"`
+	IsText      bool   `json:"is_text"`
+}
+
+// FilesIndex is files/index.json.
+type FilesIndex struct {
+	Files []SkillFile `json:"files"`
+}
+
+// MemoryEntry is one line of memory.jsonl: something that an agent remembers
+// for everyone. The agent is named by its import_uuid.
+type MemoryEntry struct {
+	Agent         string    `json:"agent"`
+	Kind          string    `json:"kind"`
+	Content       string    `json:"content"`
+	Pinned        bool      `json:"pinned"`
+	Status        string    `json:"status"`
+	WrittenByKind string    `json:"written_by_kind"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// Source reads a project for a backup. It is implemented by the product code.
+// Everything it returns is unscrubbed: the backup runs the Scrubber over it.
+type Source interface {
+	// Definitions reads the definitions of the project.
+	Definitions(ctx context.Context, project objectids.ProjectID) (Definitions, error)
+	// SkillFiles lists the package files of every version of every skill.
+	SkillFiles(ctx context.Context, project objectids.ProjectID) ([]SkillFile, error)
+	// OpenSkillFile streams the bytes of one file. The caller checks the hash.
+	OpenSkillFile(ctx context.Context, project objectids.ProjectID, file SkillFile) (io.ReadCloser, error)
+	// AgentMemory calls yield for each memory entry that is for everyone.
+	AgentMemory(ctx context.Context, project objectids.ProjectID, yield func(MemoryEntry) error) error
+	// LeftOut counts what the backup does not hold in this version, by type, so
+	// the manifest shows the omission.
+	LeftOut(ctx context.Context, project objectids.ProjectID) (excluded, notIncluded []CountRecord, err error)
+}
+
+// Clash is a name that is taken in the target and so gets a new one.
+type Clash struct {
+	Type    string `json:"type"`
+	Name    string `json:"name"`
+	NewName string `json:"new_name"`
+}
+
+// ObjectPlan counts what a restore does with one type of object.
+type ObjectPlan struct {
+	Type   string `json:"type"`
+	Create int    `json:"create"`
+	Rename int    `json:"rename"`
+	Skip   int    `json:"skip"`
+}
+
+// Plan is what a restore would do. A preview writes nothing and returns it.
+type Plan struct {
+	Objects   []ObjectPlan `json:"objects"`
+	Clashes   []Clash      `json:"clashes"`
+	Reconnect Reconnect    `json:"reconnect"`
+	Warnings  []string     `json:"warnings"`
+}
+
+// ApplyInput is what a restore writes.
+type ApplyInput struct {
+	Target      objectids.ProjectID
+	Person      objectids.UserID
+	Definitions Definitions
+	// Files lists the skill files, and OpenFile reads the verified bytes of one.
+	Files    []SkillFile
+	OpenFile func(sha256 string) (io.ReadCloser, error)
+	// Memory is set when the agent_memory category is restored.
+	Memory func(yield func(MemoryEntry) error) error
+	// WithMemory says whether Memory is to be read.
+	WithMemory bool
+}
+
+// ApplyResult is what a restore wrote.
+type ApplyResult struct {
+	Objects []ObjectPlan
+	Skipped []Skipped
+}
+
+// Skipped is something that a restore did not write, with the reason.
+type Skipped struct {
+	Category Category `json:"category"`
+	Reason   string   `json:"reason"`
+	Count    int      `json:"count"`
+}
+
+// Sink writes a restore. It is implemented by the product code and runs the same
+// validators as a normal import.
+type Sink interface {
+	// TakenNames lists the names in use in the target, by type, in lower case.
+	TakenNames(ctx context.Context, target objectids.ProjectID) (map[string]map[string]bool, error)
+	// Validate runs the validators of the import on the definitions of the
+	// archive, for a person, and writes nothing. A refusal is returned as an
+	// error whose text may be shown (it names a field, never a value).
+	Validate(ctx context.Context, target objectids.ProjectID, person objectids.UserID, defs Definitions) error
+	// Apply writes everything in one transaction. A failure leaves nothing.
+	Apply(ctx context.Context, in ApplyInput) (ApplyResult, error)
+}
