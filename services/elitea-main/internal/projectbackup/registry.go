@@ -86,14 +86,14 @@ var TenantTables = map[string]TableRule{
 	}),
 	"chat_participant_mapping": rule("", map[string]string{
 		"id": "an internal number", "conversation_id": "a link, made again on restore", "participant_id": "a link, made again on restore",
-		"entity_settings": "the choices of a person in one chat; not carried", "created_at": "set on restore", "updated_at": "set on restore",
+		"seq": "an internal order number", "entity_settings": "the choices of a person in one chat; not carried", "created_at": "set on restore", "updated_at": "set on restore",
 		"persona": "a snapshot of an agent soul; not carried",
 	}),
 	"chat_message_group": rule("author_participant_id sent_to_id reply_to_id addressed_to created_at updated_at visibility", map[string]string{
 		"id": "a new id is made on restore", "seq": "an internal order number", "conversation_id": "a link, made again on restore",
 		"meta": "run data of a turn; four keys are read by name and no other", "is_streaming": "a restored message never streams",
 		"task_id": "a link to a run; not carried", "author_kind": "made again from the author", "cause": "made again from the author",
-		"answering_version_id": "a link to an agent version; not carried", "answering_release_id": "a link to an agent release; not carried",
+		"sync_at": "set on restore", "answering_version_id": "a link to an agent version; not carried", "answering_release_id": "a link to an agent release; not carried",
 	}),
 	"chat_message_items": rule("item_type order_index", map[string]string{
 		"id": "a new id is made on restore", "seq": "an internal order number", "meta": "tool and run data of an item; not carried",

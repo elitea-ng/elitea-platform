@@ -168,6 +168,14 @@ func (s *Service) writeChats(ctx context.Context, project objectids.ProjectID, p
 			leftOutFiles++
 		}
 	}
+	// The key of a stored object holds the id of the source chat: the file shows
+	// a number instead, in the index and in the items alike.
+	keys := make(map[[2]string]string, len(metas))
+	for i := range metas {
+		original := metas[i].Key
+		metas[i].Key = fmt.Sprintf("f%d", i+1)
+		keys[[2]string{metas[i].Chat, original}] = metas[i].Key
+	}
 	var index bytes.Buffer
 	lines := json.NewEncoder(&index)
 	for _, meta := range metas {
@@ -207,6 +215,14 @@ func (s *Service) writeChats(ctx context.Context, project objectids.ProjectID, p
 				messageNo++
 				line.Message.Chat = chatRef(chatNumber)
 				line.Message.Ref = fmt.Sprintf("m%d", messageNo)
+				for i := range line.Message.Items {
+					if attachment := line.Message.Items[i].Attachment; attachment != nil {
+						attachment.Key = keys[[2]string{chatRef(chatNumber), attachment.Key}]
+						if attachment.Key == "" {
+							attachment.Key = "f0" // a file that is not listed: the text shows without it
+						}
+					}
+				}
 				if messageCount > MaxChatMessages || messageNo > MaxChatMessagesPerChat {
 					return ErrLimits
 				}

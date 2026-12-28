@@ -202,7 +202,8 @@ func (h *chatHarness) user(id objectids.UserID, email string, member bool) {
 	h.t.Helper()
 	h.exec(`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) ON CONFLICT DO NOTHING`, id, email)
 	if member {
-		h.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id) VALUES ($1, $2)`, h.target, id)
+		h.exec(`INSERT INTO public.auth_core__role (name, mode) SELECT 'viewer', 'default' WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role)`)
+		h.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT $1, $2, id FROM public.auth_core__role LIMIT 1`, h.target, id)
 	}
 }
 
