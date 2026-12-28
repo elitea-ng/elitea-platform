@@ -380,6 +380,50 @@ test('J21: settings: create secret', async ({ page }, testInfo) => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────
+ * J21i — allowed hosts (issue 4105). A secret saved with a list of allowed
+ * hosts shows the list in its own column, the server stores the list in its
+ * normalised form, and an entry the server would refuse is stopped in the
+ * form with its text, before any request.
+ * ──────────────────────────────────────────────────────────────────────── */
+test('J21i: a secret is saved with its allowed hosts, and a bad entry is stopped in the form', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+
+  const name = secretName(testInfo.project.name);
+  await page.goto(`${SECRETS_PAGE}?createSecret=1`);
+  const grid = page.getByRole('grid');
+  await expect(grid).toBeVisible({ timeout: 15_000 });
+  await grid.getByRole('textbox').first().fill(name, { timeout: 3_000 });
+  await grid.getByRole('textbox').nth(1).fill('e2e-secret-value-sec', { timeout: 3_000 });
+
+  // An entry with a scheme is not a host: the form says so and keeps Save shut.
+  const hostsInput = grid.getByRole('textbox').nth(2);
+  await hostsInput.fill('https://api.example.com', { timeout: 3_000 });
+  await expect(grid.getByText('https://api.example.com is not a host', { exact: false })).toBeVisible({ timeout: 3_000 });
+  await expect(grid.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+
+  await hostsInput.fill('API.Example.com, *.Example.org', { timeout: 3_000 });
+  const created = page.waitForResponse(
+    (res) => res.request().method() === 'POST' && res.url().includes('/secrets/secrets/default/'),
+    { timeout: 20_000 },
+  );
+  await grid.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 3_000 });
+  const write = await created;
+  expect(write.status(), await write.text()).toBeLessThan(300);
+
+  // The list shows the hosts as the server stored them, and the value stays out of the page.
+  const row = page.getByRole('row').filter({ hasText: name });
+  await expect(row).toHaveCount(1, { timeout: 15_000 });
+  await expect(row.getByTestId('secret-allowed-hosts')).toHaveText('api.example.com, *.example.org');
+  await expect(page.getByText('e2e-secret-value-sec', { exact: false })).toHaveCount(0);
+
+  const listed = await page.request.get(CLIENT_LIST_URL);
+  const entry = ((await listed.json()) as { name: string; allowed_hosts?: string[] }[]).find((s) => s.name === name);
+  expect(entry?.allowed_hosts).toEqual(['api.example.com', '*.example.org']);
+});
+
+/* ────────────────────────────────────────────────────────────────────────
  * onetest package w1-secrets (`S/port/pkgs/w1-secrets.md`) — the sort order
  * the list keeps (new rows pinned, existing rows always A→Z by
  * `SecretsTable.tsx`'s `sortedRows`) around a creation, and the one place
