@@ -1091,3 +1091,127 @@ fn five_long_definitions_come_back_whole_from_read_tools() {
     assert!(answer.get("unknown").is_none());
     assert!(answer.to_string().len() < 40 * 1024);
 }
+
+/// Six names are no refusal: the first five are answered, and one line says
+/// which names were left out and how to read them.
+#[test]
+fn six_names_answer_the_first_five_and_name_the_one_left_out() {
+    let names: Vec<String> = (0..6).map(|n| format!("tool_{n:02}")).collect();
+    let answer = plan().read(&json!({"names": names}));
+    assert!(answer.get("error").is_none(), "{answer}");
+    assert_eq!(answer["tools"].as_array().expect("tools").len(), 5);
+    assert_eq!(answer["left_out"], json!(["tool_05"]));
+    assert!(
+        answer["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("another read_tools call")),
+        "{answer}"
+    );
+}
+
+/// A definition whose whole text is still in the history is not repeated: the
+/// answer points back, and such an answer brings nothing new.
+#[test]
+fn a_definition_still_in_the_history_is_not_repeated() {
+    let read: BTreeSet<String> = ["tool_00".to_owned()].into();
+    let (answer, new) = plan().read_with(&json!({"names": ["tool_00"]}), &read);
+    assert_eq!(answer["already_read"], json!(["tool_00"]));
+    assert!(answer["tools"].as_array().expect("tools").is_empty());
+    assert!(
+        answer["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.starts_with("Already read above: call it now with call_tool")),
+        "{answer}"
+    );
+    assert!(!new);
+    let (mixed, new) = plan().read_with(&json!({"names": ["tool_00", "tool_01"]}), &read);
+    assert_eq!(mixed["tools"].as_array().expect("tools").len(), 1);
+    assert!(new, "a definition that was not read is new");
+    let (query, new) = plan().read_with(&json!({"query": "tool_00"}), &read);
+    assert_eq!(query["already_read"], json!(["tool_00"]));
+    assert!(!new);
+}
+
+fn read_answer_in_history(answer: Value) -> Vec<Content> {
+    vec![Content {
+        role: "function".to_owned(),
+        parts: vec![Part::FunctionResponse {
+            function_response: adk_core::FunctionResponseData::new(READ_TOOLS, answer),
+            id: Some("r1".to_owned()),
+            annotations: None,
+        }],
+    }]
+}
+
+/// Through the real tool: a read that points back is no free read, a summary
+/// that took the answer out of the history makes the next read whole and free
+/// again, and an answer that was elided does not count as read.
+#[tokio::test]
+async fn a_repeated_read_is_a_step_and_a_compacted_answer_is_read_again() {
+    use crate::tool_deferral_tools::ToolSurfaceControl;
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    control.record(Some(plan()));
+    let ctx: Arc<dyn adk_core::ToolContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let tools = control.toolset();
+    let readonly: Arc<dyn adk_core::ReadonlyContext> =
+        Arc::new(adk_tool::SimpleToolContext::new("test"));
+    let tools = tools.tools(readonly).await.expect("tools");
+    let read_tool = tools
+        .iter()
+        .find(|tool| tool.name() == READ_TOOLS)
+        .expect("read_tools");
+    let step = vec![READ_TOOLS.to_owned()];
+    let args = json!({"names": ["tool_00"]});
+
+    // First read: whole, and free.
+    let first = read_tool
+        .execute(ctx.clone(), args.clone())
+        .await
+        .expect("read");
+    assert!(first["tools"][0]["parameters"].is_object());
+    assert!(control.free_read(&step));
+    control.note_read_definitions(&read_answer_in_history(first.clone()));
+
+    // The answer is above: a pointer, and the step is not free.
+    let again = read_tool
+        .execute(ctx.clone(), args.clone())
+        .await
+        .expect("read");
+    assert_eq!(again["already_read"], json!(["tool_00"]));
+    assert!(!control.free_read(&step));
+
+    // An elided answer is no text to point at.
+    control.note_read_definitions(&read_answer_in_history(json!({"elided": "x"})));
+    let elided = read_tool
+        .execute(ctx.clone(), args.clone())
+        .await
+        .expect("read");
+    assert!(elided["tools"][0]["parameters"].is_object());
+    assert!(control.free_read(&step));
+
+    // A summary took it out: whole again.
+    control.note_read_definitions(&[]);
+    let whole = read_tool.execute(ctx, args).await.expect("read");
+    assert!(whole.get("already_read").is_none(), "{whole}");
+}
+
+/// The words models read show no call written out: an example of that shape
+/// invites the model to write it as text.
+#[test]
+fn the_texts_of_the_two_tools_show_no_call_to_copy() {
+    let index = defer(big_request())
+        .plan
+        .expect("deferred")
+        .index()
+        .to_owned();
+    for text in [
+        index.as_str(),
+        READ_TOOLS_DESCRIPTION,
+        CALL_TOOL_DESCRIPTION,
+    ] {
+        assert!(!text.contains("({"), "{text}");
+        assert!(!text.contains("\"args\""), "{text}");
+    }
+    assert!(index.contains("never write a call as text"));
+    assert!(CALL_TOOL_DESCRIPTION.contains("do not write it as text"));
+}

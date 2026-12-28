@@ -251,6 +251,7 @@ impl Prepared<'_> {
         if let Some(control) = &invocation.tool_surface {
             control.record(self.admitted.plan.clone());
             control.note_history(self.request.contents.len());
+            control.note_read_definitions(&self.request.contents);
         }
     }
 }
