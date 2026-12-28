@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/credentialgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
@@ -98,6 +99,9 @@ func withProviderCredentials(
 	server, err := credentialgrpc.NewServer(credentialgrpc.Config{
 		Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients,
 		PublicProjectID: publicProjectID, Logger: logger,
+		HostsRequirement: func(ctx context.Context) (bool, error) {
+			return platformconfig.LoadRequireSecretHosts(ctx, pool)
+		},
 		PublicProjectFor: func(ctx context.Context, value string) (objectids.ProjectID, string, error) {
 			stored, err := upgradesettings.Load(ctx, pool)
 			if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 
 	"io"
 	"net/http"
@@ -26,6 +27,7 @@ type delegatedAuthSettingsStub struct {
 	found     bool
 	err       error
 	calls     int
+	ctx       context.Context
 	projectID objectids.ProjectID
 	actorID   objectids.UserID
 	toolkitID objectids.ToolkitID
@@ -34,8 +36,9 @@ type delegatedAuthSettingsStub struct {
 	withoutProvenance bool
 }
 
-func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	stub.calls++
+	stub.ctx = ctx
 	stub.projectID = projectID
 	stub.actorID = actorID
 	stub.toolkitID = toolkitID
@@ -557,5 +560,41 @@ func TestMCPOAuthProxyRefusesDirectMCPSecretAtAnUndiscoveredEndpoint(t *testing.
 	assertStatus(t, recorder, http.StatusBadRequest)
 	if decodeObj(t, recorder)["error"] != "untrusted_token_endpoint" || form != nil {
 		t.Fatal("secret reached an endpoint the MCP server did not advertise")
+	}
+}
+
+// Issue 4105: the token endpoint receives the client secret, so it is a
+// destination of the secrets the settings name, and a refusal reaches the
+// person with the secret and the host. Fails without the change: the settings
+// were redeemed against the toolkit address only.
+func TestMCPOAuthProxyChecksTheTokenEndpointAsADestinationOfTheSecret(t *testing.T) {
+	resolver := &delegatedAuthSettingsStub{
+		found: true,
+		err:   &secrethosts.Refusal{Kind: secrethosts.KindNotListed, Secret: "client_key", Host: "identity.example"},
+	}
+	handler := eliteacore.NewHandler(nil, eliteacore.WithDelegatedAuthToolkitSettingsResolver(resolver))
+	request := authenticatedOAuthRequest(t, `{
+		"token_endpoint":"https://identity.example/oauth2/token",
+		"code":"code",
+		"redirect_uri":"https://elitea.example/mcp-auth-callback",
+		"client_secret":"********",
+		"toolkit_id":"00000000-0000-0000-0000-000000000019"
+	}`)
+	recorder := httptest.NewRecorder()
+	handler.MCPOAuthProxy(recorder, request)
+
+	assertStatus(t, recorder, http.StatusBadRequest)
+	response := decodeObj(t, recorder)
+	if response["error"] != string(resolver.err.(*secrethosts.Refusal).Code()) {
+		t.Fatalf("response = %#v", response)
+	}
+	if text, _ := response["error_description"].(string); !strings.Contains(text, "client_key") || !strings.Contains(text, "identity.example") {
+		t.Fatalf("the message names neither the secret nor the host: %#v", response)
+	}
+	if got := secrethosts.FieldDestinationsFrom(resolver.ctx)["client_secret"]; len(got) != 1 || got[0] != "https://identity.example/oauth2/token" {
+		t.Fatalf("the token endpoint was not the destination of the client secret: %v", got)
+	}
+	if got := secrethosts.DestinationsFrom(resolver.ctx); len(got) != 0 {
+		t.Fatalf("the token endpoint must not be a destination of the whole toolkit: %v", got)
 	}
 }

@@ -55,7 +55,7 @@ describe('secrets URL contract', () => {
   it('lists at GET /secrets/secrets/default/{projectID}', async () => {
     server.use(http.get(LIST, () => HttpResponse.json([{ name: 'api-key', secret_name: '{{secret.api-key}}', is_default: false }])));
     await expect(listSecrets(PROJECT)).resolves.toEqual([
-      { name: 'api-key', secretName: '{{secret.api-key}}', isDefault: false },
+      { name: 'api-key', secretName: '{{secret.api-key}}', isDefault: false, allowedHosts: [] },
     ]);
   });
 
@@ -68,7 +68,19 @@ describe('secrets URL contract', () => {
       }),
     );
     await createSecret(PROJECT, { name: 'api-key', value: 's3cr3t' });
-    expect(body).toEqual({ name: 'api-key', value: 's3cr3t' });
+    expect(body).toEqual({ name: 'api-key', value: 's3cr3t', allowed_hosts: [] });
+  });
+
+  it('creates with the list of allowed hosts', async () => {
+    let body: unknown;
+    server.use(
+      http.post(LIST, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ name: 'api-key' }, { status: 201 });
+      }),
+    );
+    await createSecret(PROJECT, { name: 'api-key', value: 's3cr3t', allowedHosts: ['api.example.com'] });
+    expect(body).toEqual({ name: 'api-key', value: 's3cr3t', allowed_hosts: ['api.example.com'] });
   });
 
   it('shows at GET /secrets/secret/default/{projectID}/{name}', async () => {
@@ -86,6 +98,19 @@ describe('secrets URL contract', () => {
     );
     await updateSecret(PROJECT, 'api-key', { name: 'renamed', value: 's3cr3t' });
     expect(body).toEqual({ name: 'renamed', value: 's3cr3t' });
+  });
+
+  // Fails without the change: the update always carried a value, so the list alone could not be saved.
+  it('updates the list alone, leaving the value out so the server keeps it', async () => {
+    let body: unknown;
+    server.use(
+      http.put(ITEM, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ name: 'api-key' });
+      }),
+    );
+    await updateSecret(PROJECT, 'api-key', { name: 'api-key', allowedHosts: ['api.example.com'] });
+    expect(body).toEqual({ name: 'api-key', allowed_hosts: ['api.example.com'] });
   });
 
   it('deletes at DELETE /secrets/secret/default/{projectID}/{name}', async () => {

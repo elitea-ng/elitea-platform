@@ -146,6 +146,42 @@ func TestJourneyTheMaintenanceRouteAsksTheReasonOnlyForOn(t *testing.T) {
 	}
 }
 
+// On the plain route, turning the requirement of allowed hosts off asks for the
+// reason and turning it on does not, and a plan of the same change is
+// dangerous: the route and the plan classify the save by one function.
+func TestJourneyTheSecretHostRequirementAsksTheReasonOnlyForOff(t *testing.T) {
+	j := newJourney(t)
+	j.exec(`DELETE FROM centry.platform_config WHERE section = 'default_secrets'`)
+	t.Cleanup(func() {
+		j.exec(`DELETE FROM centry.platform_config WHERE section = 'default_secrets'`)
+		j.settle()
+	})
+	const route = "/api/v2/console/plugin_config_values/console/default_secrets"
+	on := map[string]any{"values": map[string]any{"require_secret_hosts": true}}
+	if status, answer := j.consoleReason(http.MethodPut, route, on, true, false); status/100 != 2 {
+		t.Fatalf("turning it on without a reason = %d %v", status, answer)
+	}
+	_, madeOff := j.plan("plan_update_configuration_section", `{"section":"default_secrets","values":{"require_secret_hosts":false}}`)
+	if madeOff["level"] != "dangerous" {
+		t.Fatalf("the plan that turns it off is %v, want dangerous", madeOff["level"])
+	}
+	off := map[string]any{"values": map[string]any{"require_secret_hosts": false}}
+	status, answer := j.consoleReason(http.MethodPut, route, off, true, false)
+	if status != http.StatusBadRequest || answer["code"] != adminaccess.CodeReasonRequired {
+		t.Fatalf("turning it off without a reason = %d %v, want 400 %s", status, answer, adminaccess.CodeReasonRequired)
+	}
+	if got := j.sectionValue("default_secrets", "require_secret_hosts"); got != "true" {
+		t.Fatalf("a refused save wrote %s", got)
+	}
+	if status, answer := j.consoleReason(http.MethodPut, route, off, true, true); status/100 != 2 {
+		t.Fatalf("turning it off with a reason = %d %v", status, answer)
+	}
+	_, madeOn := j.plan("plan_update_configuration_section", `{"section":"default_secrets","values":{"require_secret_hosts":true}}`)
+	if madeOn["level"] != "none" {
+		t.Fatalf("the plan that turns it on is %v, want none", madeOn["level"])
+	}
+}
+
 func TestJourneyTheSectionsNoToolChangesAreRefusedAndTheRowsStay(t *testing.T) {
 	j := newJourney(t)
 	before := j.text(`SELECT count(*)::text FROM centry.platform_config WHERE section IN ('break_glass', 'agentic_administration')`)

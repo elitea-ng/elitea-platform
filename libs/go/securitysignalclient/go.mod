@@ -12,7 +12,7 @@ require (
 	google.golang.org/grpc v1.86.0
 )
 
-require github.com/jackc/pgx/v5 v5.13.0 // indirect
+require github.com/jackc/pgx/v5 v5.14.0 // indirect
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

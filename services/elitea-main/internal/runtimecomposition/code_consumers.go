@@ -137,6 +137,7 @@ func attachCodeConsumers(server *storage.ContentServer, config Config, deps Depe
 		if err != nil {
 			return err
 		}
+		secrets = secrets.WithHostsRequirement(secretHostsRequirement(deps.AdmissionPool))
 		factory, err := storage.NewCodePlatformNativeFactory(journal, privateContent, sandbox, authorizer,
 			deps.PermissionResolver, secrets, repos.NewApplicationsRepo(deps.AdmissionPool),
 			toolkitsapi.NewPostgresRepository(deps.AdmissionPool), runs, journal)

@@ -274,7 +274,7 @@ func storedResolutionFor(projectID string, row storedConfigurationRow) (StoredCo
 	if !ok {
 		return StoredConfigurationResolution{}, false
 	}
-	resolution := StoredConfigurationResolution{ProjectID: owner, Data: row.data}
+	resolution := StoredConfigurationResolution{ProjectID: owner, Data: row.data, ConfigType: row.configType}
 	if row.authorID != nil && row.authorID.Valid() {
 		author := *row.authorID
 		resolution.AuthorID = &author
