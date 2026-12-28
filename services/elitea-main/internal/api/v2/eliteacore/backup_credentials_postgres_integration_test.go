@@ -71,7 +71,7 @@ func credentialsHarness(t *testing.T) *credHarness {
 			VALUES (gen_random_uuid(), $1, $2, $2, $3, $4, $5::jsonb, '{}'::jsonb, $6, true, 'user', $7, now() AT TIME ZONE 'UTC')`,
 			projectOf(1), title, kind, section, string(raw), shared, importLinkPrincipal)
 	}
-	insert("work github", "github", "credentials", map[string]any{"username": "u", "password": "{{secret." + hiddenOldA + "}}"}, false)
+	insert("work github", "github", "credentials", map[string]any{"base_url": "https://api.example.invalid", "username": "u", "password": "{{secret." + hiddenOldA + "}}"}, false)
 	insert("work base", "github", "credentials", map[string]any{"base_url": "https://api.example.invalid"}, false)
 	insert("shared out", "github", "credentials", map[string]any{"username": "shared"}, true)
 	toolkit := func(name, settings string) {

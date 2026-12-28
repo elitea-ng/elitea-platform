@@ -118,7 +118,7 @@ func restoreOf(t *testing.T, s *Service, taken map[string]string, job string, ro
 		HiddenSecrets: []SecretItem{{Name: oldHidden, Value: rulesCanary}},
 	}
 	defs := Definitions{Toolkits: []map[string]any{{"name": "t", "settings": map[string]any{
-		"cfg": map[string]any{"elitea_title": "gh"}, "key": "{{secret." + oldHidden + "}}"}}}}
+		"cfg": map[string]any{"elitea_title": "gh"}, "token": "{{secret." + oldHidden + "}}"}}}}
 	out, err := s.restoreCredentials(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(1), job, &file, &defs)
 	if err != nil {
 		t.Fatal(err)
@@ -171,8 +171,8 @@ func TestTheRowGetsItsValueInClearForTheRouteAndTheToolkitANewName(t *testing.T)
 	}
 	settings, _ := defs.Toolkits[0]["settings"].(map[string]any)
 	fresh := hiddenName("job-1", oldHidden)
-	if settings["key"] != "{{secret."+fresh+"}}" || fresh == oldHidden {
-		t.Errorf("the toolkit does not name the new secret: %v", settings["key"])
+	if settings["token"] != "{{secret."+fresh+"}}" || fresh == oldHidden {
+		t.Errorf("the toolkit does not name the new secret: %v", settings["token"])
 	}
 	if item, ok := vault.hidden[fresh]; !ok || item.Value != rulesCanary || len(vault.hidden) != 1 {
 		t.Errorf("hidden values: %v", vault.hidden)

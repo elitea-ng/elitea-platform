@@ -59,7 +59,7 @@ func TestTheCreateRouteRefusesWhatItRefusesAndWritesNothing(t *testing.T) {
 	}{
 		"unknown type":     {configurations.CredentialWrite{Title: "t1", Label: "l", Type: "no_such_type", Data: map[string]any{}}, "type"},
 		"section not open": {configurations.CredentialWrite{Title: "t2", Label: "l", Type: "figma", Section: "elsewhere", Data: map[string]any{}}, "type"},
-		"no label":         {configurations.CredentialWrite{Title: "t3", Type: "figma", Section: "credentials", Data: map[string]any{}}, "invalid"},
+		"missing data":     {configurations.CredentialWrite{Title: "t3", Label: "l", Type: "github", Section: "credentials", Data: map[string]any{"username": "u"}}, "invalid"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := handler.CreateCredential(context.Background(), globalScopeProject, restorePerson, row.write, allowedForRestore)
