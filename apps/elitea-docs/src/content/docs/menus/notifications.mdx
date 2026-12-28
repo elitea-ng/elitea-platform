@@ -1,21 +1,44 @@
 ---
 title: "Notifications"
-description: "Review recent alerts from the bell, get system notifications in the desktop app or web push in a browser, or browse your full history in Notifications Center."
+description: "Read your latest alerts in the bell, browse your history on the Notifications page, and get system notifications in the desktop app or web push in a browser."
 ---
 
 Elitea delivers real-time notifications over a live connection for events like publish decisions, mentions, budget thresholds, and expiring tokens.
 
-<Screenshot id="settings-notifications" alt="Notifications Center with the notification table" />
+<Screenshot id="notifications-page" alt="The Notifications page with filters, date groups and rows" />
 
-## Quick popover
+## The bell
 
-Select the bell icon in the sidebar's header for a fast, unread-only view: up to 5 items, with **Mark as read** on hover and **Mark all as read** / **View all** in the footer. A dot on the bell means there is something unread. In the desktop app, the bell sits in the sidebar's title bar, beside **Hide sidebar**.
+Select the bell in the sidebar's header to open a panel with your latest notifications. A dot on the bell means something is unread. In the desktop app, the bell sits in the sidebar's title bar, beside **Hide sidebar**.
+
+<Screenshot id="notifications-bell" alt="The bell panel with a grouped security signal and an unread agent notice" />
+
+- **Unread** and **All** switch the list. The panel opens on **Unread**.
+- **Mark all as read** in the header covers every unread notification, also those you have not scrolled to.
+- **See all notifications** at the bottom opens the Notifications page.
+- Close the panel with the **X**, the Escape key or a click outside it.
+
+### How a row reads
+
+Every row has the same parts, and none of them moves or hides when you point at the row or tab to it:
+
+- A **dot and a bold title** mark an unread notification. A read one is plain. Screen readers say "Unread".
+- The **title** says what happened in plain words, for example **Audit chain check failed**. The line under it says where, or what it means.
+- An **icon and a word** give the severity: **Critical**, **High**, **Medium**, **Low**, **Needs attention**, **Info** or **Done**. The colour is never the only sign.
+- The **link** at the end of the row, for example **Open the conversation**, is the main action. The whole row opens it. A click opens the target in the app and marks the notification read. Use the middle button or Ctrl+click (Command+click on a Mac) to open it in a new tab.
+- The button on the right, **Mark as read** or **Mark as unread**, is always there.
+
+### Equal events become one row
+
+When the same thing happens again and again, you get one row, not many. It says how often and when last, for example **4 times · last 27 minutes ago**. **Mark as read** on that row covers every one of them, and opening the row marks all of them read.
+
+Events count as equal when they have the same type and the same subject (for example the same kind of security signal at the same severity, or a run with the same result in the same conversation), and the same read state. A new unread event never hides behind a row you have already read.
 
 ## System notifications (desktop app)
 
 While the desktop app's window is in the background, a new notification also shows as a system notification: its kind as the title and its message as the text. Nothing shows while you are working in the app — the bell has it. The app's Dock icon badge counts unread notifications together with approvals waiting for you. Select a system notification to bring the app to the front.
 
-To stop system notifications, turn off **Show system notifications** at the top of Settings › Notifications (desktop app only). The bell and Notifications Center are not affected. Your operating system's own notification settings for Elitea also apply.
+To stop system notifications, turn off **Show system notifications** at the top of the Notifications page (desktop app only). The bell and the Notifications page are not affected. Your operating system's own notification settings for Elitea also apply.
 
 ## Web push
 
@@ -23,7 +46,7 @@ Web push shows a notice from your browser when a run finishes or waits for you. 
 
 To turn on web push:
 
-1. Go to Settings › Notifications.
+1. Open the bell and select **See all notifications**.
 2. Turn on **Web push in this browser**.
 3. When the browser asks, allow notifications.
 
@@ -35,7 +58,7 @@ A notice contains no content from the run. It tells you only how the run ended. 
 
 ### Security alerts
 
-If you receive security signal notifications, and a notification route for security signals lists web push, the same switch also brings a browser notice for each of these signals. The notice says only that a security signal arrived and how severe it is (for example, **High security signal**). It does not say what happened, where, or who was involved. Select the notice to open Settings › Notifications. The row of that notification is marked and scrolled into view when it is on the page that loads first; if it is not on that page, nothing is marked. A notice of `high` or `critical` severity is sent as urgent, so the browser shows it sooner. Your administrator decides which routes use web push; see [Notification routes](/console/enterprise-controls/security-signals#notification-routes).
+If you receive security signal notifications, and a notification route for security signals lists web push, the same switch also brings a browser notice for each of these signals. The notice says only that a security signal arrived and how severe it is (for example, **High security signal**). It does not say what happened, where, or who was involved. Select the notice to open the Notifications page. The row of that notification is marked and scrolled into view when it is on the page that loads first; if it is not on that page, nothing is marked. A notice of `high` or `critical` severity is sent as urgent, so the browser shows it sooner. Your administrator decides which routes use web push; see [Notification routes](/console/enterprise-controls/security-signals#notification-routes).
 
 Elitea does not show the switch in these cases:
 
@@ -47,9 +70,17 @@ If your browser blocks notifications from Elitea, the switch is off and you cann
 
 Administrators: see [Features and configuration](/console/features-and-configuration). The install sends to the push service of each browser. Your network must allow these hosts: `fcm.googleapis.com` (Chrome, Edge on Android), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari), and `*.notify.windows.com` (Edge on Windows).
 
-## Notifications Center
+## The Notifications page
 
-Settings › Notifications shows every notification, read and unread, with search by message text, sortable **Type** and **Date & Time** columns, and bulk **Mark as read**, **Mark as unread**, and **Delete** actions.
+**See all notifications** in the bell opens the page, at `/notifications`. It used to be in Settings; the old address `/settings/notifications` still works and leads here, also from a link in a browser notice.
+
+The page shows your notifications from every project and from the platform, whichever project is selected. Notifications of a project you have left stay until you delete them.
+
+- **All** and **Unread** switch the list. Choose a kind to narrow it: **Security**, **Agents and runs**, **Conversations**, **Account** or **Data and files**. The kind filter applies to the notifications that are loaded.
+- Search looks at the text of the notification message (at least 2 characters).
+- Rows are grouped by day: **Today**, **Yesterday**, **Earlier this week** and **Earlier**. The newest 50 load first; **Show more** loads the next 50.
+- Tick rows (or **Select all shown**) to **Mark selected as read**, **Mark selected as unread** or **Delete**. A deleted notification cannot be restored.
+- If a push opened the page for one notification, that row is marked and scrolled into view when it is among the loaded ones.
 
 ## What triggers a notification
 
@@ -64,7 +95,7 @@ Settings › Notifications shows every notification, read and unread, with searc
 | Personal access token expiring | A token will stop working within 24 hours. |
 | Project or member budget threshold / limit reached | Shared-model spend is near or at its monthly limit. |
 | Run finished | A run that you did not watch ended: it completed, failed, waits for you, or stopped at its limit. You get it when the run continued at least once, ran 2 minutes or more, did not complete, or came from a schedule, a webhook or a handed-off thread. You do not get it for a run that you cancelled. |
-| Security signal | A security notification route sent you a signal: its severity, type and project. You get these only if a route names you, for example because you hold the Security auditor role, and, unless you can read all signals, only for projects whose signals you may view. After the route's hourly limit, you get one "more security signals" notice for the rest of that hour. |
+| Security signal | A security notification route sent you a signal: its severity and a name for its type, for example **Audit chain check failed** or **Break-glass access started**, and whether it is about the platform or a project. You get these only if a route names you, for example because you hold the Security auditor role, and, unless you can read all signals, only for projects whose signals you may view. After the route's hourly limit, you get one "more security signals" notice for the rest of that hour. |
 
 Most notifications belong to a project. A few are about you rather than a project, such as an expiring personal access token: these platform notifications show in the bell whichever project you are working in, and you mark them read the same way.
 
@@ -89,10 +120,10 @@ Unread notifications stay until you delete them. A notification you have read is
 ## Troubleshooting
 
 <AccordionGroup>
-  <Accordion title="The bell still shows unread after I opened everything">Opening the popover does not mark items read automatically — use **Mark as read** or **Mark all as read** explicitly.</Accordion>
-  <Accordion title="No system notifications in the desktop app">Check that **Show system notifications** is on in Settings › Notifications and that your operating system allows notifications from Elitea. System notifications show only while the app's window is in the background.</Accordion>
-  <Accordion title="No web push notices in the browser">Make sure that **Web push in this browser** is on in Settings › Notifications and that your browser allows notifications from Elitea. A notice does not show while you look at the conversation of that run. Some browsers show notices only while the browser is open.</Accordion>
-  <Accordion title="A notification's link goes somewhere unexpected">Some links (for example, a mention) open the exact conversation and message; others open a settings page scoped to the relevant project.</Accordion>
+  <Accordion title="The bell still shows unread after I opened everything">Opening the panel does not mark anything read. Opening a row does, for every notification in it. Use **Mark as read** or **Mark all as read** for the rest.</Accordion>
+  <Accordion title="No system notifications in the desktop app">Check that **Show system notifications** is on in the Notifications page and that your operating system allows notifications from Elitea. System notifications show only while the app's window is in the background.</Accordion>
+  <Accordion title="No web push notices in the browser">Make sure that **Web push in this browser** is on in the Notifications page and that your browser allows notifications from Elitea. A notice does not show while you look at the conversation of that run. Some browsers show notices only while the browser is open.</Accordion>
+  <Accordion title="A notification's link goes somewhere unexpected">Some links (for example, a mention) open the exact conversation and message. Some notifications have no link, for example a notice that a credential was not used: the row then has only **Mark as read**.</Accordion>
 </AccordionGroup>
 
 <Info title="Related">

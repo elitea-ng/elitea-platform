@@ -57,3 +57,36 @@ export function formatNotificationTimestamp(value: string | undefined): string {
   if (Number.isNaN(parsed.getTime())) return '';
   return format(parsed, 'dd-MMM-yyyy, kk:mm');
 }
+
+const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
+  ['year', 31_536_000],
+  ['month', 2_592_000],
+  ['day', 86_400],
+  ['hour', 3_600],
+  ['minute', 60],
+];
+
+/** "27 minutes ago" in the language of the app (`locale`), from a stored time. */
+export function relativeNotificationTime(value: string, locale: string, now: number = Date.now()): string {
+  const time = new Date(normalizeNotificationTimestamp(value)).getTime();
+  if (Number.isNaN(time)) return '';
+  const seconds = Math.round((time - now) / 1000);
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  for (const [unit, size] of UNITS) {
+    if (Math.abs(seconds) >= size) return formatter.format(Math.trunc(seconds / size), unit);
+  }
+  return formatter.format(Math.min(0, Math.trunc(seconds / 60)), 'minute');
+}
+
+export type NotificationDay = 'today' | 'yesterday' | 'week' | 'earlier';
+
+/** The date group a time falls in, by the local calendar day. */
+export function notificationDay(value: string, now: Date = new Date()): NotificationDay {
+  const time = new Date(normalizeNotificationTimestamp(value));
+  if (Number.isNaN(time.getTime())) return 'earlier';
+  const startOfDay = (date: Date): number => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(time)) / 86_400_000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return days < 7 ? 'week' : 'earlier';
+}

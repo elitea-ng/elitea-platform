@@ -113,12 +113,12 @@ async function expectSettledAt(router: ReturnType<typeof mountAt>, expectedPathn
 }
 
 describe('SettingsRedirect — static leaf routes (mount shape: explicit file, no $tab param)', () => {
-  it('does NOT redirect away from /settings/notifications on a fresh mount (the exact regression: tokenHref()-style deep links into a non-default tab)', async () => {
-    const router = mountAt('/settings/notifications');
+  it('does NOT redirect away from /settings/tokens on a fresh mount (the exact regression: tokenHref()-style deep links into a non-default tab)', async () => {
+    const router = mountAt('/settings/tokens');
 
-    await expectSettledAt(router, '/settings/notifications');
+    await expectSettledAt(router, '/settings/tokens');
 
-    expect(router.state.matches.at(-1)?.routeId).toBe('/_shell/settings/notifications');
+    expect(router.state.matches.at(-1)?.routeId).toBe('/_shell/settings/tokens');
   });
 
   it('does NOT redirect away from /settings/project-params on a fresh mount', async () => {
@@ -224,11 +224,11 @@ describe('SettingsRedirect — in-flight navigation race (matches not yet promot
     // Settle for real first, purely to obtain GENUINE match objects from the
     // real router (not hand-built fixtures) for a route that DOES have a
     // deeper, valid child.
-    const router = mountAt('/settings/notifications');
-    await expectSettledAt(router, '/settings/notifications');
+    const router = mountAt('/settings/tokens');
+    await expectSettledAt(router, '/settings/tokens');
 
     const settledState = router.state;
-    expect(settledState.matches.at(-1)?.routeId).toBe('/_shell/settings/notifications');
+    expect(settledState.matches.at(-1)?.routeId).toBe('/_shell/settings/tokens');
 
     // Reconstruct exactly the transient shape described in the race: the
     // deepest ACTIVE match still ends at the settings-layout route (child
@@ -252,8 +252,8 @@ describe('SettingsRedirect — in-flight navigation race (matches not yet promot
   });
 
   it('does NOT redirect for a mid-transition snapshot with matches empty entirely (the pre-first-promotion window)', async () => {
-    const router = mountAt('/settings/notifications');
-    await expectSettledAt(router, '/settings/notifications');
+    const router = mountAt('/settings/tokens');
+    await expectSettledAt(router, '/settings/tokens');
 
     const midTransitionState = {
       ...router.state,
@@ -267,8 +267,8 @@ describe('SettingsRedirect — in-flight navigation race (matches not yet promot
     expect(computeShouldRedirect({ ...midTransitionState, isLoading: false })).toBe(true);
   });
 
-  it('captures shouldRedirect on every real render for a fresh /settings/notifications mount and confirms it is never true before the router settles', async () => {
-    const history = createMemoryHistory({ initialEntries: ['/settings/notifications'] });
+  it('captures shouldRedirect on every real render for a fresh /settings/tokens mount and confirms it is never true before the router settles', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/settings/tokens'] });
     const router = createRouter({ routeTree, history, context: { auth: stubAuthContext } });
 
     // Records `computeShouldRedirect`'s value, and whether a settings-layout
@@ -300,14 +300,14 @@ describe('SettingsRedirect — in-flight navigation race (matches not yet promot
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/tokens'));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
 
     // The real router settled without ever redirecting away.
-    expect(router.state.location.pathname).toBe('/settings/notifications');
-    expect(router.state.matches.at(-1)?.routeId).toBe('/_shell/settings/notifications');
+    expect(router.state.location.pathname).toBe('/settings/tokens');
+    expect(router.state.matches.at(-1)?.routeId).toBe('/_shell/settings/tokens');
 
     // At least one render was actually observed (otherwise this assertion
     // would be vacuous).

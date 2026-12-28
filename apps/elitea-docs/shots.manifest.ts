@@ -787,12 +787,21 @@ export const shots: readonly Shot[] = [
     seed: "one token created by the docs seed",
   },
   {
-    id: "settings-notifications",
-    route: "/app/settings/notifications",
+    id: "notifications-page",
+    route: "/app/notifications",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
-      "Trigger one app-request decision as admin first so the list is non-empty.",
+      "Trigger one app-request decision as admin first, and let one security signal repeat, so the page shows a grouped row and a single row.",
+  },
+  {
+    id: "notifications-bell",
+    route: "/app/chat",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    actions: [{ type: "click", selector: "[data-testid='sidebar-notification-button']" }],
+    selector: "[data-testid='sidebar-notification-scroll-area']",
+    notes: "Same seed as notifications-page; the panel opens on Unread.",
   },
   {
     id: "internal-tools-menu",

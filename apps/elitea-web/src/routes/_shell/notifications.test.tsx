@@ -15,7 +15,7 @@
  * Mounts `NotificationsPage` (exported for exactly this reason, mirroring
  * `tokens.tsx`'s `PersonalTokensPage`) through a MINIMAL, hand-built
  * `RouterProvider` tree — a bare root route + one child at
- * `/settings/notifications` — rather than the app's real generated
+ * `/notifications` — rather than the app's real generated
  * `routeTree.gen.ts`. This is deliberate, not a shortcut: the real tree
  * routes this path through `_shell/settings/settings-layout.tsx`, which
  * renders `shared/ui/settings/SettingsRedirect.tsx` as a sibling of the
@@ -27,9 +27,9 @@
  * one of them and `SettingsRedirect` fires a `replace: true` navigation
  * back to `/settings/model-configuration` shortly after ANY of them
  * mounts. Confirmed directly (see this fix's final report): mounting
- * `/settings/notifications` through the real `routeTree` and awaiting
+ * `/notifications` through the real `routeTree` and awaiting
  * `router.state.status === 'idle'` lands on `/settings/model-configuration`
- * with `/_shell/settings/notifications` never even appearing in
+ * with `/_shell/notifications` never even appearing in
  * `router.state.matches`. `src/routes/__tests__/settingsLayout.test.tsx`'s
  * existing per-tab assertions don't observe this because `waitFor` resolves
  * on the FIRST passing check (the pre-redirect paint) and never polls again
@@ -51,12 +51,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { spacingStep } from '@/shared/ui/lib/testTheme';
 
-import { rulesOf } from '../../../test/rulesOf';
-import { server } from '../../../test/setup';
+import { server } from '../../test/setup';
 import { NotificationsPage } from '@/routes/-pages/Notifications';
 import { testTimeout } from '@/test/timeouts';
+
+/** The ids of a bulk-write body, in order. */
+function sortedIds(body: unknown): string[] {
+  return [...((body as { ids: string[] }).ids)].sort();
+}
 
 const BASE = '/api/v2';
 const LIST_PATH = `${BASE}/notifications/notifications/prompt_lib/:projectId`;
@@ -64,13 +67,13 @@ const LIST_PATH = `${BASE}/notifications/notifications/prompt_lib/:projectId`;
 const rootRoute = createRootRoute();
 const notificationsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/settings/notifications',
+  path: '/notifications',
   component: NotificationsPage,
 });
 const testRouteTree = rootRoute.addChildren([notificationsRoute]);
 
 function mountAt(auth: AuthContext, search = '') {
-  const history = createMemoryHistory({ initialEntries: [`/settings/notifications${search}`] });
+  const history = createMemoryHistory({ initialEntries: [`/notifications${search}`] });
   const router = createRouter({ routeTree: testRouteTree, history, context: { auth } satisfies RouterContext });
   render(
     <AppProviders>
@@ -114,18 +117,16 @@ describe('finding 1 — personal-project scoping', () => {
   });
 });
 
-describe('finding 2 — pagination, page size, sort and search are all reachable', () => {
-  it('sends a real page/pageSize/sort/search on user interaction, not just page 0 defaults', async () => {
+describe('finding 2 — filters, search and more rows are all reachable', () => {
+  it('sends a real offset, an unread-only filter and a search term on user interaction, not just the defaults', async () => {
     const capturedUrls: string[] = [];
     server.use(
       http.get(LIST_PATH, ({ request }) => {
         capturedUrls.push(request.url);
         return HttpResponse.json({
           rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: true }],
-          // Three pages at the default 50 a page, so "Next page" is live. At
-          // the old default of 20 a page, 40 rows was two pages; at 50 it is
-          // one, and the arrow this test clicks would be correctly disabled.
-          total: 120,
+          // Four pages at 100 a page, so "Show more" is live.
+          total: 320,
         });
       }),
     );
@@ -135,60 +136,30 @@ describe('finding 2 — pagination, page size, sort and search are all reachable
     await waitFor(() => expect(capturedUrls.length).toBeGreaterThan(0));
     const initial = new URL(capturedUrls[0]!);
     expect(initial.searchParams.get('offset')).toBe('0');
-    // 50, the reference's own opening page size (`NotificationCenter.jsx:22-25`)
-    // and what a live deployment's footer reads. This app opened on 20.
-    expect(initial.searchParams.get('limit')).toBe('50');
+    expect(initial.searchParams.get('limit')).toBe('100');
     expect(initial.searchParams.get('sort_by')).toBe('created_at');
     expect(initial.searchParams.get('sort_order')).toBe('desc');
+    expect(initial.searchParams.get('only_new')).toBeNull();
 
     const user = userEvent.setup();
 
-    // Pagination past page 0.
-    await user.click(await screen.findByRole('button', { name: /next page/i }));
-    await waitFor(() => {
-      expect(new URL(capturedUrls.at(-1)!).searchParams.get('offset')).toBe('50');
-    });
+    await user.click(await screen.findByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(new URL(capturedUrls.at(-1)!).searchParams.get('offset')).toBe('100'));
 
-    // A non-default page size.
-    const pageSizeCombobox = screen.getAllByRole('combobox').at(-1)!;
-    await user.click(pageSizeCombobox);
-    await user.click(await screen.findByRole('option', { name: '10' }));
-    await waitFor(() => {
-      const last = new URL(capturedUrls.at(-1)!);
-      expect(last.searchParams.get('limit')).toBe('10');
-      expect(last.searchParams.get('offset')).toBe('0');
-    });
+    await user.click(screen.getByRole('tab', { name: 'Unread' }));
+    await waitFor(() => expect(new URL(capturedUrls.at(-1)!).searchParams.get('only_new')).toBe('true'));
 
-    // Sorting — through the COLUMN HEADER now, not a "Sort by" dropdown.
-    // Production has no such dropdown; the Type and Date & Time headers are
-    // the sort control, and a new column starts ascending.
-    await user.click(screen.getByRole('button', { name: 'Type' }));
-    await waitFor(() => {
-      const last = new URL(capturedUrls.at(-1)!);
-      expect(last.searchParams.get('sort_by')).toBe('event_type');
-      expect(last.searchParams.get('sort_order')).toBe('asc');
-    });
-
-    // A second click on the same column flips it.
-    await user.click(screen.getByRole('button', { name: 'Type' }));
-    await waitFor(() => {
-      expect(new URL(capturedUrls.at(-1)!).searchParams.get('sort_order')).toBe('desc');
-    });
-
-    // Search. The placeholder is pinned because `e2e/journeys/settings/
-    // settings.notifications.spec.ts` locates this box by it, and because it
-    // is the reference's own copy (`NotificationTableToolbar.jsx:45` passes
-    // `placeholder="Search"`; this port had invented a longer one). A rename
-    // now fails here rather than in a browser run.
+    // The placeholder is pinned because the journeys locate the box by it.
     expect(screen.getByRole('textbox', { name: /search/i })).toHaveAttribute('placeholder', 'Search');
     await user.type(screen.getByRole('textbox', { name: /search/i }), 'billing');
-    await waitFor(
-      () => {
-        expect(new URL(capturedUrls.at(-1)!).searchParams.get('search')).toBe('billing');
-      },
-      { timeout: 3000 },
-    );
+    await waitFor(() => expect(new URL(capturedUrls.at(-1)!).searchParams.get('search')).toBe('billing'), { timeout: 3000 });
   }, testTimeout(20000));
+
+  it('says which notifications the page shows, so a selected project is not assumed', async () => {
+    server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
+    mountAt(authWith('personal-1', 'other-project'));
+    expect(await screen.findByText(/from every project and from the platform/)).toBeInTheDocument();
+  });
 });
 
 /**
@@ -249,12 +220,13 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     mountAt(authWith('personal-1', 'other-project'));
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all shown' }));
     const markButton = await screen.findByRole('button', { name: 'Mark selected as read' });
     await user.click(markButton);
 
     await waitFor(() => expect(capturedBodies).toHaveLength(1));
-    expect(capturedBodies[0]).toMatchObject({ is_seen: true, ids: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] });
+    expect(capturedBodies[0]).toMatchObject({ is_seen: true });
+    expect(sortedIds(capturedBodies[0])).toEqual(['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000']);
   });
 
   it('sends isSeen:false when every selected row is already read, and labels the button "Mark selected as unread"', async () => {
@@ -278,12 +250,13 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     mountAt(authWith('personal-1', 'other-project'));
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all shown' }));
     const markButton = await screen.findByRole('button', { name: 'Mark selected as unread' });
     await user.click(markButton);
 
     await waitFor(() => expect(capturedBodies).toHaveLength(1));
-    expect(capturedBodies[0]).toMatchObject({ is_seen: false, ids: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] });
+    expect(capturedBodies[0]).toMatchObject({ is_seen: false });
+    expect(sortedIds(capturedBodies[0])).toEqual(['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000']);
   });
 
   /**
@@ -311,7 +284,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     mountAt(authWith('personal-1', 'other-project'));
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all shown' }));
     await user.click(await screen.findByTestId('notification-delete-button'));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -341,7 +314,7 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     mountAt(authWith('personal-1', 'other-project'));
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all shown' }));
     await user.click(await screen.findByTestId('notification-delete-button'));
     await user.click(await screen.findByRole('button', { name: /^Delete$/ }));
 
@@ -368,14 +341,14 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     mountAt(authWith('personal-1', 'other-project'));
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all shown' }));
     await user.click(await screen.findByTestId('notification-mark-toggle-button'));
 
     expect(await screen.findByText('The action could not be completed.')).toBeInTheDocument();
     expect(screen.getByTestId('notification-mark-toggle-button')).toBeEnabled();
   });
 
-  it('addresses one row checkbox and one row message by test id', async () => {
+  it('addresses one row checkbox and one row by test id', async () => {
     server.use(
       http.get(LIST_PATH, () =>
         HttpResponse.json({
@@ -390,9 +363,42 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
 
     mountAt(authWith('personal-1', 'other-project'));
 
-    expect(await screen.findByTestId('notification-table-body')).toBeInTheDocument();
+    expect(await screen.findAllByTestId('notification-row')).toHaveLength(2);
     expect(screen.getByTestId('notification-checkbox-00000002-0000-4000-8001-000000000000')).toBeInTheDocument();
-    expect(screen.getAllByTestId('notification-message-text')).toHaveLength(2);
+  });
+
+  it('shows equal events as one row with a count, and marking it read sends every id', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(LIST_PATH, () =>
+        HttpResponse.json({
+          rows: [1, 2, 3, 4].map((n) => ({
+            id: `0000000${n}-0000-4000-8001-000000000000`,
+            event_type: 'security_signal',
+            created_at: new Date(Date.now() - n * 600_000).toISOString(),
+            is_seen: false,
+            meta: { kind: 'signal', signal_type: 'platform.chain_broken', severity: 'critical', message: 'Critical security signal platform.chain_broken on the platform.' },
+          })),
+          total: 4,
+        }),
+      ),
+      http.put(LIST_PATH, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+
+    mountAt(authWith('personal-1', 'other-project'));
+
+    expect(await screen.findAllByTestId('notification-row')).toHaveLength(1);
+    expect(screen.getByText('Audit chain check failed')).toBeInTheDocument();
+    expect(screen.getByText(/4 times · last 10 minutes ago/)).toBeInTheDocument();
+    expect(screen.queryByText(/chain_broken/)).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mark as read' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ is_seen: true });
+    expect(sortedIds(bodies[0])).toEqual([1, 2, 3, 4].map((n) => `0000000${n}-0000-4000-8001-000000000000`));
   });
 
   /**
@@ -419,20 +425,17 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
 
     mountAt(authWith('personal-1', 'other-project'));
 
-    // COPY-483 — NotificationTableToolbar.jsx. The mark button names the
-    // action it would take, so the selection decides which of the two
-    // strings is on screen.
+    // The mark button names the action it would take, so the selection
+    // decides which of the two strings is on screen.
     const user = userEvent.setup();
-    expect(await screen.findByText('Notifications Center')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
-    expect(screen.getByTestId('notification-mark-toggle-button')).toHaveTextContent('Mark selected as unread');
-    await user.click(await screen.findByRole('checkbox', { name: 'Select all' }));
+    expect(await screen.findByPlaceholderText('Search')).toBeInTheDocument();
+    // Nothing selected: no bulk bar, only the select-all box.
+    expect(screen.queryByTestId('notification-mark-toggle-button')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('notification-delete-button')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all shown' }));
     expect(screen.getByTestId('notification-mark-toggle-button')).toHaveTextContent('Mark selected as read');
-
-    // COPY-482 — NotificationTable.jsx column headers
-    for (const column of ['Type', 'Notification', 'Date & Time']) {
-      expect(await screen.findByText(column)).toBeInTheDocument();
-    }
+    await user.click(screen.getByRole('checkbox', { name: 'Select all shown' }));
+    expect(screen.queryByTestId('notification-mark-toggle-button')).not.toBeInTheDocument();
   });
 });
 
@@ -444,7 +447,7 @@ describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () =
       http.get(LIST_PATH, () =>
         HttpResponse.json({
           rows: [
-            { id: '00000011-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: false },
+            { id: '00000011-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: true },
             { id: '00000010-0000-4000-8001-000000000000', event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
           ],
           total: 2,
@@ -457,7 +460,7 @@ describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () =
     serveRows();
     mountAt(authWith('personal-1', 'other'), '?notification=00000010-0000-4000-8001-000000000000');
 
-    const rows = await screen.findAllByTestId('notifications-table-row');
+    const rows = await screen.findAllByTestId('notification-row');
     expect(rows[1]).toHaveAttribute('data-highlighted', 'true');
     expect(rows[0]).not.toHaveAttribute('data-highlighted');
   });
@@ -466,29 +469,23 @@ describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () =
     serveRows();
     mountAt(authWith('personal-1', 'other'), search);
 
-    const rows = await screen.findAllByTestId('notifications-table-row');
+    const rows = await screen.findAllByTestId('notification-row');
     for (const row of rows) expect(row).not.toHaveAttribute('data-highlighted');
   });
 });
 
-describe('spacing from the theme', () => {
+describe('the switches above the feed', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  // The row of the switch is the element before the list, in the browser and on the desktop.
-  it.each(['test', 'desktop'])('spaces the switch row and the list on the spacing scale (mode %s)', async (mode) => {
+  // The system-notices switch is the desktop's; the browser has web push instead.
+  it.each(['test', 'desktop'])('shows the switch row for the build (mode %s)', async (mode) => {
     vi.stubEnv('MODE', mode);
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [], total: 0 })));
     mountAt(authWith('personal-1', 'other-project'));
 
-    const list = (await screen.findByText('No notifications yet')).parentElement as HTMLElement;
-    const css = getComputedStyle(list);
-    expect([css.paddingTop, css.paddingBottom]).toEqual([spacingStep(2), spacingStep(2)]);
-    expect([css.paddingLeft, css.paddingRight]).toEqual([spacingStep(3), spacingStep(3)]);
+    await screen.findByText('No notifications yet');
     expect(screen.queryByTestId('settings-system-notifications') !== null).toBe(mode === 'desktop');
-    const row = rulesOf(list.previousElementSibling as HTMLElement);
-    expect(row).toContain(`padding-inline: ${spacingStep(3)}`);
-    expect(row).toContain(`padding-block: ${spacingStep(1.5)}`);
   });
 });

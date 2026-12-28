@@ -19,6 +19,7 @@ import { Route as ShellEliteaCatalogRouteImport } from './routes/_shell/elitea-c
 import { Route as ShellHelpCenterRouteImport } from './routes/_shell/help-center'
 import { Route as ShellMcpAuthCallbackRouteImport } from './routes/_shell/mcp-auth-callback'
 import { Route as ShellModeSwitchRouteImport } from './routes/_shell/mode-switch'
+import { Route as ShellNotificationsRouteImport } from './routes/_shell/notifications'
 import { Route as ShellOnboardingRouteImport } from './routes/_shell/onboarding'
 import { Route as ShellSettingsRouteRouteImport } from './routes/_shell/settings/route'
 import { Route as ShellAgentsIndexRouteImport } from './routes/_shell/agents/index'
@@ -161,6 +162,11 @@ const ShellMcpAuthCallbackRoute = ShellMcpAuthCallbackRouteImport.update({
 const ShellModeSwitchRoute = ShellModeSwitchRouteImport.update({
   id: '/mode-switch',
   path: '/mode-switch',
+  getParentRoute: () => ShellRouteRoute,
+} as any)
+const ShellNotificationsRoute = ShellNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => ShellRouteRoute,
 } as any)
 const ShellOnboardingRoute = ShellOnboardingRouteImport.update({
@@ -689,6 +695,7 @@ export interface FileRoutesByFullPath {
   '/help-center': typeof ShellHelpCenterRoute
   '/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
   '/mode-switch': typeof ShellModeSwitchRoute
+  '/notifications': typeof ShellNotificationsRoute
   '/onboarding': typeof ShellOnboardingRoute
   '/agents/$tab': typeof ShellAgentsTabRouteWithChildren
   '/agents/create': typeof ShellAgentsCreateRoute
@@ -793,6 +800,7 @@ export interface FileRoutesByTo {
   '/help-center': typeof ShellHelpCenterRoute
   '/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
   '/mode-switch': typeof ShellModeSwitchRoute
+  '/notifications': typeof ShellNotificationsRoute
   '/onboarding': typeof ShellOnboardingRoute
   '/agents/$tab': typeof ShellAgentsTabRouteWithChildren
   '/agents/create': typeof ShellAgentsCreateRoute
@@ -900,6 +908,7 @@ export interface FileRoutesById {
   '/_shell/help-center': typeof ShellHelpCenterRoute
   '/_shell/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
   '/_shell/mode-switch': typeof ShellModeSwitchRoute
+  '/_shell/notifications': typeof ShellNotificationsRoute
   '/_shell/onboarding': typeof ShellOnboardingRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/agents/$tab': typeof ShellAgentsTabRouteWithChildren
@@ -1008,6 +1017,7 @@ export interface FileRouteTypes {
     | '/help-center'
     | '/mcp-auth-callback'
     | '/mode-switch'
+    | '/notifications'
     | '/onboarding'
     | '/agents/$tab'
     | '/agents/create'
@@ -1112,6 +1122,7 @@ export interface FileRouteTypes {
     | '/help-center'
     | '/mcp-auth-callback'
     | '/mode-switch'
+    | '/notifications'
     | '/onboarding'
     | '/agents/$tab'
     | '/agents/create'
@@ -1218,6 +1229,7 @@ export interface FileRouteTypes {
     | '/_shell/help-center'
     | '/_shell/mcp-auth-callback'
     | '/_shell/mode-switch'
+    | '/_shell/notifications'
     | '/_shell/onboarding'
     | '/_shell/'
     | '/_shell/agents/$tab'
@@ -1392,6 +1404,13 @@ declare module '@tanstack/react-router' {
       path: '/mode-switch'
       fullPath: '/mode-switch'
       preLoaderRoute: typeof ShellModeSwitchRouteImport
+      parentRoute: typeof ShellRouteRoute
+    }
+    '/_shell/notifications': {
+      id: '/_shell/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof ShellNotificationsRouteImport
       parentRoute: typeof ShellRouteRoute
     }
     '/_shell/onboarding': {
@@ -2382,6 +2401,7 @@ interface ShellRouteRouteChildren {
   ShellHelpCenterRoute: typeof ShellHelpCenterRoute
   ShellMcpAuthCallbackRoute: typeof ShellMcpAuthCallbackRoute
   ShellModeSwitchRoute: typeof ShellModeSwitchRoute
+  ShellNotificationsRoute: typeof ShellNotificationsRoute
   ShellOnboardingRoute: typeof ShellOnboardingRoute
   ShellIndexRoute: typeof ShellIndexRoute
   ShellAgentsTabRoute: typeof ShellAgentsTabRouteWithChildren
@@ -2433,6 +2453,7 @@ const ShellRouteRouteChildren: ShellRouteRouteChildren = {
   ShellHelpCenterRoute: ShellHelpCenterRoute,
   ShellMcpAuthCallbackRoute: ShellMcpAuthCallbackRoute,
   ShellModeSwitchRoute: ShellModeSwitchRoute,
+  ShellNotificationsRoute: ShellNotificationsRoute,
   ShellOnboardingRoute: ShellOnboardingRoute,
   ShellIndexRoute: ShellIndexRoute,
   ShellAgentsTabRoute: ShellAgentsTabRouteWithChildren,

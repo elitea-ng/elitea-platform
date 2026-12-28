@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { format } from 'date-fns';
 
-import { formatNotificationTimestamp, normalizeNotificationTimestamp } from './timestamp';
+import { formatNotificationTimestamp, normalizeNotificationTimestamp, notificationDay, relativeNotificationTime } from './timestamp';
 
 describe('normalizeNotificationTimestamp', () => {
   it('joins a space-separated naive timestamp with T...Z (convertChatConversationMessages.js:22-24)', () => {
@@ -48,5 +48,28 @@ describe('formatNotificationTimestamp', () => {
     expect(formatNotificationTimestamp(undefined)).toBe('');
     expect(formatNotificationTimestamp('')).toBe('');
     expect(formatNotificationTimestamp('not a date')).toBe('');
+  });
+});
+
+describe('relativeNotificationTime and notificationDay', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z');
+
+  it('reads a time in the language given', () => {
+    expect(relativeNotificationTime('2026-12-28T11:33:00Z', 'en', now)).toBe('27 minutes ago');
+    expect(relativeNotificationTime('2026-12-28T10:00:00Z', 'en', now)).toBe('2 hours ago');
+    expect(relativeNotificationTime('2026-12-28T10:00:00Z', 'de', now)).toBe('vor 2 Stunden');
+    expect(relativeNotificationTime('not a time', 'en', now)).toBe('');
+  });
+
+  it('never reads the future as "in 0 minutes"', () => {
+    expect(relativeNotificationTime('2026-12-28T12:00:20Z', 'en', now)).not.toMatch(/^in /);
+  });
+
+  it('puts a time in its calendar day', () => {
+    const at = new Date(2026, 11, 28, 15, 0, 0);
+    expect(notificationDay(new Date(2026, 11, 28, 1, 0, 0).toISOString(), at)).toBe('today');
+    expect(notificationDay(new Date(2026, 11, 27, 23, 0, 0).toISOString(), at)).toBe('yesterday');
+    expect(notificationDay(new Date(2026, 11, 24, 12, 0, 0).toISOString(), at)).toBe('week');
+    expect(notificationDay(new Date(2026, 11, 1, 12, 0, 0).toISOString(), at)).toBe('earlier');
   });
 });
