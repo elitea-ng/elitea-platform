@@ -26,8 +26,8 @@ const MaxSecretsCount = 5000
 var ErrSecretsNotAllowed = errors.New("projectbackup: passwords and keys are not allowed by the platform")
 
 var (
-	errSecretsRead = errors.New("projectbackup: the secrets could not be read")
-	errSecretsWrite   = errors.New("projectbackup: the secrets could not be written")
+	errSecretsRead  = errors.New("projectbackup: the secrets could not be read")
+	errSecretsWrite = errors.New("projectbackup: the secrets could not be written")
 )
 
 // SecretItem is one user-named secret of the project. AllowedHosts is the list
