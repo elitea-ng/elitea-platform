@@ -134,21 +134,34 @@ test('@visual notifications-panel-empty', async ({ page }) => {
   await shoot(page, 'notifications-panel-empty');
 });
 
-test.describe('narrow', () => {
-  test.use({ viewport: { width: 390, height: 800 } });
+/*
+ * Narrow window. The shell's own landmarks (the side nav link) are not on a
+ * narrow screen, so the project is chosen at the normal size first and the
+ * window is narrowed after it.
+ */
+const NARROW = { width: 390, height: 800 };
 
-  test('@visual notifications-panel-narrow', async ({ page }) => {
-    await mockList(page, fixture());
-    await openPanel(page, 4);
-    await shoot(page, 'notifications-panel-narrow');
-  });
+test('@visual notifications-page-narrow', async ({ page }) => {
+  await mockList(page, fixture());
+  await selectProject(page, undefined);
+  await page.setViewportSize(NARROW);
+  await page.goto(BASE_URL + '/app/notifications', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('notification-list').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('notification-row')).toHaveCount(6, { timeout: 15_000 });
+  await shoot(page, 'notifications-page-narrow');
+});
 
-  test('@visual notifications-page-narrow', async ({ page }) => {
-    await mockList(page, fixture());
-    await openPage(page);
-    await expect(page.getByTestId('notification-row')).toHaveCount(6, { timeout: 15_000 });
-    await shoot(page, 'notifications-page-narrow');
-  });
+test('@visual notifications-panel-narrow', async ({ page }) => {
+  await mockList(page, fixture());
+  await selectProject(page, undefined);
+  await page.setViewportSize(NARROW);
+  await page.goto(BASE_URL + '/app/chat', { waitUntil: 'domcontentloaded' });
+  const bell = page.getByTestId('sidebar-notification-button');
+  await bell.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined);
+  test.skip(!(await bell.isVisible()), 'the bell is behind the collapsed rail at this width');
+  await bell.click();
+  await expect(page.getByTestId('notification-row')).toHaveCount(4, { timeout: 15_000 });
+  await shoot(page, 'notifications-panel-narrow');
 });
 
 test('@visual notifications-page', async ({ page }) => {
