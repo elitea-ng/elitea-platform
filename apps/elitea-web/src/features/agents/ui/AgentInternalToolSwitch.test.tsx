@@ -78,20 +78,20 @@ describe('AgentInternalToolSwitch', () => {
   it('keys the testid off the canonical name, not the display title', () => {
     renderWithProviders(
       <AgentInternalToolSwitch
-        name="lazy_tools_mode"
-        title="Smart Tools Selection"
-        icon="ToolsIcon"
+        name="planner"
+        title="Planner Tool"
+        icon="CalendarIcon"
         checked={false}
         onCheckedChange={vi.fn()}
       />,
     );
     // The chat-stream journey picks one switch out of eight by this handle and
     // then asserts the SAME string survives into `meta.internal_tools`. Keyed
-    // off the title it would read `internal-tool-smart-tools-selection` and
+    // off the title it would read `internal-tool-planner-tool` and
     // move the moment that copy is reworded or translated — a journey failure
     // about a word rather than about the feature.
-    expect(screen.getByTestId('internal-tool-lazy_tools_mode')).toBeInTheDocument();
-    expect(screen.queryByTestId('internal-tool-smart-tools-selection')).toBeNull();
+    expect(screen.getByTestId('internal-tool-planner')).toBeInTheDocument();
+    expect(screen.queryByTestId('internal-tool-planner-tool')).toBeNull();
   });
 
   it('renders an info tooltip when infoTooltip.text is supplied', () => {

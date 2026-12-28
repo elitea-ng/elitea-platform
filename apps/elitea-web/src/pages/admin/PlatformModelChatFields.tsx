@@ -20,13 +20,14 @@ import type { ReactNode } from 'react';
 
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 
-import type { ModelForm } from './platformModelForm';
+import type { ModelForm, ToolsInRequests } from './platformModelForm';
 
 /** The longest model description, in characters (the server's limit too). */
 const MODEL_DESCRIPTION_MAX_LENGTH = 40;
@@ -129,6 +130,24 @@ export function PlatformModelChatFields({
           'How much of a conversation this model can read at once. Leave it empty to keep what the model already has.',
         )}
       />
+
+      <TextField
+        select
+        label={t('pages.admin.platformModels.field.toolsInRequests', 'Tools in requests')}
+        value={form.toolsInRequests}
+        onChange={(event) => {
+          onChange('toolsInRequests', event.target.value as ToolsInRequests);
+        }}
+        size="small"
+        slotProps={{ htmlInput: { 'data-testid': 'platform-model-tools-in-requests' } }}
+        helperText={t(
+          'pages.admin.platformModels.field.toolsInRequestsHelp',
+          'Automatic sends a short list of the tools and the full description only when the agent needs it, which keeps requests small. Send all sends every description with every request to this model, for every agent that uses it. Choose it for a model that does not handle the short list well. It holds from the next run.',
+        )}
+      >
+        <MenuItem value="automatic">{t('pages.admin.platformModels.field.toolsInRequestsAutomatic', 'Automatic')}</MenuItem>
+        <MenuItem value="send_all">{t('pages.admin.platformModels.field.toolsInRequestsSendAll', 'Send all')}</MenuItem>
+      </TextField>
 
       <Typography variant="bodySmall" color="text.secondary">
         {t(

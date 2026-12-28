@@ -11,6 +11,8 @@ import { useBlockedToolkitTypes } from '../api/useBlockedToolkitTypes';
 import { useToolkitTypeSchemas } from '../api/useToolkitTypeSchemas';
 import { useDisassociateToolkit } from '../lib/hooks/useDisassociateToolkit.hooks';
 import type { ToolRemovalUpdate } from '../lib/hooks/useDisassociateToolkit.hooks';
+import type { ToolkitKeepReadyView } from '../lib/hooks/useKeepReadyPlan';
+import { useSaveKeepReady } from '../lib/hooks/useSaveKeepReady.hooks';
 import { useSaveSelectedTools } from '../lib/hooks/useSaveSelectedTools.hooks';
 import { useToolkitCredentialIssue, type ToolkitCredentialIssue } from '../lib/hooks/useToolkitCredentialIssue';
 import { useToolkitValidationError, type ToolkitValidationError } from '../lib/hooks/useToolkitValidationError';
@@ -20,6 +22,7 @@ import { resolveToolkitId } from '../lib/toolRelation';
 import type { AgentToolAssociation } from '../lib/types';
 
 import { DelegationGrantStatus } from './DelegationGrantStatus';
+import { KeepReadySwitch } from './KeepReadySwitch';
 import { ToolCard } from './ToolCard';
 import type { ToolCardDelegatedAuthProps, ToolCardValidationProps } from './ToolCard.types';
 import type { AgentId, ToolkitId, VersionId } from '@elitea/client-core/ids';
@@ -124,6 +127,8 @@ export interface AgentToolRowProps {
   readonly toolsState: AgentToolRowToolsState;
   /** Set for an attached agent or pipeline whose edge has a delegation grant (ADR-0044 amendment 1). */
   readonly delegation?: AgentToolRowDelegation | undefined;
+  /** "Keep ready" numbers of this toolkit row (ADR-0073); absent: not offered (a pipeline, an agent used as a tool). */
+  readonly keepReady?: ToolkitKeepReadyView | undefined;
 }
 
 /** An MCP connection: a remote MCP or a pre-built one (the same test as `ToolCard`'s `isMcp`). */
@@ -178,7 +183,27 @@ function toolCardValidation(
   return {};
 }
 
-export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, entity, toolsState, delegation }: AgentToolRowProps): ReactNode {
+/** The Keep ready switch of a toolkit row; an agent used as a tool has none (it is not a toolkit). */
+function keepReadySwitch(
+  tool: AgentToolAssociation,
+  keepReady: ToolkitKeepReadyView | undefined,
+  disabled: boolean,
+  onChange: (keepReady: boolean) => void,
+): ReactNode {
+  if (keepReady === undefined || tool.type === 'application') return null;
+  return (
+    <KeepReadySwitch
+      name={`toolkit-${tool.tool_id ?? tool.name ?? ''}`}
+      checked={tool.keep_ready === true}
+      onCheckedChange={onChange}
+      tokens={keepReady.tokens}
+      doesNotFit={keepReady.doesNotFit}
+      disabled={disabled}
+    />
+  );
+}
+
+export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, entity, toolsState, delegation, keepReady }: AgentToolRowProps): ReactNode {
   const { onDisassociateTool, isLoading } = useDisassociateToolkit({
     applicationId: entity.applicationId,
     versionId: entity.versionId,
@@ -196,6 +221,15 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
   });
 
   const { onSelectedToolsChange } = useSaveSelectedTools({
+    tool,
+    index,
+    applicationId: entity.applicationId,
+    versionId: entity.versionId,
+    tools: toolsState.tools,
+    onToolsChange: toolsState.onToolsChange,
+  });
+
+  const { onKeepReadyChange } = useSaveKeepReady({
     tool,
     index,
     applicationId: entity.applicationId,
@@ -257,6 +291,7 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
       icon={{ url: tool.icon_meta?.url }}
       disassociate={{ onDisassociateTool: handleDisassociate, isDisassociating: isLoading }}
       toolSelection={{ onSelectedToolsChange, availableTools }}
+      keepReadySlot={keepReadySwitch(tool, keepReady, disabled, onKeepReadyChange)}
       {...toolCardValidation(credentialIssue, validationError)}
       {...(mcpState === undefined ? {} : mcpDelegatedAuth(mcpState))}
     />

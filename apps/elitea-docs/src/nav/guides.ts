@@ -62,6 +62,7 @@ export const guidesTab: NavTab = {
         { kind: 'page', slug: 'how-tos/agents-pipelines/agent-heartbeat', title: 'Proactive agents (heartbeat)' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/agent-context-view', title: 'What an agent sees of a conversation' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/agent-tool-envelope', title: "Limit an agent's tools" },
+        { kind: 'page', slug: 'how-tos/agents-pipelines/keep-tools-ready', title: 'Keep tools ready for an agent' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/factory-agents', title: 'Factory agents' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/agent-teams', title: 'Saved teams of agents' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/attach-a-specialist-agent', title: 'Attach a specialist agent' },
@@ -122,6 +123,7 @@ export const guidesTab: NavTab = {
       pages: [
         { kind: 'page', slug: 'how-tos/administration/set-up-single-sign-on', title: 'Set up single sign-on' },
         { kind: 'page', slug: 'how-tos/administration/add-an-llm-provider', title: 'Add an LLM provider' },
+        { kind: 'page', slug: 'how-tos/administration/tools-in-requests', title: 'Choose how a model gets tools' },
         { kind: 'page', slug: 'how-tos/administration/onboard-a-team', title: 'Onboard a team' },
       ],
     },

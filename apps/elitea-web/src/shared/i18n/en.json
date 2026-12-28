@@ -11535,5 +11535,13 @@
   "pages.admin.assistant.title": "Console assistant",
   "pages.admin.assistant.working": "The console assistant is working...",
   "pages.admin.assistant.refusal.turnPending": "The console assistant is still starting your last question. Wait a moment and ask again.",
-  "pages.admin.configuration.assistantWaitsForMainSwitch": "The assistant panel stays closed while agentic administration is off. Turn that switch on as well."
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "The assistant panel stays closed while agentic administration is off. Turn that switch on as well.",
+  "features.agents.keepReady.doesNotFit": "This does not fit the model you chose together with what is kept ready before it. It will be left out and sent only when the agent asks for it.",
+  "features.agents.keepReady.help": "Turn this on for a tool the agent uses in nearly every answer. Its instructions are then always sent to the model, so the agent can use it at once. It takes some of the space the model can read, so keep ready only what you need.",
+  "features.agents.keepReady.label": "Keep ready",
+  "features.agents.keepReady.tokens": "Adds about {{tokens}} tokens to every request.",
+  "pages.admin.platformModels.field.toolsInRequests": "Tools in requests",
+  "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatic",
+  "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatic sends a short list of the tools and the full description only when the agent needs it, which keeps requests small. Send all sends every description with every request to this model, for every agent that uses it. Choose it for a model that does not handle the short list well. It holds from the next run.",
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Send all"
 }

@@ -165,4 +165,6 @@ export interface ToolCardProps {
   readonly delegatedAuth?: ToolCardDelegatedAuthProps | undefined;
   /** Required (and read) only when `tool.type === 'application'`. */
   readonly versionSelector?: ToolCardVersionSelectorProps | undefined;
+  /** The "Keep ready" switch of a toolkit row (ADR-0073), filled by the row that owns its state. */
+  readonly keepReadySlot?: ReactNode | undefined;
 }

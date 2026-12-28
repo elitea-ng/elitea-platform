@@ -11,6 +11,7 @@ import type { VersionToolRef } from '@/shared/api/generated/model';
 
 import { useAgentDelegationGrants } from '../api/delegationGrants';
 import { useSelectedProjectId } from '../api/useSelectedProjectId';
+import { useKeepReadyPlan } from '../lib/hooks/useKeepReadyPlan';
 import type { ToolRemovalUpdate } from '../lib/hooks/useDisassociateToolkit.hooks';
 import type { AgentToolAssociation } from '../lib/types';
 import { toAgentToolAssociations } from '../lib/versionTools';
@@ -72,6 +73,14 @@ interface AgentToolsPanelEntity {
 }
 
 /** Structural only, see `AgentToolsPanelEntity` above. */
+interface AgentToolsPanelKeepReady {
+  readonly modules: readonly string[];
+  readonly onModulesChange: (next: readonly string[]) => void;
+  /** The input the agent's model can read, in tokens; absent when the model is not known. */
+  readonly windowTokens: number | undefined;
+}
+
+/** Structural only, see `AgentToolsPanelEntity` above. */
 interface AgentToolsPanelInternalTools {
   readonly value: readonly string[];
   readonly onChange: (next: readonly string[]) => void;
@@ -84,6 +93,8 @@ export interface AgentToolsPanelProps {
   /** Whether the host form already had unsaved edits — gates `useDisassociateToolkit`'s cache-splice-on-unmount signal. */
   readonly dirty: boolean;
   readonly internalTools: AgentToolsPanelInternalTools;
+  /** "Keep ready" of the built-in modules and the size of the model's input (ADR-0073). Absent: not offered. */
+  readonly keepReady?: AgentToolsPanelKeepReady | undefined;
   /** Fired after a successful ATTACH so the caller can refetch the application detail this panel's `versionTools` comes from. */
   readonly onToolsChanged?: (() => void) | undefined;
   /** Read-only viewer (public project): hides the attach menu and disables per-card actions, matching the baseline's `disabled`. */
@@ -167,10 +178,11 @@ function useDelegationDeepLink(): { readonly reviewCalleeId: AgentId | undefined
   return { reviewCalleeId, clearReview };
 }
 
-export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, onToolsChanged, readOnly = false, isPipeline = false, pipelineToolList, viewMode, sx }: AgentToolsPanelProps): ReactNode {
+export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, keepReady, onToolsChanged, readOnly = false, isPipeline = false, pipelineToolList, viewMode, sx }: AgentToolsPanelProps): ReactNode {
   const projectId = useSelectedProjectId();
   const mirror = useToolsMirror(versionTools);
   const rowDisabled = readOnly || isVersionLocked(entity.versionStatus);
+  const plan = useKeepReadyPlan({ projectId, tools: mirror.tools, keepReady });
 
   const rowEntity = useMemo(
     () => ({
@@ -231,9 +243,10 @@ export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, on
         entity={rowEntity}
         toolsState={rowToolsState}
         delegation={delegationOf(tool)}
+        keepReady={isPipeline ? undefined : plan.toolkit(index)}
       />
     ),
-    [rowDisabled, viewMode, rowEntity, rowToolsState, delegationOf],
+    [rowDisabled, viewMode, rowEntity, rowToolsState, delegationOf, plan, isPipeline],
   );
 
   return (
@@ -247,6 +260,7 @@ export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, on
         versionId={entity.versionId}
         renderToolCard={renderToolCard}
         onToolsChanged={onToolsChanged}
+        keepReady={isPipeline ? undefined : plan.modules}
         disabled={readOnly}
         isPipeline={isPipeline}
         toolList={pipelineToolList === undefined ? undefined : <PipelineToolListWithDelegations list={pipelineToolList} tools={mirror.tools} delegationOf={delegationOf} />}

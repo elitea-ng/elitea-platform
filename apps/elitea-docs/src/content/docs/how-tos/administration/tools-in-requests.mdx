@@ -1,0 +1,29 @@
+---
+title: "Choose how a model gets tools"
+description: "Set Tools in requests of a model to Automatic or Send all, and know what it changes for every agent that uses the model."
+---
+
+Each chat model has a setting called **Tools in requests**:
+
+- **Automatic** (the default): when the descriptions of an agent's tools are large for the model, the platform sends a short list of the tools and the full description only when the agent needs it. This keeps every request small.
+- **Send all**: every description is sent with every request to this model, for every agent that uses it. Choose it for a model that does not work well with the short list. Requests are larger, and so is the cost of each one.
+
+The setting holds from the next run of any agent that uses the model. It does not change a run that has already started.
+
+## Where to set it
+
+- A model of a project: **Settings › AI configuration**, on the model's configuration, under **Tools in requests**.
+- A platform model: **Admin › LLM › Platform models**, in the model's dialog, under **Tools in requests**.
+
+The same permissions and the same audit entry as the other settings of the model apply: whoever may edit the model may change this, and the change is recorded with the rest of the model's settings.
+
+## How it fits with the other settings
+
+The platform decides in this order:
+
+1. The operator's chart value `worker.runtime.toolSurface` (see [Configuration](/deployment/configuration)). When it is `full`, every description is always sent.
+2. **Tools in requests** of the model.
+3. What the agent keeps ready ([Keep tools ready for an agent](/how-tos/agents-pipelines/keep-tools-ready)).
+4. The automatic choice.
+
+A tool that waits for the user's sign-in keeps waiting for it, whatever the setting.

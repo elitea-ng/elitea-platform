@@ -86,7 +86,7 @@ function renderVariablesPanel(params: { show: boolean; variables: AgentToolAssoc
  * `ToolCard.lib.ts`'s own doc comment on `resolveToolCardViewState` for why
  * even hook-wrapping alone did not fully fix this.
  */
-export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, disassociate, variables, toolSelection, validation, delegatedAuth, versionSelector }: ToolCardProps): ReactNode {
+export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, disassociate, variables, toolSelection, validation, delegatedAuth, versionSelector, keepReadySlot }: ToolCardProps): ReactNode {
   const theme = useTheme();
   const [openAlert, setOpenAlert] = useState(false);
   const [showActions, setShowActions] = useState(false);
@@ -176,6 +176,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
               isAttachmentToolkit={view.isAttachmentToolkit}
               isAgentOrPipeline={view.isAgentOrPipeline}
               versionSelector={versionSelector}
+              keepReadySlot={keepReadySlot}
               disabled={disabled}
               showVariablesToggle={showVariablesToggle}
               showVariables={showVariables}

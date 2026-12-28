@@ -62,6 +62,7 @@ function toAgentToolAssociation(row: VersionToolRef): AgentToolAssociation {
     ...(row.tool_id === undefined ? {} : { tool_id: row.tool_id }),
     ...(row.type === undefined ? {} : { type: row.type }),
     ...(row.name === undefined ? {} : { name: row.name }),
+    ...(row.keep_ready === true ? { keep_ready: true } : {}),
     settings,
   };
 }

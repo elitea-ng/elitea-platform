@@ -98,11 +98,13 @@ func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *tes
 
 // scriptRootComposition scripts the composition check of `starts` starts of
 // root 31/41, a plain agent: the batched version read, the legacy-table probe
-// and the (empty) attachment read.
+// and the (empty) attachment read, then the read of the toolkits kept ready
+// (none).
 func scriptRootComposition(e *rootSourceVersionExecutor, starts int) {
 	for range starts {
 		e.rowsResults = append(e.rowsResults,
 			&scriptedRows{rows: []scriptedRow{{values: []any{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), "Root", "agent", ""}}}},
+			&scriptedRows{},
 			&scriptedRows{})
 		e.rowResults = append(e.rowResults, scriptedRow{values: []any{nil}})
 	}

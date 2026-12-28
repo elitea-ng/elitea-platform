@@ -31,6 +31,8 @@ export interface ToolCardBodyProps {
   readonly isAttachmentToolkit: boolean;
   readonly isAgentOrPipeline: boolean;
   readonly versionSelector?: ToolCardVersionSelectorProps | undefined;
+  /** The "Keep ready" switch of a toolkit row (ADR-0073). */
+  readonly keepReadySlot?: ReactNode | undefined;
   readonly disabled?: boolean | undefined;
   /**
    * Whether to offer the "Show variables" toggle at all — the caller's
@@ -52,7 +54,7 @@ export interface ToolCardBodyProps {
   readonly onClickShowActions: () => void;
 }
 
-export function ToolCardBody({ tool, toolkitName, isAttachmentToolkit, isAgentOrPipeline, versionSelector, disabled, showVariablesToggle, showVariables, onToggleVariables, showActions, onClickShowActions }: ToolCardBodyProps): ReactNode {
+export function ToolCardBody({ tool, toolkitName, isAttachmentToolkit, isAgentOrPipeline, versionSelector, keepReadySlot, disabled, showVariablesToggle, showVariables, onToggleVariables, showActions, onClickShowActions }: ToolCardBodyProps): ReactNode {
   return (
     <Box sx={contentBoxSx(isAgentOrPipeline)}>
       <Box sx={titleRowSx}>
@@ -121,6 +123,7 @@ export function ToolCardBody({ tool, toolkitName, isAttachmentToolkit, isAgentOr
           showActions={showActions}
         />
       )}
+      {keepReadySlot}
     </Box>
   );
 }
