@@ -193,7 +193,7 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 			return result, err
 		}
 	}
-	skipped, written, err := restoreAutomation(ctx, tx, s, projectID, user, outcome, in.Definitions)
+	skipped, written, err := restoreAutomation(ctx, tx, s, projectID, in.Person, outcome, in.Definitions)
 	if err != nil {
 		return result, err
 	}

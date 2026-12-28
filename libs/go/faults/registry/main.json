@@ -2912,6 +2912,38 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "backup.project_suspended",
+      "sentence": "The project is suspended, so nothing can be restored into it.",
+      "action": "Ask a platform administrator to lift the suspension, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.secrets_not_allowed",
+      "sentence": "The platform does not allow backups to hold passwords and keys.",
+      "action": "Ask a platform administrator to allow it in the Configuration, or leave passwords and keys out.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.private_content_not_allowed",
+      "sentence": "The platform does not allow backups to hold the private chats of other people.",
+      "action": "Ask a platform administrator to allow it in the Configuration, or leave those chats out.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.members_not_allowed",
+      "sentence": "You may not restore members, or give a role that is higher than your own.",
+      "action": "Ask a project administrator, or leave members out.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

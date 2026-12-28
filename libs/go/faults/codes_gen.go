@@ -226,6 +226,8 @@ const (
 	BackupInProgress Code = "backup.in_progress"
 	// This project already keeps the most backups the platform allows, so a new one did not start.
 	BackupLimitReached Code = "backup.limit_reached"
+	// You may not restore members, or give a role that is higher than your own.
+	BackupMembersNotAllowed Code = "backup.members_not_allowed"
 	// There is no such backup in this project.
 	BackupNotFound Code = "backup.not_found"
 	// The backup is not ready or has expired.
@@ -238,8 +240,12 @@ const (
 	BackupPassphraseWrong Code = "backup.passphrase_wrong"
 	// The restore preview does not exist or has expired, so nothing was restored.
 	BackupPreviewNotFound Code = "backup.preview_not_found"
+	// The platform does not allow backups to hold the private chats of other people.
+	BackupPrivateContentNotAllowed Code = "backup.private_content_not_allowed"
 	// The person is not allowed to create a project, so the restore into a new project did not start.
 	BackupProjectCreateNotAllowed Code = "backup.project_create_not_allowed"
+	// The project is suspended, so nothing can be restored into it.
+	BackupProjectSuspended Code = "backup.project_suspended"
 	// The restore stopped with an error and wrote nothing.
 	BackupRestoreFailed Code = "backup.restore_failed"
 	// The restore has written its definitions, so it cannot be stopped.
@@ -248,6 +254,8 @@ const (
 	BackupRunning Code = "backup.running"
 	// The text of the project could not be checked for secrets, so the backup stopped and nothing was kept.
 	BackupScanFailed Code = "backup.scan_failed"
+	// The platform does not allow backups to hold passwords and keys.
+	BackupSecretsNotAllowed Code = "backup.secrets_not_allowed"
 	// This platform has no storage for backups, so the action was not done.
 	BackupStorageUnavailable Code = "backup.storage_unavailable"
 	// Too many tries to open an encrypted archive were made in a short time.
