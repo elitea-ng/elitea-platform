@@ -20,7 +20,7 @@ import type { AddKind } from './providerActions';
 import { cardRadiusSx } from './providerStyles';
 
 /** The `section` the create page filters its types by. */
-export type AddChoice = 'ai_credentials' | Purpose;
+type AddChoice = 'ai_credentials' | Purpose;
 
 export interface AddDialogProps {
   readonly open: boolean;

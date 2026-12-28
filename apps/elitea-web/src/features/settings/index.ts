@@ -66,10 +66,6 @@ import { ENVIRONMENT_FIELD_DEFAULTS, ENVIRONMENT_FIELD_ORDER, ENVIRONMENT_SECTIO
 import { buildFieldDefinition, parseFieldValue, validateFieldValue } from './lib/environment/environmentField.helpers';
 import { EnvironmentFieldRow } from './ui/environment/EnvironmentFieldRow';
 export type { EnvironmentFieldDefinition } from './lib/environment/environmentField.helpers';
-export type { ModelRow, ProviderGroup, ProviderRow, Purpose } from './lib/ai-configuration/providerModel';
-export type { AddChoice } from './ui/ai-configuration/AddDialog';
-export type { AddKind, PageActions } from './ui/ai-configuration/providerActions';
-export type { RemoveTarget } from './ui/ai-configuration/RemoveDialog';
 
 import { PreferencesFormContent } from './ui/preferences/PreferencesFormContent';
 

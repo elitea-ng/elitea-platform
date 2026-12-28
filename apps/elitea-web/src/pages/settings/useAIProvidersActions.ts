@@ -4,17 +4,22 @@
  * the default, and remove a model or a provider (with the server's refusal
  * kept for the dialog).
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ComponentProps } from 'react';
 
 import { useNavigate } from '@tanstack/react-router';
 
 import { useDeleteConfiguration } from '@/features/credentials';
 import { aiConfigurationFeature } from '@/features/settings';
-import type { AddChoice, AddKind, PageActions, RemoveTarget } from '@/features/settings';
 import { t } from '@/shared/i18n';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 
-const { useConfigurationNavigation } = aiConfigurationFeature;
+const { useConfigurationNavigation, AddDialog, ProviderList, RemoveDialog } = aiConfigurationFeature;
+
+/** The shapes the page's parts agree on, read from the parts themselves. */
+export type PageActions = ComponentProps<typeof ProviderList>['actions'];
+type AddChoice = Parameters<ComponentProps<typeof AddDialog>['onChoose']>[0];
+type AddKind = ComponentProps<typeof AddDialog>['kind'];
+type RemoveTarget = NonNullable<ComponentProps<typeof RemoveDialog>['target']>;
 
 export interface AIProvidersActions {
   readonly actions: PageActions;

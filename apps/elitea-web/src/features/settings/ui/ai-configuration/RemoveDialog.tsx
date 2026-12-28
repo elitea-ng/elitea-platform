@@ -15,7 +15,7 @@ import { modelRemovalImpact, providerRemovalImpact, type ModelRow, type Provider
 
 import { purposeLabel } from './ModelsTable';
 
-export type RemoveTarget =
+type RemoveTarget =
   | { readonly kind: 'model'; readonly row: ModelRow }
   | { readonly kind: 'provider'; readonly group: ProviderGroup };
 

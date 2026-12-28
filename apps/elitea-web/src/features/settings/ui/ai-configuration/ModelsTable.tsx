@@ -9,10 +9,10 @@ import { useMemo, type ReactNode } from 'react';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { StatusChip } from '@/shared/ui/status-chip';
 import { DataTable, RowActions, type GridTableColumn, type RowAction } from '@/shared/ui/grid-table';
 
 import type { ModelRow, Purpose } from '../../lib/ai-configuration/providerModel';
@@ -102,9 +102,9 @@ function NameCell({ row }: { readonly row: ModelRow }): ReactNode {
         <Typography variant="labelMedium" sx={{ color: 'role.text', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {row.name}
         </Typography>
-        {row.isDefault ? <Chip size="small" color="success" variant="outlined" label={t('ai-providers.badge.default', 'Default')} /> : null}
-        {high ? <Chip size="small" variant="outlined" label={t('ai-providers.badge.high', 'High-tier')} /> : null}
-        {low ? <Chip size="small" variant="outlined" label={t('ai-providers.badge.low', 'Low-tier')} /> : null}
+        {row.isDefault ? <StatusChip variant="chip" tone="success" label={t('ai-providers.badge.default', 'Default')} /> : null}
+        {high ? <StatusChip variant="chip" tone="neutral" label={t('ai-providers.badge.high', 'High-tier')} /> : null}
+        {low ? <StatusChip variant="chip" tone="neutral" label={t('ai-providers.badge.low', 'Low-tier')} /> : null}
       </Box>
       {row.modelName !== '' && row.modelName !== row.name ? (
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted', display: 'block' }}>

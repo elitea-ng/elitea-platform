@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 import { aiConfigurationFeature } from '@/features/settings';
-import type { PageActions, Purpose } from '@/features/settings';
 import { t } from '@/shared/i18n';
 import { EmptyState } from '@/shared/ui/empty-state';
 
+import type { PageActions } from './useAIProvidersActions';
+
 const { ProviderDefaults, ProviderList, ProviderToolbar, countByPurpose, groupByProvider } = aiConfigurationFeature;
 
+type Purpose = ComponentProps<typeof ProviderToolbar>['purpose'];
 type ProviderPageData = ReturnType<typeof aiConfigurationFeature.useProviderPage>;
 
 export interface AIProvidersBodyProps {
@@ -34,7 +36,7 @@ function useRevealRow(revealId: string | undefined): React.RefObject<HTMLDivElem
 export function AIProvidersBody({ data, actions, revealId }: AIProvidersBodyProps): ReactNode {
   const { page, connections } = data;
   const [query, setQuery] = useState('');
-  const [purpose, setPurpose] = useState<Purpose | 'all'>('all');
+  const [purpose, setPurpose] = useState<Purpose>('all');
   const groups = useMemo(() => groupByProvider(page, { query, purpose }), [page, query, purpose]);
   const counts = useMemo(() => countByPurpose(page.models), [page.models]);
   const listRef = useRevealRow(revealId);

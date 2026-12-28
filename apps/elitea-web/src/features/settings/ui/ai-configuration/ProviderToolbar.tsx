@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
-import Chip from '@mui/material/Chip';
+import Button from '@mui/material/Button';
 
 import { t } from '@/shared/i18n';
 import { FilterBar } from '@/shared/ui/filter-bar';
@@ -40,17 +40,16 @@ export function ProviderToolbar({ query, purpose, counts, onQuery, onPurpose, on
       />
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {PURPOSES.filter((item) => counts[item] > 0).map((item) => (
-          <Chip
+          <Button
             key={item}
-            clickable
             size="small"
-            color={purpose === item ? 'primary' : 'default'}
-            variant={purpose === item ? 'filled' : 'outlined'}
+            variant={purpose === item ? 'contained' : 'outlined'}
             aria-pressed={purpose === item}
-            label={`${purposeLabel(item)} (${counts[item]})`}
             onClick={() => onPurpose(purpose === item ? 'all' : item)}
             data-testid={`filter-purpose-${item}`}
-          />
+          >
+            {`${purposeLabel(item)} (${counts[item]})`}
+          </Button>
         ))}
       </Box>
     </FilterBar>
