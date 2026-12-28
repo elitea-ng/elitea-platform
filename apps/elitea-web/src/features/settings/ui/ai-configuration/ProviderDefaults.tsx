@@ -155,7 +155,7 @@ export function ProviderDefaults({ models, canEdit, errors, onChange, onAddModel
       {missing.length === 0 ? null : (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }} data-testid="defaults-missing">
           <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
-            {t('ai-providers.defaults.missing', 'Not set up yet: {{kinds}}', { kinds: missing.map((spec) => spec.label).join(', ') })}
+            {t('ai-providers.defaults.missing', 'Not set up yet: {{kinds}}', { kinds: missing.map((spec) => spec.label).join(' · ') })}
           </Typography>
           {onAddModel === undefined ? null : (
             <Button size="small" variant="text" onClick={onAddModel} data-testid="defaults-add-model">
