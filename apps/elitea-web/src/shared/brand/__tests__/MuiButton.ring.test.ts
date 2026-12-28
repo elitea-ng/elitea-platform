@@ -21,7 +21,7 @@ function ringColour(prefix: '& ' | '&.'): unknown {
 }
 
 describe('the progress ring inside a button', () => {
-  it('takes the colour of the label, so it shows on a filled button and on dark', () => {
+  it('takes the colour of the label', () => {
     expect(ringColour('& ')).toBe('currentColor');
   });
 

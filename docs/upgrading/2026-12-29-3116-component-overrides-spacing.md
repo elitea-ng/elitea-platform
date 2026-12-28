@@ -32,6 +32,6 @@ compact density too. Before, it was 25.8 px.
 own button style without this rule, so its rings do not change.
 
 **Who is affected.** Each deployment, with each brand pack: no token changes. If you compare pictures of the pages, the parts
-in the table differ.
+in the table, the toggles and the loading rings of buttons differ.
 
 **What to do.** Nothing.
