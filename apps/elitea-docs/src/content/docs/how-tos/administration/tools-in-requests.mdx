@@ -10,6 +10,8 @@ Each chat model has a setting called **Tools in requests**:
 
 The setting holds from the next run of any agent that uses the model. It does not change a run that has already started.
 
+<Screenshot id="model-tools-in-requests-field" alt="The model form of a project with the Tools in requests field set to Automatic" />
+
 ## Where to set it
 
 - A model of a project: **Settings › AI configuration**, open the model's configuration and choose **Tools in requests**.
@@ -33,3 +35,5 @@ A tool that waits for the user's sign-in keeps waiting for it, whatever the sett
 ## Where it holds
 
 For every run that uses the model: the agent itself, the nodes of a pipeline, agents it calls as tools, sub-agents, and a run or a sub-agent that goes on after a restart. The operator's `worker.runtime.toolSurface: full` holds in the same places.
+
+In the desktop app, a chat that runs on your own computer sends every description whatever this setting says; the short list is not used there yet.

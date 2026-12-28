@@ -229,6 +229,29 @@ export const shots: readonly Shot[] = [
       "fragile (MUI popper positioning); the static section reads the same fact.",
   },
   {
+    id: "agent-keep-ready-switch",
+    route: "/app/agents/latest/:agentId",
+    viewport: DEFAULT_VIEWPORT,
+    selector: "[data-testid='agent-toolkits-section']",
+    actions: [{ type: "wait-for", selector: "[data-testid$='-tokens']" }],
+    persona: "member",
+    seed: "autotest_docs_agent with its github toolkit attached and Keep ready on",
+    notes:
+      "ADR-0073: the Tools section of autotest_docs_agent, cropped to the agent-toolkits-section " +
+      "accordion. The github toolkit card shows its Keep ready switch ON with the estimate " +
+      "('Adds about N tokens to every request.') beside it. docs-seed attaches the toolkit with keep_ready.",
+  },
+  {
+    id: "model-tools-in-requests-field",
+    route: "/app/settings/create-configuration/llm_model",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "member",
+    notes:
+      "ADR-0073: the project model form (create a model configuration) with the Tools in requests " +
+      "field visible, set to Automatic, with its help text. Nothing to seed; the form is empty. " +
+      "If the field is below the fold, the capture must scroll it into view.",
+  },
+  {
     id: "chat-add-participant-dialog",
     route: "/app/chat/:conversationId",
     viewport: DEFAULT_VIEWPORT,

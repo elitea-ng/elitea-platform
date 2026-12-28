@@ -13,6 +13,8 @@ An agent can have many tools. Their long descriptions would fill the space the m
 2. For a toolkit, find the **Keep ready** switch on the toolkit's card. For a built-in module (**Planner**, **Attachments**, **Sub-agents**, **Ask User**, **Data Analysis**, **Python sandbox**, **Image creation**, **Skills builder** or **Project context builder**), turn the module on first. The switch appears under it.
 3. Turn **Keep ready** on. For a toolkit it is saved at once, like the choice of its tools. For a module it is saved with the version, when you press **Save**.
 
+<Screenshot id="agent-keep-ready-switch" alt="The Tools section of an agent with Keep ready switched on for a toolkit and the estimate of tokens beside it" />
+
 Keep ready is off by default. It belongs to a version of the agent: publishing, forking, exporting, importing, a Git file, a blueprint and installing from the Marketplace all keep it. A version made before this feature has it off.
 
 ## What it costs
@@ -28,6 +30,7 @@ Everything an agent keeps ready together may take at most a fifth of what the mo
 - A tool that needs your confirmation or a sign-in to the service keeps asking for it, whatever Keep ready says.
 - Agents an agent calls as tools do not keep anything ready from this agent's choice. Each keeps ready what its own version says, measured against its own model.
 - A release runs with the Keep ready choice it was published with, also after the version is changed again or an older release is brought back.
+- In the desktop app, a chat that runs on your own computer sends every description whatever Keep ready says; the short list is not used there yet.
 - The older module **Smart tools selection** is gone. An agent that still has it stored runs, opens and saves as before.
 
 ## Command line and files

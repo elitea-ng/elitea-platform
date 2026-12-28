@@ -613,6 +613,7 @@ async function attachToolkitToAgent(
   toolkitId: string,
   agentId: string,
   agentVersionId: string,
+  keepReady = false,
 ): Promise<void> {
   const result = await api(
     request,
@@ -624,6 +625,9 @@ async function attachToolkitToAgent(
       entity_version_id: agentVersionId,
       entity_type: "agent",
       has_relation: true,
+      // ADR-0073: the agent's github toolkit is kept ready, so the docs shot of
+      // the agent page shows the switch on with its estimate. Left out when off.
+      ...(keepReady ? { keep_ready: true } : {}),
     },
   );
   // 201 on a fresh attach; a re-run's relation already exists and the same
@@ -1471,7 +1475,7 @@ async function main(): Promise<void> {
         },
       ],
     });
-    await attachToolkitToAgent(req, baseUrl, toolkitId, agent.id, agent.versionId);
+    await attachToolkitToAgent(req, baseUrl, toolkitId, agent.id, agent.versionId, true);
 
     let agentPublished = false;
     if (!cli.skipPublish) {
