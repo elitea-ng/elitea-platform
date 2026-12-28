@@ -366,8 +366,14 @@ func TestAFailedWriteOfSecretsLeavesNothingAndLeaksNothing(t *testing.T) {
 	}
 	vault.failWrite = true
 	done := restoreSecrets(t, h, archive, cats, secretPass)
-	if done.State != projectbackup.StateFailed || done.ErrorReason != "secrets_failed" {
+	// The objects were written in their own transaction, so the job ends as
+	// "restored, but these parts failed": never as a plain failure, and the
+	// report names the part.
+	if done.State != projectbackup.StatePartial || done.ErrorReason != "restore_incomplete" {
 		t.Fatalf("got state %s reason %q", done.State, done.ErrorReason)
+	}
+	if done.AppliedAt == nil || !strings.Contains(string(done.Report), "failed_parts") {
+		t.Errorf("the report does not name the failed part: %v", done.Report)
 	}
 	if place := h.leaks(t, logs, allCanaries()...); len(place) > 0 {
 		t.Errorf("a failed write leaks %v", place)
@@ -384,5 +390,62 @@ func TestAFailedReadOfSecretsLeaksNothing(t *testing.T) {
 	}
 	if place := h.leaks(t, logs, allCanaries()...); len(place) > 0 {
 		t.Errorf("a failed read leaks %v", place)
+	}
+}
+
+// A restore that was applied and whose worker then died is taken again: it
+// writes the objects no second time, and it does the part that failed. Without
+// the marker in the transaction of the objects, the second run applies again
+// and the project holds every object twice (" (restored)" copies).
+func TestARestoreTakenAgainAfterTheApplyDoesNotApplyTwice(t *testing.T) {
+	h, vault, _, _ := secretsHarness(t)
+	ctx := context.Background()
+	cats := []projectbackup.Category{projectbackup.CategoryDefinitions, projectbackup.CategorySecrets}
+	job, err := queueSecretsBackup(t, h, cats, secretPass)
+	if err != nil || job.ArchiveID == nil {
+		t.Fatalf("backup: %v", err)
+	}
+	archive, err := h.service.Store.Archive(ctx, h.source, *job.ArchiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vault.failWrite = true
+	first := restoreSecrets(t, h, archive, cats, secretPass)
+	if first.State != projectbackup.StatePartial || first.AppliedAt == nil {
+		t.Fatalf("first run: state %s, applied %v", first.State, first.AppliedAt)
+	}
+	before := h.count(t, `SELECT count(*) FROM %s.applications`)
+	if before == 0 {
+		t.Fatal("the restore wrote no application")
+	}
+	// The worker died after the apply: the job is queued again with its marker
+	// and the sealed key that a job that never finished still holds.
+	key, err := h.service.KeyFor(ctx, h.source, archive, secretPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed := plainSealer{}.Seal(key.Marshal(), projectbackup.SealAAD(first.ID))
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.project_backup_jobs SET state = 'queued', lease_owner = NULL, lease_until = NULL,
+		finished_at = NULL, error_reason = NULL, sealed_key = $2 WHERE id = $1`, first.ID, sealed); err != nil {
+		t.Fatal(err)
+	}
+	vault.failWrite = false
+	again, ok, err := h.service.Store.Claim(ctx, "second-worker", projectbackup.LeaseFor)
+	if err != nil || !ok || again.AppliedAt == nil {
+		t.Fatalf("claim again: %v %v %+v", ok, err, again)
+	}
+	_ = h.service.RunRestore(ctx, h.sink, again, archive, nil)
+	done, err := h.service.Store.Job(ctx, h.source, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.State != projectbackup.StateSucceeded {
+		t.Fatalf("second run ended %s (%s)", done.State, done.ErrorReason)
+	}
+	if after := h.count(t, `SELECT count(*) FROM %s.applications`); after != before {
+		t.Errorf("applications: %d before the retry, %d after: the retry applied again", before, after)
+	}
+	if len(vault.written) == 0 {
+		t.Error("the retry did not write the secrets")
 	}
 }

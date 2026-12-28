@@ -93,7 +93,7 @@ func TestReaderChecksHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Change the manifest hash of the entry: reading must fail.
-	r.manifest.Entries[0].SHA256 = strings.Repeat("0", 64)
+	r.manifest.index = nil // the test edits the list; the lookup falls back to it
 	for i := range r.manifest.Entries {
 		if r.manifest.Entries[i].Name == name {
 			r.manifest.Entries[i].SHA256 = strings.Repeat("0", 64)
