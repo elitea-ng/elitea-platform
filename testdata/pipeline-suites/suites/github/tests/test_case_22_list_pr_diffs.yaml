@@ -1,0 +1,71 @@
+name: GH22 - List PR Diffs
+description: Test list_pull_request_diffs retrieves file changes in PR
+toolkits:
+- id: ${GITHUB_TOOLKIT_ID}
+  name: ${GITHUB_TOOLKIT_NAME}
+state:
+  pr_number:
+    type: int
+    value: 5
+  tool_result:
+    type: list
+  test_results:
+    type: dict
+  tool_result_capped:
+    type: str
+entry_point: invoke_list_diffs
+nodes:
+- id: invoke_list_diffs
+  type: toolkit
+  tool: list_pull_request_diffs
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - pr_number
+  input_mapping:
+    pr_number:
+      type: variable
+      value: pr_number
+  output:
+  - tool_result
+  structured_output: false
+  transition: cap_tool_result
+- id: cap_tool_result
+  type: code
+  code:
+    type: fixed
+    value: '# NG: an LLM node fails above 64 KiB of rendered input, so pass at most 30000 chars.
+
+      import json
+
+      v = elitea_state.get(''tool_result'')
+
+      text = v if isinstance(v, str) else json.dumps(v, default=str)
+
+      {''tool_result_capped'': text[:30000] + ('' ...[truncated]'' if len(text) > 30000 else '''')}
+
+      '
+  input:
+  - tool_result
+  output:
+  - tool_result_capped
+  structured_output: true
+  transition: validate_result
+- id: validate_result
+  type: llm
+  input:
+  - tool_result_capped
+  - pr_number
+  input_mapping:
+    system:
+      type: fixed
+      value: you are a quality assurance validator.
+    task:
+      type: fstring
+      value: "analyze the list_pull_request_diffs operation results.\n\ntool result: {tool_result_capped}\npr number: {pr_number}\n\nperform the following checks:\n\n1. verify tool executed successfully\n2. confirm diffs retrieved (result not empty)\n3. check diffs contain file changes\n4. verify has proper structure\n\nreturn a json object with:\n{{\n  \"test_passed\": true/false,\n  \"has_diffs\": true/false,\n  \"summary\": \"brief outcome description\",\n  \"error\": null or \"error description\"\n}}\n\nreturn **only** the json object. no markdown formatting, no additional text.\n"
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

@@ -1,0 +1,152 @@
+{
+ "ado:get_commits": {
+  "ADO09": "list"
+ },
+ "ado:get_pull_request": {
+  "ADO12": "list",
+  "ADO13": "str"
+ },
+ "ado:get_relation_types": {
+  "ADO37": "dict"
+ },
+ "ado:get_wiki": {
+  "ADO27": "dict"
+ },
+ "ado:get_wiki_page": {
+  "ADO05": "dict"
+ },
+ "ado:get_work_item": {
+  "ADO34": "dict"
+ },
+ "ado:get_work_item_type_fields": {
+  "ADO36": "str"
+ },
+ "ado:get_work_items": {
+  "ADO06": "list"
+ },
+ "ado:list_branches_in_repo": {
+  "ADO04": "str",
+  "ADO16": "str",
+  "ADO26": "str"
+ },
+ "ado:list_files": {
+  "ADO01": "list",
+  "ADO22": "list",
+  "ADO24": "list"
+ },
+ "ado:list_pull_request_files": {
+  "ADO14": "str"
+ },
+ "ado:read_file": {
+  "ADO03": "str",
+  "ADO10": "str",
+  "ADO11": "str",
+  "ADO25": "str"
+ },
+ "ado:search_work_items": {
+  "ADO32": "list"
+ },
+ "confluence:get_page_attachments": {
+  "CF09": "list"
+ },
+ "confluence:get_page_id_by_title": {
+  "CF06": "str"
+ },
+ "confluence:get_page_tree": {
+  "CF01": "str"
+ },
+ "confluence:get_page_with_image_descriptions": {
+  "CF13": "str",
+  "CF14": "str"
+ },
+ "confluence:get_pages_with_label": {
+  "CF02": "str"
+ },
+ "confluence:list_pages_with_label": {
+  "CF08": "str"
+ },
+ "confluence:read_page_by_id": {
+  "CF03": "str"
+ },
+ "confluence:search_by_title": {
+  "CF05": "str",
+  "CF07": "str"
+ },
+ "confluence:search_pages": {
+  "CF04": "str"
+ },
+ "confluence:site_search": {
+  "CF11": "str",
+  "CF12": "str"
+ },
+ "github:get_commits": {
+  "GH02": "list"
+ },
+ "github:get_files_from_directory": {
+  "GH25": "list"
+ },
+ "github:get_issue": {
+  "GH19": "dict"
+ },
+ "github:get_pull_request": {
+  "GH03": "dict",
+  "GH21": "dict"
+ },
+ "github:list_branches_in_repo": {
+  "GH01": "list"
+ },
+ "github:list_open_pull_requests": {
+  "GH03": "list"
+ },
+ "github:list_project_issues": {
+  "GH06": "dict"
+ },
+ "github:read_file": {
+  "GH01": "str",
+  "GH23": "str"
+ },
+ "github:search_issues": {
+  "GH04": "list"
+ },
+ "jira:get_attachments_content": {
+  "JR27": "str",
+  "JR28": "str"
+ },
+ "jira:get_comments_with_image_descriptions": {
+  "JR21": "str",
+  "JR22": "str"
+ },
+ "jira:get_field_with_image_descriptions": {
+  "JR19": "str",
+  "JR20": "str"
+ },
+ "jira:get_remote_links": {
+  "JR23": "str",
+  "JR24": "str"
+ },
+ "jira:get_specific_field_info": {
+  "JR17": "str",
+  "JR18": "str"
+ },
+ "jira:list_comments": {
+  "JR09": "str",
+  "JR10": "str"
+ },
+ "jira:list_projects": {
+  "JR13": "str",
+  "JR14": "str"
+ },
+ "jira:search_using_jql": {
+  "JR01": "str",
+  "JR02": "str"
+ },
+ "postman:get_collections": {
+  "PST01": "dict"
+ },
+ "xray:get_test_step_attachments": {
+  "XR09": "str"
+ },
+ "xray:get_tests": {
+  "XR02": "str"
+ }
+}

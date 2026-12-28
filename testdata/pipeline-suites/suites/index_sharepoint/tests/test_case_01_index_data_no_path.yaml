@@ -1,0 +1,106 @@
+name: ISP01-no-path
+description: |
+  Verify index_data indexes the SharePoint test folder
+  (Shared Documents/DO_NOT_DELETE_AlitaTestFiles) given as a server-relative path.
+
+  Objective: Baseline indexing — establish that index_data completes successfully
+  and indexes documents from the curated test folder.
+
+  Expected Behavior:
+  - Tool executes without raising an exception
+  - Result contains "status" field equal to "ok"
+  - Search returns indexed documents successfully
+  - Documents are indexed and searchable
+toolkits:
+- id: ${ISP_TOOLKIT_ID}
+  name: ${ISP_TOOLKIT_NAME}
+state:
+  index_result:
+    type: dict
+  search_result:
+    type: dict
+  test_results:
+    type: dict
+entry_point: invoke_index_data
+nodes:
+- id: invoke_index_data
+  type: toolkit
+  tool: index_data
+  toolkit_name: ${ISP_TOOLKIT_NAME}
+  input: []
+  input_mapping:
+    index_name:
+      type: fixed
+      value: idx01
+    clean_index:
+      type: fixed
+      value: true
+    limit_files:
+      type: fixed
+      value: 20
+    path:
+      type: fixed
+      value: "${SERVER_RELATIVE_PATH}"
+  output:
+  - index_result
+  structured_output: false
+  transition: search_indexed_docs
+- id: search_indexed_docs
+  type: toolkit
+  tool: search_index
+  toolkit_name: ${ISP_TOOLKIT_NAME}
+  input: []
+  input_mapping:
+    query:
+      type: fixed
+      value: document
+    index_name:
+      type: fixed
+      value: idx01
+    search_top:
+      type: fixed
+      value: 10
+  output:
+  - search_result
+  structured_output: false
+  transition: validate_result
+- id: validate_result
+  type: llm
+  input:
+  - index_result
+  - search_result
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator. Be concise. Do NOT echo or repeat the full tool output in your response.
+    task:
+      type: fstring
+      value: |
+        Analyze the output from the 'index_data' tool and search results.
+        Do NOT echo or repeat the full content of search_result in your response.
+
+        Index Result: {index_result}
+        Search Result (first 3 items only for reference): {search_result}
+
+        Expected behavior:
+        1. Indexing completed successfully (status: ok)
+        2. Search returns indexed documents (non-empty results)
+        3. No critical errors or exceptions
+
+        Validation rules:
+        1. Check index_result has "status": "ok"
+        2. Check index_result message indicates successful indexing
+        3. Verify search_result is not empty and contains document list
+        4. Confirm at least one document was indexed and is searchable
+        5. Verify documents have non-empty metadata (Name, Path, etc.)
+        6. All validations must pass for test to pass
+
+        Return ONLY a compact JSON object (no markdown, no extra text, keep response under 200 tokens):
+        {{"test_passed": true/false, "summary": "brief 1-sentence description", "error": "error details if failed, null if passed"}}
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

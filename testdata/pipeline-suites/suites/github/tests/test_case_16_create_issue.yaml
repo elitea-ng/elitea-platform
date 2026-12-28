@@ -1,0 +1,126 @@
+name: GH16 - Create Issue
+description: Test create_issue creates new issue with title and body
+toolkits:
+- id: ${GITHUB_TOOLKIT_ID}
+  name: ${GITHUB_TOOLKIT_NAME}
+state:
+  issue_title:
+    type: str
+  issue_body:
+    type: str
+  issue_number:
+    type: int
+  tool_result:
+    type: str
+  test_results:
+    type: dict
+  close_result:
+    type: str
+entry_point: prepare_test_data
+nodes:
+- id: prepare_test_data
+  type: code
+  code:
+    type: fixed
+    value: 'import time
+
+      import random
+
+      import string
+
+
+      timestamp = time.strftime(''%Y%m%d-%H%M%S'')
+
+      random_id = ''''.join(random.choices(string.ascii_lowercase + string.digits, k=6))
+
+
+      issue_title = f"[test] gh21 create issue - {timestamp} - {random_id}"
+
+      nl = chr(10)
+
+      issue_body = f"automated test issue for gh21.{nl}{nl}created: {timestamp}{nl}id: {random_id}{nl}{nl}this issue will be closed by the test."
+
+
+      {"issue_title": issue_title, "issue_body": issue_body}
+
+      '
+  input: []
+  output:
+  - issue_title
+  - issue_body
+  structured_output: true
+  transition: create_issue
+- id: create_issue
+  type: toolkit
+  tool: create_issue
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - issue_title
+  - issue_body
+  input_mapping:
+    title:
+      type: variable
+      value: issue_title
+    body:
+      type: variable
+      value: issue_body
+    repo_name:
+      type: fixed
+      value: "${GITHUB_ISSUES_TEST_REPO:EliteaAI/elitea-sdk}"
+  output:
+  - tool_result
+  structured_output: false
+  transition: extract_issue_number
+- id: extract_issue_number
+  type: code
+  code:
+    type: fixed
+    value: "import json\nimport re\n\ntool_result = elitea_state.get('tool_result', '')\nissue_number = None\nif isinstance(tool_result, dict):\n    issue_number = tool_result.get('number')\nelif isinstance(tool_result, str):\n    try:\n        parsed = json.loads(tool_result)\n        issue_number = parsed.get('number')\n    except Exception:\n        match = re.search(r'ID[:\\s]+(\\d+)', tool_result)\n        if match:\n            issue_number = int(match.group(1))\n\n{\"issue_number\": int(issue_number or 0)}\n"
+  input:
+  - tool_result
+  output:
+  - issue_number
+  structured_output: true
+  transition: close_issue
+- id: close_issue
+  type: toolkit
+  tool: update_issue
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - issue_number
+  input_mapping:
+    issue_id:
+      type: variable
+      value: issue_number
+    state:
+      type: fixed
+      value: closed
+    repo_name:
+      type: fixed
+      value: "${GITHUB_ISSUES_TEST_REPO:EliteaAI/elitea-sdk}"
+  output:
+  - close_result
+  structured_output: false
+  transition: validate_result
+  settings:
+    on_error: continue
+    always_output_data: true
+- id: validate_result
+  type: llm
+  input:
+  - tool_result
+  - issue_title
+  input_mapping:
+    system:
+      type: fixed
+      value: you are a quality assurance validator.
+    task:
+      type: fstring
+      value: "analyze the create_issue operation results.\n\ntool result: {tool_result}\nexpected title: {issue_title}\n\nperform the following checks:\n\n1. verify issue was created (result contains issue number or \"ID:\" pattern)\n2. extract issue number from result (look for \"ID:NNN\" or \"ID: NNN\" pattern in string responses)\n3. confirm no error text in response\n4. note: tool returns a success string like \"Issue created successfully! ID:NNN, URL: ...\" - this is the expected format\n\nreturn a json object with:\n{{\n  \"test_passed\": true/false,\n  \"issue_number\": integer or null,\n  \"summary\": \"brief outcome description\",\n  \"error\": null or \"error description\"\n}}\n\nreturn **only** the json object. no markdown formatting, no additional text.\n"
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

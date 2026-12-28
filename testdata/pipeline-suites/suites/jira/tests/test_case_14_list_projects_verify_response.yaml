@@ -1,0 +1,65 @@
+name: JR14 - List Projects (Verify Response)
+description: |
+  Verify `list_projects` tool response format.
+
+  Objective: Ensure tool returns properly formatted project list.
+
+  Expected Behavior:
+  - Tool executes successfully.
+  - Returns project data in a usable response format.
+toolkits:
+- id: ${JIRA_TOOLKIT_ID}
+  name: ${JIRA_TOOLKIT_NAME}
+state:
+  tool_result:
+    type: str
+  test_results:
+    type: dict
+entry_point: invoke_list_projects
+nodes:
+- id: invoke_list_projects
+  type: toolkit
+  tool: list_projects
+  toolkit_name: ${JIRA_TOOLKIT_NAME}
+  input: []
+  input_mapping: {}
+  output:
+  - tool_result
+  structured_output: false
+  transition: process_results
+- id: process_results
+  type: llm
+  input:
+  - tool_result
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        Analyze the output from the 'list_projects' tool.
+
+        Tool Result: {tool_result}
+
+        Perform the following checks:
+        1. Confirm tool executed successfully (result is not empty or null).
+        2. Verify the result contains project information in a usable response format.
+        3. Accept either a structured collection of project objects or a string representation containing project data.
+
+        Return a JSON object named test_results with the following structure:
+
+        {{
+          "test_passed": boolean,
+          "summary": "Brief description of outcome",
+          "error": "Error details if failed, null if passed"
+        }}
+
+        Return **ONLY** the JSON object. No markdown, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

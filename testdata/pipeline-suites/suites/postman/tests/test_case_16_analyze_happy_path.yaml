@@ -1,0 +1,88 @@
+name: PST16 analyze happy path
+description: 'Validates that the analyze tool successfully analyzes a collection for API
+
+  quality, best practices, and potential issues.
+
+
+  Objective: Verify collection-level analysis functionality
+
+
+  Expected Behavior:
+
+  - Tool executes successfully
+
+  - Returns analysis report for the collection
+
+  - Includes quality metrics and best practice checks
+
+  - Identifies potential issues or improvements
+
+  '
+toolkits:
+- id: ${POSTMAN_TOOLKIT_ID}
+  name: ${POSTMAN_TOOLKIT_NAME}
+state:
+  tool_result:
+    type: dict
+  test_results:
+    type: dict
+  scope:
+    type: str
+    value: collection
+  tool_result_capped:
+    type: str
+entry_point: invoke_analyze
+nodes:
+- id: invoke_analyze
+  type: toolkit
+  toolkit_name: ${POSTMAN_TOOLKIT_NAME}
+  tool: analyze
+  input:
+  - scope
+  input_mapping:
+    scope:
+      type: variable
+      value: scope
+  output:
+  - tool_result
+  structured_output: false
+  transition: cap_tool_result
+- id: cap_tool_result
+  type: code
+  code:
+    type: fixed
+    value: '# NG: an LLM node fails above 64 KiB of rendered input, so pass at most 30000 chars.
+
+      import json
+
+      v = elitea_state.get(''tool_result'')
+
+      text = v if isinstance(v, str) else json.dumps(v, default=str)
+
+      {''tool_result_capped'': text[:30000] + ('' ...[truncated]'' if len(text) > 30000 else '''')}
+
+      '
+  input:
+  - tool_result
+  output:
+  - tool_result_capped
+  structured_output: true
+  transition: process_results
+- id: process_results
+  type: llm
+  input:
+  - tool_result_capped
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: "Analyze the output from the 'analyze' tool for collection analysis.\n\nTool Result: {tool_result_capped}\n\nThis test validates that analyze returns collection quality analysis.\n\nPerform the following checks:\n1. Confirm the tool executed successfully.\n2. Verify the result contains analysis information.\n3. Check for quality metrics or best practice assessments.\n4. Validate the analysis covers collection-level aspects.\n\nReturn a JSON object named test_results with the following structure:\n\n{{\n  \"test_passed\": boolean (true if collection analysis was generated),\n  \"summary\": \"brief description of outcome\",\n  \"error\": \"error details if failed, null if passed\"\n}}\n\nReturn **ONLY** the JSON object. No markdown formatting, no additional text.\n"
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

@@ -1,0 +1,146 @@
+name: ADO07 - Comment on Pull Request (simple)
+description: Verify the ADO 'comment_on_pull_request' tool can add a general comment using comment_query format
+toolkits:
+- id: ${ADO_REPOS_TOOLKIT_ID}
+  name: ${ADO_REPOS_TOOLKIT_NAME}
+state:
+  generated_comment:
+    type: str
+    value: ''
+  pr_details:
+    type: list
+  pr_comments:
+    type: str
+  pull_request_id:
+    type: str
+    value: '11'
+  test_results:
+    type: dict
+  tool_result:
+    type: str
+entry_point: llm_1
+interrupt_before: []
+nodes:
+- id: invoke_comment_on_pr
+  type: toolkit
+  input:
+  - pull_request_id
+  - generated_comment
+  input_mapping:
+    comment_query:
+      type: variable
+      value: generated_comment
+    pull_request_id:
+      type: variable
+      value: pull_request_id
+  output:
+  - tool_result
+  structured_output: false
+  tool: comment_on_pull_request
+  toolkit_name: ${ADO_REPOS_TOOLKIT_NAME}
+  transition: get_pr_details
+- id: get_pr_details
+  type: toolkit
+  input:
+  - pull_request_id
+  input_mapping:
+    pull_request_id:
+      type: variable
+      value: pull_request_id
+  output:
+  - pr_details
+  structured_output: false
+  tool: get_pull_request
+  toolkit_name: ${ADO_REPOS_TOOLKIT_NAME}
+  transition: trim_pr_details
+- id: trim_pr_details
+  type: code
+  code:
+    type: fixed
+    value: |
+      # NG caps an LLM node's rendered input at 64 KiB; keep only the comment texts of the PR.
+      import json
+      data = elitea_state.get("pr_details") or []
+      pr = data[0] if isinstance(data, list) and data else data
+      texts = []
+      def walk(v):
+          if isinstance(v, dict):
+              for k, x in v.items():
+                  if k in ("content", "comment", "text") and isinstance(x, str):
+                      texts.append(x[:300])
+                  else:
+                      walk(x)
+          elif isinstance(v, list):
+              for x in v:
+                  walk(x)
+      walk(pr.get("comments") if isinstance(pr, dict) and pr.get("comments") is not None else pr)
+      {"pr_comments": json.dumps(texts[-200:])[:40000]}
+  input:
+  - pr_details
+  output:
+  - pr_comments
+  structured_output: true
+  transition: validate_comment
+- id: validate_comment
+  type: llm
+  input:
+  - tool_result
+  - pr_comments
+  - generated_comment
+  input_mapping:
+    chat_history:
+      type: fixed
+      value: []
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: |-
+        Validate the output from 'comment_on_pull_request' and verify the comment appears in the PR details.
+
+        Expected Comment: {generated_comment}
+        Comment Tool Result: {tool_result}
+        PR comments (texts only): {pr_comments}
+
+        Validation rules:
+         - tool_executed: True ONLY if tool_result contains exactly "Commented on pull request 11" (success message format)
+         - comment_matched: True if the 'Test comment <date><time>' part of generated_comment is found in the PR comments
+         - test_passed: True if BOTH tool_executed AND comment_matched are True
+         - message_snippet: short string summarizing validation result
+         - error: detailed error message if any validation fails, null otherwise
+
+        Check carefully:
+        1. Tool result must be: "Commented on pull request 11"
+        2.  pr comments contain the 'Test comment <date><time>' part of generated_comment; extra footer text, a missing leading number, and formatting differences are fine
+
+        Return ONLY JSON and tags test_results:
+        {{
+          "test_passed": boolean,
+          "tool_executed": boolean,
+          "comment_matched": boolean,
+          "message_snippet": string | null,
+          "error": string | null
+        }}
+        IMPORTANT do not add any markup tags. Eg json etc
+  output:
+  - test_results
+  structured_output: true
+  transition: END
+- id: llm_1
+  type: llm
+  input: []
+  input_mapping:
+    chat_history:
+      type: fixed
+      value: []
+    system:
+      type: fstring
+      value: You are data generator
+    task:
+      type: fstring
+      value: "Create a test data string\n\n11 \n\nTest comment ${current_date}${current_time}\n\nYou have to replace the variables yourself\n\n\nReturn result as test_string only, do not do any summarization, and do not wrapp it with any kind of markup"
+  output:
+  - generated_comment
+  structured_output: false
+  transition: invoke_comment_on_pr

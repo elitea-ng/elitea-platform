@@ -1,0 +1,85 @@
+name: PST22 update collection
+description: |
+  Validates that the update_collection_variables tool successfully updates
+  collection-level variables on the default collection.
+
+  Objective: Verify collection variables update functionality
+
+  Expected Behavior:
+  - Tool executes successfully on the default collection
+  - Collection variables are updated
+  - Variable structure includes key, value, type, enabled
+  - Returns confirmation of the update
+toolkits:
+- id: ${POSTMAN_TOOLKIT_ID}
+  name: ${POSTMAN_TOOLKIT_NAME}
+state:
+  tool_result:
+    type: dict
+  test_results:
+    type: dict
+  variables:
+    type: list
+    value:
+    - key: test_var
+      value: test_value
+      type: string
+      enabled: true
+entry_point: invoke_update_collection_variables
+nodes:
+- id: invoke_update_collection_variables
+  type: toolkit
+  toolkit_name: ${POSTMAN_TOOLKIT_NAME}
+  tool: update_collection_variables
+  input:
+  - variables
+  input_mapping:
+    variables:
+      type: variable
+      value: variables
+  output:
+  - tool_result
+  structured_output: false
+  transition: process_results
+- id: process_results
+  type: llm
+  input:
+  - tool_result
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        Analyze the output from the 'update_collection_variables' tool.
+
+        Tool Result: {tool_result}
+
+        This test validates that update_collection_variables updates variables on the default collection.
+
+        Perform the following checks:
+        1. Confirm the update tool executed successfully without raising an error.
+        2. Verify the result contains a collection object with id and name fields.
+        3. Verify the result contains a 'variable' array.
+        4. Verify the variable array has at least one entry with key="test_var" and value="test_value" (NG redacts variable values as "<redacted>"; a redacted value for key test_var is VALID).
+        5. Validate no error message is present in the result.
+
+        Return a JSON object named test_results with the following structure:
+
+        {{
+          "test_passed": boolean (true if all checks pass),
+          "update_succeeded": boolean,
+          "variables_updated": boolean,
+          "summary": "brief description of outcome",
+          "error": "error details if failed, null if passed"
+        }}
+
+        Return **ONLY** the JSON object. No markdown formatting, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

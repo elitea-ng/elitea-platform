@@ -1,0 +1,88 @@
+name: 'SP12 - read_document: Non-existent file'
+description: "Verify the SharePoint 'read_document' tool handles non-existent files gracefully.\n\nObjective: Test error handling for invalid file paths\n\nToolkit Implementation Detail: \nThe SharePoint toolkit uses a two-tier fallback strategy:\n1. First attempt: REST API (may return 401 for non-existent files)\n2. Second attempt: Graph API (returns authoritative file-not-found error)\n\nWhen both attempts fail, the error message contains BOTH errors concatenated.\nThe final/Graph error is the authoritative result; the initial REST error \nonly indicates that fallback was triggered.\n\nExample Error Format:\n\"File not found. Please, check file name and path: (None, None, \\\"401 Client Error: \nUnauthorized for url: https://.../_api/Web/getFileByServerRelativePath(...)\\\") and \nError in get_file_content: File 'filename.txt' not found in any private or shared documents.\"\n\nExpected Behavior:\n- Tool executes and returns error information\n- Error message indicates file not found (validate based on final/Graph error)\n- Error message includes the file path\n- No system crashes or unhandled exceptions\n- Initial REST API 401 errors trigger fallback and should be ignored in validation\n"
+toolkits:
+- id: ${SHAREPOINT_TOOLKIT_ID}
+  name: ${SHAREPOINT_TOOLKIT_NAME}
+state:
+  file_path:
+    type: str
+    value: ${SERVER_RELATIVE_PATH}/NonExistent_File_12345.txt
+  document_content:
+    type: dict
+  test_results:
+    type: dict
+entry_point: invoke_read_document
+nodes:
+- id: invoke_read_document
+  type: toolkit
+  tool: read_document
+  toolkit_name: ${SHAREPOINT_TOOLKIT_NAME}
+  input:
+  - file_path
+  input_mapping:
+    path:
+      type: variable
+      value: file_path
+  output:
+  - document_content
+  structured_output: false
+  transition: validate_result
+  settings:
+    on_error: continue
+    always_output_data: true
+- id: validate_result
+  type: llm
+  input:
+  - document_content
+  - file_path
+  input_mapping:
+    system:
+      type: fixed
+      value: you are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        analyze the output from the 'read_document' tool for error handling.
+
+        tool executed: read_document
+        file path: {file_path}
+        results: {document_content}
+
+        this test validates error handling for non-existent files.
+
+        IMPORTANT IMPLEMENTATION DETAIL:
+        the sharepoint toolkit tries REST API first, then falls back to Graph API if REST fails.
+        when both fail, the error message contains BOTH errors concatenated (e.g., "error1 and error2").
+
+        validation rules:
+        1. confirm the tool executed (result is not empty or null).
+        2. if the error message contains multiple errors (separated by "and" or similar):
+           - extract and validate the FINAL/LAST error (graph api result) - this is the authoritative result
+           - IGNORE the first error (rest api) - it only triggered the fallback mechanism
+        3. valid error patterns for non-existent files (check the final error):
+           - file not found or does not exist
+           - file '[name]' not found in any private or shared documents
+           - invalid file path or path error
+           - cannot access file or file unavailable
+           - failed to load file or read error
+        4. the first REST API error may be "401 unauthorized" - this is expected documented behavior
+           that triggers the graph api fallback. do NOT fail the test if 401 appears in the first error.
+        5. ONLY fail if:
+           - the FINAL error does not indicate file-not-found semantics
+           - system errors unrelated to file access (network timeout, dns failure, server unavailable)
+
+        return a json object with:
+        {{
+          "test_passed": true/false (true if error occurred as expected),
+          "summary": "brief description of outcome",
+          "error": "error details if test failed, null if passed"
+        }}
+
+        return **only** the json object. no markdown formatting, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

@@ -1,0 +1,88 @@
+name: ADO02 - List Open Pull Requests
+description: Verify the ADO 'list_open_pull_requests' tool retrieves open PRs
+toolkits:
+- id: ${ADO_REPOS_TOOLKIT_ID}
+  name: ${ADO_REPOS_TOOLKIT_NAME}
+state:
+  repository_id:
+    type: str
+    value: "${ADO_REPOSITORY_ID}"
+  tool_result:
+    type: str
+  trimmed_result:
+    type: str
+  test_results:
+    type: dict
+entry_point: invoke_list_prs
+nodes:
+- id: invoke_list_prs
+  type: toolkit
+  input:
+  - repository_id
+  input_mapping: {}
+  output:
+  - tool_result
+  structured_output: false
+  tool: list_open_pull_requests
+  toolkit_name: ${ADO_REPOS_TOOLKIT_NAME}
+  transition: trim_pr_results
+- id: trim_pr_results
+  type: code
+  code:
+    type: fixed
+    value: |
+      import json
+
+      raw = elitea_state.get('tool_result', '')
+      # NG returns "Found N open pull requests:\n<list repr>" as text; the SDK returned a list.
+      if isinstance(raw, str):
+          try:
+              data = json.loads(raw)
+          except ValueError:
+              data = None
+      else:
+          data = raw
+
+      summary = []
+      for pr in (data if isinstance(data, list) else [])[:50]:
+          if isinstance(pr, dict):
+              summary.append({
+                  "pull_request_id": pr.get("pull_request_id"),
+                  "title": pr.get("title")
+              })
+
+      {"trimmed_result": json.dumps(summary) if isinstance(data, list) else str(raw)[:6000]}
+  input:
+  - tool_result
+  output:
+  - trimmed_result
+  structured_output: true
+  transition: validate_prs
+- id: validate_prs
+  type: llm
+  input:
+  - trimmed_result
+  input_mapping:
+    chat_history:
+      type: fixed
+      value: []
+    system:
+      type: fixed
+      value: |
+        You are a quality assurance validator. Your response must be ONLY a compact JSON object under 100 tokens. Do NOT echo or repeat any tool output. Do NOT include PR details, comments, or commit data in your response.
+    task:
+      type: fstring
+      value: |
+        Tool output from 'list_open_pull_requests': {trimmed_result}
+
+        Scan the output above and answer these questions:
+        1. Is there at least 1 PR? (pr_count >= 1)
+        2. Does any PR have title exactly 'PR FOR AI TEST'?
+        3. Does any PR have pull_request_id exactly 12?
+
+        Return ONLY this compact JSON (no explanation, no echoing data):
+        {{"test_passed": <true if all 3 yes>, "tool_executed": true, "open_pr_count": <integer>, "title_check": <bool>, "id_check": <bool>, "error": null}}
+  output:
+  - test_results
+  transition: END
+  structured_output: true

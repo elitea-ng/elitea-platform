@@ -1,0 +1,15 @@
+{
+  "xray_configuration": {
+    "elitea_title": "xray_cloud",
+    "private": false
+  },
+  "selected_tools": [
+    "get_tests",
+    "create_test",
+    "create_tests",
+    "execute_graphql",
+    "add_attachment_to_test_step",
+    "get_test_step_attachments"
+  ],
+  "limit": 100
+}

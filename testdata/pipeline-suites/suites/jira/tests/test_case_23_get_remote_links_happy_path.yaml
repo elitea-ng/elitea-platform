@@ -1,0 +1,72 @@
+name: JR23 - Get Remote Links (Happy Path)
+description: |
+  Verify `get_remote_links` tool retrieves remote links from issue.
+
+  Objective: Ensure tool can get remote links from existing issue.
+
+  Expected Behavior:
+  - Tool executes successfully without errors.
+  - Returns remote links or empty list.
+toolkits:
+- id: ${JIRA_TOOLKIT_ID}
+  name: ${JIRA_TOOLKIT_NAME}
+state:
+  issue_key:
+    type: str
+    value: "${JIRA_TEST_ISSUE}"
+  tool_result:
+    type: str
+  test_results:
+    type: dict
+entry_point: invoke_get_remote_links
+nodes:
+- id: invoke_get_remote_links
+  type: toolkit
+  tool: get_remote_links
+  toolkit_name: ${JIRA_TOOLKIT_NAME}
+  input:
+  - issue_key
+  input_mapping:
+    jira_issue_key:
+      type: variable
+      value: issue_key
+  output:
+  - tool_result
+  structured_output: false
+  transition: process_results
+- id: process_results
+  type: llm
+  input:
+  - tool_result
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        Analyze the output from the 'get_remote_links' tool.
+
+        Tool Result: {tool_result}
+
+        Perform the following checks:
+        1. Confirm the tool executed successfully (result is not null and is not an error message).
+        2. The tool returns a JSON list of remote links. An empty list [] is VALID (the issue has no remote links) and is a PASS.
+        3. If the list is non-empty, verify each item is an object describing a remote link (e.g. has 'id' and 'object' fields).
+
+        Return a JSON object named test_results with the following structure:
+
+        {{
+          "test_passed": boolean,
+          "summary": "Brief description of outcome",
+          "error": "Error details if failed, null if passed"
+        }}
+
+        Return **ONLY** the JSON object. No markdown, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

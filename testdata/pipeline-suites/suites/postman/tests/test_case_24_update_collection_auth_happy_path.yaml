@@ -1,0 +1,86 @@
+name: PST24 update collection auth
+description: |
+  Validates that the update_collection_auth tool successfully updates
+  collection-level authentication settings on the default toolkit collection.
+
+  Objective: Verify collection authentication update functionality
+
+  Expected Behavior:
+  - Tool executes successfully on the default collection
+  - Collection authentication is updated
+  - Auth settings include type and credentials
+  - Returns confirmation of the update
+toolkits:
+- id: ${POSTMAN_TOOLKIT_ID}
+  name: ${POSTMAN_TOOLKIT_NAME}
+state:
+  tool_result:
+    type: dict
+  test_results:
+    type: dict
+  auth:
+    type: dict
+    value:
+      type: bearer
+      bearer:
+      - key: token
+        value: test_token
+        type: string
+entry_point: invoke_update_collection_auth
+nodes:
+- id: invoke_update_collection_auth
+  type: toolkit
+  toolkit_name: ${POSTMAN_TOOLKIT_NAME}
+  tool: update_collection_auth
+  input:
+  - auth
+  input_mapping:
+    auth:
+      type: variable
+      value: auth
+  output:
+  - tool_result
+  structured_output: false
+  transition: process_results
+- id: process_results
+  type: llm
+  input:
+  - tool_result
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        Analyze the output from the 'update_collection_auth' tool.
+
+        Tool Result: {tool_result}
+
+        This test validates that update_collection_auth updates authentication settings on the default collection.
+
+        Perform the following checks:
+        1. Confirm the update tool executed successfully without raising an error.
+        2. Verify the result contains a collection object with id and name fields.
+        3. Verify the result contains an 'auth' object.
+        4. Verify the auth object has type="bearer" and contains bearer token configuration (NG redacts the whole auth value as "<redacted>"; a non-null redacted auth is VALID).
+        5. Validate no error message is present in the result.
+
+        Return a JSON object named test_results with the following structure:
+
+        {{
+          "test_passed": boolean (true if all checks pass),
+          "update_succeeded": boolean,
+          "auth_updated": boolean,
+          "summary": "brief description of outcome",
+          "error": "error details if failed, null if passed"
+        }}
+
+        Return **ONLY** the JSON object. No markdown formatting, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

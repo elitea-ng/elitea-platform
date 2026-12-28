@@ -3315,6 +3315,105 @@ pub(crate) enum TestModelGatewayOutcome {
     },
 }
 
+/// Pipeline suites, local mode (`agents::pipeline_suites_local_tests`): the
+/// `/llm/v1` requests the facade builds are forwarded over HTTPS to a real
+/// platform, with a PAT in place of the claim's credential and the target's
+/// project in place of the claim's. Test-only; production calls go over gRPC
+/// on the platform listener.
+#[cfg(test)]
+struct ForwardingModelGatewayTransport {
+    client: reqwest::Client,
+    origin: String,
+    bearer: Zeroizing<String>,
+    project_id: String,
+}
+
+#[cfg(test)]
+#[async_trait]
+impl ModelGatewayTransport for ForwardingModelGatewayTransport {
+    async fn post(
+        &self,
+        request: Request<Body>,
+    ) -> Result<Response<Body>, ModelGatewayTransportError> {
+        let (parts, body) = request.into_parts();
+        let body = body
+            .collect()
+            .await
+            .map_err(|_| ModelGatewayTransportError::Unavailable)?
+            .to_bytes();
+        let mut outgoing = self
+            .client
+            .post(format!("{}{}", self.origin, parts.uri.path()))
+            .header(CONTENT_TYPE.as_str(), "application/json")
+            .header(ACCEPT.as_str(), "text/event-stream")
+            .header(PROJECT_HEADER, self.project_id.as_str())
+            .header(AUTHORIZATION.as_str(), self.bearer.as_str())
+            .body(body.to_vec());
+        if let Some(execution) = parts.headers.get(EXECUTION_HEADER) {
+            outgoing = outgoing.header(EXECUTION_HEADER, execution.as_bytes());
+        }
+        let answer = outgoing
+            .send()
+            .await
+            .map_err(|_| ModelGatewayTransportError::Unavailable)?;
+        let status = StatusCode::from_u16(answer.status().as_u16())
+            .map_err(|_| ModelGatewayTransportError::Unavailable)?;
+        let mut headers = HeaderMap::new();
+        for (name, value) in answer.headers() {
+            if let (Ok(name), Ok(value)) = (
+                HeaderName::from_bytes(name.as_str().as_bytes()),
+                HeaderValue::from_bytes(value.as_bytes()),
+            ) {
+                headers.append(name, value);
+            }
+        }
+        let bytes = answer
+            .bytes()
+            .await
+            .map_err(|_| ModelGatewayTransportError::Unavailable)?;
+        let mut response = Response::new(Body::new(Full::new(bytes)));
+        *response.status_mut() = status;
+        // The facade accepts only what the platform listener answers with.
+        *response.version_mut() = Version::HTTP_2;
+        *response.headers_mut() = headers;
+        Ok(response)
+    }
+}
+
+/// A model gateway whose calls reach `origin` (`http(s)://host[:port]`) with
+/// `token` as the bearer, billed to `project_id`: the local-mode pipeline
+/// suites' real model.
+#[cfg(test)]
+pub(crate) fn forwarding_model_gateway_client(
+    origin: &str,
+    token: &str,
+    project_id: &str,
+) -> Result<ModelGatewayClient, ModelFacadeError> {
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|_| ModelFacadeError::InvalidConfiguration)?;
+    let mut bearer = Zeroizing::new(String::with_capacity(BEARER_PREFIX.len() + token.len()));
+    bearer.push_str(BEARER_PREFIX);
+    bearer.push_str(token);
+    let config = ModelGatewayConfig {
+        connect_timeout: Duration::from_secs(10),
+        response_header_timeout: Duration::from_secs(300),
+        stream_idle_timeout: Duration::from_secs(300),
+        ..test_model_gateway_config()
+    };
+    ModelGatewayClient::with_rpc(
+        ForwardingModelGatewayTransport {
+            client,
+            origin: origin.trim_end_matches('/').to_owned(),
+            bearer,
+            project_id: project_id.to_owned(),
+        },
+        config,
+    )
+}
+
 #[cfg(test)]
 struct TestModelGatewayTransport {
     outcomes: Mutex<std::collections::VecDeque<TestModelGatewayOutcome>>,

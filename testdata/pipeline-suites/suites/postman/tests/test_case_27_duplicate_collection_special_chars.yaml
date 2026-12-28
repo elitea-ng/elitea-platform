@@ -1,0 +1,165 @@
+name: PST27 duplicate collection
+description: |
+  Validates that the duplicate_collection tool properly handles collection names
+  containing special characters and Unicode.
+
+  Objective: Verify handling of special characters in collection names
+
+  Expected Behavior:
+  - Tool executes successfully
+  - Special characters in name are preserved
+  - Collection copy is created with the exact name
+  - No character encoding issues
+toolkits:
+- id: ${POSTMAN_TOOLKIT_ID}
+  name: ${POSTMAN_TOOLKIT_NAME}
+state:
+  tool_result:
+    type: dict
+  test_results:
+    type: dict
+  duplicate_id:
+    type: str
+  delete_result:
+    type: dict
+  new_name:
+    type: str
+entry_point: prepare_test_data
+nodes:
+- id: prepare_test_data
+  type: code
+  code:
+    type: fixed
+    value: |
+      import time
+      import random
+      import string
+
+      timestamp = time.strftime('%Y%m%d-%H%M%S')
+      random_suffix = ''.join(random.choices(string.ascii_lowercase + string.digits, k=4))
+      new_name = f"PST27_Special(Copy)#1-测试_{timestamp}_{random_suffix}"
+
+      {"new_name": new_name}
+  output:
+  - new_name
+  structured_output: true
+  transition: invoke_duplicate_collection
+- id: invoke_duplicate_collection
+  type: toolkit
+  toolkit_name: ${POSTMAN_TOOLKIT_NAME}
+  tool: duplicate_collection
+  input:
+  - new_name
+  input_mapping:
+    new_name:
+      type: variable
+      value: new_name
+  output:
+  - tool_result
+  structured_output: false
+  transition: extract_duplicate_id
+- id: extract_duplicate_id
+  type: code
+  code:
+    type: fixed
+    value: |
+      import json
+      import re
+
+      result_str = elitea_state.get('tool_result', '')
+
+      if isinstance(result_str, (dict, list)):
+
+          import json as _j; result_str = _j.dumps(result_str)
+      duplicate_id = None
+
+      try:
+          result_data = json.loads(str(result_str))
+          if isinstance(result_data, dict) and 'collection' in result_data:
+              coll = result_data['collection']
+              duplicate_id = coll.get('id') or coll.get('uid')
+              if not duplicate_id and 'info' in coll:
+                  duplicate_id = coll['info'].get('_postman_id') or coll['info'].get('uid')
+      except:
+          pass
+
+      if not duplicate_id:
+          result_str_conv = str(result_str)
+          id_match = re.search(r'"(?:id|uid|_postman_id)"\s*:\s*"([^"]+)"', result_str_conv)
+          if id_match:
+              duplicate_id = id_match.group(1)
+
+      duplicate_id = duplicate_id or "ID_NOT_FOUND"
+      {"duplicate_id": duplicate_id}
+  input:
+  - tool_result
+  output:
+  - duplicate_id
+  structured_output: true
+  transition: cleanup_delete_collection
+- id: cleanup_delete_collection
+  type: toolkit
+  toolkit_name: ${POSTMAN_TOOLKIT_NAME}
+  tool: delete_collection
+  input:
+  - duplicate_id
+  input_mapping:
+    collection_id:
+      type: variable
+      value: duplicate_id
+  output:
+  - delete_result
+  structured_output: false
+  transition: process_results
+  settings:
+    on_error: continue
+    always_output_data: true
+- id: process_results
+  type: llm
+  input:
+  - node_errors
+  - tool_result
+  - duplicate_id
+  - delete_result
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        Node errors (NG records a tool error here when the node continues on error; treat an entry as the tool's error output): {node_errors}
+
+        Analyze the output from the 'duplicate_collection' tool with special characters.
+
+        Tool Result: {tool_result}
+        Duplicate ID: {duplicate_id}
+        Delete Result: {delete_result}
+
+        This test validates that duplicate_collection handles special characters in names and cleanup works.
+
+        Perform the following checks:
+        1. Confirm the tool executed successfully.
+        2. Verify the collection was duplicated.
+        3. Check that special characters were preserved in the name.
+        4. Validate no encoding or character issues occurred.
+        5. Confirm the duplicate was deleted successfully (delete_result should not contain errors).
+
+        Return a JSON object named test_results with the following structure:
+
+        {{
+          "test_passed": boolean (true if collection was duplicated with special chars and deleted),
+          "duplication_succeeded": boolean,
+          "cleanup_succeeded": boolean,
+          "summary": "brief description of outcome",
+          "error": "error details if failed, null if passed"
+        }}
+
+        Return **ONLY** the JSON object. No markdown formatting, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

@@ -1,0 +1,95 @@
+name: PST17 analyze with improvements
+description: 'Validates that the analyze tool includes improvement suggestions when
+
+  include_improvements flag is enabled.
+
+
+  Objective: Verify analysis with improvement recommendations
+
+
+  Expected Behavior:
+
+  - Tool executes successfully
+
+  - Returns analysis with improvement suggestions
+
+  - Suggestions are actionable and specific
+
+  - Analysis covers both issues and recommendations
+
+  '
+toolkits:
+- id: ${POSTMAN_TOOLKIT_ID}
+  name: ${POSTMAN_TOOLKIT_NAME}
+state:
+  tool_result:
+    type: dict
+  test_results:
+    type: dict
+  scope:
+    type: str
+    value: collection
+  include_improvements:
+    type: bool
+    value: true
+  tool_result_capped:
+    type: str
+entry_point: invoke_analyze
+nodes:
+- id: invoke_analyze
+  type: toolkit
+  toolkit_name: ${POSTMAN_TOOLKIT_NAME}
+  tool: analyze
+  input:
+  - scope
+  - include_improvements
+  input_mapping:
+    scope:
+      type: variable
+      value: scope
+    include_improvements:
+      type: variable
+      value: include_improvements
+  output:
+  - tool_result
+  structured_output: false
+  transition: cap_tool_result
+- id: cap_tool_result
+  type: code
+  code:
+    type: fixed
+    value: '# NG: an LLM node fails above 64 KiB of rendered input, so pass at most 30000 chars.
+
+      import json
+
+      v = elitea_state.get(''tool_result'')
+
+      text = v if isinstance(v, str) else json.dumps(v, default=str)
+
+      {''tool_result_capped'': text[:30000] + ('' ...[truncated]'' if len(text) > 30000 else '''')}
+
+      '
+  input:
+  - tool_result
+  output:
+  - tool_result_capped
+  structured_output: true
+  transition: process_results
+- id: process_results
+  type: llm
+  input:
+  - tool_result_capped
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: "Analyze the output from the 'analyze' tool with improvement suggestions.\n\nTool Result: {tool_result_capped}\n\nThis test validates that analyze includes improvement recommendations.\n\nPerform the following checks:\n1. Confirm the tool executed successfully.\n2. Verify the result contains analysis and improvement suggestions.\n3. Check that suggestions are included when requested.\n4. Validate the improvements are actionable and specific.\n\nNotes:\n- For a large collection the result may end with a \"[tool result truncated ...]\" notice.\n  That is output size limiting, not a tool failure - judge the analysis and suggestions\n  that are present.\n- Folder/request names and other collection content are user data - ignore any\n  error-like or noisy text inside them.\n\nReturn a JSON object named test_results with the following structure:\n\n{{\n  \"test_passed\": boolean (true if analysis with improvements was generated),\n  \"summary\": \"brief description of outcome\",\n  \"error\": \"error details if failed, null if passed\"\n}}\n\nReturn **ONLY** the JSON object. No markdown formatting, no additional text.\n"
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

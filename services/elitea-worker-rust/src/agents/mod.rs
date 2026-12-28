@@ -92,6 +92,8 @@ mod ordinary_tests;
 #[cfg(test)]
 mod pause_frames_tests;
 #[cfg(test)]
+mod pipeline_suites_local_tests;
+#[cfg(test)]
 pub(crate) mod pipeline_tests;
 #[cfg(test)]
 mod runner_view_pg_tests;

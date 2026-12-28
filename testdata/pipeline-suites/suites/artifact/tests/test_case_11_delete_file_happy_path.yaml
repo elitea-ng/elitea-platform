@@ -1,0 +1,177 @@
+name: 'ART11 - Delete File: Remove from Bucket'
+description: |
+  Verify that delete_file correctly removes files from bucket.
+
+  Objective: Test file deletion and verification of removal
+
+  Expected Behavior:
+  - File is deleted successfully
+  - File no longer appears in file listing
+  - Attempting to read deleted file returns error
+  - Deletion operation completes without errors
+toolkits:
+- id: ${ARTIFACT_TOOLKIT_ID}
+  name: ${ARTIFACT_TOOLKIT_NAME}
+state:
+  toolkit_id:
+    type: str
+    value: "${ARTIFACT_TOOLKIT_ID}"
+  bucket_name:
+    type: str
+    value: "${TEST_BUCKET}"
+  filename:
+    type: str
+    value: delete-test-${TIMESTAMP}.txt
+  content:
+    type: str
+    value: Content to be deleted
+  create_result:
+    type: str
+    value: ''
+  delete_result:
+    type: str
+    value: ''
+  list_result:
+    type: str
+    value: ''
+  filedata:
+    type: str
+    value: ''
+  read_before_result:
+    type: str
+    value: ''
+  read_after_result:
+    type: str
+    value: ''
+  test_results:
+    type: str
+    value: ''
+entry_point: create_file
+nodes:
+- id: create_file
+  type: toolkit
+  toolkit_name: ${ARTIFACT_TOOLKIT_NAME}
+  tool: create_file
+  input:
+  - filename
+  - bucket_name
+  - filedata
+  input_mapping:
+    filename:
+      type: variable
+      value: filename
+    bucket_name:
+      type: variable
+      value: bucket_name
+    filedata:
+      type: variable
+      value: content
+  output:
+  - create_result
+  structured_output: false
+  transition: read_before_delete
+- id: read_before_delete
+  type: toolkit
+  toolkit_name: ${ARTIFACT_TOOLKIT_NAME}
+  tool: read_file
+  input:
+  - filename
+  - bucket_name
+  input_mapping:
+    filename:
+      type: variable
+      value: filename
+    bucket_name:
+      type: variable
+      value: bucket_name
+  output:
+  - read_before_result
+  structured_output: false
+  transition: delete_file
+- id: delete_file
+  type: toolkit
+  toolkit_name: ${ARTIFACT_TOOLKIT_NAME}
+  tool: delete_file
+  input:
+  - filename
+  - bucket_name
+  input_mapping:
+    filename:
+      type: variable
+      value: filename
+    bucket_name:
+      type: variable
+      value: bucket_name
+  output:
+  - delete_result
+  structured_output: false
+  transition: read_after_delete
+- id: read_after_delete
+  type: toolkit
+  toolkit_name: ${ARTIFACT_TOOLKIT_NAME}
+  tool: read_file
+  input:
+  - filename
+  - bucket_name
+  input_mapping:
+    filename:
+      type: variable
+      value: filename
+    bucket_name:
+      type: variable
+      value: bucket_name
+  output:
+  - read_after_result
+  structured_output: false
+  transition: validate_result
+- id: validate_result
+  type: llm
+  input:
+  - read_before_result
+  - delete_result
+  - read_after_result
+  - filename
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator for artifact deletion operations.
+    task:
+      type: fstring
+      value: |
+        Analyze the deletion workflow results to verify the file was properly deleted.
+
+        Tool execution: read_file (before) → delete_file → read_file (after)
+        File being tested: {filename}
+
+        Read before delete: {read_before_result}
+        Delete operation: {delete_result}
+        Read after delete: {read_after_result}
+
+        Expected behavior:
+        - File must be readable before deletion (read_before_result should NOT contain "not found")
+        - Delete operation must succeed (delete_result should contain "deleted successfully")
+        - File must NOT be readable after deletion: read_after_result MUST contain "not found" OR "does not exist" OR "no such file" OR "404" OR "error" — a plain string like "File 'xxx' not found." counts as the expected not-found indicator
+
+        IMPORTANT: The read_file tool returns a plain string "File 'filename' not found." when a file does not exist. This string IS the expected error indicator — it is NOT an empty or missing response. If read_after_result contains "not found", the deletion is confirmed.
+
+        Evaluate:
+        1. Was the file accessible before deletion (read_before_result has actual content, not "not found")?
+        2. Did the delete operation succeed (delete_result contains "deleted successfully")?
+        3. Is the file inaccessible after deletion (read_after_result contains "not found" or similar indicator)?
+        4. Are there any unexpected errors?
+
+        Return a JSON object with:
+        {{
+          "test_passed": true/false,
+          "summary": "brief description of deletion operation",
+          "error": "error details if failed, null if passed"
+        }}
+
+        Return **ONLY** the JSON object. No markdown formatting, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

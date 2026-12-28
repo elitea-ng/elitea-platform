@@ -1,0 +1,258 @@
+name: Pipeline suites (toolkit integration)
+run-name: "Pipeline suites: ${{ inputs.mode }} on ${{ inputs.target }} - ${{ inputs.suites }}${{ inputs.tests && format(' ({0})', inputs.tests) || '' }}"
+
+# The pipeline suites (testdata/pipeline-suites) test the toolkits against the
+# real systems behind them (Jira, Confluence, GitHub, Azure DevOps, Postman,
+# Xray, ...) by running user flows as stored pipelines. The pipeline engine is
+# tested on the way. One corpus, two runners (scripts/pipeline-suites/README.md):
+#
+#   local   the worker's own build runs the YAMLs in its test process
+#           (services/elitea-worker-rust/src/agents/pipeline_suites_local_tests.rs):
+#           real toolkits, a real model through the target's /llm/v1, PostgreSQL
+#           for the effect journal. No Main, no stack. Tests with a `code` node
+#           need the sandbox and are left to remote mode.
+#   remote  scripts/pipeline-suites/run_remote.py drives the RUNNING target
+#           platform over its API (credential, toolkit, pipeline, conversation,
+#           SSE): Main, the gateway, the sandbox and the deployment are tested too.
+#
+# Manual only (workflow_dispatch): any branch of this repository (`ref`), any
+# target. A target is a set of repository secrets suffixed with its name, e.g.
+# for DEMO: ELITEA_URL_DEMO, ELITEA_PROJECT_ID_DEMO, ELITEA_TOKEN_DEMO,
+# ELITEA_MODEL_DEMO. Toolkit credentials are the AT_* secrets.
+# A missing value stops the run before anything is created and names it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "local: the worker's build runs the suites in-process. remote: drive the running target over its API."
+        type: choice
+        options: [remote, local]
+        default: remote
+      target:
+        description: "Target platform: the suffix of the ELITEA_*_<TARGET> secrets (remote: the platform under test; local: the model source)"
+        type: choice
+        options: [DEMO, DEV]
+        default: DEMO
+      suites:
+        description: "Comma-separated suites under testdata/pipeline-suites/suites, or all"
+        type: string
+        default: all
+      exclude_suites:
+        description: "Comma-separated suites to leave out"
+        type: string
+        default: artifact,index_sharepoint,sharepoint,sharepoint_teams,zephyr_essential
+      tests:
+        description: "Optional comma-separated test ids (e.g. JR01,JR03); empty runs the whole suite"
+        type: string
+        default: ""
+      model:
+        description: "Local mode: model name to override ELITEA_MODEL_<TARGET> (empty: the secret)"
+        type: string
+        default: ""
+      ref:
+        description: "Branch, tag or SHA of this repository to test (empty: the branch the workflow runs from)"
+        type: string
+        default: ""
+
+concurrency:
+  # One run per target at a time: the suites share one project there.
+  group: pipeline-suites-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Toolkit credentials, by the names the suites' ${VAR} use.
+  ADO_ORGANIZATION_URL: ${{ secrets.AT_ADO_ORGANIZATION_URL }}
+  ADO_PROJECT: ${{ secrets.AT_ADO_PROJECT }}
+  ADO_TOKEN: ${{ secrets.AT_ADO_TOKEN }}
+  ADO_REPOSITORY_ID: ${{ secrets.AT_ADO_REPOSITORY_ID }}
+  CONFLUENCE_BASE_URL: ${{ secrets.AT_CONFLUENCE_BASE_URL }}
+  CONFLUENCE_USERNAME: ${{ secrets.AT_CONFLUENCE_USERNAME }}
+  CONFLUENCE_API_KEY: ${{ secrets.AT_CONFLUENCE_API_KEY }}
+  GIT_TOOL_ACCESS_TOKEN: ${{ secrets.AT_GITHUB_TOKEN }}
+  JIRA_BASE_URL: ${{ secrets.AT_JIRA_BASE_URL }}
+  JIRA_USERNAME: ${{ secrets.AT_JIRA_USERNAME }}
+  JIRA_API_KEY: ${{ secrets.AT_JIRA_API_KEY }}
+  POSTMAN_API_KEY: ${{ secrets.AT_POSTMAN_API_KEY }}
+  POSTMAN_COLLECTION_ID: ${{ secrets.AT_POSTMAN_COLLECTION_ID }}
+  XRAY_BASE_URL: ${{ secrets.AT_XRAY_BASE_URL }}
+  XRAY_CLIENT_ID: ${{ secrets.AT_XRAY_CLIENT_ID }}
+  XRAY_CLIENT_SECRET: ${{ secrets.AT_XRAY_CLIENT_SECRET }}
+  SHAREPOINT_CLIENT_ID: ${{ secrets.AT_SHAREPOINT_CLIENT_ID }}
+  SHAREPOINT_CLIENT_SECRET: ${{ secrets.AT_SHAREPOINT_CLIENT_SECRET }}
+  SHAREPOINT_SITE_URL: ${{ secrets.AT_SHAREPOINT_SITE_URL }}
+  ZEPHYR_ESENTIALS_KEY: ${{ secrets.AT_ZEPHYR_ESSENTIAL_KEY }}
+
+jobs:
+  matrix:
+    name: Which suites run?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.pick.outputs.suites }}
+      mode: ${{ steps.pick.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || '' }}
+          sparse-checkout: testdata/pipeline-suites/suites
+          persist-credentials: false
+      - id: pick
+        env:
+          SUITES: ${{ inputs.suites || 'all' }}
+          EXCLUDE: ${{ inputs.exclude_suites }}
+          MODE: ${{ inputs.mode }}
+          TARGET: ${{ inputs.target }}
+          REF: ${{ inputs.ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          available=$(find testdata/pipeline-suites/suites -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort)
+          if [ "$SUITES" = "all" ]; then wanted="$available"; else wanted=$(echo "$SUITES" | tr ',' '\n' | sed 's/ //g' | grep -v '^$'); fi
+          for s in $wanted; do
+            grep -qx "$s" <<<"$available" || { echo "::error::unknown suite '$s' (available: ${available//$'\n'/ })"; exit 1; }
+          done
+          picked=$(for s in $wanted; do grep -q ",$s," <<<",$EXCLUDE," || echo "$s"; done)
+          [ -n "$picked" ] || { echo "::error::no suite left to run"; exit 1; }
+          echo "suites=$(jq -R . <<<"$picked" | jq -cs .)" >> "$GITHUB_OUTPUT"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Mode: $MODE, target: $TARGET, ref: $REF, suites: ${picked//$'\n'/ }" >> "$GITHUB_STEP_SUMMARY"
+
+  local:
+    name: Local mode, ${{ matrix.suite }}
+    needs: matrix
+    if: needs.matrix.outputs.mode == 'local'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        suite: ${{ fromJSON(needs.matrix.outputs.suites) }}
+    services:
+      # The effect journal a write tool is dispatched under lives in PostgreSQL,
+      # as in production; the test makes one disposable database in it.
+      postgres:
+        image: mirror.gcr.io/library/postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: services/elitea-worker-rust
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || '' }}
+          persist-credentials: false
+      - uses: ./.github/actions/dockerhub-mirror
+      - name: Assert the pinned toolchain
+        working-directory: .
+        run: bash scripts/ci/assert-rust-toolchain.sh
+      - name: Restore the worker's test build (read only; ci-rust.yml writes it)
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: worker-rust-test
+          workspaces: services/elitea-worker-rust
+          save-if: false
+      - name: Run ${{ matrix.suite }} in the worker's process
+        env:
+          ELITEA_TEST_DATABASE_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+          ELITEA_TEST_DATABASE_GUARD: "disposable-pg18"
+          ELITEA_PIPELINE_SUITES: ${{ matrix.suite }}
+          ELITEA_PIPELINE_SUITES_TESTS: ${{ inputs.tests || '' }}
+          ELITEA_PIPELINE_SUITES_MODEL_URL: ${{ secrets[format('ELITEA_URL_{0}', inputs.target)] }}
+          ELITEA_PIPELINE_SUITES_MODEL_TOKEN: ${{ secrets[format('ELITEA_TOKEN_{0}', inputs.target)] }}
+          ELITEA_PIPELINE_SUITES_MODEL_PROJECT: ${{ secrets[format('ELITEA_PROJECT_ID_{0}', inputs.target)] }}
+          ELITEA_PIPELINE_SUITES_MODEL: ${{ inputs.model || secrets[format('ELITEA_MODEL_{0}', inputs.target)] }}
+          ELITEA_PIPELINE_SUITES_REPORT: ${{ runner.temp }}/pipeline-suites/report.txt
+          ELITEA_PIPELINE_SUITES_JUNIT: ${{ runner.temp }}/pipeline-suites/junit-local-${{ matrix.suite }}.xml
+          TARGET: ${{ inputs.target }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pipeline-suites"
+          for name in ELITEA_PIPELINE_SUITES_MODEL_URL ELITEA_PIPELINE_SUITES_MODEL_TOKEN \
+                      ELITEA_PIPELINE_SUITES_MODEL_PROJECT ELITEA_PIPELINE_SUITES_MODEL; do
+            [ -n "${!name:-}" ] || { echo "::error::$name is empty: set the secrets ELITEA_URL_${TARGET}, ELITEA_TOKEN_${TARGET}, ELITEA_PROJECT_ID_${TARGET}, ELITEA_MODEL_${TARGET} (or the model input)"; exit 1; }
+          done
+          cargo test --locked --lib agents::pipeline_suites_local_tests::pipeline_suites_local -- --exact --nocapture
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/pipeline-suites/report.txt" ]; then
+            { echo '```'; cat "$RUNNER_TEMP/pipeline-suites/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-suites-local-${{ matrix.suite }}
+          path: ${{ runner.temp }}/pipeline-suites/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  remote:
+    name: Remote mode, ${{ matrix.suite }}
+    needs: matrix
+    if: needs.matrix.outputs.mode == 'remote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      # One project per target: suites run one after another so two
+      # suites never edit the same toolkit row at once.
+      max-parallel: 1
+      matrix:
+        suite: ${{ fromJSON(needs.matrix.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || '' }}
+          persist-credentials: false
+      - name: PyYAML
+        run: python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+      - name: Run ${{ matrix.suite }} against ${{ inputs.target }}
+        env:
+          ELITEA_URL: ${{ secrets[format('ELITEA_URL_{0}', inputs.target)] }}
+          ELITEA_PROJECT_ID: ${{ secrets[format('ELITEA_PROJECT_ID_{0}', inputs.target)] }}
+          ELITEA_TOKEN: ${{ secrets[format('ELITEA_TOKEN_{0}', inputs.target)] }}
+          PIPELINE_SUITES_LOG_DIR: ${{ runner.temp }}/pipeline-suites/logs
+          TESTS: ${{ inputs.tests || '' }}
+          TARGET: ${{ inputs.target }}
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          for name in ELITEA_URL ELITEA_PROJECT_ID ELITEA_TOKEN; do
+            [ -n "${!name:-}" ] || { echo "::error::${name}_${TARGET} secret is not set"; exit 1; }
+          done
+          [[ "$TESTS" =~ ^[A-Za-z0-9,\ ]*$ ]] || { echo "::error::tests: comma-separated ids only"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/pipeline-suites"
+          # shellcheck disable=SC2086 # the ids split into arguments
+          python3 scripts/pipeline-suites/run_remote.py "$SUITE" ${TESTS//,/ } \
+            --report "$RUNNER_TEMP/pipeline-suites/report.txt" \
+            --junit "$RUNNER_TEMP/pipeline-suites/junit-remote-${SUITE}.xml"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/pipeline-suites/report.txt" ]; then
+            { echo '```'; cat "$RUNNER_TEMP/pipeline-suites/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the report and logs (secrets masked)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-suites-remote-${{ matrix.suite }}
+          path: ${{ runner.temp }}/pipeline-suites/
+          if-no-files-found: ignore
+          retention-days: 14

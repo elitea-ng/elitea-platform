@@ -1,0 +1,254 @@
+name: GH20 - Create Pull Request
+description: Test create_pull_request creates new PR from head to base branch
+toolkits:
+- id: ${GITHUB_TOOLKIT_ID}
+  name: ${GITHUB_TOOLKIT_NAME}
+state:
+  target_branch:
+    type: str
+  base_branch:
+    type: str
+    value: main
+  pr_title:
+    type: str
+  pr_body:
+    type: str
+  file_path:
+    type: str
+  file_contents:
+    type: str
+  pr_number:
+    type: int
+  tool_result:
+    type: str
+  pr_create_result:
+    type: str
+  test_results:
+    type: dict
+entry_point: prepare_test_data
+nodes:
+- id: prepare_test_data
+  type: code
+  code:
+    type: fixed
+    value: |
+      import time
+      import random
+      import string
+
+      timestamp = time.strftime('%Y%m%d-%H%M%S')
+      random_suffix = ''.join(random.choices(string.ascii_lowercase + string.digits, k=4))
+
+      target_branch = f"test/gh25-pr-{timestamp}-{random_suffix}"
+      file_path = f"test-data/pr-test-{timestamp}-{random_suffix}.txt"
+      file_contents = f"pr test file created at {timestamp}"
+      pr_title = f"[test] gh25 pr - {timestamp}-{random_suffix}"
+      nl = chr(10)
+      pr_body = f"automated test pr for gh25.{nl}{nl}created: {timestamp}{nl}id: {random_suffix}"
+
+      {"target_branch": target_branch, "file_path": file_path, "file_contents": file_contents, "pr_title": pr_title, "pr_body": pr_body}
+  input: []
+  output:
+  - target_branch
+  - file_path
+  - file_contents
+  - pr_title
+  - pr_body
+  structured_output: true
+  transition: create_branch
+- id: create_branch
+  type: toolkit
+  tool: create_branch
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - target_branch
+  input_mapping:
+    proposed_branch_name:
+      type: variable
+      value: target_branch
+  output:
+  - tool_result
+  structured_output: false
+  transition: resolve_target_branch
+- id: resolve_target_branch
+  type: code
+  code:
+    type: fixed
+    value: |
+      import re
+
+      target_branch = elitea_state.get('target_branch')
+      tool_result = elitea_state.get('tool_result', '')
+
+      if isinstance(tool_result, str):
+          match = re.search(r"Branch '([^']+)' created successfully", tool_result)
+          if match:
+              target_branch = match.group(1)
+
+      {"target_branch": target_branch}
+  input:
+  - target_branch
+  - tool_result
+  output:
+  - target_branch
+  structured_output: true
+  transition: create_file
+- id: create_file
+  type: toolkit
+  tool: create_file
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - target_branch
+  - file_path
+  - file_contents
+  input_mapping:
+    branch:
+      type: variable
+      value: target_branch
+    file_path:
+      type: variable
+      value: file_path
+    file_contents:
+      type: variable
+      value: file_contents
+  output:
+  - tool_result
+  structured_output: false
+  transition: create_pr
+- id: create_pr
+  type: toolkit
+  tool: create_pull_request
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - pr_title
+  - pr_body
+  - target_branch
+  - base_branch
+  input_mapping:
+    title:
+      type: variable
+      value: pr_title
+    body:
+      type: variable
+      value: pr_body
+    head:
+      type: variable
+      value: target_branch
+    base:
+      type: variable
+      value: base_branch
+  output:
+  - tool_result
+  - pr_create_result
+  structured_output: false
+  transition: extract_pr_number
+- id: extract_pr_number
+  type: code
+  code:
+    type: fixed
+    value: |
+      import json
+      import re
+
+      tool_result = elitea_state.get('tool_result', '')
+      pr_number = None
+      if isinstance(tool_result, dict):
+          pr_number = tool_result.get('number')
+      elif isinstance(tool_result, str):
+          try:
+              parsed = json.loads(tool_result)
+              pr_number = parsed.get('number')
+          except Exception:
+              match = re.search(r'PR\s*#(\d+)', tool_result)
+              if match:
+                  pr_number = int(match.group(1))
+
+      pr_create_result = tool_result
+      {"pr_number": pr_number, "pr_create_result": pr_create_result}
+  input:
+  - tool_result
+  output:
+  - pr_number
+  - pr_create_result
+  structured_output: true
+  transition: close_pr
+- id: close_pr
+  type: toolkit
+  tool: update_issue
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - pr_number
+  input_mapping:
+    issue_id:
+      type: variable
+      value: pr_number
+    state:
+      type: fixed
+      value: closed
+  output:
+  - tool_result
+  structured_output: false
+  transition: delete_branch
+  settings:
+    on_error: continue
+    always_output_data: true
+- id: delete_branch
+  type: toolkit
+  tool: delete_branch
+  toolkit_name: ${GITHUB_TOOLKIT_NAME}
+  input:
+  - target_branch
+  input_mapping:
+    branch_name:
+      type: variable
+      value: target_branch
+    force:
+      type: fixed
+      value: true
+  output:
+  - tool_result
+  structured_output: false
+  transition: validate_result
+  settings:
+    on_error: continue
+    always_output_data: true
+- id: validate_result
+  type: llm
+  input:
+  - pr_create_result
+  - pr_title
+  input_mapping:
+    system:
+      type: fixed
+      value: you are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        analyze the create_pull_request operation results.
+
+        tool result: {pr_create_result}
+        expected title: {pr_title}
+
+        perform the following checks:
+
+        1. verify pr was created (result contains pr number or "PR #" pattern)
+        2. extract pr number from result (look for "PR #NNN" pattern in string responses)
+        3. confirm no error text in response
+        4. note: tool returns a success string like "Pull request created successfully! PR #NNN, URL: ..." - this is the expected format
+
+        return a json object with:
+        {{
+          "test_passed": true/false,
+          "pr_number": integer or null,
+          "summary": "brief outcome description",
+          "error": null or "error description"
+        }}
+
+        return **only** the json object. no markdown formatting, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

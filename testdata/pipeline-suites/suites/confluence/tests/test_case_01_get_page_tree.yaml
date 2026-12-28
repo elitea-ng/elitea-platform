@@ -1,0 +1,71 @@
+name: CF01 - Get Page Tree with Descendants
+description: Verify get_page_tree tool retrieves complete hierarchical structure including all descendant pages
+toolkits:
+- id: ${CONFLUENCE_TOOLKIT_ID}
+  name: ${CONFLUENCE_TOOLKIT_NAME}
+state:
+  page_id:
+    type: str
+    value: '104038676'
+  test_results:
+    type: dict
+  tool_result:
+    type: str
+entry_point: invoke_get_page_tree
+nodes:
+- id: invoke_get_page_tree
+  type: toolkit
+  input:
+  - page_id
+  input_mapping:
+    page_id:
+      type: variable
+      value: page_id
+  output:
+  - tool_result
+  structured_output: false
+  tool: get_page_tree
+  toolkit_name: ${CONFLUENCE_TOOLKIT_NAME}
+  transition: process_results
+- id: process_results
+  type: llm
+  input:
+  - tool_result
+  - page_id
+  input_mapping:
+    chat_history:
+      type: fixed
+      value: []
+    system:
+      type: fixed
+      value: You are a quality assurance validator.
+    task:
+      type: fstring
+      value: |
+        Analyze the output from the 'get_page_tree' tool.
+
+        Tool Result: {tool_result}
+        Page ID: {page_id}
+
+        Perform the following checks:
+
+        1. Confirm the tool executed successfully (the result is not null and is not an error message).
+        2. The tool returns the descendant pages, either as a JSON list or as text "The list of pages under the '<id>' was extracted: {...}" where the object maps page id -> [title, parent_id]. An empty list [] or empty object {} is VALID - it means the page has no children.
+        3. If non-empty, verify each page carries an id, a title and a parent_id (as object fields or as the [title, parent_id] pair under its id).
+
+        Return a JSON object named test_results with the following structure:
+
+        {{
+          "test_passed": boolean (true if tool executed successfully and returned a valid list - empty list is valid),
+          "tool_executed": boolean (true if tool ran without errors),
+          "has_tree_data": boolean (true if the list is non-empty, false if empty list),
+          "result_type": string (describe what was returned: "page_tree_with_children", "page_tree_empty", "error", etc.),
+          "page_count": integer (number of items in the list, 0 for empty list),
+          "failed_checks": [string] // list of failed assertions (empty if test passed)
+        }}
+
+        Return **EXACTLY** **NONNEGOTIATABLE** only the `test_results` JSON object. Do not use markdown ```json when returning the json. Do not include any explanations, summaries, or additional text.
+  output:
+  - test_results
+  transition: END
+  structured_output: true

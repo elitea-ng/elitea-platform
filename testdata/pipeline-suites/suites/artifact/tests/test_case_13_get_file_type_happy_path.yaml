@@ -1,0 +1,165 @@
+name: 'ART13 - Get File Type: Detect File Type from Content'
+description: |
+  Verify that get_file_type correctly detects file types from content (magic bytes).
+
+  Objective: Test file type detection using content analysis rather than extension
+
+  Expected Behavior:
+  - File type is correctly identified
+  - MIME type is accurate
+  - File extension is properly recognized
+  - Detection works for various file types
+toolkits:
+- id: ${ARTIFACT_TOOLKIT_ID}
+  name: ${ARTIFACT_TOOLKIT_NAME}
+state:
+  toolkit_id:
+    type: str
+    value: "${ARTIFACT_TOOLKIT_ID}"
+  bucket_name:
+    type: str
+    value: "${TEST_BUCKET}"
+  txt_file:
+    type: str
+    value: type-test-${TIMESTAMP}.txt
+  txt_content:
+    type: str
+    value: This is plain text content for type detection
+  create_result:
+    type: str
+    value: ''
+  type_result:
+    type: str
+    value: ''
+  delete_result:
+    type: str
+    value: ''
+  filename:
+    type: str
+    value: ''
+  filedata:
+    type: str
+    value: ''
+  filepath:
+    type: str
+    value: ''
+  test_results:
+    type: str
+    value: ''
+entry_point: create_text_file
+nodes:
+- id: create_text_file
+  type: toolkit
+  toolkit_name: ${ARTIFACT_TOOLKIT_NAME}
+  tool: create_file
+  input:
+  - filename
+  - bucket_name
+  - filedata
+  input_mapping:
+    filename:
+      type: variable
+      value: txt_file
+    bucket_name:
+      type: variable
+      value: bucket_name
+    filedata:
+      type: variable
+      value: txt_content
+  output:
+  - create_result
+  structured_output: false
+  transition: get_type
+- id: get_type
+  type: toolkit
+  toolkit_name: ${ARTIFACT_TOOLKIT_NAME}
+  tool: get_file_metadata
+  input:
+  - filepath
+  - bucket_name
+  - txt_file
+  input_mapping:
+    bucket_name:
+      type: variable
+      value: bucket_name
+    txt_file:
+      type: variable
+      value: txt_file
+    filepath:
+      type: fstring
+      value: /{bucket_name}/{txt_file}
+  output:
+  - type_result
+  structured_output: false
+  transition: delete_file
+- id: delete_file
+  type: toolkit
+  toolkit_name: ${ARTIFACT_TOOLKIT_NAME}
+  tool: delete_file
+  input:
+  - filename
+  - bucket_name
+  input_mapping:
+    filename:
+      type: variable
+      value: txt_file
+    bucket_name:
+      type: variable
+      value: bucket_name
+  output:
+  - delete_result
+  structured_output: false
+  transition: validate_result
+  settings:
+    on_error: continue
+    always_output_data: true
+- id: validate_result
+  type: llm
+  input:
+  - type_result
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator for artifact file type detection.
+    task:
+      type: fstring
+      value: |
+        Analyze the file metadata result to verify correct file type detection.
+
+        Tool executed: get_file_metadata
+        File: type-test-${TIMESTAMP}.txt (plain text)
+        Filepath format: /{bucket_name}/{txt_file}
+
+        Type result: {type_result}
+
+        Expected behavior:
+        - Operation succeeds and returns file metadata
+        - Result status is "file_metadata"
+        - File type is detected as text
+        - Extension is ".txt" with a leading dot
+        - MIME type is present in the "type" field and is text/plain or another text MIME type
+        - Filename is returned correctly
+        - No error in detection
+
+        Evaluate:
+        1. Is the result status "file_metadata"?
+        2. Does the result contain extension field (should be ".txt" with a leading dot)?
+        3. Does the result contain type field with a text MIME type such as text/plain?
+        4. Is the filename correctly identified?
+        5. Is there any error message?
+
+        Return a JSON object with:
+        {{
+          "test_passed": true/false,
+          "summary": "brief description of file type detection",
+          "error": "error details if failed, null if passed"
+        }}
+
+        Return **ONLY** the JSON object. No markdown formatting, no additional text.
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true

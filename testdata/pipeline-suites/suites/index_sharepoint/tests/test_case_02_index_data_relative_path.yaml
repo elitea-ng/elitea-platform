@@ -1,0 +1,161 @@
+name: ISP02-filtered
+description: |
+  Verify index_data indexes SharePoint files with extension filtering and custom chunking config.
+
+  Tests:
+  1. Index all files except png (skip_extensions)
+  2. Apply chunking config {"max_tokens": 256} for .txt files
+  3. Search index to verify all documents are present
+  4. Verify text_large.txt has exactly 4 chunks with chunk_ids [1,2,3,4]
+
+  Objective: Confirm skip_extensions and chunking_config parameters work correctly
+  and that indexed documents are searchable with proper chunking applied.
+
+  Expected Behavior:
+  - Index completes successfully (status: ok)
+  - Search returns indexed documents
+  - text_large.txt filter search returns exactly 4 chunks (860 tokens / 256 max_tokens = 4 chunks)
+  - All chunk_ids are present: [1, 2, 3, 4]
+  - png files are not indexed
+toolkits:
+- id: ${ISP_TOOLKIT_ID}
+  name: ${ISP_TOOLKIT_NAME}
+state:
+  skip_extensions:
+    type: list
+    value:
+    - png
+  chunking_config:
+    type: dict
+    value:
+      .txt:
+        max_tokens: 256
+  index_result:
+    type: dict
+  search_all_result:
+    type: dict
+  search_large_txt_result:
+    type: dict
+  test_results:
+    type: dict
+entry_point: invoke_index_data
+nodes:
+- id: invoke_index_data
+  type: toolkit
+  tool: index_data
+  toolkit_name: ${ISP_TOOLKIT_NAME}
+  input:
+  - skip_extensions
+  - chunking_config
+  input_mapping:
+    index_name:
+      type: fixed
+      value: idx02
+    clean_index:
+      type: fixed
+      value: true
+    path:
+      type: fixed
+      value: "${TEST_SUBFOLDER}"
+    limit_files:
+      type: fixed
+      value: 100
+    skip_extensions:
+      type: variable
+      value: skip_extensions
+    chunking_config:
+      type: variable
+      value: chunking_config
+  output:
+  - index_result
+  structured_output: false
+  transition: search_all_docs
+- id: search_all_docs
+  type: toolkit
+  tool: search_index
+  toolkit_name: ${ISP_TOOLKIT_NAME}
+  input: []
+  input_mapping:
+    query:
+      type: fixed
+      value: document
+    index_name:
+      type: fixed
+      value: idx02
+    search_top:
+      type: fixed
+      value: 50
+  output:
+  - search_all_result
+  structured_output: false
+  transition: search_text_large
+- id: search_text_large
+  type: toolkit
+  tool: search_index
+  toolkit_name: ${ISP_TOOLKIT_NAME}
+  input: []
+  input_mapping:
+    query:
+      type: fixed
+      value: test
+    index_name:
+      type: fixed
+      value: idx02
+    filter:
+      type: fixed
+      value: '{"Name": "text_large.txt"}'
+    search_top:
+      type: fixed
+      value: 50
+    output_fields:
+      type: fixed
+      value:
+      - metadata.Name
+      - metadata.chunk_id
+  output:
+  - search_large_txt_result
+  structured_output: false
+  transition: validate_result
+- id: validate_result
+  type: llm
+  input:
+  - index_result
+  - search_all_result
+  - search_large_txt_result
+  - skip_extensions
+  input_mapping:
+    system:
+      type: fixed
+      value: You are a quality assurance validator. Output ONLY valid JSON.
+    task:
+      type: fstring
+      value: |
+        Validate SharePoint indexing and search results.
+
+        ## Data to Validate
+
+        Index Result: {index_result}
+        Search All Docs: {search_all_result}
+        Search text_large.txt (filtered, metadata only): {search_large_txt_result}
+        Skip Extensions: {skip_extensions}
+
+        ## Validation Rules
+
+        1. index_result must have "status": "ok"
+        2. search_all_result must be non-empty
+        3. search_large_txt_result must have exactly 4 items
+        4. All items in search_large_txt_result must have metadata.Name = "text_large.txt"
+        5. All items must have metadata.chunk_id present
+        6. Extract the unique metadata.chunk_id values, sort them numerically, and verify the sorted list equals [1, 2, 3, 4]
+        7. For the .png exclusion check, pass this rule when none of the visible metadata.Name values in search_all_result end with .png. Do not fail due to missing metadata.Name on some items.
+        8. If rules 1-7 pass, set test_passed to true and error to null. Do not fail because of original item ordering or incomplete non-essential metadata fields.
+
+        Return ONLY a compact JSON object (no markdown, no extra text, keep response under 200 tokens):
+        {{"test_passed": true/false, "summary": "brief description with chunk count and chunk ids found", "error": "error details if failed, null if passed"}}
+    chat_history:
+      type: fixed
+      value: []
+  output:
+  - test_results
+  transition: END
+  structured_output: true
