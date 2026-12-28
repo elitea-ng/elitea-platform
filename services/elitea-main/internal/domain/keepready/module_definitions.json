@@ -8,10 +8,10 @@
       "bytes": 2195
     },
     "data_analysis": {
-      "bytes": 1
+      "bytes": 18252
     },
     "image_generation": {
-      "bytes": 1
+      "bytes": 1073
     },
     "planner": {
       "bytes": 1677
@@ -20,7 +20,7 @@
       "bytes": 640
     },
     "pyodide": {
-      "bytes": 1
+      "bytes": 1233
     },
     "skills_builder": {
       "bytes": 723
