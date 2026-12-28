@@ -2,7 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 
-import { BACKUP_READY, PREVIEW, RESTORE_DONE, RESTORE_RUNNING } from '../testing/fixtures';
+import { getGetProjectRestoreQueryKey } from '@/shared/api/generated/projects/projects';
+
+import { BACKUP_READY, PREVIEW, PROJECT_ID, RESTORE_DONE, RESTORE_RUNNING } from '../testing/fixtures';
 import { flowStub } from '../testing/flowStub';
 import { RestoreDialog } from './RestoreDialog';
 
@@ -140,8 +142,24 @@ export const Partial: Story = {
   },
 };
 
+/**
+ * "Approve all" asks the restore again for the agents that wait, so it is
+ * enabled once that read is there. The story holds the read in the cache; with
+ * nothing in the cache the button is off, as it is on the page before the answer.
+ */
 export const Done: Story = {
   args: { flow: flowStub({ step: 'job', job: RESTORE_DONE }) },
+  decorators: [
+    (Story) => {
+      const client = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false } } });
+      client.setQueryData(getGetProjectRestoreQueryKey(PROJECT_ID, RESTORE_DONE.id), RESTORE_DONE);
+      return (
+        <QueryClientProvider client={client}>
+          <Story />
+        </QueryClientProvider>
+      );
+    },
+  ],
   play: async ({ canvasElement }) => {
     const dialog = within(canvasElement.ownerDocument.body);
     await expect(dialog.getByTestId('restore-result')).toBeInTheDocument();
