@@ -15,11 +15,11 @@ In comfortable density these parts look different:
 | large checkbox, the same box | 40 px | 36 px |
 | badge, space at each side of the number | 4.5 px | 4 px |
 
-The height of a button (28 px), of an icon button (28 px) and of a toggle (28 px) does not change on the web. In the desktop
-app a button has no fixed height, so its height follows the smaller padding.
+The height of a button and of an icon button (28 px) does not change on the web. A toggle is 28 px high; before, it was
+28.8 px. In the desktop app a button has no fixed height, so its height follows the smaller padding.
 
 In compact density these spacings now shrink with the rest of the page. A toggle has the height of a button, 28 px, in
-compact density too. Before, it was 25 px.
+compact density too. Before, it was 25.8 px.
 
 **The loading ring.** The ring in a button (`Button`, `BaseBtn`) reads `currentColor` in place of `role.primary`.
 `role.primary` is the fill of a primary button, so the ring could not be seen on that fill, and on a dark page it read
