@@ -185,7 +185,7 @@ export const ColoursPage: Story = {
   },
 };
 
-const border: SxProps<Theme> = { border: 1, borderColor: (theme) => theme.vars.palette.divider };
+const border: SxProps<Theme> = { border: 1, borderColor: (theme) => theme.vars.palette.role.border };
 const brandSx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',

@@ -277,7 +277,7 @@ const pageSx: SxProps<Theme> = {
   minHeight: '100vh',
   boxSizing: 'border-box',
   color: (theme) => theme.vars.palette.role.text,
-  backgroundColor: (theme) => theme.vars.palette.background.default,
+  backgroundColor: (theme) => theme.vars.palette.role.bg,
 };
 const leadSx: SxProps<Theme> = { mt: 1, mb: 3, maxWidth: 760 };
 const contentsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', rowGap: 0.5, columnGap: 2, mb: 3 };
@@ -286,14 +286,14 @@ const pairSx: SxProps<Theme> = {
   flexWrap: 'wrap',
   mt: 1,
   border: 1,
-  borderColor: (theme) => theme.vars.palette.divider,
+  borderColor: (theme) => theme.vars.palette.role.border,
 };
 const halfSx: SxProps<Theme> = {
   flex: '1 1 0',
   // A half does not scroll sideways: a state out of view is a state nobody sees.
   minWidth: 'max-content',
   p: 1.5,
-  color: (theme) => theme.vars.palette.text.primary,
-  backgroundColor: (theme) => theme.vars.palette.background.default,
+  color: (theme) => theme.vars.palette.role.text,
+  backgroundColor: (theme) => theme.vars.palette.role.bg,
 };
 const gridSx = { display: 'grid', rowGap: 1.5, columnGap: 2, alignItems: 'center' } as const;

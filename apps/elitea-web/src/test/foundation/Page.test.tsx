@@ -40,6 +40,20 @@ describe('foundation page frame', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 
+  it('paints each half with the background and text roles of its scheme', () => {
+    const { container } = renderWithTheme(
+      <Schemes>
+        <span>one</span>
+      </Schemes>,
+    );
+    for (const half of [...halves(container, 'light'), ...halves(container, 'dark')]) {
+      expect(half).toHaveStyle({
+        backgroundColor: 'var(--el-palette-role-bg)',
+        color: 'var(--el-palette-role-text)',
+      });
+    }
+  });
+
   it('repeats a wrapper around each of its blocks', () => {
     const { container } = renderWithTheme(
       <Schemes>
