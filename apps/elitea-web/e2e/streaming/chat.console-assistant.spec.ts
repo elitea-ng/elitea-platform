@@ -30,7 +30,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { API_BASE } from '../fixtures/api';
 import { checkA11y } from '../fixtures/axe';
-import { openAssistantPanel, turnAssistantOn } from '../fixtures/consoleAssistant';
+import { openAssistantPanel, publishChatModel, turnAssistantOn, type PublishedModel } from '../fixtures/consoleAssistant';
 import { confirmDangerousAction } from '../fixtures/dangerousAction';
 import { DEFAULT_PROJECT_ID } from '../fixtures/project';
 import { signInThroughOidc } from '../fixtures/session';
@@ -41,12 +41,40 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const GLOBAL_ADMIN = 'e2e-global-admin@autotest.local';
 const SENTINEL = 'MOCKCALLTOOLEND';
 
-/** One question; resolves when the turn has ended. */
+// One publication of the platform model for both journeys, removed after them (also when it failed half way).
+test.describe.configure({ mode: 'serial' });
+let published: PublishedModel | undefined;
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(120_000);
+  published = await publishChatModel(browser);
+});
+
+test.afterAll(async () => {
+  await published?.remove();
+});
+
+/**
+ * One question; resolves when the turn has ended. Each step that can fail
+ * without a sign says which step it was and what the server answered: the start
+ * of the turn (its status and body), the events of the run, and the end of the
+ * turn (a failed turn names itself in the log).
+ */
 async function ask(page: Page, question: string): Promise<void> {
   await page.getByTestId('assistant-input').fill(question);
+  const started = page.waitForResponse((r) => r.url().endsWith('/turns') && r.request().method() === 'POST', { timeout: 30_000 });
   await page.getByTestId('assistant-send').click();
-  await expect(page.getByTestId('assistant-working')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('assistant-working')).toHaveCount(0, { timeout: 120_000 });
+  const response = await started;
+  expect(response.status(), `the start of the turn answered ${String(response.status())}: ${(await response.text()).slice(0, 300)}`).toBe(202);
+  const log = page.getByTestId('assistant-log');
+  try {
+    await expect(page.getByTestId('assistant-working')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('assistant-working')).toHaveCount(0, { timeout: 120_000 });
+  } catch (error) {
+    throw new Error(`the run of "${question.slice(0, 40)}" did not end (events of the run, grant redemption, model call): ${String(error)}\nlog: ${(await log.innerText()).slice(-400)}`);
+  }
+  const text = await log.innerText();
+  expect(text, `the turn of "${question.slice(0, 40)}" failed (the worker, its grant or the model): ${text.slice(-400)}`).not.toContain('could not finish this answer');
 }
 
 async function budgetRow(page: Page): Promise<string> {

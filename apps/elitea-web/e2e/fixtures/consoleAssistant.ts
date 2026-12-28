@@ -15,36 +15,38 @@
  *     administrator has both);
  *  4. the agent plane wired (this stack has the worker and the start use case);
  *  5. the hidden project, made by elitea-main at start;
- *  6. a model the hidden project may use. The seed writes the chat model into
- *     the default project and into personal projects, not shared, and the
- *     hidden project holds no rows of its own, so the model of the default
- *     (public) project is shared for the length of the journey.
+ *  6. a model the hidden project may use: a platform model, see
+ *     `publishChatModel`.
  *
  * Settings are cached for some seconds in each replica, so the journey waits on
  * the capability document, never on a fixed time.
  */
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 
-import { API_BASE } from './api';
+import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+
+import { API_BASE, AUTOTEST_PREFIX } from './api';
 import { API_REASON_HEADERS } from './dangerousAction';
-import { DEFAULT_PROJECT_ID } from './project';
+import { signInThroughOidc } from './session';
 
 const AGENTIC = `${API_BASE}/console/plugin_config_values/console/agentic_administration`;
 const CAPABILITIES = `${API_BASE}/console/capabilities`;
 const PANELS = `${API_BASE}/console/assistant/panels`;
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
 
+const PROVIDERS = `${API_BASE}/console/gateway/providers`;
+const MODELS = `${API_BASE}/console/gateway/platform_models`;
+/** Holds the catalogue permission in the chat stack (see chat.admin-providers.spec.ts). */
+const CATALOGUE_ADMIN = 'e2e-admin@autotest.local';
 const SWITCHES = ['enabled', 'writes_enabled', 'assistant_enabled', 'personal_data_external'] as const;
 type Switch = (typeof SWITCHES)[number];
 export type SwitchValues = Readonly<Record<Switch, boolean>>;
 
-interface ConfigRow {
+interface PlatformRow {
   readonly id: string;
-  readonly shared?: boolean;
+  readonly elitea_title: string;
+  readonly type?: string;
   readonly status_ok?: boolean;
-  readonly elitea_title?: string;
-  readonly name?: string;
-  readonly data?: { readonly name?: string; readonly ai_credentials?: { readonly elitea_title?: string } };
 }
 
 export async function readSwitches(request: APIRequestContext): Promise<SwitchValues> {
@@ -59,40 +61,95 @@ export async function writeSwitches(request: APIRequestContext, values: Partial<
   expect(saved.status(), `saving ${JSON.stringify(values)}: ${await saved.text()}`).toBe(200);
 }
 
-async function rowsOf(request: APIRequestContext, section: string): Promise<readonly ConfigRow[]> {
-  const response = await request.get(
-    `${API_BASE}/configurations/configurations/${DEFAULT_PROJECT_ID}?section=${section}&limit=100`,
-  );
-  expect(response.status(), `listing ${section} of the default project: ${await response.text()}`).toBe(200);
-  return ((await response.json()) as { items?: ConfigRow[] }).items ?? [];
+/** One call of the publishing steps; a refusal says which step and what the server answered. */
+async function call(
+  request: APIRequestContext,
+  step: string,
+  method: 'GET' | 'POST' | 'DELETE',
+  url: string,
+  data?: unknown,
+): Promise<string> {
+  const response = await request.fetch(url, {
+    method,
+    headers: { ...(method === 'GET' ? {} : API_REASON_HEADERS), ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(data === undefined ? {} : { data }),
+  });
+  const body = await response.text();
+  if (!response.ok()) throw new Error(`${step}: ${method} ${url} answered ${String(response.status())}: ${body.slice(0, 300)}`);
+  return body;
 }
 
-async function setShared(request: APIRequestContext, id: string, shared: boolean): Promise<void> {
-  const response = await request.put(`${API_BASE}/configurations/configuration/${DEFAULT_PROJECT_ID}/${id}`, {
-    headers: API_REASON_HEADERS,
-    data: { shared },
-  });
-  expect(response.status(), `setting shared=${String(shared)} on ${id}: ${await response.text()}`).toBe(200);
+async function listOf(request: APIRequestContext, step: string, url: string): Promise<readonly PlatformRow[]> {
+  return ((JSON.parse(await call(request, step, 'GET', url)) as { items?: PlatformRow[] }).items ?? []);
 }
 
 /**
- * Shares the chat model of the default project, and the credential it names,
- * unless a shared model is there already. Returns what to put back.
+ * The chat model of the platform, published the way an administrator does it:
+ * a platform credential and a platform model (`/console/gateway/providers` and
+ * `/console/gateway/platform_models`, both rows of the public project with
+ * `shared = true`). The chat seed writes its model into the default and the
+ * personal projects only, not shared, and the hidden project of the assistant
+ * holds no rows of its own, so without these two rows no model resolves for it.
+ *
+ * The route group asks the catalogue permission, which the global
+ * administrator is not seeded with: a second browser context signs the admin
+ * persona in afresh (the write is critical and wants a recent sign-in), for
+ * these calls only. Both rows are made once for the file and removed after it;
+ * the gateway keeps a model list per project for a minute, so one publication
+ * covers both journeys instead of a delete and a re-create inside that minute.
  */
-async function shareChatModel(request: APIRequestContext): Promise<readonly string[]> {
-  const models = (await rowsOf(request, 'llm')).filter((row) => row.status_ok !== false);
-  if (models.some((row) => row.shared === true)) return [];
-  const model = models.find((row) => row.data?.name === MOCK_MODEL) ?? models[0];
-  expect(model, 'the default project holds a chat model (the stack seeds it)').toBeDefined();
-  if (model === undefined) return [];
-  const flipped = [model.id];
-  const credentialTitle = model.data?.ai_credentials?.elitea_title;
-  const credential = (await rowsOf(request, 'ai_credentials')).find(
-    (row) => (row.elitea_title ?? row.name) === credentialTitle && row.shared !== true,
-  );
-  if (credential !== undefined) flipped.push(credential.id);
-  for (const id of flipped) await setShared(request, id, true);
-  return flipped;
+export interface PublishedModel {
+  remove(): Promise<void>;
+}
+
+export async function publishChatModel(browser: Browser): Promise<PublishedModel> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const request = page.request;
+  const run = `${Date.now().toString(36)}${randomBytes(3).toString('hex')}`;
+  const credential = `${AUTOTEST_PREFIX}assistant_credential_${run}`;
+  const model = `${AUTOTEST_PREFIX}assistant_model_${run}`;
+  const published: PublishedModel = {
+    async remove() {
+      try {
+        // Found by title, so a row whose create answered an error after writing is removed too.
+        for (const [url, title] of [[MODELS, model], [PROVIDERS, credential]] as const) {
+          for (const row of await listOf(request, 'listing for the removal', url)) {
+            if (row.elitea_title === title) await call(request, `removing ${title}`, 'DELETE', `${url}/${row.id}`);
+          }
+        }
+      } finally {
+        await context.close();
+      }
+    },
+  };
+  try {
+    await signInThroughOidc(page, CATALOGUE_ADMIN);
+    const existing = await listOf(request, 'listing the platform models', MODELS);
+    if (existing.some((row) => row.type === 'llm_model' && row.status_ok === true)) {
+      await context.close();
+      return { remove: async () => undefined };
+    }
+    // The values the chat seed uses for the mock (standalone-stack.sh, seed-llm).
+    await call(request, 'publishing the platform credential', 'POST', PROVIDERS, {
+      elitea_title: credential,
+      type: 'vllm',
+      data: { api_key: 'mock-key-console-assistant', api_base: 'http://llm-mock:8090' },
+    });
+    const rows = await listOf(request, 'listing the platform credentials', PROVIDERS);
+    expect(rows.find((row) => row.elitea_title === credential)?.status_ok, 'the platform credential was admitted (status_ok)').toBe(true);
+    await call(request, 'publishing the platform model', 'POST', MODELS, {
+      elitea_title: model,
+      type: 'llm_model',
+      data: { name: MOCK_MODEL, ai_credentials: { elitea_title: credential } },
+    });
+    const models = await listOf(request, 'listing the platform models', MODELS);
+    expect(models.find((row) => row.elitea_title === model)?.status_ok, 'the platform model was admitted (status_ok)').toBe(true);
+    return published;
+  } catch (error) {
+    await published.remove().catch(() => undefined);
+    throw error;
+  }
 }
 
 /** Waits until the capability document says the button may show. */
@@ -127,22 +184,15 @@ export async function whyNotOpen(request: APIRequestContext): Promise<string> {
 export async function turnAssistantOn(page: Page): Promise<() => Promise<void>> {
   const request = page.request;
   const before = await readSwitches(request);
-  let shared: readonly string[] = [];
   try {
     await writeSwitches(request, { enabled: true, writes_enabled: true, assistant_enabled: true, personal_data_external: true });
-    shared = await shareChatModel(request);
     await waitUntilAvailable(request);
   } catch (error) {
     const reason = await whyNotOpen(request).catch((failure: unknown) => String(failure));
-    await putBack(request, before, shared);
+    await writeSwitches(request, before);
     throw new Error(`The console assistant did not become available: ${String(error)}\n${reason}`);
   }
-  return () => putBack(request, before, shared);
-}
-
-async function putBack(request: APIRequestContext, before: SwitchValues, shared: readonly string[]): Promise<void> {
-  await writeSwitches(request, before);
-  for (const id of shared) await setShared(request, id, false);
+  return () => writeSwitches(request, before);
 }
 
 /** Opens the panel from the button, on the page `url`; a button that does not show says why. */
