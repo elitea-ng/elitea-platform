@@ -55,6 +55,21 @@ pub struct ToolSurfaceControl {
     settings: DeferralSettings,
     plan: Mutex<Option<Arc<ToolPlan>>>,
     reads: FreeReads,
+    refused: RefusedCalls,
+}
+
+/// Refused calls of `call_tool` before the run sends every definition.
+pub const REFUSALS_BEFORE_FALLBACK: u32 = 3;
+/// The same refusal in a row, after which the model is told to stop.
+pub const EQUAL_REFUSALS_BEFORE_STOP: u32 = 5;
+
+/// The calls of `call_tool` that were refused (not the tools that failed).
+#[derive(Debug, Default)]
+struct RefusedCalls {
+    total: AtomicU32,
+    /// The arguments of the latest refusal and how many in a row had them.
+    streak: Mutex<(String, u32)>,
+    fell_back: AtomicBool,
 }
 
 /// Free reads in a row, before and after a summary of the history (decision
@@ -101,6 +116,7 @@ impl ToolSurfaceControl {
             settings,
             plan: Mutex::new(None),
             reads: FreeReads::default(),
+            refused: RefusedCalls::default(),
         })
     }
 
@@ -112,6 +128,14 @@ impl ToolSurfaceControl {
     #[must_use]
     pub fn free_read(&self, names: &[String]) -> bool {
         let reads = &self.reads;
+        if !names.iter().any(|name| name == CALL_TOOL) {
+            // A step with no `call_tool` ends a run of equal refusals.
+            *self
+                .refused
+                .streak
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = (String::new(), 0);
+        }
         let fresh = reads.fresh.swap(false, Ordering::AcqRel);
         let repeated = reads.repeated.swap(false, Ordering::AcqRel);
         if names.is_empty() || names.iter().any(|name| name != READ_TOOLS) {
@@ -131,6 +155,49 @@ impl ToolSurfaceControl {
         reads.segment.fetch_add(1, Ordering::AcqRel);
         reads.total.fetch_add(1, Ordering::AcqRel);
         true
+    }
+
+    /// A call of `call_tool` was refused. Returns how many refusals with the
+    /// same arguments came in a row, this one included.
+    pub fn note_refusal(&self, args: &Value) -> u32 {
+        self.refused.total.fetch_add(1, Ordering::AcqRel);
+        let key = args.to_string();
+        let mut streak = self
+            .refused
+            .streak
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if streak.0 == key {
+            streak.1 += 1;
+        } else {
+            *streak = (key, 1);
+        }
+        streak.1
+    }
+
+    /// Refused calls of `call_tool` so far.
+    #[must_use]
+    pub fn refusals(&self) -> u32 {
+        self.refused.total.load(Ordering::Acquire)
+    }
+
+    /// Whether the refusals call for sending every definition, and it was not
+    /// done yet.
+    #[must_use]
+    pub fn fallback_due(&self) -> bool {
+        self.refusals() >= REFUSALS_BEFORE_FALLBACK && !self.fell_back()
+    }
+
+    /// Whether the run sends every definition from now on.
+    #[must_use]
+    pub fn fell_back(&self) -> bool {
+        self.refused.fell_back.load(Ordering::Acquire)
+    }
+
+    /// Send every definition for the rest of the run. True the one time it
+    /// changes.
+    pub fn fall_back(&self) -> bool {
+        !self.refused.fell_back.swap(true, Ordering::AcqRel)
     }
 
     /// The loop's check for a free step (`LlmAgentBuilder::free_iteration`).
@@ -350,7 +417,16 @@ impl Tool for CallTool {
                     "hint": "Nothing ran.",
                 })
             },
-            |plan| plan.refusal_for(&args),
+            |plan| {
+                let streak = self.control.note_refusal(&args);
+                if streak >= EQUAL_REFUSALS_BEFORE_STOP {
+                    return json!({
+                        "error": format!("this call was refused {streak} times in a row with the same values"),
+                        "hint": "Nothing ran. Stop repeating it. Tell the person what you could not do, or use another tool.",
+                    });
+                }
+                plan.refusal_for(&args)
+            },
         ))
     }
 }

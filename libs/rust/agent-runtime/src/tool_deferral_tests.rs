@@ -46,7 +46,7 @@ fn control_declarations() -> [(String, Value); 2] {
     ]
 }
 
-fn request_of(tools: &[(&str, usize)], with_control: bool) -> LlmRequest {
+pub(super) fn request_of(tools: &[(&str, usize)], with_control: bool) -> LlmRequest {
     let mut request = LlmRequest::new("m", vec![Content::new("user").with_text("hello")]);
     for (name, words) in tools {
         request
@@ -70,7 +70,7 @@ fn big_request() -> LlmRequest {
     request_of(&borrowed, true)
 }
 
-fn groups_of(names: &[String]) -> BTreeMap<String, String> {
+pub(super) fn groups_of(names: &[String]) -> BTreeMap<String, String> {
     names
         .iter()
         .enumerate()
@@ -378,7 +378,7 @@ fn names_that_cannot_fit_leave_only_the_groups() {
     );
     let plan = deferred.plan.expect("deferred");
     assert_eq!(plan.index_level(), IndexLevel::Groups);
-    assert!(plan.index().contains("alpha: 1500 tools"));
+    assert!(plan.index().contains("alpha (1500 tools)"));
     assert!(index_tokens(plan.index().len()) <= 1_200);
 }
 
@@ -582,7 +582,7 @@ fn arguments_that_do_not_fit_are_not_replaced_and_the_model_gets_the_definition(
 }
 
 #[test]
-fn a_text_for_a_number_is_left_to_the_argument_decoding() {
+fn a_text_that_is_exactly_a_number_is_read_as_one() {
     let outcome = plan().resolve_call(
         CALL_TOOL,
         &json!({"name": "tool_04", "arguments": {"path": "a", "count": "5"}}),

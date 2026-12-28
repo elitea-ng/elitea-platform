@@ -869,6 +869,13 @@ fn loop_with_signed_thinking() -> LlmRequest {
 }
 
 async fn run_anthropic_outcomes(outcomes: Vec<http::Response<Body>>) -> Run {
+    run_anthropic_outcomes_with(outcomes, &control()).await
+}
+
+async fn run_anthropic_outcomes_with(
+    outcomes: Vec<http::Response<Body>>,
+    control: &Arc<ToolSurfaceControl>,
+) -> Run {
     let (client, captured) = test_model_gateway_client(
         outcomes
             .into_iter()
@@ -881,7 +888,7 @@ async fn run_anthropic_outcomes(outcomes: Vec<http::Response<Body>>) -> Run {
         .bind_anthropic_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
             ProjectId::from_test_number(17),
-            invocation(MODEL, &control()),
+            invocation(MODEL, control),
         )
         .expect("a bound model");
     let responses = match bound.generate_for_test(loop_with_signed_thinking()).await {
@@ -950,4 +957,61 @@ async fn any_other_rejection_is_not_sent_again() {
         assert!(run.responses.is_err(), "{status} {message}");
         assert_eq!(sent_count(&run), 1, "{status} {message}");
     }
+}
+
+/// Three refused calls of `call_tool`.
+fn refuse_three_times(control: &Arc<ToolSurfaceControl>) {
+    for n in 0..3 {
+        control.note_refusal(&json!({"name": format!("ghost_{n}")}));
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn after_three_refused_calls_every_definition_is_sent_and_call_tool_still_runs_a_tool() {
+    let control = control();
+    refuse_three_times(&control);
+    let sse = chat_sse(&[("call_9", CALL_TOOL, "{\"name\":\"tool_03\",\"arguments\":{\"path\":\"a\"}}")]);
+    let run = run_chat(sse, request("fixture-model", vec![user("hi")]), &control).await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(calls[0].0, "tool_03", "a call through call_tool still runs the tool it names");
+    let body = body_of(&run.captured, 0);
+    let names = names_of_sent_tools(&body);
+    assert_eq!(names.len(), 22, "{names:?}");
+    assert!(names.contains(&CALL_TOOL.to_owned()) && names.contains(&READ_TOOLS.to_owned()));
+    let system = body["messages"][0]["content"].as_str().unwrap_or_default();
+    assert!(!system.contains("<tool_index>"), "no index once every definition is sent");
+    assert!(control.fell_back());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn two_refused_calls_change_nothing() {
+    let control = control();
+    control.note_refusal(&json!({"a": 1}));
+    control.note_refusal(&json!({"a": 2}));
+    let run = run_chat(chat_sse(&[]), request("fixture-model", vec![user("hi")]), &control).await;
+    run.responses.expect("an answer");
+    assert_eq!(names_of_sent_tools(&body_of(&run.captured, 0)), [CALL_TOOL, READ_TOOLS]);
+    assert!(!control.fell_back());
+}
+
+/// The tools list changes in the middle of a run that has a signed thinking
+/// block in its loop: the provider may refuse the old block, and the retry
+/// sends the same request without thinking, with the whole list.
+#[tokio::test(flavor = "current_thread")]
+async fn the_change_to_every_definition_survives_a_thinking_block_that_no_longer_matches() {
+    let control = control();
+    refuse_three_times(&control);
+    let run = run_anthropic_outcomes_with(vec![rejection(400, MISMATCH), ok_answer()], &control).await;
+    run.responses.as_ref().expect("the second send answers");
+    assert_eq!(sent_count(&run), 2);
+    for index in 0..2 {
+        let body = body_of(&run.captured, index);
+        let names: Vec<&str> = body["tools"]
+            .as_array()
+            .map(|tools| tools.iter().filter_map(|tool| tool["name"].as_str()).collect())
+            .unwrap_or_default();
+        assert_eq!(names.len(), 22, "{names:?}");
+    }
+    assert!(!body_of(&run.captured, 1).to_string().contains("\"type\":\"thinking\""));
+    assert!(control.fell_back());
 }

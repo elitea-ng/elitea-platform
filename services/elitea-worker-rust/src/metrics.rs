@@ -258,6 +258,7 @@ pub struct WorkerMetrics {
     sandbox_failures: Vec<Counter>,
     tool_definition_bytes: Histogram,
     thinking_retries: Counter,
+    tool_surface_fallbacks: Counter,
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
 }
 
@@ -386,6 +387,12 @@ impl WorkerMetrics {
             })
             .collect();
         let tool_definition_bytes = tool_definition_bytes_histogram(&mut registry);
+        let tool_surface_fallbacks = registry.counter(
+            "elitea_worker_tool_surface_fallbacks_total",
+            "Runs that sent every tool definition from then on, because calls of call_tool kept being refused.",
+            &[],
+            &[],
+        );
         let thinking_retries = registry.counter(
             "elitea_worker_model_thinking_retries_total",
             "Model requests sent a second time without thinking blocks, because the provider refused the thinking of an earlier answer as bound to a different conversation.",
@@ -405,6 +412,7 @@ impl WorkerMetrics {
             sandbox_failures,
             tool_definition_bytes,
             thinking_retries,
+            tool_surface_fallbacks,
             agentstate_pool,
         }
     }
@@ -453,6 +461,11 @@ impl WorkerMetrics {
         if let Some(counter) = self.tool_calls.get(index) {
             counter.inc();
         }
+    }
+
+    /// A run fell back to sending every tool definition.
+    pub fn tool_surface_fallback(&self) {
+        self.tool_surface_fallbacks.inc();
     }
 
     /// A model request was sent again without thinking blocks.

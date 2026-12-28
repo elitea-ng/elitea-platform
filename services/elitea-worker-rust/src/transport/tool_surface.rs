@@ -182,20 +182,38 @@ pub(crate) fn prepare<'a>(
     let input_limit = invocation
         .context_budget
         .map(|budget| u64::from(budget.input_limit));
-    let deferred = tool_deferral::defer_request_with(
-        request.clone(),
-        &control.groups(),
-        input_limit,
-        &control.settings(),
-        Some(control.calls()),
-    );
+    // A run whose calls of `call_tool` keep being refused sends every
+    // definition from then on, when they all fit half of the input.
+    if control.fallback_due()
+        && tool_deferral::full_surface_fits(request, input_limit)
+        && control.fall_back()
+    {
+        tracing::warn!(
+            event = "tool_surface_fallback",
+            reason = "call_tool_refused",
+            refused_calls = control.refusals(),
+            "the run sends every tool definition from now on"
+        );
+        crate::metrics::global().tool_surface_fallback();
+    }
+    let deferred = if control.fell_back() {
+        tool_deferral::full_surface(request.clone(), &control.groups(), Some(control.calls()))
+    } else {
+        tool_deferral::defer_request_with(
+            request.clone(),
+            &control.groups(),
+            input_limit,
+            &control.settings(),
+            Some(control.calls()),
+        )
+    };
     let mut names: HashSet<String> = request.tools.keys().cloned().collect();
     if deferred.plan.is_none() {
         names.remove(tool_deferral::READ_TOOLS);
         names.remove(tool_deferral::CALL_TOOL);
     }
     let (invocation, index_bytes) = match &deferred.plan {
-        Some(plan) => {
+        Some(plan) if !plan.index().is_empty() => {
             let mut with_index = invocation.clone();
             if !with_index.system_instruction.is_empty() {
                 with_index.system_instruction.push_str("\n\n");
@@ -203,7 +221,7 @@ pub(crate) fn prepare<'a>(
             with_index.system_instruction.push_str(plan.index());
             (Cow::Owned(with_index), plan.index().len())
         }
-        None => (Cow::Borrowed(invocation), 0),
+        _ => (Cow::Borrowed(invocation), 0),
     };
     Prepared {
         request: Cow::Owned(deferred.request),
