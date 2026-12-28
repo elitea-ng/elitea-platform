@@ -14,7 +14,8 @@
  * makes the reference's slug resolve as well, so a link copied out of
  * production still lands on the right screen.
  */
-import { DESKTOP_SETTINGS_TABS } from '@/shared/ui/settings/desktopSettingsTabs';
+import { t } from '@/shared/i18n';
+import { DESKTOP_SETTINGS_TABS, type DesktopSettingsTab } from '@/shared/ui/settings/desktopSettingsTabs';
 import type { SettingsSection } from '@/shared/ui/settings/SettingsDrawer';
 
 export interface SettingsSectionGates {
@@ -104,63 +105,107 @@ export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates
   return false;
 }
 
+/**
+ * The menu's own words for the desktop rows. One literal `t()` call each, so
+ * the extraction gate can read them; `DESKTOP_SETTINGS_TABS` keeps the ids.
+ */
+function desktopLabel(id: DesktopSettingsTab): string {
+  switch (id) {
+    case 'approval-rules':
+      return t('settings.menu.desktop.approvalRules', 'Approval rules');
+    case 'mcp-servers':
+      return t('settings.menu.desktop.mcpServers', 'MCP servers');
+    case 'hooks':
+      return t('settings.menu.desktop.hooks', 'Hooks');
+    case 'computer-use':
+      return t('settings.menu.desktop.computerUse', 'Computer use');
+    case 'trusted-folders':
+      return t('settings.menu.desktop.trustedFolders', 'Trusted folders');
+    case 'additional-folders':
+      return t('settings.menu.desktop.additionalFolders', 'Additional folders');
+    case 'troubleshoot':
+      return t('settings.menu.desktop.troubleshoot', 'Troubleshoot');
+  }
+}
+
+/**
+ * The menu, in the order the owner approved (2026-12-28). Every group is a
+ * heading; every row has its own icon (`SettingsDrawer`'s `ICON_COMPONENTS`).
+ *
+ * - PROJECT groups: Project; Build and connect; Insight and governance. The
+ *   public project's two extra rows (Environment, Service prompts) stay at the
+ *   end of Project until they move.
+ * - Personal: what belongs to the person, not the project.
+ * - This device (desktop build only): the desktop app's own rows.
+ *
+ * Backup and restore arrives from its own branch and belongs at the end of
+ * Insight and governance, after Security.
+ *
+ * Merged pages keep the slug of their first half (`webhooks`, `analytics`,
+ * `preferences`) or take a new one (`action-rules`); every old address still
+ * redirects (`routes/-lib/settingsRedirect.ts`).
+ */
 export function buildSettingsSections(gates: SettingsSectionGates): SettingsSection[] {
   const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer, monitoringViewer } =
     gates;
 
   const publicKnown = gates.publicProjectSettled !== false;
-  const projectTabs = [
-    { id: 'project-general', label: 'General' },
-    { id: 'model-configuration', label: 'AI Providers' },
-    ...(isPublicProject || !publicKnown ? [] : [{ id: 'project-params', label: 'Project Context' }]),
+  const project = [
+    { id: 'project-general', label: t('settings.menu.general', 'General') },
+    // The Users page keeps its slug and its title; the menu says Members.
+    ...(isPersonalProject ? [] : [{ id: 'users', label: t('settings.menu.members', 'Members') }]),
+    { id: 'model-configuration', label: t('settings.menu.aiProviders', 'AI Providers') },
+    ...(isPublicProject || !publicKnown ? [] : [{ id: 'project-params', label: t('settings.menu.projectContext', 'Project context') }]),
     ...(isPublicProject && publicKnown
       ? [
-          { id: 'prompts', label: 'Service Prompts' },
-          { id: 'environment', label: 'Environment' },
+          { id: 'prompts', label: t('settings.menu.servicePrompts', 'Service Prompts') },
+          { id: 'environment', label: t('settings.menu.environment', 'Environment') },
         ]
       : []),
-    { id: 'secrets', label: 'Secrets' },
-    { id: 'webhooks', label: 'Webhooks' },
-    // ADR-0069: the webhooks others call to start a run. Every member sees their own; the server lists every member's for a manager.
-    { id: 'inbound-webhooks', label: 'Inbound webhooks' },
-    // ADR-0050 decisions 5c and 5k (issue 1617): the automatic hiring and
-    // dismissal policy, for agent managers only.
-    ...(workforceManager ? [{ id: 'agent-workforce', label: 'Agent workforce' }] : []),
-    // ADR-0058 E5.11 (issue 2413): the project's security signals, for a
-    // holder of security.signals.project.view only.
-    ...(securityViewer ? [{ id: 'security', label: 'Security' }] : []),
-    // ADR-0040 Amendment 1 (issue 4129): the agents the project watches, for
-    // a holder of the monitoring read permission (project admin and editor).
-    ...(monitoringViewer ? [{ id: 'monitoring', label: 'Monitoring' }] : []),
-    { id: 'http-actions', label: 'HTTP actions' },
-    { id: 'db-actions', label: 'DB actions' },
-    ...(isPersonalProject ? [] : [{ id: 'users', label: 'Users' }]),
-    ...(analyticsVisible ? [{ id: 'analytics', label: 'Analytics' }] : []),
-    ...(usageVisible ? [{ id: 'usage', label: 'Usage' }] : []),
   ];
 
-  return [
-    { section: 'PROJECT', tabs: projectTabs },
-    {
-      section: 'PERSONAL',
-      tabs: [
-        { id: 'profile', label: 'Profile' },
-        { id: 'preferences', label: 'Preferences' },
-        { id: 'ai-personality', label: 'AI Personality' },
-        { id: 'memory', label: 'Memory' },
-        { id: 'tokens', label: 'Personal Tokens' },
-        // ADR-0025 WP3: the caller's own signed-in mobile and desktop apps.
-        // Ungated: the page itself says when the workspace enables none.
-        { id: 'devices', label: 'Devices' },
-        { id: 'notifications', label: 'Notifications' },
-        // ADR-0058 E9.6: whether this app sends error reports. Ungated: the
-        // page itself says when the organization decides.
-        { id: 'privacy', label: 'Privacy' },
-        // ADR-0029: the desktop app's Doctor. `MODE` is a build-time literal,
-        // so the web build drops the row (and its label) entirely.
-        // The desktop tabs (#3078, one list with the catch-all and the redirect).
-        ...(import.meta.env.MODE === 'desktop' ? DESKTOP_SETTINGS_TABS.map(({ id, label }) => ({ id, label })) : []),
-      ],
-    },
+  const build = [
+    { id: 'secrets', label: t('settings.menu.secrets', 'Secrets') },
+    // Outgoing and Incoming (ADR-0069): every member sees their own incoming webhooks.
+    { id: 'webhooks', label: t('settings.menu.webhooks', 'Webhooks') },
+    // HTTP and Database allow-lists; each part keeps its own rights inside.
+    { id: 'action-rules', label: t('settings.menu.actionRules', 'Action rules') },
   ];
+
+  const insight = [
+    // Activity needs `analytics_enabled`, Spend needs `cost_budgets_enabled`: the row shows when either part does.
+    ...(analyticsVisible || usageVisible ? [{ id: 'analytics', label: t('settings.menu.analytics', 'Analytics') }] : []),
+    // ADR-0040 Amendment 1 (issue 4129): the watched agents, for a holder of the monitoring read permission.
+    ...(monitoringViewer ? [{ id: 'monitoring', label: t('settings.menu.agentMonitoring', 'Agent monitoring') }] : []),
+    // ADR-0050 decisions 5c and 5k (issue 1617): the hiring and dismissal policy, for agent managers.
+    ...(workforceManager ? [{ id: 'agent-workforce', label: t('settings.menu.agentWorkforce', 'Agent workforce') }] : []),
+    // ADR-0058 E5.11 (issue 2413): the project's security signals.
+    ...(securityViewer ? [{ id: 'security', label: t('settings.menu.security', 'Security') }] : []),
+  ];
+
+  const personal = [
+    // Profile (with Log out) is the Account block at the top of this page.
+    { id: 'preferences', label: t('settings.menu.profileAndPreferences', 'Profile and preferences') },
+    { id: 'ai-personality', label: t('settings.menu.aiPersonality', 'AI personality') },
+    { id: 'memory', label: t('settings.menu.memory', 'Memory') },
+    { id: 'tokens', label: t('settings.menu.personalTokens', 'Personal tokens') },
+    // ADR-0025 WP3: the caller's own signed-in mobile and desktop apps. Ungated: the page says when none is enabled.
+    { id: 'devices', label: t('settings.menu.devices', 'Devices') },
+    // ADR-0058 E9.6: whether this app sends error reports. Ungated: the page says when the organization decides.
+    { id: 'privacy', label: t('settings.menu.privacy', 'Privacy') },
+  ];
+
+  // The desktop tabs (#3078, one list with the catch-all and the redirect). `MODE` is a build-time literal,
+  // so the web build drops the group and its labels entirely.
+  const device = import.meta.env.MODE === 'desktop' ? DESKTOP_SETTINGS_TABS.map(({ id }) => ({ id, label: desktopLabel(id) })) : [];
+
+  const groups: SettingsSection[] = [
+    { id: 'project', section: t('settings.menu.group.project', 'Project'), tabs: project },
+    { id: 'build', section: t('settings.menu.group.build', 'Build and connect'), tabs: build },
+    { id: 'insight', section: t('settings.menu.group.insight', 'Insight and governance'), tabs: insight },
+    { id: 'personal', section: t('settings.menu.group.personal', 'Personal'), tabs: personal },
+    { id: 'device', section: t('settings.menu.group.device', 'This device'), tabs: device },
+  ];
+  // A group with no row is not drawn (a person with no right to any of Insight's rows sees no empty heading).
+  return groups.filter((group) => group.tabs.length > 0);
 }

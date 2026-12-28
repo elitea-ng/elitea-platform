@@ -392,6 +392,8 @@ describe('computeRedirectTarget (pure)', () => {
     expect(computeRedirectTarget(settled('/_shell/settings/$tab', { tab: 'project-context' }))).toBe(
       'project-params',
     );
+    // The menu says Members; the page keeps its slug `users`.
+    expect(computeRedirectTarget(settled('/_shell/settings/$tab', { tab: 'members' }))).toBe('users');
   });
 
   it('sends legacy and unknown slugs to the default tab', () => {

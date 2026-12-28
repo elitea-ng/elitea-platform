@@ -46,6 +46,7 @@ import { Route as ShellPipelinesTabRouteImport } from './routes/_shell/pipelines
 import { Route as ShellPipelinesCreateRouteImport } from './routes/_shell/pipelines/create'
 import { Route as ShellSettingsIndexRouteImport } from './routes/_shell/settings/index'
 import { Route as ShellSettingsTabRouteImport } from './routes/_shell/settings/$tab'
+import { Route as ShellSettingsActionRulesRouteImport } from './routes/_shell/settings/action-rules'
 import { Route as ShellSettingsAgentWorkforceRouteImport } from './routes/_shell/settings/agent-workforce'
 import { Route as ShellSettingsAiPersonalityRouteImport } from './routes/_shell/settings/ai-personality'
 import { Route as ShellSettingsAnalyticsRouteImport } from './routes/_shell/settings/analytics'
@@ -299,6 +300,12 @@ const ShellSettingsTabRoute = ShellSettingsTabRouteImport.update({
   path: '/$tab',
   getParentRoute: () => ShellSettingsRouteRoute,
 } as any)
+const ShellSettingsActionRulesRoute =
+  ShellSettingsActionRulesRouteImport.update({
+    id: '/action-rules',
+    path: '/action-rules',
+    getParentRoute: () => ShellSettingsRouteRoute,
+  } as any)
 const ShellSettingsAgentWorkforceRoute =
   ShellSettingsAgentWorkforceRouteImport.update({
     id: '/agent-workforce',
@@ -698,6 +705,7 @@ export interface FileRoutesByFullPath {
   '/pipelines/$tab': typeof ShellPipelinesTabRouteWithChildren
   '/pipelines/create': typeof ShellPipelinesCreateRoute
   '/settings/$tab': typeof ShellSettingsTabRoute
+  '/settings/action-rules': typeof ShellSettingsActionRulesRoute
   '/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/settings/analytics': typeof ShellSettingsAnalyticsRoute
@@ -801,6 +809,7 @@ export interface FileRoutesByTo {
   '/pipelines/$tab': typeof ShellPipelinesTabRouteWithChildren
   '/pipelines/create': typeof ShellPipelinesCreateRoute
   '/settings/$tab': typeof ShellSettingsTabRoute
+  '/settings/action-rules': typeof ShellSettingsActionRulesRoute
   '/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/settings/analytics': typeof ShellSettingsAnalyticsRoute
@@ -908,6 +917,7 @@ export interface FileRoutesById {
   '/_shell/pipelines/$tab': typeof ShellPipelinesTabRouteWithChildren
   '/_shell/pipelines/create': typeof ShellPipelinesCreateRoute
   '/_shell/settings/$tab': typeof ShellSettingsTabRoute
+  '/_shell/settings/action-rules': typeof ShellSettingsActionRulesRoute
   '/_shell/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/_shell/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/_shell/settings/analytics': typeof ShellSettingsAnalyticsRoute
@@ -1014,6 +1024,7 @@ export interface FileRouteTypes {
     | '/pipelines/$tab'
     | '/pipelines/create'
     | '/settings/$tab'
+    | '/settings/action-rules'
     | '/settings/agent-workforce'
     | '/settings/ai-personality'
     | '/settings/analytics'
@@ -1117,6 +1128,7 @@ export interface FileRouteTypes {
     | '/pipelines/$tab'
     | '/pipelines/create'
     | '/settings/$tab'
+    | '/settings/action-rules'
     | '/settings/agent-workforce'
     | '/settings/ai-personality'
     | '/settings/analytics'
@@ -1223,6 +1235,7 @@ export interface FileRouteTypes {
     | '/_shell/pipelines/$tab'
     | '/_shell/pipelines/create'
     | '/_shell/settings/$tab'
+    | '/_shell/settings/action-rules'
     | '/_shell/settings/agent-workforce'
     | '/_shell/settings/ai-personality'
     | '/_shell/settings/analytics'
@@ -1568,6 +1581,13 @@ declare module '@tanstack/react-router' {
       path: '/$tab'
       fullPath: '/settings/$tab'
       preLoaderRoute: typeof ShellSettingsTabRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
+    '/_shell/settings/action-rules': {
+      id: '/_shell/settings/action-rules'
+      path: '/action-rules'
+      fullPath: '/settings/action-rules'
+      preLoaderRoute: typeof ShellSettingsActionRulesRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
     '/_shell/settings/agent-workforce': {
@@ -2059,6 +2079,7 @@ const ShellSettingsCreateConfigurationRouteWithChildren =
 
 interface ShellSettingsRouteRouteChildren {
   ShellSettingsTabRoute: typeof ShellSettingsTabRoute
+  ShellSettingsActionRulesRoute: typeof ShellSettingsActionRulesRoute
   ShellSettingsAgentWorkforceRoute: typeof ShellSettingsAgentWorkforceRoute
   ShellSettingsAiPersonalityRoute: typeof ShellSettingsAiPersonalityRoute
   ShellSettingsAnalyticsRoute: typeof ShellSettingsAnalyticsRoute
@@ -2092,6 +2113,7 @@ interface ShellSettingsRouteRouteChildren {
 
 const ShellSettingsRouteRouteChildren: ShellSettingsRouteRouteChildren = {
   ShellSettingsTabRoute: ShellSettingsTabRoute,
+  ShellSettingsActionRulesRoute: ShellSettingsActionRulesRoute,
   ShellSettingsAgentWorkforceRoute: ShellSettingsAgentWorkforceRoute,
   ShellSettingsAiPersonalityRoute: ShellSettingsAiPersonalityRoute,
   ShellSettingsAnalyticsRoute: ShellSettingsAnalyticsRoute,

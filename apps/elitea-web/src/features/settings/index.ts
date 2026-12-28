@@ -45,7 +45,6 @@ import { DbActionRulesTable } from './ui/db-actions/DbActionRulesTable';
 
 
 import { ProjectContextBody, ProjectContextToasts } from './ui/project-context/ProjectContextBody';
-import { ProjectAIConfigurationSection } from './ui/project-general/ProjectAIConfigurationSection';
 import { hasSavedProjectContext } from './lib/project-context/hasSavedContent';
 import { readMarkdownImport } from './lib/project-context/readMarkdownImport';
 import { ProjectContextEmptyState } from './ui/project-context/ProjectContextEmptyState';
@@ -57,9 +56,8 @@ export type { SelectedProjectIcon } from './ui/project-context/ProjectIconDialog
 
 import { formatLastLogin, selectLastLogin } from './lib/profile/lastLogin';
 import { useDefaultModel } from './lib/profile/useDefaultModel';
-import { ProfileFormContent } from './ui/profile/ProfileFormContent';
 import { ProfileIdentity } from './ui/profile/ProfileIdentity';
-import { ProfileValidationSchema, deserializeProfileFormData, serializeProfileFormData } from './lib/profile/profileUtils';
+import { ProfileValidationSchema, serializeProfileFormData } from './lib/profile/profileUtils';
 export type { ProfileFormValues } from './lib/profile/profileUtils';
 
 import { ENVIRONMENT_FIELD_DEFAULTS, ENVIRONMENT_FIELD_ORDER, ENVIRONMENT_SECTION } from './lib/environment/environment.constants';
@@ -77,6 +75,7 @@ import ConfigurationsPanel from './ui/ai-configuration/ConfigurationsPanel';
 import ModelCapabilitiesPanel from './ui/ai-configuration/ModelCapabilitiesPanel';
 import OpenAITemplate from './ui/ai-configuration/OpenAITemplate';
 import ProjectAIConfiguration from './ui/ai-configuration/ProjectAIConfiguration';
+import { ProjectConnectionPanel } from './ui/ai-configuration/ProjectConnectionPanel';
 import { RequestModelConnection } from './ui/ai-configuration/RequestModelConnection';
 import { useConfigurationsBySection } from './lib/ai-configuration/useConfigurationsBySection';
 import { useModelConfigurationLayer } from './lib/ai-configuration/useModelConfigurationLayer';
@@ -125,13 +124,13 @@ export const projectContextFeature = { ProjectContextBody, ProjectContextEmptySt
  * project-context bundle because that is where the file sits, and General
  * reaches it through `projectContextFeature`. One export per component.
  */
-export const projectGeneralFeature = { ProjectAIConfigurationSection };
 
 /**
- * Profile + Personalization tabs (`pages/settings/Profile.tsx`,
- * `pages/settings/Personalization.tsx`).
+ * The Account block of Profile and preferences (`pages/settings/Profile.tsx`);
+ * `serializeProfileFormData` and `ProfileValidationSchema` are the shared form
+ * shape of AI personality and Memory.
  */
-export const profileFeature = { useDefaultModel, ProfileFormContent, ProfileIdentity, ProfileValidationSchema, deserializeProfileFormData, serializeProfileFormData, formatLastLogin, selectLastLogin };
+export const profileFeature = { useDefaultModel, ProfileIdentity, ProfileValidationSchema, serializeProfileFormData, formatLastLogin, selectLastLogin };
 
 /** Preferences tab (`pages/settings/Preferences.tsx`). */
 export const preferencesFeature = { PreferencesFormContent };
@@ -171,6 +170,7 @@ export const aiConfigurationFeature = {
   ModelCapabilitiesPanel,
   OpenAITemplate,
   ProjectAIConfiguration,
+  ProjectConnectionPanel,
   RequestModelConnection,
   useConfigurationsBySection,
   useModelConfigurationLayer,

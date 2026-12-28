@@ -51,7 +51,7 @@ export interface ProfileIdentityProps {
   isFetching: boolean;
 }
 
-/** Deterministic per-name avatar colour — same function `ProfileUserInfo` uses. */
+/** Deterministic per-name avatar colour. */
 function stringToColor(str: string): string {
   let hash = 0;
   for (let index = 0; index < str.length; index += 1) {

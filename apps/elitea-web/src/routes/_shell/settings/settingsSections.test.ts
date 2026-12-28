@@ -1,7 +1,9 @@
 import { createRouter } from '@tanstack/react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { stubAuthContext } from '@/app/router-context';
+import { DESKTOP_SETTINGS_TABS } from '@/shared/ui/settings/desktopSettingsTabs';
+import { ICON_COMPONENTS } from '@/shared/ui/settings/settingsIcons';
 
 import { routeTree } from '../../../routeTree.gen';
 import { buildSettingsSections, isTabHidden, isTabPending } from './settingsSections';
@@ -16,44 +18,68 @@ const ALL_OPEN = {
   monitoringViewer: true,
 };
 
-function projectTabIds(gates: Parameters<typeof buildSettingsSections>[0]): string[] {
-  return buildSettingsSections(gates)[0]!.tabs.map((tab) => tab.id);
+/** Every row id, group by group, flattened. */
+function rowIds(gates: Parameters<typeof buildSettingsSections>[0]): string[] {
+  return buildSettingsSections(gates).flatMap((group) => group.tabs.map((tab) => tab.id));
 }
 
+/** The ids of one group; empty when the group is not drawn. */
+function groupIds(gates: Parameters<typeof buildSettingsSections>[0], id: string): string[] {
+  return buildSettingsSections(gates).find((group) => group.id === id)?.tabs.map((tab) => tab.id) ?? [];
+}
+
+const projectTabIds = (gates: Parameters<typeof buildSettingsSections>[0]): string[] => rowIds(gates);
+
 describe('buildSettingsSections — PROJECT', () => {
-  it('opens with General, which this port did not have at all', () => {
-    // The reference's first row and its DEFAULT_TAB
-    // (`pages/settings/index.jsx:56-60,130`); a live deployment lands here.
-    expect(projectTabIds(ALL_OPEN)[0]).toBe('project-general');
+  it('opens with General, the page /settings itself opens on', () => {
+    expect(rowIds(ALL_OPEN)[0]).toBe('project-general');
   });
 
-  it('matches what a live deployment shows in a personal project, plus the new Webhooks and HTTP actions tabs', () => {
-    // Measured read-only on next.elitea.ai, signed in, project "Private":
-    // General, AI Providers, Project Context, Secrets, Analytics, Usage.
-    // No Service Prompts, no Environment, no Users. `webhooks` is NOT part of
-    // that measurement — it has no equivalent in the reference app at all
-    // (the outbound webhook registry is a capability this platform added,
-    // see webhook/handler.go's file header) — it is added by #876 right
-    // after Secrets, the other project-scoped credential-shaped tab.
-    // `agent-workforce` (issue 1617, the automatic hiring and dismissal
-    // policy) is new too and follows Webhooks.
-    // `http-actions` (T-5D) is likewise new and follows Agent workforce.
-    expect(
-      projectTabIds({ ...ALL_OPEN, isPersonalProject: true }),
-    ).toEqual([
+  it('is the approved menu: five groups in order, each row once (2026-12-28)', () => {
+    expect(buildSettingsSections(ALL_OPEN).map((group) => [group.id, group.tabs.map((tab) => tab.id)])).toEqual([
+      ['project', ['project-general', 'users', 'model-configuration', 'project-params']],
+      ['build', ['secrets', 'webhooks', 'action-rules']],
+      ['insight', ['analytics', 'monitoring', 'agent-workforce', 'security']],
+      ['personal', ['preferences', 'ai-personality', 'memory', 'tokens', 'devices', 'privacy']],
+    ]);
+  });
+
+  it('names the groups and the renamed rows as the owner approved', () => {
+    const groups = buildSettingsSections(ALL_OPEN);
+    expect(groups.map((group) => group.section)).toEqual(['Project', 'Build and connect', 'Insight and governance', 'Personal']);
+    const label = (id: string) => groups.flatMap((group) => group.tabs).find((tab) => tab.id === id)?.label;
+    expect(label('users')).toBe('Members');
+    expect(label('webhooks')).toBe('Webhooks');
+    expect(label('action-rules')).toBe('Action rules');
+    expect(label('monitoring')).toBe('Agent monitoring');
+    expect(label('preferences')).toBe('Profile and preferences');
+    expect(label('project-params')).toBe('Project context');
+  });
+
+  it('has no row for the pages that were merged in, nor for Notifications', () => {
+    for (const gone of ['inbound-webhooks', 'http-actions', 'db-actions', 'usage', 'profile', 'personalization', 'notifications']) {
+      expect(rowIds({ ...ALL_OPEN, isPublicProject: true }), gone).not.toContain(gone);
+    }
+  });
+
+  it('a personal project keeps its rows, minus Members', () => {
+    expect(projectTabIds({ ...ALL_OPEN, isPersonalProject: true })).toEqual([
       'project-general',
       'model-configuration',
       'project-params',
       'secrets',
       'webhooks',
-      'inbound-webhooks',
+      'action-rules',
+      'analytics',
+      'monitoring',
       'agent-workforce',
       'security',
-      'monitoring',
-      'http-actions',
-      'db-actions',
-      'analytics',
-      'usage',
+      'preferences',
+      'ai-personality',
+      'memory',
+      'tokens',
+      'devices',
+      'privacy',
     ]);
   });
 
@@ -110,27 +136,75 @@ describe('buildSettingsSections — PROJECT', () => {
     expect(isTabHidden('monitoring', ALL_OPEN)).toBe(false);
   });
 
-  it('keeps the two platform-flag gates that already worked', () => {
-    const tabs = projectTabIds({ ...ALL_OPEN, analyticsVisible: false, usageVisible: false });
-    expect(tabs).not.toContain('analytics');
-    expect(tabs).not.toContain('usage');
+  it('Analytics is in the menu when EITHER platform flag allows one of its tabs', () => {
+    const analytics = (analyticsVisible: boolean, usageVisible: boolean) =>
+      rowIds({ ...ALL_OPEN, analyticsVisible, usageVisible }).includes('analytics');
+    expect(analytics(true, true)).toBe(true);
+    expect(analytics(true, false)).toBe(true);
+    expect(analytics(false, true)).toBe(true);
+    expect(analytics(false, false)).toBe(false);
   });
 });
 
-describe('buildSettingsSections — PERSONAL', () => {
-  it('is the reference order, ungated', () => {
-    const personal = buildSettingsSections(ALL_OPEN)[1]!;
-    expect(personal.section).toBe('PERSONAL');
-    expect(personal.tabs.map((tab) => tab.id)).toEqual([
-      'profile',
-      'preferences',
-      'ai-personality',
-      'memory',
-      'tokens',
-      'devices',
-      'notifications',
-      'privacy',
+describe('buildSettingsSections — rights matrix', () => {
+  const NONE = { ...ALL_OPEN, workforceManager: false, securityViewer: false, monitoringViewer: false, analyticsVisible: false, usageVisible: false };
+
+  it('a person with no right and no flag sees no Insight group at all, not an empty heading', () => {
+    expect(buildSettingsSections(NONE).map((group) => group.id)).toEqual(['project', 'build', 'personal']);
+  });
+
+  it('each Insight row appears for exactly its own right or flag', () => {
+    const cases: [string, Partial<typeof NONE>][] = [
+      ['analytics', { analyticsVisible: true }],
+      ['analytics', { usageVisible: true }],
+      ['monitoring', { monitoringViewer: true }],
+      ['agent-workforce', { workforceManager: true }],
+      ['security', { securityViewer: true }],
+    ];
+    for (const [row, grant] of cases) {
+      expect(groupIds({ ...NONE, ...grant }, 'insight'), JSON.stringify(grant)).toEqual([row]);
+    }
+  });
+
+  it('the rows without a right stay for everyone: Webhooks, Action rules, Secrets, the personal group', () => {
+    expect(groupIds(NONE, 'build')).toEqual(['secrets', 'webhooks', 'action-rules']);
+    expect(groupIds(NONE, 'personal')).toEqual(['preferences', 'ai-personality', 'memory', 'tokens', 'devices', 'privacy']);
+  });
+
+  it('the public project adds Service Prompts and Environment at the end of Project, and drops Project context', () => {
+    expect(groupIds({ ...NONE, isPublicProject: true }, 'project')).toEqual([
+      'project-general',
+      'users',
+      'model-configuration',
+      'prompts',
+      'environment',
     ]);
+  });
+});
+
+describe('the desktop group (This device)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is absent in the web build', () => {
+    expect(buildSettingsSections(ALL_OPEN).some((group) => group.id === 'device')).toBe(false);
+  });
+
+  it('holds exactly the desktop rows, last, in the desktop build', () => {
+    vi.stubEnv('MODE', 'desktop');
+    const groups = buildSettingsSections(ALL_OPEN);
+    expect(groups.at(-1)?.id).toBe('device');
+    expect(groups.at(-1)?.tabs.map((tab) => tab.id)).toEqual(DESKTOP_SETTINGS_TABS.map((tab) => tab.id));
+    // The desktop rows left Personal.
+    expect(groupIds(ALL_OPEN, 'personal')).toEqual(['preferences', 'ai-personality', 'memory', 'tokens', 'devices', 'privacy']);
+  });
+
+  it('gives EVERY row of the whole menu its own icon (web, public project and desktop rows together)', () => {
+    vi.stubEnv('MODE', 'desktop');
+    const ids = [...new Set([...rowIds(ALL_OPEN), ...rowIds({ ...ALL_OPEN, isPublicProject: true })])];
+    expect(ids.length).toBeGreaterThanOrEqual(26);
+    const icons = ids.map((id) => ICON_COMPONENTS[id]);
+    ids.forEach((id, index) => expect(icons[index], `row ${id} has no icon`).toBeDefined());
+    expect(new Set(icons).size, 'two rows share an icon').toBe(ids.length);
   });
 });
 
@@ -145,7 +219,7 @@ describe('isTabHidden', () => {
   });
 
   it('leaves every visible tab alone', () => {
-    for (const tab of ['project-general', 'model-configuration', 'secrets', 'analytics', 'profile']) {
+    for (const tab of ['project-general', 'model-configuration', 'secrets', 'analytics', 'preferences']) {
       expect(isTabHidden(tab, ALL_OPEN), tab).toBe(false);
     }
     expect(isTabHidden('prompts', { ...ALL_OPEN, isPublicProject: true })).toBe(false);

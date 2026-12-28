@@ -15,20 +15,30 @@ import { SettingsDrawer, type SettingsSection } from '.';
 
 const sections: SettingsSection[] = [
   {
-    section: 'PROJECT',
+    id: 'project',
+    section: 'Project',
     tabs: [
       { id: 'project-general', label: 'General' },
+      { id: 'users', label: 'Members' },
       { id: 'model-configuration', label: 'AI Providers' },
-      { id: 'secrets', label: 'Secrets' },
-      { id: 'users', label: 'Users' },
     ],
   },
   {
-    section: 'PERSONAL',
+    id: 'build',
+    section: 'Build and connect',
     tabs: [
-      { id: 'profile', label: 'Profile' },
-      { id: 'tokens', label: 'Personal Tokens' },
-      { id: 'notifications', label: 'Notifications' },
+      { id: 'secrets', label: 'Secrets' },
+      { id: 'webhooks', label: 'Webhooks' },
+      { id: 'action-rules', label: 'Action rules' },
+    ],
+  },
+  {
+    id: 'personal',
+    section: 'Personal',
+    tabs: [
+      { id: 'preferences', label: 'Profile and preferences' },
+      { id: 'tokens', label: 'Personal tokens' },
+      { id: 'privacy', label: 'Privacy' },
     ],
   },
 ];
@@ -85,6 +95,15 @@ export const Default: Story = {
   },
 };
 
+/** Each group is a heading, so a screen reader can move from group to group. */
+export const GroupsAreHeadings: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const names = (await canvas.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent);
+    await expect(names).toEqual(['Project', 'Build and connect', 'Personal']);
+  },
+};
+
 export const OpensByKeyboard: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -92,9 +111,9 @@ export const OpensByKeyboard: Story = {
     await userEvent.tab();
     await expect(canvas.getByRole('button', { name: 'General' })).toHaveFocus();
     await userEvent.tab();
-    await expect(canvas.getByRole('button', { name: 'AI Providers' })).toHaveFocus();
+    await expect(canvas.getByRole('button', { name: 'Members' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    await expect(args.onItemClick).toHaveBeenCalledWith('model-configuration');
+    await expect(args.onItemClick).toHaveBeenCalledWith('users');
   },
 };
 
@@ -108,7 +127,7 @@ export const PageInsideATab: Story = {
     </AtAddress>
   ),
   play: async ({ canvasElement }) => {
-    const row = await within(canvasElement).findByRole('button', { name: 'Personal Tokens' });
+    const row = await within(canvasElement).findByRole('button', { name: 'Personal tokens' });
     await expect(row).toHaveAttribute('aria-current', 'page');
   },
 };
@@ -135,7 +154,7 @@ export const LowWindow: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const last = await canvas.findByRole('button', { name: 'Notifications' });
+    const last = await canvas.findByRole('button', { name: 'Privacy' });
     const title = canvas.getByText('Settings');
     const top = title.getBoundingClientRect().top;
     let rows = last.parentElement;

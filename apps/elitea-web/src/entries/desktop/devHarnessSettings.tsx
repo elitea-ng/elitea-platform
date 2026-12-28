@@ -12,7 +12,7 @@ import { DESKTOP_SETTINGS_TABS } from '@/shared/ui/settings/desktopSettingsTabs'
 import { SettingsDrawer } from '@/shared/ui/settings/SettingsDrawer';
 import { SettingsRedirect } from '@/shared/ui/settings/SettingsRedirect';
 
-const SECTIONS = [{ section: 'PERSONAL', tabs: DESKTOP_SETTINGS_TABS.map(({ id, label }) => ({ id, label })) }];
+const SECTIONS = [{ id: 'device', section: 'This device', tabs: DESKTOP_SETTINGS_TABS.map(({ id, label }) => ({ id, label })) }];
 
 function HarnessSettings(): React.JSX.Element {
   const navigate = useNavigate();

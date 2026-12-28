@@ -14,10 +14,9 @@ const VALID_TABS = [
   'project-params',
   'secrets',
   'users',
+  'webhooks',
+  'action-rules',
   'analytics',
-  'usage',
-  'personalization',
-  'profile',
   'preferences',
   'ai-personality',
   'memory',
@@ -54,6 +53,8 @@ export const DEFAULT_SETTINGS_TAB = 'project-general';
 const SLUG_ALIASES: Readonly<Record<string, string>> = {
   'ai-providers': 'model-configuration',
   'project-context': 'project-params',
+  // The Users page keeps its slug; the menu names it Members.
+  members: 'users',
 };
 
 /**
@@ -197,13 +198,16 @@ export function SettingsRedirect() {
   const navigate = useNavigate();
 
   const target = useRouterState({ select: (state) => computeRedirectTarget(state) });
+  // The query and the hash travel with the redirect: a link that named `?x=1#y` still lands on it.
+  const search = useRouterState({ select: (state) => state.location.search });
+  const hash = useRouterState({ select: (state) => state.location.hash });
 
   useEffect(() => {
     if (target) {
       // oxlint-disable-next-line typescript/no-floating-promises -- navigate() returns Promise<void>; we fire-and-forget.
-      void navigate({ to: '/settings/$tab', params: { tab: target }, replace: true });
+      void navigate({ to: '/settings/$tab', params: { tab: target }, replace: true, search, hash });
     }
-  }, [navigate, target]);
+  }, [navigate, target, search, hash]);
 
   return null;
 }
