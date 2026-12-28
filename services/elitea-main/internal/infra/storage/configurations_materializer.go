@@ -65,7 +65,7 @@ type prebuiltDestinations interface {
 // ctx. A catalogue that names none leaves ctx as it is.
 func (m *CurrentConfigurationsMaterializer) withCatalogueDestinations(ctx context.Context, toolkitType string, settings map[string]any) (context.Context, error) {
 	source, ok := m.prebuilt.(prebuiltDestinations)
-	if !ok || !(toolkitType == "mcp_config" || strings.HasPrefix(toolkitType, "mcp_")) {
+	if !ok || !strings.HasPrefix(toolkitType, "mcp_") {
 		return ctx, nil
 	}
 	destinations, err := source.PrebuiltDestinations(ctx, toolkitType, settings)
