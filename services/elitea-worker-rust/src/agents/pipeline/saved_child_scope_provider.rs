@@ -193,6 +193,16 @@ impl SavedChildHttpOwner {
         self
     }
 
+    /// Whether this saved-child closure declares any HTTP, DB, or Code capability.
+    pub(crate) const fn has_any_capability(&self) -> bool {
+        self.has_http_nodes
+            || self.has_db_nodes
+            || self.has_code_nodes
+            || self.has_code_debug
+            || self.has_code_workspace
+            || self.has_platform_broker
+    }
+
     /// Minimal-privilege purpose selection: emit only the purposes whose capability
     /// flags are actually present in this saved-child closure (retaining `NestedHttp`
     /// fallback only when all six flags are false).

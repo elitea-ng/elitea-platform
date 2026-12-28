@@ -466,10 +466,33 @@ impl DirectHitlDecisionSet {
         action: &str,
         value: Option<&str>,
     ) -> Result<Self, DirectHitlError> {
+        let guardrail_type = if ask_user {
+            "clarifying_question"
+        } else {
+            "sensitive_tool"
+        };
+        Self::fanout_member_for_guardrail(interrupt_id, tool_call_id, guardrail_type, action, value)
+    }
+
+    /// Track D2a: build a strict single decision for a fan-out member's
+    /// `sensitive_tool`, `clarifying_question`, or `pipeline_hitl` card.
+    pub(crate) fn fanout_member_for_guardrail(
+        interrupt_id: &str,
+        tool_call_id: &str,
+        guardrail_type: &str,
+        action: &str,
+        value: Option<&str>,
+    ) -> Result<Self, DirectHitlError> {
+        if !matches!(
+            guardrail_type,
+            "sensitive_tool" | "clarifying_question" | "pipeline_hitl"
+        ) {
+            return Err(DirectHitlError::new(DirectHitlErrorCode::InvalidInput));
+        }
         let raw = serde_json::from_value::<RawDirectHitlDecision>(serde_json::json!({
             "interrupt_id": interrupt_id,
             "tool_call_id": tool_call_id,
-            "guardrail_type": if ask_user { "clarifying_question" } else { "sensitive_tool" },
+            "guardrail_type": guardrail_type,
             "action": action,
             "value": value.unwrap_or_default(),
         }))
@@ -1413,6 +1436,49 @@ struct PersistedReplayState {
 }
 
 impl ResolvedDirectHitlDecision {
+    /// Test-only: construct a depth-bounded pipeline decision with an explicit route.
+    #[cfg(test)]
+    pub(crate) fn pipeline_decision_for_test(
+        interrupt_id: &str,
+        container_invocation_id: &str,
+        parent_call_id: &str,
+        branch: &str,
+        thread_id: &str,
+    ) -> Self {
+        Self {
+            invocation_id: format!("pipeline-child:{parent_call_id}"),
+            interrupt_id: interrupt_id.to_owned(),
+            call_digest: String::new(),
+            call_id: parent_call_id.to_owned(),
+            tool_name: "saved_pipeline".to_owned(),
+            arguments: Value::Null,
+            fingerprint: String::new(),
+            decision: ToolConfirmationDecision::Approve,
+            decision_value: None,
+            user_content: Content::new("user"),
+            resume_mode: ReplayResumeMode::ExecuteCall,
+            persisted_result: None,
+            dispatched: false,
+            sibling_results: BTreeMap::new(),
+            decided_result: None,
+            dispatched_siblings: BTreeSet::new(),
+            replay_calls: Vec::new(),
+            application_route: Some(DirectHitlApplicationRoute {
+                container_invocation_id: container_invocation_id.to_owned(),
+                parent_call_id: parent_call_id.to_owned(),
+                branch: branch.to_owned(),
+            }),
+            delegated_authorization: None,
+            clarifying_question: None,
+            external_condition: None,
+            pipeline: Some(Box::new(PipelineToolResume::for_route_test(
+                interrupt_id,
+                thread_id,
+            ))),
+            prior_authorization_declines: Vec::new(),
+        }
+    }
+
     /// Test-only: the dispatch facts a nested decision reads from its journal.
     #[cfg(test)]
     pub(crate) fn with_journaled_dispatch(

@@ -79,6 +79,14 @@ afterEach(() => {
 });
 
 describe('the page of an agent plan', () => {
+  it('names the console assistant as the maker of its own plan', async () => {
+    serve({ ...EXAMPLE, client: 'console_assistant', via: 'assistant' });
+    await mount();
+    const summary = await screen.findByTestId('agent-plan-summary');
+    expect(within(summary).getByText('Console assistant')).toBeInTheDocument();
+    expect(within(summary).queryByText('console_assistant')).toBeNull();
+  });
+
   it('shows the steps, the comparison and the reach, and writes nothing when opened', async () => {
     serve(EXAMPLE);
     await mount();

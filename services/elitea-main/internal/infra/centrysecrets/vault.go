@@ -44,13 +44,31 @@ var (
 	ErrInvalidVault      = errors.New("centrysecrets: invalid encrypted vault")
 	ErrSecretNotFound    = errors.New("centrysecrets: secret not found")
 	ErrInvalidSecret     = errors.New("centrysecrets: secret value is not a string")
+	// ErrSecretBound is the answer of Lookup for a secret that carries a list of
+	// allowed hosts (issue 4105). A caller that cannot name the destination of
+	// the value gets no value; a caller that can uses LookupBound and checks the
+	// list itself.
+	ErrSecretBound = errors.New("centrysecrets: secret is limited to listed hosts")
 )
+
+// BoundError names the secret that Lookup refused. It satisfies
+// errors.Is(err, ErrSecretBound).
+type BoundError struct{ Name string }
+
+func (e *BoundError) Error() string {
+	return "centrysecrets: the secret " + e.Name + " is limited to listed hosts"
+}
+
+func (e *BoundError) Is(target error) bool { return target == ErrSecretBound }
 
 // Secret is one exact-name lookup result. Hidden reports which current vault
 // collection supplied the value.
 type Secret struct {
 	Value  string
 	Hidden bool
+	// AllowedHosts is the secret's list of allowed hosts, empty when the secret
+	// has none. Only LookupBound fills it; Lookup refuses a secret that has one.
+	AllowedHosts []string
 }
 
 // Vault is an immutable, read-only snapshot. Concurrent exact-name lookups are
@@ -59,12 +77,22 @@ type Vault struct {
 	regular        map[string]json.RawMessage
 	hidden         map[string]json.RawMessage
 	externalAccess map[string]bool
+	allowedHosts   map[string][]string
 }
 
 // AllowsExternalAccess returns the persisted sharing flag for one exact name.
 // Omitted flags deny access, including names that do not exist.
 func (v *Vault) AllowsExternalAccess(name string) bool {
 	return v != nil && v.externalAccess[name]
+}
+
+// AllowedHosts returns the list of allowed hosts of one exact name, empty when
+// the secret has none.
+func (v *Vault) AllowedHosts(name string) []string {
+	if v == nil {
+		return nil
+	}
+	return v.allowedHosts[name]
 }
 
 // OpenUnwrapped opens a vault whose centry.secrets_key data is the 44-byte
@@ -107,12 +135,22 @@ func OpenWrapped(masterKey, encryptedProjectKey, encryptedVault []byte) (*Vault,
 // Lookup returns only an exact key match. If a malformed vault contains the
 // same name in both collections, the regular secret wins. That is the current
 // EngineBase.get_all_secrets and project secret GET precedence.
+//
+// A secret with a list of allowed hosts is refused with ErrSecretBound: the
+// caller names no destination. Use LookupBound where the destination is known.
 func (v *Vault) Lookup(name string) (Secret, error) {
+	return v.refuseBound(name)(v.LookupBound(name))
+}
+
+// LookupBound is Lookup that also answers a secret with a list of allowed
+// hosts, and returns the list in Secret.AllowedHosts. The caller MUST check
+// every destination of the value against the list before it uses the value.
+func (v *Vault) LookupBound(name string) (Secret, error) {
 	if v == nil {
 		return Secret{}, ErrInvalidVault
 	}
 
-	secret, err := v.LookupRegular(name)
+	secret, err := v.LookupRegularBound(name)
 	if err == nil || !errors.Is(err, ErrSecretNotFound) {
 		return secret, err
 	}
@@ -121,17 +159,35 @@ func (v *Vault) Lookup(name string) (Secret, error) {
 		if !ok {
 			return Secret{}, ErrInvalidSecret
 		}
-		return Secret{Value: value, Hidden: true}, nil
+		return Secret{Value: value, Hidden: true, AllowedHosts: v.allowedHosts[name]}, nil
 	}
 
 	return Secret{}, ErrSecretNotFound
 }
 
+// refuseBound turns the answer of a Bound lookup into the answer of the plain
+// one: a secret with a list becomes ErrSecretBound and loses its value.
+func (v *Vault) refuseBound(name string) func(Secret, error) (Secret, error) {
+	return func(secret Secret, err error) (Secret, error) {
+		if err == nil && len(secret.AllowedHosts) > 0 {
+			return Secret{}, &BoundError{Name: name}
+		}
+		return secret, err
+	}
+}
+
 // LookupRegular returns only an exact regular-secret match. The current
 // EngineBase exposes regular admin secrets as shared fallbacks but does not
 // expose hidden admin secrets across projects, so callers must use this method
-// for that compatibility boundary.
+// for that compatibility boundary. Like Lookup it refuses a secret that has a
+// list of allowed hosts.
 func (v *Vault) LookupRegular(name string) (Secret, error) {
+	return v.refuseBound(name)(v.LookupRegularBound(name))
+}
+
+// LookupRegularBound is LookupRegular that also answers a secret with a list
+// of allowed hosts. See LookupBound.
+func (v *Vault) LookupRegularBound(name string) (Secret, error) {
 	if v == nil {
 		return Secret{}, ErrInvalidVault
 	}
@@ -140,7 +196,7 @@ func (v *Vault) LookupRegular(name string) (Secret, error) {
 		if !ok {
 			return Secret{}, ErrInvalidSecret
 		}
-		return Secret{Value: value}, nil
+		return Secret{Value: value, AllowedHosts: v.allowedHosts[name]}, nil
 	}
 	return Secret{}, ErrSecretNotFound
 }
@@ -264,6 +320,7 @@ type storedVault struct {
 	Secrets        *map[string]json.RawMessage `json:"secrets"`
 	HiddenSecrets  *map[string]json.RawMessage `json:"hidden_secrets"`
 	ExternalAccess map[string]bool             `json:"external_access,omitempty"`
+	AllowedHosts   map[string][]string         `json:"allowed_hosts,omitempty"`
 }
 
 func parseVault(plaintext []byte) (*Vault, bool) {
@@ -287,6 +344,7 @@ func parseVault(plaintext []byte) (*Vault, bool) {
 		regular:        *stored.Secrets,
 		hidden:         *stored.HiddenSecrets,
 		externalAccess: stored.ExternalAccess,
+		allowedHosts:   stored.AllowedHosts,
 	}, true
 }
 

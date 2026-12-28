@@ -87,6 +87,7 @@ import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { AGENT_PLAN_EXAMPLE, AGENT_PLAN_SLOT_EXAMPLE } from '../fixtures/agentPlanExample';
+import { stubAssistantPanel, stubAssistantTurn } from '../fixtures/assistantStub';
 import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { SECURITY_EXPORT_SINKS_EXAMPLE } from '../fixtures/securityExportExample';
@@ -1539,3 +1540,35 @@ test.describe('short window', () => {
  *    Reachable and worth covering eventually; each is another PNG against the
  *    12MB budget and none is covered by a claim made here.
  */
+
+/*
+ * The console assistant's panel (ADR-0064 section 4, issue 3831), open over the
+ * Users page beside a plan card: the panel and the turn are the browser's own, so
+ * the picture holds no model text and no clock but the plan's fixed expiry.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-assistant-panel${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // @covers /console/users
+    await stubAssistantPanel(page);
+    await stubAssistantTurn(page, {
+      id: AGENT_PLAN_EXAMPLE.id,
+      summary: 'Set a monthly budget of 500 for Team Blue',
+      steps: [{ summary: 'Set the monthly budget' }, { summary: 'Add an alert at 80 percent', danger: 'Sends an e-mail to the project owner' }],
+      expiresAt: '2030-01-01T12:00:00Z',
+    });
+    await openUsers(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await page.getByTestId('assistant-open').click();
+    await page.getByTestId('assistant-input').fill('Set a budget for Team Blue');
+    await page.getByTestId('assistant-send').click();
+    await expect(page.getByTestId('assistant-plan-card')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('assistant-working')).toHaveCount(0);
+    await noProgressBar(page);
+    await settle(page);
+    // The panel alone: the Users page behind it has pictures of its own.
+    await expect(page.getByTestId('assistant-panel')).toHaveScreenshot(`admin-assistant-panel${scheme === 'light' ? '-light' : ''}.png`, {
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}

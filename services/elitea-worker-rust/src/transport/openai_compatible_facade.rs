@@ -442,6 +442,13 @@ impl ModelGatewayClient {
         self.platform.clone()
     }
 
+    /// A test client that reaches a fake platform listener.
+    #[cfg(test)]
+    pub(crate) fn with_platform_channel_for_test(mut self, channel: Channel) -> Self {
+        self.platform = Some(channel);
+        self
+    }
+
     /// Consume one ephemeral claim credential into one single-use ADK model.
     ///
     /// `model_owner_project_id` proves the frozen selection names an admitted

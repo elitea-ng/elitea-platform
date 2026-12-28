@@ -1,0 +1,918 @@
+{
+  "entries": [
+    {
+      "tool": "plan_add_llm_provider",
+      "entry": "POST /api/v2/console/gateway/platform_models",
+      "level": "none",
+      "permission": "llm.catalogue.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_add_llm_provider",
+      "entry": "POST /api/v2/console/gateway/providers",
+      "level": "critical",
+      "permission": "llm.catalogue.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_add_llm_provider",
+      "entry": "POST /api/v2/console/gateway/providers/{configID}/check",
+      "level": "none",
+      "permission": "llm.catalogue.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_add_llm_provider",
+      "entry": "PUT /api/v2/console/gateway/default_model",
+      "level": "none",
+      "permission": "llm.catalogue.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_add_llm_provider",
+      "entry": "PUT /api/v2/console/gateway/models",
+      "level": "none",
+      "permission": "llm.catalogue.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_branding_and_email",
+      "entry": "DELETE /api/v2/console/branding/console",
+      "level": "dangerous",
+      "permission": "configuration.branding",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_branding_and_email",
+      "entry": "POST /api/v2/console/email/test/console",
+      "level": "none",
+      "permission": "platform.email.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_branding_and_email",
+      "entry": "PUT /api/v2/console/branding/console",
+      "level": "none",
+      "permission": "configuration.branding",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_branding_and_email",
+      "entry": "PUT /api/v2/console/email/console",
+      "level": "access",
+      "permission": "platform.email.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_onboard_team",
+      "entry": "POST /api/v2/console/users/console/{projectID}",
+      "level": "access",
+      "permission": "projects.members.manage",
+      "roles": [
+        "admin",
+        "project_administrator",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_onboard_team",
+      "entry": "POST /api/v2/projects/project/{mode}",
+      "level": "none",
+      "permission": "projects.projects.project.create",
+      "roles": [
+        "admin",
+        "project_administrator",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_onboard_team",
+      "entry": "PUT /api/v2/elitea_core/project_budget/console/{projectID}/budget",
+      "level": "none",
+      "permission": "models.admin.project_budgets.edit",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_set_budget",
+      "entry": "PUT /api/v2/console/gateway/budget-alerts",
+      "level": "none",
+      "permission": "llm.alerts.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_set_budget",
+      "entry": "PUT /api/v2/elitea_core/project_budget/console/{projectID}/budget",
+      "level": "none",
+      "permission": "models.admin.project_budgets.edit",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_set_budget",
+      "entry": "PUT /api/v2/elitea_core/user_budget/console/{projectID}/user_budget/{userID}",
+      "level": "none",
+      "permission": "models.admin.project_budgets.edit",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_sso_setup",
+      "entry": "POST /api/v2/console/scim_group_bindings/console",
+      "level": "critical",
+      "console_only": true,
+      "permission": "identity.sso.settings.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_sso_setup",
+      "entry": "PUT /api/v2/console/identity_providers/console/{key} disable",
+      "name": "disable",
+      "level": "critical",
+      "console_only": true,
+      "permission": "identity.sso.trust.manage",
+      "roles": [
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_sso_setup",
+      "entry": "PUT /api/v2/console/identity_providers/console/{key} settings",
+      "name": "settings",
+      "level": "access",
+      "permission": "identity.sso.settings.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_sso_setup",
+      "entry": "PUT /api/v2/console/identity_providers/console/{key} trust",
+      "name": "trust",
+      "level": "critical",
+      "console_only": true,
+      "permission": "identity.sso.trust.manage",
+      "roles": [
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_sso_setup",
+      "entry": "PUT /api/v2/console/scim_group_bindings/console/{id}",
+      "level": "critical",
+      "console_only": true,
+      "permission": "identity.sso.settings.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_toolkit_access",
+      "entry": "POST /api/v2/console/connector_requests/{requestID}/approve",
+      "level": "access",
+      "permission": "connector.approve",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_toolkit_access",
+      "entry": "POST /api/v2/console/connector_requests/{requestID}/reject",
+      "level": "access",
+      "permission": "connector.approve",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_toolkit_access",
+      "entry": "PUT /api/v2/console/mcp_prebuilt_servers/console/{key}",
+      "level": "access",
+      "permission": "mcp.catalogue.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_toolkit_access",
+      "entry": "PUT /api/v2/console/toolkit_types/console/{type}",
+      "level": "access",
+      "permission": "toolkit_catalogue.type.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_toolkit_access",
+      "entry": "PUT /api/v2/console/toolkit_types/console/{type}/projects/{projectID}",
+      "level": "access",
+      "permission": "toolkit_catalogue.type.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} agent_lifecycle",
+      "name": "agent_lifecycle",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} agent_monitoring",
+      "name": "agent_monitoring",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} agent_publishing",
+      "name": "agent_publishing",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:narrow",
+      "name": "agentic_administration:narrow",
+      "level": "none",
+      "console_only": true,
+      "permission": "admin.auth.users.super_admin",
+      "roles": [
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen",
+      "name": "agentic_administration:widen",
+      "level": "dangerous",
+      "console_only": true,
+      "permission": "admin.auth.users.super_admin",
+      "roles": [
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen_critical",
+      "name": "agentic_administration:widen_critical",
+      "level": "critical",
+      "permission": "admin.auth.users.super_admin",
+      "roles": [
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} agents",
+      "name": "agents",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} ai_disclosure",
+      "name": "ai_disclosure",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} analytics",
+      "name": "analytics",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} approval_policy",
+      "name": "approval_policy",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} approvals",
+      "name": "approvals",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} auth",
+      "name": "auth",
+      "level": "none",
+      "permission": "identity.sso.settings.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} branding",
+      "name": "branding",
+      "level": "none",
+      "permission": "configuration.branding",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} break_glass",
+      "name": "break_glass",
+      "level": "critical",
+      "permission": "access.breakglass.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} browser",
+      "name": "browser",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} catalogue",
+      "name": "catalogue",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} circuit_breaker",
+      "name": "circuit_breaker",
+      "level": "none",
+      "permission": "llm.policy.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} client_telemetry",
+      "name": "client_telemetry",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} cloud_executor",
+      "name": "cloud_executor",
+      "level": "none",
+      "permission": "configuration.native_clients",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} code_packages",
+      "name": "code_packages",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} coding_clients:narrow",
+      "name": "coding_clients:narrow",
+      "level": "none",
+      "console_only": true,
+      "permission": "admin.auth.users.super_admin",
+      "roles": [
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} coding_clients:widen",
+      "name": "coding_clients:widen",
+      "level": "dangerous",
+      "console_only": true,
+      "permission": "admin.auth.users.super_admin",
+      "roles": [
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} credential_review",
+      "name": "credential_review",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} dedicated_banner",
+      "name": "dedicated_banner",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} default_secrets:off",
+      "name": "default_secrets:off",
+      "level": "dangerous",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} default_secrets:other",
+      "name": "default_secrets:other",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} delegation",
+      "name": "delegation",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} email",
+      "name": "email",
+      "level": "none",
+      "permission": "platform.email.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} entitlement_export",
+      "name": "entitlement_export",
+      "level": "none",
+      "permission": "entitlements.export.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} governance",
+      "name": "governance",
+      "level": "none",
+      "permission": "llm.policy.manage",
+      "roles": [
+        "admin",
+        "llm_manager",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} guardrails",
+      "name": "guardrails",
+      "level": "none",
+      "permission": "llm.guardrails.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} llm_proxy",
+      "name": "llm_proxy",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} maintenance:on",
+      "name": "maintenance:on",
+      "level": "dangerous",
+      "permission": "platform.maintenance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} maintenance:other",
+      "name": "maintenance:other",
+      "level": "none",
+      "permission": "platform.maintenance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} markdown_images",
+      "name": "markdown_images",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} mcp_configuration",
+      "name": "mcp_configuration",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} mcp_servers",
+      "name": "mcp_servers",
+      "level": "none",
+      "permission": "mcp.catalogue.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} microsoft_apps",
+      "name": "microsoft_apps",
+      "level": "none",
+      "permission": "configuration.microsoft_apps",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} native_client_policy",
+      "name": "native_client_policy",
+      "level": "none",
+      "permission": "configuration.native_clients",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} native_clients",
+      "name": "native_clients",
+      "level": "none",
+      "permission": "configuration.native_clients",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} notifications",
+      "name": "notifications",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} platform_preamble",
+      "name": "platform_preamble",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} proactivity",
+      "name": "proactivity",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} remote_agents",
+      "name": "remote_agents",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} resources",
+      "name": "resources",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} run_caps",
+      "name": "run_caps",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} security_signals",
+      "name": "security_signals",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} service_descriptors",
+      "name": "service_descriptors",
+      "level": "none",
+      "permission": "configuration.service_descriptors",
+      "roles": []
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} session_policy",
+      "name": "session_policy",
+      "level": "none",
+      "permission": "identity.sso.settings.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} share_links",
+      "name": "share_links",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} skill_publishing",
+      "name": "skill_publishing",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} support_assistant",
+      "name": "support_assistant",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} voice_features",
+      "name": "voice_features",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} web_search",
+      "name": "web_search",
+      "level": "none",
+      "permission": "platform.config.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_update_configuration_section",
+      "entry": "PUT /api/v2/console/plugin_config_values/console/{plugin} worker_egress",
+      "name": "worker_egress",
+      "level": "none",
+      "permission": "agents.governance.manage",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_user_lifecycle",
+      "entry": "POST /api/v2/console/auth_users/{mode} delete",
+      "name": "delete",
+      "level": "dangerous",
+      "permission": "admin.auth.users",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_user_lifecycle",
+      "entry": "POST /api/v2/console/auth_users/{mode} set_admin_role",
+      "name": "set_admin_role",
+      "level": "critical",
+      "console_only": true,
+      "permission": "admin.auth.users",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_user_lifecycle",
+      "entry": "PUT /api/v2/console/user_suspend/{mode}/{userID} suspend",
+      "name": "suspend",
+      "level": "dangerous",
+      "permission": "admin.auth.users",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    },
+    {
+      "tool": "plan_user_lifecycle",
+      "entry": "PUT /api/v2/console/user_suspend/{mode}/{userID} unsuspend",
+      "name": "unsuspend",
+      "level": "none",
+      "permission": "admin.auth.users",
+      "roles": [
+        "admin",
+        "super_admin"
+      ]
+    }
+  ]
+}

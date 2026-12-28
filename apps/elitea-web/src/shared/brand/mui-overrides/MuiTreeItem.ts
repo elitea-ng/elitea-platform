@@ -36,7 +36,7 @@ export const MuiTreeItem = {
         return {
           '& .MuiTreeItem-label': {
             ...typeScale(theme.typography.bodyMedium),
-            color: palette.text.secondary,
+            color: palette.role.text,
           },
           '& .MuiTreeItem-content:hover': {
             background: palette.background.userInputBackground,

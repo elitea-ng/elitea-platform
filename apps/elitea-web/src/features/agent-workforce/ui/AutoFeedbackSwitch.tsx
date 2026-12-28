@@ -21,7 +21,7 @@ interface AutoFeedbackSwitchProps {
 
 export function AutoFeedbackSwitch({ checked, disabled, onChange }: AutoFeedbackSwitchProps): ReactNode {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <FormControlLabel
         control={
           <BaseSwitch
@@ -34,7 +34,7 @@ export function AutoFeedbackSwitch({ checked, disabled, onChange }: AutoFeedback
         }
         label={t('features.agentWorkforce.policy.autoFeedback', 'Publish workforce reports automatically')}
       />
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t(
           'features.agentWorkforce.policy.autoFeedbackHelp',
           'When a dismissal or demotion of an installed or forked agent is applied, the report a workforce manager drafted is published to the listing version without waiting for approval. It is recorded under you as the person who set this policy. Off by default.',

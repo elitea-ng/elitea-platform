@@ -2698,7 +2698,7 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 				continue
 			}
 			if strings.HasPrefix(sv, "{{secret.") {
-				resolved, err := secretsHandler.ResolveSecretValue(ctx, projectID, sv)
+				resolved, err := secretsHandler.ResolveSecretValueReturned(ctx, projectID, sv)
 				if err == nil {
 					data[dk] = resolved
 				}

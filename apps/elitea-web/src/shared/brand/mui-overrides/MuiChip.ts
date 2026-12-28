@@ -32,7 +32,7 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
     label: ({ theme }) => typeScale(theme.typography.labelSmall),
     outlined: ({ theme }) => ({
       background: theme.vars.palette.background.eliteaDefault,
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
     }),
   },
   // The root sets `background.avatar` for every chip. A chip with a colour has the label of that colour
@@ -41,7 +41,7 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
   variants: [
     {
       props: { variant: 'filled', color: 'primary' },
-      style: ({ theme }) => ({ background: theme.vars.palette.primary.main, color: theme.vars.palette.primary.contrastText }),
+      style: ({ theme }) => ({ background: theme.vars.palette.role.primary, color: theme.vars.palette.primary.contrastText }),
     },
     {
       props: { variant: 'filled', color: 'secondary' },
@@ -49,15 +49,15 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
     },
     {
       props: { variant: 'filled', color: 'error' },
-      style: ({ theme }) => ({ background: theme.vars.palette.error.main, color: theme.vars.palette.error.contrastText }),
+      style: ({ theme }) => ({ background: theme.vars.palette.role.dangerFill, color: theme.vars.palette.role.onDangerFill }),
     },
     {
       props: { variant: 'filled', color: 'warning' },
-      style: ({ theme }) => ({ background: theme.vars.palette.warning.main, color: theme.vars.palette.warning.contrastText }),
+      style: ({ theme }) => ({ background: theme.vars.palette.role.warning, color: theme.vars.palette.warning.contrastText }),
     },
     {
       props: { variant: 'filled', color: 'success' },
-      style: ({ theme }) => ({ background: theme.vars.palette.success.main, color: theme.vars.palette.success.contrastText }),
+      style: ({ theme }) => ({ background: theme.vars.palette.role.success, color: theme.vars.palette.success.contrastText }),
     },
     {
       props: { variant: 'filled', color: 'info' },

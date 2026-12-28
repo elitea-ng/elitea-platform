@@ -76,7 +76,7 @@ export function ProposeStageDialog({ open, projectId, applicationId, onClose }: 
       {...(ready ? { onConfirm: submit } : {})}
       actions={{ confirmText: t('features.agentWorkforce.propose.submit', 'Propose'), confirming: actions.propose.isPending }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: '28rem' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: '28rem' }}>
           <TextField
             select
             size="small"

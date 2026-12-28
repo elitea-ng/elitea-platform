@@ -28,6 +28,7 @@ import { GridRowModes } from '@mui/x-data-grid';
 import type { SecretRow } from '@/entities/secret';
 import { t } from '@/shared/i18n';
 import { EditSecretInputGridTable } from './EditSecretInputGridTable';
+import { SecretHostsCell } from './SecretHostsCell';
 import { SecretValueCell } from './SecretValueCell';
 import type { SecretPermissions } from '../../lib/secrets/secretPermissions';
 import { tableStyles } from './SecretsTable.styles';
@@ -71,7 +72,8 @@ export const SecretRowComponent = memo(function SecretRowComponent({
 }: SecretRowProps) {
   const styles = tableStyles;
   const isEditing = rowModesModel[row.id]?.mode === GridRowModes.Edit;
-  const hasValidationErrors = validationErrors[`${row.id}-name`] || validationErrors[`${row.id}-secretValue`];
+  const hasValidationErrors =
+    validationErrors[`${row.id}-name`] || validationErrors[`${row.id}-secretValue`] || validationErrors[`${row.id}-allowedHosts`];
   const isVisible = !!isShowSecretMap[row.id];
   // The menu opens on three items and each is gated (#402). With none of them
   // available the button would open an empty menu, so it is not rendered.
@@ -152,6 +154,27 @@ export const SecretRowComponent = memo(function SecretRowComponent({
     );
   }, [isEditing, row, params.value, onValidationChange, actions, isVisible, permissions, rowMutators]);
 
+  /* ── allowed hosts cell ────────────────────────────────────────────── */
+
+  const renderHostsCell = useCallback(() => {
+    if (!isEditing) return <SecretHostsCell hosts={row.allowedHosts} />;
+    return (
+      <EditSecretInputGridTable
+        id={row.id}
+        field="allowedHosts"
+        value={row.hostsText}
+        row={row}
+        onChange={(editId, _field, newValue) => {
+          rowMutators.setRows((prev) => prev.map((r) => (r.id === editId ? { ...r, hostsText: newValue } : r)));
+        }}
+        onExitEditMode={(editId) => {
+          rowMutators.setRowModesModel((prev) => ({ ...prev, [editId]: { mode: GridRowModes.View } }));
+        }}
+        onValidationChange={onValidationChange}
+      />
+    );
+  }, [isEditing, row, rowMutators, onValidationChange]);
+
   /* ── actions cell ──────────────────────────────────────────────────── */
 
   const renderActionsCell = useCallback(() => {
@@ -226,6 +249,8 @@ export const SecretRowComponent = memo(function SecretRowComponent({
       return <>{renderNameCell()}</>;
     case 'secretValue':
       return <>{renderValueCell()}</>;
+    case 'allowedHosts':
+      return <>{renderHostsCell()}</>;
     case 'actions':
       return <>{renderActionsCell()}</>;
     default:

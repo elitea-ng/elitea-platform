@@ -33,7 +33,7 @@ export function ImpactPreview({ impact, loading }: ImpactPreviewProps): ReactNod
     t('features.agentWorkforce.impact.published', '{{count}} published versions', { count: impact.published_versions }),
   ];
   return (
-    <Box data-testid="agent-workforce-impact" sx={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+    <Box data-testid="agent-workforce-impact" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
       <Typography variant="labelMedium">{t('features.agentWorkforce.impact.title', 'What this touches')}</Typography>
       {lines.map((line) => (
         <Typography key={line} variant="bodySmall">

@@ -158,7 +158,9 @@ func nullTime(t time.Time) *time.Time {
 	return &t
 }
 
-// Resolve answers the live grant a credential names, or ErrInvalid. now is the
+// Resolve answers the live grant a credential names, or ErrInvalid. A grant of a
+// panel that is closed is not live, whether or not its row was revoked: the
+// close ends it at once, and this is what every call asks. now is the
 // instant the grant must still be live at; zero is the time of the database.
 func Resolve(ctx context.Context, q Querier, credential string, now time.Time) (Grant, error) {
 	if !HasPrefix(credential) || len(credential) > 128 {
@@ -168,9 +170,11 @@ func Resolve(ctx context.Context, q Querier, credential string, now time.Time) (
 	var g Grant
 	var stored string
 	err := q.QueryRow(ctx, `
-		SELECT id::text, turn_id::text, person_id, browser_session_ref, created_at, expires_at, digest
-		  FROM elitea_auth.admin_assistant_grants
-		 WHERE digest = $1 AND revoked_at IS NULL AND expires_at > COALESCE($2::timestamptz, now())`,
+		SELECT g.id::text, g.turn_id::text, g.person_id, g.browser_session_ref, g.created_at, g.expires_at, g.digest
+		  FROM elitea_auth.admin_assistant_grants AS g
+		 WHERE g.digest = $1 AND g.revoked_at IS NULL AND g.expires_at > COALESCE($2::timestamptz, now())
+		   AND (g.panel_id IS NULL OR EXISTS (SELECT 1 FROM elitea_auth.admin_assistant_panels AS p
+		                                       WHERE p.id = g.panel_id AND p.closed_at IS NULL))`,
 		digest, nullTime(now)).Scan(&g.ID, &g.TurnID, &g.Person, &g.SessionRef, &g.CreatedAt, &g.ExpiresAt, &stored)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Grant{}, ErrInvalid
@@ -226,11 +230,18 @@ func RevokePerson(ctx context.Context, q Querier, person objectids.UserID, reaso
 }
 
 // Housekeep removes the grants that ended more than a day ago, so the table
-// holds only what a question about yesterday needs.
+// holds only what a question about yesterday needs. A plan of the assistant
+// lives 30 minutes and is judged by the row of its grant, so a day is far more
+// than a plan needs; the row of a grant an open plan still refers to stays
+// whatever its age, so that the plan can never read a missing row as a gone
+// grant by the work of this pass.
 func Housekeep(ctx context.Context, q Querier) (int64, error) {
 	tag, err := q.Exec(ctx, `
-		DELETE FROM elitea_auth.admin_assistant_grants
-		 WHERE expires_at < now() - interval '1 day' OR revoked_at < now() - interval '1 day'`)
+		DELETE FROM elitea_auth.admin_assistant_grants AS g
+		 WHERE (g.expires_at < now() - interval '1 day' OR g.revoked_at < now() - interval '1 day')
+		   AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_plans AS p
+		                    WHERE p.credential_kind = 'run' AND p.token_id = g.id::text
+		                      AND p.state IN ('pending_slots', 'ready', 'applying'))`)
 	if err != nil {
 		return 0, fmt.Errorf("assistantgrant: housekeep: %w", err)
 	}

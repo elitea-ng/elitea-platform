@@ -14,6 +14,8 @@ export interface Secret {
   /** Masked/reference display value — the list endpoint never returns the plaintext. */
   readonly secretName: string;
   readonly isDefault: boolean;
+  /** The hosts the secret may be sent to; empty: no limit (issue 4105). */
+  readonly allowedHosts: readonly string[];
 }
 
 /** `secretShow` response — the plaintext, fetched only on explicit reveal. */

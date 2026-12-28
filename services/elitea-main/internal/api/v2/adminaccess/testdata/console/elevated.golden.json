@@ -27,5 +27,6 @@
     "level": "admin",
     "expires_at": "2026-11-25T11:08:00Z",
     "server_time": "2026-11-25T10:08:00Z"
-  }
+  },
+  "assistant_available": false
 }

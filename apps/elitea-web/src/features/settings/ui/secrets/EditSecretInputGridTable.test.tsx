@@ -69,3 +69,44 @@ describe('EditSecretInputGridTable name validation', () => {
     expect(onValidationChange).toHaveBeenLastCalledWith('row-1', 'secretValue', false);
   });
 });
+
+describe('EditSecretInputGridTable allowed hosts', () => {
+  function renderHostsCell(onValidationChange = vi.fn()) {
+    renderWithTheme(
+      <EditSecretInputGridTable
+        id="row-1"
+        field="allowedHosts"
+        value=""
+        row={{ isNew: true }}
+        onChange={vi.fn()}
+        onExitEditMode={vi.fn()}
+        onValidationChange={onValidationChange}
+      />,
+    );
+    return { input: screen.getByRole('textbox'), onValidationChange };
+  }
+
+  it('refuses an entry the server refuses, and names it', () => {
+    const { input, onValidationChange } = renderHostsCell();
+
+    fireEvent.change(input, { target: { value: 'api.example.com, https://evil.example' } });
+
+    expect(screen.getByText(/https:\/\/evil\.example is not a host/)).toBeInTheDocument();
+    expect(onValidationChange).toHaveBeenLastCalledWith('row-1', 'allowedHosts', true);
+  });
+
+  it('accepts hosts, wildcards and ports, and an empty list', () => {
+    const { input, onValidationChange } = renderHostsCell();
+
+    fireEvent.change(input, { target: { value: 'api.example.com, *.example.org:8443' } });
+    expect(onValidationChange).toHaveBeenLastCalledWith('row-1', 'allowedHosts', false);
+  });
+
+  it('accepts an empty list: the secret has no limit', () => {
+    const { input, onValidationChange } = renderHostsCell();
+
+    fireEvent.change(input, { target: { value: 'api.example.com' } });
+    fireEvent.change(input, { target: { value: '' } });
+    expect(onValidationChange).toHaveBeenLastCalledWith('row-1', 'allowedHosts', false);
+  });
+});

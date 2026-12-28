@@ -378,6 +378,21 @@ impl ApplicationRuntimeProjection {
         .await
     }
 
+    pub(crate) async fn install_scope_member_static_resume(
+        &self,
+        events: &[Event],
+        decisions: Vec<super::graph::static_tool_pause::StaticToolDecision>,
+    ) -> Result<(), NativeAgentAssemblyError> {
+        let coordinator = self.resume.as_ref().ok_or_else(invalid_configuration)?;
+        super::application_tools::install_static_application_member_resume(
+            events,
+            decisions,
+            &self.presentations,
+            coordinator,
+        )
+        .await
+    }
+
     pub(crate) fn insert_pipeline_presentation(
         &mut self,
         tool_name: String,
@@ -549,6 +564,21 @@ impl OrdinaryRuntimeBindings {
             None => gate,
         });
         Ok(self)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn toolsets_for_test(&self) -> &[Arc<dyn Toolset>] {
+        &self.toolsets
+    }
+
+    #[cfg(test)]
+    pub(crate) fn internal_tools_are_empty_for_test(&self) -> bool {
+        self.internal_tools.is_empty() && self.subagent_host.is_none()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sensitive_tools_are_empty_for_test(&self) -> bool {
+        self.sensitive_tools.is_empty() && self.delegated_authorization.is_empty()
     }
 
     #[cfg(test)]

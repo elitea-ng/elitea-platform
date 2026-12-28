@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
 
@@ -35,6 +36,10 @@ function mock(agent = workforceAgent({ scorecard: scorecard() }), proposals = [w
     http.get(`${ROOT}/proposals`, () => HttpResponse.json({ rows: proposals, total: proposals.length })),
   );
 }
+
+const parentOf = (element: Element): Element => element.parentElement as Element;
+/** The text field around its input: the input stands in its frame, the frame in the field. */
+const fieldOf = (input: Element): Element => parentOf(parentOf(input));
 
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
@@ -137,5 +142,36 @@ describe('WorkforcePanel', () => {
     await userEvent.type(screen.getByTestId('agent-workforce-propose-rationale'), 'Unused for months');
     await userEvent.click(screen.getByRole('button', { name: 'Propose' }));
     expect(await screen.findByTestId('agent-workforce-propose-error')).toHaveTextContent('critical-tier');
+  });
+
+  it('spaces the panel, the scorecard and a proposal on the spacing scale', async () => {
+    mock();
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    const row = getComputedStyle(await screen.findByTestId('agent-workforce-proposal-00000007-0000-4000-8001-000000000000'));
+    expect([row.gap, row.paddingTop, row.paddingBottom]).toEqual([spacingStep(0.5), spacingStep(1), spacingStep(1)]);
+    expect(getComputedStyle(parentOf(screen.getByTestId('agent-workforce-approve-00000007-0000-4000-8001-000000000000'))).gap).toBe(spacingStep(1));
+    expect(getComputedStyle(screen.getByTestId('agent-workforce-panel')).gap).toBe(spacingStep(2));
+    expect(getComputedStyle(parentOf(screen.getByTestId('agent-workforce-state'))).gap).toBe(spacingStep(1.5));
+    const card = getComputedStyle(screen.getByTestId('agent-workforce-scorecard'));
+    expect([card.columnGap, card.rowGap]).toEqual([spacingStep(2), spacingStep(0.5)]);
+  });
+
+  it('spaces the approve dialog and its impact preview on the spacing scale', async () => {
+    mock();
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    await userEvent.click(await screen.findByTestId('agent-workforce-approve-00000007-0000-4000-8001-000000000000'));
+    const impact = await screen.findByTestId('agent-workforce-impact');
+    expect(getComputedStyle(impact).gap).toBe(spacingStep(0.5));
+    expect(getComputedStyle(parentOf(impact)).gap).toBe(spacingStep(1));
+  });
+
+  it('spaces the dialog of the owner and the dialog of a new proposal on the spacing scale', async () => {
+    mock(workforceAgent({ is_owner: true }), [workforceProposal({ status: 'asked_owner' })]);
+    renderWithQueryAndTheme(<WorkforcePanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    await userEvent.click(await screen.findByTestId('agent-workforce-comment-00000007-0000-4000-8001-000000000000'));
+    expect(getComputedStyle(parentOf(fieldOf(await screen.findByTestId('agent-workforce-text')))).gap).toBe(spacingStep(1));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByTestId('agent-workforce-propose'));
+    expect(getComputedStyle(parentOf(fieldOf(await screen.findByTestId('agent-workforce-propose-rationale')))).gap).toBe(spacingStep(1.5));
   });
 });

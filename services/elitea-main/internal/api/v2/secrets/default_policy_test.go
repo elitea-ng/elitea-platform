@@ -75,3 +75,12 @@ func TestVisibleNamesHideASuppressedDefaultSecretAndAreSorted(t *testing.T) {
 		t.Fatalf("not suppressed: %q", got)
 	}
 }
+
+func TestDefaultSecretPolicyRefusesARequireSecretHostsThatIsNotABoolean(t *testing.T) {
+	if err := ValidateDefaultSecretPolicy(map[string]any{"require_secret_hosts": "yes"}); err == nil {
+		t.Fatal("a text was accepted")
+	}
+	if err := ValidateDefaultSecretPolicy(map[string]any{"require_secret_hosts": true}); err != nil {
+		t.Fatalf("true was refused: %v", err)
+	}
+}

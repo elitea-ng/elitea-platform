@@ -5,6 +5,7 @@ import type { ContrastDirection } from './contrast';
 import { hueOf, rehue } from './color';
 import { floorContrast, washOver } from './contrast';
 import { CONTRAST_FLOORS } from './contrastFloors';
+import { followRoleFills } from './roleFills';
 import type { BrandInput, SchemeRecord } from './schema';
 import { BRAND_ANCHOR_TOKEN, DEFAULT_BRAND_PACK, LEGACY_ROLES, ROLE_GROUP } from './tokens';
 
@@ -80,6 +81,8 @@ function deriveContextFor(scheme: SchemeName, brand: BrandInput): DeriveContext 
  * role. `onBrand` gives its value to each label role of `onBrandRoles` whose
  * fill resolves to the brand anchor's colour, unless the pack tunes the label
  * or its legacy id. `toMuiPalette` always gives it to `primary.contrastText`.
+ * A fill role the pack states, with the legacy `main` it does not state: the
+ * `main` follows the role, with a readable label (`roleFills.ts`).
  */
 export function resolveScheme(
   record: SchemeRecord,
@@ -105,6 +108,7 @@ export function resolveScheme(
   }
   const own = (id: string): string => record[id] ?? rehue(reference[id] as string, context);
   applyFloors(resolved, scheme, tunes, own);
+  followRoleFills(resolved, record, tunes);
   if (brand.onBrand !== undefined) giveOnBrand(resolved, brand.onBrand, scheme, tunes);
   for (const [id, value] of Object.entries(record)) {
     resolved[id] ??= value;

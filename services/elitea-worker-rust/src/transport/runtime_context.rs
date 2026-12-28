@@ -172,11 +172,19 @@ pub(crate) const MAX_ATTACHMENT_OBJECT_BYTES: usize = 6 * 1_024 * 1_024;
 const MAX_TOKEN_BYTES: usize = 16 * 1_024;
 const MAX_RUNTIME_CONTEXT_DEADLINE: Duration = Duration::from_mins(5);
 const INTERNAL_RUN_TOKEN_FIELD: &str = "internal-run-token";
+/// The console assistant's grant credential (`eag1.`), served only for a turn
+/// of the assistant's hidden project over this authenticated channel.
+const CONSOLE_ASSISTANT_GRANT_FIELD: &str = "console-assistant-grant";
 /// The optional runtime-context fields this worker reads (Main's
 /// `accept_fields`): `workspace` (ADR-0034), `browser` (ADR-0049), and
 /// `internal-run-token` (`eio1.` internal OBO). The `secrets-header-value`
 /// field is not read by this worker, so it is not asked for.
-const ACCEPT_FIELDS: [&str; 3] = [WORKSPACE_FIELD, BROWSER_FIELD, INTERNAL_RUN_TOKEN_FIELD];
+const ACCEPT_FIELDS: [&str; 4] = [
+    WORKSPACE_FIELD,
+    BROWSER_FIELD,
+    INTERNAL_RUN_TOKEN_FIELD,
+    CONSOLE_ASSISTANT_GRANT_FIELD,
+];
 
 /// Immutable policy for the dedicated runtime-context channel.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -362,6 +370,9 @@ pub(crate) struct ClaimScopedEliteaContext {
     browser: Option<BrowserRuntimeContext>,
     /// Claim-bound `eio1.` internal OBO token, erased on drop.
     internal_run_token: Option<Zeroizing<String>>,
+    /// The console assistant's grant credential, erased on drop. Present only
+    /// for a turn of the assistant's hidden project.
+    console_assistant_grant: Option<Zeroizing<String>>,
 }
 
 impl ClaimScopedEliteaContext {
@@ -407,6 +418,15 @@ impl ClaimScopedEliteaContext {
             .and_then(|token| elitea_platform_rpc::InternalRunToken::new(token.as_str()))
     }
 
+    /// The console assistant's grant credential, if this run is a turn of the
+    /// console assistant. The model never sees it.
+    #[must_use]
+    pub(crate) fn console_assistant_grant(&self) -> Option<elitea_platform_rpc::AdminGrant> {
+        self.console_assistant_grant
+            .as_deref()
+            .and_then(|credential| elitea_platform_rpc::AdminGrant::new(credential.as_str()))
+    }
+
     #[cfg(test)]
     pub(super) const fn project_id(&self) -> ProjectId {
         self.project_id
@@ -429,6 +449,12 @@ impl ClaimScopedEliteaContext {
     }
 
     #[cfg(test)]
+    pub(crate) fn with_console_assistant_grant(mut self, credential: &str) -> Self {
+        self.console_assistant_grant = Some(Zeroizing::new(credential.to_owned()));
+        self
+    }
+
+    #[cfg(test)]
     pub(crate) fn with_browser(mut self, browser: BrowserRuntimeContext) -> Self {
         self.browser = Some(browser);
         self
@@ -447,6 +473,7 @@ impl ClaimScopedEliteaContext {
             workspace: None,
             browser: None,
             internal_run_token: None,
+            console_assistant_grant: None,
         }
     }
 }
@@ -2043,6 +2070,13 @@ fn redeem_response(
             "the runtime context internal_run_token is malformed",
         ));
     }
+    if let Some(grant) = &decoded.console_assistant_grant
+        && elitea_platform_rpc::AdminGrant::new(grant.0.as_str()).is_none()
+    {
+        return Err(RuntimeContextError::AuthorizationFailed(
+            "the runtime context console_assistant_grant is malformed",
+        ));
+    }
     Ok(ClaimScopedEliteaContext {
         project_id: decoded.project_id,
         token: decoded.token.0,
@@ -2050,6 +2084,7 @@ fn redeem_response(
         workspace: decoded.workspace,
         browser: decoded.browser,
         internal_run_token: decoded.internal_run_token.map(|secret| secret.0),
+        console_assistant_grant: decoded.console_assistant_grant.map(|secret| secret.0),
     })
 }
 
@@ -2310,6 +2345,10 @@ struct RuntimeContextResponse {
     browser: Option<BrowserRuntimeContext>,
     #[serde(default)]
     internal_run_token: Option<SecretToken>,
+    /// Served only because this worker accepts it, and only for a turn of the
+    /// console assistant.
+    #[serde(default)]
+    console_assistant_grant: Option<SecretToken>,
 }
 
 #[derive(Deserialize)]

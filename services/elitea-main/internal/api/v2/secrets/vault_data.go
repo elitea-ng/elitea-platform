@@ -28,6 +28,13 @@ import (
 type vaultData struct {
 	Secrets       map[string]string
 	HiddenSecrets map[string]string
+	// AllowedHosts is the list of allowed hosts per secret name (issue 4105).
+	// A name with no entry has no list.
+	AllowedHosts map[string][]string
+	// externalAccess is the document's sharing flags, kept as they were read:
+	// a write of this handler must not drop them (internal/infra/centrysecrets
+	// reads the same key).
+	externalAccess json.RawMessage
 
 	// raw holds the original JSON of every non-string value, per collection.
 	// nil for a vault built in memory.
@@ -43,8 +50,10 @@ const (
 
 // storedVault is the on-disk shape.
 type storedVault struct {
-	Secrets       map[string]json.RawMessage `json:"secrets"`
-	HiddenSecrets map[string]json.RawMessage `json:"hidden_secrets"`
+	Secrets        map[string]json.RawMessage `json:"secrets"`
+	HiddenSecrets  map[string]json.RawMessage `json:"hidden_secrets"`
+	ExternalAccess json.RawMessage            `json:"external_access,omitempty"`
+	AllowedHosts   map[string][]string        `json:"allowed_hosts,omitempty"`
 }
 
 // UnmarshalJSON decodes a stored vault, accepting any JSON value per secret.
@@ -53,7 +62,7 @@ func (v *vaultData) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &stored); err != nil {
 		return err
 	}
-	decoded := vaultData{}
+	decoded := vaultData{externalAccess: stored.ExternalAccess, AllowedHosts: stored.AllowedHosts}
 	var err error
 	if decoded.Secrets, err = decoded.decodeCollection(regularCollection, stored.Secrets); err != nil {
 		return err
@@ -104,8 +113,12 @@ func (v *vaultData) decodeCollection(collection vaultCollection, stored map[stri
 // that value; everything else is a JSON string.
 func (v vaultData) MarshalJSON() ([]byte, error) {
 	stored := storedVault{
-		Secrets:       v.encodeCollection(regularCollection, v.Secrets),
-		HiddenSecrets: v.encodeCollection(hiddenCollection, v.HiddenSecrets),
+		Secrets:        v.encodeCollection(regularCollection, v.Secrets),
+		HiddenSecrets:  v.encodeCollection(hiddenCollection, v.HiddenSecrets),
+		ExternalAccess: v.externalAccess,
+	}
+	if len(v.AllowedHosts) > 0 {
+		stored.AllowedHosts = v.AllowedHosts
 	}
 	return json.Marshal(stored)
 }
@@ -159,6 +172,7 @@ func (v *vaultData) rename(oldName, newName, value string) {
 	delete(v.raw[regularCollection], oldName)
 	delete(v.raw[regularCollection], newName)
 	v.Secrets[newName] = value
+	v.moveHosts(oldName, newName)
 	if typed && string(raw) == value {
 		v.raw[regularCollection][newName] = raw // typed ⇒ the inner map exists
 	}
@@ -182,4 +196,46 @@ func (v vaultData) credential(name string) (value string, found, usable bool) {
 		return text, true, !typed
 	}
 	return "", false, false
+}
+
+// moveHosts carries the list of allowed hosts from oldName to newName, and
+// drops the sharing flag of oldName: a name that is free again must not inherit
+// either one.
+func (v *vaultData) moveHosts(oldName, newName string) {
+	if oldName == newName {
+		return
+	}
+	if hosts, ok := v.AllowedHosts[oldName]; ok {
+		delete(v.AllowedHosts, oldName)
+		v.AllowedHosts[newName] = hosts
+	}
+	v.dropExternalAccess(oldName)
+}
+
+// forget removes everything the vault keeps about a deleted secret besides the
+// value maps: its list of allowed hosts and its sharing flag.
+func (v *vaultData) forget(name string) {
+	delete(v.AllowedHosts, name)
+	v.dropExternalAccess(name)
+}
+
+func (v *vaultData) dropExternalAccess(name string) {
+	if len(v.externalAccess) == 0 {
+		return
+	}
+	var flags map[string]json.RawMessage
+	if json.Unmarshal(v.externalAccess, &flags) != nil {
+		return
+	}
+	if _, ok := flags[name]; !ok {
+		return
+	}
+	delete(flags, name)
+	if len(flags) == 0 {
+		v.externalAccess = nil
+		return
+	}
+	if encoded, err := json.Marshal(flags); err == nil {
+		v.externalAccess = encoded
+	}
 }

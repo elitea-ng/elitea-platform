@@ -134,7 +134,7 @@ async fn a_member_admits_its_agent_nested_pipeline_thread_under_its_claim() {
     assert_eq!(writers(&database.pool, &format!("{agent}/pt1:%")).await, 0);
 
     let admitted = admission
-        .admit_tool_pipeline(&agent, &call, Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &[])
         .await
         .expect("admit the nested thread");
     assert_eq!(admitted.thread_id, expected);
@@ -147,7 +147,7 @@ async fn a_member_admits_its_agent_nested_pipeline_thread_under_its_claim() {
         "the projector's set holds exactly what the checkpointer admitted"
     );
     let again = admission
-        .admit_tool_pipeline(&agent, &call, Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &[])
         .await
         .unwrap();
     assert_eq!(again.thread_id, expected);
@@ -195,7 +195,7 @@ async fn a_member_refuses_every_agent_thread_that_is_not_its_own() {
     ] {
         assert!(
             admission
-                .admit_tool_pipeline(&agent, &call, Some(DEFINITION))
+                .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &[])
                 .await
                 .is_err(),
             "{agent} admitted a nested thread"
@@ -221,12 +221,17 @@ async fn a_member_activates_8_nested_threads_and_refuses_the_9th_without_a_row()
     let agent = format!("{}/fetch_short", member.thread_id);
     for call in 0..MAX_TOOL_PIPELINE_THREADS_PER_MEMBER {
         admission
-            .admit_tool_pipeline(&agent, &lineage(&format!("call-{call}")), Some(DEFINITION))
+            .admit_tool_pipeline(
+                &agent,
+                &lineage(&format!("call-{call}")),
+                Some(DEFINITION),
+                &[],
+            )
             .await
             .expect("admit within the bound");
     }
     let Err(refused) = admission
-        .admit_tool_pipeline(&agent, &lineage("call-8"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-8"), Some(DEFINITION), &[])
         .await
     else {
         panic!("the 9th nested call was admitted");
@@ -251,7 +256,7 @@ async fn a_takeover_re_admits_the_same_nested_thread_and_fences_the_older_claim(
     let admission_1 = member_1.tool_pipelines.clone().unwrap();
     let agent = format!("{}/fetch_short", member_1.thread_id);
     let older = admission_1
-        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION), &[])
         .await
         .expect("claim 1 admits");
 
@@ -261,7 +266,7 @@ async fn a_takeover_re_admits_the_same_nested_thread_and_fences_the_older_claim(
         .await
         .expect("claim 2 takes the run");
     let Err(denied) = admission_1
-        .admit_tool_pipeline(&agent, &lineage("call-2"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-2"), Some(DEFINITION), &[])
         .await
     else {
         panic!("a superseded claim admitted a nested thread");
@@ -280,7 +285,7 @@ async fn a_takeover_re_admits_the_same_nested_thread_and_fences_the_older_claim(
         .tool_pipelines
         .clone()
         .unwrap()
-        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(EDITED))
+        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(EDITED), &[])
         .await
         .expect("claim 2 re-admits");
     assert_eq!(
@@ -320,17 +325,17 @@ async fn a_first_admission_stamps_its_definition_before_its_writer_and_keeps_it(
     let admission_1 = member_1.tool_pipelines.clone().unwrap();
     let agent = format!("{}/fetch_short", member_1.thread_id);
     let stamped = admission_1
-        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION), &[])
         .await
         .expect("admit a stamped call");
     let unstamped = admission_1
-        .admit_tool_pipeline(&agent, &lineage("call-2"), None)
+        .admit_tool_pipeline(&agent, &lineage("call-2"), None, &[])
         .await
         .expect("admit a call without a digest");
     assert_eq!(stamped.definition_sha256, Some(DEFINITION));
     assert_eq!(unstamped.definition_sha256, None);
     let again = admission_1
-        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(EDITED))
+        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(EDITED), &[])
         .await
         .unwrap();
     assert_eq!(again.definition_sha256, Some(DEFINITION), "in process");
@@ -347,8 +352,14 @@ async fn a_first_admission_stamps_its_definition_before_its_writer_and_keeps_it(
     assert_eq!(
         ledger["elitea.pipeline.tool-threads.v2"],
         json!([
-            {"thread": stamped.thread_id, "definition_sha256": "5d".repeat(32)},
-            {"thread": unstamped.thread_id, "definition_sha256": null},
+            {
+                "thread": stamped.thread_id,
+                "definition_sha256": "5d".repeat(32),
+            },
+            {
+                "thread": unstamped.thread_id,
+                "definition_sha256": null,
+            },
         ]),
         "the stamps are durable in the ledger: {ledger}"
     );
@@ -361,7 +372,7 @@ async fn a_first_admission_stamps_its_definition_before_its_writer_and_keeps_it(
     let admission_2 = member(&family_2).await.tool_pipelines.unwrap();
     for (call, stamp) in [("call-1", Some(DEFINITION)), ("call-2", None)] {
         let readmitted = admission_2
-            .admit_tool_pipeline(&agent, &lineage(call), Some(EDITED))
+            .admit_tool_pipeline(&agent, &lineage(call), Some(EDITED), &[])
             .await
             .expect("claim 2 re-admits");
         assert_eq!(
@@ -394,7 +405,7 @@ async fn a_locked_writer_table_answers_retryable_and_admits_once_released() {
     .await
     .expect("hold the run root writer row");
     let Err(blocked) = admission
-        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION), &[])
         .await
     else {
         panic!("admission ran behind a held run root writer");
@@ -409,7 +420,7 @@ async fn a_locked_writer_table_answers_retryable_and_admits_once_released() {
     assert_eq!(admission.tool_threads().len(), 0);
     holder.rollback().await.expect("release the holder");
     admission
-        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-1"), Some(DEFINITION), &[])
         .await
         .expect("the same admission succeeds once released");
     assert_eq!(writers(&database.pool, &format!("{agent}/pt1:%")).await, 1);
@@ -457,7 +468,7 @@ async fn the_per_call_nested_admission_cost_is_within_the_child_overhead_budget(
             call += 1;
             let started = std::time::Instant::now();
             let admitted = admission
-                .admit_tool_pipeline(&agent, &lineage, Some(DEFINITION))
+                .admit_tool_pipeline(&agent, &lineage, Some(DEFINITION), &[])
                 .await
                 .expect("admit");
             let latest = admitted
@@ -512,11 +523,11 @@ async fn a_nested_thread_never_collides_with_the_members_own_graph_paths() {
     let admission = member_1.tool_pipelines.clone().unwrap();
     let call = lineage("call-1");
     let nested = admission
-        .admit_tool_pipeline(&agent, &call, Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &[])
         .await
         .unwrap();
     let below_inner = admission
-        .admit_tool_pipeline(&inner, &call, Some(DEFINITION))
+        .admit_tool_pipeline(&inner, &call, Some(DEFINITION), &[])
         .await
         .unwrap();
     for thread in [&nested.thread_id, &below_inner.thread_id] {
@@ -556,7 +567,7 @@ async fn a_nested_thread_never_collides_with_the_members_own_graph_paths() {
         .tool_pipelines
         .clone()
         .unwrap()
-        .admit_tool_pipeline(&agent, &call, Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &[])
         .await
     else {
         panic!("a nested thread that is an admitted graph path was admitted");
@@ -603,19 +614,24 @@ async fn the_durable_bound_child() {
     if first {
         for call in 0..MAX_TOOL_PIPELINE_THREADS_PER_MEMBER {
             admission
-                .admit_tool_pipeline(&agent, &lineage(&format!("call-{call}")), Some(DEFINITION))
+                .admit_tool_pipeline(
+                    &agent,
+                    &lineage(&format!("call-{call}")),
+                    Some(DEFINITION),
+                    &[],
+                )
                 .await
                 .expect("admit within the bound");
         }
     } else {
         // An admitted call re-derives and re-admits after the takeover.
         admission
-            .admit_tool_pipeline(&agent, &lineage("call-3"), Some(DEFINITION))
+            .admit_tool_pipeline(&agent, &lineage("call-3"), Some(DEFINITION), &[])
             .await
             .expect("an admitted call re-admits");
     }
     let Err(refused) = admission
-        .admit_tool_pipeline(&agent, &lineage("call-8"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-8"), Some(DEFINITION), &[])
         .await
     else {
         panic!("the 9th call was admitted (first: {first})");
@@ -674,7 +690,12 @@ async fn two_admissions_racing_for_the_last_slot_admit_exactly_one() {
     let admission = first.tool_pipelines.clone().unwrap();
     for call in 0..MAX_TOOL_PIPELINE_THREADS_PER_MEMBER - 1 {
         admission
-            .admit_tool_pipeline(&agent, &lineage(&format!("call-{call}")), Some(DEFINITION))
+            .admit_tool_pipeline(
+                &agent,
+                &lineage(&format!("call-{call}")),
+                Some(DEFINITION),
+                &[],
+            )
             .await
             .expect("admit within the bound");
     }
@@ -682,8 +703,8 @@ async fn two_admissions_racing_for_the_last_slot_admit_exactly_one() {
     let right = member(&family).await.tool_pipelines.unwrap();
     let (call_a, call_b) = (lineage("call-a"), lineage("call-b"));
     let (a, b) = tokio::join!(
-        left.admit_tool_pipeline(&agent, &call_a, Some(DEFINITION)),
-        right.admit_tool_pipeline(&agent, &call_b, Some(DEFINITION)),
+        left.admit_tool_pipeline(&agent, &call_a, Some(DEFINITION), &[]),
+        right.admit_tool_pipeline(&agent, &call_b, Some(DEFINITION), &[]),
     );
     let outcomes = [a, b];
     assert_eq!(
@@ -758,7 +779,7 @@ async fn the_bound_is_read_through_an_index_condition_on_one_thread() {
         .tool_pipelines
         .clone()
         .unwrap()
-        .admit_tool_pipeline(&agent, &lineage("call-0"), Some(DEFINITION))
+        .admit_tool_pipeline(&agent, &lineage("call-0"), Some(DEFINITION), &[])
         .await
         .expect("admit");
     let mut connection = database.pool.acquire().await.expect("connection");
@@ -846,6 +867,7 @@ async fn twelve_concurrent_admissions_of_one_member_admit_exactly_eight() {
                         &agent,
                         &lineage(&format!("call-{call}")),
                         Some(DEFINITION),
+                        &[],
                     )
                     .await
                     .map(|_| ())
@@ -872,4 +894,283 @@ async fn explain(connection: &mut sqlx::PgConnection, thread: &str, sql: &'stati
         .await
         .expect("explain")
         .join("\n")
+}
+
+/// Track D2a: atomic `<pt1>` + `<pt1>/<child>` sub-family activation, v2 ledger
+/// persistence (omitting `descendant_paths` on single-thread entries, emitting
+/// it on multi-thread entries), inductive `<pt1>/sub/agent/pt1:<h2` admission,
+/// refusal of bare `<pt1>` as an Agent thread, refusal of unadmitted descendant
+/// threads on the family writer, and refusal of widened `descendant_paths` on
+/// re-admission.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn d2a_atomic_pt1_subfamily_and_inductive_nested_pt1_admission() {
+    let database = database().await;
+    let family = root(database.pool.clone(), 1)
+        .await
+        .with_application_children(["fetch_short", "fetch_long"].into_iter())
+        .await
+        .expect("activate the root family");
+    let member_1 = member(&family).await;
+    let admission = member_1.tool_pipelines.clone().unwrap();
+    let agent = format!("{}/fetch_short", member_1.thread_id);
+    let call_1 = lineage("call-outer");
+    let call_2 = lineage("call-inner");
+    let descendants = vec!["sub".to_owned(), "sub/agent".to_owned()];
+
+    let outer = admission
+        .admit_tool_pipeline(&agent, &call_1, Some(DEFINITION), &descendants)
+        .await
+        .expect("atomic sub-family admission");
+    assert_eq!(writers(&database.pool, &format!("{agent}/pt1:%")).await, 3);
+    assert!(outer.descendant_paths.contains("sub"));
+    assert!(outer.descendant_paths.contains("sub/agent"));
+
+    // Unadmitted prefix-spoofed thread is rejected by ToolPipelineFamilyWriter.
+    let spoof_err = outer
+        .writer
+        .load(&format!("{}/sub_evil", outer.thread_id))
+        .await
+        .unwrap_err();
+    assert!(
+        spoof_err.to_string().contains("checkpoint.invalid_scope"),
+        "{spoof_err}"
+    );
+
+    // Re-admission with mismatched/widened descendant_paths is refused.
+    let widen_err = admission
+        .admit_tool_pipeline(
+            &agent,
+            &call_1,
+            Some(DEFINITION),
+            &["sub".to_owned(), "sub/agent".to_owned(), "extra".to_owned()],
+        )
+        .await
+        .err()
+        .expect("widened descendants must be refused");
+    assert!(
+        widen_err.to_string().contains("checkpoint.invalid_scope"),
+        "{widen_err}"
+    );
+
+    // Bare `<pt1>` is never an Agent thread (refused by both admission membership and derivation).
+    let bare_err = admission
+        .admit_tool_pipeline(&outer.thread_id, &call_2, Some(DEFINITION), &[])
+        .await
+        .err()
+        .expect("bare pt1 root must be refused");
+    assert!(
+        bare_err
+            .to_string()
+            .contains("the nested pipeline's Agent thread is not admitted in this family"),
+        "{bare_err}"
+    );
+    let derive_err = crate::agents::graph::tool_pipeline_threads::tool_pipeline_thread(
+        &outer.thread_id,
+        &call_2,
+    )
+    .expect_err("bare pt1 derivation must be refused");
+    assert!(
+        derive_err
+            .to_string()
+            .contains("pipeline.tool_thread_invalid"),
+        "{derive_err}"
+    );
+
+    // Admitted `<pt1>/sub/agent` inductively admits a nested `/pt1:` call.
+    let inner_agent = format!("{}/sub/agent", outer.thread_id);
+    let inner = admission
+        .admit_tool_pipeline(&inner_agent, &call_2, Some(DEFINITION), &[])
+        .await
+        .expect("inductive nested pt1 admission");
+    assert!(inner.thread_id.starts_with(&format!("{inner_agent}/pt1:")));
+    assert_eq!(writers(&database.pool, &format!("{agent}/pt1:%")).await, 4);
+
+    // Ledger v2 row holds the outer entry with `descendant_paths` (so pre-D2a
+    // workers fail closed on rollback) and the single-thread inner entry
+    // omitting `descendant_paths`.
+    let ledger: String = sqlx::query_scalar(
+        "SELECT state FROM elitea_runtime.agent_graph_checkpoints \
+         WHERE thread_id = $1 ORDER BY step DESC LIMIT 1",
+    )
+    .bind(format!("{}{TOOL_LEDGER_SEGMENT}", member_1.thread_id))
+    .fetch_one(&database.pool)
+    .await
+    .expect("ledger row");
+    let ledger: serde_json::Value = serde_json::from_str(&ledger).expect("ledger json");
+    assert_eq!(
+        ledger["elitea.pipeline.tool-threads.v2"],
+        json!([
+            {
+                "thread": outer.thread_id,
+                "definition_sha256": "5d".repeat(32),
+                "descendant_paths": ["sub", "sub/agent"],
+            },
+            {
+                "thread": inner.thread_id,
+                "definition_sha256": "5d".repeat(32),
+            },
+        ])
+    );
+}
+
+/// Track D2a rolling-upgrade & fail-closed ledger contract: a pre-D2a
+/// single-thread `v2` row (no `descendant_paths`) reads cleanly, appending a
+/// multi-thread call writes `descendant_paths` inside `v2` (so pre-D2a
+/// workers fail closed on rollback), and `v1`, `v3`, and unknown `v99` rows
+/// are refused as corrupt.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn d2a_single_thread_v2_compatible_and_unknown_versions_refused() {
+    let database = database().await;
+    let family = root(database.pool.clone(), 1)
+        .await
+        .with_application_children(["fetch_short", "fetch_long"].into_iter())
+        .await
+        .expect("activate the root family");
+    let member_1 = member(&family).await;
+    let admission = member_1.tool_pipelines.clone().unwrap();
+    let agent = format!("{}/fetch_short", member_1.thread_id);
+    let call_1 = lineage("call-v2-single");
+    let call_2 = lineage("call-v2-multi");
+    let thread_1 = tool_pipeline_thread(&agent, &call_1).unwrap();
+    let ledger_thread = format!("{}{TOOL_LEDGER_SEGMENT}", member_1.thread_id);
+
+    // Seed a pre-D2a single-thread v2 row through a child writer.
+    let root_writer = root(database.pool.clone(), 1).await;
+    let seed = root_writer
+        .activate_children_for_test(vec![
+            root_writer
+                .child_authority_for_test(ledger_thread.clone())
+                .unwrap(),
+        ])
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    let v2_row = Checkpoint::new(
+        &ledger_thread,
+        std::collections::HashMap::from([(
+            "elitea.pipeline.tool-threads.v2".to_owned(),
+            json!([{"thread": thread_1, "definition_sha256": "5d".repeat(32)}]),
+        )]),
+        0,
+        Vec::new(),
+    );
+    seed.save(&v2_row).await.expect("seed v2 row");
+
+    // Re-admitting the single-thread v2 entry works with empty `descendant_paths`.
+    let readmitted = admission
+        .admit_tool_pipeline(&agent, &call_1, Some(DEFINITION), &[])
+        .await
+        .expect("v2 row re-admits");
+    assert_eq!(readmitted.definition_sha256, Some(DEFINITION));
+    assert!(readmitted.descendant_paths.is_empty());
+
+    // Appending a multi-thread call keeps key `v2` and emits `descendant_paths` on that entry.
+    let multi = admission
+        .admit_tool_pipeline(&agent, &call_2, Some(DEFINITION), &["sub".to_owned()])
+        .await
+        .expect("append multi-thread call inside v2");
+    let latest_state: String = sqlx::query_scalar(
+        "SELECT state FROM elitea_runtime.agent_graph_checkpoints \
+         WHERE thread_id = $1 ORDER BY step DESC LIMIT 1",
+    )
+    .bind(&ledger_thread)
+    .fetch_one(&database.pool)
+    .await
+    .unwrap();
+    let latest_json: serde_json::Value = serde_json::from_str(&latest_state).unwrap();
+    assert_eq!(
+        latest_json["elitea.pipeline.tool-threads.v2"],
+        json!([
+            {"thread": thread_1, "definition_sha256": "5d".repeat(32)},
+            {"thread": multi.thread_id, "definition_sha256": "5d".repeat(32), "descendant_paths": ["sub"]},
+        ])
+    );
+    assert!(latest_json.get("elitea.pipeline.tool-threads.v3").is_none());
+
+    // Overwriting latest with `v1`, `v3`, or unknown `v99` must fail closed as corrupt.
+    for (step, key, payload) in [
+        (2, "elitea.pipeline.tool-threads.v1", json!([thread_1])),
+        (
+            3,
+            "elitea.pipeline.tool-threads.v3",
+            json!([{"thread": thread_1, "definition_sha256": "5d".repeat(32), "descendant_paths": []}]),
+        ),
+        (
+            4,
+            "elitea.pipeline.tool-threads.v99",
+            json!([{"thread": thread_1, "definition_sha256": "5d".repeat(32)}]),
+        ),
+    ] {
+        let bad_row = Checkpoint::new(
+            &ledger_thread,
+            std::collections::HashMap::from([(key.to_owned(), payload)]),
+            step,
+            Vec::new(),
+        );
+        seed.save(&bad_row).await.expect("seed bad ledger row");
+        let err = admission
+            .admit_tool_pipeline(
+                &agent,
+                &lineage(&format!("call-after-{step}")),
+                Some(DEFINITION),
+                &[],
+            )
+            .await
+            .err()
+            .expect("unsupported ledger version must be refused");
+        assert!(
+            err.to_string().contains("checkpoint.corrupt_state"),
+            "{key}: {err}"
+        );
+    }
+}
+
+/// Track D2a: cumulative tier depth past 6 is refused at `admit_tool_pipeline`
+/// before any ledger append or writer row activation.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn d2a_tier_7_descendant_refused_before_writer_activation() {
+    let database = database().await;
+    let family = root(database.pool.clone(), 1)
+        .await
+        .with_application_children(["fetch_short", "fetch_long"].into_iter())
+        .await
+        .expect("activate the root family");
+    let member_1 = member(&family).await;
+    let admission = member_1.tool_pipelines.clone().unwrap();
+    let agent = format!("{}/fetch_short", member_1.thread_id);
+    // `member/fetch_short/pt1:<h>` is depth 2; 5 descendant segments reach depth 7.
+    let too_deep = vec![
+        "d1".to_owned(),
+        "d1/d2".to_owned(),
+        "d1/d2/d3".to_owned(),
+        "d1/d2/d3/d4".to_owned(),
+        "d1/d2/d3/d4/d5".to_owned(),
+    ];
+    let err = admission
+        .admit_tool_pipeline(
+            &agent,
+            &lineage("call-depth-7"),
+            Some(DEFINITION),
+            &too_deep,
+        )
+        .await
+        .err()
+        .expect("tier-7 descendant must be refused");
+    assert!(
+        err.to_string().contains("checkpoint.invalid_scope"),
+        "{err}"
+    );
+    assert_eq!(writers(&database.pool, &format!("{agent}/pt1:%")).await, 0);
+    assert_eq!(
+        writers(
+            &database.pool,
+            &format!("{}{TOOL_LEDGER_SEGMENT}", member_1.thread_id)
+        )
+        .await,
+        0
+    );
 }

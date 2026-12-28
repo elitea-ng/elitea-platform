@@ -334,3 +334,18 @@ func mustJSON(value string) string {
 	encoded, _ := json.Marshal(value)
 	return string(encoded)
 }
+
+// Issue 4105: the person who runs the action reads which secret may not go to
+// which host, and the policy answer is still the same failure.
+func TestFailureCarriesTheSentenceForThePersonWhoRunsTheAction(t *testing.T) {
+	failure := &Failure{Code: CodePolicyDenied, Detail: `The secret "key" is limited to other hosts. It cannot be sent to api.example.com.`}
+	if !errors.Is(failure, ErrUnauthorized) {
+		t.Fatal("the policy answer changed")
+	}
+	if text := failure.Error(); !strings.Contains(text, `"key"`) || !strings.Contains(text, "api.example.com") {
+		t.Fatalf("text = %q", text)
+	}
+	if (&Failure{Code: CodePolicyDenied}).Error() != "HTTP action refused: "+CodePolicyDenied {
+		t.Fatal("a failure without a detail reads as before")
+	}
+}

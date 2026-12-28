@@ -429,6 +429,16 @@ func TestMaintenanceAction(t *testing.T) {
 	}
 }
 
+func TestSecretHostsRequirementAction(t *testing.T) {
+	t.Parallel()
+	if got := adminaccess.SecretHostsRequirementAction(true); got != adminaccess.OutcomeOff {
+		t.Errorf("turned off: %q", got)
+	}
+	if got := adminaccess.SecretHostsRequirementAction(false); got != adminaccess.OutcomeOther {
+		t.Errorf("any other save: %q", got)
+	}
+}
+
 func TestSuspensionAction(t *testing.T) {
 	t.Parallel()
 	if got := adminaccess.SuspensionAction(string(safety.ScopePlatform)); got != adminaccess.OutcomePlatform {
