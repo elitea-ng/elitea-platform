@@ -11,6 +11,17 @@ pub(crate) async fn install_static_application_resume(
     coordinator.install_root(resumes).await
 }
 
+/// Install a static/Printer resume for one fan-out member (`install_member`).
+pub(crate) async fn install_static_application_member_resume(
+    events: &[Event],
+    decisions: Vec<StaticToolDecision>,
+    applications: &ApplicationToolPresentationCatalog,
+    coordinator: &ApplicationResumeCoordinator,
+) -> Result<(), NativeAgentAssemblyError> {
+    let (resumes, _) = build_static_application_resumes(events, decisions, applications)?;
+    coordinator.install_member(resumes).await
+}
+
 pub(crate) async fn prepare_static_application_resume(
     events: &[Event],
     decisions: Vec<StaticToolDecision>,

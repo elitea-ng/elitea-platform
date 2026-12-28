@@ -97,9 +97,9 @@ fn card(kind: FanoutCardKind, interrupt_id: &str, tool_call_id: &str) -> FanoutC
     }
 }
 
-/// FU-246: the ledger card a saved Agent member's own pause carries (its
-/// Agent node's interrupt data, `fanout_cards`), proven against that pause's
-/// own interrupt ids. `None` for any other pause.
+/// FU-246 / Track D2a: decode the single proven card a saved Agent member's
+/// pause carries (`fanout_cards` length 1, matching its single `interrupt_id`).
+/// Covers `ToolGuard`, `AskUser`, `HitlNode`, `StaticPause`, and `PrinterPause`.
 fn application_member_card(
     pause: &ParallelBranchPause,
 ) -> Option<(
@@ -120,18 +120,31 @@ fn application_member_card(
     {
         return None;
     }
-    let [card] = data.get("fanout_cards")?.as_array()?.as_slice() else {
+    let [raw_card] = data.get("fanout_cards")?.as_array()?.as_slice() else {
         return None;
     };
+    let [id_value] = data.get("interrupt_ids")?.as_array()?.as_slice() else {
+        return None;
+    };
+    let expected_id = id_value.as_str()?;
     let (kind, interrupt_id, tool_call_id, parts) =
-        crate::agents::events::fanout_member_card_parts(card)?;
-    let ids = data.get("interrupt_ids")?.as_array()?;
-    if ids.len() != 1 || ids[0].as_str() != Some(interrupt_id.as_str()) {
+        crate::agents::events::fanout_member_card_parts(raw_card)?;
+    if interrupt_id != expected_id {
         return None;
     }
-    let kind = match kind {
-        crate::agents::graph::fanout_frames::CardKind::ToolGuard => FanoutCardKind::ToolGuard,
-        crate::agents::graph::fanout_frames::CardKind::AskUser => FanoutCardKind::AskUser,
+    let kind = match (kind, parts.display.guardrail_type) {
+        (crate::agents::graph::fanout_frames::CardKind::ToolGuard, _) => FanoutCardKind::ToolGuard,
+        (crate::agents::graph::fanout_frames::CardKind::AskUser, _) => FanoutCardKind::AskUser,
+        (crate::agents::graph::fanout_frames::CardKind::HitlNode, "pipeline_hitl") => {
+            FanoutCardKind::HitlNode
+        }
+        (crate::agents::graph::fanout_frames::CardKind::HitlNode, "pipeline_static") => {
+            if interrupt_id.starts_with("pipeline-printer:") {
+                FanoutCardKind::PrinterPause
+            } else {
+                FanoutCardKind::StaticPause
+            }
+        }
         _ => return None,
     };
     Some((

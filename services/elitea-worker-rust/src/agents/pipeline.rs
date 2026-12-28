@@ -2456,17 +2456,13 @@ impl PipelineApplicationResolver for NativePipelineApplicationResolver {
                 .applications
                 .presentation_catalog()
                 .fanout_tool_pipeline_refusal(),
-            // Review A: a saved pipeline worker's own Agent nodes are lent no
-            // nested thread admission, so a pipeline tool among their tools
-            // is refused before the run, never mid-run.
-            Some(NativePipelineApplicationParticipant::Pipeline { runtimes, .. })
-                if runtimes
-                    .application_resolver()
-                    .is_some_and(|resolver| resolver.holds_agent_pipeline_tool()) =>
-            {
-                Some(super::graph::compiler::ToolPipelineCause::InSavedPipeline)
-            }
-            _ => None,
+            // Track D2a: saved pipeline participants propagate durable `/pt1:`
+            // admission recursively; `InSavedPipeline` is lifted.
+            Some(
+                NativePipelineApplicationParticipant::Pipeline { .. }
+                | NativePipelineApplicationParticipant::Agent(_),
+            )
+            | None => None,
         }
     }
 

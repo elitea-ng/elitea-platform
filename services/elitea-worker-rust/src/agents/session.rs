@@ -378,6 +378,21 @@ impl ApplicationRuntimeProjection {
         .await
     }
 
+    pub(crate) async fn install_scope_member_static_resume(
+        &self,
+        events: &[Event],
+        decisions: Vec<super::graph::static_tool_pause::StaticToolDecision>,
+    ) -> Result<(), NativeAgentAssemblyError> {
+        let coordinator = self.resume.as_ref().ok_or_else(invalid_configuration)?;
+        super::application_tools::install_static_application_member_resume(
+            events,
+            decisions,
+            &self.presentations,
+            coordinator,
+        )
+        .await
+    }
+
     pub(crate) fn insert_pipeline_presentation(
         &mut self,
         tool_name: String,
