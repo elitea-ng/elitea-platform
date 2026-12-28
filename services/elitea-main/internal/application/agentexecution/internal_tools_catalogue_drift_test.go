@@ -32,6 +32,8 @@ import (
 	"regexp"
 	"sort"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 )
 
 const expectedInternalToolsGateSites = 9
@@ -192,6 +194,44 @@ func TestInternalToolsCatalogueAgreesAcrossWebGoRustAndSQL(t *testing.T) {
 			if !wantSQL[name] {
 				t.Errorf("SQL gate site %d admits %q, which neither the web list nor ask_user names", index+1, name)
 			}
+		}
+	}
+}
+
+// ADR-0073, story 4812: every module of the agent page that binds tools can be
+// kept ready, and the one list of them is the worker's (`MODULE_TOOLSETS`),
+// whose test keeps module_definitions.json equal to it. This test reads the
+// web list: a module of the page is either sized there or named below with the
+// reason it has nothing to keep ready. A new module fails here until one of
+// the two is true, so the page never offers a module with no estimate and
+// never silently lacks the switch.
+func TestEveryModuleOfTheAgentPageCanBeKeptReadyOrSaysWhyNot(t *testing.T) {
+	t.Parallel()
+	root := repoRootForCatalogue(t)
+	webSource := readCatalogueFile(t, root, "apps", "elitea-web", "src", "features", "agents", "lib", "internalTools.ts")
+	noTools := map[string]string{
+		"swarm": "the worker skips it with a notice and binds no tool",
+	}
+	sized := keepready.ModuleBytes()
+	seen := 0
+	for _, match := range regexp.MustCompile(`name: '([a-z_]+)'`).FindAllStringSubmatch(webSource, -1) {
+		name := match[1]
+		seen++
+		_, isSized := sized[name]
+		reason, excused := noTools[name]
+		switch {
+		case isSized && excused:
+			t.Errorf("%s is sized and also excused (%s): drop one", name, reason)
+		case !isSized && !excused:
+			t.Errorf("the page offers the module %q with no size in module_definitions.json and no reason it binds no tool", name)
+		}
+	}
+	if seen < 8 {
+		t.Fatalf("parsed only %d modules from internalTools.ts: the pattern stopped matching", seen)
+	}
+	for name := range noTools {
+		if !regexp.MustCompile(`name: '` + name + `'`).MatchString(webSource) {
+			t.Errorf("%s is excused but is no longer a module of the page: drop it from the list", name)
 		}
 	}
 }

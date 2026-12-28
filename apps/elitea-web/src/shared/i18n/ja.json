@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "リクエスト内のツール",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "自動",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "「自動」では、ツールの短い一覧を送り、詳しい説明はエージェントが必要としたときだけ送るため、リクエストが小さく保たれます。「すべて送る」では、このモデルを使うすべてのエージェントについて、すべての説明を毎回のリクエストと一緒に送ります。短い一覧をうまく扱えないモデルに選んでください。次の実行から反映されます。",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "すべて送る"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "すべて送る",
+  "features.agents.compareVersions.keptReady": "常備",
+  "features.agents.compareVersions.keptReadyModules": "常備するモジュール"
 }

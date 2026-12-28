@@ -182,11 +182,20 @@ pub(crate) fn prepare<'a>(
     let input_limit = invocation
         .context_budget
         .map(|budget| u64::from(budget.input_limit));
+    // The model's own setting is read HERE, from the budget of the model this
+    // request is sent to, so it holds for every run that binds a control:
+    // the agent, a pipeline node, a nested agent, a sub-agent and a child
+    // resumed after a restart (ADR-0073, story 4812). The operator's switch
+    // is applied by `settings()` for all of them alike.
+    let mut settings = control.settings();
+    settings.send_all |= invocation
+        .context_budget
+        .is_some_and(|budget| budget.limits.send_all_tools);
     let deferred = tool_deferral::defer_request_with(
         request.clone(),
         &control.groups(),
         input_limit,
-        &control.settings(),
+        &settings,
         Some(control.calls()),
     );
     let mut names: HashSet<String> = request.tools.keys().cloned().collect();

@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Tools in requests",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatic",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatic sends a short list of the tools and the full description only when the agent needs it, which keeps requests small. Send all sends every description with every request to this model, for every agent that uses it. Choose it for a model that does not handle the short list well. It holds from the next run.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Send all"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Send all",
+  "features.agents.compareVersions.keptReady": "Kept ready",
+  "features.agents.compareVersions.keptReadyModules": "Modules kept ready"
 }

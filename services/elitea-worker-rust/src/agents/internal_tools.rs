@@ -43,8 +43,8 @@ pub(crate) const IMAGE_GENERATION_TOOL_NAME: &str = "image_generation";
 /// starts SKIPPED on every path and only the assembly that has the platform's
 /// code sandbox marks it served ([`InternalToolCatalog::serving_code_sandbox`]).
 pub(crate) const CODE_SANDBOX_TOOL_NAME: &str = "pyodide";
-const SKILLS_BUILDER_TOOLSET_NAME: &str = "skills_builder";
-const PROJECT_CONTEXT_BUILDER_TOOLSET_NAME: &str = "project_context_builder";
+pub(crate) const SKILLS_BUILDER_TOOLSET_NAME: &str = "skills_builder";
+pub(crate) const PROJECT_CONTEXT_BUILDER_TOOLSET_NAME: &str = "project_context_builder";
 const CREATE_SKILL_TOOL_NAME: &str = "create_or_update_skill";
 const WRITE_PROJECT_CONTEXT_TOOL_NAME: &str = "write_project_context";
 

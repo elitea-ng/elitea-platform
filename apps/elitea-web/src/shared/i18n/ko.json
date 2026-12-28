@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "요청에 포함할 도구",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "자동",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "자동은 도구의 짧은 목록을 보내고, 전체 설명은 에이전트가 필요할 때만 보내 요청을 작게 유지합니다. 모두 보내기는 이 모델을 쓰는 모든 에이전트에 대해 모든 설명을 매 요청과 함께 보냅니다. 짧은 목록을 잘 다루지 못하는 모델에 선택하세요. 다음 실행부터 적용됩니다.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "모두 보내기"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "모두 보내기",
+  "features.agents.compareVersions.keptReady": "상시 준비됨",
+  "features.agents.compareVersions.keptReadyModules": "상시 준비된 모듈"
 }

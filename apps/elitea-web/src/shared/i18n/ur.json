@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "درخواستوں میں ٹولز",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "خودکار",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "«خودکار» ٹولز کی مختصر فہرست بھیجتا ہے اور مکمل وضاحت صرف اس وقت جب ایجنٹ کو ضرورت ہو، جس سے درخواستیں چھوٹی رہتی ہیں۔ «سب بھیجیں» ہر وضاحت ہر درخواست کے ساتھ اس ماڈل کو بھیجتا ہے، ہر اس ایجنٹ کے لیے جو اسے استعمال کرتا ہے۔ اسے اس ماڈل کے لیے چنیں جو مختصر فہرست کو اچھی طرح نہیں سنبھالتا۔ یہ اگلے رن سے نافذ ہوتا ہے۔",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "سب بھیجیں"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "سب بھیجیں",
+  "features.agents.compareVersions.keptReady": "تیار رکھا گیا",
+  "features.agents.compareVersions.keptReadyModules": "تیار رکھے گئے ماڈیولز"
 }

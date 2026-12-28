@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "請求中的工具",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "自動",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "「自動」會傳送工具的簡短清單，只在代理需要時才傳送完整說明，讓請求保持較小。「全部傳送」會隨每個請求向該模型傳送全部說明，對使用該模型的每個代理都生效。適合處理不好簡短清單的模型。從下一次執行起生效。",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "全部傳送"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "全部傳送",
+  "features.agents.compareVersions.keptReady": "已常備",
+  "features.agents.compareVersions.keptReadyModules": "已常備的模組"
 }

@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Strumenti nelle richieste",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatico",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatico invia un breve elenco degli strumenti e la descrizione completa solo quando l’agente ne ha bisogno, così le richieste restano piccole. Invia tutto manda ogni descrizione con ogni richiesta a questo modello, per ogni agente che lo usa. Sceglilo per un modello che non gestisce bene l’elenco breve. Vale dall’esecuzione successiva.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Invia tutto"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Invia tutto",
+  "features.agents.compareVersions.keptReady": "Tenuto pronto",
+  "features.agents.compareVersions.keptReadyModules": "Moduli tenuti pronti"
 }

@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Ferramentas nas requisições",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automático",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automático envia uma lista curta das ferramentas e a descrição completa só quando o agente precisa, o que mantém as requisições pequenas. Enviar tudo envia cada descrição em cada requisição a este modelo, para todo agente que o usa. Escolha para um modelo que não lida bem com a lista curta. Vale a partir da próxima execução.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Enviar tudo"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Enviar tudo",
+  "features.agents.compareVersions.keptReady": "Mantido pronto",
+  "features.agents.compareVersions.keptReadyModules": "Módulos mantidos prontos"
 }

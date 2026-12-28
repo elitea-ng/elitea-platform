@@ -96,6 +96,15 @@ fn control() -> Arc<ToolSurfaceControl> {
 }
 
 fn invocation(model: &str, control: &Arc<ToolSurfaceControl>) -> ModelFacadeInvocation {
+    invocation_of_model(model, control, false)
+}
+
+/// The invocation of a model whose "Tools in requests" is `send_all_tools`.
+fn invocation_of_model(
+    model: &str,
+    control: &Arc<ToolSurfaceControl>,
+    send_all_tools: bool,
+) -> ModelFacadeInvocation {
     let mut invocation = ModelFacadeInvocation {
         model_name: model.to_owned(),
         reasoning_effort: None,
@@ -108,7 +117,7 @@ fn invocation(model: &str, control: &Arc<ToolSurfaceControl>) -> ModelFacadeInvo
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
-            send_all_tools: false,
+            send_all_tools,
         }),
         &serde_json::Map::new(),
         Some(4_000),
@@ -175,6 +184,14 @@ struct Run {
 }
 
 async fn run_chat(sse: String, request: LlmRequest, control: &Arc<ToolSurfaceControl>) -> Run {
+    run_chat_for_model(sse, request, invocation("fixture-model", control)).await
+}
+
+async fn run_chat_for_model(
+    sse: String,
+    request: LlmRequest,
+    invocation: ModelFacadeInvocation,
+) -> Run {
     let (client, captured) = test_model_gateway_client(
         vec![TestModelGatewayOutcome::Response(
             test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
@@ -186,7 +203,7 @@ async fn run_chat(sse: String, request: LlmRequest, control: &Arc<ToolSurfaceCon
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
             ProjectId::from_test_number(17),
-            invocation("fixture-model", control),
+            invocation,
         )
         .expect("a bound model");
     let responses = match bound.generate_for_test(request).await {
@@ -950,5 +967,89 @@ async fn any_other_rejection_is_not_sent_again() {
         let run = run_anthropic_outcomes(vec![rejection(status, message), ok_answer()]).await;
         assert!(run.responses.is_err(), "{status} {message}");
         assert_eq!(sent_count(&run), 1, "{status} {message}");
+    }
+}
+
+/// ADR-0073, story 4812: "Send all" of the model holds wherever a control is
+/// bound, because the decision reads it from the budget of the model the
+/// request goes to. Each run below binds its control the way its path does:
+/// an agent and a pipeline node with the settings of the run, a nested agent,
+/// a sub-agent and a child resumed after a restart with the settings of a
+/// child (`DeferralSettings::default()`), and the model's own budget.
+async fn sent_names_for(send_all_tools: bool, control: Arc<ToolSurfaceControl>) -> Vec<String> {
+    let run = run_chat_for_model(
+        chat_sse(&[]),
+        request("fixture-model", vec![user("hi")]),
+        invocation_of_model("fixture-model", &control, send_all_tools),
+    )
+    .await;
+    run.responses.expect("an answer");
+    names_of_sent_tools(&body_of(&run.captured, 0))
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn send_all_of_the_model_sends_every_definition_for_the_agent_of_the_run() {
+    let names = sent_names_for(true, control()).await;
+    assert_eq!(names.len(), 20, "{names:?}");
+    assert!(!names.iter().any(|name| name == READ_TOOLS));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn send_all_of_the_model_sends_every_definition_for_a_pipeline_node() {
+    // The node binds a fresh control with the default settings, and the
+    // budget of the pipeline's model.
+    let groups: BTreeMap<String, String> = (0..20)
+        .map(|n| (format!("tool_{n:02}"), "files".to_owned()))
+        .collect();
+    let control = ToolSurfaceControl::new(groups, DeferralSettings::default());
+    assert_eq!(sent_names_for(true, control).await.len(), 20);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn send_all_of_the_model_sends_every_definition_for_a_nested_agent() {
+    let groups: BTreeMap<String, String> = (0..20)
+        .map(|n| (format!("tool_{n:02}"), "files".to_owned()))
+        .collect();
+    let control = ToolSurfaceControl::new(
+        groups,
+        DeferralSettings {
+            send_all: false,
+            ..DeferralSettings::default()
+        },
+    );
+    assert_eq!(sent_names_for(true, control).await.len(), 20);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn send_all_of_the_model_sends_every_definition_for_a_sub_agent_and_a_resumed_child() {
+    // Both bind a `pending` control with the default settings and learn the
+    // groups once their tools are bound.
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    control.bind_groups(
+        (0..20)
+            .map(|n| (format!("tool_{n:02}"), "files".to_owned()))
+            .collect(),
+    );
+    assert_eq!(sent_names_for(true, control).await.len(), 20);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn automatic_still_sends_the_index_when_the_model_does_not_say_send_all() {
+    let names = sent_names_for(false, control()).await;
+    assert_eq!(names, [CALL_TOOL, READ_TOOLS]);
+}
+
+#[test]
+fn the_operators_switch_applies_to_every_control_whatever_its_path_settings() {
+    // The switch is global, so it is tested through the one function that
+    // reads it, with the switch passed in.
+    for kept in [Vec::new(), vec!["files".to_owned()]] {
+        let control = ToolSurfaceControl::pending(DeferralSettings {
+            send_all: false,
+            kept,
+            ..DeferralSettings::default()
+        });
+        assert!(!control.settings_with_operator(false).send_all);
+        assert!(control.settings_with_operator(true).send_all);
     }
 }

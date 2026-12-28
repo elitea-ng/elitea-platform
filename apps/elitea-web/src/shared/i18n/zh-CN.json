@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "请求中的工具",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "自动",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "“自动”会发送工具的简短列表，只在智能体需要时才发送完整说明，让请求保持较小。“全部发送”会随每个请求向该模型发送全部说明，对使用该模型的每个智能体都生效。适合处理不好简短列表的模型。从下一次运行起生效。",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "全部发送"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "全部发送",
+  "features.agents.compareVersions.keptReady": "已常备",
+  "features.agents.compareVersions.keptReadyModules": "已常备的模块"
 }

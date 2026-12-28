@@ -7,11 +7,23 @@
     "attachments": {
       "bytes": 2195
     },
+    "data_analysis": {
+      "bytes": 1
+    },
+    "image_generation": {
+      "bytes": 1
+    },
+    "internal_mcp": {
+      "bytes": 1
+    },
     "planner": {
       "bytes": 1677
     },
     "project_context_builder": {
       "bytes": 640
+    },
+    "pyodide": {
+      "bytes": 1
     },
     "skills_builder": {
       "bytes": 723

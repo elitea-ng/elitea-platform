@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "כלים בבקשות",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "אוטומטי",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "״אוטומטי״ שולח רשימה קצרה של הכלים, ואת התיאור המלא רק כשהסוכן צריך אותו, כך שהבקשות נשארות קטנות. ״שליחת הכול״ שולחת כל תיאור עם כל בקשה למודל הזה, לכל סוכן שמשתמש בו. בחרו בזה למודל שלא מתמודד היטב עם הרשימה הקצרה. התוקף מהריצה הבאה.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "שליחת הכול"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "שליחת הכול",
+  "features.agents.compareVersions.keptReady": "מוחזק מוכן",
+  "features.agents.compareVersions.keptReadyModules": "מודולים שמוחזקים מוכנים"
 }

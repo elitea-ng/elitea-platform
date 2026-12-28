@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Outils dans les requêtes",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatique",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatique envoie une courte liste des outils et la description complète seulement quand l’agent en a besoin, ce qui garde les requêtes petites. Tout envoyer envoie chaque description avec chaque requête à ce modèle, pour tous les agents qui l’utilisent. Choisissez-le pour un modèle qui gère mal la courte liste. Le réglage s’applique dès la prochaine exécution.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Tout envoyer"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Tout envoyer",
+  "features.agents.compareVersions.keptReady": "Gardé prêt",
+  "features.agents.compareVersions.keptReadyModules": "Modules gardés prêts"
 }

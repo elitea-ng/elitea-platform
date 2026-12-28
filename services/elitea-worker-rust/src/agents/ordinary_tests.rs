@@ -5683,32 +5683,155 @@ mod internal_tools_graph {
             .collect()
     }
 
-    /// The bytes of the definitions one module adds to a request, as the model
-    /// request carries them (the two tools of the deferral excepted).
+    /// The bytes of the definitions one module adds to a request, measured as
+    /// the deferral itself measures a definition (`declaration_bytes`), so the
+    /// page, the share of the model's input and the plan agree. The two tools
+    /// of the deferral are not counted.
     async fn module_definition_bytes(module: &str) -> usize {
-        let (runtime_context, _) = runtime_context_client();
-        let (assembler, captured) = assembler_with(
-            vec![TestModelGatewayOutcome::Response(text_response("ok"))],
-            runtime_context,
-            Arc::new(InMemorySessionService::new()),
-        );
-        run(
-            &assembler,
-            &with_toggles(AgentExecutionKind::Adhoc, &[module]),
-        )
-        .await;
-        let seen = requests(&captured);
-        seen[0]["tools"].as_array().map_or(0, |tools| {
-            tools
+        match module {
+            "data_analysis" => data_tools().await.iter().map(|tool| tool.bytes).sum(),
+            "pyodide" => code_sandbox_tools()
+                .await
                 .iter()
-                .filter(|tool| {
-                    let name = tool["function"]["name"].as_str().unwrap_or("");
-                    name != elitea_agent_runtime::tool_deferral::READ_TOOLS
-                        && name != elitea_agent_runtime::tool_deferral::CALL_TOOL
+                .map(|tool| tool.bytes)
+                .sum(),
+            "image_generation" => image_generation_tools()
+                .await
+                .iter()
+                .map(|tool| tool.bytes)
+                .sum(),
+            _ => {
+                let (runtime_context, _) = runtime_context_client();
+                let (assembler, captured) = assembler_with(
+                    vec![TestModelGatewayOutcome::Response(text_response("ok"))],
+                    runtime_context,
+                    Arc::new(InMemorySessionService::new()),
+                );
+                run(
+                    &assembler,
+                    &with_toggles(AgentExecutionKind::Adhoc, &[module]),
+                )
+                .await;
+                let seen = requests(&captured);
+                seen[0]["tools"].as_array().map_or(0, |tools| {
+                    tools
+                        .iter()
+                        .filter_map(|tool| {
+                            let name = tool["function"]["name"].as_str()?;
+                            (name != elitea_agent_runtime::tool_deferral::READ_TOOLS
+                                && name != elitea_agent_runtime::tool_deferral::CALL_TOOL)
+                                .then(|| {
+                                    crate::transport::tool_surface::declaration_bytes(
+                                        name,
+                                        &tool["function"],
+                                    )
+                                })
+                        })
+                        .sum()
                 })
-                .map(|tool| tool.to_string().len())
-                .sum()
-        })
+            }
+        }
+    }
+
+    /// The definition of the `run_code` tool the Code sandbox module binds,
+    /// with one sandbox lent.
+    async fn code_sandbox_tools() -> Vec<SurfaceTool> {
+        use async_trait::async_trait;
+        use elitea_agent_runtime::toolkits::{
+            AnalysisCodeError, AnalysisCodeRequest, AnalysisCodeRunner, CODE_SANDBOX_TOOL,
+            CodeSandboxAuthority, build_code_sandbox_toolset,
+        };
+
+        struct Runner;
+        #[async_trait]
+        impl AnalysisCodeRunner for Runner {
+            async fn run(
+                &self,
+                _: AnalysisCodeRequest,
+            ) -> Result<serde_json::Value, AnalysisCodeError> {
+                Ok(serde_json::json!({}))
+            }
+        }
+        let authority = CodeSandboxAuthority::new(Arc::new(Runner));
+        let toolset = build_code_sandbox_toolset(&authority, &empty_tool_policy())
+            .expect("the code tool")
+            .expect("the policy admits the code tool");
+        assert_eq!(toolset.name(), CODE_SANDBOX_TOOL);
+        surface_of("code sandbox", &toolset).await
+    }
+
+    /// The definition of the image tool the Image creation module binds.
+    async fn image_generation_tools() -> Vec<SurfaceTool> {
+        use async_trait::async_trait;
+        use elitea_agent_runtime::toolkits::{
+            IMAGE_GENERATION_TOOL, ImageArtifactBucket, ImageBucketError, ImageGenerationAuthority,
+            OfficeFailure, OfficeHostError, OfficeModelRequest, OfficeObjectWritten,
+            OfficeToolHost, build_image_generation_toolset,
+        };
+
+        struct Host;
+        #[async_trait]
+        impl OfficeToolHost for Host {
+            fn serves_images(&self) -> bool {
+                true
+            }
+            async fn read_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: u64,
+            ) -> Result<Vec<u8>, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NotFound, "none"))
+            }
+            async fn write_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+                _: Vec<u8>,
+                _: bool,
+            ) -> Result<OfficeObjectWritten, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::AccessRefused, "none"))
+            }
+            async fn complete(&self, _: OfficeModelRequest) -> Result<String, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NoModel, "none"))
+            }
+        }
+        struct Bucket;
+        #[async_trait]
+        impl ImageArtifactBucket for Bucket {
+            async fn artifact_bucket(&self) -> Result<String, ImageBucketError> {
+                Ok("conv".to_owned())
+            }
+        }
+        let authority =
+            ImageGenerationAuthority::new(Arc::new(Host), Some("img-1"), Arc::new(Bucket));
+        let toolset = build_image_generation_toolset(&authority, &empty_tool_policy())
+            .expect("the image tool")
+            .expect("the policy admits the image tool");
+        assert_eq!(toolset.name(), IMAGE_GENERATION_TOOL);
+        surface_of("image tool", &toolset).await
+    }
+
+    /// The definitions of a toolset, measured as the deferral measures them.
+    async fn surface_of(group: &'static str, toolset: &dyn Toolset) -> Vec<SurfaceTool> {
+        toolset
+            .tools(Arc::new(adk_rust::tool::SimpleToolContext::new(
+                "tool-surface-test",
+            )))
+            .await
+            .expect("tools")
+            .iter()
+            .map(|tool| SurfaceTool {
+                group,
+                name: tool.name().to_owned(),
+                bytes: crate::transport::tool_surface::declaration_bytes(
+                    tool.name(),
+                    &tool.declaration(),
+                ),
+                declaration: tool.declaration(),
+            })
+            .collect()
     }
 
     /// ADR-0073, story 4812: the agent page shows about how many tokens a

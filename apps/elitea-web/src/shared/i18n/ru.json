@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Инструменты в запросах",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Автоматически",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "В режиме «Автоматически» отправляется короткий список инструментов, а полное описание — только когда оно нужно агенту, так запросы остаются небольшими. «Отправлять всё» отправляет каждое описание с каждым запросом к этой модели, для каждого агента, который её использует. Выберите это для модели, которая плохо справляется с коротким списком. Действует со следующего запуска.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Отправлять всё"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Отправлять всё",
+  "features.agents.compareVersions.keptReady": "Держится наготове",
+  "features.agents.compareVersions.keptReadyModules": "Модули, которые держатся наготове"
 }

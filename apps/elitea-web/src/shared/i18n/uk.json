@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Інструменти в запитах",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Автоматично",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "У режимі «Автоматично» надсилається короткий список інструментів, а повний опис — лише коли він потрібен агенту, тож запити лишаються невеликими. «Надсилати все» надсилає кожен опис із кожним запитом до цієї моделі, для кожного агента, який її використовує. Оберіть це для моделі, яка погано працює з коротким списком. Діє з наступного запуску.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Надсилати все"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Надсилати все",
+  "features.agents.compareVersions.keptReady": "Тримається напоготові",
+  "features.agents.compareVersions.keptReadyModules": "Модулі, що тримаються напоготові"
 }

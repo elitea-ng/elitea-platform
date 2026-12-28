@@ -5817,3 +5817,33 @@ async fn mcp_node_sharing_its_toolkit_with_an_llm_node_pauses_for_the_card() {
     assert!(graph_interrupt.is_some(), "the run pauses at the node");
     assert_eq!(tool_calls.load(Ordering::Acquire), 0);
 }
+
+/// ADR-0073, story 4812: the LLM nodes of a pipeline bind the model of the
+/// pipeline with ITS budget, and the request of every node reads "Send all"
+/// from that budget.
+#[test]
+fn a_pipeline_follows_the_send_all_setting_of_its_model() {
+    use super::request::ModelContextLimits;
+    for send_all in [true, false] {
+        let mut request = pipeline_request();
+        request.payload.model_context_limits = Some(ModelContextLimits {
+            context_window_tokens: 200_000,
+            max_output_tokens: 16_000,
+            context_window_fallback: false,
+            max_output_fallback: false,
+            max_input_tokens: None,
+            send_all_tools: send_all,
+        });
+        let admitted = authorized(&request)
+            .admit_pipeline()
+            .expect("pipeline admission");
+        assert_eq!(
+            admitted
+                .profile()
+                .shell()
+                .context_budget()
+                .map(|budget| budget.limits.send_all_tools),
+            Some(send_all)
+        );
+    }
+}

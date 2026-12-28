@@ -6,15 +6,18 @@ description: "Set Tools in requests of a model to Automatic or Send all, and kno
 Each chat model has a setting called **Tools in requests**:
 
 - **Automatic** (the default): when the descriptions of an agent's tools are large for the model, the platform sends a short list of the tools and the full description only when the agent needs it. This keeps every request small.
-- **Send all**: every description is sent with every request to this model, for every agent that uses it. Choose it for a model that does not work well with the short list. Requests are larger, and so is the cost of each one.
+- **Send all**: every description is sent with every request to this model, for every agent that uses it. Choose it for a model that does not work well with the short list, such as a small one. Requests are larger, and so is the cost of each one.
 
 The setting holds from the next run of any agent that uses the model. It does not change a run that has already started.
 
 ## Where to set it
 
-In **Admin › LLM › Platform models**, open the model and choose **Tools in requests**. The same value is stored on the model's configuration (`tools_in_requests`: `automatic` or `send_all`), so a model of a project or a shared model can carry it too, through the configuration API.
+- A model of a project: **Settings › AI configuration**, open the model's configuration and choose **Tools in requests**.
+- A platform model: **Admin › LLM › Platform models**, open the model and choose **Tools in requests**.
 
-The same permissions and the same audit entry as the other settings of the model apply: whoever may edit the model may change this, and the change is recorded with the rest of the model's settings. A value other than the two is refused.
+The value is stored on the model's configuration (`tools_in_requests`: `automatic` or `send_all`).
+
+The same permission as the other settings of the model applies: whoever may update the configuration may change this, and it is handled and recorded like them. A value other than the two is refused.
 
 ## How it fits with the other settings
 
@@ -26,3 +29,7 @@ The platform decides in this order:
 4. The automatic choice.
 
 A tool that waits for the user's sign-in keeps waiting for it, whatever the setting.
+
+## Where it holds
+
+For every run that uses the model: the agent itself, the nodes of a pipeline, agents it calls as tools, sub-agents, and a run or a sub-agent that goes on after a restart. The operator's `worker.runtime.toolSurface: full` holds in the same places.

@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Tools in Anfragen",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatisch",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "„Automatisch“ sendet eine kurze Liste der Tools und die vollständige Beschreibung nur, wenn der Agent sie braucht. So bleiben Anfragen klein. „Alle senden“ schickt jede Beschreibung mit jeder Anfrage an dieses Modell, für jeden Agent, der es nutzt. Wählen Sie das für ein Modell, das mit der kurzen Liste nicht gut zurechtkommt. Es gilt ab dem nächsten Lauf.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Alle senden"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Alle senden",
+  "features.agents.compareVersions.keptReady": "Bereitgehalten",
+  "features.agents.compareVersions.keptReadyModules": "Bereitgehaltene Module"
 }

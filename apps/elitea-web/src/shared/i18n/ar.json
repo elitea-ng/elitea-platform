@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "الأدوات في الطلبات",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "تلقائي",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "يرسل الخيار «تلقائي» قائمة قصيرة بالأدوات، ولا يرسل الوصف الكامل إلا عندما يحتاجه الوكيل، فتبقى الطلبات صغيرة. أما «إرسال الكل» فيرسل كل وصف مع كل طلب إلى هذا النموذج، لكل وكيل يستخدمه. اختره لنموذج لا يتعامل جيدًا مع القائمة القصيرة. يسري من التشغيل التالي.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "إرسال الكل"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "إرسال الكل",
+  "features.agents.compareVersions.keptReady": "مُبقى جاهزًا",
+  "features.agents.compareVersions.keptReadyModules": "الوحدات المُبقاة جاهزة"
 }

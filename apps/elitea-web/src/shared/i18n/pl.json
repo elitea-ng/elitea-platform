@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "Narzędzia w żądaniach",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "Automatycznie",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "Automatycznie wysyła krótką listę narzędzi, a pełny opis tylko wtedy, gdy agent go potrzebuje, dzięki czemu żądania są małe. Wyślij wszystko wysyła każdy opis z każdym żądaniem do tego modelu, dla każdego agenta, który z niego korzysta. Wybierz to dla modelu, który słabo radzi sobie z krótką listą. Obowiązuje od następnego uruchomienia.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Wyślij wszystko"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "Wyślij wszystko",
+  "features.agents.compareVersions.keptReady": "Trzymane w gotowości",
+  "features.agents.compareVersions.keptReadyModules": "Moduły trzymane w gotowości"
 }

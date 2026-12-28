@@ -11543,5 +11543,7 @@
   "pages.admin.platformModels.field.toolsInRequests": "ابزارها در درخواست‌ها",
   "pages.admin.platformModels.field.toolsInRequestsAutomatic": "خودکار",
   "pages.admin.platformModels.field.toolsInRequestsHelp": "گزینه «خودکار» فهرست کوتاهی از ابزارها را می‌فرستد و توضیح کامل را فقط وقتی عامل نیاز دارد، و به این ترتیب درخواست‌ها کوچک می‌مانند. گزینه «ارسال همه» همهٔ توضیح‌ها را با هر درخواست به این مدل می‌فرستد، برای هر عاملی که از آن استفاده می‌کند. آن را برای مدلی انتخاب کنید که با فهرست کوتاه خوب کار نمی‌کند. از اجرای بعدی اعمال می‌شود.",
-  "pages.admin.platformModels.field.toolsInRequestsSendAll": "ارسال همه"
+  "pages.admin.platformModels.field.toolsInRequestsSendAll": "ارسال همه",
+  "features.agents.compareVersions.keptReady": "آماده نگه داشته شده",
+  "features.agents.compareVersions.keptReadyModules": "ماژول‌های آماده نگه داشته شده"
 }
