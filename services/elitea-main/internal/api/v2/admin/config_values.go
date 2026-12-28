@@ -271,7 +271,7 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.reason})
 			return
 		}
-		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) || errors.Is(err, errSecretHostsReasonRequired) {
+		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errProjectBackupsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) || errors.Is(err, errSecretHostsReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
 			})
@@ -569,6 +569,13 @@ func (h *Handler) storeSectionValues(
 	if err := requireCodingClientsReason(ctx, section, codingPrior, values); err != nil {
 		return err
 	}
+	backupsPrior, err := readProjectBackupsPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+	if err := requireProjectBackupsReason(ctx, section, backupsPrior, values); err != nil {
+		return err
+	}
 	if section == codingclients.Section {
 		if err := codingclients.RunBeforeEnabled(ctx, tx,
 			codingclients.OpeningOfSave(codingPrior, values, codingclients.BootState())); err != nil {
@@ -652,6 +659,9 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 	if err := recordCodingClientsTx(ctx, tx, section, codingPrior, values, author); err != nil {
+		return err
+	}
+	if err := recordProjectBackupsTx(ctx, tx, section, backupsPrior, values, author); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AdminConfigSection } from './api/adminConfigurationApi';
-import { secretHostsOff } from './sectionSaveKinds';
+import { projectBackupsWidens, secretHostsOff } from './sectionSaveKinds';
 
 const section = { id: 'default_secrets' } as AdminConfigSection;
 
@@ -26,5 +26,20 @@ describe('secretHostsOff', () => {
   it('is false for another section', () => {
     const other = { id: 'maintenance' } as AdminConfigSection;
     expect(secretHostsOff(other, { require_secret_hosts: true }, { require_secret_hosts: false })).toBe(false);
+  });
+});
+
+describe('projectBackupsWidens', () => {
+  const backups = { id: 'project_backups' } as AdminConfigSection;
+  it('is true when a switch goes from off or unset to on', () => {
+    expect(projectBackupsWidens(backups, { a: false }, { a: true })).toBe(true);
+    expect(projectBackupsWidens(backups, undefined, { a: true })).toBe(true);
+  });
+  it('is false when a switch only goes off or stays', () => {
+    expect(projectBackupsWidens(backups, { a: true }, { a: false })).toBe(false);
+    expect(projectBackupsWidens(backups, { a: true }, { a: true })).toBe(false);
+  });
+  it('is false for another section', () => {
+    expect(projectBackupsWidens({ id: 'maintenance' } as AdminConfigSection, {}, { a: true })).toBe(false);
   });
 });

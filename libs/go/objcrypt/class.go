@@ -28,6 +28,12 @@ const (
 	ClassCodeFrames DataClass = 8
 	// ClassCodeWorkspaces is code workspaces and compiled snapshots.
 	ClassCodeWorkspaces DataClass = 9
+	// Numbers 10 to 12 are taken by other changes. Do not use them here.
+	//
+	// ClassProjectBackups is the archives of project backups (issue 3920). The
+	// class is reserved with its row; the archives are not yet written through
+	// this envelope, because an archive can carry its own passphrase seal.
+	ClassProjectBackups DataClass = 13
 	// ClassOther is content that no rule classifies. It is encrypted, so a new
 	// kind of content is protected until somebody decides otherwise.
 	ClassOther DataClass = 0xffff
@@ -43,6 +49,7 @@ var classNames = map[DataClass]string{
 	ClassRunEvidence:       "run_evidence",
 	ClassCodeFrames:        "code_frames",
 	ClassCodeWorkspaces:    "code_workspaces",
+	ClassProjectBackups:    "project_backups",
 	ClassOther:             "other",
 }
 

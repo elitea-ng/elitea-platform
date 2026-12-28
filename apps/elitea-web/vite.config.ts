@@ -12,7 +12,7 @@ import { build, defineConfig, searchForWorkspaceRoot, type Plugin, type PluginOp
 // forward-compat notice would break `tsc --noEmit`. Vite resolves the
 // extensionless form today regardless of that loader setting.
 import { nestCatalogue } from './src/shared/i18n/nestCatalogue';
-import { ADMIN_OMITTED_PREFIXES, omitPrefixes, omittedPrefixIn } from './src/shared/i18n/targetCatalogue';
+import { ADMIN_OMITTED_PREFIXES, APP_OMITTED_PREFIXES, omitPrefixes, omittedPrefixIn } from './src/shared/i18n/targetCatalogue';
 import { BrandPack } from './src/shared/brand/schema';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -57,6 +57,10 @@ const compactI18nCatalogue = (omitted: readonly string[] = []): PluginOption => 
           `${id} uses texts under "${prefix}", which this build leaves out. Remove the group from src/shared/i18n/targetCatalogue.ts.`,
         );
       }
+    }
+    // A language file is the same keys in flat form, so the same groups go from it.
+    if (/\/src\/shared\/i18n\/(?!en\.json)[A-Za-z-]+\.json$/.test(id)) {
+      return { code: JSON.stringify(omitPrefixes(JSON.parse(code) as Record<string, string>, omitted)), map: null };
     }
     if (!id.endsWith('/src/shared/i18n/en.json')) return null;
     return {
@@ -446,7 +450,8 @@ export function withClientCoreAccess<T extends UserConfig>(config: T): T {
 function configFor(mode: string): UserConfig {
   const basePlugins: PluginOption[] = [
     brandPlugin(),
-    compactI18nCatalogue(mode === 'admin' ? ADMIN_OMITTED_PREFIXES : []),
+    // `mode` is the build target here, not a role: the console's texts or the app's.
+    compactI18nCatalogue(mode === 'admin' ? ADMIN_OMITTED_PREFIXES : APP_OMITTED_PREFIXES),
     react(),
     // React Compiler (spec §2.1): plugin-react 6 removed its `babel` option, so
     // the compiler is wired via @rolldown/plugin-babel + reactCompilerPreset().

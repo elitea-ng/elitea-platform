@@ -327,6 +327,11 @@ func (r *ArtifactBucketsRepository) MarkBucketNotified(ctx context.Context, buck
 	return nil
 }
 
+// ProjectBackupBucketName is the hidden system bucket that holds the archives
+// of a project's backups (issue 3920). It is the name projectbackup.BucketName
+// carries; the repository package cannot import that one.
+const ProjectBackupBucketName = "project-backups"
+
 // hiddenBucketSQL is the predicate (over elitea_storage.buckets columns) for a
 // bucket no person ever sees: the project's workspace bucket (ADR-0034
 // decision 3), found by type whatever it is called, and the platform's own
@@ -334,7 +339,7 @@ func (r *ArtifactBucketsRepository) MarkBucketNotified(ctx context.Context, buck
 // objects there, never a person's files). The index bucket is matched by its
 // reserved name AND the system type, so a person-made bucket of that name
 // (which creation refuses) could never be hidden by it.
-const hiddenBucketSQL = `(bucket_type = 'workspace' OR (bucket_type = 'system' AND name = '` + indexArtifactBucketName + `'))`
+const hiddenBucketSQL = `(bucket_type = 'workspace' OR (bucket_type = 'system' AND name IN ('` + indexArtifactBucketName + `', '` + ProjectBackupBucketName + `')))`
 
 // IsWorkspaceBucket reports whether name is a hidden bucket: the project's
 // workspace bucket (ADR-0034 decision 3) or the internal index result bucket
