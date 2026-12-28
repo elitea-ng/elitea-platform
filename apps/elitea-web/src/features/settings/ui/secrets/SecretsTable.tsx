@@ -26,7 +26,7 @@ import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
-import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
+import type { GridColDef, GridRenderCellParams, GridRowHeightParams } from '@mui/x-data-grid';
 import { DataGrid, GridRowModes } from '@mui/x-data-grid';
 
 import type { SecretRow } from '@/entities/secret';
@@ -243,6 +243,13 @@ export const SecretsTable = memo(function SecretsTable({
     [rowModesModel, validationErrors, isShowSecretMap, permissions, onValidationChange, actions, setRows, setRowModesModel],
   );
 
+  // A row in edit mode grows with its fields and the text under them (a value
+  // that is not a host, the length limit); every other row keeps `rowHeight`.
+  const getRowHeight = useCallback(
+    ({ id }: GridRowHeightParams) => (rowModesModel[id]?.mode === GridRowModes.Edit ? 'auto' : null),
+    [rowModesModel],
+  );
+
   // Every column shares the same cell renderer — `SecretRowComponent`
   // switches on `params.field` to render only that column's slice of
   // content (name / value / actions). Overriding only the 'name' column
@@ -284,6 +291,7 @@ export const SecretsTable = memo(function SecretsTable({
         rows={paginatedRows}
         columns={columnsWithCell}
         rowHeight={48}
+        getRowHeight={getRowHeight}
         hideFooter
         getRowId={(row: SecretRow) => row.id}
         slots={{ noRowsOverlay: NoSecretsOverlay }}
