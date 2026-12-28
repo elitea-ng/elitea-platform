@@ -125,7 +125,7 @@ export function ChatBoxStatusPill({ status }: { readonly status: ChatRunStatus |
         py: 0.5,
         borderRadius: theme.vars.shape.radiusPill,
         backgroundColor: theme.vars.palette.role.selected,
-        color: theme.vars.palette.role.primary,
+        color: theme.vars.palette.role.primaryText,
       })}
     >
       {status.kind === 'paused' ? <PauseGlyph /> : <CircularProgress aria-hidden size={14} thickness={5} color="inherit" />}

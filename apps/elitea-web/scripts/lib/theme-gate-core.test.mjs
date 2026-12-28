@@ -6,6 +6,7 @@ import {
   checkForkedAssets,
   checkModeBranches,
   checkMuiSelectors,
+  checkPrimaryAsText,
   checkSubAppStrings,
   checkThemePalette,
 } from './theme-gate-core.mjs';
@@ -314,5 +315,74 @@ describe('check 8 — sub-application screens carry no engine name or vendor doc
       ),
     ]);
     expect(hits).toEqual([{ path: 'src/pages/deepwiki/DeepWiki.tsx', line: 2, text: "const title = t('wiki.title', 'DeepWiki');" }]);
+  });
+});
+
+describe('check 11 — a text colour is role.primaryText, not the fill of a button (#4753)', () => {
+  it('flags role.primary and primary.main as a color, in every spelling the app uses', () => {
+    const hits = checkPrimaryAsText([
+      file('src/a/A.tsx', '  color: theme.vars.palette.role.primary,'),
+      file('src/a/B.tsx', "  sx={{ color: 'primary.main' }}"),
+      file('src/a/C.tsx', "  '&:hover': { color: theme.vars.palette.primary.main, textDecoration: 'underline' },"),
+      file('src/a/D.tsx', "  <Icon sx={{ color: 'role.primary' }} />"),
+      file('src/a/E.ts', '  color: ${theme.palette.primary.main};'),
+    ]);
+    expect(hits.map((hit) => hit.path)).toEqual(['src/a/A.tsx', 'src/a/B.tsx', 'src/a/C.tsx', 'src/a/D.tsx', 'src/a/E.ts']);
+    expect(hits[0]).toMatchObject({ line: 1 });
+  });
+
+  it('passes role.primaryText, other keys, color-mix, other roles, comments, tests and stories', () => {
+    expect(
+      checkPrimaryAsText([
+        file('src/a/A.tsx', '  color: theme.vars.palette.role.primaryText,'),
+        file('src/a/B.tsx', '  borderColor: theme.vars.palette.role.primary,'),
+        file('src/a/C.tsx', '  backgroundColor: `color-mix(in srgb, ${theme.vars.palette.role.primary} 16%, transparent)`,'),
+        file('src/a/D.tsx', "  sx={{ backgroundColor: 'role.primary' }}"),
+        file('src/a/E.tsx', "  color: 'primary.dark',"),
+        file('src/a/F.tsx', '  color: theme.vars.palette.role.signal,'),
+        file('src/a/G.tsx', '/** was color: theme.vars.palette.role.primary, before #4753 */\nconst a = 1;'),
+        file('src/a/H.test.tsx', "  color: 'primary.main',"),
+        file('src/a/I.stories.tsx', "  color: 'primary.main',"),
+        file('src/a/j.css', '  color: primary.main;'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('holds a file to the count it is allowed, and a count above what the file holds is stale', () => {
+    const one = file('src/a/A.tsx', '  color: theme.vars.palette.role.primary,');
+    const two = file('src/a/B.tsx', "  color: 'primary.main',\n  '&:hover': { color: 'primary.main' },");
+    // At the allowance: passes.
+    expect(checkPrimaryAsText([one, two], { 'src/a/A.tsx': 1, 'src/a/B.tsx': 2 })).toEqual([]);
+    // A file not in the list, and a file over its count: its uses are flagged.
+    const flagged = checkPrimaryAsText([one, two], { 'src/a/B.tsx': 1 });
+    expect(flagged.map((hit) => `${hit.path}:${hit.line}`)).toEqual(['src/a/A.tsx:1', 'src/a/B.tsx:1', 'src/a/B.tsx:2']);
+    expect(flagged[0].text).toContain('role.primaryText');
+    // Fewer than allowed, a file that no longer has any, and a file that is gone.
+    const stale = checkPrimaryAsText([one, file('src/a/C.tsx', 'const a = 1;')], {
+      'src/a/A.tsx': 2,
+      'src/a/C.tsx': 1,
+      'src/a/Gone.tsx': 1,
+    });
+    expect(stale.map((hit) => hit.path)).toEqual(['src/a/A.tsx', 'src/a/C.tsx', 'src/a/Gone.tsx']);
+    expect(stale.every((hit) => hit.line === 0)).toBe(true);
+  });
+
+  it('allows every use that is there today and not one more (the list is the tree)', async () => {
+    const { readFileSync, readdirSync, statSync } = await import('node:fs');
+    const { join, relative } = await import('node:path');
+    const appDir = join(import.meta.dirname, '..', '..');
+    const files = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (/\.(ts|tsx)$/.test(entry)) {
+          files.push({ path: relative(appDir, full).split('\\').join('/'), text: readFileSync(full, 'utf8') });
+        }
+      }
+    };
+    walk(join(appDir, 'src'));
+    const allowed = JSON.parse(readFileSync(join(appDir, 'scripts', 'lib', 'primary-text-uses.json'), 'utf8'));
+    expect(checkPrimaryAsText(files, allowed)).toEqual([]);
   });
 });

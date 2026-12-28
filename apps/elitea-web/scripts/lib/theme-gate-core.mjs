@@ -152,3 +152,54 @@ export function checkFontFamilyLiterals(files) {
     return true;
   });
 }
+
+/**
+ * Check 11 (#4753) — `role.primary` and MUI's `primary.main` are the fill of
+ * a button, not a text colour: on the dark theme they read 2.2 to 2.7 to 1
+ * on the surfaces text sits on, and text needs 4.5 to 1. A text or an icon
+ * takes `role.primaryText`, which the floor of `toMuiPalette` holds to 4.5 to
+ * 1 on the base surfaces in every scheme. The check finds a `color:` whose
+ * value is one of the fills (a `colour` key such as `borderColor` or
+ * `backgroundColor`, and `color-mix(...)`, are other things and pass).
+ *
+ * The uses that were there when the check landed are the allowance
+ * (`primary-text-uses.json`, a count per file). A file may not hold more than
+ * its count, and a count above what the file holds is stale and fails too, so
+ * the list can only get shorter. Test and story files are not scanned.
+ */
+const PRIMARY_AS_TEXT_RE =
+  /(?<![\w-])color\s*:\s*(?:\$\{)?['"`]?(?:theme\.(?:vars\.)?palette\.role\.primary|role\.primary|theme\.(?:vars\.)?palette\.primary\.main|primary\.main)(?!\w)/;
+
+export function checkPrimaryAsText(files, allowed = null) {
+  const hits = grep(files, PRIMARY_AS_TEXT_RE, (path) => isTs(path) && !TEST_OR_STORY_RE.test(path));
+  if (allowed === null) return hits;
+  const byPath = new Map();
+  for (const hit of hits) byPath.set(hit.path, [...(byPath.get(hit.path) ?? []), hit]);
+  const findings = [];
+  for (const [path, found] of byPath) {
+    const room = allowed[path] ?? 0;
+    if (found.length > room) {
+      findings.push(
+        ...found.map((hit) => ({
+          ...hit,
+          text: `${hit.text}  <- a text takes role.primaryText, not the fill of a button (${room} allowed in this file)`,
+        })),
+      );
+    } else if (found.length < room) {
+      findings.push({
+        path,
+        line: 0,
+        text: `primary-text-uses.json allows ${room}, the file has ${found.length}: lower the count (remove the entry at 0)`,
+      });
+    }
+  }
+  const scanned = new Set(files.map((file) => file.path));
+  for (const [path, room] of Object.entries(allowed)) {
+    if (!byPath.has(path) && room > 0 && !scanned.has(path)) {
+      findings.push({ path, line: 0, text: 'primary-text-uses.json names a file that is gone: remove the entry' });
+    } else if (!byPath.has(path) && room > 0 && scanned.has(path)) {
+      findings.push({ path, line: 0, text: `primary-text-uses.json allows ${room}, the file has 0: remove the entry` });
+    }
+  }
+  return findings;
+}
