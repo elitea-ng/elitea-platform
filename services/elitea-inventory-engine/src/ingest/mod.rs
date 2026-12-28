@@ -426,7 +426,6 @@ pub async fn model_relations(
         };
         let prompt_hash = files::content_hash(&prompt);
         if let Some(answer) = checkpoints.and_then(|c| c.relations(&file.path, &prompt_hash)) {
-            // Done already: an earlier attempt's answer is resolved again.
             progress.file_reused();
             reused += 1;
             by_file.insert(
@@ -457,7 +456,6 @@ pub async fn model_relations(
     while let Some(joined) = tasks.join_next().await {
         let (path, answer) = match joined {
             Ok(done) => done,
-            // Aborted below, after a refusal: the file stays unread.
             Err(join) if join.is_cancelled() => continue,
             Err(join) => {
                 return Err(EngineError::new(
@@ -481,24 +479,21 @@ pub async fn model_relations(
                 let relations = extract::resolve_relations(&answer, &path, &resolver);
                 by_file.insert(path, relations);
             }
-            // A lasting failure: no relation, as in Python, and nothing is
-            // kept of it. The run counts it and says so.
+            // A lasting failure: no relation, counted and told.
             Ok(extract::RelationAnswer::Nothing(reason)) => {
                 tracing::warn!(%path, %reason, "the model gave no usable relations for the file; they are left out and the file is not read again");
                 unreadable += 1;
                 progress.file_finished(&path, false);
                 pending.remove(&path);
             }
-            // A passing failure: the file stays unread, and is counted as
-            // failed.
+            // A passing failure: the file stays unread and counts as failed.
             Ok(extract::RelationAnswer::Unread(reason)) => {
                 tracing::warn!(%path, %reason, "the model relation step failed after every retry; the next run reads the file again");
                 progress.file_finished(&path, true);
             }
             Err(error) if error == EngineError::cancelled() => return Err(error),
             Err(error) => {
-                // A refusal (extract::halting): every other call gets the
-                // same answer.
+                // A refusal (extract::halting): all other calls get it too.
                 if halted.is_none() {
                     tasks.abort_all();
                     halted = Some(error);
