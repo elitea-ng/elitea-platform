@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -168,5 +169,120 @@ func TestKeyNeverPrints(t *testing.T) {
 		if strings.Contains(text, hex.EncodeToString(key.bytes[:4])) {
 			t.Fatal("key printed")
 		}
+	}
+}
+
+func rawZip(t *testing.T, entries map[string][]byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for name, data := range entries {
+		f, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.Write(data)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func manifestJSON(t *testing.T, entries []EntryRecord) []byte {
+	t.Helper()
+	m := testManifest()
+	m.Schema, m.FormatMajor, m.FormatMinor = Schema, FormatMajor, FormatMinor
+	m.Entries = entries
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func recordOf(name string, data []byte) EntryRecord {
+	sum := sha256.Sum256(data)
+	return EntryRecord{Name: name, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
+}
+
+// Removing the hash check of ReadAll lets an edited entry through: this test
+// fails then.
+func TestAnEditedEntryFailsItsHash(t *testing.T) {
+	good := []byte(`{"applications":[]}`)
+	edited := []byte(`{"applications":[{"name":"planted"}]}`)
+	// The manifest names the good entry; the zip holds the edited one, same size is not needed.
+	data := rawZip(t, map[string][]byte{
+		DefinitionsName: edited,
+		ManifestName:    manifestJSON(t, []EntryRecord{recordOf(DefinitionsName, good)}),
+	})
+	if _, err := Open(bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrUnreadable) {
+		// Different size is refused at open; the same size is refused at read.
+		t.Fatalf("open: %v", err)
+	}
+	sameSize := []byte(`{"applications":[1,1]}`)
+	record := recordOf(DefinitionsName, good)
+	record.Size = int64(len(sameSize))
+	data = rawZip(t, map[string][]byte{DefinitionsName: sameSize, ManifestName: manifestJSON(t, []EntryRecord{record})})
+	r, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReadAll(DefinitionsName, 1<<20); !errors.Is(err, ErrUnreadable) {
+		t.Fatalf("an edited entry was read: %v", err)
+	}
+}
+
+// Removing the "nothing the manifest does not name" rule lets a planted entry in.
+func TestAnEntryTheManifestDoesNotNameIsRefused(t *testing.T) {
+	defs := []byte(`{}`)
+	data := rawZip(t, map[string][]byte{
+		DefinitionsName: defs, MemoryName: []byte("{}\n"),
+		ManifestName: manifestJSON(t, []EntryRecord{recordOf(DefinitionsName, defs)}),
+	})
+	if _, err := Open(bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrUnreadable) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// Removing the ratio limit lets a bomb through.
+func TestACompressionBombIsRefusedByTheRatio(t *testing.T) {
+	zeros := make([]byte, 8<<20)
+	data := rawZipDeflated(t, map[string][]byte{DefinitionsName: zeros, ManifestName: manifestJSON(t, []EntryRecord{recordOf(DefinitionsName, zeros)})})
+	if _, err := Open(bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrLimits) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func rawZipDeflated(t *testing.T, entries map[string][]byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for name, data := range entries {
+		f, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.Write(data)
+	}
+	_ = zw.Close()
+	return out.Bytes()
+}
+
+func TestAnUnknownMajorOfTheFormatIsRefusedAtOpen(t *testing.T) {
+	defs := []byte(`{}`)
+	m := testManifest()
+	m.Schema, m.FormatMajor = Schema, FormatMajor+1
+	m.Entries = []EntryRecord{recordOf(DefinitionsName, defs)}
+	manifest, _ := json.Marshal(m)
+	data := rawZip(t, map[string][]byte{DefinitionsName: defs, ManifestName: manifest})
+	if _, err := Open(bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAnEncryptedArchiveIsNotReadAsAZip(t *testing.T) {
+	if _, err := Open(bytes.NewReader([]byte("ELBKENC1plus more bytes that are not a zip")), 42); !errors.Is(err, ErrUnreadable) {
+		t.Fatalf("got %v", err)
 	}
 }
