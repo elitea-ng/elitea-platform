@@ -109,9 +109,14 @@ func TestAdminMCPFull(t *testing.T) {
 	}
 	// What the browser's journey of the critical plan reads: the roles that may
 	// plan a provider, from the golden and not from a list of its own.
-	provider := entryNamed(t, entries, "plan_add_llm_provider", "")
-	if provider.Level != "critical" {
-		t.Fatalf("the golden says adding a provider is level %q; the browser journey is built on critical", provider.Level)
+	var provider planEntry
+	for _, entry := range entries {
+		if entry.Tool == "plan_add_llm_provider" && entry.Level == "critical" {
+			provider = entry
+		}
+	}
+	if provider.Tool == "" {
+		t.Fatal("the golden has no critical entry of plan_add_llm_provider; the browser journey is built on one")
 	}
 	if cfg.Evidence != "" {
 		writeFullEvidence(t, cfg.Evidence, provider)
