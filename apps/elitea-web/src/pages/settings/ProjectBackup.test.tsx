@@ -18,6 +18,7 @@ import {
   OPTIONS_TODAY,
   PREVIEW,
   PREVIEW_WITH_CHATS,
+  PREVIEW_WITH_SECRETS,
   PROJECT_ID,
   RESTORE_DONE,
   RESTORE_RUNNING,
@@ -705,5 +706,20 @@ describe('Settings › Backup and restore — people of a members backup', () =>
     expect(within(preview).getByTestId('backup-category-chats')).toHaveTextContent('2 attachments cannot be restored: the file is larger');
     expect(within(preview).getByTestId('backup-category-chats')).toHaveTextContent('A restored chat is closed history');
     expect(within(preview).getByTestId('backup-reconnect-disabled-memory')).toHaveTextContent('4 entries');
+  }, testTimeout(30_000));
+
+  it('shows passwords and keys in the preview: what exists, what has no allowed hosts, and what to enter again', async () => {
+    serve({ options: OPTIONS_ALL });
+    server.use(http.post(`${PROJECT_PATH}/restore_previews`, () => HttpResponse.json(PREVIEW_WITH_SECRETS)));
+    const user = userEvent.setup();
+    mount();
+    const dialog = await chooseFile(user);
+    await user.click(within(dialog).getByTestId('restore-preview-button'));
+    const preview = await within(dialog).findByTestId('restore-preview');
+    expect(within(preview).getByTestId('backup-category-secrets')).toHaveTextContent('3 of 4 can be restored.');
+    expect(within(preview).getByTestId('backup-category-secrets')).toHaveTextContent('1 is kept as it is');
+    expect(within(preview).getByTestId('backup-reconnect-hosts-missing')).toHaveTextContent('GITHUB_TOKEN');
+    expect(within(preview).getByTestId('backup-reconnect-secrets-kept')).toHaveTextContent('EXISTING_KEY');
+    expect(within(preview).getByTestId('backup-reconnect-secret-names')).toHaveTextContent('OTHER_KEY');
   }, testTimeout(30_000));
 });

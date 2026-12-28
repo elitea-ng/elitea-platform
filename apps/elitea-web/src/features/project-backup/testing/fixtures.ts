@@ -157,6 +157,27 @@ export const PREVIEW_WITH_CHATS: RestorePreviewOutput = {
   reconnect: { ...PREVIEW.reconnect, disabled_memory: 4 },
 };
 
+/** A preview of a file with passwords and keys: some secrets exist already, some came without allowed hosts. */
+export const PREVIEW_WITH_SECRETS: RestorePreviewOutput = {
+  ...PREVIEW,
+  id: guid(203),
+  source: { ...PREVIEW.source, encrypted: true },
+  categories: [
+    PREVIEW.categories[0] as RestorePreviewOutput['categories'][number],
+    {
+      category: 'secrets',
+      in_archive: true,
+      selectable: true,
+      selected_by_default: true,
+      count: 4,
+      restorable_count: 3,
+      cannot_restore: [{ reason: 'secret_exists', count: 1 }],
+    },
+  ],
+  objects: [...PREVIEW.objects, { type: 'secret', create: 3, rename: 0, skip: 1 }],
+  reconnect: { ...PREVIEW.reconnect, secrets_kept: ['EXISTING_KEY'], hosts_missing: ['GITHUB_TOKEN'], secret_names: ['OTHER_KEY'] },
+};
+
 export const RESTORE_RUNNING: ProjectRestoreOutput = {
   id: guid(301),
   state: 'running',

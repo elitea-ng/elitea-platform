@@ -1121,7 +1121,7 @@ FROM auth_core__project_role r
 WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
--- Issue 3920: the three permissions of project backup and restore. Shared 0452
+-- Issue 3920: the three permissions of project backup and restore. Shared 0451
 -- grants them to the `admin` role of projects that had per-project rows when it
 -- ran; this seed writes project 1's rows afterwards, so it grants them here.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
