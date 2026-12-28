@@ -43,7 +43,7 @@ export function KeepReadySwitch({ name, checked, onCheckedChange, tokens, doesNo
       <Box sx={rowSx}>
         <Typography
           variant="bodySmall"
-          color="text.secondary"
+          color="role.textMuted"
         >
           {t('features.agents.keepReady.label', 'Keep ready')}
         </Typography>
@@ -56,7 +56,7 @@ export function KeepReadySwitch({ name, checked, onCheckedChange, tokens, doesNo
         {tokens !== undefined && tokens > 0 && (
           <Typography
             variant="bodySmall"
-            color="text.secondary"
+            color="role.textMuted"
             data-testid={`keep-ready-${name}-tokens`}
           >
             {t('features.agents.keepReady.tokens', 'Adds about {{tokens}} tokens to every request.', { tokens })}
@@ -77,7 +77,7 @@ export function KeepReadySwitch({ name, checked, onCheckedChange, tokens, doesNo
       {checked && doesNotFit === true && (
         <Typography
           variant="bodySmall"
-          color="text.secondary"
+          color="role.textMuted"
           role="alert"
           data-testid={`keep-ready-${name}-warning`}
         >
