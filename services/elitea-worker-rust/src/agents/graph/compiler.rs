@@ -801,16 +801,40 @@ impl PipelineNodeRuntimes {
         self
     }
 
-    /// FU-291 D-6: a durable nested pipeline (a fan-out member's Agent called
-    /// it as a tool) journals its direct tool nodes on its own nested thread,
-    /// under `visit`, through that thread's fenced writer.
+    /// FU-291 D-6 / D2a: a durable nested pipeline (a fan-out member's Agent
+    /// called it as a tool) journals its direct tool nodes — and any saved
+    /// pipeline subgraph beneath it — on its own nested thread family, under
+    /// `visit`, through that family's fenced writer.
     pub(crate) fn with_tool_journals(
         mut self,
         journals: Arc<dyn super::node_recovery_runtime::NodeRecoveryFactory>,
         visit: String,
     ) -> Self {
-        self.direct_tool_recovery = Some(journals);
+        self.direct_tool_recovery = Some(Arc::clone(&journals));
         self.tool_visit = Some(Arc::new(visit));
+        if let Some(rebound) = self
+            .application
+            .as_ref()
+            .and_then(|application| application.for_pipeline_tool_journals(journals))
+        {
+            self.application = Some(rebound);
+        }
+        self
+    }
+
+    /// Track D2a: bind the member's durable `/pt1:` admission recursively onto
+    /// nested saved pipelines and scoped Agent participants.
+    pub(crate) fn with_tool_pipelines(
+        mut self,
+        admission: Arc<dyn super::tool_pipeline_threads::ToolPipelineAdmission>,
+    ) -> Self {
+        if let Some(rebound) = self
+            .application
+            .as_ref()
+            .and_then(|application| application.for_tool_pipelines(admission))
+        {
+            self.application = Some(rebound);
+        }
         self
     }
 
@@ -2011,6 +2035,13 @@ impl PipelineDefinition {
 
     pub(crate) fn has_static_interrupts(&self) -> bool {
         !self.interrupt_before.is_empty() || !self.interrupt_after.is_empty()
+    }
+
+    /// Whether the pipeline authors any `interrupt_after` node. Any such node
+    /// may terminate the graph dynamically (e.g. direct `END`, `settings.error_transition: END`,
+    /// or `with_goto([END])`), leaving a paused checkpoint with `pending_nodes: []`.
+    pub(crate) const fn has_static_after(&self) -> bool {
+        !self.interrupt_after.is_empty()
     }
 
     pub(crate) fn static_pause_catalog(&self) -> StaticPauseCatalog {
@@ -3517,14 +3548,11 @@ impl PipelineDefinition {
             .collect()
     }
 
-    /// FU-291 D-7: why a fan-out member cannot run this pipeline as its
-    /// Agent's tool on a durable nested thread yet.
-    pub(crate) fn durable_tool_refusal(&self) -> Option<ToolPipelineCause> {
-        if self.has_application_nodes() {
-            Some(ToolPipelineCause::Agent)
-        } else {
-            None
-        }
+    /// FU-291 D-7 / D2a: multi-thread `/pt1:` durable pipelines now support
+    /// Agent nodes and nested sub-pipelines. `CodeBelowRoot` and
+    /// `ContainsParallel` remain enforced separately by the parallel compiler.
+    pub(crate) const fn durable_tool_refusal() -> Option<ToolPipelineCause> {
+        None
     }
 
     /// FU-291 C3: the text a finished run of this pipeline answers, from its

@@ -44,12 +44,12 @@ function ProposalSummary({ proposal }: { readonly proposal: AgentWorkforcePropos
         {by}
       </Typography>
       {proposal.owner_comment !== null && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('features.agentWorkforce.proposal.ownerComment', 'Owner: {{comment}}', { comment: proposal.owner_comment })}
         </Typography>
       )}
       {proposal.appeal_state !== null && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid={`agent-workforce-appeal-${proposal.id}`}>
+        <Typography variant="bodySmall" data-testid={`agent-workforce-appeal-${proposal.id}`}>
           {t('features.agentWorkforce.proposal.appeal', 'Appeal ({{state}}): {{reason}}', { state: proposal.appeal_state, reason: proposal.appeal_reason ?? '' })}
         </Typography>
       )}
@@ -86,7 +86,7 @@ function ActionBar({ id, abilities, onApprove, onReject, onAskOwner, onOwnerText
     { shown: abilities.decideAppeal, testId: 'uphold', label: t('features.agentWorkforce.action.uphold', 'Uphold'), onClick: () => onAppealDecision(false) },
   ];
   return (
-    <Box sx={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
       {specs
         .filter((spec) => spec.shown)
         .map((spec) => (
@@ -117,7 +117,7 @@ export function ProposalRow({ projectId, agent, proposal, callerId }: ProposalRo
   return (
     <Box
       data-testid={`agent-workforce-proposal-${proposal.id}`}
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', py: '0.5rem', borderBottom: 1, borderColor: 'divider' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, py: 1, borderBottom: 1, borderColor: 'divider' }}
     >
       <ProposalSummary proposal={proposal} />
       <ActionBar

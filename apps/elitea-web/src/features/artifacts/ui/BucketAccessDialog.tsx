@@ -228,13 +228,13 @@ export function BucketAccessDialog(props: BucketAccessDialogProps): ReactNode {
         </Box>
 
         {props.isLoading && (
-          <Typography variant="bodyMedium" color="text.secondary">
+          <Typography variant="bodyMedium">
             {t('artifacts.bucketAccess.loading', 'Loading exceptions…')}
           </Typography>
         )}
 
         {!props.isLoading && rows.length === 0 && (
-          <Typography variant="bodyMedium" color="text.secondary" data-testid="bucket-access-empty">
+          <Typography variant="bodyMedium" data-testid="bucket-access-empty">
             {t('artifacts.bucketAccess.empty', 'No exceptions added yet.')}
           </Typography>
         )}
@@ -251,7 +251,7 @@ export function BucketAccessDialog(props: BucketAccessDialogProps): ReactNode {
             <Typography variant="bodyMedium" sx={cellSx}>
               <ShortIds text={row.name === '' ? `#${row.userId}` : row.name} />
             </Typography>
-            <Typography variant="bodySmall" color="text.secondary" sx={cellSx}>
+            <Typography variant="bodySmall" sx={cellSx}>
               {row.email}
             </Typography>
             <Select

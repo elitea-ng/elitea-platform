@@ -11,7 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentWorkforceProposal } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { hireView, reportView } from '../lib/marketplaceProposal';
@@ -146,6 +148,18 @@ describe('MarketplaceProposals', () => {
     expect(await screen.findByTestId('agent-workforce-report-error-00000010-0000-4000-8001-000000000000')).toBeInTheDocument();
     await userEvent.type(text, 'x'.repeat(520));
     expect(screen.getByTestId('agent-workforce-report-publish-00000010-0000-4000-8001-000000000000')).toBeDisabled();
+  });
+
+  it('spaces the list, the cards and their buttons on the spacing scale', async () => {
+    renderWithQueryAndTheme(<MarketplaceProposals projectId={'00000007-0000-4000-8001-000000000000'} canManage onOpenWizard={vi.fn()} />);
+    const card = await screen.findByTestId('agent-workforce-hire-00000009-0000-4000-8001-000000000000');
+    expect(getComputedStyle(card).gap).toBe(spacingStep(1));
+    expect(rulesOf(card)).toContain(`padding: ${spacingStep(1.5)}`);
+    expect(getComputedStyle(screen.getByTestId('agent-workforce-marketplace')).gap).toBe(spacingStep(1));
+    for (const id of ['hire-open-00000009', 'report-publish-00000010']) {
+      const buttons = screen.getByTestId(`agent-workforce-${id}-0000-4000-8001-000000000000`).parentElement as Element;
+      expect(getComputedStyle(buttons).gap, id).toBe(spacingStep(1));
+    }
   });
 });
 

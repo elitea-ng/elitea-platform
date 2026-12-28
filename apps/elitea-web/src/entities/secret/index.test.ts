@@ -17,6 +17,7 @@ const PUBLIC_SURFACE = [
   'isSecretHideable',
   'maskSecretValue',
   'showSecret',
+  'useBoundSecretHosts',
   'useCreateSecretMutation',
   'useDeleteSecretMutation',
   'useHideSecretMutation',

@@ -201,4 +201,7 @@ var ReasonInHandler = map[Classifier]bool{
 	// the stored row says (MaintenanceAction): turning it off or editing its
 	// text is an ordinary save.
 	ClassifyMaintenance: true,
+	// The default_secrets section asks only when the save turns the host
+	// requirement off, which the stored row says.
+	ClassifySecretHostsRequirement: true,
 }

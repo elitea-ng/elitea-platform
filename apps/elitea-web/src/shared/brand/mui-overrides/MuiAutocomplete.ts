@@ -7,7 +7,7 @@ export const MuiAutocomplete: EliteaComponents['MuiAutocomplete'] = {
   styleOverrides: {
     paper: ({ theme }) => ({
       backgroundColor: theme.vars.palette.background.secondary,
-      border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+      border: `0.0625rem solid ${theme.vars.palette.role.border}`,
       borderRadius: theme.vars.shape.radiusMd,
       boxShadow: theme.vars.palette.boxShadow.tagEditorPaper,
     }),

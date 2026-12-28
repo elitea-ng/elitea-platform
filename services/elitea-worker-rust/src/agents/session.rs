@@ -378,6 +378,21 @@ impl ApplicationRuntimeProjection {
         .await
     }
 
+    pub(crate) async fn install_scope_member_static_resume(
+        &self,
+        events: &[Event],
+        decisions: Vec<super::graph::static_tool_pause::StaticToolDecision>,
+    ) -> Result<(), NativeAgentAssemblyError> {
+        let coordinator = self.resume.as_ref().ok_or_else(invalid_configuration)?;
+        super::application_tools::install_static_application_member_resume(
+            events,
+            decisions,
+            &self.presentations,
+            coordinator,
+        )
+        .await
+    }
+
     pub(crate) fn insert_pipeline_presentation(
         &mut self,
         tool_name: String,
@@ -442,6 +457,9 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// Immutable Orchestrator Preamble + Stage 1 index prepended before
     /// any conversation/application instructions when Orchestrator mode is active.
     orchestrator_preamble: Option<String>,
+    /// Resume-time loader rebuilding dynamic `launch_capability` presentations
+    /// from replayed Main receipts before `prepare_direct_resume` walks chains.
+    launch_resume_preparer: Option<Arc<dyn super::orchestrator::LaunchResumePreparer>>,
     /// Cloud sub-agent host + interactive pause receiver when sub-agents are bound.
     subagent_host: Option<Arc<super::subagents::WorkerSubAgents>>,
     subagent_pause_rx: Option<Arc<super::subagents::SubAgentPauseReceiver>>,
@@ -478,6 +496,7 @@ impl OrdinaryRuntimeBindings {
             egress: elitea_agent_runtime::egress::RunEgress::closed(),
             event_source: None,
             orchestrator_preamble: None,
+            launch_resume_preparer: None,
             subagent_host: None,
             subagent_pause_rx: None,
             external_waits: None,
@@ -719,6 +738,15 @@ impl OrdinaryRuntimeBindings {
     }
 
     #[must_use]
+    pub(crate) fn with_launch_resume_preparer(
+        mut self,
+        preparer: Option<Arc<dyn super::orchestrator::LaunchResumePreparer>>,
+    ) -> Self {
+        self.launch_resume_preparer = preparer;
+        self
+    }
+
+    #[must_use]
     pub(crate) fn with_orchestrator_toolset(mut self, toolset: Arc<dyn Toolset>) -> Self {
         self.toolsets.push(toolset);
         self
@@ -769,8 +797,19 @@ impl OrdinaryRuntimeBindings {
     /// configured toolkits.
     #[must_use]
     pub(crate) fn with_workspace_toolset(mut self, toolset: Arc<dyn Toolset>) -> Self {
+        let toolset = match self.application_runtime.resume.as_ref() {
+            Some(resume) if resume.turn_hold().is_mixed_root() => {
+                resume.turn_hold().hold_effects(toolset)
+            }
+            _ => toolset,
+        };
         self.toolsets.push(toolset);
         self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn toolsets_for_tests(&self) -> &[Arc<dyn Toolset>] {
+        &self.toolsets
     }
 
     /// Add the runtime's read-only sub-agents (#1226), last: `bind` gets the
@@ -842,6 +881,12 @@ impl OrdinaryRuntimeBindings {
             self.tool_call_confirmation.clone(),
             pause_tx,
         );
+        let toolset = match self.application_runtime.resume.as_ref() {
+            Some(resume) if resume.turn_hold().is_mixed_root() => {
+                resume.turn_hold().hold_effects(toolset)
+            }
+            _ => toolset,
+        };
         self.toolsets.push(toolset);
         self.subagent_host = Some(host);
         self.subagent_pause_rx = pause_rx;
@@ -962,67 +1007,6 @@ impl Agent for ClarifyingQuestionEventAgent {
                         yield Err(AdkError::agent("ask_user clarification metadata was duplicated"));
                         return;
                     }
-                }
-                yield Ok(event);
-            }
-        }))
-    }
-}
-
-pub(crate) fn orchestrator_pause_guard_agent(
-    agent: Arc<dyn Agent>,
-    orchestrator_enabled: bool,
-) -> Arc<dyn Agent> {
-    if orchestrator_enabled {
-        Arc::new(OrchestratorPauseGuardAgent { inner: agent })
-    } else {
-        agent
-    }
-}
-
-/// Fail-closed guard stopping the root `LlmAgent` whenever a dynamic
-/// `launch_capability` child enters an interactive pause, because `adk-agent`'s
-/// `ToolExecutor` wraps tool `Err`s back into data for follow-up LLM turns.
-pub(crate) struct OrchestratorPauseGuardAgent {
-    inner: Arc<dyn Agent>,
-}
-
-#[async_trait]
-impl Agent for OrchestratorPauseGuardAgent {
-    fn name(&self) -> &str {
-        self.inner.name()
-    }
-
-    fn description(&self) -> &str {
-        self.inner.description()
-    }
-
-    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
-        self.inner.sub_agents()
-    }
-
-    async fn run(&self, context: Arc<dyn InvocationContext>) -> adk_rust::Result<EventStream> {
-        let mut events = self.inner.run(context).await?;
-        Ok(Box::pin(async_stream::stream! {
-            while let Some(event) = adk_rust::futures::StreamExt::next(&mut events).await {
-                let event = match event {
-                    Ok(event) => event,
-                    Err(error) => {
-                        yield Err(error);
-                        return;
-                    }
-                };
-                if event.tool_results().into_iter().any(|result| {
-                    result.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
-                        && super::orchestrator::is_orchestrator_child_pause_unsupported(result.response)
-                }) {
-                    yield Err(AdkError::new(
-                        adk_rust::ErrorComponent::Agent,
-                        adk_rust::ErrorCategory::Unsupported,
-                        super::orchestrator::ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_CODE,
-                        "The launched agent or pipeline paused for interactive input or approval. Select it directly in chat to run interactive pauses.",
-                    ));
-                    return;
                 }
                 yield Ok(event);
             }
@@ -5268,7 +5252,8 @@ fn build_runtime_agent(
         egress,
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
-        orchestrator_preamble,
+        orchestrator_preamble: _,
+        launch_resume_preparer: _,
         subagent_host: _,
         subagent_pause_rx,
         external_waits,
@@ -5326,10 +5311,7 @@ fn build_runtime_agent(
     // calls (ADR-0045 Amendment 1).
     let agent = super::external_wait::external_wait_pause_agent(agent, external_waits);
     let agent = delegated_authorization_agent(agent, delegated_authorization.clone(), egress);
-    let agent = orchestrator_pause_guard_agent(
-        clarifying_question_agent(agent, internal_tools),
-        orchestrator_preamble.is_some(),
-    );
+    let agent = clarifying_question_agent(agent, internal_tools);
     let agent = application_events.map_or(agent.clone(), |events| {
         application_event_agent(
             agent,
@@ -5476,6 +5458,7 @@ async fn prepare_direct_resume(
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
         orchestrator_preamble,
+        launch_resume_preparer,
         subagent_host,
         subagent_pause_rx,
         external_waits,
@@ -5553,6 +5536,16 @@ async fn prepare_direct_resume(
             (replay_model, run_input, toolsets, false)
         }
         ResolvedDirectHitlStart::StaticTools(decisions) => {
+            if application_tools.allows_dynamic_calls()
+                && let Some(preparer) = launch_resume_preparer.as_ref()
+            {
+                let calls = collect_root_launch_capability_calls(&events)?;
+                if !calls.is_empty() {
+                    preparer
+                        .prepare_resume_calls(&events, &calls, &application_tools)
+                        .await?;
+                }
+            }
             let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
             let prepared = super::application_tools::prepare_static_application_resume(
                 &events,
@@ -5573,6 +5566,16 @@ async fn prepare_direct_resume(
             )
         }
         ResolvedDirectHitlStart::Nested(decisions) => {
+            if application_tools.allows_dynamic_calls()
+                && let Some(preparer) = launch_resume_preparer.as_ref()
+            {
+                let calls = collect_root_launch_capability_calls(&events)?;
+                if !calls.is_empty() {
+                    preparer
+                        .prepare_resume_calls(&events, &calls, &application_tools)
+                        .await?;
+                }
+            }
             let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
             let prepared = prepare_nested_application_resume(
                 &events,
@@ -5726,6 +5729,7 @@ async fn prepare_direct_resume(
         .with_steering(steering)
         .with_egress(egress)
         .with_orchestrator_preamble(orchestrator_preamble)
+        .with_launch_resume_preparer(launch_resume_preparer)
         .with_existing_subagent_runtime(subagent_host, subagent_pause_rx)
         .with_external_waits(external_waits),
         parallel_applications,
@@ -5840,6 +5844,45 @@ where
             idle_compaction: false,
         },
     ))
+}
+
+pub(super) fn collect_root_launch_capability_calls(
+    events: &[Event],
+) -> Result<Vec<(String, Value)>, NativeAgentAssemblyError> {
+    let started = super::application_tools::started_root_application_call_ids(events);
+    let mut answered = std::collections::HashSet::new();
+    for event in events {
+        if event.branch == super::events::APPLICATION_BRANCH_ROOT || event.branch.is_empty() {
+            for result in event.tool_results() {
+                if result.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
+                    && let Some(call_id) = result.call_id
+                {
+                    answered.insert(call_id.to_owned());
+                }
+            }
+        }
+    }
+    let mut calls = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for event in events {
+        if event.branch != super::events::APPLICATION_BRANCH_ROOT && !event.branch.is_empty() {
+            continue;
+        }
+        for call in event.tool_calls() {
+            if call.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
+                && let Some(call_id) = call.call_id
+                && started.contains(call_id)
+                && !answered.contains(call_id)
+                && seen.insert(call_id.to_owned())
+            {
+                if calls.len() >= super::orchestrator::MAX_DYNAMIC_LAUNCH_CALLS {
+                    return Err(invalid_configuration());
+                }
+                calls.push((call_id.to_owned(), call.args.clone()));
+            }
+        }
+    }
+    Ok(calls)
 }
 
 fn direct_hitl_error(error: &DirectHitlError) -> NativeAgentAssemblyError {

@@ -482,6 +482,10 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 	if len(matched) == 0 {
 		return res, nil
 	}
+	once, skip, err := w.onceRuleOf(ctx, row)
+	if err != nil || skip {
+		return res, err
+	}
 	var facts rowFacts
 	for _, route := range matched {
 		ch := w.channelsOf(route)
@@ -500,6 +504,11 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 			// later if the person gains the view (only a re-read within the
 			// overlap window might still reach it).
 			if !w.scope.allows(ctx, user, row.projectID) {
+				continue
+			}
+			if again, err := w.repeats(ctx, once, route, user, row); err != nil {
+				return res, err
+			} else if again {
 				continue
 			}
 			if facts.subject == nil {

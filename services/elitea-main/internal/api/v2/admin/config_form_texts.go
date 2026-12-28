@@ -349,10 +349,11 @@ var formTexts = map[string]formSectionText{
 	},
 	"default_secrets": {
 		title:       "Default secrets",
-		description: "Choose which secret names are treated as defaults.",
+		description: "Choose which secret names are treated as defaults, and whether project secrets need a list of allowed hosts.",
 		fields: map[string]formFieldText{
 			"default_secret_keys":       {title: "Default secret names", description: "Names that count as default secrets. The values stay in the project vault."},
 			"ignore_default_secret_api": {title: "Restrict access", description: "Hides the default names and blocks changes to them through the API, unless the request carries the project secret header."},
+			"require_secret_hosts":      {title: "Require allowed hosts", description: "When on, a reference to a project secret that has no list of allowed hosts is refused wherever the value is sent to a host. A secret that has a list is used only for the hosts on it, whatever this setting is."},
 		},
 	},
 	"delegation": {

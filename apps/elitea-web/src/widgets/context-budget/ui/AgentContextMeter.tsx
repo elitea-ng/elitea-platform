@@ -60,7 +60,7 @@ export function AgentContextMeter({ projectId, conversationId, participantId }: 
             sx={(theme: Theme) => ({
               position: 'absolute',
               inset: 0,
-              backgroundColor: theme.vars.palette.border.lines,
+              backgroundColor: theme.vars.palette.role.border,
               borderRadius: theme.vars.shape.radiusPill,
             })}
           />
@@ -71,12 +71,12 @@ export function AgentContextMeter({ projectId, conversationId, participantId }: 
               top: 0,
               bottom: 0,
               width: `${meter.percentage}%`,
-              backgroundColor: high ? theme.vars.palette.warning.yellow : theme.vars.palette.success.main,
+              backgroundColor: high ? theme.vars.palette.warning.yellow : theme.vars.palette.role.success,
               borderRadius: theme.vars.shape.radiusPill,
             })}
           />
         </Box>
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('widgets.contextBudget.agent.percentage', '{{percentage}}%', { percentage: meter.percentage })}
           <Box component="span" sx={visuallyHidden}>
             {` ${title}`}

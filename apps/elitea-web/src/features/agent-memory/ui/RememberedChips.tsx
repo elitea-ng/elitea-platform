@@ -58,9 +58,10 @@ const chipSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: '0.5rem',
-  padding: '0.5rem 0.75rem',
-  marginBottom: '0.75rem',
+  gap: 1,
+  py: 1,
+  px: 1.5,
+  marginBottom: 1.5,
   borderRadius: theme.vars.shape.radiusMd,
   background: theme.vars.palette.background.secondary,
   border: `0.0625rem solid ${theme.vars.palette.border.cardsOutlines}`,
@@ -136,7 +137,7 @@ function RememberedEntryChip({ entry, projectId, applicationId, agentName }: Rem
   if (forgotten) {
     return (
       <Box sx={chipSx} data-testid={testId} data-state="forgotten">
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('features.agentMemory.chip.forgotten', '{{name}} forgot this.', { name })}
         </Typography>
       </Box>

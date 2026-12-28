@@ -248,7 +248,7 @@ const headerRowSx: SxProps<Theme> = (theme) => ({
   width: '100%',
   minHeight: '2.25rem',
   backgroundColor: theme.vars.palette.background.userInputBackground,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusMd,
   overflow: 'hidden',
 });
@@ -257,7 +257,7 @@ const headerCheckboxCellSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  padding: '0.25rem',
+  padding: 0.5,
 };
 
 const headerCellSx =
@@ -265,21 +265,21 @@ const headerCellSx =
   () => ({
     display: 'flex',
     alignItems: 'center',
-    gap: '0.25rem',
+    gap: 0.5,
     padding: '0.25rem 0.75rem',
     minWidth: 0,
     overflow: 'hidden',
     ...(align === 'right' ? { justifyContent: 'flex-end' } : {}),
   });
 
-/* A table header is `labelMedium` in the dim `text.primary` token (spec §2),
+/* A table header is `labelMedium` in the dim `role.textMuted` colour (spec §2),
  * the same as MuiTableCell.head and the DataGrid header. */
 const headerTextSx: SxProps<Theme> = (theme) => ({
   minWidth: 0,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
 });
 
 /* `opacity: 0.7` until the column is the sorted one — the reference's
@@ -295,7 +295,7 @@ const sortButtonSx =
     background: 'transparent',
     cursor: 'pointer',
     borderRadius: theme.vars.shape.radiusPill,
-    color: theme.vars.palette.text.primary,
+    color: theme.vars.palette.role.textMuted,
     opacity: isActive ? 1 : 0.7,
     transition: 'opacity 0.2s ease',
     '&:hover': { opacity: 1 },
@@ -346,8 +346,8 @@ const typeCellSx: SxProps<Theme> = {
   justifyContent: 'center',
   alignSelf: 'start',
   paddingTop: '0.8rem',
-  paddingLeft: '0.5rem',
-  paddingRight: '0.5rem',
+  paddingLeft: 1,
+  paddingRight: 1,
   '& > svg': { width: '1.125rem', height: '1.125rem', display: 'block' },
 };
 
@@ -377,13 +377,13 @@ const dateCellSx: SxProps<Theme> = {
   padding: '0.5rem 0.8rem',
 };
 
-/* `NotificationTable.jsx:200-206`: a READ row's timestamp is `text.primary`
- * and an UNREAD one's is `text.secondary` — the brighter of the two — so the
+/* `NotificationTable.jsx:200-206`: a READ row's timestamp is `role.textMuted`
+ * and an UNREAD one's is `role.text` — the brighter of the two — so the
  * date column carries the same unread signal the message does. */
 const dateTextSx =
   (isSeen: boolean): SxProps<Theme> =>
   (theme) => ({
     paddingTop: '0.3rem',
-    color: isSeen ? theme.vars.palette.text.primary : theme.vars.palette.text.secondary,
+    color: isSeen ? theme.vars.palette.role.textMuted : theme.vars.palette.role.text,
     whiteSpace: 'nowrap',
   });

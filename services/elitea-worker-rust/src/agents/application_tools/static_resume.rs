@@ -11,6 +11,17 @@ pub(crate) async fn install_static_application_resume(
     coordinator.install_root(resumes).await
 }
 
+/// Install a static/Printer resume for one fan-out member (`install_member`).
+pub(crate) async fn install_static_application_member_resume(
+    events: &[Event],
+    decisions: Vec<StaticToolDecision>,
+    applications: &ApplicationToolPresentationCatalog,
+    coordinator: &ApplicationResumeCoordinator,
+) -> Result<(), NativeAgentAssemblyError> {
+    let (resumes, _) = build_static_application_resumes(events, decisions, applications)?;
+    coordinator.install_member(resumes).await
+}
+
 pub(crate) async fn prepare_static_application_resume(
     events: &[Event],
     decisions: Vec<StaticToolDecision>,
@@ -139,10 +150,10 @@ fn insert_static_request(
     request: Box<PipelineStaticToolResume>,
 ) -> Result<(), NativeAgentAssemblyError> {
     let mut current = builders;
-    let mut catalog = applications;
+    let mut catalog = applications.clone();
     for (index, hop) in chain.iter().rev().enumerate() {
         let child_catalog = catalog
-            .child_tools(&hop.tool_name)
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
             .ok_or_else(invalid_configuration)?;
         if completed_application_calls(events, &hop.event_id)?.contains_key(&hop.call_id) {
             return Err(invalid_configuration());
@@ -151,7 +162,7 @@ fn insert_static_request(
         let history = if is_pipeline {
             Vec::new()
         } else {
-            let task = application_task_with_variables(&hop.arguments)?;
+            let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
             let mut history = vec![Content::new("user").with_text(task)];
             history.extend(application_resume_history(
                 events,
@@ -191,10 +202,10 @@ fn insert_static_scope_request(
     decision: StaticToolDecision,
 ) -> Result<(), NativeAgentAssemblyError> {
     let mut current = builders;
-    let mut catalog = applications;
+    let mut catalog = applications.clone();
     for (index, hop) in chain.iter().rev().enumerate() {
         let child_catalog = catalog
-            .child_tools(&hop.tool_name)
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
             .ok_or_else(invalid_configuration)?;
         if completed_application_calls(events, &hop.event_id)?.contains_key(&hop.call_id) {
             return Err(invalid_configuration());
@@ -203,7 +214,7 @@ fn insert_static_scope_request(
         let history = if pipeline {
             Vec::new()
         } else {
-            let task = application_task_with_variables(&hop.arguments)?;
+            let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
             let mut value = vec![Content::new("user").with_text(task)];
             value.extend(application_resume_history(
                 events,

@@ -400,6 +400,19 @@ describe('brand.onBrand reaches the labels of brand-coloured roles', () => {
     }
   });
 
+  it('gives role.onDangerFill the onBrand value when the error fill has the brand colour, unless it is tuned', () => {
+    for (const scheme of SCHEMES) {
+      const at = DEFAULT_BRAND_PACK.schemes[scheme];
+      const record: SchemeRecord = { 'primary.main': at['error.main'] as string };
+      const input: BrandInput = { ...brand, onBrand: ON_BRAND };
+      const label = (extra: SchemeRecord) => resolveScheme({ ...record, ...extra }, input, scheme)['role.onDangerFill'];
+      expect(label({}), scheme).toBe(ON_BRAND);
+      expect(label({ 'role.onDangerFill': at['role.onDangerFill'] as string }), scheme).toBe(ON_BRAND);
+      expect(label({ 'role.onDangerFill': TUNED }), scheme).toBe(TUNED);
+      expect(resolveScheme(record, input, scheme)['error.contrastText'], scheme).toBe(at['error.contrastText']);
+    }
+  });
+
   it('leaves role.onPrimary alone when the pack has no onBrand', () => {
     for (const scheme of SCHEMES) {
       const atDefaultHue = resolveScheme({}, brand, scheme)['role.onPrimary'];

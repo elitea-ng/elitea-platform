@@ -67,7 +67,8 @@ use tracing::Instrument as _;
 use super::application_tools::{
     ApplicationEventSender, ApplicationEventSignal, ApplicationToolInvocationContext,
     MAX_APPLICATION_TASK_BYTES, application_event_channel_error, application_task,
-    child_execution_error, nested_interrupt_result, tool_input_error,
+    child_execution_error, nested_interrupt_result, nested_interrupt_result_with_cards,
+    tool_input_error,
 };
 use super::application_tools::{ApplicationResumeCoordinator, PIPELINE_APPLICATION_AGENT_TYPE};
 use super::events::{
@@ -451,11 +452,38 @@ impl PipelineToolCallLineage {
 }
 
 pub(crate) const STATIC_TOOL_THREAD_METADATA_KEY: &str = "elitea.pipeline.static-tool-thread.v1";
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct OrchestratorLaunchThreadRef {
+    launch_id: String,
+    launch_digest_sha256: String,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct StaticToolThreadReceipt {
     schema: String,
     lineage: PipelineToolCallLineage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    orchestrator_launch: Option<OrchestratorLaunchThreadRef>,
+}
+
+fn expected_receipt_thread(
+    conversation: &str,
+    receipt: &StaticToolThreadReceipt,
+) -> Result<String, NativeAgentAssemblyError> {
+    if let Some(ref_) = &receipt.orchestrator_launch {
+        if receipt.lineage.tool_name != super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME {
+            return Err(invalid_boundary());
+        }
+        return super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+            conversation,
+            &ref_.launch_id,
+            &ref_.launch_digest_sha256,
+        )
+        .map_err(|_| invalid_boundary());
+    }
+    static_checkpoint_thread(conversation, &receipt.lineage)
 }
 
 /// Match a private producer receipt to the exact model call already admitted by the projector.
@@ -484,7 +512,7 @@ pub(crate) fn static_thread_for_projected_call(
     {
         return Err(invalid_boundary());
     }
-    let thread = static_checkpoint_thread(conversation, &receipt.lineage)?;
+    let thread = expected_receipt_thread(conversation, &receipt)?;
     if event
         .provider_metadata
         .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
@@ -522,12 +550,15 @@ pub(crate) fn validate_static_thread_for_saved_start(
     }
     let receipt: StaticToolThreadReceipt =
         serde_json::from_str(raw).map_err(|_| invalid_boundary())?;
-    let (conversation, _) = root_thread
-        .rsplit_once("/static-v1:")
-        .ok_or_else(invalid_boundary)?;
+    let (conversation, _) = if receipt.orchestrator_launch.is_some() {
+        root_thread.rsplit_once("/orch-v1:")
+    } else {
+        root_thread.rsplit_once("/static-v1:")
+    }
+    .ok_or_else(invalid_boundary)?;
     if receipt.schema != STATIC_TOOL_THREAD_METADATA_KEY
         || receipt.lineage != *lineage
-        || static_checkpoint_thread(conversation, lineage)? != root_thread
+        || expected_receipt_thread(conversation, &receipt)? != root_thread
         || event
             .provider_metadata
             .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
@@ -953,6 +984,18 @@ pub(crate) struct PipelineToolResume {
 }
 
 impl PipelineToolResume {
+    #[cfg(test)]
+    pub(crate) fn for_route_test(interrupt_id: &str, thread_id: &str) -> Self {
+        Self {
+            interrupt_id: interrupt_id.to_owned(),
+            thread_id: thread_id.to_owned(),
+            checkpoint: Checkpoint::new(thread_id, State::new(), 0, Vec::new()),
+            descendant_checkpoints: Vec::new(),
+            catalog: None,
+            resume_state: State::new(),
+        }
+    }
+
     #[must_use]
     pub(crate) fn interrupt_id(&self) -> &str {
         &self.interrupt_id
@@ -1140,6 +1183,19 @@ pub(crate) fn pipeline_pause_identity(
             .collect(),
         pending,
     }))
+}
+
+enum DrainChildOutcome {
+    Completed(Value),
+    Interrupted(Value),
+}
+
+impl DrainChildOutcome {
+    fn into_value(self) -> Value {
+        match self {
+            Self::Completed(value) | Self::Interrupted(value) => value,
+        }
+    }
 }
 
 /// Who the child is, for the one call being drained.
@@ -1330,6 +1386,16 @@ pub(crate) fn printer_pause_unsupported_result(
     })
 }
 
+/// Durable receipt metadata attached when `launch_capability` executes a
+/// saved pipeline directly as an `orchestrator_launch` scope.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct OrchestratorPipelineLaunchBinding {
+    pub(super) launch_id: String,
+    pub(super) launch_digest_sha256: String,
+    pub(super) definition_sha256: [u8; 32],
+    pub(super) child_thread_id: String,
+}
+
 /// One saved pipeline exposed to the parent model as a `task` tool.
 pub(super) struct ApplicationPipelineTool {
     name: String,
@@ -1353,6 +1419,8 @@ pub(super) struct ApplicationPipelineTool {
     /// #3424: the call is made beneath a pipeline root, whose Printer pauses
     /// are refused by name when reached instead of shown as a card.
     under_graph_root: bool,
+    /// Set only for a saved pipeline executed directly via `launch_capability`.
+    orchestrator_launch: Option<OrchestratorPipelineLaunchBinding>,
 }
 
 /// What one pipeline child needs from the parent that calls it.
@@ -1366,6 +1434,7 @@ pub(super) struct PipelineToolParentBinding {
         Option<Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>>,
     /// #3424: the parent is an Agent node beneath a pipeline root.
     pub(super) under_graph_root: bool,
+    pub(super) orchestrator_launch: Option<OrchestratorPipelineLaunchBinding>,
 }
 
 impl ApplicationPipelineTool {
@@ -1390,6 +1459,7 @@ impl ApplicationPipelineTool {
             definition_sha256,
             tool_journals: parent.tool_journals,
             under_graph_root: parent.under_graph_root,
+            orchestrator_launch: parent.orchestrator_launch,
         }
     }
 }
@@ -1566,6 +1636,31 @@ impl ApplicationPipelineTool {
         ctx: &dyn ToolContext,
         arguments: &Value,
     ) -> adk_rust::Result<String> {
+        if let Some(binding) = &self.orchestrator_launch {
+            let Some(coordinator) = &self.resume else {
+                return Err(child_execution_error());
+            };
+            coordinator
+                .pipeline_call_lineage(
+                    ctx.invocation_id(),
+                    ctx.function_call_id(),
+                    &self.name,
+                    arguments,
+                )
+                .await
+                .map_err(|_| child_execution_error())?;
+            let expected =
+                super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+                    &self.conversation_thread_id,
+                    &binding.launch_id,
+                    &binding.launch_digest_sha256,
+                )
+                .map_err(|_| child_execution_error())?;
+            if expected != binding.child_thread_id {
+                return Err(child_execution_error());
+            }
+            return Ok(binding.child_thread_id.clone());
+        }
         let static_tool = self.definition.has_static_interrupts()
             || self.has_scoped_action_nodes_in_scope()
             || self
@@ -1611,32 +1706,25 @@ impl ApplicationPipelineTool {
         }
     }
 
-    /// #3424: whether this call's Printer pauses are bound as static `after`
-    /// pauses: only on the call's lineage thread, never beneath a pipeline root.
+    /// #3424 / D1b / D2a: whether this call's Printer pauses are bound as static
+    /// `after` pauses: on a `/static-v1:`, `/orch-v1:`, or durable `/pt1:` call
+    /// thread, never beneath a pipeline root.
     fn binds_printer_pauses(&self, thread_id: &str) -> bool {
-        !self.under_graph_root && thread_id.contains("/static-v1:")
+        !self.under_graph_root
+            && (thread_id.contains("/static-v1:")
+                || thread_id.contains("/orch-v1:")
+                || thread_id.contains(super::graph::tool_pipeline_threads::THREAD_SEGMENT))
     }
 
-    /// Whether this pipeline holds anything a durable nested thread cannot
-    /// carry: a static pause, a scoped ordinary descendant or a composed child
-    /// pipeline. D-7 refuses those before the run; this is the runtime guard.
-    fn durable_unsupported(&self) -> bool {
-        // Review N1: assembly refuses these too (D-7); the runtime guard holds
-        // on its own.
-        self.definition.durable_tool_refusal().is_some()
-            || self.definition.has_static_interrupts()
-            || self
-                .runtimes
-                .composition_definitions()
-                .is_some_and(|definitions| !definitions.is_empty())
-            || self
-                .runtimes
-                .application_scopes()
-                .is_some_and(super::pipeline::scoped_applications::PipelineApplicationScopeRegistry::has_ordinary_applications)
+    /// Runtime guard for durable nested threads: `Agent`, static pauses,
+    /// composed child pipelines, and scoped ordinary descendants are supported
+    /// via multi-thread `/pt1:` admission in Track D2a.
+    fn durable_unsupported() -> bool {
+        super::graph::compiler::PipelineDefinition::durable_tool_refusal().is_some()
     }
 
-    /// Admit the call's nested thread and read its latest row, retrying a
-    /// transient store failure in process (C5). `Err(result)` is the typed
+    /// Admit the call's nested thread family and read its latest row, retrying
+    /// a transient store failure in process (C5). `Err(result)` is the typed
     /// tool error the model reads past the member's bound (D3).
     async fn admit_durable(
         &self,
@@ -1644,6 +1732,7 @@ impl ApplicationPipelineTool {
         admission: &dyn super::graph::tool_pipeline_threads::ToolPipelineAdmission,
         agent_thread: &str,
         lineage: &PipelineToolCallLineage,
+        descendant_paths: &[String],
     ) -> adk_rust::Result<
         Result<
             (
@@ -1658,7 +1747,12 @@ impl ApplicationPipelineTool {
             attempt += 1;
             let read = async {
                 let admitted = admission
-                    .admit_tool_pipeline(agent_thread, lineage, self.definition_sha256)
+                    .admit_tool_pipeline(
+                        agent_thread,
+                        lineage,
+                        self.definition_sha256,
+                        descendant_paths,
+                    )
                     .await?;
                 let latest = admitted.writer.load(&admitted.thread_id).await?;
                 Ok::<_, adk_rust::graph::GraphError>((admitted, latest))
@@ -1736,37 +1830,204 @@ impl ApplicationPipelineTool {
             return runtimes;
         };
         let purposes = child_owner.requested_purposes();
-        let Ok(provider) =
-            super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_saved_tool_pipeline(
-                registrar,
-                parent_scope,
-                "agent_native",
-                agent_thread,
-                child_thread,
-                tool,
-                invocation_id,
-                batch,
-                ordinal_u32,
-                call,
-                tool,
-                args_digest,
-                &child_owner,
-                purposes,
-            )
-        else {
-            return runtimes;
+        let provider = if let Some(binding) = &self.orchestrator_launch {
+            if child_owner.frozen_definition_sha256
+                != crate::sandbox::code_recovery::hex(&binding.definition_sha256)
+            {
+                return runtimes;
+            }
+            let Ok(provider) =
+                super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_orchestrator_launch(
+                    registrar,
+                    None,
+                    &super::pipeline::saved_child_scope_provider::OrchestratorLaunchScopeParams {
+                        parent_thread_id: &self.conversation_thread_id,
+                        launch_id: &binding.launch_id,
+                        launch_digest_sha256: &binding.launch_digest_sha256,
+                        original_invocation_id: invocation_id,
+                        original_batch_event_id: batch,
+                        ordinal: ordinal_u32,
+                        original_call_id: call,
+                        arguments_sha256: args_digest,
+                    },
+                    &child_owner,
+                    purposes,
+                )
+            else {
+                return runtimes;
+            };
+            provider
+        } else {
+            // Chain `parent_scope` when a launched Saved Agent calls a Saved
+            // Pipeline tool so Main verifies the edge against the launched
+            // Agent's `orchestrator_launch` receipt rather than the ad-hoc root.
+            let orch_parent = super::application_tools::current_orchestrator_launch_scope();
+            let (effective_parent, effective_agent_thread) = match (parent_scope, orch_parent) {
+                (Some(parent), _) => (Some(parent), agent_thread.to_owned()),
+                (None, Some(orch))
+                    if orch.agent_thread == agent_thread
+                        || orch.agent_thread.rsplit_once("/orch-v1:").is_some_and(
+                            |(parent, suffix)| {
+                                parent == agent_thread
+                                    && suffix.len() == 64
+                                    && suffix
+                                        .bytes()
+                                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                            },
+                        ) =>
+                {
+                    (Some(orch.parent_scope), orch.agent_thread)
+                }
+                (None, Some(_)) => {
+                    return runtimes;
+                }
+                (None, None) => (None, agent_thread.to_owned()),
+            };
+            let Ok(provider) =
+                super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_saved_tool_pipeline(
+                    registrar,
+                    effective_parent,
+                    "agent_native",
+                    &effective_agent_thread,
+                    child_thread,
+                    tool,
+                    invocation_id,
+                    batch,
+                    ordinal_u32,
+                    call,
+                    tool,
+                    args_digest,
+                    &child_owner,
+                    purposes,
+                )
+            else {
+                return runtimes;
+            };
+            provider
         };
         runtimes.with_saved_child_scope_provider(Arc::new(provider))
     }
 
-    /// FU-291 D-3/D-4: one call by a fan-out member's Agent, on the nested
-    /// thread the member's own family admits for the captured call lineage,
-    /// durable before the nested graph's first effect. A completed thread
-    /// answers its stored result and is never re-entered or written (C3); a
-    /// pending one re-enters at its frontier; none starts fresh.
+    /// Validate a durable `/pt1:` continuation strictly against authoritative
+    /// PostgreSQL checkpoints (never trusting serialized pending blobs over
+    /// stored checkpoint IDs or frontiers).
+    async fn prepare_durable_resume(
+        &self,
+        resume: super::application_tools::ChildApplicationResume,
+        arguments: &Value,
+        thread_id: &str,
+        latest: Option<&Checkpoint>,
+        checkpointer: &dyn Checkpointer,
+        lineage: &PipelineToolCallLineage,
+    ) -> adk_rust::Result<PipelineResume> {
+        let prepared = resume.into_pipeline_with_static(
+            &self.name,
+            arguments,
+            &self.definition,
+            &self.runtimes,
+            thread_id,
+        )?;
+        let stored = latest.ok_or_else(tool_input_error)?;
+        if prepared.checkpoint.thread_id != thread_id
+            || stored.thread_id != thread_id
+            || prepared.checkpoint.checkpoint.checkpoint_id != stored.checkpoint_id
+            || prepared.checkpoint.checkpoint.pending_nodes != stored.pending_nodes
+        {
+            return Err(tool_input_error());
+        }
+        let actual_catalog = self.runtimes.checkpoint_catalog();
+        match (&prepared.checkpoint.catalog, actual_catalog) {
+            (Some(recorded), Some(actual)) if recorded == actual => {}
+            (None, Some(actual)) if !actual.descendants.is_empty() => {
+                return Err(tool_input_error());
+            }
+            (None, _) => {}
+            _ => return Err(tool_input_error()),
+        }
+        for descendant in &prepared.checkpoint.descendant_checkpoints {
+            let stored_desc = checkpointer
+                .load(&descendant.thread_id)
+                .await
+                .map_err(|_| child_execution_error())?
+                .ok_or_else(tool_input_error)?;
+            if stored_desc.checkpoint_id != descendant.checkpoint_id
+                || stored_desc.pending_nodes != descendant.pending_nodes
+            {
+                return Err(tool_input_error());
+            }
+        }
+        if !prepared.scopes.is_empty() {
+            let registry = self
+                .runtimes
+                .application_scopes()
+                .ok_or_else(tool_input_error)?;
+            let catalog = self
+                .runtimes
+                .checkpoint_catalog()
+                .ok_or_else(tool_input_error)?;
+            registry
+                .validate_catalog(&self.definition, catalog)
+                .map_err(|_| tool_input_error())?;
+            let mut proved = Vec::with_capacity(prepared.scopes.len());
+            for scope in prepared.scopes {
+                let proof = registry
+                    .validate_continuation(thread_id, checkpointer, &scope.route, &scope.events)
+                    .await
+                    .map_err(|_| tool_input_error())?;
+                proved.push((proof, scope.decisions));
+            }
+            for (proof, decisions) in proved {
+                proof
+                    .install(decisions)
+                    .await
+                    .map_err(|_| tool_input_error())?;
+            }
+        }
+        if !prepared.static_scopes.is_empty() {
+            let registry = self
+                .runtimes
+                .application_scopes()
+                .ok_or_else(tool_input_error)?;
+            let catalog = self
+                .runtimes
+                .checkpoint_catalog()
+                .ok_or_else(tool_input_error)?;
+            registry
+                .validate_catalog(&self.definition, catalog)
+                .map_err(|_| tool_input_error())?;
+            let mut proved = Vec::with_capacity(prepared.static_scopes.len());
+            for scope in prepared.static_scopes {
+                let proof = registry
+                    .validate_saved_tool_continuation(
+                        thread_id,
+                        checkpointer,
+                        &scope.route,
+                        &scope.events,
+                        lineage,
+                    )
+                    .await
+                    .map_err(|_| tool_input_error())?;
+                proved.push((proof, scope.decisions));
+            }
+            for (proof, decisions) in proved {
+                proof
+                    .install_static(decisions)
+                    .await
+                    .map_err(|_| tool_input_error())?;
+            }
+        }
+        Ok(PipelineResume::from_state(prepared.checkpoint.resume_state))
+    }
+
+    /// FU-291 D-3/D-4 / D2a: one call by a fan-out member's Agent, on the
+    /// nested thread family the member admits for the captured call lineage,
+    /// durable before the nested graph's first effect. Supports Postgres-
+    /// authoritative pause/resume across `Agent`, static, `Printer`, and
+    /// composed sub-pipeline nodes. A completed thread answers its stored
+    /// result and is never re-entered or written (C3).
     #[allow(
         clippy::too_many_lines,
-        reason = "Keep durable lineage check, definition digest proof, scope binding, and child drain together."
+        reason = "Keep durable lineage check, definition digest proof, Postgres resume validation, scope binding, and child drain together."
     )]
     async fn invoke_durable(
         &self,
@@ -1778,10 +2039,15 @@ impl ApplicationPipelineTool {
             Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
         >,
     ) -> adk_rust::Result<Value> {
-        let task = application_task(&arguments)
-            .map_err(|_| tool_input_error())?
-            .to_owned();
-        if self.durable_unsupported() {
+        let task = if self.orchestrator_launch.is_some() {
+            super::application_tools::orchestrator_launch_task(&arguments)
+                .map_err(|_| tool_input_error())?
+        } else {
+            application_task(&arguments)
+                .map_err(|_| tool_input_error())?
+                .to_owned()
+        };
+        if Self::durable_unsupported() {
             return Err(child_execution_error());
         }
         let lineage = self
@@ -1808,19 +2074,27 @@ impl ApplicationPipelineTool {
             );
             return Ok(tool_definition_refusal_result(&self.name, code));
         }
+        let descendant_paths: Vec<String> = self
+            .runtimes
+            .checkpoint_catalog()
+            .map(|catalog| catalog.descendants.keys().cloned().collect())
+            .unwrap_or_default();
         let (admitted, latest) = match self
-            .admit_durable(ctx.as_ref(), admission.as_ref(), &agent_thread, &lineage)
+            .admit_durable(
+                ctx.as_ref(),
+                admission.as_ref(),
+                &agent_thread,
+                &lineage,
+                &descendant_paths,
+            )
             .await?
         {
             Ok(admitted) => admitted,
             Err(refused) => return Ok(refused),
         };
         tracing::Span::current().record("resumed", latest.is_some());
-        // FU-338: a thread runs, and a finished thread answers, only under the
-        // definition its first admission stamped: compared before any nested
-        // work and before a stored result is projected (the projection is the
-        // definition's result policy, so only the same definition reproduces
-        // the uninterrupted call's answer byte for byte).
+        // FU-338: verify the stamped definition digest before any resume or
+        // stored result projection.
         if let Some(code) = definition_refusal(admitted.definition_sha256, self.definition_sha256) {
             elitea_faults::fault!(
                 tracing::Level::WARN,
@@ -1831,7 +2105,34 @@ impl ApplicationPipelineTool {
             );
             return Ok(tool_definition_refusal_result(&self.name, code));
         }
-        if let Some(finished) = latest.as_ref().filter(|row| row.pending_nodes.is_empty()) {
+        let resume = match &self.resume {
+            Some(coordinator) => {
+                coordinator
+                    .take(ctx.invocation_id(), ctx.function_call_id())
+                    .await?
+            }
+            None => None,
+        };
+        if let Some(resume) = &resume
+            && let Some(result) = resume
+                .retained_result(
+                    ctx.as_ref(),
+                    &self.name,
+                    &arguments,
+                    super::application_tools::routed_sender(self.event_sender.as_ref()).as_ref(),
+                )
+                .await?
+        {
+            return Ok(result);
+        }
+        if resume.is_none()
+            && let Some(finished) = latest.as_ref().filter(|row| row.pending_nodes.is_empty())
+        {
+            // Do not misclassify a terminal static-after / Printer pause whose
+            // checkpoint carries `pending_nodes: []` as a completed run.
+            if is_terminal_static_after_pause(&self.definition, finished) {
+                return Err(child_execution_error());
+            }
             // C3: receipt before repeat.
             let text = self.definition.completed_text(&finished.state);
             return Ok(json!({
@@ -1839,11 +2140,26 @@ impl ApplicationPipelineTool {
             }));
         }
         let checkpointer: Arc<dyn Checkpointer> = admitted.writer.clone();
+        let pipeline_resume = match resume {
+            Some(resume) => Some(
+                self.prepare_durable_resume(
+                    resume,
+                    &arguments,
+                    &admitted.thread_id,
+                    latest.as_ref(),
+                    checkpointer.as_ref(),
+                    &lineage,
+                )
+                .await?,
+            ),
+            None => None,
+        };
         let visit = super::graph::tool_pipeline_threads::tool_pipeline_visit(&admitted.thread_id);
         let runtimes = self.bind_durable_http_scope(
             self.runtimes
                 .clone()
                 .with_tool_journals(admitted.writer.clone(), visit)
+                .with_tool_pipelines(Arc::clone(&admission))
                 .with_member_llm_recovery(),
             ctx.invocation_id(),
             &admitted.agent_thread,
@@ -1853,9 +2169,20 @@ impl ApplicationPipelineTool {
         );
         let root_agent = self
             .definition
-            .compile_agent_with_runtime(&self.name, Arc::clone(&checkpointer), None, &runtimes)
+            .compile_agent_with_runtime(
+                &self.name,
+                Arc::clone(&checkpointer),
+                pipeline_resume,
+                &runtimes,
+            )
             .map_err(|_| child_execution_error())?;
-        let agent: Arc<dyn Agent> = Arc::new(root_agent);
+        let catalog = if self.binds_printer_pauses(&admitted.thread_id) {
+            self.definition.saved_tool_static_pause_catalog()
+        } else {
+            self.definition.static_pause_catalog()
+        };
+        let agent: Arc<dyn Agent> =
+            Arc::new(root_agent.with_static_interrupts(Arc::clone(&checkpointer), catalog));
         let invocation_id = format!("pipeline-child:{}", ctx.function_call_id());
         let child_context = Arc::new(ApplicationToolInvocationContext::for_pipeline(
             Arc::clone(&ctx),
@@ -1866,26 +2193,76 @@ impl ApplicationPipelineTool {
         ));
         let branch = child_context.branch().to_owned();
         let durable = DurableToolCall {
-            receipt: super::graph::tool_pipeline_threads::durable_tool_receipt(
+            receipt: super::graph::tool_pipeline_threads::durable_tool_receipt_with_descendants(
                 &admitted.agent_thread,
                 &lineage,
+                &descendant_paths,
             )
             .map_err(|_| child_execution_error())?,
         };
-        self.drain_child(
-            ctx.as_ref(),
-            agent,
-            child_context,
-            ChildIdentity {
-                invocation_id: &invocation_id,
-                branch: &branch,
-                thread_id: &admitted.thread_id,
-                durable: Some(&durable),
-            },
-            checkpointer.as_ref(),
-            &arguments,
-        )
-        .await
+        let outcome = self
+            .drain_child(
+                ctx.as_ref(),
+                agent,
+                child_context,
+                ChildIdentity {
+                    invocation_id: &invocation_id,
+                    branch: &branch,
+                    thread_id: &admitted.thread_id,
+                    durable: Some(&durable),
+                },
+                checkpointer.as_ref(),
+                &arguments,
+            )
+            .await?;
+        let result = match outcome {
+            DrainChildOutcome::Completed(value) => {
+                if self.definition.has_static_after() {
+                    self.mark_durable_completed(&admitted.thread_id, checkpointer.as_ref())
+                        .await?;
+                }
+                value
+            }
+            DrainChildOutcome::Interrupted(value) => value,
+        };
+        Ok(result)
+    }
+
+    async fn mark_durable_completed(
+        &self,
+        thread_id: &str,
+        checkpointer: &dyn Checkpointer,
+    ) -> adk_rust::Result<()> {
+        let Some(row) = checkpointer
+            .load(thread_id)
+            .await
+            .map_err(|_| child_execution_error())?
+        else {
+            return Ok(());
+        };
+        if !row.pending_nodes.is_empty()
+            || row
+                .metadata
+                .get(DURABLE_COMPLETED_METADATA_KEY)
+                .and_then(Value::as_bool)
+                == Some(true)
+        {
+            return Ok(());
+        }
+        let next_step = row.step.checked_add(1).ok_or_else(child_execution_error)?;
+        let mut completed = Checkpoint::new(thread_id, row.state, next_step, Vec::new());
+        completed.attempts = row.attempts;
+        completed.child_ledger = row.child_ledger;
+        completed.cleared_interrupt = row.cleared_interrupt;
+        completed.metadata = row.metadata;
+        completed
+            .metadata
+            .insert(DURABLE_COMPLETED_METADATA_KEY.to_owned(), Value::Bool(true));
+        checkpointer
+            .save(&completed)
+            .await
+            .map_err(|_| child_execution_error())?;
+        Ok(())
     }
 
     #[allow(clippy::too_many_lines)] // Keep exact family, lineage, hydration, and coordinator checks before graph effects.
@@ -1915,9 +2292,14 @@ impl ApplicationPipelineTool {
                 )
                 .await;
         }
-        let task = application_task(&arguments)
-            .map_err(|_| tool_input_error())?
-            .to_owned();
+        let task = if self.orchestrator_launch.is_some() {
+            super::application_tools::orchestrator_launch_task(&arguments)
+                .map_err(|_| tool_input_error())?
+        } else {
+            application_task(&arguments)
+                .map_err(|_| tool_input_error())?
+                .to_owned()
+        };
         let thread_id = self
             .checkpoint_thread_for_call(ctx.as_ref(), &arguments)
             .await?;
@@ -2158,6 +2540,7 @@ impl ApplicationPipelineTool {
             &original_arguments,
         )
         .await
+        .map(DrainChildOutcome::into_value)
     }
 
     async fn drain_child(
@@ -2168,7 +2551,7 @@ impl ApplicationPipelineTool {
         child: ChildIdentity<'_>,
         checkpointer: &dyn Checkpointer,
         arguments: &Value,
-    ) -> adk_rust::Result<Value> {
+    ) -> adk_rust::Result<DrainChildOutcome> {
         let ChildIdentity {
             invocation_id,
             branch,
@@ -2202,7 +2585,8 @@ impl ApplicationPipelineTool {
         // Every exit, `?` and pause included, stops the child before the
         // node-event drain guard is released: nothing it owns may keep
         // sending into a channel a later call of this tool will read.
-        let outcome = async {
+        let outcome = Box::pin(super::application_tools::without_orchestrator_launch_scope(
+            async {
             let mut node_events_open = true;
             let mut result_text = None;
             loop {
@@ -2230,11 +2614,6 @@ impl ApplicationPipelineTool {
                 // every branch, so the parent would re-read the child's events as
                 // its own on the next turn (#990 review 1).
                 branch.clone_into(&mut event.branch);
-                if event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY) && durable.is_some()
-                {
-                    // D-7 admits no pause into a durable nested pipeline.
-                    return self.durable_pause_refusal(&event);
-                }
                 if event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY) {
                     // #990 review 5: the node events this child already emitted
                     // belong to THIS call and are its visible progress; draining
@@ -2245,8 +2624,16 @@ impl ApplicationPipelineTool {
                             .await?;
                     }
                     return self
-                        .pause_naming_printer(ctx, thread_id, event, checkpointer, arguments)
-                        .await;
+                        .pause_naming_printer(
+                            ctx,
+                            thread_id,
+                            durable,
+                            event,
+                            checkpointer,
+                            arguments,
+                        )
+                        .await
+                        .map(DrainChildOutcome::Interrupted);
                 }
                 if event
                     .provider_metadata
@@ -2267,16 +2654,21 @@ impl ApplicationPipelineTool {
                 self.forward(ctx, thread_id, durable, arguments, event?)
                     .await?;
             }
-            Ok(json!({
+            Ok(DrainChildOutcome::Completed(json!({
                 "response": result_text.unwrap_or_else(|| "No response from pipeline".to_owned())
-            }))
-        }
+            })))
+        }))
         .await;
         stream.cancel().await;
         outcome
     }
 
     /// Test entry to the child drain with an injected child agent.
+    #[cfg(test)]
+    pub(crate) fn definition_has_static_after_for_test(&self) -> bool {
+        self.definition.has_static_after()
+    }
+
     #[cfg(test)]
     #[allow(clippy::too_many_arguments)] // Mirrors drain_child's identity inputs.
     pub(super) async fn drain_child_for_test(
@@ -2304,15 +2696,7 @@ impl ApplicationPipelineTool {
             arguments,
         )
         .await
-    }
-
-    /// #3424: a pause inside a durable nested pipeline is refused (D-7); a
-    /// Printer's is refused by name.
-    fn durable_pause_refusal(&self, event: &Event) -> adk_rust::Result<Value> {
-        self.root_printer_pause_node(event).map_or_else(
-            || Err(child_execution_error()),
-            |node| Ok(self.printer_pause_unsupported(&node, PrinterPauseRefusal::DurableMember)),
-        )
+        .map(DrainChildOutcome::into_value)
     }
 
     /// [`Self::pause`], except that a Printer pause that could not become a
@@ -2322,13 +2706,14 @@ impl ApplicationPipelineTool {
         &self,
         ctx: &dyn ToolContext,
         thread_id: &str,
+        durable: Option<&DurableToolCall>,
         event: Event,
         checkpointer: &dyn Checkpointer,
         arguments: &Value,
     ) -> adk_rust::Result<Value> {
         let Some(node) = self.root_printer_pause_node(&event) else {
             return self
-                .pause(ctx, thread_id, event, checkpointer, arguments)
+                .pause(ctx, thread_id, durable, event, checkpointer, arguments)
                 .await;
         };
         if self.under_graph_root {
@@ -2344,7 +2729,7 @@ impl ApplicationPipelineTool {
         }
         // Any other failure (the checkpoint store, the call's lineage) keeps
         // its retryable category and is named after the Printer.
-        self.pause(ctx, thread_id, event, checkpointer, arguments)
+        self.pause(ctx, thread_id, durable, event, checkpointer, arguments)
             .await
             .map_err(|error| {
                 if error.code == child_execution_error().code {
@@ -2375,6 +2760,7 @@ impl ApplicationPipelineTool {
         &self,
         ctx: &dyn ToolContext,
         thread_id: &str,
+        durable: Option<&DurableToolCall>,
         mut event: Event,
         checkpointer: &dyn Checkpointer,
         arguments: &Value,
@@ -2613,6 +2999,50 @@ impl ApplicationPipelineTool {
             // pause would be invisible AND unanswerable.
             return Err(application_event_channel_error());
         }
+        let fanout_cards = if durable.is_some() {
+            if application_pause {
+                let raw_cards = terminal
+                    .and_then(|data| data.get("fanout_cards"))
+                    .and_then(Value::as_array)
+                    .filter(|cards| {
+                        !cards.is_empty()
+                            && cards.len() <= super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                    })
+                    .ok_or_else(child_execution_error)?;
+                let mut seen_ids = BTreeSet::new();
+                let mut validated = Vec::with_capacity(raw_cards.len());
+                for card in raw_cards {
+                    let (_, card_interrupt_id, _, _) =
+                        super::events::fanout_member_card_parts(card)
+                            .ok_or_else(child_execution_error)?;
+                    if !seen_ids.insert(card_interrupt_id) {
+                        return Err(child_execution_error());
+                    }
+                    validated.push(card.clone());
+                }
+                if seen_ids != interrupt_ids {
+                    return Err(child_execution_error());
+                }
+                validated
+            } else {
+                if interrupt_ids.len() != 1 {
+                    return Err(child_execution_error());
+                }
+                let interrupt_id = interrupt_ids
+                    .iter()
+                    .next()
+                    .ok_or_else(child_execution_error)?;
+                let parts = super::events::fanout_card_parts(&projected, &self.name, thread_id)
+                    .map_err(|_| child_execution_error())?;
+                vec![super::events::fanout_member_card_json(
+                    interrupt_id,
+                    "",
+                    &parts,
+                )]
+            }
+        } else {
+            Vec::new()
+        };
         if event
             .provider_metadata
             .insert(PIPELINE_TOOL_PENDING_METADATA_KEY.to_owned(), encoded)
@@ -2620,8 +3050,80 @@ impl ApplicationPipelineTool {
         {
             return Err(child_execution_error());
         }
-        self.forward(ctx, thread_id, None, arguments, event).await?;
-        Ok(nested_interrupt_result(&interrupt_ids))
+        self.forward(ctx, thread_id, durable, arguments, event)
+            .await?;
+        if durable.is_some() {
+            nested_interrupt_result_with_cards(&interrupt_ids, &fanout_cards)
+        } else {
+            Ok(nested_interrupt_result(&interrupt_ids))
+        }
+    }
+
+    async fn stamp_forward_thread_receipt(
+        &self,
+        ctx: &dyn ToolContext,
+        thread_id: &str,
+        durable: Option<&DurableToolCall>,
+        arguments: &Value,
+        event: &mut Event,
+    ) -> adk_rust::Result<()> {
+        if let Some(durable) = durable {
+            // C1 / D2a: chain receipts outer -> inner instead of overwriting.
+            super::graph::tool_pipeline_threads::stamp_or_chain_durable_tool_receipt(
+                event,
+                &durable.receipt,
+            )
+            .map_err(|_| child_execution_error())?;
+            return Ok(());
+        }
+        if thread_id == self.checkpoint_thread_id(ctx.function_call_id()) {
+            return Ok(());
+        }
+        let lineage = self
+            .resume
+            .as_ref()
+            .ok_or_else(child_execution_error)?
+            .pipeline_call_lineage(
+                ctx.invocation_id(),
+                ctx.function_call_id(),
+                &self.name,
+                arguments,
+            )
+            .await
+            .map_err(|_| child_execution_error())?;
+        let expected_thread = self
+            .orchestrator_launch
+            .as_ref()
+            .map_or_else(
+                || static_checkpoint_thread(&self.conversation_thread_id, &lineage),
+                |binding| Ok(binding.child_thread_id.clone()),
+            )
+            .map_err(|_| child_execution_error())?;
+        if expected_thread != thread_id {
+            return Err(child_execution_error());
+        }
+        if owns_tool_boundary(event, ctx.invocation_id(), ctx.function_call_id())? {
+            let receipt = serde_json::to_string(&StaticToolThreadReceipt {
+                schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
+                lineage,
+                orchestrator_launch: self.orchestrator_launch.as_ref().map(|binding| {
+                    OrchestratorLaunchThreadRef {
+                        launch_id: binding.launch_id.clone(),
+                        launch_digest_sha256: binding.launch_digest_sha256.clone(),
+                    }
+                }),
+            })
+            .map_err(|_| child_execution_error())?;
+            if receipt.len() > 4096
+                || event
+                    .provider_metadata
+                    .insert(STATIC_TOOL_THREAD_METADATA_KEY.to_owned(), receipt)
+                    .is_some()
+            {
+                return Err(child_execution_error());
+            }
+        }
+        Ok(())
     }
 
     async fn forward(
@@ -2637,48 +3139,8 @@ impl ApplicationPipelineTool {
             return Ok(());
         };
         event.llm_request = None;
-        if let Some(durable) = durable {
-            // C1: every event names its nested thread with the receipt the
-            // member's projector re-derives it from.
-            event.provider_metadata.insert(
-                super::graph::tool_pipeline_threads::DURABLE_TOOL_THREAD_METADATA_KEY.to_owned(),
-                durable.receipt.clone(),
-            );
-        } else if thread_id != self.checkpoint_thread_id(ctx.function_call_id()) {
-            let lineage = self
-                .resume
-                .as_ref()
-                .ok_or_else(child_execution_error)?
-                .pipeline_call_lineage(
-                    ctx.invocation_id(),
-                    ctx.function_call_id(),
-                    &self.name,
-                    arguments,
-                )
-                .await
-                .map_err(|_| child_execution_error())?;
-            if static_checkpoint_thread(&self.conversation_thread_id, &lineage)
-                .map_err(|_| child_execution_error())?
-                != thread_id
-            {
-                return Err(child_execution_error());
-            }
-            if owns_tool_boundary(&event, ctx.invocation_id(), ctx.function_call_id())? {
-                let receipt = serde_json::to_string(&StaticToolThreadReceipt {
-                    schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
-                    lineage,
-                })
-                .map_err(|_| child_execution_error())?;
-                if receipt.len() > 4096
-                    || event
-                        .provider_metadata
-                        .insert(STATIC_TOOL_THREAD_METADATA_KEY.to_owned(), receipt)
-                        .is_some()
-                {
-                    return Err(child_execution_error());
-                }
-            }
-        }
+        self.stamp_forward_thread_receipt(ctx, thread_id, durable, arguments, &mut event)
+            .await?;
         if event
             .provider_metadata
             .contains_key(DESCENDANT_CONTAINER_INVOCATION_KEY)
@@ -2731,6 +3193,28 @@ impl ApplicationPipelineTool {
             .await
             .map_err(|_| application_event_channel_error())
     }
+}
+
+/// Positive completion marker written onto a durable `/pt1:` checkpoint only
+/// after a graph declaring a terminal `interrupt_after` node returns without
+/// pausing. `adk-graph` leaves `pending_nodes: []` and `cleared_interrupt: None`
+/// on `Interrupt::After` pauses, so completion requires this explicit marker.
+pub(crate) const DURABLE_COMPLETED_METADATA_KEY: &str = "elitea.pipeline.durable-completed.v1";
+
+/// Whether a checkpoint with `pending_nodes: []` on a pipeline declaring any
+/// `interrupt_after` node lacks positive completion proof and must be treated
+/// as an unresolved pause rather than a completed run.
+pub(crate) fn is_terminal_static_after_pause(
+    definition: &PipelineDefinition,
+    checkpoint: &Checkpoint,
+) -> bool {
+    checkpoint.pending_nodes.is_empty()
+        && definition.has_static_after()
+        && checkpoint
+            .metadata
+            .get(DURABLE_COMPLETED_METADATA_KEY)
+            .and_then(Value::as_bool)
+            != Some(true)
 }
 
 /// The stable code of a graph error, for an operator log line: the store's
@@ -2893,6 +3377,7 @@ mod family_tests {
             serde_json::to_string(&StaticToolThreadReceipt {
                 schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
                 lineage,
+                orchestrator_launch: None,
             })
             .unwrap(),
         );
@@ -2966,6 +3451,80 @@ mod family_tests {
                 &json!({"task":"work"})
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn orchestrator_launch_receipt_rejects_non_launch_tool_name() {
+        let orch_launch_id = "1".repeat(64);
+        let orch_digest = "2".repeat(64);
+        let wrong_tool_lineage = PipelineToolCallLineage::from_call(
+            &{
+                let mut wrong = Event::with_id("original-batch", "parent-invocation");
+                wrong.llm_response.content = Some(Content {
+                    role: "model".to_owned(),
+                    parts: vec![Part::FunctionCall {
+                        name: "saved_pipeline".to_owned(),
+                        args: json!({"task":"work"}),
+                        id: Some("call-one".to_owned()),
+                        thought_signature: None,
+                    }],
+                });
+                wrong
+            },
+            0,
+        )
+        .unwrap();
+        let orch_thread =
+            super::super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+                "conversation",
+                &orch_launch_id,
+                &orch_digest,
+            )
+            .unwrap();
+        let mut wrong_tool_event = Event::new("child");
+        wrong_tool_event.provider_metadata.insert(
+            STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
+            serde_json::to_string(&StaticToolThreadReceipt {
+                schema: STATIC_TOOL_THREAD_METADATA_KEY.to_owned(),
+                lineage: wrong_tool_lineage.clone(),
+                orchestrator_launch: Some(OrchestratorLaunchThreadRef {
+                    launch_id: orch_launch_id,
+                    launch_digest_sha256: orch_digest,
+                }),
+            })
+            .unwrap(),
+        );
+        wrong_tool_event.provider_metadata.insert(
+            DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+            orch_thread.clone(),
+        );
+        wrong_tool_event
+            .provider_metadata
+            .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), "call-one".to_owned());
+        assert_eq!(
+            static_thread_for_projected_call(
+                &wrong_tool_event,
+                "conversation",
+                "original-batch",
+                1,
+                "call-one",
+                "saved_pipeline",
+                &json!({"task":"work"})
+            )
+            .unwrap_err()
+            .code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+        assert_eq!(
+            validate_static_thread_for_saved_start(
+                &wrong_tool_event,
+                &orch_thread,
+                &wrong_tool_lineage
+            )
+            .unwrap_err()
+            .code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
         );
     }
 
@@ -3270,6 +3829,7 @@ nodes:
                 resume: Some(resume),
                 tool_journals: None,
                 under_graph_root: false,
+                orchestrator_launch: None,
             },
             Some([0x55; 32]),
         )
@@ -3323,7 +3883,7 @@ nodes:
                 .with_saved_http_owner(code_only_owner(false, false, false)),
         );
         assert!(tool.has_scoped_action_nodes_in_scope());
-        assert!(!tool.durable_unsupported());
+        assert!(!ApplicationPipelineTool::durable_unsupported());
         let (lineage, static_thread) = observed_code_call(&tool).await;
 
         // invoke_child shape: parent_scope = None, /static-v1: thread, CodeRecovery only.
@@ -3361,6 +3921,303 @@ nodes:
         let wire = registrar.wires.lock().await[0].clone();
         assert_eq!(wire["purposes"], json!(["code_recovery"]));
         assert!(wire.get("parent").is_none());
+    }
+
+    fn test_orch_scope(
+        registrar: &Arc<RecordingRegistrar>,
+        parent_thread_id: &str,
+        launch_id: &str,
+        launch_digest: &str,
+        parent_owner: &super::super::pipeline::saved_child_scope_provider::SavedChildHttpOwner,
+    ) -> super::super::application_tools::OrchestratorLaunchScope {
+        use super::super::pipeline::saved_child_scope_provider::{
+            OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildPurpose,
+            orchestrator_launch_child_thread,
+        };
+
+        let agent_thread =
+            orchestrator_launch_child_thread(parent_thread_id, launch_id, launch_digest).unwrap();
+        let parent_scope = Arc::new(
+            RegisteredSavedChildScopeProvider::for_orchestrator_launch(
+                registrar.clone(),
+                None,
+                &OrchestratorLaunchScopeParams {
+                    parent_thread_id,
+                    launch_id,
+                    launch_digest_sha256: launch_digest,
+                    original_invocation_id: "inv-orch",
+                    original_batch_event_id: "batch-orch",
+                    ordinal: 1,
+                    original_call_id: "call-orch",
+                    arguments_sha256: &"4".repeat(64),
+                },
+                parent_owner,
+                vec![SavedChildPurpose::CodeRecovery],
+            )
+            .unwrap(),
+        );
+        super::super::application_tools::OrchestratorLaunchScope {
+            parent_scope,
+            agent_thread,
+        }
+    }
+
+    #[tokio::test]
+    async fn saved_pipeline_under_launched_agent_chains_orchestrator_parent_scope() {
+        use super::super::application_tools::with_orchestrator_launch_scope;
+        use super::super::pipeline::saved_child_scope_provider::{
+            SavedChildHttpOwner, SavedChildPurpose, orchestrator_launch_child_thread,
+        };
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x41));
+        let tool = code_only_tool(
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+        );
+        let (lineage, static_thread) = observed_code_call(&tool).await;
+        let launch_id = "1".repeat(64);
+        let launch_digest = "2".repeat(64);
+        let orch_thread =
+            orchestrator_launch_child_thread("e1:root", &launch_id, &launch_digest).unwrap();
+        let parent_owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(88),
+            ApplicationVersionId::from_test_number(99),
+            &[0x33; 32],
+            BTreeSet::new(),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
+        let child_runtimes = with_orchestrator_launch_scope(
+            test_orch_scope(
+                &registrar,
+                "e1:root",
+                &launch_id,
+                &launch_digest,
+                &parent_owner,
+            ),
+            async {
+                tool.bind_durable_http_scope(
+                    tool.runtimes.clone(),
+                    "inv-agent",
+                    "e1:root",
+                    &static_thread,
+                    &lineage,
+                    None,
+                )
+            },
+        )
+        .await;
+        let provider = child_runtimes
+            .saved_child_scope_provider()
+            .expect("chained scope provider");
+        let scope = provider
+            .for_visit(&static_thread, "tidy", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("chained CodeRecovery admitted");
+        assert_eq!(scope.registered_scope_ref(), Some(&registrar.scope_ref()));
+        let calls = registrar.wires.lock().await;
+        assert_eq!(
+            calls.len(),
+            2,
+            "must register parent orch scope then child agent_native scope"
+        );
+        let (parent_wire, child_wire) = (&calls[0], &calls[1]);
+        assert_eq!(parent_wire["family"]["kind"], "orchestrator_launch");
+        assert_eq!(parent_wire["family"]["child_thread_id"], orch_thread);
+        assert_eq!(child_wire["family"]["kind"], "agent_native");
+        let mismatched_runtimes = with_orchestrator_launch_scope(
+            test_orch_scope(
+                &registrar,
+                "e1:other",
+                &launch_id,
+                &launch_digest,
+                &parent_owner,
+            ),
+            async {
+                tool.bind_durable_http_scope(
+                    tool.runtimes.clone(),
+                    "inv-agent",
+                    "e1:root",
+                    &static_thread,
+                    &lineage,
+                    None,
+                )
+            },
+        )
+        .await;
+        assert!(mismatched_runtimes.saved_child_scope_provider().is_none());
+        assert_eq!(child_wire["family"]["parent_thread_id"], orch_thread);
+        assert_eq!(
+            child_wire["parent"]["scope_id"],
+            registrar.scope_ref().scope_id
+        );
+    }
+
+    #[tokio::test]
+    async fn bind_durable_http_scope_rejects_deeper_trailing_uppercase_and_short_orch_threads() {
+        use super::super::application_tools::{
+            OrchestratorLaunchScope, with_orchestrator_launch_scope,
+        };
+        use super::super::pipeline::saved_child_scope_provider::SavedChildHttpOwner;
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x42));
+        let tool = code_only_tool(
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+        );
+        let (lineage, static_thread) = observed_code_call(&tool).await;
+        let valid_scope = test_orch_scope(
+            &registrar,
+            "e1:root",
+            &"1".repeat(64),
+            &"2".repeat(64),
+            &SavedChildHttpOwner::new(
+                ApplicationId::from_test_number(88),
+                ApplicationVersionId::from_test_number(99),
+                &[0x33; 32],
+                BTreeSet::new(),
+            )
+            .with_action_kinds(false, false)
+            .with_code_capabilities(true, false, false, false),
+        );
+        let bad_threads = [
+            format!("{}/orch-v1:{}", valid_scope.agent_thread, "a".repeat(64)),
+            format!("{}/extra", valid_scope.agent_thread),
+            format!("e1:root/orch-v1:{}", "A".repeat(64)),
+            format!("e1:root/orch-v1:{}", "a".repeat(63)),
+            format!("e1:root/orch-v1:{}", "a".repeat(65)),
+        ];
+        for bad_thread in bad_threads {
+            let runtimes = with_orchestrator_launch_scope(
+                OrchestratorLaunchScope {
+                    parent_scope: valid_scope.parent_scope.clone(),
+                    agent_thread: bad_thread.clone(),
+                },
+                async {
+                    tool.bind_durable_http_scope(
+                        tool.runtimes.clone(),
+                        "inv-agent",
+                        "e1:root",
+                        &static_thread,
+                        &lineage,
+                        None,
+                    )
+                },
+            )
+            .await;
+            assert!(
+                runtimes.saved_child_scope_provider().is_none(),
+                "must reject malformed orch thread: {bad_thread}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn direct_orchestrator_pipeline_binds_orchestrator_launch_and_rejects_digest_drift() {
+        use super::super::pipeline::saved_child_scope_provider::{
+            SavedChildPurpose, orchestrator_launch_child_thread,
+        };
+
+        let registrar = Arc::new(RecordingRegistrar::new(0x51));
+        let launch_id = "a".repeat(64);
+        let launch_digest = "b".repeat(64);
+        let orch_thread =
+            orchestrator_launch_child_thread("e1:root", &launch_id, &launch_digest).unwrap();
+        let definition = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).unwrap();
+        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
+        let tool = ApplicationPipelineTool::new(
+            "launch_capability".to_owned(),
+            "orch pipeline".to_owned(),
+            definition.clone(),
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+            rx,
+            PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: None,
+                resume: Some(ApplicationResumeCoordinator::default()),
+                tool_journals: None,
+                under_graph_root: false,
+                orchestrator_launch: Some(OrchestratorPipelineLaunchBinding {
+                    launch_id: launch_id.clone(),
+                    launch_digest_sha256: launch_digest.clone(),
+                    definition_sha256: [0x44; 32],
+                    child_thread_id: orch_thread.clone(),
+                }),
+            },
+            Some([0x44; 32]),
+        );
+        let args =
+            json!({"kind": "pipeline", "id": ApplicationId::from_test_number(10), "task": "run"});
+        let mut call_event = Event::with_id("batch-orch-p", "inv-orch-p");
+        call_event.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "launch_capability".to_owned(),
+                args: args.clone(),
+                id: Some("call-orch-p".to_owned()),
+                thought_signature: None,
+            }],
+        });
+        let lineage = PipelineToolCallLineage::from_call(&call_event, 0).unwrap();
+        let bound = tool.bind_durable_http_scope(
+            tool.runtimes.clone(),
+            "inv-orch-p",
+            "e1:root",
+            &orch_thread,
+            &lineage,
+            None,
+        );
+        let provider = bound.saved_child_scope_provider().expect("orch provider");
+        let _ = provider
+            .for_visit(&orch_thread, "tidy", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("orch CodeRecovery");
+        let calls = registrar.wires.lock().await;
+        assert_eq!(calls.len(), 1);
+        let wire = &calls[0];
+        assert_eq!(wire["family"]["kind"], "orchestrator_launch");
+        assert_eq!(wire["family"]["child_thread_id"], orch_thread);
+        assert_eq!(wire["family"]["delegated_launch"]["launch_id"], launch_id);
+        assert!(tool.binds_printer_pauses(&orch_thread));
+
+        // Mismatched definition digest fails closed with no provider bound.
+        let (_tx2, rx2) = super::super::graph::pipeline_node_event_channel();
+        let mismatched = ApplicationPipelineTool::new(
+            "launch_capability".to_owned(),
+            "orch pipeline".to_owned(),
+            definition,
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+            rx2,
+            PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: None,
+                resume: Some(ApplicationResumeCoordinator::default()),
+                tool_journals: None,
+                under_graph_root: false,
+                orchestrator_launch: Some(OrchestratorPipelineLaunchBinding {
+                    launch_id,
+                    launch_digest_sha256: launch_digest,
+                    definition_sha256: [0x99; 32],
+                    child_thread_id: orch_thread.clone(),
+                }),
+            },
+            Some([0x99; 32]),
+        );
+        let unbound = mismatched.bind_durable_http_scope(
+            mismatched.runtimes.clone(),
+            "inv-orch-p",
+            "e1:root",
+            &orch_thread,
+            &lineage,
+            None,
+        );
+        assert!(unbound.saved_child_scope_provider().is_none());
     }
 
     #[tokio::test]
@@ -3475,7 +4332,7 @@ nodes:
         let registrar = Arc::new(RecordingRegistrar::new(0x41));
         let tool = code_only_tool(
             PipelineNodeRuntimes::default()
-                .with_saved_child_registrar(registrar)
+                .with_saved_child_registrar(registrar.clone())
                 .with_saved_http_owner(code_only_owner(true, true, true)),
         );
         let (lineage, static_thread) = observed_code_call(&tool).await;
@@ -3509,8 +4366,11 @@ nodes:
         }
     }
 
+    /// Checks only that `durable_unsupported()` / `durable_tool_refusal()` are
+    /// lifted and that tools with Agent, static-interrupt, composition, and
+    /// ordinary-scope shapes construct cleanly; it does not execute them.
     #[test]
-    fn durable_unsupported_still_refuses_agent_static_composition_and_ordinary() {
+    fn durable_unsupported_lifts_agent_static_composition_and_ordinary() {
         const AGENT_PIPELINE: &str = r"state:
   input: {type: str}
   out: {type: str}
@@ -3537,7 +4397,6 @@ nodes:
     output: [out]
     transition: END
 ";
-        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
         let make = |yaml: &str, runtimes: PipelineNodeRuntimes| {
             let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
             ApplicationPipelineTool::new(
@@ -3552,20 +4411,32 @@ nodes:
                     resume: None,
                     tool_journals: None,
                     under_graph_root: false,
+                    orchestrator_launch: None,
                 },
                 Some([0x55; 32]),
             )
         };
-        drop(rx);
 
-        assert!(!make(CODE_ONLY_PIPELINE, PipelineNodeRuntimes::default()).durable_unsupported());
-        assert!(make(AGENT_PIPELINE, PipelineNodeRuntimes::default()).durable_unsupported());
-        assert!(make(STATIC_PIPELINE, PipelineNodeRuntimes::default()).durable_unsupported());
+        assert!(!ApplicationPipelineTool::durable_unsupported());
+        assert_eq!(PipelineDefinition::durable_tool_refusal(), None);
+
+        let code_tool = make(CODE_ONLY_PIPELINE, PipelineNodeRuntimes::default());
+        assert!(code_tool.definition.has_code_nodes());
+        let agent_tool = make(AGENT_PIPELINE, PipelineNodeRuntimes::default());
+        assert!(agent_tool.definition.has_application_nodes());
+        let static_tool = make(STATIC_PIPELINE, PipelineNodeRuntimes::default());
+        assert!(static_tool.definition.has_static_interrupts());
 
         let child_def = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).unwrap();
         let composed_runtimes = PipelineNodeRuntimes::default()
             .with_composition_definitions(BTreeMap::from([("child".to_owned(), child_def)]));
-        assert!(make(CODE_ONLY_PIPELINE, composed_runtimes).durable_unsupported());
+        let composed_tool = make(CODE_ONLY_PIPELINE, composed_runtimes);
+        assert!(
+            composed_tool
+                .runtimes
+                .composition_definitions()
+                .is_some_and(|defs| defs.contains_key("child"))
+        );
 
         let mut registry =
             super::super::pipeline::scoped_applications::PipelineApplicationScopeRegistry::default(
@@ -3587,6 +4458,156 @@ nodes:
             .unwrap();
         let ordinary_runtimes =
             PipelineNodeRuntimes::default().with_application_scopes(Arc::new(registry));
-        assert!(make(CODE_ONLY_PIPELINE, ordinary_runtimes).durable_unsupported());
+        let ordinary_tool = make(CODE_ONLY_PIPELINE, ordinary_runtimes);
+        assert!(ordinary_tool.runtimes.application_scopes().is_some());
+    }
+
+    const NON_TERMINAL_ERROR_END_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: step
+interrupt_after: [step]
+nodes:
+  - id: step
+    type: state_modifier
+    template: '{{ input }}'
+    input: [input]
+    output: [out]
+    transition: finalize
+    settings:
+      on_error: error_output
+      error_transition: END
+  - id: finalize
+    type: state_modifier
+    template: '{{ out }}'
+    input: [out]
+    output: [out]
+    transition: END
+";
+
+    const BEFORE_ONLY_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: done
+interrupt_before: [done]
+nodes:
+  - id: done
+    type: state_modifier
+    template: '{{ input }}'
+    input: [input]
+    output: [out]
+    transition: END
+";
+
+    #[test]
+    fn terminal_static_after_and_pt1_printer_pause_helpers() {
+        const TERMINAL_AFTER_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: done
+interrupt_after: [done]
+nodes:
+  - id: done
+    type: state_modifier
+    template: '{{ input }}'
+    input: [input]
+    output: [out]
+    transition: END
+";
+        const BRANCHING_AFTER_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: choose
+interrupt_after: [branch_b]
+nodes:
+  - id: choose
+    type: router
+    condition: '{{ input }}'
+    routes: [branch_a, branch_b]
+    default_output: END
+    input: [input]
+  - id: branch_a
+    type: state_modifier
+    template: '{{ input }}'
+    input: [input]
+    output: [out]
+    transition: END
+  - id: branch_b
+    type: state_modifier
+    template: '{{ input }}'
+    input: [input]
+    output: [out]
+    transition: END
+";
+        let terminal_def = PipelineDefinition::from_yaml(TERMINAL_AFTER_PIPELINE).unwrap();
+        let uncompleted = Checkpoint::new("t1", std::collections::HashMap::new(), 1, vec![]);
+        assert!(is_terminal_static_after_pause(&terminal_def, &uncompleted));
+
+        let mut wrong_marker = Checkpoint::new("t1", std::collections::HashMap::new(), 1, vec![]);
+        wrong_marker
+            .metadata
+            .insert(DURABLE_COMPLETED_METADATA_KEY.to_owned(), json!(false));
+        assert!(is_terminal_static_after_pause(&terminal_def, &wrong_marker));
+
+        let mut completed = Checkpoint::new("t1", std::collections::HashMap::new(), 2, vec![]);
+        completed
+            .metadata
+            .insert(DURABLE_COMPLETED_METADATA_KEY.to_owned(), json!(true));
+        assert!(!is_terminal_static_after_pause(&terminal_def, &completed));
+
+        let branching_def = PipelineDefinition::from_yaml(BRANCHING_AFTER_PIPELINE).unwrap();
+        let mut completed_branch_a =
+            Checkpoint::new("t1", std::collections::HashMap::new(), 2, vec![]);
+        completed_branch_a
+            .metadata
+            .insert(DURABLE_COMPLETED_METADATA_KEY.to_owned(), json!(true));
+        assert!(!is_terminal_static_after_pause(
+            &branching_def,
+            &completed_branch_a
+        ));
+
+        let error_end_def = PipelineDefinition::from_yaml(NON_TERMINAL_ERROR_END_PIPELINE).unwrap();
+        assert!(error_end_def.has_static_after());
+        assert!(is_terminal_static_after_pause(&error_end_def, &uncompleted));
+        let before_only_def = PipelineDefinition::from_yaml(BEFORE_ONLY_PIPELINE).unwrap();
+        assert!(!before_only_def.has_static_after());
+        assert!(!is_terminal_static_after_pause(
+            &before_only_def,
+            &uncompleted
+        ));
+
+        let plain_def = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).unwrap();
+        assert!(!plain_def.has_static_after());
+        assert!(!is_terminal_static_after_pause(
+            &plain_def,
+            &Checkpoint::new("t1", std::collections::HashMap::new(), 1, vec![])
+        ));
+    }
+
+    #[test]
+    fn binds_printer_pauses_accepts_pt1_and_static_threads_only() {
+        let plain_def = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).unwrap();
+        // Durable `/pt1:` threads bind Printer pauses (unless under a graph root).
+        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
+        let tool = ApplicationPipelineTool::new(
+            "elitea_agent_cd32b1eeb3b4f994b98885d4".to_owned(),
+            "test".to_owned(),
+            plain_def,
+            PipelineNodeRuntimes::default(),
+            rx,
+            PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: None,
+                resume: None,
+                tool_journals: None,
+                under_graph_root: false,
+                orchestrator_launch: None,
+            },
+            Some([0x55; 32]),
+        );
+        assert!(tool.binds_printer_pauses("m1/a1/pt1:abc"));
+        assert!(tool.binds_printer_pauses("c1/static-v1:abc"));
+        assert!(tool.binds_printer_pauses("e1:root/orch-v1:abc"));
+        assert!(!tool.binds_printer_pauses("c1/plain"));
     }
 }

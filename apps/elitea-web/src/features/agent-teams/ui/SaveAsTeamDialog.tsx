@@ -63,8 +63,8 @@ function SaveAsTeamForm({ projectId, conversationId, defaultName, onClose, onSav
       onConfirm={save}
       actions={{ confirmText: t('features.agentTeams.saveAs.save', 'Save'), confirming: blank || fromConversation.isPending }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '26rem' }}>
-          <Typography variant="bodySmall" color="text.secondary">
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: '26rem' }}>
+          <Typography variant="bodySmall">
             {t('features.agentTeams.saveAs.hint', 'Saves this conversation\'s agents, the version each one runs and its lead.')}
           </Typography>
           <TextField

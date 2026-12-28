@@ -60,11 +60,20 @@ pub(crate) fn admitted(
     agent_thread: &str,
     lineage: &PipelineToolCallLineage,
 ) -> AdmittedToolPipeline {
+    admitted_with_descendants(agent_thread, lineage, &[])
+}
+
+pub(crate) fn admitted_with_descendants(
+    agent_thread: &str,
+    lineage: &PipelineToolCallLineage,
+    descendant_paths: &[&str],
+) -> AdmittedToolPipeline {
     AdmittedToolPipeline {
         thread_id: tool_pipeline_thread(agent_thread, lineage).unwrap(),
         agent_thread: agent_thread.to_owned(),
         writer: Arc::new(StubWriter(MemoryCheckpointer::new())),
         definition_sha256: None,
+        descendant_paths: descendant_paths.iter().map(|s| (*s).to_owned()).collect(),
     }
 }
 
@@ -300,6 +309,191 @@ fn the_nested_thread_its_visit_and_the_ledger_name_are_pinned() {
         "m1:member-a/pt1=ledger"
     );
     assert_eq!(TOOL_LEDGER_KEY, "elitea.pipeline.tool-threads.v2");
+    assert_eq!(TOOL_LEDGER_KEY_UNSTAMPED, "elitea.pipeline.tool-threads.v1");
+}
+
+#[test]
+fn inductive_pt1_agent_descendant_respects_depth_6_and_1024_bytes() {
+    let c1 = lineage("c1", "t1");
+    let c2 = lineage("c2", "t2");
+    let c3 = lineage("c3", "t3");
+    let c4 = lineage("c4", "t4");
+    // m1/a1 (1) -> /pt1:h1 (2) -> /a2 (3) -> /pt1:h2 (4) -> /a3 (5) -> /pt1:h3 (6)
+    let pt1_1 = tool_pipeline_thread("m1:member/a1", &c1).unwrap();
+    let a2 = format!("{pt1_1}/a2");
+    let pt1_2 = tool_pipeline_thread(&a2, &c2).unwrap();
+    let a3 = format!("{pt1_2}/a3");
+    let pt1_3 = tool_pipeline_thread(&a3, &c3).unwrap();
+    assert!(pt1_3.starts_with(&format!("{a3}/pt1:")));
+    assert_eq!(pt1_3.split('/').skip(1).count(), MAX_TOOL_PIPELINE_DEPTH);
+    // Depth 7 (`pt1_3/a4` -> `/pt1:h4`) must fail with the exact scope error.
+    let a4 = format!("{pt1_3}/a4");
+    let GraphError::CheckpointError(msg) = tool_pipeline_thread(&a4, &c4).unwrap_err() else {
+        panic!("expected checkpoint error");
+    };
+    assert_eq!(
+        msg,
+        format!("{TOOL_PIPELINE_SCOPE_CODE}: the Agent thread is invalid")
+    );
+    // Direct `<pt1>` without an inner Agent node segment is never an Agent thread.
+    let GraphError::CheckpointError(msg) = tool_pipeline_thread(&pt1_1, &c2).unwrap_err() else {
+        panic!("expected checkpoint error");
+    };
+    assert_eq!(
+        msg,
+        format!("{TOOL_PIPELINE_SCOPE_CODE}: the Agent thread is invalid")
+    );
+    // Byte bound check across inductive `/pt1:` nesting: 1024 passes, 1025 fails.
+    let pad_len = MAX_TOOL_PIPELINE_THREAD_BYTES - pt1_1.len() - 1 - 48;
+    let exact_inner = format!("{pt1_1}/{}", "x".repeat(pad_len));
+    assert_eq!(
+        tool_pipeline_thread(&exact_inner, &c2).unwrap().len(),
+        MAX_TOOL_PIPELINE_THREAD_BYTES
+    );
+    let over_inner = format!("{exact_inner}x");
+    let GraphError::CheckpointError(msg) = tool_pipeline_thread(&over_inner, &c2).unwrap_err()
+    else {
+        panic!("expected checkpoint error");
+    };
+    assert_eq!(
+        msg,
+        format!("{TOOL_PIPELINE_SCOPE_CODE}: the nested thread exceeds its bound")
+    );
+    // Cumulative descendant depth past 6 in receipt validation is refused.
+    let err = validate_receipt_descendants(
+        &pt1_2,
+        &["d1".to_owned(), "d1/d2".to_owned(), "d1/d2/d3".to_owned()],
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "Checkpoint error: {TOOL_PIPELINE_SCOPE_CODE}: the nested thread receipt is invalid"
+        )
+    );
+    assert_eq!(
+        validate_receipt_descendants(&pt1_2, &["d1".to_owned(), "d1/d2".to_owned()])
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn receipt_chaining_preserves_outer_to_inner_and_rejects_prefix_spoofing() {
+    let c1 = lineage("call-1", "outer");
+    let c2 = lineage("call-2", "inner");
+    let outer_agent = "m1:member/a1";
+    let pt1_1 = tool_pipeline_thread(outer_agent, &c1).unwrap();
+    let inner_agent = format!("{pt1_1}/sub_agent");
+    let pt1_2 = tool_pipeline_thread(&inner_agent, &c2).unwrap();
+    let leaf_thread = format!("{pt1_2}/leaf");
+
+    let mut event = Event::new("pipeline-child:call-2");
+    stamp_durable_tool_thread_with_descendants(&mut event, &inner_agent, &c2, &["leaf".to_owned()])
+        .unwrap();
+    event.provider_metadata.insert(
+        DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(),
+        leaf_thread.clone(),
+    );
+    stamp_durable_tool_thread_with_descendants(
+        &mut event,
+        outer_agent,
+        &c1,
+        &["sub_agent".to_owned()],
+    )
+    .unwrap();
+
+    let hops = proved_durable_tool_thread_chain(&event).unwrap().unwrap();
+    assert_eq!(hops.len(), 2);
+    assert_eq!(hops[0].thread_id, pt1_1);
+    assert_eq!(hops[0].agent_thread, outer_agent);
+    assert_eq!(hops[1].thread_id, pt1_2);
+    assert_eq!(hops[1].agent_thread, inner_agent);
+
+    // Projected call returns the outermost call's thread when descendant matches exactly.
+    let projected = durable_thread_for_projected_call(
+        &event,
+        "batch-1",
+        1,
+        "call-1",
+        "summarize",
+        &json!({"task": "outer"}),
+    )
+    .unwrap();
+    assert_eq!(projected.as_deref(), Some(pt1_1.as_str()));
+
+    // Prefix-spoofed descendant threads are refused with the exact error message.
+    for spoof in [
+        format!("{pt1_2}/leaf_evil"),
+        format!("{pt1_2}/leaf/extra"),
+        format!("{pt1_2}/other"),
+    ] {
+        let mut forged = event.clone();
+        forged
+            .provider_metadata
+            .insert(DESCENDANT_CHECKPOINT_THREAD_KEY.to_owned(), spoof);
+        let GraphError::CheckpointError(msg) = durable_thread_for_projected_call(
+            &forged,
+            "batch-1",
+            1,
+            "call-1",
+            "summarize",
+            &json!({"task": "outer"}),
+        )
+        .unwrap_err() else {
+            panic!("expected checkpoint error");
+        };
+        assert_eq!(
+            msg,
+            format!("{TOOL_PIPELINE_SCOPE_CODE}: the nested thread does not match its receipt")
+        );
+    }
+
+    // Orphaned chain key without the outermost receipt is rejected.
+    let mut orphaned = event.clone();
+    orphaned
+        .provider_metadata
+        .remove(DURABLE_TOOL_THREAD_METADATA_KEY);
+    let GraphError::CheckpointError(msg) = proved_durable_tool_thread_chain(&orphaned).unwrap_err()
+    else {
+        panic!("expected checkpoint error");
+    };
+    assert_eq!(
+        msg,
+        format!("{TOOL_PIPELINE_SCOPE_CODE}: the nested thread receipt chain is orphaned")
+    );
+}
+
+#[test]
+fn atomic_family_budget_reservation_refunds_on_overflow() {
+    let budget = Arc::new(RunFanoutBudget::new());
+    let pre: Vec<String> = (0..127).map(|n| format!("pre-{n}")).collect();
+    let _pre_lease = budget
+        .reserve_threads_guarded(pre.iter().map(String::as_str))
+        .unwrap();
+    let threads = ToolPipelineThreads::with_run_budget(2, Arc::clone(&budget));
+    let family = vec![
+        "m1/a1/pt1:x".to_owned(),
+        "m1/a1/pt1:x/s1".to_owned(),
+        "m1/a1/pt1:x/s2".to_owned(),
+    ];
+    let GraphError::CheckpointError(msg) =
+        threads.reserve_family_in_run_budget(&family).unwrap_err()
+    else {
+        panic!("expected checkpoint error");
+    };
+    assert!(msg.starts_with(TOOL_PIPELINE_TOTAL_LIMIT_CODE), "{msg}");
+    assert_eq!(
+        budget.thread_count(),
+        127,
+        "overflow must reserve zero threads"
+    );
+    let two = vec!["m1/a1/pt1:y".to_owned(), "m1/a1/pt1:y/s1".to_owned()];
+    let lease = threads.reserve_family_in_run_budget(&two).unwrap().unwrap();
+    assert_eq!(budget.thread_count(), 129);
+    drop(lease);
+    assert_eq!(budget.thread_count(), 127);
 }
 
 #[test]

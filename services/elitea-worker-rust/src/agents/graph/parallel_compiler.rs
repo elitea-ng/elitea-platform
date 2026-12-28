@@ -1370,12 +1370,8 @@ impl CompilerParallelBranches {
         pause: &ParallelBranchPause,
         decisions: &[ParallelDecision],
     ) -> Result<State, GraphError> {
-        let refused = |reason: &str| GraphError::NodeExecutionFailed {
-            node: "parallel".to_owned(),
-            message: format!("graph.parallel.decision_refused: {reason}"),
-        };
         let [decision] = decisions else {
-            return Err(refused(
+            return Err(parallel_decision_refused(
                 "an Agent member's pause takes exactly one decision",
             ));
         };
@@ -1384,7 +1380,7 @@ impl CompilerParallelBranches {
             || decision.tool_call_id != proven.card.tool_call_id
             || !proven.kind.accepts(&decision.action)
         {
-            return Err(refused(
+            return Err(parallel_decision_refused(
                 "the decision does not answer the member's current pause",
             ));
         }
@@ -1395,49 +1391,142 @@ impl CompilerParallelBranches {
                 definition.selection(),
                 Arc::clone(&pause.checkpointer),
             )
-            .map_err(|_| refused("the member's Agent is unavailable"))?;
+            .map_err(|_| parallel_decision_refused("the member's Agent is unavailable"))?;
         let crate::agents::graph::application::ResolvedApplicationParticipant::ScopedAgent {
             scope,
             ..
         } = &participant
         else {
-            return Err(refused("the member's Agent is not a scoped Agent"));
+            return Err(parallel_decision_refused(
+                "the member's Agent is not a scoped Agent",
+            ));
         };
         let session = self
             .root_session
             .as_ref()
-            .ok_or_else(|| refused("the run's root session is unavailable"))?
+            .ok_or_else(|| parallel_decision_refused("the run's root session is unavailable"))?
             .root_session()
             .await?;
+        let events = session.events().all();
+        match proven.kind {
+            super::super::parallel_cards::FanoutCardKind::StaticPause
+            | super::super::parallel_cards::FanoutCardKind::PrinterPause => {
+                Self::resume_agent_member_static(scope, &events, decision).await?;
+            }
+            kind @ (super::super::parallel_cards::FanoutCardKind::ToolGuard
+            | super::super::parallel_cards::FanoutCardKind::AskUser
+            | super::super::parallel_cards::FanoutCardKind::HitlNode) => {
+                Self::resume_agent_member_guardrail(
+                    scope,
+                    session.as_ref(),
+                    &events,
+                    kind,
+                    decision,
+                )
+                .await?;
+            }
+            super::super::parallel_cards::FanoutCardKind::DelegatedAuth => {
+                return Err(parallel_decision_refused(
+                    "a delegated sign-in decision is not supported on a nested Agent member",
+                ));
+            }
+        }
+        Ok(crate::agents::graph::resume::PipelineResume::empty().into_state())
+    }
+
+    async fn resume_agent_member_static(
+        scope: &Arc<crate::agents::pipeline::scoped_runtime::PipelineApplicationNodeRuntime>,
+        events: &[adk_rust::Event],
+        decision: &ParallelDecision,
+    ) -> Result<(), GraphError> {
+        let mut matched = None;
+        for event in events {
+            let Some(candidate) = crate::agents::application_pipeline::static_pipeline_tool_pause(
+                event,
+            )
+            .map_err(|_| parallel_decision_refused("the member's static pause is invalid"))?
+            else {
+                continue;
+            };
+            if candidate.pause_id == decision.interrupt_id && matched.replace(candidate).is_some() {
+                return Err(parallel_decision_refused(
+                    "the member's static pause is ambiguous",
+                ));
+            }
+        }
+        let pause = matched
+            .ok_or_else(|| parallel_decision_refused("the member's static pause was not found"))?;
+        let static_decision =
+            crate::agents::graph::static_tool_pause::StaticToolDecision::for_fanout_member(
+                &decision.interrupt_id,
+                &pause.thread_id,
+                &pause.parent_call_id,
+                &decision.action,
+                &decision.value,
+            )
+            .map_err(|_| parallel_decision_refused("the member's static decision is invalid"))?;
+        scope
+            .applications
+            .install_scope_member_static_resume(events, vec![static_decision])
+            .await
+            .map_err(|error| {
+                parallel_decision_refused(&format!(
+                    "the member's static decision could not be installed ({})",
+                    error
+                        .cause()
+                        .map_or("invalid_configuration", |cause| cause.code())
+                ))
+            })
+    }
+
+    async fn resume_agent_member_guardrail(
+        scope: &Arc<crate::agents::pipeline::scoped_runtime::PipelineApplicationNodeRuntime>,
+        session: &dyn adk_rust::session::Session,
+        events: &[adk_rust::Event],
+        kind: super::super::parallel_cards::FanoutCardKind,
+        decision: &ParallelDecision,
+    ) -> Result<(), GraphError> {
+        let guardrail_type = match kind {
+            super::super::parallel_cards::FanoutCardKind::ToolGuard => "sensitive_tool",
+            super::super::parallel_cards::FanoutCardKind::AskUser => "clarifying_question",
+            super::super::parallel_cards::FanoutCardKind::HitlNode => "pipeline_hitl",
+            super::super::parallel_cards::FanoutCardKind::StaticPause
+            | super::super::parallel_cards::FanoutCardKind::PrinterPause
+            | super::super::parallel_cards::FanoutCardKind::DelegatedAuth => {
+                return Err(parallel_decision_refused(
+                    "the member pause kind is unsupported",
+                ));
+            }
+        };
         let value = Some(decision.value.as_str()).filter(|value| !value.is_empty());
-        let set = crate::agents::direct_hitl::DirectHitlDecisionSet::fanout_member(
+        let set = crate::agents::direct_hitl::DirectHitlDecisionSet::fanout_member_for_guardrail(
             &decision.interrupt_id,
             &decision.tool_call_id,
-            proven.kind == super::super::parallel_cards::FanoutCardKind::AskUser,
+            guardrail_type,
             &decision.action,
             value,
         )
-        .map_err(|error| refused(error.code().as_str()))?;
+        .map_err(|error| parallel_decision_refused(error.code().as_str()))?;
         let crate::agents::direct_hitl::ResolvedDirectHitlStart::Nested(resolved) = set
-            .resolve(session.as_ref())
-            .map_err(|error| refused(error.code().as_str()))?
+            .resolve(session)
+            .map_err(|error| parallel_decision_refused(error.code().as_str()))?
         else {
-            return Err(refused("the decision is not a nested Agent decision"));
+            return Err(parallel_decision_refused(
+                "the decision is not a nested Agent decision",
+            ));
         };
-        let events = session.events().all();
         scope
             .applications
-            .install_scope_member_resume(&events, resolved)
+            .install_scope_member_resume(events, resolved)
             .await
             .map_err(|error| {
-                refused(&format!(
+                parallel_decision_refused(&format!(
                     "the member's nested decision could not be installed ({})",
                     error
                         .cause()
                         .map_or("invalid_configuration", |cause| cause.code())
                 ))
-            })?;
-        Ok(crate::agents::graph::resume::PipelineResume::empty().into_state())
+            })
     }
 
     fn resolver(&self) -> Result<&Arc<dyn PipelineApplicationResolver>, GraphError> {
@@ -2860,6 +2949,13 @@ impl Node for BranchFrontierNode {
             self.checkpointer.save(&frontier).await?;
         }
         self.node.execute(context).await
+    }
+}
+
+fn parallel_decision_refused(reason: &str) -> GraphError {
+    GraphError::NodeExecutionFailed {
+        node: "parallel".to_owned(),
+        message: format!("graph.parallel.decision_refused: {reason}"),
     }
 }
 

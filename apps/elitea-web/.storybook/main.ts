@@ -37,6 +37,8 @@ const config: StorybookConfig = {
     disableWhatsNewNotifications: true,
   },
   staticDirs: [],
+  // The foundation pages come first, in the order a reader takes them. The other stories keep their order.
+  storySorts: [{ order: ['Foundation', ['About', 'Colours', 'Typography', 'Spacing, radius, shadow', 'Actions']] }],
 };
 
 export default config;
