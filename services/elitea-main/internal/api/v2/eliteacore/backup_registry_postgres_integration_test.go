@@ -111,6 +111,7 @@ func TestBackupSqlNeverSelectsStar(t *testing.T) {
 	star := regexp.MustCompile(`(?i)select\s+(distinct\s+)?\*|\b[a-z_]+\.\*|returning\s+\*`)
 	files := []string{
 		"backup_source.go", "backup_source_automation.go", "backup_sink.go", "backup_sink_automation.go", "backup_members.go", "backup_history.go",
+		"backup_chats_source.go", "backup_chats_sink.go",
 		"export_import.go", "export_nested.go", "export_blueprint.go",
 		"../../../infra/db/repos/skills_restore_files.go", "../../../infra/db/repos/project_backup_bucket.go",
 		"../../../projectbackup/store.go",

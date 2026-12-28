@@ -84,7 +84,32 @@ func reconnectView(in projectbackup.Reconnect) generated.ReconnectList {
 		pending := in.PendingMemory
 		out.PendingMemory = &pending
 	}
+	if in.DisabledMemory > 0 {
+		disabled := in.DisabledMemory
+		out.DisabledMemory = &disabled
+	}
 	return out
+}
+
+// cannotRestoreView lists what a restore cannot bring back, with the reason.
+func cannotRestoreView(in []projectbackup.CannotRestore) *[]struct {
+	Count  int                                              `json:"count"`
+	Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+} {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]struct {
+		Count  int                                              `json:"count"`
+		Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+	}, 0, len(in))
+	for _, item := range in {
+		out = append(out, struct {
+			Count  int                                              `json:"count"`
+			Reason generated.RestoreCategoryPlanCannotRestoreReason `json:"reason"`
+		}{item.Count, generated.RestoreCategoryPlanCannotRestoreReason(item.Reason)})
+	}
+	return &out
 }
 
 // previewView turns a plan and a manifest into the answer of a preview.
@@ -96,6 +121,15 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 	out.Source.Encrypted = archive.Encrypted
 	created, platform := manifest.CreatedAt, manifest.PlatformVersion
 	out.Source.CreatedAt, out.Source.PlatformVersion = &created, &platform
+	// A note of the file is shown only for a type that this server knows: the
+	// file may have been edited by hand.
+	for _, note := range manifest.Notes {
+		if note.Type == string(generated.ChatAttachmentsNotScanned) && note.Count > 0 {
+			notes := append([]generated.BackupNote{}, derefNotes(out.Notes)...)
+			notes = append(notes, generated.BackupNote{Type: generated.BackupNoteType(note.Type), Count: note.Count})
+			out.Notes = &notes
+		}
+	}
 	for _, category := range projectbackup.AllCategories {
 		inArchive := manifest.Included(category)
 		item := generated.RestoreCategoryPlan{
@@ -103,6 +137,10 @@ func (h *Handler) previewView(ctx context.Context, project objectids.ProjectID, 
 			Selectable: inArchive && h.categoryReason(ctx, project, person, category) == "", SelectedByDefault: inArchive && category.DefaultSelected(),
 		}
 		restorable := item.Count
+		if category == projectbackup.CategoryChats && plan.Chats != nil {
+			restorable = plan.Chats.Chats
+			item.CannotRestore = cannotRestoreView(plan.Chats.Cannot)
+		}
 		item.RestorableCount = &restorable
 		if !inArchive {
 			reason := generated.BackupCategoryUnavailableReason(projectbackup.ReasonNotInArchive)
@@ -553,7 +591,7 @@ func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {
 		return
 	}
-	project, _, _, ok := h.who(w, r)
+	project, person, _, ok := h.who(w, r)
 	id, idOK := idParam(r, "restoreID")
 	if !ok {
 		return
@@ -567,7 +605,30 @@ func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 		notFound(w, r, h.logger())
 		return
 	}
-	writeJSON(w, http.StatusOK, restoreView(job))
+	view := restoreView(job)
+	if h.Waiting != nil && job.State == projectbackup.StateSucceeded && job.TargetProject != nil {
+		if target, ok := objectids.Param[objectids.ProjectID](*job.TargetProject); ok {
+			waiting, err := h.Waiting.Waiting(r.Context(), target, job.ID, person)
+			if err != nil {
+				h.logger().Warn("restore: could not read the memory that waits for approval", "reason", "read_failed")
+			} else if len(waiting) > 0 {
+				list := make([]struct {
+					Count int                `json:"count"`
+					Id    objectids.ObjectID `json:"id"`
+					Name  string             `json:"name"`
+				}, 0, len(waiting))
+				for _, agent := range waiting {
+					list = append(list, struct {
+						Count int                `json:"count"`
+						Id    objectids.ObjectID `json:"id"`
+						Name  string             `json:"name"`
+					}{agent.Count, objectids.ObjectID(agent.ID), agent.Name})
+				}
+				view.PendingMemoryAgents = &list
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 // CancelRestore asks a restore to stop. A restore that has begun to write the
@@ -703,4 +764,11 @@ func (h *Handler) StartRestore(w http.ResponseWriter, r *http.Request) {
 	_ = h.Service.Audit.Event(ctx, job.Project, job.CreatedBy, "project.restore.requested",
 		map[string]any{"job": job.ID, "archive": archive.ID, "mode": in.TargetMode, "categories": len(categories)})
 	writeJSON(w, http.StatusAccepted, restoreView(job))
+}
+
+func derefNotes(in *[]generated.BackupNote) []generated.BackupNote {
+	if in == nil {
+		return nil
+	}
+	return *in
 }

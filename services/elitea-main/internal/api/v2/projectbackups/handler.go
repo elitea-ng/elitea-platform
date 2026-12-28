@@ -55,11 +55,27 @@ type ProjectMaker interface {
 	Remove(ctx context.Context, project objectids.ProjectID) error
 }
 
+// WaitingAgent is a restored agent that has memory entries waiting for approval.
+type WaitingAgent struct {
+	ID    objectids.ApplicationID
+	Name  string
+	Count int
+}
+
+// MemoryWaiting reads the live state of the memory that a restore wrote.
+type MemoryWaiting interface {
+	// Waiting lists the agents of the target project with pending entries that
+	// the restore wrote, only agents that person may approve for.
+	Waiting(ctx context.Context, target objectids.ProjectID, restoreID string, person objectids.UserID) ([]WaitingAgent, error)
+}
+
 // Handler serves the routes.
 type Handler struct {
 	Service *projectbackup.Service
 	Sink    projectbackup.Sink
 	Maker   ProjectMaker
+	// Waiting lists the agents with memory that waits for approval; nil: none.
+	Waiting MemoryWaiting
 	// CanCreateProject answers whether the caller may create a project in the
 	// console's administration mode.
 	CanCreateProject func(r *http.Request) (bool, error)

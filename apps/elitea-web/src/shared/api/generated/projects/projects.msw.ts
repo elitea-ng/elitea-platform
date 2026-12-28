@@ -187,6 +187,18 @@ export const getListProjectBackupsResponseMock = (
       })),
       undefined,
     ]),
+    notes: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        type: faker.helpers.arrayElement([
+          "chat_attachments_not_scanned",
+        ] as const),
+        count: faker.number.int(),
+      })),
+      undefined,
+    ]),
     withheld_text: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -294,6 +306,10 @@ export const getListProjectBackupsResponseMock = (
           undefined,
         ]),
         pending_memory: faker.helpers.arrayElement([
+          faker.number.int(),
+          undefined,
+        ]),
+        disabled_memory: faker.helpers.arrayElement([
           faker.number.int(),
           undefined,
         ]),
@@ -409,6 +425,18 @@ export const getCreateProjectBackupResponseMock = (
     })),
     undefined,
   ]),
+  notes: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      type: faker.helpers.arrayElement([
+        "chat_attachments_not_scanned",
+      ] as const),
+      count: faker.number.int(),
+    })),
+    undefined,
+  ]),
   withheld_text: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -507,6 +535,10 @@ export const getCreateProjectBackupResponseMock = (
         undefined,
       ]),
       pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      disabled_memory: faker.helpers.arrayElement([
         faker.number.int(),
         undefined,
       ]),
@@ -621,6 +653,18 @@ export const getGetProjectBackupResponseMock = (
     })),
     undefined,
   ]),
+  notes: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      type: faker.helpers.arrayElement([
+        "chat_attachments_not_scanned",
+      ] as const),
+      count: faker.number.int(),
+    })),
+    undefined,
+  ]),
   withheld_text: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -719,6 +763,10 @@ export const getGetProjectBackupResponseMock = (
         undefined,
       ]),
       pending_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      disabled_memory: faker.helpers.arrayElement([
         faker.number.int(),
         undefined,
       ]),
@@ -833,6 +881,18 @@ export const getCancelProjectBackupResponseMock = (
     })),
     undefined,
   ]),
+  notes: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      type: faker.helpers.arrayElement([
+        "chat_attachments_not_scanned",
+      ] as const),
+      count: faker.number.int(),
+    })),
+    undefined,
+  ]),
   withheld_text: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -934,6 +994,10 @@ export const getCancelProjectBackupResponseMock = (
         faker.number.int(),
         undefined,
       ]),
+      disabled_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
       needs_indexing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1030,6 +1094,8 @@ export const getPreviewProjectBackupRestoreResponseMock = (
           "role_not_found",
           "already_member",
           "secret_not_valid",
+          "attachment_not_valid",
+          "attachment_too_large",
         ] as const),
         count: faker.number.int(),
       })),
@@ -1076,6 +1142,8 @@ export const getPreviewProjectBackupRestoreResponseMock = (
       "secret",
       "memory",
       "chat",
+      "attachment",
+      "personal_memory",
       "member",
       "run",
     ] as const),
@@ -1091,6 +1159,18 @@ export const getPreviewProjectBackupRestoreResponseMock = (
       type: faker.string.alpha({ length: { min: 10, max: 20 } }),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       new_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
+  notes: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      type: faker.helpers.arrayElement([
+        "chat_attachments_not_scanned",
+      ] as const),
+      count: faker.number.int(),
     })),
     undefined,
   ]),
@@ -1184,6 +1264,10 @@ export const getPreviewProjectBackupRestoreResponseMock = (
       undefined,
     ]),
     pending_memory: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    disabled_memory: faker.helpers.arrayElement([
+      faker.number.int(),
+      undefined,
+    ]),
     needs_indexing: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1272,6 +1356,8 @@ export const getPreviewProjectRestoreResponseMock = (
           "role_not_found",
           "already_member",
           "secret_not_valid",
+          "attachment_not_valid",
+          "attachment_too_large",
         ] as const),
         count: faker.number.int(),
       })),
@@ -1318,6 +1404,8 @@ export const getPreviewProjectRestoreResponseMock = (
       "secret",
       "memory",
       "chat",
+      "attachment",
+      "personal_memory",
       "member",
       "run",
     ] as const),
@@ -1333,6 +1421,18 @@ export const getPreviewProjectRestoreResponseMock = (
       type: faker.string.alpha({ length: { min: 10, max: 20 } }),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       new_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
+  notes: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      type: faker.helpers.arrayElement([
+        "chat_attachments_not_scanned",
+      ] as const),
+      count: faker.number.int(),
     })),
     undefined,
   ]),
@@ -1426,6 +1526,10 @@ export const getPreviewProjectRestoreResponseMock = (
       undefined,
     ]),
     pending_memory: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    disabled_memory: faker.helpers.arrayElement([
+      faker.number.int(),
+      undefined,
+    ]),
     needs_indexing: faker.helpers.arrayElement([
       Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1571,6 +1675,8 @@ export const getListProjectRestoresResponseMock = (
           "secret",
           "memory",
           "chat",
+          "attachment",
+          "personal_memory",
           "member",
           "run",
         ] as const),
@@ -1686,6 +1792,10 @@ export const getListProjectRestoresResponseMock = (
           faker.number.int(),
           undefined,
         ]),
+        disabled_memory: faker.helpers.arrayElement([
+          faker.number.int(),
+          undefined,
+        ]),
         needs_indexing: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1701,6 +1811,17 @@ export const getListProjectRestoresResponseMock = (
           undefined,
         ]),
       },
+      undefined,
+    ]),
+    pending_memory_agents: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        count: faker.number.int(),
+      })),
       undefined,
     ]),
     progress: faker.helpers.arrayElement([
@@ -1785,6 +1906,8 @@ export const getStartProjectRestoreResponseMock = (
         "secret",
         "memory",
         "chat",
+        "attachment",
+        "personal_memory",
         "member",
         "run",
       ] as const),
@@ -1894,6 +2017,10 @@ export const getStartProjectRestoreResponseMock = (
         faker.number.int(),
         undefined,
       ]),
+      disabled_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
       needs_indexing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1909,6 +2036,17 @@ export const getStartProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  pending_memory_agents: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      count: faker.number.int(),
+    })),
     undefined,
   ]),
   progress: faker.helpers.arrayElement([
@@ -1992,6 +2130,8 @@ export const getGetProjectRestoreResponseMock = (
         "secret",
         "memory",
         "chat",
+        "attachment",
+        "personal_memory",
         "member",
         "run",
       ] as const),
@@ -2101,6 +2241,10 @@ export const getGetProjectRestoreResponseMock = (
         faker.number.int(),
         undefined,
       ]),
+      disabled_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
       needs_indexing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2116,6 +2260,17 @@ export const getGetProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  pending_memory_agents: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      count: faker.number.int(),
+    })),
     undefined,
   ]),
   progress: faker.helpers.arrayElement([
@@ -2199,6 +2354,8 @@ export const getCancelProjectRestoreResponseMock = (
         "secret",
         "memory",
         "chat",
+        "attachment",
+        "personal_memory",
         "member",
         "run",
       ] as const),
@@ -2308,6 +2465,10 @@ export const getCancelProjectRestoreResponseMock = (
         faker.number.int(),
         undefined,
       ]),
+      disabled_memory: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
       needs_indexing: faker.helpers.arrayElement([
         Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -2323,6 +2484,17 @@ export const getCancelProjectRestoreResponseMock = (
         undefined,
       ]),
     },
+    undefined,
+  ]),
+  pending_memory_agents: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      count: faker.number.int(),
+    })),
     undefined,
   ]),
   progress: faker.helpers.arrayElement([

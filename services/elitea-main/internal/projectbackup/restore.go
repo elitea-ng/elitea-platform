@@ -22,6 +22,10 @@ type Opened struct {
 	Manifest Manifest
 	temp     *os.File
 	sealed   *SealedReader
+	// Kept is true when the archive is a backup that this server made and keeps
+	// itself, never an uploaded file. The mark of the installation is written into
+	// every archive, so in an uploaded file it proves nothing.
+	Kept bool
 }
 
 // Close removes the temp file.
@@ -45,7 +49,7 @@ func (s *Service) OpenArchive(ctx context.Context, project string, archive Archi
 	if err != nil {
 		return nil, err
 	}
-	opened := &Opened{temp: temp}
+	opened := &Opened{temp: temp, Kept: archive.Origin == "backup"}
 	ok := false
 	defer func() {
 		if !ok {
@@ -130,6 +134,26 @@ func (s *Service) Preview(ctx context.Context, sink Sink, o *Opened, target obje
 	plan.Reconnect.PendingMemory = o.Manifest.Count(CategoryAgentMemory)
 	if err := sink.Validate(ctx, target, person, defs); err != nil {
 		return Plan{}, err
+	}
+	if o.Manifest.Included(CategoryChats) && s.Builds(CategoryChats) {
+		if planner, ok := sink.(ChatSink); ok {
+			input, err := s.chatRestore(ctx, o, true, true)
+			if err != nil {
+				return Plan{}, err
+			}
+			result, err := planner.PlanChats(ctx, target, person, *input)
+			if err != nil {
+				return Plan{}, err
+			}
+			plan.Chats = &result
+			plan.Objects = append(plan.Objects,
+				ObjectPlan{Type: "chat", Create: result.Chats},
+				ObjectPlan{Type: "attachment", Create: result.Attachments},
+				ObjectPlan{Type: "personal_memory", Create: result.PersonalMemory})
+			plan.Reconnect.DisabledMemory = result.PersonalMemory
+		} else if !slices.Contains(plan.Warnings, "category_not_restorable") {
+			plan.Warnings = append(plan.Warnings, "category_not_restorable")
+		}
 	}
 	if o.Manifest.Included(CategoryMembers) && s.Builds(CategoryMembers) {
 		outcome, err := s.planMembers(ctx, o, target, person)
@@ -263,6 +287,16 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	if withMemory {
 		input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
 	}
+	if opened.Manifest.Included(CategoryChats) && wants(job.Categories, CategoryChats) {
+		if _, ok := sink.(ChatSink); !ok || !s.Builds(CategoryChats) {
+			return fail("restore_failed", errors.New("projectbackup: this installation cannot restore chats"))
+		}
+		chats, err := s.chatRestore(ctx, opened, true, true)
+		if err != nil {
+			return fail(restoreReason(err), err)
+		}
+		input.Chats = chats
+	}
 	if opened.Manifest.Included(CategoryRunHistory) && wants(job.Categories, CategoryRunHistory) && s.Builds(CategoryRunHistory) {
 		input.WithHistory = true
 		input.History = func(yield func(HistoryRecord) error) error { return readHistory(opened, yield) }
@@ -276,8 +310,11 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	}
 	reconnect := ComputeReconnect(defs)
 	for _, object := range result.Objects {
-		if object.Type == "memory" {
+		switch object.Type {
+		case "memory":
 			reconnect.PendingMemory = object.Create
+		case "personal_memory":
+			reconnect.DisabledMemory = object.Create
 		}
 	}
 	if withSecrets {

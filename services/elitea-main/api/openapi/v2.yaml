@@ -33958,6 +33958,16 @@ components:
       properties:
         type: { type: string, description: 'A type the backup never holds, for example `audit_events` or `legal_holds`.' }
         count: { type: integer }
+    BackupNote:
+      type: object
+      description: >
+        Something that IS in the archive, with a caveat. It is not a list of what
+        was left out. `chat_attachments_not_scanned`: files of chats that are not
+        text (images, PDF files) were carried, and no secret check could read them.
+      required: [type, count]
+      properties:
+        type: { type: string, enum: [chat_attachments_not_scanned] }
+        count: { type: integer }
     BackupWithheldField:
       type: object
       required: [object_type, object_name, field]
@@ -34008,6 +34018,7 @@ components:
             webhooks: { type: integer }
             heartbeats: { type: integer }
         pending_memory: { type: integer, description: 'How many memory entries come back as pending. A person approves them before an agent reads them: approveAgentMemory approves many at once.' }
+        disabled_memory: { type: integer, description: 'How many personal memory entries come back switched off. A person turns on the ones they want; a switched-off entry is not read into a chat.' }
         needs_indexing: { type: array, items: { type: string } }
         members_not_found: { type: array, items: { type: string }, description: E-mail addresses or names that matched nobody. }
     ProjectBackupState:
@@ -34034,6 +34045,10 @@ components:
         excluded:
           type: array
           items: { $ref: '#/components/schemas/BackupExcludedType' }
+        notes:
+          type: array
+          description: What is in the backup with a caveat. Not a list of what is left out.
+          items: { $ref: '#/components/schemas/BackupNote' }
         withheld_text:
           type: array
           items: { $ref: '#/components/schemas/BackupWithheldField' }
@@ -34064,7 +34079,7 @@ components:
       properties:
         type:
           type: string
-          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, member, run]
+          enum: [agent, pipeline, application, skill, toolkit, folder, schedule, webhook, heartbeat, secret, memory, chat, attachment, personal_memory, member, run]
           description: The kind of object. `application` is an agent or a pipeline counted together, as a finished restore reports it.
         create: { type: integer }
         rename: { type: integer, description: How many get " (restored)" because the name is taken. }
@@ -34097,7 +34112,7 @@ components:
             properties:
               reason:
                 type: string
-                enum: [person_not_found, person_not_confirmed, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid]
+                enum: [person_not_found, person_not_confirmed, person_erased, retention_would_remove, secret_exists, directory_managed, role_above_own, role_not_found, already_member, secret_not_valid, attachment_not_valid, attachment_too_large]
                 description: Why some objects of the category cannot be restored.
               count: { type: integer }
         people:
@@ -34139,6 +34154,10 @@ components:
           type: array
           maxItems: 200
           items: { $ref: '#/components/schemas/RestoreClash' }
+        notes:
+          type: array
+          description: What is in the archive with a caveat. Not a list of what is left out.
+          items: { $ref: '#/components/schemas/BackupNote' }
         withheld_text:
           type: array
           items: { $ref: '#/components/schemas/BackupWithheldField' }
@@ -34206,6 +34225,20 @@ components:
               reason: { type: string }
               count: { type: integer }
         reconnect: { $ref: '#/components/schemas/ReconnectList' }
+        pending_memory_agents:
+          type: array
+          description: >
+            Only on the read of one finished restore. The restored agents that
+            still have memory entries waiting for approval, only agents the caller
+            may approve for, at most 100. `count` is read from the live state, so
+            it goes down after an approval and the agent leaves the list at zero.
+          items:
+            type: object
+            required: [id, name, count]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              count: { type: integer }
         progress:
           type: object
           properties:

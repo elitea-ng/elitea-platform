@@ -54,6 +54,10 @@ func (r *recordingNotifier) NotifyUsersAddedToProject(_ context.Context, rows []
 	return nil
 }
 
+func (r *recordingNotifier) NotifyChatUsersAdded(context.Context, []notifications.ChatUserAdded) error {
+	return nil
+}
+
 func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
@@ -205,15 +209,15 @@ func TestMembersRestoreAddsOnlyWhatThePersonMayAdd(t *testing.T) {
 	if got := rolesIn(t, pool, target, "alice-members@autotest.local"); len(got) != 0 {
 		t.Fatalf("a preview wrote: %v", got)
 	}
+	if len(audit.events) != 0 || len(notifier.rows) != 0 {
+		t.Fatal("a preview wrote an audit event or a notification")
+	}
 	written, err := access.Restore(ctx, target, person, records, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(preview.People) != len(records) || preview.People[0].Action != "add" || preview.People[1].Action != projectbackup.ReasonRoleAboveOwn {
 		t.Fatalf("the preview does not show each person with what happens: %+v", preview.People)
-	}
-	if len(audit.events) != 0 || len(notifier.rows) != 0 {
-		t.Fatal("a preview wrote an audit event or a notification")
 	}
 	if preview.Added != written.Added || written.Added != 2 {
 		t.Fatalf("preview adds %d, restore adds %d, want 2 (alice, and dave by address)", preview.Added, written.Added)

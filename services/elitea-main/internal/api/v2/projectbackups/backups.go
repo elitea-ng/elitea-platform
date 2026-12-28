@@ -73,6 +73,13 @@ func (h *Handler) backupView(job projectbackup.Job, archive *projectbackup.Archi
 			excluded = append(excluded, generated.BackupExcludedType{Type: record.Type, Count: record.Count})
 		}
 		view.Excluded = &excluded
+		if len(summary.Notes) > 0 {
+			notes := make([]generated.BackupNote, 0, len(summary.Notes))
+			for _, record := range summary.Notes {
+				notes = append(notes, generated.BackupNote{Type: generated.BackupNoteType(record.Type), Count: record.Count})
+			}
+			view.Notes = &notes
+		}
 		withheld := withheldView(summary.Withheld)
 		view.WithheldText = &withheld
 		reconnect := reconnectView(summary.Reconnect)

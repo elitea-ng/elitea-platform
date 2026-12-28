@@ -102,6 +102,12 @@ export const ReconnectList = zod
       .describe(
         "How many memory entries come back as pending. A person approves them before an agent reads them: approveAgentMemory approves many at once.",
       ),
+    disabled_memory: zod
+      .int()
+      .optional()
+      .describe(
+        "How many personal memory entries come back switched off. A person turns on the ones they want; a switched-off entry is not read into a chat.",
+      ),
     needs_indexing: zod.array(zod.string()).optional(),
     members_not_found: zod
       .array(zod.string())

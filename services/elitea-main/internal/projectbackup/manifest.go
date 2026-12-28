@@ -104,6 +104,9 @@ type Reconnect struct {
 	// PendingMemory is how many memory entries come back as pending: a person
 	// approves them (approveAgentMemory) before an agent reads them.
 	PendingMemory int `json:"pending_memory,omitempty"`
+	// DisabledMemory is how many personal memory entries come back switched off:
+	// the person turns them on, as an entry is read into a chat once it is on.
+	DisabledMemory int `json:"disabled_memory,omitempty"`
 	// SecretsKept are secrets that the target already held; they were not changed.
 	SecretsKept []string `json:"secrets_kept,omitempty"`
 	// HostsMissing are restored secrets that came without a list of allowed
@@ -119,6 +122,10 @@ type Manifest struct {
 	FormatMinor     int       `json:"format_minor"`
 	CreatedAt       time.Time `json:"created_at"`
 	PlatformVersion string    `json:"platform_version"`
+	// Installation is a mark of the installation that made the archive (a hash,
+	// never an address). A restore compares it with its own mark: a missing or
+	// an unknown mark counts as another installation.
+	Installation string `json:"installation,omitempty"`
 	// SourceProject is information only. A restore never trusts it.
 	SourceProject string           `json:"source_project,omitempty"`
 	Categories    []CategoryRecord `json:"categories"`
@@ -126,6 +133,9 @@ type Manifest struct {
 	// Excluded are the types that a backup never holds, with the count in the
 	// source, so the omission is visible.
 	Excluded []CountRecord `json:"excluded"`
+	// Notes are things that are in the archive with a caveat. Not a list of
+	// what is left out.
+	Notes []CountRecord `json:"notes,omitempty"`
 	// NotIncluded are the parts that a later format can add without a new
 	// major: the bucket files of the project, with their count.
 	NotIncluded []CountRecord   `json:"not_included"`

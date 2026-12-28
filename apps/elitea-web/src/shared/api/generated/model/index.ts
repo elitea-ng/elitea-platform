@@ -325,6 +325,7 @@ export * from "./backupCategoryOption.zod";
 export * from "./backupCategorySummary.zod";
 export * from "./backupCategoryUnavailableReason.zod";
 export * from "./backupExcludedType.zod";
+export * from "./backupNote.zod";
 export * from "./backupWithheldField.zod";
 export * from "./batchCheckStoredConfigurationConnectionsBody.zod";
 export * from "./batchDeleteObjectsRequest.zod";

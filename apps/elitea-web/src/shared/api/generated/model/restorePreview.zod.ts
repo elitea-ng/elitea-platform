@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { BackupNote } from "./backupNote.zod";
 import { BackupWithheldField } from "./backupWithheldField.zod";
 import { ReconnectList } from "./reconnectList.zod";
 import { RestoreCategoryPlan } from "./restoreCategoryPlan.zod";
@@ -61,6 +62,12 @@ export const RestorePreview = zod.object({
   categories: zod.array(RestoreCategoryPlan),
   objects: zod.array(RestoreObjectCount),
   clashes: zod.array(RestoreClash).max(restorePreviewClashesMax).optional(),
+  notes: zod
+    .array(BackupNote)
+    .optional()
+    .describe(
+      "What is in the archive with a caveat. Not a list of what is left out.",
+    ),
   withheld_text: zod.array(BackupWithheldField).optional(),
   reconnect: ReconnectList,
   warnings: zod

@@ -53,6 +53,12 @@ type Service struct {
 	// passwords and keys (step C). Without them the category is not built.
 	Secrets       SecretsVault
 	SecretsPolicy SecretsPolicy
+	// Chats and ChatPolicy are set when this installation can carry chats and
+	// personal memory (step D). Without them the category is not built.
+	Chats      ChatSource
+	ChatPolicy ChatPolicy
+	// Installation answers the mark of this installation, or "" when it cannot.
+	Installation func(context.Context) string
 	// Members is set when this installation can carry the members (step E).
 	Members MembersAccess
 	// History is set when this installation can carry the run history (step F).
@@ -69,6 +75,7 @@ func buildable(c Category) bool { return c == CategoryDefinitions || c == Catego
 // need the vault and the policy to be wired.
 func (s *Service) Builds(c Category) bool {
 	return buildable(c) || (c == CategorySecrets && s.Secrets != nil && s.SecretsPolicy != nil) ||
+		(c == CategoryChats && s.Chats != nil && s.ChatPolicy != nil) ||
 		(c == CategoryMembers && s.Members != nil) || (c == CategoryRunHistory && s.History != nil)
 }
 
@@ -77,9 +84,12 @@ type Summary struct {
 	Categories []CategoryRecord `json:"categories"`
 	Counts     []CountRecord    `json:"counts"`
 	Excluded   []CountRecord    `json:"excluded,omitempty"`
-	Withheld   []WithheldField  `json:"withheld,omitempty"`
-	Reconnect  Reconnect        `json:"reconnect"`
-	Platform   string           `json:"platform_version,omitempty"`
+	// Notes are things that ARE in the archive with a caveat, for example files
+	// that no secret check could read. Never part of Excluded.
+	Notes     []CountRecord   `json:"notes,omitempty"`
+	Withheld  []WithheldField `json:"withheld,omitempty"`
+	Reconnect Reconnect       `json:"reconnect"`
+	Platform  string          `json:"platform_version,omitempty"`
 }
 
 // RunBackup makes one archive for a claimed job and ends the job. It checks the
@@ -248,6 +258,20 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		return nil
 	}
+	// alive is a look at the cancel flag between two units of a long step.
+	alive := func() error {
+		if check == nil {
+			return nil
+		}
+		cancel, err := check(step, steps)
+		if err != nil {
+			return err
+		}
+		if cancel {
+			return ErrCanceled
+		}
+		return nil
+	}
 	if err := tick(); err != nil {
 		return Summary{}, err
 	}
@@ -295,11 +319,12 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 
 	records := []CategoryRecord{{Category: CategoryDefinitions, Included: true, Count: defs.ObjectCount()}}
 	memoryCount := 0
-	wantMemory, wantSecrets, wantMembers, wantHistory := false, false, false, false
+	wantMemory, wantSecrets, wantMembers, wantHistory, wantChats := false, false, false, false, false
 	for _, category := range categories {
 		wantHistory = wantHistory || category == CategoryRunHistory
 		wantMemory = wantMemory || category == CategoryAgentMemory
 		wantSecrets = wantSecrets || category == CategorySecrets
+		wantChats = wantChats || category == CategoryChats
 		wantMembers = wantMembers || category == CategoryMembers
 	}
 	if wantMemory {
@@ -325,8 +350,21 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		}
 		records = append(records, CategoryRecord{Category: CategoryAgentMemory, Included: true, Count: memoryCount})
 	}
+	var chatCounts, chatExcluded, chatNotes []CountRecord
+	if wantChats {
+		person, ok := objectids.Param[objectids.UserID](job.CreatedBy)
+		if !ok {
+			return Summary{}, errors.New("projectbackup: the person id is not valid")
+		}
+		written, err := s.writeChats(ctx, project, person, defs, archive, scrub, alive)
+		if err != nil {
+			return Summary{}, err
+		}
+		records = append(records, written.record)
+		chatCounts, chatExcluded, chatNotes = written.counts, written.excluded, written.notes
+	}
 	for _, category := range AllCategories {
-		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) {
+		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) || (category == CategoryChats && wantChats) {
 			continue
 		}
 		if (category == CategorySecrets && wantSecrets) || (category == CategoryMembers && wantMembers) ||
@@ -390,17 +428,27 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		{Type: "schedules", Count: len(defs.Schedules)}, {Type: "webhooks", Count: len(defs.Webhooks)},
 		{Type: "heartbeats", Count: len(defs.Heartbeats)}, {Type: "skill_files", Count: len(index.Files)},
 	}
+	counts = append(counts, chatCounts...)
+	excluded = append(excluded, chatExcluded...)
 	reconnect := ComputeReconnect(defs)
 	reconnect.EnterAgain = append(reconnect.EnterAgain, enterAgain...)
 	manifest := Manifest{
-		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(),
-		Categories: records, Counts: counts, Excluded: excluded, NotIncluded: notIncluded,
+		CreatedAt: s.now(), PlatformVersion: s.Version, SourceProject: project.String(), Installation: s.installationMark(ctx),
+		Categories: records, Counts: counts, Excluded: excluded, Notes: chatNotes, NotIncluded: notIncluded,
 		Withheld: scrub.Withheld(), Reconnect: reconnect,
 	}
 	if err := archive.Close(manifest); err != nil {
 		return Summary{}, err
 	}
-	return Summary{Categories: records, Counts: counts, Excluded: excluded, Withheld: manifest.Withheld, Reconnect: reconnect, Platform: s.Version}, nil
+	return Summary{Categories: records, Counts: counts, Excluded: excluded, Notes: chatNotes, Withheld: manifest.Withheld, Reconnect: reconnect, Platform: s.Version}, nil
+}
+
+// installationMark is the mark of this installation, "" when it is not known.
+func (s *Service) installationMark(ctx context.Context) string {
+	if s.Installation == nil {
+		return ""
+	}
+	return s.Installation(ctx)
 }
 
 func (s *Service) now() time.Time {

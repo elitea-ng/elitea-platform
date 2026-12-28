@@ -16,6 +16,7 @@ Only a project administrator can do this. Three permissions control it: `project
 | Skills, with all their versions and package files | Always |
 | Evaluation datasets of agents | Always |
 | What the agents remember for everyone | On by default (category *Agent memory*). You can clear the box. |
+| Your chats, with their attachments, and your personal memory | Off by default (category *Chats*). You choose it. See [Chats and personal memory](#chats-and-personal-memory). |
 | The people of the project and their roles | Optional (category *Members*). You need the user rights of the project. |
 | The past runs: evaluation runs and pipeline runs, with result, score and times | Optional (category *Run history*). |
 
@@ -34,6 +35,33 @@ The preview lists each person with the roles and what the restore will do for th
 ### Run history
 
 A restore brings the past runs back as history only. A restored run cannot resume, run again, bill, or count for a budget, a schedule or a quota. The steps of a run are the evidence of the platform and are never carried. The restored runs are listed in the project, and they are deleted with the project. They name no person. The live run tables have no retention class, and the restored lines follow the life of the project in the same way; they do not appear among the live runs. A run that was still running when the backup was made is left out.
+
+### Chats and personal memory
+
+The category *Chats* is off by default. When you choose it, the backup holds:
+
+- your own chats, and the shared chats that you may read, with their messages in order;
+- the attachments of those messages;
+- your personal memory.
+
+The chats of **other members**, and their personal memory, are held only when the platform setting **Project backups may contain the chats of other members** is on (see [Platform settings](#platform-settings)). The backup says how many it left out.
+
+Only chats that a person made on the chat page are held. The conversations of other sources (support, evaluation, heartbeat, local work and similar) are not. The result of the backup counts them as `chats_other_sources`.
+
+A backup of chats never holds a running turn, a pending approval or question, a token count, a trace of tool calls, a share by link, a pin, a folder or a legal hold. Texts and attachments pass the same secret check as the rest. A text that looks like a secret is cut out, and an attachment of text that looks like one is left out. The backup lists each of them by number, never by content. Files that are not text, such as images and PDF files, are **not read** by that check. The files are in the backup, so the result of the backup lists them in its **notes** as `chat_attachments_not_scanned`, not among what is left out. A restore stores each file with its bare media type, and a download serves it with the same safe headers as any upload.
+
+A restore of chats follows these rules:
+
+- Every chat, message and attachment gets a new id. A message keeps its place and its time.
+- A restored message is closed history. It starts no run, calls no tool and sends no notification. You continue a chat with a new message.
+- A message is linked to an account only when its writer is the person who restores, or, when the platform setting is on **and** the file was made by this installation, a member of the target project. Every other writer gets a name-only participant in that chat. It has no account, is never the person who restores, and is marked as restored (the web shows it as such). Its name is: the display name from the file, as plain text, when the account still exists here or the file is from another installation; "Former member 1", "Former member 2" (numbers for each chat, no name) when the account is gone here. A name in a file proves nothing about who wrote the text, so it is always marked. No e-mail address is restored.
+- A private chat of another person comes back only when the setting is on and that person is a member of the target project. Otherwise the preview counts it as **person not found** or **person erased**.
+- A chat that the retention rule of the target project would remove at once is not restored. The preview counts it as **retention would remove it**.
+- An agent or a toolkit in a chat is linked again to the restored one. If the archive has no such agent, its name stays as text.
+- An attachment is stored again under the new chat, with its size and type checked as at an upload. An attachment that is too large, not valid or not in the file becomes a short text in its place. The preview counts them.
+- Restored personal memory is switched **off**. Turn on the entries that you want.
+- An erased person stays erased in a file of this installation: no name is shown and no account is made.
+- A restored chat keeps its title and its original dates. Its data holds the flag `restored_from_backup`, which the web can show.
 
 ## What a backup never holds
 
@@ -84,7 +112,7 @@ Rules of a restore:
 - A name that is taken gets the suffix " (restored)". Nothing is replaced or merged.
 - Every object gets a new id. You become the owner and the author.
 - Triggers, schedules, webhooks and the heartbeat come back switched off. A webhook has no usable secret: use **Regenerate** to see a new one once.
-- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it. The preview and the result say how many entries wait. On the Memory tab of an agent, **Approve all** approves the waiting entries at once (200 for each step, one transaction). It needs the same right as approving one entry. A restore can also be named, so that only its entries are approved.
+- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it. The preview and the result say how many entries wait. On the Memory tab of an agent, **Approve all** approves the waiting entries at once (200 for each step, one transaction). It needs the same right as approving one entry. A restore can also be named, so that only its entries are approved. The result of a restore lists the restored agents that still have waiting memory, with the live count, for the agents you may approve for.
 - A file that was edited by hand cannot add a credential, an id of another project, a system application or any authority. Every object passes the same checks as a normal import.
 
 ## Look at past restores
@@ -135,6 +163,9 @@ The preview and the result list, by name only, with a link to the page where you
 ## Limits
 
 - At most 5000 objects, 20000 files in the archive, and 5 GiB for the file.
+- At most 5000 chats, 500000 messages, 10000 attachments of 32 MiB each, and 50000 personal memory entries in one file.
 - One file of a skill can be 32 MiB at most.
 - A file that is over a limit is refused with a clear message.
 - A file from a newer major version of the format is refused.
+
+A restored message is linked to the account of another member only when you restore a backup that this server keeps itself, the platform setting for the chats of other members is on, and the mark of the installation matches. For a file that you uploaded, every other writer is shown by the name in the file and marked as restored, also with the setting on, because a mark in a file proves nothing. A chat whose owner cannot be matched is owned by you, so that you can open it, but no message of it is shown as written by you.

@@ -19,6 +19,7 @@ var entryNamePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`^files/[0-9a-f]{64}$`),
 	regexp.MustCompile(`^chats/[a-z0-9_-]{1,64}\.jsonl$`),
 	regexp.MustCompile(`^history/[a-z0-9_-]{1,64}\.jsonl$`),
+	regexp.MustCompile(`^attachments/[0-9]{1,6}$`),
 }
 
 // ValidEntryName reports a name that a writer may write and a reader may read.
@@ -49,6 +50,8 @@ func entryLimit(name string) int64 {
 		return 8 << 20
 	case strings.HasPrefix(name, FilesPrefix) && name != FilesIndexName:
 		return MaxFileBytes
+	case strings.HasPrefix(name, ChatAttachmentPrefix):
+		return MaxChatAttachmentBytes
 	case name == FilesIndexName:
 		return 32 << 20
 	default:
