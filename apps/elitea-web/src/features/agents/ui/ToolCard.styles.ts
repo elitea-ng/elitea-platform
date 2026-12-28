@@ -171,3 +171,13 @@ export const attentionIconSx: SxProps<Theme> = (theme: Theme) => ({
   marginTop: '0.125rem',
   fill: theme.vars.palette.icon.fill.attention,
 });
+
+/**
+ * The row of "Keep ready" (ADR-0073) INSIDE the card, under the header. The header
+ * has a fixed height, so the row cannot live in it: it would run out of the card.
+ */
+export const keepReadyRowSx: SxProps<Theme> = (theme: Theme) => ({
+  padding: '0.25rem 1rem 0.75rem',
+  minWidth: 0,
+  borderTop: `0.0625rem solid ${theme.vars.palette.border.table}`,
+});

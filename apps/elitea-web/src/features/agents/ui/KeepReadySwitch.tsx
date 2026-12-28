@@ -71,12 +71,6 @@ export function KeepReadySwitch({
             'Turn this on for a tool the agent uses in nearly every answer. Its instructions are then always sent to the model, so the agent can use it at once. It takes some of the space the model can read, so keep ready only what you need.',
           )}
         />
-        <SizeLine
-          name={name}
-          id={`${descriptionId}-tokens`}
-          tokens={tokens}
-          sizeUnknown={sizeUnknown === true}
-        />
         <FormControlLabel
           control={
             <BaseSwitch
@@ -89,6 +83,12 @@ export function KeepReadySwitch({
           }
           label=""
           sx={switchSx}
+        />
+        <SizeLine
+          name={name}
+          id={`${descriptionId}-tokens`}
+          tokens={tokens}
+          sizeUnknown={sizeUnknown === true}
         />
       </Box>
       <Notes
@@ -130,7 +130,7 @@ function SizeLine({ name, id, tokens, sizeUnknown }: SizeLineProps): ReactNode {
       id={id}
       data-testid={`keep-ready-${name}-tokens`}
     >
-      {t('features.agents.keepReady.tokens', 'Adds about {{tokens}} tokens to every request.', { tokens })}
+      {t('features.agents.keepReady.tokens', 'Adds about {{tokens}} tokens to every request.', { tokens: new Intl.NumberFormat().format(tokens) })}
     </Typography>
   );
 }
@@ -179,4 +179,4 @@ const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 
 
 const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' };
 
-const switchSx: SxProps<Theme> = { margin: 0, marginLeft: 'auto' };
+const switchSx: SxProps<Theme> = { margin: 0 };

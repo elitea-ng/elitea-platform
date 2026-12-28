@@ -18,7 +18,7 @@ describe('KeepReadySwitch', () => {
         tokens={1200}
       />,
     );
-    expect(screen.getByTestId('keep-ready-toolkit-x-tokens')).toHaveTextContent('Adds about 1200 tokens to every request.');
+    expect(screen.getByTestId('keep-ready-toolkit-x-tokens')).toHaveTextContent('Adds about 1,200 tokens to every request.');
   });
 
   it('shows no cost when the server gave none', () => {
@@ -58,7 +58,7 @@ describe('KeepReadySwitch', () => {
       />,
     );
     const toggle = screen.getByRole('switch', { name: 'Keep Jira ready' });
-    expect(toggle).toHaveAccessibleDescription('Adds about 1200 tokens to every request.');
+    expect(toggle).toHaveAccessibleDescription('Adds about 1,200 tokens to every request.');
   });
 
   it('says that the size is unknown, and does not claim a fit after an entry of unknown size', () => {

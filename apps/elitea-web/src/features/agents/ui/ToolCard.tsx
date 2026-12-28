@@ -18,7 +18,7 @@ import { AgentVariables } from './AgentVariables';
 import { ToolChoices } from './ToolChoices';
 import { EntityIcon } from './EntityIcon';
 import { buildOpenInNewTabUrl, resolveEntityType, resolveExtraAuthSlot, resolveMcpDisconnectedTip, resolveOpenAction, resolveRemoveAction, resolveRemoveDialogSuffix, resolveRemoveDialogTitle, resolveToolCardViewState, resolveToolkitName } from './ToolCard.lib';
-import { cardContainerSx, cardHeaderSx, entityIconImageSx, entityIconSx } from './ToolCard.styles';
+import { cardContainerSx, cardHeaderSx, entityIconImageSx, entityIconSx, keepReadyRowSx } from './ToolCard.styles';
 import { ToolCardActionsCluster } from './ToolCardActionsCluster';
 import { ToolCardBody } from './ToolCardBody';
 import type { ToolCardProps } from './ToolCard.types';
@@ -176,7 +176,6 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
               isAttachmentToolkit={view.isAttachmentToolkit}
               isAgentOrPipeline={view.isAgentOrPipeline}
               versionSelector={versionSelector}
-              keepReadySlot={keepReadySlot}
               disabled={disabled}
               showVariablesToggle={showVariablesToggle}
               showVariables={showVariables}
@@ -199,6 +198,14 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
               extraAuthSlot={extraAuthSlot}
             />
           </Box>
+          {keepReadySlot === undefined || keepReadySlot === null ? null : (
+            <Box
+              sx={keepReadyRowSx}
+              data-testid="agent-toolkit-keep-ready-row"
+            >
+              {keepReadySlot}
+            </Box>
+          )}
           {renderStatusBanner({ isBlockedToolkit: view.isBlockedToolkit, someToolsAreUnavailable, hasValidationIssue: view.hasValidationIssue, showActions, toolType: tool.type, unavailableReason: context.unavailableReason })}
           {renderVariablesPanel({ show: showVariables, variables: tool.variables, onChangeVariable: variables?.onChangeVariable })}
           {showActions && (

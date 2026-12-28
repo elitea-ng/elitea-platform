@@ -232,7 +232,9 @@ export const shots: readonly Shot[] = [
     id: "agent-keep-ready-switch",
     route: "/app/agents/latest/:agentId",
     viewport: DEFAULT_VIEWPORT,
-    selector: "[data-testid='agent-toolkits-section']",
+    // The one toolkit card with its Keep ready row, so this picture is not the whole Tools section
+    // that agent-tools-menu-mcp-toggle shows.
+    selector: "[data-testid='agent-toolkit-card']:has([data-testid$='-tokens']) >> nth=0",
     actions: [{ type: "wait-for", selector: "[data-testid$='-tokens']" }],
     persona: "member",
     seed: "autotest_docs_agent with its github toolkit attached and Keep ready on",
@@ -245,14 +247,15 @@ export const shots: readonly Shot[] = [
     id: "model-tools-in-requests-field",
     route: "/app/settings/create-configuration/llm_model",
     viewport: DEFAULT_VIEWPORT,
-    // The capture waits for the field and crops to the page content that holds it: when the field is
-    // not on the page, the capture fails instead of showing another part of the form.
-    selector: "main:has-text('Tools in requests')",
+    // The capture waits for the field and crops to the field itself (the browser scrolls to it; it is
+    // the last field of the form, under Maximum Input Tokens): when the field is not on the page, the
+    // capture fails instead of showing another part of the form.
+    selector: ".MuiFormControl-root:has-text('Tools in requests') >> nth=-1",
     actions: [{ type: "wait-for", selector: "text=Tools in requests" }],
     persona: "member",
     notes:
-      "ADR-0073: the project model form (create a model configuration) with the Tools in requests " +
-      "field, set to Automatic, with its help text. Nothing to seed; the form is empty. The member " +
+      "ADR-0073: the project model form (create a model configuration), cropped to the Tools in requests " +
+      "field, set to Automatic, with its help text. The field is the last one of the form, after Maximum Input Tokens. Nothing to seed; the form is empty. The member " +
       "persona creates configurations in the personal project (Settings > AI configuration).",
   },
   {
