@@ -157,7 +157,8 @@ const CONTENTS_FROM = 4;
 /**
  * The same content in both schemes: light on the left and dark on the right,
  * or dark below light when the two do not fit. Each block has its own pair, so
- * the two copies stay next to each other on a long page.
+ * the two copies stay next to each other on a long page. A block is drawn
+ * twice, so a part in it takes a generated id, not a fixed one.
  */
 interface SchemesProps {
   readonly children: ReactNode;
@@ -172,7 +173,7 @@ export function Schemes({ children, wrap }: SchemesProps): ReactNode {
     <>
       {labels.length >= CONTENTS_FROM && <Contents labels={labels} />}
       {blocks.map(({ label, node }, index) => (
-        <Box key={label ?? index} id={blockId(index)} sx={{ mb: 3 }}>
+        <Box key={index} id={blockId(index)} sx={{ mb: 3 }}>
           {label !== undefined && <Muted>{label}</Muted>}
           <Box sx={pairSx}>
             {(['light', 'dark'] as const).map((scheme) => (

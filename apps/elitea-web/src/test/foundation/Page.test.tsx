@@ -76,6 +76,17 @@ describe('foundation page frame', () => {
     expect(container.querySelectorAll('[data-layout]')).toHaveLength(2);
   });
 
+  it('keeps two blocks with the same label apart', () => {
+    renderWithTheme(
+      <Schemes>
+        <Example label="Same">one</Example>
+        <Example label="Same">two</Example>
+      </Schemes>,
+    );
+    expect(screen.getAllByText('one')).toHaveLength(2);
+    expect(screen.getAllByText('two')).toHaveLength(2);
+  });
+
   it('starts with links to the blocks from four named blocks', () => {
     renderWithTheme(
       <Schemes>

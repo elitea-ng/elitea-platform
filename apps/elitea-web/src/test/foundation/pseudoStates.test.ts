@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { drawnSelector, splitSelectors } from './pseudoStates';
+import { drawnSelector, splitSelectors, STATES } from './pseudoStates';
 
 const hover = () => 'data-drawn-hover';
 
@@ -20,20 +20,14 @@ describe('drawn states', () => {
     expect(drawnSelector('.a, .b', /:hover/g, hover)).toBe('');
   });
 
-  it('turns each kind of focus into its own attribute', () => {
-    const focus = /:focus-visible|\.Mui-focusVisible|:focus-within|:focus(?![-\w])/g;
-    const attribute: Record<string, string> = {
-      ':focus-visible': 'data-drawn-focus',
-      ':focus': 'data-drawn-focus',
-      ':focus-within': 'data-drawn-focus-within',
-      '.Mui-focusVisible': 'data-drawn-focus-visible',
-    };
-    expect(
-      drawnSelector(
-        '.a:focus-visible, .b.Mui-focusVisible, .c:focus-within, .d:focus',
-        focus,
-        (m) => attribute[m] ?? '',
-      ),
-    ).toBe('.a[data-drawn-focus], .b[data-drawn-focus-visible], .c[data-drawn-focus-within], .d[data-drawn-focus]');
+  it('turns each kind of focus, hover and press into its own attribute', () => {
+    const drawn = (selector: string) =>
+      STATES.map(([state, attributeOf]) => drawnSelector(selector, state, attributeOf));
+    expect(drawn('.a:focus-visible, .b.Mui-focusVisible, .c:focus-within, .d:focus')).toEqual([
+      '.a[data-drawn-focus], .b[data-drawn-focus-visible], .c[data-drawn-focus-within], .d[data-drawn-focus]',
+      '',
+      '',
+    ]);
+    expect(drawn('.a:hover, .b:active')).toEqual(['', '.a[data-drawn-hover]', '.b[data-drawn-active]']);
   });
 });

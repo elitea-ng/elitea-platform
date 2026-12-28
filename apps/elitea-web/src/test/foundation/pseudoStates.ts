@@ -36,7 +36,7 @@ const FOCUS_ATTRIBUTE: Readonly<Record<string, string>> = {
 };
 
 /** Each state with the attribute that stands for it. */
-const STATES: readonly (readonly [RegExp, (match: string) => string])[] = [
+export const STATES: readonly (readonly [RegExp, (match: string) => string])[] = [
   [FOCUS_SELECTOR, (match) => FOCUS_ATTRIBUTE[match] ?? FOCUS],
   [/:hover/g, () => HOVER],
   [/:active/g, () => ACTIVE],
