@@ -16,10 +16,35 @@ Only a project administrator can do this. Three permissions control it: `project
 | Skills, with all their versions and package files | Always |
 | Evaluation datasets of agents | Always |
 | What the agents remember for everyone | On by default (category *Agent memory*). You can clear the box. |
+| Your chats, with their attachments, and your personal memory | Off by default (category *Chats*). You choose it. See [Chats and personal memory](#chats-and-personal-memory). |
 
 The backup also lists what it **does not** hold, with a count, so you can see the gap: for example the files of the project buckets.
 
-Some categories are shown in the dialog but cannot be chosen yet: chats, members, run history, and passwords and keys. The dialog says why for each one.
+Some categories are shown in the dialog but cannot be chosen yet: members, run history, and passwords and keys. The dialog says why for each one.
+
+## Chats and personal memory
+
+The category *Chats* is off by default. When you choose it, the backup holds:
+
+- your own chats, and the shared chats that you may read, with their messages in order;
+- the attachments of those messages;
+- your personal memory.
+
+The chats of **other members**, and their personal memory, are held only when the platform setting **Project backups may contain the chats of other members** is on (see [Platform settings](#platform-settings)). The backup says how many it left out.
+
+A backup of chats never holds a running turn, a pending approval or question, a token count, a trace of tool calls, a share by link, a pin, a folder or a legal hold. Texts and attachments pass the same secret check as the rest. A text that looks like a secret is cut out, and an attachment of text that looks like one is left out. The backup lists each of them by number, never by content. Files that are not text are not read by that check.
+
+A restore of chats follows these rules:
+
+- Every chat, message and attachment gets a new id. A message keeps its place and its time.
+- A restored message is closed history. It starts no run, calls no tool and sends no notification. You continue a chat with a new message.
+- A person keeps their messages only when they are the person who restores, or, when the platform setting is on, a member of the target project. Every other author is shown as **Former member**. The name of the person who restores is never put on the text of somebody else. A name or an e-mail address in the file is not shown for a person. This keeps an erased person erased.
+- A private chat of another person comes back only when the setting is on and that person is a member of the target project. Otherwise the preview counts it as **person not found** or **person erased**.
+- A chat that the retention rule of the target project would remove at once is not restored. The preview counts it as **retention would remove it**.
+- An agent or a toolkit in a chat is linked again to the restored one. If the archive has no such agent, its name stays as text.
+- An attachment is stored again under the new chat, with its size and type checked as at an upload. An attachment that is too large, not valid or not in the file becomes a short text in its place. The preview counts them.
+- Restored personal memory is switched **off**. Turn on the entries that you want.
+- An erased person stays erased: nothing in the file brings back their name, address or account.
 
 ## What a backup never holds
 
@@ -83,6 +108,7 @@ The result lists, by name only:
 ## Limits
 
 - At most 5000 objects, 20000 files in the archive, and 5 GiB for the file.
+- At most 5000 chats, 500000 messages, 10000 attachments of 32 MiB each, and 50000 personal memory entries in one file.
 - One file of a skill can be 32 MiB at most.
 - A file that is over a limit is refused with a clear message.
 - A file from a newer major version of the format is refused.
