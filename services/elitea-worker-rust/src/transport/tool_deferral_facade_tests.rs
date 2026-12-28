@@ -1757,7 +1757,7 @@ fn model_content(responses: &[LlmResponse]) -> Content {
     }
 }
 
-fn answer_of(name: &str, id: &str, answer: Value) -> Part {
+fn response_part(name: &str, id: &str, answer: Value) -> Part {
     Part::FunctionResponse {
         function_response: adk_rust::FunctionResponseData::new(name, answer),
         id: Some(id.to_owned()),
@@ -1838,7 +1838,7 @@ async fn every_request_of_an_anthropic_run_begins_as_the_one_before_it() {
                 "tool_08" => json!({"status": "error", "message": "no such file"}),
                 _ => json!({"ok": true}),
             };
-            answers.push(answer_of(name, &id, answer));
+            answers.push(response_part(name, &id, answer));
         }
         if step == 2 {
             // The run refused the call of an unknown tool: the answer says so.
@@ -1850,7 +1850,7 @@ async fn every_request_of_an_anthropic_run_begins_as_the_one_before_it() {
                     _ => None,
                 })
                 .expect("the refused call");
-            answers = vec![answer_of(
+            answers = vec![response_part(
                 CALL_TOOL,
                 &first,
                 json!({"error": "no tool named ghost_0", "hint": "read_tools lists the tools"}),
@@ -1899,18 +1899,28 @@ async fn full_sends_the_request_of_a_worker_without_the_deferral() {
         },
         Content {
             role: "function".to_owned(),
-            parts: vec![answer_of("tool_08", "t1", json!({"ok": true}))],
+            parts: vec![response_part("tool_08", "t1", json!({"ok": true}))],
         },
     ];
     let plain = |route: &str| {
-        let mut sent = request(MODEL, history.clone());
+        let model = if route == "openai" {
+            "fixture-model"
+        } else {
+            MODEL
+        };
+        let mut sent = request(model, history.clone());
         sent.tools.remove(CALL_TOOL);
         sent.tools.remove(READ_TOOLS);
-        let mut invocation = invocation(MODEL, &everything);
+        let mut invocation = invocation(model, &everything);
         invocation.tool_surface = None;
         (route.to_owned(), sent, invocation)
     };
     for route in ["openai", "anthropic"] {
+        let model = if route == "openai" {
+            "fixture-model"
+        } else {
+            MODEL
+        };
         let (_, sent, invocation) = plain(route);
         let (client, captured) = test_model_gateway_client(
             vec![TestModelGatewayOutcome::Response(
@@ -1927,22 +1937,25 @@ async fn full_sends_the_request_of_a_worker_without_the_deferral() {
         .expect("a client");
         let scope = ClaimScopedEliteaContext::fixture(17, TOKEN);
         let project = ProjectId::from_test_number(17);
-        let bound = if route == "openai" {
-            client.bind_ordinary(&scope, project, invocation)
+        let stream = if route == "openai" {
+            let bound = client
+                .bind_ordinary(&scope, project, invocation)
+                .expect("a bound model");
+            bound.generate_for_test(sent).await
         } else {
-            client.bind_anthropic_ordinary(&scope, project, invocation)
-        }
-        .expect("a bound model");
-        drain(bound.generate_for_test(sent).await.expect("a stream"))
-            .await
-            .expect("an answer");
+            let bound = client
+                .bind_anthropic_ordinary(&scope, project, invocation)
+                .expect("a bound model");
+            bound.generate_for_test(sent).await
+        };
+        drain(stream.expect("a stream")).await.expect("an answer");
         let expected = captured.lock().expect("captured")[0].body.clone();
         let run = if route == "openai" {
-            run_chat(chat_sse(&[]), request(MODEL, history.clone()), &everything).await
+            run_chat(chat_sse(&[]), request(model, history.clone()), &everything).await
         } else {
             run_anthropic_with(
                 anthropic_text_sse(&["ok"]),
-                request(MODEL, history.clone()),
+                request(model, history.clone()),
                 &everything,
             )
             .await
