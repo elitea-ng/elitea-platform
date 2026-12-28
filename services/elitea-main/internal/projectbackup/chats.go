@@ -88,6 +88,7 @@ const FormerMemberName = "Former member"
 // wire values of cannot_restore[].reason.
 const (
 	ReasonPersonNotFound       = "person_not_found"
+	ReasonPersonErased         = "person_erased"
 	ReasonRetentionWouldRemove = "retention_would_remove"
 	ReasonAttachmentNotValid   = "attachment_not_valid"
 	ReasonAttachmentTooLarge   = "attachment_too_large"
