@@ -17,7 +17,7 @@ import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 import { normalizeBasename } from '@/shared/lib/basename';
 
-const USAGE_PATH = '/settings/usage';
+const USAGE_PATH = '/settings/analytics?tab=spend';
 
 /** The public failure codes of a model budget refusal, by scope. */
 const BUDGET_FAILURE_CODES = new Set(['MODEL_BUDGET_EXHAUSTED', 'PROJECT_BUDGET_EXHAUSTED', 'MEMBER_BUDGET_EXHAUSTED']);
@@ -27,7 +27,7 @@ export function isBudgetFailureCode(code: string | undefined): boolean {
   return code !== undefined && BUDGET_FAILURE_CODES.has(code);
 }
 
-/** @public `/settings/usage` under the configured app base. */
+/** @public `/settings/analytics?tab=spend` (Settings › Analytics › Spend) under the configured app base. */
 export function usageSettingsHref(basePath: string): string {
   return `${normalizeBasename(basePath)}${USAGE_PATH}`;
 }
@@ -54,7 +54,7 @@ export function toolResultBudgetCode(output: string | undefined): string | undef
 /** @public The Usage view for a budget refusal code: the member view for a member refusal. */
 export function budgetUsageHref(basePath: string, code: string | undefined): string {
   const href = usageSettingsHref(basePath);
-  return code === 'MEMBER_BUDGET_EXHAUSTED' ? `${href}?scope=user` : href;
+  return code === 'MEMBER_BUDGET_EXHAUSTED' ? `${href}&scope=user` : href;
 }
 
 function resolveUsageHref(code: string | undefined): string {
