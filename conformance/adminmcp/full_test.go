@@ -386,7 +386,6 @@ func signalsOf(ctx context.Context, t *testing.T, reader *console, signalType, c
 func TestAdminMCPRefusalBurst(t *testing.T) {
 	cfg := loadConfig(t)
 	personas := cfg.loadPersonas(t)
-	entries := cfg.loadPlanEntries(t)
 	// The reader of the signals is the super_admin. The subject is a role whose
 	// list with writes on, by its golden, lacks the budget tool: the scopes it
 	// signs in with do not open it, so each call answers 403 insufficient_scope
