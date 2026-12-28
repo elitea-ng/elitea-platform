@@ -31,11 +31,12 @@ const TEMPLATE_FONT_SIZE_RE = /font-size\s*:\s*(?!\s*inherit\b)[^;{}]*\d/i;
 /** `font-size: ${…}` — the size is an interpolation, which is never a variant. */
 const TEMPLATE_FONT_SIZE_INTERP_RE = /font-size\s*:\s*$/i;
 
-/** The eight variants of the one type scale (`shared/brand/typography.ts`). */
+/** The nine variants of the one type scale (`shared/brand/typography.ts`). */
 const CUSTOM_VARIANTS = new Set([
   'headingLarge',
   'headingMedium',
   'headingSmall',
+  'labelStrong',
   'labelMedium',
   'bodyMedium',
   'labelSmall',
