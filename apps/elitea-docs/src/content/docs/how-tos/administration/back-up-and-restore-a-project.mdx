@@ -32,19 +32,22 @@ The category *Chats* is off by default. When you choose it, the backup holds:
 
 The chats of **other members**, and their personal memory, are held only when the platform setting **Project backups may contain the chats of other members** is on (see [Platform settings](#platform-settings)). The backup says how many it left out.
 
-A backup of chats never holds a running turn, a pending approval or question, a token count, a trace of tool calls, a share by link, a pin, a folder or a legal hold. Texts and attachments pass the same secret check as the rest. A text that looks like a secret is cut out, and an attachment of text that looks like one is left out. The backup lists each of them by number, never by content. Files that are not text are not read by that check.
+Only chats that a person made on the chat page are held. The conversations of other sources (support, evaluation, heartbeat, local work and similar) are not. The result of the backup counts them as `chats_other_sources`.
+
+A backup of chats never holds a running turn, a pending approval or question, a token count, a trace of tool calls, a share by link, a pin, a folder or a legal hold. Texts and attachments pass the same secret check as the rest. A text that looks like a secret is cut out, and an attachment of text that looks like one is left out. The backup lists each of them by number, never by content. Files that are not text, such as images and PDF files, are **not read** by that check. The result of the backup counts them as `chat_attachments_not_scanned`. A restore stores each file with its bare media type, and a download serves it with the same safe headers as any upload.
 
 A restore of chats follows these rules:
 
 - Every chat, message and attachment gets a new id. A message keeps its place and its time.
 - A restored message is closed history. It starts no run, calls no tool and sends no notification. You continue a chat with a new message.
-- A person keeps their messages only when they are the person who restores, or, when the platform setting is on, a member of the target project. Every other author is shown as **Former member**. The name of the person who restores is never put on the text of somebody else. A name or an e-mail address in the file is not shown for a person. This keeps an erased person erased.
+- A message is linked to an account only when its writer is the person who restores, or, when the platform setting is on **and** the file was made by this installation, a member of the target project. Every other writer gets a name-only participant in that chat. It has no account, is never the person who restores, and is marked as restored (the web shows it as such). Its name is: the display name from the file, as plain text, when the account still exists here or the file is from another installation; "Former member 1", "Former member 2" (numbers for each chat, no name) when the account is gone here. A name in a file proves nothing about who wrote the text, so it is always marked. No e-mail address is restored.
 - A private chat of another person comes back only when the setting is on and that person is a member of the target project. Otherwise the preview counts it as **person not found** or **person erased**.
 - A chat that the retention rule of the target project would remove at once is not restored. The preview counts it as **retention would remove it**.
 - An agent or a toolkit in a chat is linked again to the restored one. If the archive has no such agent, its name stays as text.
 - An attachment is stored again under the new chat, with its size and type checked as at an upload. An attachment that is too large, not valid or not in the file becomes a short text in its place. The preview counts them.
 - Restored personal memory is switched **off**. Turn on the entries that you want.
-- An erased person stays erased: nothing in the file brings back their name, address or account.
+- An erased person stays erased in a file of this installation: no name is shown and no account is made.
+- A restored chat keeps its title and its original dates. Its data holds the flag `restored_from_backup`, which the web can show.
 
 ## What a backup never holds
 
