@@ -96,29 +96,29 @@ export const NotificationsTablePagination = memo(function NotificationsTablePagi
 const footerSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexShrink: 0,
-  paddingTop: '1rem',
-  borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  paddingTop: 2,
+  borderTop: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 /* `GridTablePagination.jsx`'s `paddingContent`: `1.625rem` between the three
- * groups, `1rem` in from the left edge. */
+ * groups, two spacing steps in from the left edge. */
 const footerInnerSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
   gap: '1.625rem',
-  paddingLeft: '1rem',
+  paddingLeft: 2,
 };
 
-const footerLeftSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const footerLeftSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 
-const footerLabelSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.primary });
+const footerLabelSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.role.textMuted });
 
 const pageSizeSelectSx: SxProps<Theme> = { minWidth: '4.5rem' };
 
 const pageInfoSx: SxProps<Theme> = (theme) => ({
   minWidth: '4.5rem',
   textAlign: 'center',
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
 });
 
 const footerRightSx: SxProps<Theme> = { display: 'flex', alignItems: 'center' };

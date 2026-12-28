@@ -69,7 +69,8 @@ function itemStyles(clampLines: number, isContextList: boolean): Record<string, 
   return {
     container: (theme) => ({
       display: 'flex',
-      padding: '0.5rem 0.75rem',
+      py: 1,
+      px: 1.5,
       alignItems: 'flex-start',
       height: 'auto',
       width: '100%',
@@ -102,7 +103,7 @@ function itemStyles(clampLines: number, isContextList: boolean): Record<string, 
     content: {
       display: 'flex',
       flexDirection: 'column',
-      gap: '0.25rem',
+      gap: 0.5,
       overflow: 'hidden',
     },
     message: {
