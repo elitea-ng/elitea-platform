@@ -37,8 +37,9 @@ import { typeScale } from '../typeScale';
  * `#D71616` in the dark scheme, 3.55:1 against `background.default`, the
  * exact violation `SecretField`'s `ErrorState` story was waived for
  * (`shared/ui/SecretField/SecretField.stories.tsx`). `error.main` cannot be
- * relightened to fix this without dropping `error.contrastText`'s own
- * 4.5:1 on `MuiAlert`'s filled surface below AA (exhaustive search over the
+ * relightened to fix this without dropping the 4.5:1 of the label on
+ * `MuiAlert`'s filled surface (`role.onDangerFill` on `role.dangerFill`, the
+ * same two colours) below AA (exhaustive search over the
  * hue-0 ramp, `parity/brand-hue-map.md` §10: best achievable balance is
  * 4.31:1 on both sides, short of 4.5 on both) — it is a fill role paired
  * with `contrastText`, not a text role. Same fix as the `FormHelperText`

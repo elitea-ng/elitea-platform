@@ -12,9 +12,10 @@ import { typeScale } from '../typeScale';
  * equivalent and — as a beneficial side effect — deletes the CSS named
  * colours (`'green'`/`'red'`/`'orange'`) the baseline used, which is exactly
  * what R-T1 exists to catch (T2 §3 calls this a shared elitea-ui/admin-ui
- * defect). `contrastText` (not a hard-coded `'white'`) keeps each filled
- * surface's text colour correct for a brand pack whose role colours are not
- * necessarily white-on-dark.
+ * defect). The label colour of each fill (`role.onDangerFill`, or the
+ * `contrastText` of a colour that has no label role; not a hard-coded
+ * `'white'`) keeps the text correct for a brand pack whose role colours are
+ * not necessarily white-on-dark.
  *
  * Matches on `severity`, not `color`: verified against the installed
  * `@mui/material/Alert/Alert.js` — MUI's OWN built-in filled/standard/
