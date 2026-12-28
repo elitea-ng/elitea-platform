@@ -411,7 +411,7 @@ async function openChatVoiceSettings(page: Page): Promise<void> {
     timeout: 15_000,
   });
   await gear.click();
-  await expect(page.getByText('Voice settings')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Voice settings' })).toBeVisible({ timeout: 10_000 });
 }
 
 /* onetest: ELITEA-1312 — Voice Settings Dialog Opens and Displays All Controls Including Voice Selector */
@@ -471,7 +471,7 @@ test('ELITEA-1315: Apply persists the staged change to the SAME store Settings �
   await page.getByRole('slider', { name: 'Speed' }).focus();
   await page.keyboard.press('ArrowRight');
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByText('Voice settings')).not.toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Voice settings' })).not.toBeVisible({ timeout: 10_000 });
   expect(await storedVoiceConfig(page), 'Cancel must not write anything at all').toBeNull();
 
   // ── Apply saves, to the key V1-V4 above read/write ──────────────────
@@ -481,7 +481,7 @@ test('ELITEA-1315: Apply persists the staged change to the SAME store Settings �
   await page.getByRole('slider', { name: 'Volume' }).focus();
   await page.keyboard.press('ArrowLeft');
   await page.getByRole('button', { name: 'Apply' }).click();
-  await expect(page.getByText('Voice settings')).not.toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { name: 'Voice settings' })).not.toBeVisible({ timeout: 10_000 });
 
   await expect
     .poll(async () => (await storedVoiceConfig(page))?.rate, { message: 'Apply must persist the staged rate' })
