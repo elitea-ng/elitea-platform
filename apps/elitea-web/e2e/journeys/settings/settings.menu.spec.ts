@@ -25,7 +25,7 @@ test('the menu has its groups as headings and Log out is one click from Profile 
   expect(headings).toContain('Personal');
   await nav.getByRole('button', { name: 'Profile and preferences' }).click();
   await expect(page).toHaveURL(/\/app\/settings\/preferences/);
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Log out$/ })).toBeVisible();
   await checkA11y(page);
 });
 
