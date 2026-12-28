@@ -4,7 +4,9 @@
  * loaded through oxlint's `jsPlugins`.
  *
  * Conventions used by every rule in this plugin:
- *  - no rule options — behaviour is pinned in code so the config cannot drift;
+ *  - no rule options in the main lint — behaviour is pinned in code so the
+ *    config cannot drift. The options that exist (`kind`, and the ones of
+ *    raw-px-spacing) are for the style ratchet, ADR-0062;
  *  - string checks cover both string Literals and TemplateElement raws, because
  *    the old app hides half its styling offences inside styled`...` templates.
  */

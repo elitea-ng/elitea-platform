@@ -206,9 +206,10 @@ function stripSx(theme: Theme) {
   return {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.25rem',
-    padding: '0.5rem 0.75rem',
-    marginBottom: '0.5rem',
+    gap: 0.5,
+    py: 1,
+    px: 1.5,
+    marginBottom: 1,
     borderRadius: theme.vars.shape.radiusMd,
     backgroundColor: theme.vars.palette.background.aiAnswerBkg,
   } as const;
@@ -217,7 +218,7 @@ function stripSx(theme: Theme) {
 const rowSx = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.5rem',
+  gap: 1,
   width: '100%',
 } as const;
 
@@ -234,7 +235,7 @@ export function ChatBoxSteeringNotice({ notice, onDismiss }: ChatBoxSteeringNoti
   return (
     <Box sx={stripSx} data-testid="chat-steering-notice" aria-live="polite">
       <Box sx={rowSx}>
-        <Typography variant="bodyMedium" color="text.secondary" sx={{ flex: 1 }}>{notice}</Typography>
+        <Typography variant="bodyMedium" sx={{ flex: 1 }}>{notice}</Typography>
         <IconButton size="small" aria-label={closeLabel} onClick={onDismiss}>
           <CloseIcon fontSize="small" />
         </IconButton>
@@ -259,10 +260,10 @@ export function ChatBoxSteeringOffer({ offer, onSend, onDismiss }: ChatBoxSteeri
   if (offer === null) return null;
   return (
     <Box sx={stripSx} data-testid="chat-steering-offer" aria-live="polite">
-      <Typography variant="labelMedium" color="text.secondary">
+      <Typography variant="labelMedium">
         {t('widgets.chatBox.steeringOfferHeading', 'The turn ended before it read these messages. Send them as the next message?')}
       </Typography>
-      <Typography variant="bodyMedium" color="text.primary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'break-word' }} data-testid="chat-steering-offer-text">
+      <Typography variant="bodyMedium" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'break-word' }} data-testid="chat-steering-offer-text">
         {offer.text}
       </Typography>
       <Box sx={{ ...rowSx, justifyContent: 'flex-end' }}>

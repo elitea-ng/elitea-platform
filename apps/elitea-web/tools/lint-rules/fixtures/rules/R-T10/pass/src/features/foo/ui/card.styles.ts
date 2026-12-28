@@ -1,3 +1,7 @@
 export const cardSx = {
-  borderRadius: 'var(--el-radius-md)',
+  borderRadius: 'var(--el-shape-radiusMd)',
+};
+
+export const cardRingSx = {
+  borderRadius: 'inherit',
 };
