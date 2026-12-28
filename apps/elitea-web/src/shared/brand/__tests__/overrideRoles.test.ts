@@ -17,18 +17,33 @@ const OVERRIDES = join(import.meta.dirname, '..', 'mui-overrides');
 const LEGACY_IDS = Object.values(LEGACY_ROLES).flat();
 const LEGACY_READ = new RegExp(`\\bpalette\\.(?:${LEGACY_IDS.map((id) => id.replaceAll('.', '\\.')).join('|')})(?![\\w.])`, 'g');
 
-const legacyReads = (source: string): string[] => source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').match(LEGACY_READ) ?? [];
+/** The names that MUI's `Typography` gives to `text.primary` and `text.secondary` in its `color` prop. */
+const LEGACY_PROP = /'text(?:Primary|Secondary)'/g;
+/**
+ * `Typography` takes a palette key or `text<Name>` as `color`; a path to a
+ * role writes no CSS. `sx` in the default props is no way out: a call site
+ * that gives its own `sx` to the slot replaces it.
+ */
+const NO_ROLE_FORM: Record<string, string[]> = { 'MuiListItemText.ts': ["'textPrimary'"] };
+
+const legacyReads = (source: string): string[] => {
+  // A `//` inside a string (`https://…`) has no space before it.
+  const code = source.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, '');
+  return [...(code.match(LEGACY_READ) ?? []), ...(code.match(LEGACY_PROP) ?? [])];
+};
 
 describe('the component overrides and the legacy ids', () => {
   const files = readdirSync(OVERRIDES).filter((name) => /\.tsx?$/.test(name) && !name.includes('.test.'));
 
   it.each(files)('%s reads no legacy id that has a role', (name) => {
-    expect(legacyReads(readFileSync(join(OVERRIDES, name), 'utf8'))).toEqual([]);
+    expect(legacyReads(readFileSync(join(OVERRIDES, name), 'utf8'))).toEqual(NO_ROLE_FORM[name] ?? []);
   });
 
   it('sees a direct read and a destructured one, and leaves comments and longer ids alone', () => {
     expect(legacyReads('color: theme.vars.palette.text.secondary,')).toEqual(['palette.text.secondary']);
     expect(legacyReads('color: palette.border.lines,')).toEqual(['palette.border.lines']);
+    expect(legacyReads("secondary: { color: 'textPrimary' },")).toEqual(["'textPrimary'"]);
+    expect(legacyReads("url: 'https://a.b/c.svg', color: palette.border.lines,")).toEqual(['palette.border.lines']);
     expect(legacyReads('// palette.text.secondary')).toEqual([]);
     expect(legacyReads('/* palette.error.main */ palette.text.primaryish')).toEqual([]);
   });
@@ -146,6 +161,6 @@ describe('the component overrides and the roles', () => {
   });
 
   it.each(Object.entries(READS))('role.%s paints exactly the listed parts', (role, places) => {
-    expect(reads.filter(([read]) => read === role).map(([, place]) => place)).toEqual(places);
+    expect(reads.filter(([read]) => read === role).map(([, place]) => place).sort()).toEqual([...places].sort());
   });
 });
