@@ -2,22 +2,22 @@
   "formula": "tokens = bytes * 3 / 8, rounded up",
   "modules": {
     "ask_user": {
-      "bytes": 0
+      "bytes": 1168
     },
     "attachments": {
-      "bytes": 0
+      "bytes": 2195
     },
     "planner": {
-      "bytes": 0
+      "bytes": 1677
     },
     "project_context_builder": {
-      "bytes": 0
+      "bytes": 640
     },
     "skills_builder": {
-      "bytes": 0
+      "bytes": 723
     },
     "subagents": {
-      "bytes": 0
+      "bytes": 3835
     }
   }
 }
