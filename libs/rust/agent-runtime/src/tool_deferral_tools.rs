@@ -23,8 +23,8 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::tool_deferral::{
-    CALL_TOOL, CALL_TOOL_DESCRIPTION, DeferralSettings, READ_TOOLS, READ_TOOLS_DESCRIPTION,
-    TOOLSET_NAME, ToolPlan, call_tool_parameters, read_tools_parameters,
+    CALL_TOOL, CALL_TOOL_DESCRIPTION, CallRecord, DeferralSettings, READ_TOOLS,
+    READ_TOOLS_DESCRIPTION, TOOLSET_NAME, ToolPlan, call_tool_parameters, read_tools_parameters,
 };
 use crate::toolkits::tool_binding::FrozenToolset;
 
@@ -43,14 +43,15 @@ pub fn operator_send_all() -> bool {
     OPERATOR_SEND_ALL.load(Ordering::Relaxed)
 }
 
-static NO_GROUPS: BTreeMap<String, String> = BTreeMap::new();
-
 /// What one agent's model facade and its two tools share: the group (toolkit
 /// or module) of each bound tool, the settings of the decision, and the plan
 /// of the latest model request.
 #[derive(Debug)]
 pub struct ToolSurfaceControl {
     groups: OnceLock<BTreeMap<String, String>>,
+    /// The tools a recording toolset listed ([`Self::record_groups`]).
+    listed: Mutex<BTreeMap<String, String>>,
+    calls: Arc<CallRecord>,
     settings: DeferralSettings,
     plan: Mutex<Option<Arc<ToolPlan>>>,
     reads: FreeReads,
@@ -88,6 +89,8 @@ impl ToolSurfaceControl {
     pub fn pending(settings: DeferralSettings) -> Arc<Self> {
         Arc::new(Self {
             groups: OnceLock::new(),
+            listed: Mutex::new(BTreeMap::new()),
+            calls: Arc::new(CallRecord::default()),
             settings,
             plan: Mutex::new(None),
             reads: FreeReads::default(),
@@ -95,15 +98,18 @@ impl ToolSurfaceControl {
     }
 
     /// Whether a step whose calls had these names is free: it only called
-    /// `read_tools`, and the free reads of this stretch of history and of the
-    /// run are not used up. A free step counts against nothing but the time it
+    /// `read_tools`, and the free reads of this stretch (reads in a row, reset
+    /// by every step of another kind or by a summary) and of the run are not
+    /// used up. A free step counts against nothing but the time it
     /// takes: not the step limit, not the turn limit of the model binding.
     #[must_use]
     pub fn free_read(&self, names: &[String]) -> bool {
+        let reads = &self.reads;
         if names.is_empty() || names.iter().any(|name| name != READ_TOOLS) {
+            // A step that calls another tool ends the stretch of reads.
+            reads.segment.store(0, Ordering::Release);
             return false;
         }
-        let reads = &self.reads;
         if reads.segment.load(Ordering::Acquire) >= FREE_READS_PER_SEGMENT
             || reads.total.load(Ordering::Acquire) >= FREE_READS_PER_RUN
         {
@@ -143,10 +149,32 @@ impl ToolSurfaceControl {
         let _ = self.groups.set(groups);
     }
 
-    /// The toolkit or module of each bound tool.
+    /// The toolkit or module of each bound tool: the bound groups and the
+    /// tools that recording toolsets listed.
     #[must_use]
-    pub fn groups(&self) -> &BTreeMap<String, String> {
-        self.groups.get().unwrap_or(&NO_GROUPS)
+    pub fn groups(&self) -> BTreeMap<String, String> {
+        let mut groups = self.groups.get().cloned().unwrap_or_default();
+        let listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        for (tool, group) in listed.iter() {
+            groups.entry(tool.clone()).or_insert_with(|| group.clone());
+        }
+        groups
+    }
+
+    /// A toolset that gives the group of every tool it lists to this control,
+    /// for an agent whose tools are listed when its run starts (a sub-agent).
+    #[must_use]
+    pub fn record_groups(self: &Arc<Self>, inner: Arc<dyn Toolset>) -> Arc<dyn Toolset> {
+        Arc::new(RecordingToolset {
+            inner,
+            control: Arc::clone(self),
+        })
+    }
+
+    /// The calls this run's answers made, to write the history back exactly.
+    #[must_use]
+    pub fn calls(&self) -> &Arc<CallRecord> {
+        &self.calls
     }
 
     /// The settings of the decision, with the operator's switch applied.
@@ -274,5 +302,35 @@ impl Tool for CallTool {
             },
             |plan| plan.refusal_for(&args),
         ))
+    }
+}
+
+/// A toolset that records, as the listing of its tools passes through, the
+/// group of each tool in the run's control.
+struct RecordingToolset {
+    inner: Arc<dyn Toolset>,
+    control: Arc<ToolSurfaceControl>,
+}
+
+#[async_trait]
+impl Toolset for RecordingToolset {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    async fn tools(
+        &self,
+        ctx: Arc<dyn adk_core::ReadonlyContext>,
+    ) -> adk_core::Result<Vec<Arc<dyn Tool>>> {
+        let tools = self.inner.tools(ctx).await?;
+        let mut listed = self
+            .control
+            .listed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for tool in &tools {
+            listed.insert(tool.name().to_owned(), self.inner.name().to_owned());
+        }
+        Ok(tools)
     }
 }

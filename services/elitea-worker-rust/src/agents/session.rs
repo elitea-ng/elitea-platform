@@ -5642,6 +5642,10 @@ async fn prepare_direct_resume(
             child_replay_toolsets.retain(|toolset| {
                 toolset.name() != elitea_agent_runtime::tool_deferral::TOOLSET_NAME
             });
+            let mut child_replay_toolsets: Vec<_> = child_replay_toolsets
+                .into_iter()
+                .map(|toolset| child_surface.record_groups(toolset))
+                .collect();
             child_replay_toolsets.push(child_surface.toolset());
             let wait_response = match host
                 .resume_paused(

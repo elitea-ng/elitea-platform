@@ -73,11 +73,17 @@ pub(crate) fn declaration_bytes(name: &str, declaration: &Value) -> usize {
 pub(crate) struct AdmittedTools {
     names: HashSet<String>,
     plan: Option<Arc<ToolPlan>>,
+    /// Where the run notes how each call was produced.
+    record: Option<Arc<tool_deferral::CallRecord>>,
 }
 
 impl From<HashSet<String>> for AdmittedTools {
     fn from(names: HashSet<String>) -> Self {
-        Self { names, plan: None }
+        Self {
+            names,
+            plan: None,
+            record: None,
+        }
     }
 }
 
@@ -92,10 +98,21 @@ impl AdmittedTools {
     /// real tool, with its id kept elsewhere; a refused one passes on as
     /// `call_tool`, which answers with the reason and runs nothing. A name the
     /// request does not hold raises the security signal it raises today.
-    pub(crate) fn read_call(&self, name: String, args: Value) -> (String, Value) {
+    pub(crate) fn read_call(&self, id: &str, name: String, args: Value) -> (String, Value) {
         let Some(plan) = &self.plan else {
             return (name, args);
         };
+        if let Some(record) = &self.record {
+            // How the model produced it, for writing the history back exactly.
+            let original = if name == tool_deferral::CALL_TOOL
+                && matches!(plan.resolve_call(&name, &args), CallOutcome::Replace { .. })
+            {
+                tool_deferral::Original::Replaced(args.clone())
+            } else {
+                tool_deferral::Original::Direct
+            };
+            record.note(id, original);
+        }
         match plan.resolve_call(&name, &args) {
             CallOutcome::Keep => (name, args),
             CallOutcome::Replace { name: real, args } => {
@@ -165,11 +182,12 @@ pub(crate) fn prepare<'a>(
     let input_limit = invocation
         .context_budget
         .map(|budget| u64::from(budget.input_limit));
-    let deferred = tool_deferral::defer_request(
+    let deferred = tool_deferral::defer_request_with(
         request.clone(),
-        control.groups(),
+        &control.groups(),
         input_limit,
         &control.settings(),
+        Some(control.calls()),
     );
     let mut names: HashSet<String> = request.tools.keys().cloned().collect();
     if deferred.plan.is_none() {
@@ -203,6 +221,7 @@ pub(crate) fn prepare<'a>(
         admitted: AdmittedTools {
             names,
             plan: deferred.plan,
+            record: Some(Arc::clone(control.calls())),
         },
         bound,
         index_bytes,

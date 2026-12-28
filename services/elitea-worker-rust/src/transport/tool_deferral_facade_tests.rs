@@ -691,6 +691,101 @@ async fn a_call_paused_for_approval_survives_a_restart_byte_for_byte() {
     );
 }
 
+/// What a recorded answer holds, as the agent loop stores it: the real call and
+/// its result, under the id of the model's call.
+fn stored_exchange(name: &str, args: &Value, id: &str) -> Vec<Content> {
+    vec![
+        user("hi"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: name.to_owned(),
+                args: args.clone(),
+                id: Some(id.to_owned()),
+                thought_signature: None,
+            }],
+        },
+        Content {
+            role: "function".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(name, json!({"ok": true})),
+                id: Some(id.to_owned()),
+                annotations: None,
+            }],
+        },
+    ]
+}
+
+/// The provider binds a signed thinking block to everything before it, so the
+/// history must go back as the model produced it. In the run that read the
+/// answer: `call_tool` with the arguments as the model wrote them (here a JSON
+/// text), and a direct call untouched.
+#[tokio::test(flavor = "current_thread")]
+async fn the_run_writes_its_own_calls_back_exactly_as_the_model_produced_them() {
+    let control = control();
+    let produced = "{\"name\":\"tool_09\",\"arguments\":\"{\\\"path\\\":\\\"a\\\"}\"}";
+    let run = run_chat(
+        chat_sse(&[("call_t", CALL_TOOL, produced)]),
+        request("fixture-model", vec![user("hi")]),
+        &control,
+    )
+    .await;
+    let calls = calls_of(&run.responses.expect("an answer"));
+    assert_eq!(calls[0].0, "tool_09", "the loop runs the real tool");
+    let (name, args, id) = calls[0].clone();
+    let again = run_chat(
+        chat_sse(&[]),
+        request("fixture-model", stored_exchange(&name, &args, &id)),
+        &control,
+    )
+    .await;
+    again.responses.expect("an answer");
+    let written: Value =
+        serde_json::from_str(&written_call_tool_arguments(&body_of(&again.captured, 0)))
+            .expect("JSON");
+    let first: Value = serde_json::from_str(produced).expect("JSON");
+    assert_eq!(written, first, "the arguments stay a text, as produced");
+}
+
+/// Replay after a restart when the plan has changed meanwhile: the operator
+/// switched to `full`, or the tool is gone. The history is accepted and goes
+/// out under the real names; nothing is rewritten into a `call_tool` the
+/// request does not hold.
+#[tokio::test(flavor = "current_thread")]
+async fn a_replay_after_the_plan_changed_still_goes_out_whole() {
+    let call = json!({"path": "a b", "count": 3});
+    // The setting was switched to `full`.
+    let groups: BTreeMap<String, String> = (0..20)
+        .map(|n| (format!("tool_{n:02}"), "files".to_owned()))
+        .collect();
+    let full = ToolSurfaceControl::new(
+        groups,
+        DeferralSettings {
+            send_all: true,
+            ..DeferralSettings::default()
+        },
+    );
+    let run = run_chat(
+        chat_sse(&[]),
+        request("fixture-model", stored_exchange("tool_09", &call, "call_7")),
+        &full,
+    )
+    .await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    assert!(!names_of_sent_tools(&body).contains(&CALL_TOOL.to_owned()));
+    assert!(body["messages"].to_string().contains("\"tool_09\""));
+    assert!(body["messages"].to_string().contains("\"call_7\""));
+
+    // The tool is gone from the request.
+    let mut gone = request("fixture-model", stored_exchange("tool_09", &call, "call_7"));
+    gone.tools.remove("tool_09");
+    let run = run_chat(chat_sse(&[]), gone, &control()).await;
+    run.responses.expect("an answer");
+    let body = body_of(&run.captured, 0);
+    assert!(body["messages"].to_string().contains("\"call_7\""));
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn call_tool_naming_a_direct_tool_runs_it_and_loose_values_agree_with_a_direct_call() {
     let settings = DeferralSettings {

@@ -2399,7 +2399,7 @@ impl OpenAiStreamState {
                 return Err(invalid_tool_call());
             }
             // ADR-0073: a valid `call_tool` is the call of the tool it names.
-            let (name, args) = self.allowed_tools.read_call(call.name, args);
+            let (name, args) = self.allowed_tools.read_call(&call.id, call.name, args);
             calls.push(Part::FunctionCall {
                 name,
                 args,
@@ -3089,7 +3089,7 @@ impl ResponsesStreamState {
             }
             // ADR-0073: a valid `call_tool` is the call of the tool it names,
             // and its arguments are decoded against that tool's definition.
-            let (name, mut args) = self.allowed_tools.read_call(buf.name, args);
+            let (name, mut args) = self.allowed_tools.read_call(&buf.call_id, buf.name, args);
             // #3927: a server that returns every parameter as text (vLLM's
             // XML tool parsers on the Responses API) sent `ask_user`'s
             // questions as a string, and the turn failed as INTERNAL.

@@ -756,6 +756,20 @@ fn loose_values_and_a_text_of_arguments_read_the_same_through_call_tool_and_dire
     let answer = plan.refusal_for(&bad);
     let error = answer["error"].as_str().expect("an error");
     assert!(error.contains("count must be of type integer"), "{error}");
+    // A number without a fraction is an integer, as in a direct call; one with
+    // a fraction is not.
+    let whole: Value =
+        serde_json::from_str(r#"{"name":"tool_01","arguments":{"path":"a","count":5.0}}"#)
+            .expect("json");
+    assert!(matches!(
+        plan.resolve_call(CALL_TOOL, &whole),
+        CallOutcome::Replace { .. }
+    ));
+    let half = json!({"name": "tool_01", "arguments": {"path": "a", "count": 5.5}});
+    assert!(matches!(
+        plan.resolve_call(CALL_TOOL, &half),
+        CallOutcome::Refuse { .. }
+    ));
 }
 
 #[test]
@@ -991,4 +1005,146 @@ fn only_read_tools_answers_are_free_five_in_a_row_and_twenty_in_a_run() {
     assert_eq!(total, FREE_READS_PER_RUN);
     assert!(!control.free_read(&read), "twenty in a run");
     assert_eq!(control.granted_reads(), FREE_READS_PER_RUN);
+}
+
+#[test]
+fn a_step_of_another_kind_ends_the_stretch_of_reads_but_the_run_keeps_its_twenty() {
+    use crate::tool_deferral_tools::{FREE_READS_PER_RUN, ToolSurfaceControl};
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    let read = vec![READ_TOOLS.to_owned()];
+    let tool = vec!["tool_01".to_owned()];
+    let mut free = 0;
+    // read, tool, read, tool ...: every read is free, because no five of them
+    // come in a row, until the twenty of the run are used.
+    for _ in 0..30 {
+        if control.free_read(&read) {
+            free += 1;
+        }
+        assert!(!control.free_read(&tool));
+    }
+    assert_eq!(free, FREE_READS_PER_RUN);
+    assert_eq!(control.granted_reads(), FREE_READS_PER_RUN);
+}
+
+struct NamedTool(String);
+
+#[async_trait::async_trait]
+impl adk_core::Tool for NamedTool {
+    fn name(&self) -> &str {
+        &self.0
+    }
+
+    fn description(&self) -> &str {
+        "A tool."
+    }
+
+    async fn execute(
+        &self,
+        _: Arc<dyn adk_core::ToolContext>,
+        _: Value,
+    ) -> adk_core::Result<Value> {
+        Ok(json!({}))
+    }
+}
+
+#[tokio::test]
+async fn a_toolset_that_records_gives_the_groups_of_the_tools_it_lists() {
+    use crate::tool_deferral_tools::ToolSurfaceControl;
+    use adk_core::{ReadonlyContext, Toolset};
+    let control = ToolSurfaceControl::pending(DeferralSettings::default());
+    assert_eq!(
+        control.groups().len(),
+        0,
+        "nothing is known before a listing"
+    );
+    let tools: Vec<Arc<dyn adk_core::Tool>> = (0..2)
+        .map(|n| Arc::new(NamedTool(format!("child_tool_{n}"))) as Arc<dyn adk_core::Tool>)
+        .collect();
+    let recording = control.record_groups(Arc::new(adk_tool::BasicToolset::new("github", tools)));
+    let ctx: Arc<dyn ReadonlyContext> = Arc::new(adk_tool::SimpleToolContext::new("test"));
+    assert_eq!(recording.tools(ctx).await.expect("listing").len(), 2);
+    let groups = control.groups();
+    assert_eq!(
+        groups.get("child_tool_0").map(String::as_str),
+        Some("github")
+    );
+    assert_eq!(
+        groups.get("child_tool_1").map(String::as_str),
+        Some("github")
+    );
+}
+
+/// The history goes back as the model produced it (the provider binds a signed
+/// thinking block to everything before it): a `call_tool` with its own
+/// arguments, even as a JSON text; a direct call of a tool that was deferred
+/// stays direct; a call this run did not read is rebuilt from the plan.
+#[test]
+fn the_history_is_written_back_as_the_model_produced_it() {
+    let mut request = big_request();
+    let as_text = json!({"name": "tool_02", "arguments": "{\"path\": \"x\"}"});
+    request.contents.push(Content {
+        role: "model".to_owned(),
+        parts: vec![
+            call(CALL_TOOL, as_text.clone(), "id-text"),
+            call("tool_03", json!({"path": "y"}), "id-direct"),
+            call("tool_04", json!({"path": "z"}), "id-unknown"),
+        ],
+    });
+    let record = CallRecord::default();
+    // The run read the first as a call_tool whose arguments were text, the
+    // second as a direct call; it never saw the third.
+    record.note("id-text", Original::Replaced(as_text.clone()));
+    record.note("id-direct", Original::Direct);
+    let deferred = defer_request_with(
+        request,
+        &big_groups(),
+        Some(WINDOW),
+        &DeferralSettings::default(),
+        Some(&record),
+    );
+    let model = deferred.request.contents.last().expect("content");
+    let shown: Vec<(&str, &Value)> = model
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            Part::FunctionCall { name, args, .. } => Some((name.as_str(), args)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        shown[0],
+        (CALL_TOOL, &as_text),
+        "the produced arguments, text and all"
+    );
+    assert_eq!(
+        shown[1],
+        ("tool_03", &json!({"path": "y"})),
+        "a direct call stays direct"
+    );
+    assert_eq!(
+        shown[2].0, CALL_TOOL,
+        "an unread call is rebuilt from the plan"
+    );
+    assert_eq!(
+        shown[2].1,
+        &json!({"name": "tool_04", "arguments": {"path": "z"}})
+    );
+}
+
+/// No general limit cuts the answer of `read_tools`: five definitions come back
+/// whole, and the answer stays far below the 40 KiB at which a tool result is
+/// split into chunks for the browser (nothing in the cloud worker truncates a
+/// result that goes to the model).
+#[test]
+fn five_long_definitions_come_back_whole_from_read_tools() {
+    let names: Vec<String> = (0..5).map(|n| format!("tool_{n:02}")).collect();
+    let answer = plan().read(&json!({"names": names}));
+    let tools = answer["tools"].as_array().expect("tools");
+    assert_eq!(tools.len(), 5);
+    for tool in tools {
+        let description = tool["description"].as_str().expect("description");
+        assert!(description.ends_with("word "), "{description}");
+    }
+    assert!(answer.get("unknown").is_none());
+    assert!(answer.to_string().len() < 40 * 1024);
 }

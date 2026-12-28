@@ -1614,7 +1614,8 @@ impl OrdinaryNativeAgentAssembler {
                 })
         };
         let toolkit_attribution =
-            ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings());
+            ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings())
+                .with_surface(Arc::clone(&tool_surface));
         let toolsets = binding.into_toolsets();
         // C0 (#4112): beside a child that can pause, every other tool of this
         // turn waits for the child's resume once the child paused.

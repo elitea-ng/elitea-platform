@@ -1414,7 +1414,7 @@ impl AnthropicStreamState {
             }
             // ADR-0073: a valid `call_tool` is the call of the tool it names.
             // The id is checked above and kept.
-            let (name, args) = self.allowed_tools.read_call(name, args);
+            let (name, args) = self.allowed_tools.read_call(&id, name, args);
             self.tool_calls.push(Part::FunctionCall {
                 name,
                 args,
