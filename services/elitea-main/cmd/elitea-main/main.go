@@ -2445,6 +2445,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if unsecreterErr != nil {
 			return fmt.Errorf("compose DeepWiki unsecreter: %w", unsecreterErr)
 		}
+		deepwikiUnsecreter = deepwikiUnsecreter.WithHostsRequirement(func(ctx context.Context) (bool, error) {
+			return platformconfig.LoadRequireSecretHosts(ctx, pool)
+		})
 		deepwikiConfigurations, configurationsErr := dbrepos.NewCurrentConfigurationsRepository(pool)
 		if configurationsErr != nil {
 			return fmt.Errorf("compose DeepWiki configuration reader: %w", configurationsErr)

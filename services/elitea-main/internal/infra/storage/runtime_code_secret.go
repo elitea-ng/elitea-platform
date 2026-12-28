@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"unicode/utf8"
 
@@ -129,6 +130,11 @@ func (s *RuntimeCodeSecretService) Read(ctx context.Context, claim ContentClaim,
 	secret, err := vault.Lookup(name)
 	if errors.Is(err, centrysecrets.ErrSecretNotFound) {
 		return "", ErrCodeSecretNotFound
+	}
+	if errors.Is(err, centrysecrets.ErrSecretBound) {
+		// Code names no destination for the value, so a secret limited to
+		// listed hosts is not handed to it.
+		return "", fmt.Errorf("%w: %w", ErrCodeSecretPolicyDenied, err)
 	}
 	if err != nil {
 		return "", err
