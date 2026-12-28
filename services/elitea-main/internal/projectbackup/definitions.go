@@ -102,6 +102,12 @@ type Plan struct {
 	// Chats says what a restore would do with the chats and the personal memory
 	// of the archive. Nil when the archive has none or the sink cannot say.
 	Chats *ChatRestoreResult `json:"chats,omitempty"`
+	// Skipped are objects that a restore would not write, with the reason
+	// (the preview shows them as cannot_restore).
+	Skipped []Skipped `json:"skipped,omitempty"`
+	// People are the members of the archive with the roles and what a restore
+	// does with each (members category only).
+	People []MemberLine `json:"-"`
 }
 
 // ApplyInput is what a restore writes.
@@ -118,6 +124,10 @@ type ApplyInput struct {
 	WithMemory bool
 	// Chats is set when the chats category is restored (step D).
 	Chats *ChatRestore
+	// History is set when the run_history category is restored: the runs of the
+	// archive, written as history only. WithHistory says whether it is read.
+	History     func(yield func(HistoryRecord) error) error
+	WithHistory bool
 }
 
 // ApplyResult is what a restore wrote.

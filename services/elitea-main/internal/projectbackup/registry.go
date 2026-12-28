@@ -144,6 +144,12 @@ var TenantTables = map[string]TableRule{
 		"next_wake_at": "run history", "last_wake_at": "run history", "paused_until": "state of the old heartbeat", "last_skip_reason": "run history",
 		"updated_by": "the person who restores", "created_at": "set on restore", "updated_at": "set on restore",
 	}),
+	"eval_runs": rule("application_id status trigger_type started_at finished_at headline_score progress_done progress_total error", map[string]string{
+		"id": "a new id is made on restore", "uuid": "a new id is made on restore", "dataset_id": "only the name of the dataset is carried",
+		"application_version_id": "a link, not carried", "created_by": "the person who restores", "execution_mode": "run history only",
+		"snapshot": "a copy of the settings of the run, not carried", "created_at": "set on restore", "heartbeat_at": "a running run is never carried",
+		"limit_reached": "run history only", "limit_unchecked": "run history only",
+	}),
 	"pipeline_triggers": rule("", map[string]string{
 		"id": "triggers are not carried: a token cannot be carried", "application_id": "counted only", "version_id": "counted only",
 		"token_id": "a token; never carried", "token_hash": "a token; never carried", "secret_name": "a secret; never carried",
@@ -168,7 +174,7 @@ var ReadTables = []string{
 	"elitea_tools", "entity_tool_mapping", "entity_skill_mapping", "skills", "skill_versions", "skill_version_files",
 	"skill_version_tag_association", "eval_datasets", "eval_dataset_cases", "agent_memory_entries",
 	"project_folders", "project_folder_items", "pipeline_schedules", "inbound_webhooks", "agent_heartbeat_settings",
-	"pipeline_triggers",
+	"pipeline_triggers", "eval_runs",
 	"chat_conversations", "chat_participants", "chat_participant_mapping", "chat_message_group", "chat_message_items",
 	"chat_messages_text", "chat_messages_attachment", "chat_messages_canvas", "chat_canvas_versions", "personal_memory_entries",
 }

@@ -221,6 +221,13 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 			return result, err
 		}
 	}
+	historyWritten := 0
+	if in.WithHistory && in.History != nil {
+		var err error
+		if historyWritten, err = restoreRunHistory(ctx, tx, in.Target, outcome, in.History); err != nil {
+			return result, err
+		}
+	}
 	skipped, written, err := restoreAutomation(ctx, tx, s, projectID, in.Person, outcome, in.Definitions)
 	if err != nil {
 		return result, err
@@ -239,6 +246,9 @@ func (k *BackupSink) Apply(ctx context.Context, in projectbackup.ApplyInput) (pr
 		{Type: "toolkit", Create: len(outcome.resultToolkits)},
 		{Type: "skill", Create: len(outcome.resultSkills)},
 	}, written...)
+	if historyWritten > 0 {
+		result.Objects = append(result.Objects, projectbackup.ObjectPlan{Type: "run", Create: historyWritten})
+	}
 	if pendingMemory > 0 {
 		result.Objects = append(result.Objects, projectbackup.ObjectPlan{Type: "memory", Create: pendingMemory})
 	}

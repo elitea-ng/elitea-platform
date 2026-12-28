@@ -11,3 +11,7 @@
 **Encryption.** A backup with a passphrase is encrypted with a key that the platform seals with its vault key ring. Without a vault key ring, a backup with a passphrase is refused.
 
 **What to do.** Nothing is needed. If you use custom project roles that must make backups, add the three permissions to the role.
+
+**Members and run history.** Two more categories can be backed up. *Members* needs the user rights of the project. A restore only adds people who already have an account here, and it never gives a role above the rights of the person who restores. *Run history* is restored as history only. A tenant migration (0284) adds the table `restored_run_history`; nothing runs, resumes, retries, bills or counts from it. A new route `GET /projects/{project_id}/restored_runs` lists it.
+
+**Erasure of a person.** Deleting an account now also removes the person's passphrase attempts from the project backup tables, and the backup jobs and archives that the person made then read as made by nobody. A backup file that is already stored is not rewritten: it expires after 7 days, and an administrator can delete it at once.

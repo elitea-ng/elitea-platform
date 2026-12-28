@@ -266,3 +266,53 @@ VALUES ($1, 'fact', 'about someone else', $2, 'pending', 'person'), ($1, 'fact',
 	require.NoError(t, err)
 	require.Equal(t, 1, third.Approved)
 }
+
+// Without the restore filter every pending entry of the project is listed; without
+// the permission rule an agent that the person may not approve for is listed;
+// without the live count the number does not go down after an approval.
+func TestPendingMemoryAgentsListsRestoredAgentsWithTheLiveCount(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx := context.Background()
+	project := objectids.ProjectIDFromTestNumber(1)
+	person, stranger := objectids.UserIDFromTestNumber(990211), objectids.UserIDFromTestNumber(990212)
+	store, err := ComposeAgentMemory(pool)
+	require.NoError(t, err)
+	var application objectids.ApplicationID
+	require.NoError(t, pool.QueryRow(ctx, `
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at)
+VALUES ('waiting memory agent', '', $1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, project).Scan(&application))
+	clean := func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1`, application)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM centry.project_backup_jobs WHERE created_by = $1`, person)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = $1`, application)
+	}
+	t.Cleanup(clean)
+	_, err = pool.Exec(ctx, `
+INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, subject_user_id, status, written_by_kind, written_by_user_id)
+VALUES ($1, 'fact', 'restored one', NULL, 'pending', 'person', $2), ($1, 'fact', 'restored two', NULL, 'pending', 'person', $2),
+       ($1, 'fact', 'written by somebody else', NULL, 'pending', 'person', $3),
+       ($1, 'fact', 'already active', NULL, 'active', 'person', $2)`, application, person, stranger)
+	require.NoError(t, err)
+	var restoreID string
+	require.NoError(t, pool.QueryRow(ctx, `
+INSERT INTO centry.project_backup_jobs (project_guid, kind, state, created_by, target_mode, target_project_guid, started_at, finished_at)
+VALUES ($1, 'restore', 'succeeded', $2, 'this_project', $1, now() - interval '1 hour', now() + interval '1 hour') RETURNING id::text`,
+		project, person).Scan(&restoreID))
+
+	listed, err := store.PendingMemoryAgents(ctx, project, restoreID, person, true)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	require.Equal(t, application, listed[0].ID)
+	require.Equal(t, "waiting memory agent", listed[0].Name)
+	require.Equal(t, 2, listed[0].Count, "only the entries that the restore wrote")
+
+	none, err := store.PendingMemoryAgents(ctx, project, restoreID, person, false)
+	require.NoError(t, err)
+	require.Empty(t, none, "a person who neither owns the agent nor holds the approve permission sees none")
+
+	_, err = store.ApproveAllMemory(ctx, project, application, AgentMemoryViewer{UserID: person}, restoreID)
+	require.NoError(t, err)
+	after, err := store.PendingMemoryAgents(ctx, project, restoreID, person, true)
+	require.NoError(t, err)
+	require.Empty(t, after, "the agent leaves the list when nothing waits")
+}

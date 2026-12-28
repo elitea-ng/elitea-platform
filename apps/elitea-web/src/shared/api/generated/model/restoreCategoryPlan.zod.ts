@@ -60,11 +60,14 @@ export const RestoreCategoryPlan = zod.object({
         reason: zod
           .enum([
             "person_not_found",
+            "person_not_confirmed",
             "person_erased",
             "retention_would_remove",
             "secret_exists",
             "directory_managed",
             "role_above_own",
+            "role_not_found",
+            "already_member",
             "secret_not_valid",
           ])
           .describe("Why some objects of the category cannot be restored."),
@@ -72,6 +75,27 @@ export const RestoreCategoryPlan = zod.object({
       }),
     )
     .optional(),
+  people: zod
+    .array(
+      zod.object({
+        email: zod.string(),
+        roles: zod.array(zod.string()),
+        action: zod.enum([
+          "add",
+          "person_not_found",
+          "person_not_confirmed",
+          "person_erased",
+          "directory_managed",
+          "role_above_own",
+          "role_not_found",
+          "already_member",
+        ]),
+      }),
+    )
+    .optional()
+    .describe(
+      "Members category only. Each person of the archive with the roles and what a restore does: `add`, or the reason it does not. At most 500. Nothing is applied before the person starts the restore.\n",
+    ),
 });
 
 export type RestoreCategoryPlan = zod.input<typeof RestoreCategoryPlan>;
