@@ -63,7 +63,7 @@ describe('the bucket panel', () => {
 });
 
 describe('the toolbar of the file table', () => {
-  it('has the path in the text role, and a link of it in the primary role under the pointer', () => {
+  it('has the path in the text role, and a link of it in the primary-text role under the pointer', () => {
     renderWithTheme(
       <ArtifactTableToolbar
         bucket="reports"
@@ -83,7 +83,7 @@ describe('the toolbar of the file table', () => {
     );
     const link = screen.getByRole('button', { name: 'reports' });
     expect(getComputedStyle(link).color).toBe('var(--el-palette-role-text)');
-    expect(rulesOf(link)).toMatch(/:hover \{[^}]*[^-]color: var\(--el-palette-role-primary\)/);
+    expect(rulesOf(link)).toMatch(/:hover \{[^}]*[^-]color: var\(--el-palette-role-primaryText\)/);
     expectTextRole(screen.getByText('2026'));
     expectTextRole(screen.getByTestId('KeyboardArrowRightIcon'));
   });

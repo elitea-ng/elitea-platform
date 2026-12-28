@@ -205,7 +205,7 @@ const bucketLinkSx: SxProps<Theme> = (theme) => ({
   border: 0,
   background: 'transparent',
   cursor: 'pointer',
-  '&:hover': { color: theme.vars.palette.role.primary, textDecoration: 'underline' },
+  '&:hover': { color: theme.vars.palette.role.primaryText, textDecoration: 'underline' },
 });
 const crumbSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
