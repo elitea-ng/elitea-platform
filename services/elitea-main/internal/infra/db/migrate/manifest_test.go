@@ -2560,7 +2560,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 283: tenant/0283_agent_key.sql, the stable key of an agent and the lock that keeps a
 	// new webhook out of an apply of an agent file (ADR-0070, issues 4562 and 4565).
-	require.EqualValues(t, 283, Head(tenant))
+	//
+	// 284: tenant/0284_restored_run_history.sql, the table that holds the run
+	// history that a project restore brings back, as history only (issue 3920).
+	// No permission.
+	require.EqualValues(t, 284, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

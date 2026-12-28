@@ -99,6 +99,7 @@ import (
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	v2predict "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	v2projectauditexport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectauditexport"
+	v2projectbackups "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectbackups"
 	v2projectcloudexecutor "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectcloudexecutor"
 	v2projectinfo "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -1078,6 +1079,10 @@ type RouterConfig struct {
 	// 1): the watch list and the project's consent. Nil leaves the routes
 	// unmounted (404). The handler holds no chat reader.
 	AgentMonitoring *v2agentmonitoring.Handler
+	// ProjectBackups, when set, serves the routes of project backup and restore
+	// (issue 3920) in place of the handler that the router composes from the pool
+	// and the object store. A test that only walks the route table sets it.
+	ProjectBackups *v2projectbackups.Handler
 	// ExternalAgentIdentityAdmin serves the external agent identity admin
 	// API (ADR-0039, issue 1151). Set, like AgentIdentityAdmin, only with the
 	// credential governance flag on; nil mounts none of its routes.
@@ -3206,7 +3211,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// of three project permissions that only the project role admin holds;
 			// a restore into a new project also needs the console's create-project
 			// right, checked in the handler.
-			if backups := composeProjectBackups(cfg, coreHandler, projectProvisioner, projectProvisionerOK, permissionResolver); backups != nil {
+			backups := cfg.ProjectBackups
+			if backups == nil {
+				backups = composeProjectBackups(cfg, coreHandler, projectProvisioner, projectProvisionerOK, permissionResolver)
+			}
+			if backups != nil {
 				backups.Mount(r, func(permission string) func(http.Handler) http.Handler {
 					return apimw.RequireResolvedPermissions(permissionResolver, platformauth.PermissionModeDefault, permission)
 				})
