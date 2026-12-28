@@ -46,6 +46,14 @@ var declaredWithoutDecision = map[string]string{
 		"any signed-in user may ask; the approval is the gated PUT /moderation_status/console",
 	"GET /api/v2/console/moderation_status/project_requests/mine": "the caller's own project " +
 		"requests (#871); no permission decision",
+	"POST /api/v2/console/assistant/panels": "the console assistant's panel (ADR-0064 section 4): the " +
+		"handler answers the switch and the readiness of the deployment, then reads the person's standing " +
+		"administration set itself (auth.ResolveStandingAdministration); every call the assistant then makes " +
+		"is decided by the person's own grant, call by call",
+	"DELETE /api/v2/console/assistant/panels/{panelID}": "a person closes their own panel; it takes " +
+		"nothing from anyone else, and the panel row is matched to the person",
+	"POST /api/v2/console/assistant/panels/{panelID}/turns": "a person speaks in their own open panel; the " +
+		"same answers as the opening come first, then the panel row is matched to the person",
 	"GET /api/v2/console/capabilities/items/{item_id}": "a console item and the roles that grant it, by role " +
 		"name (ADR-0059 R3.1a); any signed-in user may read it, so it resolves nobody's permissions",
 }

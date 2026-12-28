@@ -107,6 +107,13 @@ export const AUDIT_FIXTURE_ANCHOR = path.join(STATE_DIR, 'audit-fixture.json');
  */
 export const ADMIN_MCP_EVIDENCE = path.join(STATE_DIR, 'admin-mcp-evidence.json');
 
+/**
+ * What the full journey of the conformance client (story 3839) wrote for the
+ * browser's approval journey: the provider plan's permission and the built-in
+ * roles that hold it, taken from the endpoint's own plan entries golden.
+ */
+export const ADMIN_MCP_FULL_EVIDENCE = path.join(STATE_DIR, 'admin-mcp-full-evidence.json');
+
 // Default 8082 locally: centry legacy stack occupies 8080; CI sets E2E_PORT=8080.
 export const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? 'http://localhost:8082';
 
@@ -372,12 +379,13 @@ const SEALED_BREAK_GLASS_JOURNEY = /journeys\/admin\/break-glass\.sealed\.spec\.
  * engine projects ignore the directory, so nothing runs it without the verb.
  */
 /**
- * The approval of a critical plan with a real fresh sign-in (issues 3836, 3837):
- * it turns `critical_in_client` on while it plans and applies, so no other
- * journey may plan then. Both engine projects ignore it; the `agent-approval`
- * project runs it alone, after the leg's own run.
+ * The approval of a critical plan with a real fresh sign-in (issues 3836, 3837),
+ * and the same for every built-in role that may plan a provider (story 3839):
+ * they turn `critical_in_client` on while they plan and apply, so no other
+ * journey may plan then. Both engine projects ignore them; the `agent-approval`
+ * project runs them alone, after the leg's own run.
  */
-const AGENT_APPROVAL_JOURNEY = /journeys\/admin\/admin\.agent-plan-approval\.real\.spec\.ts/;
+const AGENT_APPROVAL_JOURNEY = /journeys\/admin\/admin\.agent-(plan-approval\.real|mcp-full)\.spec\.ts/;
 
 const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
 

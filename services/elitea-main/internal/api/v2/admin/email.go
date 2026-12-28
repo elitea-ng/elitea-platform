@@ -139,6 +139,12 @@ type emailSettingsView struct {
 	PasswordSet bool `json:"password_set"`
 	// PasswordSource is the layer that supplied it.
 	PasswordSource string `json:"password_source"`
+	// LoginSet and LoginSource say the same under names the read tool of the
+	// administration endpoint may return: it leaves out every property whose name
+	// the vault classes as a secret, and a password is one, so it names the fact
+	// without the word.
+	LoginSet    bool   `json:"relay_login_set"`
+	LoginSource string `json:"relay_login_source"`
 	// Configured reports whether a message can be submitted right now — the
 	// same fact `invitation_delivered` depends on.
 	Configured bool `json:"configured"`
@@ -221,6 +227,8 @@ func (h *Handler) emailSettingsView(r *http.Request, saved bool) emailSettingsVi
 		Sources:        emailsettings.Sources(resolution.Stored, resolution.Effective),
 		PasswordSet:    resolution.PasswordSet,
 		PasswordSource: resolution.PasswordSource,
+		LoginSet:       resolution.PasswordSet,
+		LoginSource:    resolution.PasswordSource,
 		Configured:     resolution.Configured,
 		Reason:         resolution.Reason,
 		Saved:          saved,

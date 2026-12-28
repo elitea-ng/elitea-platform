@@ -240,7 +240,7 @@ func newHarness(t *testing.T) *harness {
 		t: t, pool: pool, dbName: name, audit: &auditLog{}, signals: &signalLog{}, logs: &syncBuffer{},
 		hooks: map[string]func(context.Context) error{}, slots: slotVault(t, 1), stored: map[string]string{},
 		settings: agenticadmin.State{
-			Enabled: true, WritesEnabled: true,
+			Enabled: true, WritesEnabled: true, AssistantEnabled: true,
 			RateLimits:       agenticadmin.RateLimits{PlansPerHour: 30, AppliesPerHour: 10, ReadsPerHour: 600},
 			PendingPerPerson: 20, PendingPerDeployment: 500,
 		},
@@ -277,7 +277,10 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 		h.t.Fatal(err)
 	}
 	svc, err := plans.NewService(plans.Config{
-		Pool: pool, Resolver: legacyrbac.NewPostgresResolver(pool), Grants: plans.PostgresGrants{Pool: pool},
+		Pool: pool, Resolver: legacyrbac.NewPostgresResolver(pool), Grants: plans.PostgresGrants{Pool: pool, ConsoleAssistantOn: func(ctx context.Context) bool {
+			state := h.state(ctx)
+			return state.Enabled && state.AssistantEnabled && !state.ForcedOff
+		}},
 		Runner: runner, Kinds: kinds, Settings: h.state, Signal: h.signals.emit,
 		Log:        slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		ConsoleURL: func(id string) string { return "https://console.test/console/plans/" + id },

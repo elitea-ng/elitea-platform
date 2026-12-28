@@ -94,7 +94,6 @@ GET /api/v2/console/credential_inventory | read_pending | Lists every credential
 GET /api/v2/console/credential_references | read_pending | Lists a project's credential references (names and state, no value); the credential reference lifecycle has no tool yet
 GET /api/v2/console/credential_references/{id} | read_pending | Reads one credential reference; part of the same lifecycle as the list, and without a tool for the lifecycle it has no view
 GET /api/v2/console/delegation_review | read_pending | Lists the delegations that await review, per project; a review queue whose actions have no tool
-GET /api/v2/console/email/console | no_contract_operation | Reads the e-mail settings, including the SMTP host and the credential slot; the current-state read of plan_branding_and_email, whose view must leave the credential out
 GET /api/v2/console/entitlements | personal_data_export | Exports who holds which role and governance capability for the whole deployment, one row per person; a bulk export of personal data
 GET /api/v2/console/entitlements/access_review | personal_data_export | Exports the administration access of a period for an access review, a bulk export of who held what and when
 GET /api/v2/console/execution_suspensions | read_pending | Lists execution suspensions (the kill switch); the safety area has no read view yet

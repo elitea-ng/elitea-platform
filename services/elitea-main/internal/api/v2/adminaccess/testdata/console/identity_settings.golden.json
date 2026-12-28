@@ -24,5 +24,6 @@
       "built_in": false
     }
   ],
-  "elevation": null
+  "elevation": null,
+  "assistant_available": false
 }

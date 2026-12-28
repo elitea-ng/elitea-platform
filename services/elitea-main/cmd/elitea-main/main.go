@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
@@ -40,6 +41,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/health"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	v2adminassistant "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminassistant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2analytics "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
@@ -2665,6 +2667,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// would then wire a use case whose first call panics — the typed-nil trap
 	// this service has already been bitten by on /healthz.
 	var supportAssistantStart v2support.StartUseCase
+	// The stop of a run whose turn could not be bound; assigned under the same guard.
+	var consoleAssistantCancel v2adminassistant.CancelUseCase
+	// The catalogue the console assistant's model is checked against (a nil
+	// pointer must not become a non-nil interface).
+	var consoleAssistantModels v2adminassistant.ModelCatalog
+	if currentConfigurationsRoot != nil {
+		consoleAssistantModels = currentConfigurationsRoot.ModelCatalog()
+	}
 	// The MCP server's half of the same wiring, assigned under the same guard
 	// and for the same typed-nil reason. `tools/call` runs an agent through the
 	// SAME use case; left nil it keeps answering the refusal it always has.
@@ -2996,6 +3006,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return fmt.Errorf("compose production runtime HTTP routes: %w", err)
 		}
+		productionRuntime.WithConsoleAssistantEvents(publicRoutes.ConsoleAssistantEvents)
 		// Every route below takes apiGroupAuth — the runtime routes the WEB APP
 		// calls directly (#93 Surface A: the index list, an index run and its
 		// cancel, and the chat stop button), and the index-schedule writes.
@@ -3067,6 +3078,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if publicRoutes.AgentStart != nil {
 			workspaceTurnStarter.bind(publicRoutes.AgentStart)
 			supportAssistantStart = publicRoutes.AgentStart
+			if publicRoutes.AgentCancel != nil {
+				consoleAssistantCancel = publicRoutes.AgentCancel
+				stopEnded := func(ctx context.Context, runs []assistantgrant.Running) {
+					v2adminassistant.StopRuns(ctx, pool, publicRoutes.AgentCancel, runs)
+				}
+				endedPanelRuns.Store(&stopEnded)
+			}
 			mcpAgentStart = publicRoutes.AgentStart
 			evalAgentStart = publicRoutes.AgentStart
 			childAgentStart = publicRoutes.AgentStart
@@ -4036,6 +4054,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// project, and giving it its own executor is how the two would drift
 		// apart on tracing, budgets and cancellation.
 		SupportAssistantStart:          supportAssistantStart,
+		ConsoleAssistantCancel:         consoleAssistantCancel,
+		ConsoleAssistantModels:         consoleAssistantModels,
 		MCPAgentStart:                  mcpAgentStart,
 		MCPToolkitExecute:              mcpToolkitExecute,
 		MCPToolkitRun:                  mcpToolkitRun,

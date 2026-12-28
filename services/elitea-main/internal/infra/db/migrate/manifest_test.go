@@ -2084,7 +2084,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// sign-in requests and sessions issued for the console's MCP endpoint at its
 	// previous path, with the reason of the setting that switches it off. No
 	// permission.
-	require.EqualValues(t, 449, Head(shared))
+	//
+	// 450: shared/0450_console_assistant_panels.sql, the panel of the console
+	// assistant and the turns it starts (the fifteen minutes count from the
+	// panel's opening). No permission.
+	require.EqualValues(t, 450, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -611,11 +611,12 @@ func (s *ContentServer) GetEliteaClientToken(ctx context.Context, request *runti
 	// unconditionally would fail every redemption on a pod a rolling deploy
 	// has not replaced yet. Silence means "no"; an unknown name is ignored.
 	value, err := s.runtimeToken.ResolveAccepting(ctx, claim, RuntimeContextAccept{
-		SecretsHeaderValue: !governed && acceptsField(request.GetAcceptFields(), runtimeContextFieldSecretsHeader),
-		Workspace:          acceptsField(request.GetAcceptFields(), workspaceruntime.RuntimeContextField),
-		Browser:            acceptsField(request.GetAcceptFields(), browserruntime.RuntimeContextField),
-		GovernedRun:        governed,
-		InternalRunToken:   acceptsField(request.GetAcceptFields(), runtimeContextFieldInternalRunToken),
+		SecretsHeaderValue:    !governed && acceptsField(request.GetAcceptFields(), runtimeContextFieldSecretsHeader),
+		Workspace:             acceptsField(request.GetAcceptFields(), workspaceruntime.RuntimeContextField),
+		Browser:               acceptsField(request.GetAcceptFields(), browserruntime.RuntimeContextField),
+		GovernedRun:           governed,
+		InternalRunToken:      acceptsField(request.GetAcceptFields(), runtimeContextFieldInternalRunToken),
+		ConsoleAssistantGrant: acceptsField(request.GetAcceptFields(), runtimeContextFieldConsoleAssistantGrant),
 	})
 	if err != nil {
 		code := codes.Unavailable
