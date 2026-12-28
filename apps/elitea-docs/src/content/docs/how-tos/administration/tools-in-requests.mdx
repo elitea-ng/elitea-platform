@@ -12,10 +12,9 @@ The setting holds from the next run of any agent that uses the model. It does no
 
 ## Where to set it
 
-- A model of a project: **Settings › AI configuration**, on the model's configuration, under **Tools in requests**.
-- A platform model: **Admin › LLM › Platform models**, in the model's dialog, under **Tools in requests**.
+In **Admin › LLM › Platform models**, open the model and choose **Tools in requests**. The same value is stored on the model's configuration (`tools_in_requests`: `automatic` or `send_all`), so a model of a project or a shared model can carry it too, through the configuration API.
 
-The same permissions and the same audit entry as the other settings of the model apply: whoever may edit the model may change this, and the change is recorded with the rest of the model's settings.
+The same permissions and the same audit entry as the other settings of the model apply: whoever may edit the model may change this, and the change is recorded with the rest of the model's settings. A value other than the two is refused.
 
 ## How it fits with the other settings
 
