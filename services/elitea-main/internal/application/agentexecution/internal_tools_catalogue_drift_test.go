@@ -86,6 +86,9 @@ func TestInternalToolsCatalogueAgreesAcrossWebGoRustAndSQL(t *testing.T) {
 	legacyInternalToolAliases := map[string]bool{
 		"skills_builder":          true,
 		"project_context_builder": true,
+		// ADR-0073: Smart tools selection left the web list. A stored entry is
+		// still accepted, kept and ignored, so every gate keeps the name.
+		"lazy_tools_mode": true,
 	}
 	for legacy := range legacyInternalToolAliases {
 		if webSet[legacy] {
