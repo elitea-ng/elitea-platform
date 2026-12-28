@@ -27,6 +27,8 @@ export interface ShotAction {
   readonly type: string;
   readonly selector: string;
   readonly value?: string;
+  /** How long a `wait-for` may wait, in milliseconds (default 20 000). */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -1078,11 +1080,12 @@ export const shots: readonly Shot[] = [
       { type: "click", selector: '[data-testid="backup-action-restore"]' },
       { type: "click", selector: '[data-testid="restore-preview-button"]' },
       { type: "wait-for", selector: '[data-testid="restore-preview"]' },
-      { type: "click", selector: '[data-testid="restore-target"] input[value="this_project"]' },
+      { type: "click", selector: '[data-testid="restore-target"] input[value="new_project"]' },
+      { type: "fill", selector: '[data-testid="restore-target-name"]', value: "autotest_docs_restored" },
       { type: "click", selector: '[data-testid="restore-start"]' },
-      { type: "wait-for", selector: '[data-testid="restore-result"]' },
+      { type: "wait-for", selector: '[data-testid="restore-result"]', timeoutMs: 120000 },
     ],
     notes:
-      "A real restore of the finished backup into the seeded project (objects are added with new names), ending on the result with the reconnect list. Capture it after the shots that count objects.",
+      "A real restore of the finished backup into a NEW project (autotest_docs_restored), so no restored copy lands in the seeded project's lists, ending on the result with the reconnect list. It is the LAST entry on purpose: the new project shows in the switcher and the admin project lists only after every other shot is taken. A second run on the same stack needs that project deleted first (the name is taken).",
   },
 ];
