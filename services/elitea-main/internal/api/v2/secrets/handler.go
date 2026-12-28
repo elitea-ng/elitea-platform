@@ -31,6 +31,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -335,6 +336,9 @@ type SecretListItem struct {
 	Name       string `json:"name"`
 	SecretName string `json:"secret_name"` // {{secret.<name>}}
 	IsDefault  bool   `json:"is_default"`
+	// AllowedHosts is the list of hosts the secret may be sent to (issue
+	// 4105); empty when the secret has no list.
+	AllowedHosts []string `json:"allowed_hosts"`
 }
 
 // SecretDetail mirrors the Python SecretDetail pydantic model.
@@ -344,6 +348,9 @@ type SecretDetail struct {
 	IsDefault  bool   `json:"is_default"`
 	IsHidden   bool   `json:"is_hidden"`
 	Value      string `json:"value"`
+	// AllowedHosts is the list of hosts the secret may be sent to; empty when
+	// the secret has none.
+	AllowedHosts []string `json:"allowed_hosts"`
 }
 
 // ─── vault data layout ────────────────────────────────────────────────────────
@@ -387,6 +394,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			Name:       name,
 			IsDefault:  policy.isDefault(name),
 			SecretName: fmt.Sprintf("{{secret.%s}}", name),
+
+			AllowedHosts: vault.hostsOf(name),
 		})
 	}
 	writeJSON(w, http.StatusOK, items)
@@ -431,13 +440,19 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	projectID := chi.URLParam(r, "projectID")
 	var body struct {
-		Name  string `json:"name"`
-		Value string `json:"value"`
+		Name         string   `json:"name"`
+		Value        string   `json:"value"`
+		AllowedHosts []string `json:"allowed_hosts"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
 		apierr.WriteStatus(w, http.StatusBadRequest, "name is required")
 		return
 	}
+	hosts, hostsOK := normalizeHostsBody(w, body.AllowedHosts)
+	if !hostsOK {
+		return
+	}
+	audit := newHostsAudit(r)
 	// A name outside this class can be STORED and can never be RESOLVED. The
 	// 201 below hands the user `{{secret.<name>}}` as if it could be. The
 	// expander matches [A-Za-z0-9_]+ (infra/storage/expansion_unsecreter.go).
@@ -454,7 +469,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	// fallback this replaced wrote a fresh empty vault on any read failure, so
 	// one create against a vault that would not decrypt replaced every secret
 	// in it and answered 201.
-	err := h.mutateVaultCtx(r.Context(), projectID, true, func(vault *vaultData) (bool, error) {
+	err := h.mutateVaultCtx(withTxHook(r.Context(), audit.hook), projectID, true, func(vault *vaultData) (bool, error) {
 		if policy.refuse(w, r, *vault, body.Name) {
 			return false, errMutationRefused
 		}
@@ -466,6 +481,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			return false, errMutationRefused
 		}
 		vault.Secrets[body.Name] = body.Value
+		vault.setHosts(body.Name, hosts)
+		audit.record(body.Name, nil, hosts)
 		return true, nil
 	})
 	switch {
@@ -482,6 +499,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		Name:       body.Name,
 		IsDefault:  policy.isDefault(body.Name),
 		SecretName: fmt.Sprintf("{{secret.%s}}", body.Name),
+
+		AllowedHosts: append([]string{}, hosts...),
 	})
 }
 
@@ -517,6 +536,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 			IsDefault:  policy.isDefault(name),
 			SecretName: fmt.Sprintf("{{secret.%s}}", name),
 			Value:      val,
+
+			AllowedHosts: vault.hostsOf(name),
 		})
 		return
 	}
@@ -527,6 +548,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 			SecretName: fmt.Sprintf("{{secret.%s}}", name),
 			Value:      val,
 			IsHidden:   true,
+
+			AllowedHosts: vault.hostsOf(name),
 		})
 		return
 	}
@@ -543,9 +566,13 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	oldName := chi.URLParam(r, "name")
 
+	// value and allowed_hosts are optional: a field that is absent keeps what
+	// the secret holds (an explicit empty value stays an empty value; an empty
+	// list removes the list).
 	var body struct {
-		Name  string `json:"name"`
-		Value string `json:"value"`
+		Name         string    `json:"name"`
+		Value        *string   `json:"value"`
+		AllowedHosts *[]string `json:"allowed_hosts"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
@@ -554,6 +581,15 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if body.Name == "" {
 		body.Name = oldName
 	}
+	var newHosts *[]string
+	if body.AllowedHosts != nil {
+		normalized, hostsOK := normalizeHostsBody(w, *body.AllowedHosts)
+		if !hostsOK {
+			return
+		}
+		newHosts = &normalized
+	}
+	audit := newHostsAudit(r)
 	// Validate ONLY a name that changes. A vault written before this rule can
 	// hold a name outside the class, and the SDK route reads such a secret by
 	// its exact name. A value-only edit of that secret must keep working, so
@@ -563,7 +599,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.mutateVaultCtx(r.Context(), projectID, false, func(vault *vaultData) (bool, error) {
+	var resultHosts []string
+	err := h.mutateVaultCtx(withTxHook(r.Context(), audit.hook), projectID, false, func(vault *vaultData) (bool, error) {
 		if policy.refuse(w, r, *vault, oldName, body.Name) {
 			return false, errMutationRefused
 		}
@@ -582,7 +619,17 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		// rename, not delete+set: a rename that leaves the value as it was
 		// keeps its stored JSON type (an integer model id, a boolean).
-		vault.rename(oldName, body.Name, body.Value)
+		before := vault.hostsOf(oldName)
+		value := vault.Secrets[oldName]
+		if body.Value != nil {
+			value = *body.Value
+		}
+		vault.rename(oldName, body.Name, value)
+		if newHosts != nil {
+			vault.setHosts(body.Name, *newHosts)
+		}
+		resultHosts = vault.hostsOf(body.Name)
+		audit.record(body.Name, before, resultHosts)
 		return true, nil
 	})
 	switch {
@@ -602,6 +649,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		Name:       body.Name,
 		IsDefault:  policy.isDefault(body.Name),
 		SecretName: fmt.Sprintf("{{secret.%s}}", body.Name),
+
+		AllowedHosts: append([]string{}, resultHosts...),
 	})
 }
 
@@ -615,13 +664,16 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 	projectID := chi.URLParam(r, "projectID")
 	name := chi.URLParam(r, "name")
+	audit := newHostsAudit(r)
 
-	err := h.mutateVaultCtx(r.Context(), projectID, false, func(vault *vaultData) (bool, error) {
+	err := h.mutateVaultCtx(withTxHook(r.Context(), audit.hook), projectID, false, func(vault *vaultData) (bool, error) {
 		if policy.refuse(w, r, *vault, name) {
 			return false, errMutationRefused
 		}
+		audit.record(name, vault.hostsOf(name), nil)
 		delete(vault.Secrets, name)
 		delete(vault.HiddenSecrets, name)
+		vault.forget(name)
 		return true, nil
 	})
 	switch {
@@ -933,6 +985,13 @@ func (h *Handler) mutateVaultByID(
 	written, err := h.mutateVaultIn(ctx, tx, vaultID, init, mutate)
 	if err != nil || !written {
 		return err
+	}
+	// A hook of the request (the audit event of a list change) runs in the
+	// same transaction: when it fails the write does not commit.
+	if hook := txHookFrom(ctx); hook != nil {
+		if err := hook(ctx, tx); err != nil {
+			return fmt.Errorf("%w: audit %s vault write: %w", errVaultWrite, vaultID, err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("%w: commit %s vault: %w", errVaultWrite, vaultID, err)
@@ -1538,7 +1597,21 @@ var ErrSecretNotFound = errors.New("secrets: secret not found")
 var ErrSecretNotString = errors.New("selected secret is not a string")
 
 // ResolveSecretValue resolves a {{secret.name}} reference to its plaintext value.
+//
+// A secret with a list of allowed hosts is refused (a *secrethosts.Refusal):
+// the caller names no destination. Use ResolveSecretValueFor where it does.
 func (h *Handler) ResolveSecretValue(ctx context.Context, projectID, secretRef string) (string, error) {
+	return h.resolveSecretValue(ctx, projectID, secretRef, nil)
+}
+
+// ResolveSecretValueFor is ResolveSecretValue for a caller that sends the value
+// to destinations (URLs): a secret with a list of allowed hosts resolves only
+// when every destination is on the list.
+func (h *Handler) ResolveSecretValueFor(ctx context.Context, projectID, secretRef string, destinations ...string) (string, error) {
+	return h.resolveSecretValue(ctx, projectID, secretRef, destinations)
+}
+
+func (h *Handler) resolveSecretValue(ctx context.Context, projectID, secretRef string, destinations []string) (string, error) {
 	name := strings.TrimSuffix(strings.TrimPrefix(secretRef, "{{secret."), "}}")
 	plaintext, key, err := h.openVaultContents(ctx, h.pool, dbKey(projectID), false)
 	if err != nil {
@@ -1551,9 +1624,18 @@ func (h *Handler) ResolveSecretValue(ctx context.Context, projectID, secretRef s
 	var vault struct {
 		Secrets       map[string]json.RawMessage `json:"secrets"`
 		HiddenSecrets map[string]json.RawMessage `json:"hidden_secrets"`
+		AllowedHosts  map[string][]string        `json:"allowed_hosts"`
 	}
 	if err := json.Unmarshal(plaintext, &vault); err != nil {
 		return "", fmt.Errorf("decode vault: %w", err)
+	}
+	// A secret with a list of allowed hosts names no destination here: the
+	// callers of this method send the value where they choose, so they get
+	// none (issue 4105).
+	if list := vault.AllowedHosts[name]; len(list) > 0 {
+		if err := secrethosts.Check(name, list, destinations); err != nil {
+			return "", err
+		}
 	}
 	for _, collection := range []map[string]json.RawMessage{vault.Secrets, vault.HiddenSecrets} {
 		if raw, ok := collection[name]; ok {
