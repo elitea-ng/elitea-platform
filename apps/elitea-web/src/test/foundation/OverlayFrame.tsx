@@ -43,18 +43,33 @@ const STAY_AT_THE_SIDE = [
   { name: 'preventOverflow', enabled: false },
 ];
 
+interface Entry {
+  readonly defaultProps?: object | undefined;
+  readonly styleOverrides?: object | undefined;
+}
+
+/** What the theme says of a component, with something added. What the theme has stays. */
+export function added<T extends Entry>(own: T | undefined, { defaultProps, styleOverrides }: Entry): T {
+  return {
+    ...own,
+    defaultProps: { ...own?.defaultProps, ...defaultProps },
+    styleOverrides: { ...own?.styleOverrides, ...styleOverrides },
+  } as T;
+}
+
 /** The theme around the frame, with the place of each overlay changed. */
 function inPlace(host: HTMLElement, open: Overlay | undefined) {
   return (outer: Theme): Theme => {
-    const components = outer.components ?? {};
+    const own = outer.components ?? {};
+    const isOpen = (overlay: Overlay) => ({ defaultProps: open === overlay ? { open: true } : {} });
     return {
       ...outer,
       components: {
-        ...components,
-        MuiPopper: { defaultProps: { container: host, modifiers: STAY_AT_THE_SIDE } },
-        MuiTooltip: { ...components.MuiTooltip, defaultProps: open === 'tooltip' ? { open: true } : {} },
-        MuiSelect: { ...components.MuiSelect, defaultProps: open === 'select' ? { open: true } : {} },
-        MuiModal: {
+        ...own,
+        MuiPopper: added(own.MuiPopper, { defaultProps: { container: host, modifiers: STAY_AT_THE_SIDE } }),
+        MuiTooltip: added(own.MuiTooltip, isOpen('tooltip')),
+        MuiSelect: added(own.MuiSelect, isOpen('select')),
+        MuiModal: added(own.MuiModal, {
           defaultProps: {
             container: host,
             // MUI takes one modal at a time for open, and hides the others from a screen reader.
@@ -65,24 +80,24 @@ function inPlace(host: HTMLElement, open: Overlay | undefined) {
             disableRestoreFocus: true,
             disableScrollLock: true,
           },
-        },
-        MuiDrawer: { ...components.MuiDrawer, defaultProps: { hideBackdrop: true } },
-        MuiDialog: {
-          ...components.MuiDialog,
+        }),
+        MuiDrawer: added(own.MuiDrawer, { defaultProps: { hideBackdrop: true } }),
+        MuiDialog: added(own.MuiDialog, {
           styleOverrides: {
-            ...components.MuiDialog?.styleOverrides,
             root: { position: 'relative' },
             // The app limits a dialog to a part of the window; here it has its full width. `&&` outweighs its `sx`.
             container: { '&& > *': { maxWidth: 'none' } },
           },
-        },
-        MuiPopover: {
+        }),
+        MuiPopover: added(own.MuiPopover, {
           defaultProps: { container: host, anchorReference: 'none', disableScrollLock: true },
           styleOverrides: { root: { position: 'relative' }, paper: { position: 'relative', width: 'max-content' } },
-        },
-        MuiMenu: { ...components.MuiMenu, defaultProps: { autoFocus: false, disableAutoFocus: true } },
+        }),
+        MuiMenu: added(own.MuiMenu, { defaultProps: { autoFocus: false, disableAutoFocus: true } }),
         // A toast in the middle starts there, and would wrap its line at the edge of a narrow frame.
-        MuiSnackbar: { styleOverrides: { root: { width: 'max-content', maxWidth: 'calc(100% - 48px)' } } },
+        MuiSnackbar: added(own.MuiSnackbar, {
+          styleOverrides: { root: { width: 'max-content', maxWidth: 'calc(100% - 48px)' } },
+        }),
       },
     };
   };

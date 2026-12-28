@@ -168,6 +168,17 @@ describe('foundation page frame', () => {
     }
   });
 
+  it('draws no hover and no press on a disabled control', () => {
+    renderWithTheme(
+      <StateGrid
+        states={['hover', 'pressed']}
+        rows={[{ label: 'off', cell: (state) => <button type="button" disabled aria-label={state} /> }]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'hover' })).not.toHaveAttribute('data-drawn-hover');
+    expect(screen.getByRole('button', { name: 'pressed' })).not.toHaveAttribute('data-drawn-active');
+  });
+
   it('declares the brand fonts while the page is shown, and removes them when it closes', () => {
     const fontRules = () => document.head.querySelectorAll(`style[${FONT_FACE_STYLE_ATTRIBUTE}]`);
     const { unmount } = renderWithTheme(

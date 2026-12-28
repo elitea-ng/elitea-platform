@@ -25,7 +25,7 @@ import { RadioButtonGroup } from '@/shared/ui/RadioButtonGroup';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { SingleSelect, type SingleSelectOption } from '@/shared/ui/SingleSelect';
 import { cellOf, expectDrawn, lookOf } from '@/test/foundation/look';
-import { OverlayFrame } from '@/test/foundation/OverlayFrame';
+import { added, OverlayFrame } from '@/test/foundation/OverlayFrame';
 import {
   ElementPage,
   Example,
@@ -63,7 +63,7 @@ const focusedFields = (outer: Theme): Theme => ({
   ...outer,
   components: {
     ...outer.components,
-    MuiFormControl: { ...outer.components?.MuiFormControl, defaultProps: { focused: true } },
+    MuiFormControl: added(outer.components?.MuiFormControl, { defaultProps: { focused: true } }),
   },
 });
 
@@ -148,7 +148,7 @@ const LONG_TEXT_ROWS: readonly StateGridRow[] = [true, false].map((collapsed) =>
   ),
 }));
 
-const HINT_ROOM = { pt: 7, width: 340 };
+const HINT_ROOM = { pt: 7, px: 6, width: 436 };
 
 export const TextFieldPage: Story = {
   name: 'Text field',
@@ -667,7 +667,7 @@ const valueShown = (outer: Theme): Theme => ({
   ...outer,
   components: {
     ...outer.components,
-    MuiSlider: { ...outer.components?.MuiSlider, defaultProps: { slotProps: { valueLabel: { open: true } } } },
+    MuiSlider: added(outer.components?.MuiSlider, { defaultProps: { slotProps: { valueLabel: { open: true } } } }),
   },
 });
 const LEVEL_SLIDER = { label: 'Creativity', max: 3, onChange: noop };

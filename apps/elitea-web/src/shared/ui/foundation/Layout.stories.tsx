@@ -142,8 +142,12 @@ function FiltersFromThePage(): ReactNode {
     <SidePanelSlotProvider value={slot}>
       <div ref={setNode} />
       <SidePanelTab id="filters" title="Filters" subject="Agents">
-        <Typography variant="bodyMedium">Status: published</Typography>
-        <Typography variant="bodySmall">Author: Anna Smirnova</Typography>
+        <Typography variant="bodyMedium" component="p">
+          Status: published
+        </Typography>
+        <Typography variant="bodySmall" component="p">
+          Author: Anna Smirnova
+        </Typography>
       </SidePanelTab>
     </SidePanelSlotProvider>
   );
@@ -279,12 +283,15 @@ const ACCORDIONS = [
 ] as const;
 const FOLDED = 'Access to project documents is on.';
 
+let copies = 0;
+
 /** `BasicAccordion` numbers its ids from 0 each time, so each copy on the page takes ids of its own. */
 function ownIds(root: HTMLElement | null): void {
   root?.querySelectorAll<HTMLElement>('[aria-controls]').forEach((summary) => {
     const panel = root.querySelector<HTMLElement>('[role="region"]');
     if (!panel || summary.id.startsWith('own-')) return;
-    const id = `own-${crypto.randomUUID()}`;
+    copies += 1;
+    const id = `own-${copies}`;
     summary.id = `${id}-header`;
     panel.id = `${id}-panel`;
     summary.setAttribute('aria-controls', panel.id);

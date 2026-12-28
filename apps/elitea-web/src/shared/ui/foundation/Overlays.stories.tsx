@@ -280,7 +280,7 @@ const openSubmenu = (menu: HTMLElement | null) =>
 
 function NativeMenuSample(): ReactNode {
   return (
-    <Box ref={openSubmenu} sx={{ position: 'relative', width: 580, height: 300, transform: 'translateZ(0)' }}>
+    <Box ref={openSubmenu} sx={{ position: 'relative', width: 580, height: 200, transform: 'translateZ(0)' }}>
       <Paper sx={{ width: 340 }}>
         <MenuList aria-label="Agent actions">
           <MenuHeader>{AGENT}</MenuHeader>
@@ -329,11 +329,11 @@ export const MenuPage: Story = {
         <Example label="Menu · open: icons, divider, selected and disabled items">
           <OpenMenu />
         </Example>
-        <Example label="MenuItem · states">
-          <StateGrid states={POINTER_STATES} rows={MENU_ITEMS} />
-        </Example>
         <Example label="native-menu · desktop menu with its submenu open">
           <NativeMenuSample />
+        </Example>
+        <Example label="MenuItem · states">
+          <StateGrid states={POINTER_STATES} rows={MENU_ITEMS} />
         </Example>
         <Example label="native-menu · states of a row">
           <StateGrid states={POINTER_STATES} rows={NATIVE_ROWS} />

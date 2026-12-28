@@ -159,6 +159,8 @@ function markUpTo(cell: Element, target: Element, attribute: string): void {
 
 function markPointer(cell: Element, attribute: string): void {
   const target = pointerTarget(cell);
+  // MUI takes the pointer away from a disabled control, so its cell shows it as it is.
+  if (target?.matches(DISABLED)) return;
   if (target && !target.hasAttribute(attribute)) markUpTo(cell, target, attribute);
 }
 

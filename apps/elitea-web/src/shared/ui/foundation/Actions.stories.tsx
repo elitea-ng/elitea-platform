@@ -59,7 +59,7 @@ const BUTTONS: readonly ButtonRow[] = [
 const BUTTON_ROWS: readonly StateGridRow[] = BUTTONS.map(({ label, props, content = 'Save' }) => ({
   label,
   cell: (state) => (
-    <BaseBtn {...props} disabled={state === 'disabled'} loading={state === 'loading'} tabIndex={-1}>
+    <BaseBtn {...props} disabled={state === 'disabled'} loading={state === 'loading'}>
       {content}
     </BaseBtn>
   ),
@@ -68,7 +68,7 @@ const BUTTON_ROWS: readonly StateGridRow[] = BUTTONS.map(({ label, props, conten
 const ICON_BUTTON_ROWS: readonly StateGridRow[] = (['small', 'medium', 'large'] as const).map((size) => ({
   label: size,
   cell: (state) => (
-    <IconButton size={size} disabled={state === 'disabled'} aria-label="Delete" tabIndex={-1}>
+    <IconButton size={size} disabled={state === 'disabled'} aria-label="Delete">
       <DeleteOutlinedIcon fontSize="inherit" />
     </IconButton>
   ),
@@ -77,7 +77,7 @@ const ICON_BUTTON_ROWS: readonly StateGridRow[] = (['small', 'medium', 'large'] 
 const LINK_ROWS: readonly StateGridRow[] = (['always', 'hover', 'none'] as const).map((underline) => ({
   label: `underline: ${underline}`,
   cell: () => (
-    <Link href="#" underline={underline} tabIndex={-1} onClick={(event) => event.preventDefault()}>
+    <Link href="#" underline={underline} onClick={(event) => event.preventDefault()}>
       Open documentation
     </Link>
   ),

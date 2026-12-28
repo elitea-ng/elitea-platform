@@ -6,7 +6,7 @@ import Tooltip from '@mui/material/Tooltip';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { OverlayFrame } from './OverlayFrame';
+import { added, OverlayFrame } from './OverlayFrame';
 
 describe('overlay frame', () => {
   it('draws a dialog inside the block, and hides nothing around it from a screen reader', () => {
@@ -35,5 +35,14 @@ describe('overlay frame', () => {
     unmount();
     renderWithTheme(<OverlayFrame open="tooltip">{sample}</OverlayFrame>);
     expect(screen.getByRole('tooltip')).toHaveTextContent('Hint');
+  });
+
+  it('adds to what the theme says of a component, and drops nothing of it', () => {
+    const own = { defaultProps: { arrow: true }, styleOverrides: { tooltip: { opacity: 1 } }, variants: [] };
+    expect(added(own, { defaultProps: { open: true }, styleOverrides: { popper: { zIndex: 1 } } })).toEqual({
+      defaultProps: { arrow: true, open: true },
+      styleOverrides: { tooltip: { opacity: 1 }, popper: { zIndex: 1 } },
+      variants: [],
+    });
   });
 });
