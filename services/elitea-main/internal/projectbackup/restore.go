@@ -262,6 +262,10 @@ func (s *Service) RunRestore(ctx context.Context, sink Sink, job Job, archive Ar
 	if withMemory {
 		input.Memory = func(yield func(MemoryEntry) error) error { return readMemory(opened, yield) }
 	}
+	if opened.Manifest.Included(CategoryRunHistory) && wants(job.Categories, CategoryRunHistory) && s.Builds(CategoryRunHistory) {
+		input.WithHistory = true
+		input.History = func(yield func(HistoryRecord) error) error { return readHistory(opened, yield) }
+	}
 	result, err := sink.Apply(ctx, input)
 	if err != nil {
 		if errors.Is(err, ErrTargetSuspended) {

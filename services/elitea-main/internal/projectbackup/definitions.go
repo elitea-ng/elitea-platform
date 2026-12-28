@@ -116,6 +116,10 @@ type ApplyInput struct {
 	Memory func(yield func(MemoryEntry) error) error
 	// WithMemory says whether Memory is to be read.
 	WithMemory bool
+	// History is set when the run_history category is restored: the runs of the
+	// archive, written as history only. WithHistory says whether it is read.
+	History     func(yield func(HistoryRecord) error) error
+	WithHistory bool
 }
 
 // ApplyResult is what a restore wrote.

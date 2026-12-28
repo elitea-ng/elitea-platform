@@ -78,6 +78,7 @@ func composeProjectBackups(cfg RouterConfig, core *v2core.Handler, provisioner *
 		}},
 		SecretsPolicy: backupSecretsPolicy{pool: cfg.Pool, permissions: permissions},
 		Members:       v2core.NewBackupMembers(core),
+		History:       v2core.NewBackupSource(core),
 		Sealer:        sealer, Audit: auditor, Version: buildinfo.Version, Owner: backupWorkerName(),
 	}
 	sink := v2core.NewBackupSink(core, lifecycle)

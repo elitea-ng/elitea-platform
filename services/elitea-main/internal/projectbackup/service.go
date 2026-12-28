@@ -55,6 +55,8 @@ type Service struct {
 	SecretsPolicy SecretsPolicy
 	// Members is set when this installation can carry the members (step E).
 	Members MembersAccess
+	// History is set when this installation can carry the run history (step F).
+	History HistorySource
 }
 
 // SealAAD binds a sealed key to the job.
@@ -67,7 +69,7 @@ func buildable(c Category) bool { return c == CategoryDefinitions || c == Catego
 // need the vault and the policy to be wired.
 func (s *Service) Builds(c Category) bool {
 	return buildable(c) || (c == CategorySecrets && s.Secrets != nil && s.SecretsPolicy != nil) ||
-		(c == CategoryMembers && s.Members != nil)
+		(c == CategoryMembers && s.Members != nil) || (c == CategoryRunHistory && s.History != nil)
 }
 
 // Summary is what the archive row keeps for the list.
@@ -293,8 +295,9 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 
 	records := []CategoryRecord{{Category: CategoryDefinitions, Included: true, Count: defs.ObjectCount()}}
 	memoryCount := 0
-	wantMemory, wantSecrets, wantMembers := false, false, false
+	wantMemory, wantSecrets, wantMembers, wantHistory := false, false, false, false
 	for _, category := range categories {
+		wantHistory = wantHistory || category == CategoryRunHistory
 		wantMemory = wantMemory || category == CategoryAgentMemory
 		wantSecrets = wantSecrets || category == CategorySecrets
 		wantMembers = wantMembers || category == CategoryMembers
@@ -326,7 +329,8 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 		if category == CategoryDefinitions || (category == CategoryAgentMemory && wantMemory) {
 			continue
 		}
-		if (category == CategorySecrets && wantSecrets) || (category == CategoryMembers && wantMembers) {
+		if (category == CategorySecrets && wantSecrets) || (category == CategoryMembers && wantMembers) ||
+			(category == CategoryRunHistory && wantHistory) {
 			continue // written below
 		}
 		reason := ReasonNotInArchive
@@ -362,6 +366,16 @@ func (s *Service) writeArchive(ctx context.Context, project objectids.ProjectID,
 			return Summary{}, err
 		}
 		records = append(records, CategoryRecord{Category: CategoryMembers, Included: true, Count: count})
+	}
+	if wantHistory {
+		data, count, err := s.buildHistory(ctx, project, scrub)
+		if err != nil {
+			return Summary{}, err
+		}
+		if err := archive.AddBytes(HistoryName, data); err != nil {
+			return Summary{}, err
+		}
+		records = append(records, CategoryRecord{Category: CategoryRunHistory, Included: true, Count: count})
 	}
 	excluded, notIncluded, err := s.Source.LeftOut(ctx, project)
 	if err != nil {

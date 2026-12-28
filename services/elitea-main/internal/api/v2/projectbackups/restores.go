@@ -486,6 +486,44 @@ func (h *Handler) ListRestores(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// ListRestoredRuns answers the run history that restores brought into the
+// project. It is history only.
+func (h *Handler) ListRestoredRuns(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w, r) {
+		return
+	}
+	project, _, _, ok := h.who(w, r)
+	if !ok {
+		return
+	}
+	out := generated.RestoredRunList{Items: []generated.RestoredRun{}}
+	lister, can := h.Service.History.(projectbackup.HistoryLister)
+	if !can {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	runs, err := lister.RestoredHistory(r.Context(), project, 100)
+	if err != nil {
+		httperr.Write(w, r, h.logger(), http.StatusInternalServerError, faults.New(faults.BackupRestoreFailed, errors.New("list history")))
+		return
+	}
+	for _, run := range runs {
+		item := generated.RestoredRun{Kind: generated.RestoredRunKind(run.Kind), RestoredAt: run.RestoredAt}
+		if id, err := uuid.Parse(run.ID); err == nil {
+			item.Id = id
+		}
+		if run.Agent != "" {
+			if agent, ok := objectids.Param[objectids.ApplicationID](run.Agent); ok {
+				item.AgentId = &agent
+			}
+		}
+		item.Title, item.Status, item.Origin, item.Error = &run.Title, &run.Status, &run.Origin, &run.Error
+		item.StartedAt, item.FinishedAt, item.Score, item.Done, item.Total = run.StartedAt, run.FinishedAt, run.Score, run.Done, run.Total
+		out.Items = append(out.Items, item)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // GetRestore answers one restore.
 func (h *Handler) GetRestore(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w, r) {

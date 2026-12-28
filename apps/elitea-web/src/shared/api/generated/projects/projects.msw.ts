@@ -58,6 +58,7 @@ import type {
   ProjectRestore,
   ProjectRestoreList,
   RestorePreview,
+  RestoredRunList,
 } from "../model";
 
 export const getGetProjectBackupOptionsResponseMock = (
@@ -1410,6 +1411,51 @@ export const getPreviewProjectRestoreResponseMock = (
   ...overrideResponse,
 });
 
+export const getListRestoredRunsResponseMock = (
+  overrideResponse: Partial<Extract<RestoredRunList, object>> = {},
+): RestoredRunList => ({
+  items: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    kind: faker.helpers.arrayElement(["pipeline_run", "eval_run"] as const),
+    agent_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+    title: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    status: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    origin: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    started_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    finished_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    score: faker.helpers.arrayElement([
+      faker.number.float({ fractionDigits: 2 }),
+      undefined,
+    ]),
+    done: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    total: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    error: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    restored_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  })),
+  ...overrideResponse,
+});
+
 export const getListProjectRestoresResponseMock = (
   overrideResponse: Partial<Extract<ProjectRestoreList, object>> = {},
 ): ProjectRestoreList => ({
@@ -2509,6 +2555,32 @@ export const getDeleteProjectRestorePreviewMockHandler = (
   );
 };
 
+export const getListRestoredRunsMockHandler = (
+  overrideResponse?:
+    | RestoredRunList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<RestoredRunList> | RestoredRunList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/restored_runs",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListRestoredRunsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectRestoresMockHandler = (
   overrideResponse?:
     | ProjectRestoreList
@@ -2623,6 +2695,7 @@ export const getProjectsMock = () => [
   getPreviewProjectBackupRestoreMockHandler(),
   getPreviewProjectRestoreMockHandler(),
   getDeleteProjectRestorePreviewMockHandler(),
+  getListRestoredRunsMockHandler(),
   getListProjectRestoresMockHandler(),
   getStartProjectRestoreMockHandler(),
   getGetProjectRestoreMockHandler(),

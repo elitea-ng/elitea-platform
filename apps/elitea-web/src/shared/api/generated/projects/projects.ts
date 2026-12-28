@@ -66,6 +66,7 @@ import type {
   ProjectRestoreList,
   RestorePreview,
   RestorePreviewFromBackupRequest,
+  RestoredRunList,
   StartProjectRestoreRequest,
 } from "../model";
 
@@ -2514,6 +2515,215 @@ export function useDeleteProjectRestorePreview<
     previewId,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listRestoredRunsResponse200 = {
+  data: RestoredRunList;
+  status: 200;
+};
+
+export type listRestoredRunsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listRestoredRunsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listRestoredRunsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listRestoredRunsResponseSuccess = listRestoredRunsResponse200 & {
+  headers: Headers;
+};
+export type listRestoredRunsResponseError = (
+  | listRestoredRunsResponse401
+  | listRestoredRunsResponse403
+  | listRestoredRunsResponse404
+) & {
+  headers: Headers;
+};
+
+export type listRestoredRunsResponse =
+  listRestoredRunsResponseSuccess | listRestoredRunsResponseError;
+
+export const getListRestoredRunsUrl = (projectId: string) => {
+  return `/projects/${projectId}/restored_runs`;
+};
+
+/**
+ * Issue 3920. Newest first, at most 100. Read-only history: a restored run cannot resume, retry, bill or count for a budget, and the step records of a run are never carried. Needs `project.restore.apply`.
+ * @summary List the run history that restores brought into this project
+ */
+export const listRestoredRuns = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listRestoredRunsResponse> => {
+  return eliteaFetch<listRestoredRunsResponse>(
+    getListRestoredRunsUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListRestoredRunsQueryKey = (projectId: string) => {
+  return [`/projects/${projectId}/restored_runs`] as const;
+};
+
+export const getListRestoredRunsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listRestoredRuns>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listRestoredRuns>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListRestoredRunsQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listRestoredRuns>>
+  > = ({ signal }) =>
+    listRestoredRuns(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listRestoredRuns>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListRestoredRunsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listRestoredRuns>>
+>;
+export type ListRestoredRunsQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useListRestoredRuns<
+  TData = Awaited<ReturnType<typeof listRestoredRuns>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listRestoredRuns>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRestoredRuns>>,
+          TError,
+          Awaited<ReturnType<typeof listRestoredRuns>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListRestoredRuns<
+  TData = Awaited<ReturnType<typeof listRestoredRuns>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listRestoredRuns>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRestoredRuns>>,
+          TError,
+          Awaited<ReturnType<typeof listRestoredRuns>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListRestoredRuns<
+  TData = Awaited<ReturnType<typeof listRestoredRuns>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listRestoredRuns>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the run history that restores brought into this project
+ */
+
+export function useListRestoredRuns<
+  TData = Awaited<ReturnType<typeof listRestoredRuns>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listRestoredRuns>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListRestoredRunsQueryOptions(projectId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
