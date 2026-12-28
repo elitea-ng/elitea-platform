@@ -210,6 +210,48 @@ const (
 	AuthTooManyAttempts Code = "auth.too_many_attempts"
 	// User provisioning failed during single sign-on.
 	AuthUserProvisioningFailed Code = "auth.user_provisioning_failed"
+	// The backup is larger or has more parts than the platform allows to read, so nothing was written.
+	BackupArchiveLimitsExceeded Code = "backup.archive_limits_exceeded"
+	// The file is not a project backup that this platform can read.
+	BackupArchiveUnreadable Code = "backup.archive_unreadable"
+	// The backup was made in a format that this platform does not support.
+	BackupArchiveUnsupportedVersion Code = "backup.archive_unsupported_version"
+	// The action could not be recorded in the audit trail, so it was refused.
+	BackupAuditUnavailable Code = "backup.audit_unavailable"
+	// A part of the backup that was asked for is not available, so nothing was started.
+	BackupCategoryUnavailable Code = "backup.category_unavailable"
+	// The backup stopped with an error, and nothing was kept.
+	BackupFailed Code = "backup.failed"
+	// Another backup or restore of this project is running, so a new one did not start.
+	BackupInProgress Code = "backup.in_progress"
+	// This project already keeps the most backups the platform allows, so a new one did not start.
+	BackupLimitReached Code = "backup.limit_reached"
+	// There is no such backup in this project.
+	BackupNotFound Code = "backup.not_found"
+	// The backup is not ready or has expired.
+	BackupNotReady Code = "backup.not_ready"
+	// This archive needs a passphrase, and none was given.
+	BackupPassphraseRequired Code = "backup.passphrase_required"
+	// The passphrase is too short to protect the archive, so nothing was started.
+	BackupPassphraseTooWeak Code = "backup.passphrase_too_weak"
+	// The passphrase does not open this archive.
+	BackupPassphraseWrong Code = "backup.passphrase_wrong"
+	// The restore preview does not exist or has expired, so nothing was restored.
+	BackupPreviewNotFound Code = "backup.preview_not_found"
+	// The person is not allowed to create a project, so the restore into a new project did not start.
+	BackupProjectCreateNotAllowed Code = "backup.project_create_not_allowed"
+	// The restore stopped with an error and wrote nothing.
+	BackupRestoreFailed Code = "backup.restore_failed"
+	// The restore has written its definitions, so it cannot be stopped.
+	BackupRestoreTooLate Code = "backup.restore_too_late"
+	// The backup is running, so it cannot be deleted.
+	BackupRunning Code = "backup.running"
+	// The text of the project could not be checked for secrets, so the backup stopped and nothing was kept.
+	BackupScanFailed Code = "backup.scan_failed"
+	// This platform has no storage for backups, so the action was not done.
+	BackupStorageUnavailable Code = "backup.storage_unavailable"
+	// Too many tries to open an encrypted archive were made in a short time.
+	BackupTooManyAttempts Code = "backup.too_many_attempts"
 	// Browser session authorization is temporarily unavailable.
 	BrowsersessionAuthorizationUnavailable Code = "browsersession.authorization_unavailable"
 	// This browser session has already ended.

@@ -2744,6 +2744,174 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "backup.in_progress",
+      "sentence": "Another backup or restore of this project is running, so a new one did not start.",
+      "action": "Wait for it to finish or cancel it, then try again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.limit_reached",
+      "sentence": "This project already keeps the most backups the platform allows, so a new one did not start.",
+      "action": "Delete a backup you no longer need, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.category_unavailable",
+      "sentence": "A part of the backup that was asked for is not available, so nothing was started.",
+      "action": "Open the backup options, untick the part that is not available, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.passphrase_required",
+      "sentence": "This archive needs a passphrase, and none was given.",
+      "action": "Enter the passphrase of the archive, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.passphrase_too_weak",
+      "sentence": "The passphrase is too short to protect the archive, so nothing was started.",
+      "action": "Use a longer passphrase. A lost passphrase cannot be recovered.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.passphrase_wrong",
+      "sentence": "The passphrase does not open this archive.",
+      "action": "Check the passphrase and try again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.too_many_attempts",
+      "sentence": "Too many tries to open an encrypted archive were made in a short time.",
+      "action": "Wait a few minutes, then try again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.archive_unreadable",
+      "sentence": "The file is not a project backup that this platform can read.",
+      "action": "Upload a file that this platform made, without changes.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.archive_unsupported_version",
+      "sentence": "The backup was made in a format that this platform does not support.",
+      "action": "Use a platform of the same or a newer version to restore it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.archive_limits_exceeded",
+      "sentence": "The backup is larger or has more parts than the platform allows to read, so nothing was written.",
+      "action": "Make a smaller backup with fewer parts, then restore it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.preview_not_found",
+      "sentence": "The restore preview does not exist or has expired, so nothing was restored.",
+      "action": "Upload the file again to make a new preview.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.project_create_not_allowed",
+      "sentence": "The person is not allowed to create a project, so the restore into a new project did not start.",
+      "action": "Restore into an existing project, or ask an administrator to create one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.audit_unavailable",
+      "sentence": "The action could not be recorded in the audit trail, so it was refused.",
+      "action": "Try again later. If it repeats, tell the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.not_found",
+      "sentence": "There is no such backup in this project.",
+      "action": "Open the list of backups and pick one that exists.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.not_ready",
+      "sentence": "The backup is not ready or has expired.",
+      "action": "Wait for the backup to finish, or make a new one.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.running",
+      "sentence": "The backup is running, so it cannot be deleted.",
+      "action": "Cancel the backup first, then delete it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.storage_unavailable",
+      "sentence": "This platform has no storage for backups, so the action was not done.",
+      "action": "Ask the platform team to set up the object store.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.scan_failed",
+      "sentence": "The text of the project could not be checked for secrets, so the backup stopped and nothing was kept.",
+      "action": "Shorten the very long text named in the job, then try again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.failed",
+      "sentence": "The backup stopped with an error, and nothing was kept.",
+      "action": "Try again. If it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.restore_failed",
+      "sentence": "The restore stopped with an error and wrote nothing.",
+      "action": "Try again. If it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "backup.restore_too_late",
+      "sentence": "The restore has written its definitions, so it cannot be stopped.",
+      "action": "Wait for the restore to finish.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }
