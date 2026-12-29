@@ -2226,8 +2226,7 @@ async fn arguments_under_args_are_read_on_every_route() {
     let text = "{\"name\":\"tool_03\",\"args\":\"{\\\"path\\\":\\\"a\\\"}\"}";
     for provider in ["openai", "responses", "anthropic"] {
         let call = [("call_9", CALL_TOOL.to_owned(), text.to_owned())];
-        let responses =
-            responses_of(provider, true, answer_body(provider, "", &call), &control()).await;
+        let responses = responses_of(provider, answer_body(provider, "", &call), &control()).await;
         let calls = calls_of(&responses);
         assert_eq!(calls[0].0, "tool_03", "{provider}");
         assert_eq!(calls[0].1, json!({"path": "a"}), "{provider}");
@@ -2238,6 +2237,9 @@ async fn arguments_under_args_are_read_on_every_route() {
 
 /// One written call: the id, the name and the arguments text of the answer.
 type Written = (&'static str, String, String);
+
+/// How `call_tool` is written for a tool name and a path.
+type WrittenForm = fn(&str, &str) -> Value;
 
 /// The model of the Responses route in these tests.
 const RESPONSES_MODEL: &str = "global.openai.gpt-6-luna";
@@ -2305,13 +2307,13 @@ fn responses_text_sse(pieces: &[&str]) -> String {
 /// A text answer in pieces, on any of the three routes.
 async fn text_answer(provider: &str, pieces: &[&str]) -> Vec<LlmResponse> {
     if provider == "responses" {
-        responses_of(provider, true, responses_text_sse(pieces), &control()).await
+        responses_of(provider, responses_text_sse(pieces), &control()).await
     } else {
         answer_of(provider, pieces, &control()).await
     }
 }
 
-/// Every answer of `provider` for the calls: streamed or as one body.
+/// The answer of `provider` for the calls, as the stream the provider sends.
 fn answer_body(provider: &str, prose: &str, calls: &[Written]) -> String {
     let borrowed: Vec<(&str, &str, &str)> = calls
         .iter()
@@ -2335,7 +2337,6 @@ fn answer_body(provider: &str, prose: &str, calls: &[Written]) -> String {
 
 async fn responses_of(
     provider: &str,
-    stream: bool,
     body: String,
     control: &Arc<ToolSurfaceControl>,
 ) -> Vec<LlmResponse> {
@@ -2364,13 +2365,13 @@ async fn responses_of(
         client
             .bind_anthropic_ordinary(&scope, project, bound_invocation)
             .expect("a bound model")
-            .generate_for_test_with(asked, stream)
+            .generate_for_test(asked)
             .await
     } else {
         client
             .bind_ordinary(&scope, project, bound_invocation)
             .expect("a bound model")
-            .generate_for_test_with(asked, stream)
+            .generate_for_test(asked)
             .await
     };
     drain(stream_of.expect("a stream"))
@@ -2381,7 +2382,7 @@ async fn responses_of(
 /// What follows from this seam: the runtime is handed the same response for
 /// a call through `call_tool` as for the same call by the tool's own name
 /// (the parts, the name, the arguments, the call id, the finish reason, the
-/// flags and the usage), on every route, streamed or not, in every written
+/// flags and the usage), on every route (the product always streams), in every written
 /// form. So everything behind the facade gets the same input: the approval of
 /// each category of tool, sign-in, target lists, guardrails, the kill switch,
 /// the run limits, the audit row, the trace and the card of the chat. Any
@@ -2391,7 +2392,7 @@ async fn responses_of(
 async fn the_runtime_is_given_the_same_response_through_call_tool_as_by_name() {
     let arguments = |path: &str| json!({"path": path});
     // (label, how `call_tool` is written for `tool` and `path`)
-    let forms: [(&str, fn(&str, &str) -> Value); 4] = [
+    let forms: [(&str, WrittenForm); 4] = [
         (
             "plain",
             |tool, path| json!({"name": tool, "arguments": {"path": path}}),
@@ -2410,7 +2411,7 @@ async fn the_runtime_is_given_the_same_response_through_call_tool_as_by_name() {
         ),
     ];
     for provider in ["openai", "responses", "anthropic"] {
-        for stream in [true, false] {
+        {
             for (label, form) in forms {
                 for (calls, prose) in [
                     (1_usize, ""),
@@ -2431,24 +2432,16 @@ async fn the_runtime_is_given_the_same_response_through_call_tool_as_by_name() {
                             (*id, CALL_TOOL.to_owned(), form(tool, path).to_string())
                         })
                         .collect();
-                    let direct = responses_of(
-                        provider,
-                        stream,
-                        answer_body(provider, prose, &by_name),
-                        &control(),
-                    )
-                    .await;
-                    let deferred = responses_of(
-                        provider,
-                        stream,
-                        answer_body(provider, prose, &through),
-                        &control(),
-                    )
-                    .await;
+                    let direct =
+                        responses_of(provider, answer_body(provider, prose, &by_name), &control())
+                            .await;
+                    let deferred =
+                        responses_of(provider, answer_body(provider, prose, &through), &control())
+                            .await;
                     assert_eq!(
                         format!("{deferred:?}"),
                         format!("{direct:?}"),
-                        "{provider}, stream {stream}, {label}, {calls} call(s), prose {prose:?}"
+                        "{provider}, {label}, {calls} call(s), prose {prose:?}"
                     );
                     assert_eq!(calls_of(&deferred).len(), calls);
                 }

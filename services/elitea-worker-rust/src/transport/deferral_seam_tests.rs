@@ -99,10 +99,29 @@ fn production_sources() -> Vec<(String, String)> {
         .collect()
 }
 
+fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Whether `needle` stands in the text as a whole word (a constant) and not
+/// inside a longer name.
+fn names_word(text: &str, needle: &str) -> bool {
+    text.match_indices(needle).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + needle.len()..].chars().next();
+        !before.is_some_and(is_name_char) && !after.is_some_and(is_name_char)
+    })
+}
+
+/// The two tool names as the quoted literal or as their constants, not as a
+/// part of some longer name.
 fn names_the_two_tools(text: &str) -> bool {
-    ["CALL_TOOL", "READ_TOOLS", "\"call_tool\"", "\"read_tools\""]
+    ["CALL_TOOL", "READ_TOOLS"]
         .iter()
-        .any(|needle| text.contains(needle))
+        .any(|constant| names_word(text, constant))
+        || ["\"call_tool\"", "\"read_tools\""]
+            .iter()
+            .any(|literal| text.contains(literal))
 }
 
 /// A new place that decides on `call_tool` or `read_tools` must be added here
