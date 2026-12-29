@@ -498,16 +498,7 @@ impl OrdinaryNoToolProfile {
         fallback: &Self,
         expected_agent_type: &'static str,
     ) -> Result<Self, NativeAgentAssemblyError> {
-        match version.get("agent_type") {
-            None if expected_agent_type == "agent" => {}
-            Some(Value::String(value)) if value == expected_agent_type => {}
-            Some(Value::String(_)) => {
-                return Err(unsupported_profile_because(
-                    "nested version agent_type does not match expected type",
-                ));
-            }
-            Some(_) | None => return Err(invalid_profile()),
-        }
+        check_nested_agent_type(version, expected_agent_type)?;
         validate_feature_array(version.get("tools"), true)?;
         let internal_tools = internal_tools_from_version(version)?;
         validate_feature_array(version.get("skills"), false)?;
@@ -533,29 +524,7 @@ impl OrdinaryNoToolProfile {
         Ok(Self {
             image_generation_model: fallback.image_generation_model.clone(),
             summary_model: fallback.summary_model.clone(),
-            context_budget: {
-                let limits = match version.get("model_context_limits") {
-                    Some(value) => {
-                        Some(serde_json::from_value(value.clone()).map_err(|_| invalid_profile())?)
-                    }
-                    None if model.model_name == fallback.model_name
-                        && model.model_project_id == fallback.model_project_id =>
-                    {
-                        fallback.context_budget.map(|budget| budget.limits)
-                    }
-                    None => None,
-                };
-                match (limits, fallback.context_budget) {
-                    (Some(limits), Some(budget)) => {
-                        Some(budget.for_model(limits, model.max_tokens)?)
-                    }
-                    _ => super::context_budget::RequestContextBudget::resolve(
-                        limits,
-                        &Map::new(),
-                        model.max_tokens,
-                    )?,
-                }
-            },
+            context_budget: nested_context_budget(version, fallback, &model)?,
             kind: AgentExecutionKind::Application,
             instructions: model.instructions,
             model_name: model.model_name,
@@ -1983,6 +1952,47 @@ fn apply_skill_run_settings(
 
 /// A nested version's model: its own `llm_settings`, or the parent's model
 /// when it declares none (absent, null or an empty object).
+/// The nested agent's version must be the type its caller expects.
+fn check_nested_agent_type(
+    version: &Map<String, Value>,
+    expected_agent_type: &str,
+) -> Result<(), NativeAgentAssemblyError> {
+    match version.get("agent_type") {
+        None if expected_agent_type == "agent" => Ok(()),
+        Some(Value::String(value)) if value == expected_agent_type => Ok(()),
+        Some(Value::String(_)) => Err(unsupported_profile_because(
+            "nested version agent_type does not match expected type",
+        )),
+        Some(_) | None => Err(invalid_profile()),
+    }
+}
+
+/// The context budget of a nested agent: its own model's limits, or the
+/// parent's when it keeps the parent's model.
+fn nested_context_budget(
+    version: &Map<String, Value>,
+    fallback: &OrdinaryNoToolProfile,
+    model: &ValidatedModel,
+) -> Result<Option<super::context_budget::RequestContextBudget>, NativeAgentAssemblyError> {
+    let limits = match version.get("model_context_limits") {
+        Some(value) => Some(serde_json::from_value(value.clone()).map_err(|_| invalid_profile())?),
+        None if model.model_name == fallback.model_name
+            && model.model_project_id == fallback.model_project_id =>
+        {
+            fallback.context_budget.map(|budget| budget.limits)
+        }
+        None => None,
+    };
+    match (limits, fallback.context_budget) {
+        (Some(limits), Some(budget)) => Ok(Some(budget.for_model(limits, model.max_tokens)?)),
+        _ => super::context_budget::RequestContextBudget::resolve(
+            limits,
+            &Map::new(),
+            model.max_tokens,
+        ),
+    }
+}
+
 fn nested_model(
     version: &Map<String, Value>,
     fallback: &OrdinaryNoToolProfile,

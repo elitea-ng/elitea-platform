@@ -6509,6 +6509,45 @@ impl ApplicationAgentTool {
             .map_err(|_| application_event_channel_error())
     }
 
+    /// The held call of this invocation, if the run is resuming one.
+    async fn take_resume(&self, ctx: &dyn ToolContext) -> adk_rust::Result<Option<ResumeHeld>> {
+        match &self.resume {
+            Some(coordinator) => {
+                coordinator
+                    .take(ctx.invocation_id(), ctx.function_call_id())
+                    .await
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// The user message a fresh child starts with: the task, and the run's
+    /// date (issue 4932) as the same last part every agent of the run gets.
+    fn fresh_task_content(&self, task: String) -> Content {
+        let content = Content::new("user").with_text(task);
+        match &self.application.run_clock {
+            Some(clock) => clock.append_note(content),
+            None => content,
+        }
+    }
+
+    /// A child can end normally after its approved call's dispatch record
+    /// failed (its step limit spent on that call): the run still stops here.
+    async fn fail_on_dispatch_abort(&self) -> adk_rust::Result<()> {
+        let Some(error) = self
+            .application
+            .agent
+            .model_scopes
+            .as_ref()
+            .and_then(|scopes| scopes.dispatch_abort().error())
+        else {
+            return Ok(());
+        };
+        self.send_fatal(ApplicationEventFailure::Model(error.code))
+            .await?;
+        Err(error)
+    }
+
     async fn invoke_child(
         &self,
         ctx: Arc<dyn ToolContext>,
@@ -6522,14 +6561,7 @@ impl ApplicationAgentTool {
         if pipeline_container {
             self.send_container_call(ctx.as_ref(), &arguments).await?;
         }
-        let resume = match &self.resume {
-            Some(coordinator) => {
-                coordinator
-                    .take(ctx.invocation_id(), ctx.function_call_id())
-                    .await?
-            }
-            None => None,
-        };
+        let resume = self.take_resume(ctx.as_ref()).await?;
         if let Some(resume) = &resume
             && let Some(result) = resume
                 .retained_result(
@@ -6566,10 +6598,7 @@ impl ApplicationAgentTool {
             Some(_) => return Err(tool_input_error()),
             None => (
                 local_agent as Arc<dyn Agent>,
-                match &self.application.run_clock {
-                    Some(clock) => clock.append_note(Content::new("user").with_text(task)),
-                    None => Content::new("user").with_text(task),
-                },
+                self.fresh_task_content(task),
                 application_run_config(),
                 Vec::new(),
                 None,
@@ -6601,17 +6630,7 @@ impl ApplicationAgentTool {
             .await?;
         // A child can end normally after its approved call's dispatch record
         // failed (its step limit spent on that call): the run still stops here.
-        if let Some(error) = self
-            .application
-            .agent
-            .model_scopes
-            .as_ref()
-            .and_then(|scopes| scopes.dispatch_abort().error())
-        {
-            self.send_fatal(ApplicationEventFailure::Model(error.code))
-                .await?;
-            return Err(error);
-        }
+        self.fail_on_dispatch_abort().await?;
         if pipeline_container && !is_nested_interrupt_result(&result) {
             self.send_container_result(ctx.as_ref(), result.clone())
                 .await?;
