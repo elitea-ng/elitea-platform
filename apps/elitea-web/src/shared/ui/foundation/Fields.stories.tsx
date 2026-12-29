@@ -8,7 +8,6 @@ import Autocomplete, { type AutocompleteProps } from '@mui/material/Autocomplete
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText, { formHelperTextClasses } from '@mui/material/FormHelperText';
-import { formLabelClasses } from '@mui/material/FormLabel';
 import InputAdornment from '@mui/material/InputAdornment';
 import Radio from '@mui/material/Radio';
 import Slider, { sliderClasses } from '@mui/material/Slider';
@@ -48,13 +47,6 @@ type Story = StoryObj<typeof meta>;
 const noop = () => undefined;
 const FOCUS = 'keyboard focus';
 
-/**
- * A known defect of the theme: the label of a field with an error is 4.04:1 on
- * the dark page (4.5:1 is necessary), because `MuiFormLabel.ts` keeps MUI's
- * error colour. Only this label is out of the accessibility check. When the
- * theme is corrected, remove this line.
- */
-const ERROR_LABEL = `.${formLabelClasses.root}.${formLabelClasses.error}`;
 /** Disabled text has no contrast to keep (WCAG 1.4.3). axe knows a disabled field, not the text under it. */
 const DISABLED_HELPER = `.${formHelperTextClasses.root}.${formHelperTextClasses.disabled}`;
 
@@ -152,7 +144,6 @@ const HINT_ROOM = { pt: 7, px: 6, width: 436 };
 
 export const TextFieldPage: Story = {
   name: 'Text field',
-  parameters: { a11y: { context: { exclude: [ERROR_LABEL] } } },
   render: () => (
     <ElementPage
       title="Text field"
@@ -216,7 +207,6 @@ const LIST_ROOM = { width: 240 };
 
 export const SelectPage: Story = {
   name: 'Select',
-  parameters: { a11y: { context: { exclude: [ERROR_LABEL] } } },
   render: () => (
     <ElementPage title="Select" component="SingleSelect" about="One choice from a list that opens on demand.">
       <Schemes>
@@ -273,19 +263,10 @@ const RADIO_GROUPS = [
   },
 ] as const;
 
-/** `RadioButtonGroup` gives each group the same native name, so each copy stands in a form of its own. */
-function RadioSample({ children, width }: { readonly children: ReactNode; readonly width: number }): ReactNode {
-  return (
-    <Box component="form" sx={{ width }}>
-      {children}
-    </Box>
-  );
-}
-
 const RADIO_ROWS: readonly StateGridRow[] = RADIO_GROUPS.map(({ label, items, ...rest }) => ({
   label,
   cell: (state) => (
-    <RadioSample width={'wrapRow' in rest ? 160 : 340}>
+    <Box sx={{ width: 'wrapRow' in rest ? 160 : 340 }}>
       <RadioButtonGroup
         {...rest}
         items={items}
@@ -294,7 +275,7 @@ const RADIO_ROWS: readonly StateGridRow[] = RADIO_GROUPS.map(({ label, items, ..
         disabled={state.startsWith('disabled')}
         aria-label="Agent access"
       />
-    </RadioSample>
+    </Box>
   ),
 }));
 
@@ -310,14 +291,14 @@ export const RadioButtonsPage: Story = {
         />
         <Example label="RadioButtonGroup · hint of an option open">
           <OverlayFrame open="tooltip" sx={HINT_ROOM}>
-            <RadioSample width={340}>
+            <Box sx={{ width: 340 }}>
               <RadioButtonGroup
                 items={RADIO_GROUPS[1].items}
                 defaultValue="private"
                 onChange={noop}
                 aria-label="Agent access"
               />
-            </RadioSample>
+            </Box>
           </OverlayFrame>
         </Example>
       </Schemes>
@@ -497,7 +478,6 @@ const AUTOCOMPLETE_ROWS: readonly StateGridRow[] = SIZES.map((size) => ({
 
 export const AutocompletePage: Story = {
   name: 'Autocomplete',
-  parameters: { a11y: { context: { exclude: [ERROR_LABEL] } } },
   render: () => (
     <ElementPage
       title="Autocomplete"
@@ -599,7 +579,7 @@ const FORMS = [
 
 export const FormSectionPage: Story = {
   name: 'Form section',
-  parameters: { a11y: { ...REPEATED_LANDMARKS.a11y, context: { exclude: [ERROR_LABEL, DISABLED_HELPER] } } },
+  parameters: { a11y: { ...REPEATED_LANDMARKS.a11y, context: { exclude: [DISABLED_HELPER] } } },
   render: () => (
     <ElementPage
       title="Form section"

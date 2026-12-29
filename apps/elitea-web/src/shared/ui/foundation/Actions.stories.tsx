@@ -86,8 +86,7 @@ const LINK_ROWS: readonly StateGridRow[] = (['always', 'hover', 'none'] as const
 
 /**
  * Cells with a known defect of the theme: `MuiButton.ts` gives the pressed label
- * the muted text colour, 4.38:1 in light on the pressed fill, and 1.08:1 in
- * light and 2.55:1 in dark on the red of `elitea · alarm` (4.5:1 is necessary).
+ * the muted text colour, 4.38:1 in light on the pressed fill (4.5:1 is necessary).
  * Only these cells are out of the accessibility check. When the theme is
  * corrected, remove them from this list.
  */
@@ -97,7 +96,6 @@ const LOW_CONTRAST_PRESSED = [
   'iconLabel',
   'elitea · secondary',
   'elitea · tertiary',
-  'elitea · alarm',
 ];
 
 export const ButtonPage: Story = {

@@ -286,6 +286,8 @@ describe('DeleteEntityModal — the refusal slot', () => {
     );
 
     expect(getByRole('alert')).toHaveTextContent('Unpublish first. Cannot delete a published version.');
+    // The red of text, not `error.main`: that red is a fill, 3.33:1 on the dark dialog.
+    expect(getComputedStyle(getByRole('alert')).color).toBe('var(--el-palette-role-danger)');
   });
 
   it('shows nothing when there is no refusal, and nothing for an empty one', () => {

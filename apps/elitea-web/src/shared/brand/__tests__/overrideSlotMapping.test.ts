@@ -237,7 +237,7 @@ const BUTTON_CASES: ButtonCase[] = [
   { variant: 'elitea', color: 'alarm', state: 'default', selector: null, property: 'color', expectedTokenPath: 'text.button.primary' },
   { variant: 'elitea', color: 'alarm', state: 'default', selector: null, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.default' },
   { variant: 'elitea', color: 'alarm', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.hover' },
-  { variant: 'elitea', color: 'alarm', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'role.textMuted' },
+  { variant: 'elitea', color: 'alarm', state: 'active', selector: ACTIVE, property: 'color', expectedTokenPath: 'text.button.primary' },
   { variant: 'elitea', color: 'alarm', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.pressed' },
   { variant: 'elitea', color: 'alarm', state: 'disabled', selector: DISABLED, property: 'color', expectedTokenPath: 'text.button.primary' },
   { variant: 'elitea', color: 'alarm', state: 'disabled', selector: DISABLED, property: 'backgroundColor', expectedTokenPath: 'background.button.alarm.disabled' },

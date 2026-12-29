@@ -81,7 +81,6 @@ const READS: Record<string, string[]> = {
     'MuiButton | tertiary | &:active | color',
     'MuiButton | elitea secondary | &:active | color',
     'MuiButton | elitea tertiary | &:active | color',
-    'MuiButton | elitea alarm | &:active | color',
     'MuiButton | text | &:active | color',
     'MuiButton | icon | color',
     'MuiDataGrid | root | & .DataGrid-columnHeaderTitle | color',
@@ -123,7 +122,10 @@ const READS: Record<string, string[]> = {
   danger: [
     'MuiButton | outlined error | color',
     'MuiButton | outlined error | borderColor',
+    'MuiFormLabel | root | &.-error | color',
+    'MuiFormLabel | asterisk | &.-error | color',
     'MuiLink | error | textDecorationColor',
+    'MuiTextField | standard | & .FormLabel-root.-error | color',
     'MuiTypography | error | color',
   ],
   dangerFill: [
