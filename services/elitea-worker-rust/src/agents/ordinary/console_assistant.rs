@@ -171,6 +171,38 @@ mod tests {
         assert!(!String::from_utf8_lossy(&recorded.arguments).contains("eag1."));
     }
 
+    /// ADR-0073: the two tools are small enough that every definition is sent,
+    /// so the turn binds no `read_tools` or `call_tool` and keeps its own
+    /// `call_console_tool` with its grant and fixed limits.
+    #[tokio::test]
+    async fn the_two_tools_are_sent_in_full_and_no_deferral_is_bound() {
+        let fake = FakeInternalTools::new(ACTOR);
+        let runtime = bindings(&host(&fake), &policy()).expect("bindings");
+        assert!(runtime.tool_surface().is_none());
+        let tools = runtime.toolsets_for_test()[0]
+            .tools(ctx() as Arc<dyn ReadonlyContext>)
+            .await
+            .expect("tools");
+        let tokens: u64 = tools
+            .iter()
+            .map(|tool| {
+                let declaration = json!({
+                    "description": tool.description(),
+                    "parameters": tool.parameters_schema().unwrap_or(json!({})),
+                });
+                elitea_agent_runtime::tool_deferral::definition_tokens(
+                    elitea_agent_runtime::tool_deferral::declaration_bytes(
+                        tool.name(),
+                        &declaration,
+                    ),
+                )
+            })
+            .sum();
+        // The lowest threshold is 5 % of the smallest window a model serves
+        // (20,000 tokens), which is 1,000.
+        assert!(tokens < 1_000, "the console tools cost {tokens} tokens");
+    }
+
     #[test]
     fn the_mode_is_the_servers_field_alone() {
         let plain = ClaimScopedEliteaContext::fixture(17, "token");

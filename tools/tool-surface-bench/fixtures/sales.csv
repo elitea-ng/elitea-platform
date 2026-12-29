@@ -1,0 +1,13 @@
+region,product,units,price
+north,widget,10,2.5
+north,gadget,4,10
+south,widget,7,2.5
+south,gadget,12,10
+east,widget,3,2.5
+east,gadget,9,10
+west,widget,15,2.5
+west,gadget,1,10
+north,widget,6,2.5
+south,widget,8,2.5
+east,gadget,2,10
+west,widget,5,2.5

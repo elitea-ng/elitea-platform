@@ -1,0 +1,22 @@
+{
+  "note": "Describe the model of these agents here, for example: model of about 27B, served by the deployment under test.",
+  "agents": {
+    "all-modules": "00000000-0000-4000-8000-000000000001",
+    "approval": "00000000-0000-4000-8000-000000000002",
+    "mcp-large": "00000000-0000-4000-8000-000000000003"
+  },
+  "variables": {
+    "approval_tool_1": "write_tool_name_1",
+    "approval_request_1": "A request that makes the agent call the first write tool that needs an approval.",
+    "approval_tool_2": "write_tool_name_2",
+    "approval_request_2": "A request for the second write tool that needs an approval.",
+    "approval_tool_3": "write_tool_name_3",
+    "approval_request_3": "A request for the third write tool that needs an approval.",
+    "read_tool_1": "read_tool_name_1",
+    "read_request_1": "A request for a tool that needs no approval.",
+    "read_expect_1": "text the answer must contain",
+    "read_tool_2": "read_tool_name_2",
+    "read_request_2": "Another request for a tool that needs no approval.",
+    "read_expect_2": "text the answer must contain"
+  }
+}

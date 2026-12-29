@@ -1,0 +1,11 @@
+# Nested saved pipelines in fan-out members, and a depth limit for nested saved children (#4828)
+
+- **What changed.**
+  - A map item or parallel branch whose agent calls a saved pipeline as a tool can now pause and resume, and that pipeline can contain agents, saved sub-pipelines and Printer pauses. Before, such a call was refused.
+  - `elitea-main` now limits how deep saved children can nest. The levels add up through the whole chain: every map item or parallel branch level counts, and every saved agent counts one more. The total may not pass 6. A start that would pass 6 is refused. Before, each saved child was checked on its own, and only a chain started by the Orchestrator was checked as a whole. A chain that passes 6 in total ran before and is now refused.
+  - A run that paused before the upgrade and has such a chain is refused when it resumes, because a resume registers its saved children again under the new rule.
+  - The worker keeps at most 129 threads for one member (a pipeline call and its sub-threads each count) and 8 pipeline calls per member.
+- **Who is affected.** Operators who run `elitea-main` and `elitea-worker-rust` with map or parallel members that call saved pipelines or saved agents. Chains of 6 or fewer levels in total are not affected.
+- **What to do.** No migration and no setting changes. Deploy `elitea-main` and `elitea-worker-rust` together. Before the upgrade, let paused runs with long saved-child chains finish, or expect them to end with an error when they resume.
+  - **Rolling updates and rollback.** The record of a member's pipeline calls gets an extra field when a call has sub-threads. A worker from before this change fails closed on such a record: that member's next pipeline call ends with an error. This can happen in a rolling update when an older worker takes over a run that a new worker already wrote to, and after a rollback. Finish the rolling update, and do not return to the older worker while runs with such calls are open.
+  - **Crash during a call start.** The record of the call is saved first. The thread rows of the call and its sub-threads are then created together in one database transaction. If the worker stops between the two, the same call starts again and finds its record.

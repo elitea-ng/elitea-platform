@@ -21,6 +21,8 @@ use elitea_agent_runtime::approval_policy::ApprovalRule;
 use elitea_agent_runtime::delegation::{
     Delegation, DelegationEvidence, DelegationScope, RefusedDelegation,
 };
+use elitea_agent_runtime::tool_deferral::DeferralSettings;
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
 use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use serde_json::{Map, Value};
 use sqlx::PgPool;
@@ -2255,6 +2257,7 @@ impl NativePipelineLlmAgentFactory {
     fn bind_selected_tools(
         &self,
         definition: &LlmNodeDefinition,
+        tool_surface: &Arc<ToolSurfaceControl>,
     ) -> Result<ToolBindingPlan, LlmExecutionError> {
         let mut selected = Vec::new();
         for selection in definition.tool_selections() {
@@ -2269,9 +2272,15 @@ impl NativePipelineLlmAgentFactory {
                     .map_err(|_| LlmExecutionError::Unavailable)?,
             );
         }
+        // ADR-0073: the two tools of tools on demand, with their names
+        // reserved against the tools of the node's toolkits.
+        selected.push(tool_surface.frozen());
         bind_frozen_toolsets(
             &selected,
-            &BTreeSet::from([ASK_USER_TOOLSET_NAME.to_owned()]),
+            &BTreeSet::from([
+                ASK_USER_TOOLSET_NAME.to_owned(),
+                elitea_agent_runtime::tool_deferral::TOOLSET_NAME.to_owned(),
+            ]),
         )
         .map_err(|_| LlmExecutionError::Unavailable)
     }
@@ -2612,6 +2621,7 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
         } else {
             input.system().to_owned()
         };
+        let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
         let invocation = ModelInvocation {
             response_schema: output_schema.clone(),
             allow_text_continuation: output_schema.is_some(),
@@ -2626,6 +2636,7 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                 + crate::agents::request::MAX_OUTPUT_CONTINUATION_CALLS,
             run_caps: Some(Arc::clone(&self.run_caps)),
             preamble: Some(Arc::clone(self.content.preamble())),
+            tool_surface: Some(Arc::clone(&tool_surface)),
         };
         let adapter = match self.profile.model_provider() {
             OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,
@@ -2672,7 +2683,13 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                 model.durable_completion(),
             )
             .with_replay_pending(replay.is_some());
-        let binding = self.bind_selected_tools(definition)?;
+        let binding = self.bind_selected_tools(definition, &tool_surface)?;
+        tool_surface.bind_groups(
+            binding
+                .bindings()
+                .map(|(toolset, _, exposed)| (exposed.to_owned(), toolset.to_owned()))
+                .collect(),
+        );
         let mut guards = self.guards_for_binding(&binding)?;
         let mut authorization = DelegatedAuthorizationCatalog::default();
         for (name, guard) in &guards {
@@ -2735,6 +2752,7 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                 ..GenerateContentConfig::default()
             })
             .max_iterations(self.profile.step_limit())
+            .free_iteration(tool_surface.free_iteration())
             .tool_timeout(Duration::from_secs(definition.tool_execution_timeout()))
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true);

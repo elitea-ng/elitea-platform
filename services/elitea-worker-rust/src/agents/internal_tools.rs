@@ -63,9 +63,9 @@ pub(crate) const SUBAGENTS_TOOL_NAME: &str = "subagents";
 /// The platform's authorable internal-tool names this runtime does NOT
 /// implement yet — the create-agent form's own catalogue
 /// (`apps/elitea-web/src/features/agents/lib/internalTools.ts`), less what it
-/// serves: `ask_user`, the two builders, and (since the planner / attachments /
-/// Smart Tools Selection port) `planner`, `attachments` and `lazy_tools_mode`,
-/// and `subagents`.
+/// serves: `ask_user`, the two builders, and (since the planner / attachments
+/// port) `planner`, `attachments` and `subagents`. `lazy_tools_mode` is
+/// accepted and ignored: every agent defers its tools by itself (ADR-0073).
 ///
 /// The Python worker is NOT the runtime that serves all of these, whatever
 /// this comment used to claim. It skips `pyodide` because its image ships no
@@ -488,11 +488,6 @@ impl InternalToolCatalog {
                 None
             }
         }
-    }
-
-    #[must_use]
-    pub(crate) const fn lazy_tools_enabled(self) -> bool {
-        self.lazy_tools
     }
 
     #[must_use]
@@ -1437,7 +1432,6 @@ mod tests {
                 "swarm"
             ]
         );
-        assert!(catalog.lazy_tools_enabled());
         assert!(catalog.attachments_enabled());
         assert!(catalog.data_analysis_enabled());
         assert!(catalog.subagents_enabled());
@@ -1466,17 +1460,16 @@ mod tests {
     /// no skip warning, no notice line, and each is its own independent flag.
     #[test]
     fn planner_lazy_tools_and_attachments_are_served_not_skipped() {
-        for (name, planner, lazy, attachments, subagents) in [
-            ("planner", true, false, false, false),
-            ("lazy_tools_mode", false, true, false, false),
-            ("attachments", false, false, true, false),
-            ("subagents", false, false, false, true),
+        for (name, planner, attachments, subagents) in [
+            ("planner", true, false, false),
+            ("lazy_tools_mode", false, false, false),
+            ("attachments", false, true, false),
+            ("subagents", false, false, true),
         ] {
             let catalog = InternalToolCatalog::from_names(&[name.to_owned()]).expect("catalog");
             assert_eq!(catalog.skipped_platform_tools().count(), 0, "{name}");
             assert_eq!(catalog.skipped_tools_notice_text(), None, "{name}");
             assert_eq!(catalog.instruction_addendum().is_some(), planner, "{name}");
-            assert_eq!(catalog.lazy_tools_enabled(), lazy, "{name}");
             assert_eq!(catalog.attachments_enabled(), attachments, "{name}");
             assert_eq!(catalog.subagents_enabled(), subagents, "{name}");
             assert!(!catalog.is_empty(), "{name} is not an empty catalog");
