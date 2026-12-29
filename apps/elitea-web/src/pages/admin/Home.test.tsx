@@ -312,9 +312,9 @@ describe('Console › Home', () => {
     serveDocument(golden('llm_manager'));
     mountAdmin('/');
     const line = await screen.findByTestId('admin-home-missing', undefined, { timeout: 10_000 });
-    // 31 pages in the table, 9 open: the document lists 9 items, all of them pages.
-    expect(line).toHaveAttribute('data-count', '22');
-    expect(within(line).getByRole('heading', { name: 'Some pages need another role (22)' })).toBeInTheDocument();
+    // 32 pages in the table, 9 open: the document lists 9 items, all of them pages.
+    expect(line).toHaveAttribute('data-count', '23');
+    expect(within(line).getByRole('heading', { name: 'Some pages need another role (23)' })).toBeInTheDocument();
     expect(within(line).getByTestId('admin-home-missing-agents')).toHaveTextContent('Kill switch');
     // Grouped by work view: the views an LLM manager holds pages in still list what is closed there.
     expect(within(line).getByTestId('admin-home-missing-security')).toHaveTextContent('Audit');
