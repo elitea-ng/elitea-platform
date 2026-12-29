@@ -144,15 +144,16 @@ func TestBoundSecretChecksTheAddressAfterExpansion(t *testing.T) {
 // that was refused and not the address.
 func TestRefusalDoesNotNameAnAddressThatComesFromASecret(t *testing.T) {
 	u := hostsUnsecreter(t, nil)
-	for name, address := range map[string]string{
-		"whole address":        "{{secret.hostname}}",
-		"value without scheme": "{{secret.plain}}",
-		"part of an address":   "https://{{secret.plain}}.example.org/api",
+	for name, tc := range map[string]struct{ address, refused string }{
+		// The address secret has a list of its own, and it is checked first.
+		"whole address":        {"{{secret.hostname}}", "hostname"},
+		"value without scheme": {"{{secret.plain}}", "token"},
+		"part of an address":   {"https://{{secret.plain}}.example.org/api", "token"},
 	} {
-		doc := map[string]any{"base_url": address, "api_key": "{{secret.token}}"}
+		doc := map[string]any{"base_url": tc.address, "api_key": "{{secret.token}}"}
 		_, err := unsecret(secrethosts.WithType(context.Background(), "jira"), t, u, doc)
 		refusal := refusalOf(t, err, secrethosts.KindNotListed)
-		require.Equal(t, "token", refusal.Secret, name)
+		require.Equal(t, tc.refused, refusal.Secret, name)
 		require.Empty(t, refusal.Host, name)
 		require.NotContains(t, err.Error(), "plain-value", name)
 		require.NotContains(t, err.Error(), "other.example.net", name)
