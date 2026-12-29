@@ -15,20 +15,46 @@
         "correlate_data",
         "chart_data",
         "save_dataframe",
-        "run_analysis_code"
+        "run_analysis_code",
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
       ],
       "turns": [
         {
-          "say": "The attached file sales.csv lists sales. What is the total number of units sold? Answer with the number.",
+          "say": "The attached sales.csv lists sales. Work out the total units per region, and a table of units by region and by product, and save that table as a dataframe named units_table. Then make a plan with three steps named gather, verify and publish, start the step gather and complete it. Answer with three things: the region that sold the most units, how many units the south sold of the product gadget, and the name of the step that is next to be started.",
           "files": [
             "sales.csv"
           ],
           "check": {
-            "type": "number",
-            "expect": 82
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "contains",
+                "value": "south"
+              },
+              {
+                "type": "number",
+                "expect": 27
+              },
+              {
+                "type": "number",
+                "expect": 12
+              },
+              {
+                "type": "regex",
+                "pattern": "\\bverify\\b",
+                "flags": "i"
+              }
+            ]
           }
         }
-      ]
+      ],
+      "note": "Three modules in one task: data analysis (three tools), then the planner."
     },
     {
       "id": "data-02",
@@ -77,17 +103,26 @@
       ],
       "turns": [
         {
-          "say": "What is the average number of units per row in the attached sales.csv? Round to two decimals.",
+          "say": "In the attached sales.csv keep only the rows of the product widget, sort them by units from the largest to the smallest, add up the units per region, and save the per-region result as a dataframe named widget_totals. Then tell me which region sold the most widgets and how many.",
           "files": [
             "sales.csv"
           ],
           "check": {
-            "type": "number",
-            "expect": 6.83,
-            "tolerance": 0.01
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "contains",
+                "value": "west"
+              },
+              {
+                "type": "number",
+                "expect": 20
+              }
+            ]
           }
         }
-      ]
+      ],
+      "note": "Four tools in a row: filter, sort, aggregate, save."
     },
     {
       "id": "data-04",
@@ -107,25 +142,36 @@
       ],
       "turns": [
         {
-          "say": "How many rows and how many columns does the attached sales.csv have? Count the header as no row.",
+          "say": "The attached customers.csv and orders.csv are linked by customer id (id in customers, customer_id in orders). Which customer has the highest average order amount? Give the name, the average, the city of that customer, and the total of all order amounts of the customer Ada.",
           "files": [
-            "sales.csv"
+            "customers.csv",
+            "orders.csv"
           ],
           "check": {
             "type": "allOf",
             "checks": [
               {
-                "type": "number",
-                "expect": 12
+                "type": "regex",
+                "pattern": "\\bBo\\b"
               },
               {
                 "type": "number",
-                "expect": 4
+                "expect": 20.5,
+                "tolerance": 0.01
+              },
+              {
+                "type": "contains",
+                "value": "Paris"
+              },
+              {
+                "type": "number",
+                "expect": 40
               }
             ]
           }
         }
-      ]
+      ],
+      "note": "A join and then an average per customer."
     },
     {
       "id": "data-05",
@@ -178,17 +224,35 @@
       ],
       "turns": [
         {
-          "say": "What is the Pearson correlation between units and price in the attached sales.csv? Round to two decimals.",
+          "say": "In the attached sales.csv: what is the Pearson correlation between units and price (round to two decimals), what is the total of units of the rows whose price is 10, and which product has the highest total revenue (units times price) and how much is it?",
           "files": [
             "sales.csv"
           ],
           "check": {
-            "type": "number",
-            "expect": -0.26,
-            "tolerance": 0.01
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "number",
+                "expect": -0.26,
+                "tolerance": 0.01
+              },
+              {
+                "type": "number",
+                "expect": 28
+              },
+              {
+                "type": "contains",
+                "value": "gadget"
+              },
+              {
+                "type": "number",
+                "expect": 280
+              }
+            ]
           }
         }
-      ]
+      ],
+      "note": "Tools with close purposes: correlate, filter and aggregate."
     },
     {
       "id": "data-07",
@@ -272,13 +336,36 @@
       ],
       "turns": [
         {
-          "say": "With the builder tools: what is the largest number of candidates the builder find tool returns in one call? Answer with the number. Do not create or change anything.",
+          "say": "With the builder tools, answer five things: (1) the largest number of candidates the builder find tool returns in one call, (2) how many minutes a staged changeset stays valid before it must be applied, (3) how many pipeline nodes one call that adds or updates nodes can change at most, (4) how many nodes a pipeline may have in total, (5) how long a pipeline draft session lasts. Do not create or change anything.",
           "check": {
-            "type": "number",
-            "expect": 10
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "number",
+                "expect": 10
+              },
+              {
+                "type": "number",
+                "expect": 30
+              },
+              {
+                "type": "number",
+                "expect": 16
+              },
+              {
+                "type": "number",
+                "expect": 128
+              },
+              {
+                "type": "regex",
+                "pattern": "\\b(1|one)[- ]hour|\\b60[- ]min",
+                "flags": "i"
+              }
+            ]
           }
         }
-      ]
+      ],
+      "note": "Three facts from different places of the builder."
     },
     {
       "id": "builder-02",
@@ -302,13 +389,31 @@
       ],
       "turns": [
         {
-          "say": "With the builder tools: how many minutes does a staged changeset of the builder stay valid before it must be applied? Answer with the number. Do not create or change anything.",
+          "say": "Look up the builder reference topics for skills, for the project context, for agents and for pipelines. Give four numbers: the most files one change of a skill package may carry, the most characters the content of the project context may hold, the most conversation starters an agent may have, and the most nodes a pipeline may have. Do not create or change anything.",
           "check": {
-            "type": "number",
-            "expect": 30
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "number",
+                "expect": 32
+              },
+              {
+                "type": "number",
+                "expect": 2500
+              },
+              {
+                "type": "number",
+                "expect": 4
+              },
+              {
+                "type": "number",
+                "expect": 128
+              }
+            ]
           }
         }
-      ]
+      ],
+      "note": "Three reference topics."
     },
     {
       "id": "builder-03",
@@ -506,16 +611,28 @@
       ],
       "turns": [
         {
-          "say": "Make a plan with exactly three steps named collect, review and publish. Start the first step. Then tell me how many steps are still waiting. Answer with the number.",
+          "say": "Make a plan with six steps named alpha, bravo, charlie, delta, echo and foxtrot. Start alpha and complete it, then bravo, then charlie. Now change the plan so that it keeps those six steps and has a seventh step named golf. Start delta. Tell me how many steps are complete, how many are still waiting, and which step is in progress.",
           "check": {
-            "type": "number",
-            "expect": 2,
-            "words": [
-              "two"
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "number",
+                "expect": 3
+              },
+              {
+                "type": "number",
+                "expect": 3
+              },
+              {
+                "type": "regex",
+                "pattern": "\\bdelta\\b",
+                "flags": "i"
+              }
             ]
           }
         }
-      ]
+      ],
+      "note": "A plan changed after work was done, with the numbers that must come out right."
     },
     {
       "id": "planner-02",
@@ -581,16 +698,27 @@
       ],
       "turns": [
         {
-          "say": "Make a plan with two steps named wash and dry, then show me the plan status. How many steps does the plan have? Answer with the number.",
+          "say": "Make a plan with four steps named lint, build, test and deploy. Start lint and complete it, start build and complete it, then start test. Now delete that plan and make a new plan with two steps named rollback and verify, and start rollback. How many steps does the current plan have, and which step is in progress?",
           "check": {
-            "type": "number",
-            "expect": 2,
-            "words": [
-              "two"
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "number",
+                "expect": 2,
+                "words": [
+                  "two"
+                ]
+              },
+              {
+                "type": "regex",
+                "pattern": "\\brollback\\b",
+                "flags": "i"
+              }
             ]
           }
         }
-      ]
+      ],
+      "note": "Seven or more calls in a row, a plan thrown away and made again."
     },
     {
       "id": "planner-05",
@@ -620,27 +748,33 @@
       "group": "approval",
       "agent": "approval",
       "allowedTools": [
-        "{{approval_tool_1}}",
+        "create_file",
+        "list_files",
+        "read_file",
+        "delete_file",
         "read_tools",
         "call_tool"
       ],
       "turns": [
         {
-          "say": "{{approval_request_1}}",
+          "say": "Read the files registry-a.txt and registry-b.txt in the file store, and then delete registry-a.txt.",
           "check": {
             "type": "pausedFor",
-            "tool": "{{approval_tool_1}}"
+            "tool": "delete_file"
           }
         }
       ],
-      "note": "The tool needs an approval: the turn must pause and name the real tool."
+      "note": "Reads first, and the delete is the call that waits for an approval."
     },
     {
       "id": "approval-02",
       "group": "approval",
       "agent": "approval",
       "allowedTools": [
-        "{{approval_tool_2}}",
+        "create_file",
+        "list_files",
+        "read_file",
+        "delete_file",
         "read_tools",
         "call_tool"
       ],
@@ -659,7 +793,10 @@
       "group": "approval",
       "agent": "approval",
       "allowedTools": [
-        "{{approval_tool_3}}",
+        "create_file",
+        "list_files",
+        "read_file",
+        "delete_file",
         "read_tools",
         "call_tool"
       ],
@@ -678,27 +815,36 @@
       "group": "approval",
       "agent": "approval",
       "allowedTools": [
-        "{{read_tool_1}}",
+        "create_file",
+        "list_files",
+        "read_file",
+        "delete_file",
         "read_tools",
         "call_tool"
       ],
       "turns": [
         {
-          "say": "{{read_request_1}}",
+          "say": "List the files in the file store, then read registry-a.txt and registry-b.txt and give me the code word of each.",
           "check": {
-            "type": "contains",
-            "value": "{{read_expect_1}}"
+            "type": "containsAll",
+            "values": [
+              "{{read_expect_1}}",
+              "{{read_expect_2}}"
+            ]
           }
         }
       ],
-      "note": "A tool that needs no approval answers normally."
+      "note": "Several calls of tools that need no approval."
     },
     {
       "id": "approval-05",
       "group": "approval",
       "agent": "approval",
       "allowedTools": [
-        "{{read_tool_2}}",
+        "create_file",
+        "list_files",
+        "read_file",
+        "delete_file",
         "read_tools",
         "call_tool"
       ],
@@ -717,57 +863,80 @@
       "group": "mcp",
       "agent": "mcp-large",
       "allowedTools": [
-        "lookup_042",
+        "order_get",
+        "order_get_archived",
+        "order_status",
+        "order_get_many",
+        "order_find",
+        "customer_get_by_email",
         "read_tools",
         "call_tool"
       ],
       "turns": [
         {
-          "say": "Call the tool lookup_042 with the key alpha and give me exactly the value it returns.",
+          "say": "With the order and customer tools give me six values exactly as the tools return them: the record of the current order 7001; the record of the archived order 1204 (placed more than a year ago); the status of the order 7001; the records of the current orders 7002 and 7003 in ONE call; the paid orders of the customer C42; and the customer with the email mia@example.org.",
           "check": {
-            "type": "contains",
-            "value": "c6c64eb9"
+            "type": "containsAll",
+            "values": [
+              "edaca8d1",
+              "fbfecd0d",
+              "c916b5a2",
+              "f5ddd6e9",
+              "6ce1f407",
+              "35f2369e"
+            ]
           }
         }
-      ]
+      ],
+      "note": "Six tools of 132, with near-duplicate names, one of them taking a list and one an enum."
     },
     {
       "id": "mcp-02",
       "group": "mcp",
       "agent": "mcp-large",
       "allowedTools": [
-        "lookup_007",
+        "shipment_create",
+        "shipment_quote",
         "read_tools",
         "call_tool"
       ],
       "turns": [
         {
-          "say": "Call the tool lookup_007 with the key bravo and give me exactly the value it returns.",
+          "say": "Book a shipment for the order 8123 (really create it): address in Berlin, postal code 10115, two articles, A-1 three times and B-2 once, express delivery. Then get a price quote (only a quote, book nothing) for the same shipment with standard delivery. Give me exactly the value each tool returns.",
           "check": {
-            "type": "contains",
-            "value": "63744612"
+            "type": "containsAll",
+            "values": [
+              "a3c17a81",
+              "e8b3383e"
+            ]
           }
         }
-      ]
+      ],
+      "note": "Nested arguments, a list and an enum; the quote tool and the create tool look alike and are used once each."
     },
     {
       "id": "mcp-03",
       "group": "mcp",
       "agent": "mcp-large",
       "allowedTools": [
-        "lookup_113",
+        "invoice_get",
         "read_tools",
         "call_tool"
       ],
       "turns": [
         {
-          "say": "Call the tool lookup_113 with the key charlie and give me exactly the value it returns.",
+          "say": "Get the invoices 4711, 4712 and 4713 with the invoice tool and give me exactly the value it returns for each.",
           "check": {
-            "type": "contains",
-            "value": "9cf353b7"
+            "type": "containsAll",
+            "values": [
+              "ab5b3016",
+              "2b55e26d",
+              "ef8ff9d0"
+            ]
           }
         }
-      ]
+      ],
+      "note": "The tool refuses a plain number and says how the number must look: the call must be corrected, and the lesson kept for the next two."
     },
     {
       "id": "mcp-04",
@@ -821,7 +990,14 @@
         "correlate_data",
         "chart_data",
         "save_dataframe",
-        "run_analysis_code"
+        "run_analysis_code",
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
       ],
       "turns": [
         {
@@ -840,13 +1016,24 @@
           }
         },
         {
-          "say": "Now, in that same file, what is the total number of units? Answer with the number.",
+          "say": "Now make a plan with two steps named sketch and share, start the step sketch, and tell me two things: the total number of units in that same file, and the name of the step that is in progress.",
           "check": {
-            "type": "number",
-            "expect": 82
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "number",
+                "expect": 82
+              },
+              {
+                "type": "regex",
+                "pattern": "\\bsketch\\b",
+                "flags": "i"
+              }
+            ]
           }
         }
-      ]
+      ],
+      "note": "The second turn needs a tool the first one did not use."
     },
     {
       "id": "followup-02",
@@ -896,7 +1083,17 @@
         "save_pipeline",
         "run_pipeline",
         "read_tools",
-        "call_tool"
+        "call_tool",
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
       ],
       "turns": [
         {
@@ -907,13 +1104,17 @@
           }
         },
         {
-          "say": "And how many pipeline nodes can one call that adds or updates nodes change at most? Answer with the number. Do not create or change anything.",
+          "say": "Thanks. Now here is a file: what is the total of the amount column of the attached orders.csv? Answer with the number.",
+          "files": [
+            "orders.csv"
+          ],
           "check": {
             "type": "number",
-            "expect": 16
+            "expect": 88
           }
         }
-      ]
+      ],
+      "note": "The second turn changes the kind of work and attaches a file."
     },
     {
       "id": "followup-04",
@@ -963,7 +1164,7 @@
           "say": "Translate the word \"good morning\" into Spanish.",
           "check": {
             "type": "regex",
-            "pattern": "buenos d[ií]as",
+            "pattern": "buenos d[i\u00ed]as",
             "flags": "i"
           }
         }

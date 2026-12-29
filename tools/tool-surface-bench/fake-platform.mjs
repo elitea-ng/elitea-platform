@@ -71,6 +71,9 @@ export function createFakePlatform({ behave = plain, delayMs = 0 } = {}) {
       peak = Math.max(peak, inFlight);
       return send(res, 201, { id, project_id: m[1], name: body.name, participants });
     }
+    if (req.method === 'GET' && (m = /^\/elitea_core\/application\/prompt_lib\/[^/]+\/([^/]+)$/.exec(path))) {
+      return send(res, 200, { id: m[1], version_details: { id: `00000000-0000-4000-8000-${m[1].slice(-12)}` } });
+    }
     if (req.method === 'POST' && (m = /^\/elitea_core\/attachments\/prompt_lib\/[^/]+\/([^/]+)$/.exec(path))) {
       await readBody(req);
       return send(res, 201, [{ filepath: `/bucket/${m[1]}/file.csv`, file_size: 1 }]);
@@ -112,7 +115,12 @@ export function createFakePlatform({ behave = plain, delayMs = 0 } = {}) {
       const execution = executions.get(m[1]);
       if (execution?.behaviour.steps === 'forbidden') return send(res, 403, { error: 'forbidden' });
       const tools = execution?.behaviour.tools ?? [];
-      const steps = [{ seq: 1, kind: 'model_call', name: 'model', summary: {} }, ...tools.map((t, i) => ({ seq: i + 2, kind: 'tool_call', name: t.name, summary: t.error ? { error: 'bad arguments' } : {} }))];
+      const usage = execution?.behaviour.usage;
+      const modelCalls = typeof usage === 'object' && usage !== null ? usage.llm_calls : 2;
+      const steps = [
+        ...Array.from({ length: Math.max(modelCalls, 1) }, (_, i) => ({ seq: i + 1, kind: 'model_call', name: 'model', summary: {} })),
+        ...tools.map((t, i) => ({ seq: modelCalls + i + 1, kind: 'tool_call', name: t.name, summary: t.error ? { error: 'bad arguments' } : {} })),
+      ];
       return send(res, 200, { run: {}, steps, next_after_seq: null });
     }
     if (req.method === 'DELETE' && (m = /^\/elitea_core\/task\/prompt_lib\/[^/]+\/([^/]+)$/.exec(path))) {

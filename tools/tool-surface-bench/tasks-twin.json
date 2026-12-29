@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "mcp-01b",
+      "group": "mcp",
+      "agent": "mcp-large-record",
+      "allowedTools": [
+        "order_get",
+        "order_get_archived",
+        "order_status",
+        "order_get_many",
+        "order_find",
+        "customer_get_by_email",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "With the order and customer tools give me six facts from the tool answers: the record of the current order 7001; the record of the archived order 1204 (placed more than a year ago); the status of the order 7001; the records of the current orders 7002 and 7003 in ONE call; the paid orders of the customer C42; and the customer with the email mia@example.org.",
+          "check": {
+            "type": "containsAll",
+            "values": [
+              "146.97",
+              "725.19",
+              "275.10",
+              "138.33",
+              "7510",
+              "C258"
+            ]
+          }
+        }
+      ],
+      "note": "The twin of mcp-01 (kept in this separate file, run with --tasks-file): the same six tools and the same words, but the tools answer like a real system, JSON records with order number, status, customer and amount, instead of bare hex values. The agent reaches the same server at the path /mcp/record."
+    }
+  ]
+}
