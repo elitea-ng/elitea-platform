@@ -48,7 +48,7 @@ const toneOf = (theme: Theme, outcome: GoalCheckOutcome): string => {
     case 'met':
       return theme.vars.palette.role.success;
     case 'blocked':
-      return theme.vars.palette.role.dangerFill;
+      return theme.vars.palette.role.danger;
     case 'not_met':
     case 'not_checked':
       return theme.vars.palette.text.metrics;
