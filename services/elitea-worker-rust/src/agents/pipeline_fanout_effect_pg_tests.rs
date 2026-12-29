@@ -9744,8 +9744,7 @@ async fn assert_pt1_restore_guard_buffers_stale_ack(pt1_thread: &str) {
 /// occurrence thread from `<member>/pt1=ledger`, and `DecisionHub` holds
 /// `any_initializing()` true until the inner runner registers so a live
 /// decided grandchild card is never acknowledged `Stale` and applies cleanly.
-#[tokio::test]
-#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+#[tokio::test(flavor = "current_thread")]
 async fn mid_run_restore_reserves_guard_for_persisted_pt1_parallel_occurrence() {
     use crate::agents::graph::tool_pipeline_threads::{
         TOOL_LEDGER_SEGMENT, ToolPipelineAdmission as _,
@@ -9753,8 +9752,12 @@ async fn mid_run_restore_reserves_guard_for_persisted_pt1_parallel_occurrence() 
     use crate::state::PostgresCheckpointer;
     use std::sync::Arc;
 
-    let url = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL")
-        .expect("ELITEA_TEST_DATABASE_URL is required");
+    let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
+        eprintln!(
+            "SKIP: set ELITEA_TEST_DATABASE_URL for mid_run_restore_reserves_guard_for_persisted_pt1_parallel_occurrence"
+        );
+        return;
+    };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
     let root_authority = crate::state::CheckpointWriterAuthority::new(

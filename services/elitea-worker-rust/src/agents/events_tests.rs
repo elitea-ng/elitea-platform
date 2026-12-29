@@ -3866,9 +3866,11 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
         ordinal: 1,
         total: 1,
     };
+    let member_call_id = format!("fo1_{}", "a1".repeat(32));
+    let member_tool_key = format!("fanout-member:{member_call_id}");
     let hierarchy = MemberHierarchy {
         path: vec![AgentPathTier {
-            call_id: "fo1_member".to_owned(),
+            call_id: member_call_id,
             name: "worker_llm".to_owned(),
             sibling_ordinal: Some(1),
         }],
@@ -3903,12 +3905,12 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
     assert_eq!(start_projected[2]["type"], "partial_message");
     assert_eq!(start_projected[3]["type"], "partial_message");
     assert_eq!(
-        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+        start_projected[3]["response_metadata"]["tool_calls"][member_tool_key.as_str()]["metadata"]
             ["node_type"],
         "fanout_member"
     );
     assert_eq!(
-        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+        start_projected[3]["response_metadata"]["tool_calls"][member_tool_key.as_str()]["metadata"]
             ["fanout_v1"]["join"],
         "append"
     );
@@ -3928,7 +3930,7 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
     assert_eq!(end_projected[2]["type"], "partial_message");
     assert_eq!(end_projected[3]["type"], "partial_message");
     assert_eq!(
-        end_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["finish_reason"],
+        end_projected[3]["response_metadata"]["tool_calls"][member_tool_key.as_str()]["finish_reason"],
         "stop"
     );
     assert_eq!(
@@ -4132,7 +4134,7 @@ fn fanout_summary_failed_and_cancelled_emit_safe_error_strings() {
     };
     let hierarchy = MemberHierarchy {
         path: vec![AgentPathTier {
-            call_id: "fo1_fail".to_owned(),
+            call_id: format!("fo1_{}", "b2".repeat(32)),
             name: "branch_0".to_owned(),
             sibling_ordinal: Some(1),
         }],
