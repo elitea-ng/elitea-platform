@@ -59,7 +59,7 @@ const styles: Record<string, SxProps<Theme>> = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.75rem',
+    gap: 1.5,
     width: '100%',
     alignItems: 'center',
   },
@@ -70,6 +70,6 @@ const styles: Record<string, SxProps<Theme>> = {
 const gridSx = (isSingle: boolean): SxProps<Theme> => ({
   display: 'grid',
   gridTemplateColumns: isSingle ? '1fr' : 'repeat(auto-fill, minmax(15rem, 1fr))',
-  gap: '0.5rem',
+  gap: 1,
   width: '100%',
 });
