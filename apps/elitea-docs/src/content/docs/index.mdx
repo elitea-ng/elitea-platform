@@ -1,10 +1,10 @@
 ---
 title: "Elitea AI"
-description: "Elitea AI is a self-hosted, open-source platform for chat, agents, pipelines, toolkits and MCP servers. Install it and run it in your own organisation."
+description: "Elitea AI is a self-hosted AI workspace and gateway. Teams chat and build agents on web and desktop. SSO, roles, budgets, guardrails, toolkits and audit keep AI under your control."
 template: splash
 hero:
-  title: "Build and run AI agents on your own infrastructure"
-  tagline: "Elitea AI brings chat, agents, pipelines, toolkits and MCP servers into one workspace. Your organisation runs the workspace itself. You keep the models, the credentials and the data."
+  title: "The AI core your organisation runs itself"
+  tagline: "Elitea AI is the workspace where your teams use AI every day, on web and desktop. One AI gateway, SSO, roles, guardrails and audit keep that work under your control. Agents and pipelines are part of it, not the whole story."
 ---
 
 <HeroActions
@@ -25,21 +25,9 @@ hero:
 
 <p class="docs-landing-caption">The Marketplace in a seeded demo project. The project holds one published agent, so the lists are short.</p>
 
-## How it works
+## Web and desktop, where the work happens
 
-<Steps>
-<Step title="Install Elitea">
-Run the Compose stack on one host, or install the Helm chart on Kubernetes. Start with [Install Elitea](/getting-started/install).
-</Step>
-<Step title="Configure a model provider">
-Add an AI provider and its credential. Then connect the toolkits your agents need. See [Configure an AI provider](/getting-started/configure-ai-provider) and [Connect toolkits quick start](/getting-started/connect-toolkits-quick-start).
-</Step>
-<Step title="Build, then chat">
-Create an agent or a pipeline. Then use it in chat, or publish it to the Marketplace for your organisation. Start with the [Chat quick start](/getting-started/chat-quick-start).
-</Step>
-</Steps>
-
-## What you get
+Most AI tools live in one browser tab, for one person. Elitea AI sits at the centre of how a company works with AI. People chat, build agents, run pipelines and share them in one workspace. Administrators govern the same platform from a separate Console.
 
 <CardGroup cols={3}>
   <Card title="Chat" icon="messages-square" href="/menus/chat">
@@ -48,8 +36,8 @@ Create an agent or a pipeline. Then use it in chat, or publish it to the Marketp
   <Card title="Agents and pipelines" icon="bot" href="/menus/agents">
     Agents combine instructions, a model and toolkits. Pipelines chain agents and logic nodes into repeatable workflows.
   </Card>
-  <Card title="Toolkits and MCP" icon="plug" href="/menus/toolkits">
-    Connect Jira, GitHub, Confluence and other services. Add remote MCP servers when you need more tools.
+  <Card title="Marketplace" icon="layout-dashboard" href="/menus/marketplace">
+    Publish agents and pipelines for your organisation. Teams find approved work instead of rebuilding it.
   </Card>
   <Card title="Indexing" icon="database" href="/how-tos/indexing/indexing-overview">
     Index documents and connected sources into searchable vector indexes. Agents retrieve that content when they answer.
@@ -57,48 +45,104 @@ Create an agent or a pipeline. Then use it in chat, or publish it to the Marketp
   <Card title="DeepWiki and Inventory" icon="book-open" href="/menus/deepwiki-and-inventory">
     Turn a code repository into browsable documentation with DeepWiki. Query its components as a graph with Inventory.
   </Card>
-  <Card title="Governance" icon="shield-check" href="/console/overview">
-    Set roles, budgets and guardrails in the Console. Sign in with OIDC or SAML, and read the audit trail.
+  <Card title="Desktop local work" icon="monitor">
+    Open a folder on your computer. The desktop agent works in it, under your approval rules.
   </Card>
 </CardGroup>
 
-## Governance and control
+## Enterprise identity and security, built in
 
-Administrators work in the Console, apart from the chat workspace. They manage users, roles, model providers and budgets. An audit trail records activity for later review.
+Elitea AI ships the controls a security team asks for first. They are part of the platform, not an add-on edition.
+
+- **SSO and provisioning.** Sign in with OIDC or SAML 2.0. SCIM provisions users and groups. Groups can grant project access and administrator roles. See [Authentication](/console/authentication).
+- **Narrow administrator roles.** Six built-in roles split platform, project, model and security duties. No role can grant itself more power. See [Users and roles](/console/users-and-roles).
+- **Break-glass access.** Emergency access is approved, time-boxed and reviewed. A sealed one-time credential works when SSO is down. See [Break-glass](/console/break-glass).
+- **Audit you can check.** The audit trail is hash-chained, with run step records. You can verify the chain and reconstruct a run. See [Audit trail](/console/audit-trail).
+- **Security signals.** 69 signal types cover identity, access, egress and agent behaviour. Signals carry no prompt content. See [Enterprise controls](/console/enterprise-controls/overview).
+- **SIEM export.** Send audit evidence and security signals to Splunk, Microsoft Sentinel, Datadog, Elastic or Google SecOps. Sinks use signed webhooks, OTLP or syslog, in OCSF, CEF or Splunk HEC format.
 
 <Screenshot
   id="admin-overview-nav"
   alt="The Elitea Console home page. Work-view cards cover people and projects, models and spend, agents, security and platform. A sidebar lists users, projects, access and identity providers."
 />
 
-<p class="docs-landing-caption">The Console home page in a seeded demo deployment.</p>
+<p class="docs-landing-caption">The Console home page in a seeded demo deployment. Administrators work here, apart from the chat workspace.</p>
+
+## One AI gateway between teams and models
+
+Every model call from agents, DeepWiki and Inventory passes through one gateway. That gives the organisation one place to set policy, and one record of what happened.
+
+<CardGroup cols={3}>
+  <Card title="Budgets" icon="wallet" href="/console/budgets-and-governance">
+    Set monthly ceilings per project and per member. The gateway refuses calls at the ceiling. Soft alerts warn before that.
+  </Card>
+  <Card title="Guardrails" icon="shield-check" href="/console/enterprise-controls/content-controls">
+    Five built-in detector types check input and output. Six external adapters add Azure Content Safety, Bedrock Guardrails, Model Armor, Llama Guard, Presidio or your own HTTP service.
+  </Card>
+  <Card title="Allowlists and routing" icon="network" href="/console/llm-proxy">
+    Allow the models and MCP servers each project may use. Set rate limits and routing rules. Limit provider egress to approved hosts.
+  </Card>
+  <Card title="Tracing and logs" icon="activity" href="/deployment/monitoring">
+    OpenTelemetry traces follow a request from browser to provider. Each gateway request leaves a log record, with a content-free guardrail verdict.
+  </Card>
+  <Card title="Credential vault" icon="lock" href="/console/secrets">
+    Provider keys and toolkit credentials stay in a vault. Projects use them without seeing them. Some providers need no key at all, through workload identity.
+  </Card>
+  <Card title="Your providers" icon="plug" href="/getting-started/configure-ai-provider">
+    Bring the model providers you already pay for. Elitea AI calls them with credentials you store, under rules you set.
+  </Card>
+</CardGroup>
+
+## Integrations on both sides
+
+Elitea AI connects to the tools your teams use, and to the systems your operators run.
+
+**In the workspace**, toolkits connect Jira, GitHub, Confluence, Azure DevOps, GitLab, Bitbucket, Slack, Salesforce, ServiceNow, SharePoint, Figma, Sonar, Xray, Zephyr Scale and more. The [toolkit catalogue](/reference/toolkit-catalogue) lists every type. Credentials stay in the project vault.
+
+**Over MCP, both ways.** Call your agents from Claude Code, Cursor or VS Code. Connect remote MCP servers as tools in Elitea AI. Nothing is exposed by default. See [MCP server](/integrations/mcp/mcp-server).
+
+**For operators**, audit and security records go to your SIEM. Signed webhooks trigger agents from GitHub, GitLab or your own systems, and report events back out. The same REST API powers the web app and your scripts, with OpenAPI documentation in the deployment.
+
+**For deployment**, two Helm charts install Elitea AI on Kubernetes, and Argo CD can manage it. First-party images are signed, with build provenance and an SBOM for each image. Verify a release before you run it.
 
 ## Clients
 
 <CardGroup cols={2}>
   <Card title="Web" icon="globe">
-    Use Elitea in the browser. The Console for administrators runs beside the workspace.
+    Work in the browser at `/app/`. Administer the platform at `/console/`. Read the documentation at `/docs/`, in the same deployment.
   </Card>
   <Card title="Desktop" icon="monitor">
-    Desktop builds ship for macOS, Windows and Linux. The macOS build is signed and notarised. The Windows and Linux builds are unsigned.
+    The same workspace, plus local work in your folders under approval rules. Builds ship for macOS, Windows and Linux. The macOS build is signed and notarised. The Windows and Linux builds are unsigned.
   </Card>
   <Card title="Mobile" icon="smartphone">
     Connect the mobile app to your deployment by address, or with a connect link.
   </Card>
   <Card title="Command line" icon="terminal" href="/integrations/apps/elitea-cli">
-    Install the beta command line with `npm install -g @elitea-ng/cli@beta`. It needs Node.js 22 or newer.
+    Install the beta command line with `npm install -g @elitea-ng/cli@beta`. It needs Node.js 22 or newer. Ask agents from scripts and CI, and keep agents as files in Git.
   </Card>
 </CardGroup>
 
+## How it works
+
+<Steps>
+<Step title="Install Elitea">
+Run the Compose stack on one host, or install the Helm chart on Kubernetes. Start with [Install Elitea](/getting-started/install).
+</Step>
+<Step title="Connect identity and models">
+Turn on SSO and add a model provider. Set budgets, roles and guardrails in the Console. See [Authentication](/console/authentication) and [Configure an AI provider](/getting-started/configure-ai-provider).
+</Step>
+<Step title="Connect your tools, then work">
+Connect the toolkits your teams need. Then chat, build agents and publish them to the Marketplace. Start with the [Chat quick start](/getting-started/chat-quick-start).
+</Step>
+</Steps>
+
 ## Run it yourself
 
-Elitea is self-hosted and open source under the Apache-2.0 licence. You run it on infrastructure you control.
+Elitea AI is self-hosted and open source under the Apache-2.0 licence. You run it on infrastructure you control. Your prompts, credentials and records stay in your deployment. Model calls go to the providers you configure.
 
 The Compose stack runs on one host, for evaluation and small teams. It bundles PostgreSQL, NATS, object storage (RustFS) and Qdrant.
 
-The Helm chart installs Elitea on Kubernetes. It bundles NATS and Qdrant. You bring PostgreSQL, object storage and an ingress controller.
-
-You also bring the model providers. Elitea calls the providers you configure, with credentials you store.
+The Helm chart installs Elitea AI on Kubernetes. It bundles NATS and Qdrant. You bring PostgreSQL, object storage and an ingress controller.
 
 Start with [Install Elitea](/getting-started/install). For Kubernetes, read the [deployment overview](/deployment/overview) and [Install with Helm](/deployment/helm-install).
 

@@ -84,7 +84,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Elitea AI Docs',
-      description: 'Chat, agents, pipelines, toolkits and platform administration in one workspace.',
+      description: 'The AI core your organisation runs itself: a self-hosted workspace and gateway with SSO, roles, budgets, guardrails, toolkits and audit.',
       logo: {
         light: './src/assets/elitea-lockup-on-light.svg',
         dark: './src/assets/elitea-lockup-on-dark.svg',
