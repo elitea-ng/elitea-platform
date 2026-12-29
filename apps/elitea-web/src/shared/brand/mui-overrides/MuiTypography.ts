@@ -20,8 +20,8 @@ import type { EliteaComponents } from '../theme-types';
  *
  * One colour is set here. MUI paints `color="error"` in `error.main`, the red of
  * a fill: as text it has 4.04:1 on the dark page. `role.danger` is the red of a
- * text (MuiTypography.contrast.test.tsx). `Link` is built on `Typography`, so a
- * link with `color="error"` follows it.
+ * text (MuiTypography.contrast.test.tsx; an alert's own background is not computed
+ * there). `Link` is built on `Typography`, so a link with `color="error"` follows it.
  */
 export const MuiTypography: EliteaComponents['MuiTypography'] = {
   defaultProps: {

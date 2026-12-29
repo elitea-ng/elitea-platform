@@ -26,6 +26,7 @@ describe('an error text', () => {
     for (const text of ['Not saved', 'Failed trace']) {
       expect(getComputedStyle(screen.getByText(text)).color, text).toBe('var(--el-palette-role-danger)');
     }
+    expect(getComputedStyle(screen.getByText('Failed trace')).textDecorationColor).toBe('var(--el-palette-role-danger)');
   });
 
   it.each(SCHEMES)('reads on the page, a card and a dialog, bare and in a hovered row, in %s', (scheme) => {

@@ -124,6 +124,7 @@ const READS: Record<string, string[]> = {
   danger: [
     'MuiButton | outlined error | color',
     'MuiButton | outlined error | borderColor',
+    'MuiLink | error | textDecorationColor',
     'MuiTypography | error | color',
   ],
   dangerFill: [
