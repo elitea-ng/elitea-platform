@@ -336,6 +336,7 @@ const OVERRIDE_SURFACES: Record<string, () => React.ReactElement> = {
       <Typography variant="headingLarge">headingLarge</Typography>
       <Typography variant="headingMedium">headingMedium</Typography>
       <Typography variant="headingSmall">headingSmall</Typography>
+      <Typography color="error">error</Typography>
     </>
   ),
 };
