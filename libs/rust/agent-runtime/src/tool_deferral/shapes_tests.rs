@@ -750,7 +750,13 @@ fn with_every_definition_sent_each_text_says_to_call_the_tool_by_its_own_name() 
     answers.push(read);
     answers.push(again);
     for answer in &answers {
-        let text = answer.to_string();
+        // The `error` may repeat the name the model asked for (`read_tools`);
+        // the rest of an answer is ours.
+        let mut ours = answer.clone();
+        if let Some(object) = ours.as_object_mut() {
+            object.remove("error");
+        }
+        let text = ours.to_string();
         assert!(
             !text.contains("call_tool") && !text.contains("index") && !text.contains("read_tools"),
             "{text}"
