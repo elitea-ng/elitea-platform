@@ -26,7 +26,7 @@ pub(crate) const MAX_BATCHED_READS: usize = MAX_FANOUT_CHILDREN;
 
 impl PostgresCheckpointer {
     #[cfg(test)]
-    pub(in crate::state) fn child_authority_for_test(
+    pub(crate) fn child_authority_for_test(
         &self,
         thread_id: String,
     ) -> Result<CheckpointWriterAuthority, PostgresCheckpointError> {
@@ -44,7 +44,7 @@ impl PostgresCheckpointer {
     }
 
     #[cfg(test)]
-    pub(in crate::state) async fn activate_children_with_origin_for_test(
+    pub(crate) async fn activate_children_with_origin_for_test(
         &self,
         authorities: Vec<CheckpointWriterAuthority>,
         budget_origin_execution_id: Option<&str>,

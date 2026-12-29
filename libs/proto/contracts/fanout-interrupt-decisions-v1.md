@@ -180,10 +180,12 @@ pause (`pipeline_static`) offers only `continue`, and a HITL node (`pipeline_hit
 - Idempotent on `(root_response_id, interrupt_key)` with byte equality of the canonical card and frontier (section 5).
   A replayed frame (same event id) is a no-op before the raise runs.
 - **Private frontier without a private channel.** The raw frozen child thread never leaves the Worker. Main stores the
-  frontier `{child_thread, fanout_node, ordinal}` derived from the card: `child_thread` is the member tier's `call_id`
-  (`fo1_…`, a digest of the frozen child thread, section 3.3), `fanout_node` is `fanout_v1.node`, `ordinal` is
-  `fanout_v1.ordinal`. The card must carry exactly one tier whose `call_id` starts with `fo1_`, and that tier's
-  `sibling_ordinal` must equal `fanout_v1.ordinal`.
+  frontier `{child_thread, fanout_node, ordinal}` derived from the card: `child_thread` is the leaf (last) member
+  tier's `call_id` (`fo1_…`, a digest of the frozen child thread, section 3.3), `fanout_node` is `fanout_v1.node`,
+  `ordinal` is `fanout_v1.ordinal`. A member card (`fanout_v1` non-null) carries 1–6 ordered tiers in
+  `parent_agent_path`, including 1–6 unique `fo1_` tiers (each with `sibling_ordinal` in `1..64`); the leaf `fo1_`
+  tier's `sibling_ordinal` must equal `fanout_v1.ordinal`. A coordinator card (`fanout_v1: null`) carries no `fo1_`
+  tier.
 - **Coordinator cards are refused until root pauses move** (section 10): a card with `fanout_v1: null` in an
   `agent_interrupt_pending` frame is invalid output in v1.1, so a response never has two pause authorities.
 

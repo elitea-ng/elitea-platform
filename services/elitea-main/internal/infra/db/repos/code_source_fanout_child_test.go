@@ -110,7 +110,7 @@ func TestFanoutCodeChildScopeResolvesItsOwnerAndFailsClosed(t *testing.T) {
 		"visit on another thread":           {f.access, f.scopeJSON(t, nil), "m1:item-three", "shout"},
 		"unknown scope field":               {f.access, json.RawMessage(strings.Replace(string(f.scopeJSON(t, nil)), `"kind"`, `"extra":1,"kind"`, 1)), "m1:item-two", "shout"},
 	}
-	run := func(name string, v visit) (scope.SourceDefinition, error) {
+	run := func(name string, v visit) (scope.SourceDefinition, string, string, error) {
 		tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{f.source.CanonicalWire, []byte(f.source.PreRedemptionVersion)}}}}
 		adapter, err := NewCodeDefinitionSourceAdapter(&ExecutionChildScopesRepository{})
 		if err != nil {
@@ -119,13 +119,13 @@ func TestFanoutCodeChildScopeResolvesItsOwnerAndFailsClosed(t *testing.T) {
 		return adapter.readOriginalCodeSource(t.Context(), tx, recoveryClaim().ExecutionID, 1, v.access, v.scope, "code_recovery", v.thread, v.node)
 	}
 	for name, v := range admitted {
-		source, err := run(name, v)
-		if err != nil || source.Reference != f.source.Reference || source.Instructions != fanoutInstructions {
-			t.Errorf("%s: the owner scope was not resolved: %v", name, err)
+		source, directKind, directNode, err := run(name, v)
+		if err != nil || directKind == "" || directNode == "" || source.Reference != f.source.Reference || source.Instructions != fanoutInstructions {
+			t.Errorf("%s: the owner scope was not resolved: kind=%q node=%q err=%v", name, directKind, directNode, err)
 		}
 	}
 	for name, v := range refused {
-		if source, err := run(name, v); err == nil || source.Reference != (scope.SourceReference{}) {
+		if source, _, _, err := run(name, v); err == nil || source.Reference != (scope.SourceReference{}) {
 			t.Errorf("%s: a forged or foreign scope was admitted", name)
 		}
 	}

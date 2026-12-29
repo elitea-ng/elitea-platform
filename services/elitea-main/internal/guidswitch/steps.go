@@ -54,8 +54,13 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 		return mapMarketplace(ctx, tx, env.Options.PublicProject)
 	}})
 	units = append(units, Unit{Key: "participants that are gone", Group: groupProject + 1, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
-		return mapGoneParticipants(ctx, tx, env.Plan, projects)
+		return mapGoneParticipants(ctx, tx, env.Plan, nil, true)
 	}})
+	for _, n := range projects {
+		units = append(units, Unit{Key: "participants that are gone:" + projectKey(n), Group: groupProject + 1, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+			return mapGoneParticipants(ctx, tx, env.Plan, []int64{n}, false)
+		}})
+	}
 	return units, nil
 }
 

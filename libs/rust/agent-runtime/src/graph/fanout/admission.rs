@@ -135,6 +135,18 @@ pub async fn run_with_child_permit<F: Future>(slot: ActivePermitSlot, future: F)
     ACTIVE_CHILD_PERMIT.scope(slot, future).await
 }
 
+/// Carry the caller's active child permit slot into `future` across a
+/// `tokio::spawn` boundary so nested fan-out runners can still yield it.
+pub fn carry_active_child_permit<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    let slot = ACTIVE_CHILD_PERMIT.try_with(Clone::clone).ok();
+    async move {
+        match slot {
+            Some(slot) => ACTIVE_CHILD_PERMIT.scope(slot, future).await,
+            None => future.await,
+        }
+    }
+}
+
 struct ReleasePermitGuard {
     slot: ActivePermitSlot,
     active: bool,

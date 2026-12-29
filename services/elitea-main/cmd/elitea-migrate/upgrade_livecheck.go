@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -24,9 +25,74 @@ import (
 const (
 	// liveScanLimit is the time the scan of stored keys and documents may take.
 	liveScanLimit = 5 * time.Minute
-	// liveCheckTotal is the time of the whole check before the stop.
-	liveCheckTotal = 10 * time.Minute
+	// Each check of the running database has a time of its own, so that a slow one
+	// cannot take the time of the others: the cheap checks that decide the most
+	// (the settings, the sealed secrets, the vaults) come first, the long reading of
+	// all numbers, keys and documents comes last. Together they fit in the 900 s of
+	// phase A (upgrade.Bounds.PhaseA).
+	liveSettingsLimit = 30 * time.Second
+	liveSecretsLimit  = 2 * time.Minute
+	liveVaultsLimit   = 2 * time.Minute
+	liveNumbersLimit  = 8 * time.Minute
 )
+
+// cannotRun says that an error is no answer of the check but a check that could not
+// run to its end: its time ran out, it was cancelled, or the connection was lost.
+// Such a check is NOT PROVEN, never a refusal. An error that comes from the data
+// (a secret that does not open, a form that is not read) is an answer.
+func cannotRun(err error) bool {
+	if err == nil {
+		return false
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && noAnswerCode(pgErr.Code) {
+		return true
+	}
+	var netErr net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) ||
+		pgconn.Timeout(err) || errors.As(err, &netErr) || strings.Contains(err.Error(), "conn closed")
+}
+
+// noAnswerCode says that a PostgreSQL error code is no answer of the data: the query
+// was cancelled or hit a statement timeout (57014), the server stopped or restarted
+// (57P01, 57P02, 57P03), there were too many connections (53300), the server ran out
+// of shared memory or locks (53200), the connection failed (class 08), or a
+// transaction could not be serialised (40001).
+func noAnswerCode(code string) bool {
+	switch code {
+	case "57014", "57P01", "57P02", "57P03", "53300", "53200", "40001":
+		return true
+	}
+	return strings.HasPrefix(code, "08")
+}
+
+// notProvenReason words an error that is no answer, without the bare "context deadline
+// exceeded": it names the time that the check had.
+func notProvenReason(err error, limit time.Duration) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "it did not finish in " + limit.String()
+	}
+	return err.Error()
+}
+
+// splitOpenErrors sorts the errors of the check of the sealed secrets: a column of a
+// store that this release adds is nothing, a check that could not run is NOT PROVEN,
+// and the rest (a secret that does not open) is a refusal.
+func splitOpenErrors(err error) (refusals, unproven []error) {
+	for _, leaf := range errorLeaves(err) {
+		var pgErr *pgconn.PgError
+		switch {
+		case errors.As(leaf, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "42703"):
+			// A column of a sealed store that this release adds: nothing is stored in it yet.
+		case cannotRun(leaf):
+			unproven = append(unproven, leaf)
+		default:
+			refusals = append(refusals, leaf)
+		}
+	}
+	return refusals, unproven
+}
 
 // announceNotProven shows what the check before the stop did not prove. It is a
 // block on the error output and a log record of its own, because a line among
@@ -85,14 +151,12 @@ func (s *surveyor) checkLive(ctx context.Context, env upgrade.Env) []error {
 		return nil
 	}
 	var unproven []string
-	notProven := func(what string, err error) {
-		unproven = append(unproven, what+": the check could not run ("+err.Error()+"); the preflight of the copy asks it again, after the stop")
+	notProven := func(what string, limit time.Duration, err error) {
+		unproven = append(unproven, what+": not proven, the check could not run ("+notProvenReason(err, limit)+"); the preflight of the copy asks it again, after the stop")
 	}
 	// Whatever was not proven is shown as one block at the end of the check, and
 	// again in the log, whatever else the check found.
 	defer func() { announceNotProven(ctx, env.Log, os.Stderr, unproven) }()
-	ctx, cancelScan := context.WithTimeout(ctx, liveCheckTotal)
-	defer cancelScan()
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil // Survey names the unusable URL
@@ -102,53 +166,62 @@ func (s *surveyor) checkLive(ctx context.Context, env upgrade.Env) []error {
 	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		notProven("connect", err)
+		notProven("connect", liveSettingsLimit, err)
 		return nil
 	}
 	defer pool.Close()
 	if err := pool.Ping(ctx); err != nil {
-		notProven("connect", err)
+		notProven("connect", liveSettingsLimit, err)
 		return nil
 	}
 
 	var problems []error
-	canon, err := tenantRows()
-	if err != nil {
-		notProven("tenant history", err)
-	} else if found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, liveScanLimit); err != nil {
-		notProven("keys, documents and tenant history", err)
-	} else {
-		for _, p := range found.Problems {
-			problems = append(problems, errors.New(p))
-		}
-		unproven = append(unproven, found.NotProven...)
+	// Each check has its own time. The questions that are cheap and decide the most
+	// come first.
+	settingsCtx, cancelSettings := context.WithTimeout(ctx, liveSettingsLimit)
+	for _, line := range s.selfCheckSettings(settingsCtx, pool) {
+		problems = append(problems, errors.New(line))
 	}
+	cancelSettings()
 
 	list := platformmigrations.IDColumns
 	if secrets, release, err := secretsStep(ctx, list, s.env.Lookup); err != nil {
-		notProven("sealed secrets", err)
+		notProven("sealed secrets", liveSecretsLimit, err)
 	} else {
-		defer release()
-		if err := secrets.CheckOpen(ctx, pool); err != nil {
-			for _, leaf := range errorLeaves(err) {
-				var pgErr *pgconn.PgError
-				if errors.As(leaf, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "42703") {
-					// A column of a sealed store that this release adds: nothing is stored in it yet.
-					continue
-				}
-				problems = append(problems, leaf)
+		secretsCtx, cancelSecrets := context.WithTimeout(ctx, liveSecretsLimit)
+		if err := secrets.CheckOpen(secretsCtx, pool); err != nil {
+			refusals, unread := splitOpenErrors(err)
+			problems = append(problems, refusals...)
+			if len(unread) > 0 {
+				notProven("sealed secrets", liveSecretsLimit, unread[0])
 			}
 		}
+		cancelSecrets()
+		release()
 	}
-	if report, err := v2secrets.NewHandler(pool).CheckVaultsOpen(ctx); err != nil {
-		notProven("vaults", err)
+
+	vaultsCtx, cancelVaults := context.WithTimeout(ctx, liveVaultsLimit)
+	if report, err := v2secrets.NewHandler(pool).CheckVaultsOpen(vaultsCtx); err != nil {
+		notProven("vaults", liveVaultsLimit, err)
 	} else if !report.OK() {
 		problems = append(problems, errors.New(report.String()))
 	} else if report.HalfWritten > 0 {
 		env.Log.WarnContext(ctx, "vaults with a key row and no data row (an old condition, not refused)", "count", report.HalfWritten)
 	}
-	for _, line := range s.selfCheckSettings(ctx, pool) {
-		problems = append(problems, errors.New(line))
+	cancelVaults()
+
+	numbersCtx, cancelNumbers := context.WithTimeout(ctx, liveNumbersLimit)
+	defer cancelNumbers()
+	canon, err := tenantRows()
+	if err != nil {
+		notProven("tenant history", liveNumbersLimit, err)
+	} else if found, err := guidswitch.CheckLive(numbersCtx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, liveScanLimit); err != nil {
+		notProven("numbers, keys, documents and tenant history", liveNumbersLimit, err)
+	} else {
+		for _, p := range found.Problems {
+			problems = append(problems, errors.New(p))
+		}
+		unproven = append(unproven, found.NotProven...)
 	}
 	return problems
 }

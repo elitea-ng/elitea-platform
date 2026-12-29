@@ -216,6 +216,17 @@ impl ParallelCheckpointAppender for FanoutTurnAuthority {
             .append_after_head(physical.as_ref(), &candidate)
             .await
     }
+
+    async fn settle_stopped_occurrence(
+        &self,
+        parent_thread_id: &str,
+        origin: &crate::agents::graph::ParallelChildOrigin,
+        child_threads: &[String],
+    ) -> Result<(), GraphError> {
+        self.inner
+            .settle_stopped_occurrence(parent_thread_id, origin, child_threads)
+            .await
+    }
 }
 
 #[async_trait]

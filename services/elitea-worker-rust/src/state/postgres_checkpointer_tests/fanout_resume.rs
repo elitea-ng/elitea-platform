@@ -525,6 +525,16 @@ impl ParallelCheckpointAppender for PostgresHolder {
     ) -> Result<String, GraphError> {
         self.0.append_after_head(expected, candidate).await
     }
+    async fn settle_stopped_occurrence(
+        &self,
+        parent_thread_id: &str,
+        origin: &ParallelChildOrigin,
+        child_threads: &[String],
+    ) -> Result<(), GraphError> {
+        self.0
+            .settle_stopped_occurrence(parent_thread_id, origin, child_threads)
+            .await
+    }
 }
 
 #[async_trait]

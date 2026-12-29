@@ -1650,9 +1650,21 @@ impl AgentEventProjector {
     ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
         validate_event_id(&event.id)?;
         validate_invocation_id(&event.invocation_id)?;
-        // A fan-out frame the Parallel node built: emitted as is, in order.
-        if let Some((frame_type, metadata)) = super::graph::fanout_frames::stamped_frame(event)
-            .map_err(|_| AgentEventProjectionError::invalid_state())?
+        let has_descendant_container = event
+            .provider_metadata
+            .contains_key(DESCENDANT_CONTAINER_INVOCATION_KEY);
+        let has_descendant_call = event
+            .provider_metadata
+            .contains_key(DESCENDANT_PARENT_CALL_KEY);
+        let has_descendant_checkpoint = event
+            .provider_metadata
+            .contains_key(DESCENDANT_CHECKPOINT_THREAD_KEY);
+        // Only consume `FANOUT_FRAME_METADATA_KEY` at the projector that owns
+        // this fan-out; frames routed from a descendant `/pt1:` tool pipeline
+        // must reach that descendant projector first so outer tiers overlay.
+        if !(has_descendant_container || has_descendant_call)
+            && let Some((frame_type, metadata)) = super::graph::fanout_frames::stamped_frame(event)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?
         {
             // PM-5: a member that paused or ended closes its inline stream; a
             // resumed inline branch streams through a fresh projector.
@@ -1680,7 +1692,13 @@ impl AgentEventProjector {
             }
             return Ok(batch);
         }
-        if let Some(tier) = inline_member_tier(event)? {
+        // Only consume `FANOUT_INLINE_MEMBER_KEY` at the projector that owns
+        // this fan-out; events routed from a descendant `/pt1:` tool pipeline
+        // must reach that descendant projector first so its outer tiers overlay
+        // cleanly.
+        if !(has_descendant_container || has_descendant_call)
+            && let Some(tier) = inline_member_tier(event)?
+        {
             return self.project_inline_member(event, &tier);
         }
         if let Some(projected) = super::pipeline::scoped_applications::project_root_scope_event(
@@ -1706,15 +1724,6 @@ impl AgentEventProjector {
             }
             return Ok(batch);
         }
-        let has_descendant_container = event
-            .provider_metadata
-            .contains_key(DESCENDANT_CONTAINER_INVOCATION_KEY);
-        let has_descendant_call = event
-            .provider_metadata
-            .contains_key(DESCENDANT_PARENT_CALL_KEY);
-        let has_descendant_checkpoint = event
-            .provider_metadata
-            .contains_key(DESCENDANT_CHECKPOINT_THREAD_KEY);
         if !(has_descendant_container || has_descendant_call)
             && let Some(child_interrupt) = nested_pipeline_interrupt_child_event(
                 event,
@@ -3862,7 +3871,7 @@ impl AgentEventProjector {
                 .values()
                 .all(|active| active.fanout_member)
             && self.active_tools.len() + calls.len()
-                <= elitea_agent_runtime::graph::fanout_budget::MAX_PARALLEL_BRANCHES
+                <= elitea_agent_runtime::graph::fanout_budget::MAX_CHILD_THREADS
             && calls.iter().all(|call| {
                 call.call_id
                     .is_none_or(|id| !self.active_tools.contains_key(id))
@@ -7652,7 +7661,14 @@ fn overlay_hierarchy_value(
         return Ok(());
     };
     overlay_hierarchy_object(object, prefix)?;
-    for key in ["metadata", "tool_meta", "hitl_interrupt", "message"] {
+    for key in [
+        "metadata",
+        "tool_meta",
+        "hitl_interrupt",
+        "message",
+        "interrupt_card_v1",
+        "fanout_member_status_v1",
+    ] {
         if let Some(child) = object.get_mut(key) {
             overlay_hierarchy_value(child, prefix, depth + 1)?;
         }

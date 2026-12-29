@@ -153,9 +153,11 @@ func VerifyProvider(ctx context.Context, pool *pgxpool.Pool, provider string, ra
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	for _, t := range plan.Shared {
-		problems = append(problems, verifyTable(ctx, tx, t, t.Schema)...)
+	shared, err := verifySharedTables(ctx, tx, plan.Shared)
+	if err != nil {
+		return nil, err
 	}
+	problems = append(problems, shared...)
 	if exists, err := tableExists(ctx, tx, "elitea_switch.saved"); err != nil {
 		return nil, err
 	} else if exists {

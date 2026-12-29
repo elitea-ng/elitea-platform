@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -583,5 +585,79 @@ func TestSavedApplicationCallNameGoldenVector(t *testing.T) {
 	}
 	if got, want := SavedApplicationCallName(app, version), "elitea_agent_1aa7907bce80f17957172b09"; got != want {
 		t.Fatalf("name %q, want %q", got, want)
+	}
+}
+
+func TestSavedChildEdgeAdmitsDirectCode(t *testing.T) {
+	const yamlSrc = `entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: map_code
+    max_items: 4
+  - id: map_code
+    type: code
+    language: python
+    code: '1'
+  - id: gather
+    type: parallel
+    branches: [{id: left, node: par_code}]
+  - id: par_code
+    type: code
+    language: python
+    code: '2'
+  - id: unowned_code
+    type: code
+    language: python
+    code: '3'
+`
+	raw, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": yamlSrc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := objectids.ProjectIDFromTestNumber(7)
+	if got, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "map_code", Ordinal: 0}, project); err != nil || got != (SavedChild{}) {
+		t.Fatalf("direct map_item code: got %+v err=%v", got, err)
+	}
+	if got, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "parallel_branch", NodeID: "gather", OwnedNodeID: "par_code", Ordinal: 0}, project); err != nil || got != (SavedChild{}) {
+		t.Fatalf("direct parallel_branch code: got %+v err=%v", got, err)
+	}
+	if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "agent_graph", NodeID: "unowned_code"}, project); err == nil {
+		t.Fatal("agent_graph must not admit a code node")
+	}
+	if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "unowned_code", Ordinal: 0}, project); err == nil {
+		t.Fatal("map_item must not admit an unowned code node")
+	}
+}
+
+func TestSavedChildEdgeCapsParallelBranchesAtSixteen(t *testing.T) {
+	buildParallel := func(count int) []byte {
+		var b strings.Builder
+		b.WriteString("entry_point: gather\nnodes:\n  - id: gather\n    type: parallel\n    branches:\n")
+		for i := range count {
+			node := "b" + strconv.Itoa(i)
+			b.WriteString("      - {id: " + node + ", node: " + node + "}\n")
+		}
+		for i := range count {
+			node := "b" + strconv.Itoa(i)
+			b.WriteString("  - id: " + node + "\n    type: code\n    language: python\n    code: '1'\n")
+		}
+		raw, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": b.String()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	project := objectids.ProjectIDFromTestNumber(7)
+	raw16 := buildParallel(maxParallelBranches)
+	if _, err := SavedChildEdge(raw16, scope.OriginalFamily{Kind: "parallel_branch", NodeID: "gather", OwnedNodeID: "b15", Ordinal: maxParallelBranches - 1}, project); err != nil {
+		t.Fatalf("16th parallel branch (ordinal 15) refused: %v", err)
+	}
+	if _, err := SavedChildEdge(raw16, scope.OriginalFamily{Kind: "parallel_branch", NodeID: "gather", OwnedNodeID: "b15", Ordinal: maxParallelBranches}, project); err == nil {
+		t.Fatal("parallel_branch at ordinal 16 was admitted")
+	}
+	raw17 := buildParallel(maxParallelBranches + 1)
+	if _, err := SavedChildEdge(raw17, scope.OriginalFamily{Kind: "parallel_branch", NodeID: "gather", OwnedNodeID: "b0", Ordinal: 0}, project); err == nil {
+		t.Fatal("parallel node with 17 branches was admitted")
 	}
 }

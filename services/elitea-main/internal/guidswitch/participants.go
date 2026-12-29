@@ -13,8 +13,10 @@ import (
 // turn is one of the targets of its list, by position), so a number that names
 // nothing becomes a GUID that names nothing, the same one everywhere, and no row or
 // element is lost. It runs after the map of every project, while all columns
-// still hold numbers.
-func mapGoneParticipants(ctx context.Context, tx pgx.Tx, plan *Plan, projects []int64) (map[string]any, error) {
+// still hold numbers. The shared tables are one unit and each project is a unit of its
+// own: one transaction over the tables of about 1,000 projects keeps more locks than
+// max_locks_per_transaction gives.
+func mapGoneParticipants(ctx context.Context, tx pgx.Tx, plan *Plan, projects []int64, shared bool) (map[string]any, error) {
 	var total int64
 	add := func(t *Table, sc sqlCtx) error {
 		qualified := t.Qualified(sc.schema)
@@ -49,6 +51,9 @@ ON CONFLICT (kind, project_id, old_id) DO NOTHING`, c.scopeSQL(sc, ident), numbe
 		return nil
 	}
 	for _, t := range plan.Shared {
+		if !shared {
+			break
+		}
 		if err := add(t, sqlCtx{schema: t.Schema, shared: true}); err != nil {
 			return nil, err
 		}

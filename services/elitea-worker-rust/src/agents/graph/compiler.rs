@@ -100,8 +100,10 @@ use super::{pipeline_completed_event, pipeline_result_event};
 use map_compiler::validate_map_ownership;
 pub(crate) use parallel_compiler::refuse_child_parallel;
 use parallel_compiler::validate_parallel_ownership;
-#[allow(unused_imports)] // The binding is staged behind the Parallel gate.
-pub(crate) use parallel_compiler::{ChildFanout, ParallelCompilerBinding, RootSessionSource};
+#[allow(unused_imports)]
+pub(crate) use parallel_compiler::{
+    ChildFanout, ParallelCompilerBinding, RootSessionSource, current_member_parallel_binding,
+};
 
 pub(crate) const MAX_PIPELINE_YAML_BYTES: usize = 512 * 1024;
 pub(crate) use elitea_agent_runtime::graph::PIPELINE_YAML_BUDGET;
@@ -2299,6 +2301,30 @@ impl PipelineDefinition {
     }
 
     #[must_use]
+    pub(crate) fn has_code_debug(&self) -> bool {
+        self.nodes.iter().any(|node| match node {
+            PipelineNodeDefinition::Code(code) => code.debug(),
+            _ => false,
+        })
+    }
+
+    #[must_use]
+    pub(crate) fn has_code_workspace(&self) -> bool {
+        self.nodes.iter().any(|node| match node {
+            PipelineNodeDefinition::Code(code) => code.has_workspace(),
+            _ => false,
+        })
+    }
+
+    #[must_use]
+    pub(crate) fn has_platform_broker(&self) -> bool {
+        self.nodes.iter().any(|node| match node {
+            PipelineNodeDefinition::Code(code) => code.platform_client(),
+            _ => false,
+        })
+    }
+
+    #[must_use]
     pub(crate) fn has_http_nodes(&self) -> bool {
         self.nodes
             .iter()
@@ -2315,6 +2341,19 @@ impl PipelineDefinition {
     #[must_use]
     pub(crate) fn is_fanout_owned_node(&self, id: &str) -> bool {
         self.parallel_owned_nodes.contains(id) || self.map_owned_nodes.contains(id)
+    }
+
+    /// Whether any non-fan-out-owned LLM node selects the `ask_user` internal tool.
+    #[must_use]
+    pub(crate) fn has_unowned_ask_user_selection(&self) -> bool {
+        self.nodes.iter().any(|node| match node {
+            PipelineNodeDefinition::Llm(llm) if !self.is_fanout_owned_node(llm.id()) => {
+                llm.tool_selections().iter().any(|selection| {
+                    selection.alias() == crate::agents::internal_tools::ASK_USER_TOOLSET_NAME
+                })
+            }
+            _ => false,
+        })
     }
 
     fn unowned_code_definitions(&self) -> impl Iterator<Item = &CodeNodeDefinition> {
