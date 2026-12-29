@@ -58,7 +58,7 @@ export function resolveAnyOfDefault(schema: ToolPropertySchema): unknown {
 }
 
 /** The choices of a string field: its own `enum`, else the one an `Optional[Literal[...]]` branch lists in `anyOf`. */
-export function enumChoices(schema: ToolPropertySchema): readonly string[] {
+function enumChoices(schema: ToolPropertySchema): readonly string[] {
   if (schema.enum?.length) return schema.enum;
   return schema.anyOf?.find((branch) => branch.enum?.length)?.enum ?? [];
 }
