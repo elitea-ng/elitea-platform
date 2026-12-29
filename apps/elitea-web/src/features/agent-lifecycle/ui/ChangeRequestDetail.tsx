@@ -57,11 +57,11 @@ export function ChangeRequestDetail({
         </Alert>
       )}
       <MarketplaceNote request={request} />
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         <ShortIds text={proposalLine(request)} />
       </Typography>
       {request.decided_at !== null && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="change-request-decision">
+        <Typography variant="bodySmall" data-testid="change-request-decision">
           <ShortIds text={t('features.agentLifecycle.changeRequest.decided', 'Decided by {{who}} on {{when}}{{reason}}', {
             who: formatUser(request.decided_by),
             when: formatWhen(request.decided_at),
@@ -101,7 +101,7 @@ function Approvals({ request }: { readonly request: AgentChangeRequest }): React
         })}
       </Typography>
       {request.approvals.length === 0 ? (
-        <Typography variant="bodySmall" color="text.secondary" component="div">
+        <Typography variant="bodySmall" component="div">
           {t('features.agentLifecycle.changeRequest.noApprovals', 'No approvals yet.')}
         </Typography>
       ) : (
@@ -124,7 +124,7 @@ function Approvals({ request }: { readonly request: AgentChangeRequest }): React
   );
 }
 
-const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
 const listSx: SxProps<Theme> = { margin: 0, paddingLeft: '1.25rem' };
 
 /** What an open upgrade or upstream merge leaves untouched until it is approved (ADR-0051 decision 4). */

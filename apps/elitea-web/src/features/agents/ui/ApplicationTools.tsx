@@ -18,6 +18,7 @@ import type { AgentToolAssociation } from '../lib/types';
 import { useIsMcpVisible } from '../api/useIsMcpVisible';
 
 import { AgentInternalToolSwitch } from './AgentInternalToolSwitch';
+import { ModuleKeepReady, type ModuleKeepReadyState } from './ModuleKeepReady';
 import { ToolMenu } from './ToolMenu';
 import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
@@ -95,8 +96,9 @@ export interface ApplicationToolsProps {
    * renders from. The tool appeared only after a manual page reload.
    */
   readonly onToolsChanged?: (() => void) | undefined;
+  /** "Keep ready" of the built-in modules (ADR-0073). Absent: the switch is not offered. */
+  readonly keepReady?: ModuleKeepReadyState | undefined;
   readonly disabled?: boolean | undefined;
-  readonly hidePythonSandbox?: boolean | undefined;
   readonly isPipeline?: boolean | undefined;
   /**
    * Replaces the attach menu and the tool cards (issue 3541). A pipeline's nodes pick its tools,
@@ -119,8 +121,8 @@ export function ApplicationTools({
   versionId,
   renderToolCard,
   onToolsChanged,
+  keepReady,
   disabled,
-  hidePythonSandbox = false,
   isPipeline = false,
   toolList,
   sx,
@@ -164,7 +166,7 @@ export function ApplicationTools({
 
   const shouldShowInternalTools = isPipeline
     ? pipelineVisibleTools.length > 0
-    : !hidePythonSandbox && sortedInternalTools.length > 0;
+    : sortedInternalTools.length > 0;
 
   const markedDuplicateTools = useMemo(
     () =>
@@ -225,8 +227,8 @@ export function ApplicationTools({
                   </Typography>
                   <Box sx={internalToolsGridSx}>
                     {pipelineVisibleTools.map((tool) => (
+                      <Box key={tool.name}>
                       <AgentInternalToolSwitch
-                        key={tool.name}
                         name={tool.name}
                         title={tool.title}
                         icon={tool.icon}
@@ -236,6 +238,14 @@ export function ApplicationTools({
                         infoTooltip={tool.infoTooltip}
                         unavailableReason={tool.unavailableReason}
                       />
+                      <ModuleKeepReady
+                        name={tool.name}
+                        title={tool.title}
+                        state={keepReady}
+                        moduleOn={internalTools.includes(tool.name)}
+                        disabled={disabled}
+                      />
+                      </Box>
                     ))}
                   </Box>
                   {!isPipeline && canToggleTools && (

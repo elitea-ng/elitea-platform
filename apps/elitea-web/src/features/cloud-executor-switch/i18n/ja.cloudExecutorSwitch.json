@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "既定はオンです",
   "features.cloudExecutorSwitch.option.off": "オフ",
   "features.cloudExecutorSwitch.option.on": "オン",
-  "features.cloudExecutorSwitch.platformOff": "このデプロイメントではクラウドエグゼキューターがオフになっているため、すべてのプロジェクトで「クラウドに送信」がオフです。管理者は、管理画面の構成、クラウドエグゼキューターでオンにできます。",
+  "features.cloudExecutorSwitch.platformOff": "このデプロイメントではクラウドエグゼキューターがオフになっているため、すべてのプロジェクトで「クラウドに送信」がオフです。管理者は「コンソール › プラットフォーム › クライアントアプリケーション › 設定」でオンにできます。",
   "features.cloudExecutorSwitch.project.section": "クラウドに送信 (クラウドエグゼキューター)",
   "features.cloudExecutorSwitch.readOnly.project": "プロジェクト管理者のみが変更できます。",
   "features.cloudExecutorSwitch.source.default": "プロジェクトの既定に従っています",

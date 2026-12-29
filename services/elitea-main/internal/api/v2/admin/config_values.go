@@ -271,7 +271,7 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.reason})
 			return
 		}
-		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) {
+		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) || errors.Is(err, errProjectBackupsReasonRequired) || errors.Is(err, errMaintenanceReasonRequired) || errors.Is(err, errSecretHostsReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
 			})
@@ -531,6 +531,13 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 
+	// The default_secrets section as stored before the save: the setting that
+	// requires a list of allowed hosts is audited when a save changes it.
+	secretHostsPrior, err := readSecretHostsPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+
 	// The agentic_administration section as stored before the save: its audit
 	// event says what the save widened, and a kill switch turned off runs the
 	// subscribers once the save has committed.
@@ -553,10 +560,20 @@ func (h *Handler) storeSectionValues(
 	if err := requireMaintenanceReason(ctx, section, maintenancePrior, values); err != nil {
 		return err
 	}
+	if err := requireSecretHostsReason(ctx, section, secretHostsPrior, values); err != nil {
+		return err
+	}
 	if err := validateCodingClientsValues(section, codingPrior, values); err != nil {
 		return err
 	}
 	if err := requireCodingClientsReason(ctx, section, codingPrior, values); err != nil {
+		return err
+	}
+	backupsPrior, err := readProjectBackupsPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+	if err := requireProjectBackupsReason(ctx, section, backupsPrior, values); err != nil {
 		return err
 	}
 	if section == codingclients.Section {
@@ -631,12 +648,20 @@ func (h *Handler) storeSectionValues(
 	if err := recordDelegationTx(ctx, tx, section, delegationPrior, values, author); err != nil {
 		return err
 	}
+	// A default_secrets save that changes require_secret_hosts is one
+	// config.changed event; turning it off raises platform.control_disabled.
+	if err := recordSecretHostsTx(ctx, tx, section, secretHostsPrior, values, author); err != nil {
+		return err
+	}
 	// Every agentic_administration save is one config.changed event; a
 	// widening one raises platform.control_disabled (ADR-0064 section 9).
 	if err := recordAgenticAdministrationTx(ctx, tx, section, agenticPrior, values, author); err != nil {
 		return err
 	}
 	if err := recordCodingClientsTx(ctx, tx, section, codingPrior, values, author); err != nil {
+		return err
+	}
+	if err := recordProjectBackupsTx(ctx, tx, section, backupsPrior, values, author); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

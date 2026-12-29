@@ -20,8 +20,8 @@
  * "Show all" collapsing — a fresh agent shows only its first
  * `max(4, selectedCount)` internal tools sorted with enabled ones first, and
  * with none enabled that is exactly 4 of the (at least) 8 in
- * `INTERNAL_TOOLS_LIST`. Two of the three ELITEA-0141 names — Python sandbox
- * (`pyodide`) and Smart Tools Selection (`lazy_tools_mode`) — sort behind
+ * `INTERNAL_TOOLS_LIST`. One of the ELITEA-0141 names — Python sandbox
+ * (`pyodide`) — sorts behind
  * that fold on a brand-new agent, so "Show all" has to be clicked before
  * they exist on screen at all.
  */
@@ -36,11 +36,11 @@ function uniqueName(stem: string): string {
 
 /*
  * ELITEA-0141 (Toolkits-section half) — the section is visible with at
- * least the three named switches (Smart Tools Selection, Python sandbox,
- * Data Analysis), each carrying its own real `role="switch"` control.
+ * least the named switches (Python sandbox, Data Analysis; Smart Tools
+ * Selection is gone, ADR-0073), each carrying its own real `role="switch"` control.
  */
-/* onetest: ELITEA-0141 — the toolkits section shows Smart Tools Selection, Python sandbox and Data Analysis switches */
-test('J14c-tools: the toolkits section shows Smart Tools Selection, Python sandbox and Data Analysis switches', async ({
+/* onetest: ELITEA-0141 — the toolkits section shows Python sandbox and Data Analysis switches and no Smart Tools Selection */
+test('J14c-tools: the toolkits section shows Python sandbox and Data Analysis switches and no Smart Tools Selection', async ({
   page,
   request,
 }) => {
@@ -55,8 +55,8 @@ test('J14c-tools: the toolkits section shows Smart Tools Selection, Python sandb
     await expect(toolkitsSection).toBeVisible({ timeout: 20_000 });
 
     // Data Analysis sorts inside the default fold (index 2 of the
-    // `INTERNAL_TOOLS_LIST` order); Python sandbox and Smart Tools Selection
-    // do not — "Show all" must be clicked to reach them, and only if the
+    // `INTERNAL_TOOLS_LIST` order); Python sandbox
+    // does not — "Show all" must be clicked to reach it, and only if the
     // fold control exists at all (a build with fewer than 5 internal tools
     // would never render one).
     const showAll = toolkitsSection.getByRole('button', { name: /show all/i });
@@ -76,9 +76,39 @@ test('J14c-tools: the toolkits section shows Smart Tools Selection, Python sandb
     await expect(pythonSandbox).toContainText('Python sandbox');
     await expect(pythonSandbox.getByRole('switch')).toBeVisible();
 
-    await expect(smartToolSelection, 'Smart Tools Selection switch must be present').toBeVisible({ timeout: 10_000 });
-    await expect(smartToolSelection).toContainText('Smart Tools Selection');
-    await expect(smartToolSelection.getByRole('switch')).toBeVisible();
+    // ADR-0073: the module is gone; the platform sends a short list of tools by itself.
+    await expect(smartToolSelection).toHaveCount(0);
+  } finally {
+    await deleteAgent(request, agent.id);
+  }
+});
+
+/*
+ * ADR-0073, story 4812 — Keep ready on a built-in module: the switch shows
+ * about how many tokens it adds, and turning it on is saved with the version
+ * and still on after a reload.
+ */
+test('J14d-tools: Keep ready of a module shows its cost and survives a reload', async ({ page, request }) => {
+  const agent = await createAgent(request, uniqueName('keep-ready'));
+  try {
+    await page.goto(`${BASE_URL}/app/agents/all/${agent.id}`);
+    const toolkitsSection = page.getByTestId('edit-application-configuration-tab-panel').getByTestId('agent-toolkits-section');
+    await expect(toolkitsSection).toBeVisible({ timeout: 20_000 });
+
+    // Attachments is in the default fold. Turn the module on, then Keep ready appears under it.
+    await toolkitsSection.getByTestId('internal-tool-attachments').getByRole('switch').check();
+    const keepReady = toolkitsSection.getByTestId('keep-ready-module-attachments');
+    await expect(keepReady).toBeVisible({ timeout: 10_000 });
+    await expect(keepReady.getByTestId('keep-ready-module-attachments-tokens')).toContainText(/about \d+ tokens/i);
+    await keepReady.getByRole('switch').check();
+
+    await page.getByRole('button', { name: /^save$/i }).click();
+    await page.reload();
+    const again = page
+      .getByTestId('edit-application-configuration-tab-panel')
+      .getByTestId('agent-toolkits-section')
+      .getByTestId('keep-ready-module-attachments');
+    await expect(again.getByRole('switch')).toBeChecked({ timeout: 20_000 });
   } finally {
     await deleteAgent(request, agent.id);
   }

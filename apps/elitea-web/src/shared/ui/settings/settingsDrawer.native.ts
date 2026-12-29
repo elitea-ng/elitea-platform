@@ -50,6 +50,7 @@ export const nativeSectionGroupSx: SxProps<Theme> = {
 
 export const nativeSectionHeaderSx: SxProps<Theme> = (theme) => ({
   display: 'block',
+  margin: 0,
   ...typeScale(theme.typography.labelSmall),
   fontWeight: 600,
   color: theme.vars.palette.text.metrics,

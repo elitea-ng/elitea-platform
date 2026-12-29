@@ -68,6 +68,9 @@ pub const FALLBACK_LIMITS: ModelContextLimits = ModelContextLimits {
     context_window_fallback: true,
     max_output_fallback: true,
     max_input_tokens: None,
+    // Tools on demand is not on the desktop yet (ADR-0073, story 4815): the
+    // local loop sends every tool definition, as "Send all" does.
+    send_all_tools: false,
 };
 
 /// The largest model request body the budget lets through (the worker's).
@@ -237,6 +240,9 @@ fn limits_of(item: &Value) -> Option<ModelContextLimits> {
         context_window_fallback: window.is_none(),
         max_output_fallback: output.is_none(),
         max_input_tokens: input,
+        // The local loop sends every definition whatever the model says
+        // (ADR-0073, story 4815 brings tools on demand to the desktop).
+        send_all_tools: false,
     };
     valid(&limits).then_some(limits)
 }

@@ -13,17 +13,20 @@ import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { usePermissionSet, usePermissionSetSettled } from '@/widgets/sidebar';
 import { SETTINGS_LAYOUT } from '@/shared/ui/settings/settings.constants';
-import { type SettingsSection, SettingsDrawer } from '@/shared/ui/settings/SettingsDrawer';
+import { SettingsMenu } from './SettingsMenu';
+import type { SettingsSection } from '@/shared/ui/settings/SettingsDrawer';
 import {
   type SettingsSectionGates,
   PERMISSION_GATED_TABS,
   SECURITY_VIEW_PERMISSION,
   WORKFORCE_MANAGE_PERMISSION,
   MONITORING_READ_PERMISSION,
+  BACKUP_PERMISSION,
   buildSettingsSections,
   isTabHidden,
   isTabPending,
 } from './settingsSections';
+import { SettingsPageCrumb, SettingsPageTitleProvider } from '@/shared/ui/settings/SettingsPageTitle';
 import { DEFAULT_SETTINGS_TAB, SettingsRedirect } from '@/shared/ui/settings/SettingsRedirect';
 
 /**
@@ -53,6 +56,13 @@ function usePersonalProjectId(): string | undefined {
   const context: unknown = useRouteContext({ strict: false });
   if (typeof context !== 'object' || context === null) return undefined;
   return (context as PersonalProjectIdContext).auth?.getUser?.()?.personal_project_id;
+}
+
+/** The search keys one page owns: they stay behind when the person moves to another row. */
+const PAGE_SEARCH_KEYS = ['tab', 'scope', 'user_id', 'date_from', 'date_to'];
+
+function omitPageSearch(search: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(search).filter(([key]) => !PAGE_SEARCH_KEYS.includes(key)));
 }
 
 export function SettingsLayout() {
@@ -124,6 +134,7 @@ export function SettingsLayout() {
     workforceManager: permissions.has(WORKFORCE_MANAGE_PERMISSION),
     securityViewer: permissions.has(SECURITY_VIEW_PERMISSION),
     monitoringViewer: permissions.has(MONITORING_READ_PERMISSION),
+    backupAdmin: permissions.has(BACKUP_PERMISSION),
   };
   const sections: SettingsSection[] = buildSettingsSections(gates);
 
@@ -183,18 +194,20 @@ export function SettingsLayout() {
     // `sections` list itself: the tab is omitted entirely rather than left
     // clickable and redirected here, so `SettingsRedirect` never has to decide
     // what an operator following a stale link to a hidden tab should see.
-    void navigate({ to: '/settings/$tab', params: { tab: tabId }, search: (previous) => previous });
+    // The search of the page being left (`tab`, `scope`, `user_id`, the date range) belongs to that page: it
+    // does not travel to the next one.
+    void navigate({
+      to: '/settings/$tab',
+      params: { tab: tabId },
+      search: (previous) => omitPageSearch(previous as Record<string, unknown>),
+    });
   };
+
+  const currentLabel = sections.flatMap((section) => section.tabs).find((tab) => tab.id === currentTab)?.label ?? '';
 
   return (
     <Box sx={styles.container}>
-      <Box sx={NATIVE ? styles.nativeDrawer : styles.drawer}>
-        <SettingsDrawer
-          sections={sections}
-          onItemClick={handleItemClick}
-          variant={NATIVE ? 'native' : 'web'}
-        />
-      </Box>
+      <SettingsMenu sections={sections} currentLabel={currentLabel} onItemClick={handleItemClick} native={NATIVE} />
       {/* A <section>, not a second <main>. `widgets/app-shell/ui/AppShell.tsx`
         * already wraps this whole route in the page's one <main> landmark.
         * So `component="main"` here nested a landmark inside itself, which is
@@ -207,7 +220,10 @@ export function SettingsLayout() {
         aria-label={t('shared.ui.settings.drawer.title', 'Settings')}
         sx={styles.mainContent}
       >
-        {isTabPending(currentTab, gates) ? null : <Outlet />}
+        <SettingsPageTitleProvider title={currentLabel}>
+          {currentLabel === '' ? null : <SettingsPageCrumb title={currentLabel} />}
+          {isTabPending(currentTab, gates) ? null : <Outlet />}
+        </SettingsPageTitleProvider>
       </Box>
       <SettingsRedirect />
     </Box>
@@ -222,22 +238,12 @@ const NATIVE = import.meta.env.MODE === 'desktop';
 
 /** @type {MuiSx} */
 const styles: Record<string, SxProps<Theme>> = {
-  container: {
+  container: (theme) => ({
     display: 'flex',
     height: '100%',
-  },
-  drawer: (theme) => ({
-    width: SETTINGS_LAYOUT.DRAWER_WIDTH,
-    flexShrink: 0,
-    height: '100%',
-    backgroundColor: theme.vars.palette.background.secondary,
-    borderRight: `0.0625rem solid ${theme.vars.palette.border.table ?? 'transparent'}`,
-    boxSizing: 'border-box',
+    // A narrow window stacks the menu (a button, see `SettingsMenu`) above the page.
+    [theme.breakpoints.down('md')]: { flexDirection: 'column' },
   }),
-  nativeDrawer: {
-    flexShrink: 0,
-    height: '100%',
-  },
   mainContent: (theme) => ({
     flexGrow: 1,
     minWidth: 0,
@@ -245,5 +251,6 @@ const styles: Record<string, SxProps<Theme>> = {
     background: theme.vars.palette.background.settingsPage,
     maxWidth: NATIVE ? undefined : `calc(100% - ${SETTINGS_LAYOUT.DRAWER_WIDTH})`,
     overflow: 'auto',
+    [theme.breakpoints.down('md')]: { maxWidth: 'none', minHeight: 0, height: 'auto', flexBasis: 0 },
   }),
 };

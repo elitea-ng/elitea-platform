@@ -478,6 +478,26 @@ pub trait SubAgentHost: Send + Sync {
         model: Option<&str>,
     ) -> Result<Arc<dyn Llm>, HostError>;
 
+    /// As [`Self::bind_model`], with the child's own `read_tools` and
+    /// `call_tool` state (ADR-0073): a host that defers tool definitions in
+    /// its model requests puts `surface` on the model's invocation. The
+    /// runtime binds the two tools to the child. The default ignores it, so
+    /// the child's model sends every definition.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::bind_model`].
+    fn bind_model_with_surface(
+        &self,
+        child: &ChildIdentity,
+        system_instruction: &str,
+        model: Option<&str>,
+        surface: &Arc<crate::tool_deferral_tools::ToolSurfaceControl>,
+    ) -> Result<Arc<dyn Llm>, HostError> {
+        let _ = surface;
+        self.bind_model(child, system_instruction, model)
+    }
+
     /// The tools offered to one child, before the runtime's read-only filter
     /// ([`ChildToolset`]). A host wraps them for its own recording here (the
     /// child's calls go to the transcript under [`ChildIdentity`]).
@@ -560,6 +580,12 @@ pub trait SubAgentHost: Send + Sync {
 
     /// One of the child's adk events, in its stream's order.
     fn event(&self, _child: &ChildIdentity, _event: &Event) {}
+
+    /// The run's date (issue 4932): each message a child receives carries the
+    /// platform note ([`crate::run_clock::RunClock::note`]). `None`: none.
+    fn run_clock(&self) -> Option<crate::run_clock::RunClock> {
+        None
+    }
 
     /// The child settled (answered, failed, ran out, or was stopped). Once
     /// per run of the child: a `send_input` that continues it settles again.

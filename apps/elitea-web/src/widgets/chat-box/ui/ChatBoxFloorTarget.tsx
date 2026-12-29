@@ -89,8 +89,8 @@ export function ChatBoxFloorTarget(props: ChatBoxFloorTargetProps): ReactNode {
           paddingX: 1,
           paddingY: 0.25,
           borderRadius: theme.vars.shape.radiusMd,
-          border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-          color: theme.vars.palette.text.secondary,
+          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+          color: theme.vars.palette.role.text,
         })}
       >
         <Typography variant="labelSmall" color="inherit">{label}</Typography>

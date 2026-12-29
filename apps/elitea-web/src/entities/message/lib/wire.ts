@@ -30,7 +30,8 @@ export interface MessageItemWire {
  */
 export interface MessageAuthorWire {
   readonly id: string;
-  readonly meta?: { readonly user_name?: string; readonly user_avatar?: string };
+  /** `restored_from_backup`: a writer a restore made from a name in the file, with no account behind it. */
+  readonly meta?: { readonly user_name?: string; readonly user_avatar?: string; readonly restored_from_backup?: boolean };
   readonly entity_meta?: { readonly email?: string; readonly id?: string };
 }
 
@@ -54,6 +55,7 @@ export interface MessageParticipantWire {
     readonly tools?: readonly MessageParticipantToolWire[];
     readonly user_name?: string;
     readonly user_avatar?: string;
+    readonly restored_from_backup?: boolean;
     readonly name?: string;
     readonly icon_meta?: unknown;
   };
@@ -224,6 +226,8 @@ export interface HitlInterruptRawWire {
 
 /** `message_group.meta` (lines 45, 121, 131-139, 271-275). */
 export interface MessageGroupMetaWire {
+  /** Set on every message a project restore wrote (issue 3920): closed history. */
+  readonly restored_from_backup?: boolean;
   readonly node_recovery_required_v1?: unknown;
   readonly execution_generation?: string;
   readonly pipeline_static_v1?: unknown;

@@ -5,29 +5,56 @@ description: "Where project and personal configuration live in Elitea, and who c
 
 Select **Settings** in the sidebar to manage Elitea at two levels: **project** settings, which apply to everyone in the current project, and **personal** settings, which apply only to you across every project.
 
-<Screenshot id="settings-drawer" alt="The Settings drawer listing project and personal sections" />
+<Screenshot id="settings-drawer" alt="The Settings menu with its groups" />
 
-## Project settings
+## The menu
+
+The menu is in groups, and each group is a heading, so a screen reader can move from group to group. In a narrow window the menu is one button above the page that names the open row and unfolds the same groups.
+
+### Project
 
 <CardGroup cols={3}>
-  <Card title="Project settings" icon="briefcase" href="/menus/settings/project-settings">General info, project context, secrets, and users.</Card>
+  <Card title="General" icon="briefcase" href="/menus/settings/project-settings">The project's identity and its **Connection** block.</Card>
+  <Card title="Members" icon="user" href="/menus/settings/project-settings#members">Who belongs to the project, and their roles.</Card>
   <Card title="AI Providers" icon="sliders" href="/menus/settings/ai-providers">Models, embeddings, and AI credentials.</Card>
-  <Card title="Analytics & usage" icon="chart-line" href="/menus/settings/analytics-and-usage">Adoption, cost, and health metrics; budget consumption.</Card>
-  <Card title="Monitoring" icon="chart-line" href="/menus/settings/monitoring">The agents a project watches, and how each one stands.</Card>
+  <Card title="Project context" icon="briefcase" href="/menus/settings/project-settings#project-context">The background text the AI uses for the project.</Card>
 </CardGroup>
 
-Some project sections only appear in specific contexts: **Project Context** is hidden in the Public project, and **Prompts** and **Environment** are visible only there (the Public project is the one the server names, `public_project_id`, with the web build's `VITE_PUBLIC_PROJECT_ID` as the fallback; while the server's answer is loading these three are not drawn and the page does not redirect; Agents, Pipelines, Toolkits, the sidebar and the project list use the same answer); **Users** is hidden in a personal project; **Analytics** requires the `analytics_enabled` admin flag and **Usage** requires `cost_budgets_enabled`.
-
-## Personal settings
+### Build and connect
 
 <CardGroup cols={3}>
-  <Card title="Personal settings" icon="user" href="/menus/settings/personal-settings">Profile, preferences, and AI personality.</Card>
+  <Card title="Secrets" icon="key" href="/menus/settings/project-settings#secrets">The project's secret vault.</Card>
+  <Card title="Webhooks" icon="briefcase" href="/menus/settings/project-settings#webhooks">Outgoing and Incoming tabs.</Card>
+  <Card title="Action rules" icon="briefcase" href="/menus/settings/project-settings#action-rules">HTTP and Database tabs.</Card>
+</CardGroup>
+
+### Insight and governance
+
+<CardGroup cols={3}>
+  <Card title="Analytics" icon="chart-line" href="/menus/settings/analytics-and-usage">Activity and Spend tabs.</Card>
+  <Card title="Agent monitoring" icon="chart-line" href="/menus/settings/monitoring">The agents a project watches, and how each one stands.</Card>
+</CardGroup>
+
+**Agent workforce** (the hiring and dismissal policy) and **Security** (the project's security signals) are in this group too, for people who hold their permissions.
+
+### Personal
+
+<CardGroup cols={3}>
+  <Card title="Profile and preferences" icon="user" href="/menus/settings/personal-settings">Your account and Log out, theme, voice and sound.</Card>
+  <Card title="AI personality" icon="user" href="/menus/settings/personal-settings#ai-personality">Your default persona and instructions.</Card>
   <Card title="Memory" icon="brain" href="/menus/settings/memory">Context-window management for new conversations.</Card>
   <Card title="Personal tokens" icon="key" href="/menus/settings/personal-tokens">API and IDE access tokens.</Card>
-  <Card title="Notifications" icon="bell" href="/menus/settings/notifications">Your notification history and preferences.</Card>
 </CardGroup>
 
-Your role and permissions determine what you can view or edit within each section — some, like Secrets and Users, are restricted to Admin, System, or Editor roles.
+**Devices** (your signed-in apps) and **Privacy** (whether this app sends error reports) complete the group. Notifications have their own page, reached from the bell: see [Notifications](/menus/notifications).
+
+In the desktop app a fourth group, **This device**, holds the desktop rows: Approval rules, MCP servers, Hooks, Computer use, Trusted folders, Additional folders and Troubleshoot.
+
+Some rows only appear in specific contexts. **Project context** is hidden in the Public project (the one the server names, `public_project_id`, with the web build's `VITE_PUBLIC_PROJECT_ID` as the fallback; while the server's answer is loading the row is not drawn and the page does not redirect). Service Prompts and Environment are no longer in Settings: they are the console's Platform texts. **Members** is hidden in a personal project. **Analytics** is in the menu when `analytics_enabled` or `cost_budgets_enabled` is on, and shows only the tabs whose switch is on. **Agent workforce**, **Security** and **Agent monitoring** show only to people who hold the matching permission.
+
+Every old address keeps working: `/settings/inbound-webhooks`, `/settings/http-actions`, `/settings/db-actions`, `/settings/usage` (with `scope`), `/settings/profile` and `/settings/personalization` open the new page, on the right tab, with their query and hash.
+
+Your role and permissions determine what you can view or edit within each section — some, like Secrets and Members, are restricted to Admin, System, or Editor roles.
 
 <Info>
 For definitions of roles and permissions, see the [Glossary](/home/glossary).

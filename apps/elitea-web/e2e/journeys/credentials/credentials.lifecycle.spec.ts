@@ -53,14 +53,16 @@ import {
 test('J19a: the AI-Configuration screen offers credential creation and routes to the create flow', async ({ page }) => {
   await page.goto(BASE_URL + '/app/settings/model-configuration');
 
-  const createButton = page.getByRole('button', { name: 'Create configuration', exact: true });
-  await expect(createButton).toBeEnabled({ timeout: 30_000 });
+  const createButton = page.getByTestId('add-open');
+  await expect(page.getByTestId('ai-providers-defaults').or(page.getByTestId('ai-providers-empty'))).toBeVisible({ timeout: 30_000 });
+  await expect(createButton).toBeEnabled();
 
   await checkA11y(page);
 
   await createButton.click();
+  await page.getByTestId('add-choice-provider').click();
 
-  // AddModelButton.tsx:19-21 navigates with `search: { from: 'model-configuration' }`.
+  // The add dialog (pages/settings/useAIProvidersActions.ts) navigates with `search: { from: 'model-configuration' }`.
   // Asserting the search param (not just the path) pins the actual call, so a
   // plain <Link to="/settings/create-configuration"> would not satisfy it.
   await expect(page).toHaveURL(/\/settings\/create-configuration\?.*\bfrom=model-configuration\b/);
@@ -109,14 +111,16 @@ test('J19b: create a credential, verify it persisted, then delete it', async ({ 
 
   await page.goto(BASE_URL + '/app/settings/model-configuration');
 
-  const createButton = page.getByRole('button', { name: 'Create configuration', exact: true });
-  await expect(createButton).toBeEnabled({ timeout: 30_000 });
+  const createButton = page.getByTestId('add-open');
+  await expect(page.getByTestId('ai-providers-defaults').or(page.getByTestId('ai-providers-empty'))).toBeVisible({ timeout: 30_000 });
+  await expect(createButton).toBeEnabled();
 
   // Pre-state: the row must be absent now, so its later appearance proves a
   // round trip rather than a pre-seeded fixture.
   await expect(page.getByText(unique)).toHaveCount(0);
 
   await createButton.click();
+  await page.getByTestId('add-choice-provider').click();
   await expect(page).toHaveURL(/\/settings\/create-configuration\?.*\bfrom=model-configuration\b/);
 
   // ── The type picker is built from GET /configurations/available/ ─────────
@@ -262,7 +266,8 @@ test('J19b: create a credential, verify it persisted, then delete it', async ({ 
   // Back on the list, refetched from the server — the row is gone for real,
   // not merely dropped from local state.
   await expect(page).toHaveURL(/\/settings\/model-configuration(\?|$)/, { timeout: 15_000 });
-  await expect(createButton).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByTestId('ai-providers-defaults').or(page.getByTestId('ai-providers-empty'))).toBeVisible({ timeout: 30_000 });
+  await expect(createButton).toBeEnabled();
   await expect(page.getByText(unique)).toHaveCount(0);
 });
 

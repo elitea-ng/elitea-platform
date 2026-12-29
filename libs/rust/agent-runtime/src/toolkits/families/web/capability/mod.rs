@@ -114,6 +114,11 @@ pub(crate) trait SearchProvider: Send + Sync {
     }
     /// The units admission estimates for a request.
     fn estimate(&self, request: &SearchRequest) -> Units;
+    /// Whether the provider honours this country for this topic, when it
+    /// honours `country` at all ([`SearchOptions::country`]).
+    fn honours_country(&self, _code: &str, _topic: Option<Topic>) -> bool {
+        true
+    }
     async fn search(&self, request: &SearchRequest) -> Result<SearchResponse, ProviderFailure>;
 }
 
@@ -296,6 +301,27 @@ impl From<ProviderError> for ProviderFailure {
             units: Units::default(),
         }
     }
+}
+
+/// An optional argument as the caller really gave it: absent, `null` and a
+/// string that is empty after trimming all read as not given (models send
+/// those for every option they leave out). A wrong non-empty value is kept,
+/// so the caller's check still refuses it.
+pub(crate) fn given<'a>(arguments: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    arguments.get(key).filter(|value| match value {
+        Value::Null => false,
+        Value::String(text) => !text.trim().is_empty(),
+        _ => true,
+    })
+}
+
+/// The clock of the search tools: today's date in UTC as `YYYY-MM-DD`. A
+/// plain function so that a test hands a fixed day in.
+pub(crate) type Clock = fn() -> String;
+
+/// The real clock.
+pub(crate) fn utc_today() -> String {
+    chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
 /// The note every web and host result carries.

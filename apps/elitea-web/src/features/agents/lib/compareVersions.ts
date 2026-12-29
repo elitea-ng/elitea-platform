@@ -37,6 +37,8 @@ export interface CompareDependency {
   readonly name: string;
   readonly entityType: string;
   readonly description?: string | undefined;
+  /** "Keep ready" of the link (ADR-0073): its definitions are always sent to the model. */
+  readonly keepReady: boolean;
 }
 
 export interface AgentCompareData {
@@ -44,6 +46,8 @@ export interface AgentCompareData {
   readonly welcomeMessage: string;
   readonly conversationStarters: readonly string[];
   readonly tools: readonly CompareDependency[];
+  /** The built-in modules the version keeps ready (`meta.keep_ready_modules`). */
+  readonly keepReadyModules: readonly string[];
 }
 
 type ToolRef = NonNullable<ApplicationVersionDetail['tools']>[number];
@@ -103,8 +107,14 @@ function toDependency(tool: ToolRef): CompareDependency {
     id: resolveToolId(record),
     name: typeof record['name'] === 'string' ? record['name'] : '',
     entityType: resolveToolEntityType(record),
+    keepReady: record['keep_ready'] === true,
     ...(typeof description === 'string' ? { description } : {}),
   };
+}
+
+function keepReadyModulesOf(versionDetail: ApplicationVersionDetail | undefined): string[] {
+  const listed = (versionDetail?.meta as Record<string, unknown> | undefined)?.['keep_ready_modules'];
+  return Array.isArray(listed) ? listed.filter((name): name is string => typeof name === 'string') : [];
 }
 
 export function extractAgentCompareData(versionDetail: ApplicationVersionDetail | undefined): AgentCompareData {
@@ -114,6 +124,7 @@ export function extractAgentCompareData(versionDetail: ApplicationVersionDetail 
     welcomeMessage: versionDetail?.welcome_message ?? '',
     conversationStarters: Array.isArray(starters) ? starters.filter((entry): entry is string => typeof entry === 'string') : [],
     tools: (versionDetail?.tools ?? []).map(toDependency),
+    keepReadyModules: keepReadyModulesOf(versionDetail),
   };
 }
 

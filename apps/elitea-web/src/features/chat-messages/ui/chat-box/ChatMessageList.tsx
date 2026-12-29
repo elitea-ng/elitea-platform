@@ -23,6 +23,7 @@ import Skeleton from '@mui/material/Skeleton';
 import { ApplicationAnswer } from './ApplicationAnswer';
 import { SteeringMessages } from './SteeringMessages';
 import { foldTranscript, renderFolded } from './SideTalk';
+import { RestoredChatMark } from './RestoredChatMark';
 import { UserMessage } from './UserMessage';
 import { useStickToBottom } from './useStickToBottom';
 
@@ -238,26 +239,14 @@ export function ChatMessageList({
       </Box>
     ) : (
     <ScrollableContainer ref={scrollRef}>
-      {/*
-        * A plain `<ul>`, NOT MUI's `<List>`: `shared/brand/mui-overrides/
-        * MuiList.ts` styles the untagged `MuiList` variant as a MENU card
-        * (`background.secondary` + a `border.lines` hairline + the default
-        * shadow + `min-width: 12.5rem`), and that key is what `<List>`
-        * reads — so the whole transcript rendered inside a floating
-        * menu-shaped panel, which the production UI does not have. The
-        * override's own doc claims "`<List>` is not used unwrapped anywhere
-        * else in this app (grepped)"; this file was that use.
-        *
-        * Padding matches the baseline's `MessageList`
-        * (`components/Chat/StyledComponents.jsx:108-114`:
-        * `padding: 0 0.75rem 0.75rem`).
-        */}
+      {/* A plain `<ul>`, not MUI's `<List>`: the untagged `MuiList` override styles a menu card (padding matches the baseline `MessageList`). */}
       <Box
         component="ul"
         ref={listRef}
         data-testid="chat-message-list"
         sx={{ ...CONVERSATION_COLUMN, flexGrow: 1, listStyle: 'none', marginY: 0, paddingTop: 2, paddingBottom: 1.5 }}
       >
+        {(chatHistory ?? []).some((message) => message.restoredFromBackup === true) && <RestoredChatMark />}
         {isLoadingMore && (
           <Box component="li" sx={{ display: 'flex', flexDirection: 'column', gap: 1, pb: 1, listStyle: 'none' }}>
             {Array.from({ length: 3 }).map((_, index) => (

@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
@@ -73,7 +74,9 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 		})
 		return nil, false
 	}
-	ctx := r.Context()
+	// The server URL is the destination every header value goes to: a secret
+	// with a list of allowed hosts resolves only when it is on the list.
+	ctx := secrethosts.WithDestinations(r.Context(), serverURL)
 	resolved, err := mcpregistry.ResolveHeaderSecrets(headers, func(name string) (string, error) {
 		if hiddenSecretName.MatchString(name) {
 			bound, err := h.mcpHeaderSecretBound(ctx, projectID, serverURL, name)
@@ -94,7 +97,12 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 		return value, nil
 	})
 	var named *mcpregistry.HeaderSecretError
+	var refusal *secrethosts.Refusal
 	switch {
+	case errors.As(err, &refusal):
+		// The refusal names the secret and the host, never a value.
+		writeJSON(w, http.StatusOK, map[string]any{"success": false, "error": refusal.Error(), "code": string(refusal.Code())})
+		return nil, false
 	case err == nil:
 		for header, value := range resolved {
 			if strings.ContainsAny(value, "\r\n\x00") {

@@ -51,9 +51,9 @@ afterEach(() => {
 });
 
 describe('the table of work views', () => {
-  it('holds each of the 31 pages of the console in exactly one view', () => {
+  it('holds each of the 32 pages of the console in exactly one view', () => {
     const items = adminConsoleNavItems();
-    expect(items).toHaveLength(31);
+    expect(items).toHaveLength(32);
     expect(pagesWithoutExactlyOneView(items)).toEqual([]);
   });
 
@@ -62,7 +62,7 @@ describe('the table of work views', () => {
     expect(views.map((view) => view.id)).toEqual(['people_projects', 'models_spend', 'agents', 'security', 'platform']);
     const known = new Set(adminConsoleNavItems().map((entry) => entry.id));
     for (const page of views.flatMap((view) => view.pages)) expect(known.has(page), page).toBe(true);
-    expect(views.map((view) => view.pages.length)).toEqual([6, 7, 7, 4, 7]);
+    expect(views.map((view) => view.pages.length)).toEqual([6, 7, 7, 4, 8]);
   });
 
   it('fails for a page that is added without a view, and for one in two views', () => {
@@ -100,6 +100,7 @@ const ROLE_VIEWS: Record<string, Record<string, readonly string[]>> = {
       'configuration',
       'branding',
       'email',
+      'ai-instructions',
       'schedules-tasks',
       'service-descriptors',
       'secrets',

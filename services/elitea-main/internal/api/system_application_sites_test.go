@@ -30,11 +30,14 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/api/v2/eliteacore/admin_published_agents.go": 2,
 	// The agent file routes (ADR-0070). Every read names NotSystemApplicationSQL;
 	// the three writes take the id of an agent that read returned, or make a new row.
-	"internal/api/v2/eliteacore/agentfile_bindings.go":       1,
-	"internal/api/v2/eliteacore/agentfile_eval.go":           4,
-	"internal/api/v2/eliteacore/agentfile_write.go":          3,
-	"internal/api/v2/eliteacore/application_relation.go":     1,
-	"internal/api/v2/eliteacore/author_lookup.go":            2,
+	"internal/api/v2/eliteacore/agentfile_bindings.go":   1,
+	"internal/api/v2/eliteacore/agentfile_eval.go":       4,
+	"internal/api/v2/eliteacore/agentfile_write.go":      3,
+	"internal/api/v2/eliteacore/application_relation.go": 1,
+	"internal/api/v2/eliteacore/author_lookup.go":        2,
+	// Project backup (issue 3920): both statements name NotSystemApplicationSQL.
+	"internal/api/v2/eliteacore/backup_sink.go":              1,
+	"internal/api/v2/eliteacore/backup_source.go":            1,
 	"internal/api/v2/eliteacore/catalog_mirror.go":           3,
 	"internal/api/v2/eliteacore/export_nested.go":            1,
 	"internal/api/v2/eliteacore/handler.go":                  14,
@@ -65,7 +68,7 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/infra/db/repos/agent_breaker.go":           1,
 	"internal/infra/db/repos/agent_heartbeats.go":        1,
 	"internal/infra/db/repos/agent_lifecycle.go":         2,
-	"internal/infra/db/repos/agent_memory.go":            2,
+	"internal/infra/db/repos/agent_memory.go":            3,
 	"internal/infra/db/repos/agent_proposals.go":         4,
 	"internal/infra/db/repos/agent_teams.go":             1,
 	"internal/infra/db/repos/agent_workforce.go":         1,

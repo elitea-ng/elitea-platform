@@ -39,6 +39,8 @@ import { performLogout } from '@/shared/api/auth';
 import { t } from '@/shared/i18n';
 import { LogoutIcon } from '@/shared/ui/icons/logout-icon';
 
+import { profileAvatarColor } from '../../lib/avatarColor';
+
 export interface ProfileIdentityProps {
   name: string;
   email: string;
@@ -49,16 +51,6 @@ export interface ProfileIdentityProps {
   /** The caller's federated sign-in references. Empty for a Form login. */
   providerRefs?: readonly string[];
   isFetching: boolean;
-}
-
-/** Deterministic per-name avatar colour — same function `ProfileUserInfo` uses. */
-function stringToColor(str: string): string {
-  let hash = 0;
-  for (let index = 0; index < str.length; index += 1) {
-    hash = str.charCodeAt(index) + ((hash << 5) - hash);
-  }
-  // oxlint-disable-next-line elitea/no-raw-color -- deterministic per-user-name avatar colour, not a brand token.
-  return `hsl(${hash % 360}, 50%, 40%)`;
 }
 
 function getInitials(name: string): string {
@@ -80,7 +72,7 @@ function getInitials(name: string): string {
  * (`text.secondary`). The row is a label/value pair; drawing both halves
  * identically removed the only signal that says which is which.
  */
-function IdentityRow({ label, value }: { label: string; value: string }) {
+function IdentityRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
   const handleCopy = useCallback(() => {
     void navigator.clipboard?.writeText(value);
   }, [value]);
@@ -91,7 +83,7 @@ function IdentityRow({ label, value }: { label: string; value: string }) {
         {label}
       </Typography>
       <Tooltip title={t('settings.profile.clickToCopy', 'Click to copy')} placement="top">
-        <Typography variant="bodyMedium" onClick={handleCopy} sx={rowValueSx}>
+        <Typography variant="bodyMedium" onClick={handleCopy} sx={rowValueSx} {...(testId === undefined ? {} : { 'data-testid': testId })}>
           {value}
         </Typography>
       </Tooltip>
@@ -121,7 +113,7 @@ export const ProfileIdentity = memo(function ProfileIdentity({
           ) : avatar ? (
             <Box component="img" src={avatar} alt={name} sx={avatarImageSx} />
           ) : (
-            <Box sx={avatarFallbackSx(stringToColor(name))}>{getInitials(name)}</Box>
+            <Box sx={avatarFallbackSx(profileAvatarColor(name))}>{getInitials(name)}</Box>
           )}
           <Typography variant="labelMedium" sx={nameSx}>
             {name}
@@ -131,7 +123,7 @@ export const ProfileIdentity = memo(function ProfileIdentity({
         <Box sx={fieldsSectionSx}>
           <IdentityRow label={t('settings.profile.fullName', 'Full name:')} value={name} />
           <IdentityRow label={t('settings.profile.email', 'Email:')} value={email} />
-          <IdentityRow label={t('settings.profile.userId', 'User ID:')} value={userId} />
+          <IdentityRow label={t('settings.profile.userId', 'User ID:')} value={userId} testId="profile-user-id" />
           <IdentityRow label={t('settings.profile.lastLogin', 'Last login:')} value={lastLogin} />
           {providerRefs.map((ref) => (
             <IdentityRow

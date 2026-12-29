@@ -51,6 +51,8 @@ export interface EditApplicationVersionFields {
    * these switches are ordinary unsaved form state until Save.
    */
   readonly internalTools: readonly string[];
+  /** `meta.keep_ready_modules` (ADR-0073): the modules kept ready; saved with the version like `internalTools`. */
+  readonly keepReadyModules: readonly string[];
   /**
    * `version_details.llm_settings` — the model this version runs on. Held
    * here with the other version-level fields because the model picker is not
@@ -175,6 +177,7 @@ function fromVersion(version: ApplicationVersionDetail | undefined): EditApplica
     })),
     stepLimit: typeof metaRecord['step_limit'] === 'number' ? metaRecord['step_limit'] : undefined,
     internalTools: normalizeInternalToolNames(metaRecord['internal_tools']),
+    keepReadyModules: normalizeInternalToolNames(metaRecord['keep_ready_modules']),
     llmSettings: toAgentLlmSettings(version?.llm_settings),
     tags: toTags(version),
     notes: typeof metaRecord['notes'] === 'string' ? metaRecord['notes'] : '',
@@ -218,6 +221,10 @@ function areContentControlsEqual(a: EditApplicationVersionFields, b: EditApplica
   );
 }
 
+function areNameListsEqual(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((name, index) => b[index] === name);
+}
+
 function areEqual(a: EditApplicationVersionFields, b: EditApplicationVersionFields): boolean {
   if (a.instructions !== b.instructions) return false;
   if (a.welcomeMessage !== b.welcomeMessage) return false;
@@ -227,8 +234,8 @@ function areEqual(a: EditApplicationVersionFields, b: EditApplicationVersionFiel
   // Key by key, never by identity: the settings dialog hands back a fresh
   // object each time, so identity would report "dirty" from the first render.
   if (!areAgentLlmSettingsEqual(a.llmSettings, b.llmSettings)) return false;
-  if (a.internalTools.length !== b.internalTools.length) return false;
-  if (a.internalTools.some((name, index) => b.internalTools[index] !== name)) return false;
+  if (!areNameListsEqual(a.internalTools, b.internalTools)) return false;
+  if (!areNameListsEqual(a.keepReadyModules, b.keepReadyModules)) return false;
   if (a.tags.length !== b.tags.length) return false;
   // Compared by NAME, not by id: a tag the user just typed carries a
   // placeholder id (`AgentTagEditor`), so an id comparison would report the
@@ -321,6 +328,9 @@ export function useEditApplicationVersionFields(
         return true;
       case 'version_details.meta.internal_tools':
         setFields((previous) => ({ ...previous, internalTools: normalizeInternalToolNames(value) }));
+        return true;
+      case 'version_details.meta.keep_ready_modules':
+        setFields((previous) => ({ ...previous, keepReadyModules: normalizeInternalToolNames(value) }));
         return true;
       case 'version_details.notes':
         setFields((previous) => ({ ...previous, notes: typeof value === 'string' ? value : '' }));

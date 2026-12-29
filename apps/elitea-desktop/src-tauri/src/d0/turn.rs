@@ -5421,11 +5421,17 @@ impl AgentHost {
         // A floor turn's note and an unattended continuation's prompt are the
         // host's, not a message of the conversation: no id, so no brief can
         // quote them.
+        // Issue 4932: one clock for the turn (the local date and zone); it is
+        // the last text part of the content the session stores, so a retry
+        // within the turn and a replay of the session send the same bytes,
+        // and its children are told the same date.
+        let clock = super::run_clock::clock_now();
         let question = super::brief::TurnQuestion::new(
             quotable_question_id(request, &started.question_id),
             &message,
             images,
-        );
+        )
+        .with_run_clock(clock.clone());
         // What changes every turn goes in a host message before the
         // person's (`TurnTail`): the system prompt stays the thread's.
         let tail = Arc::new(TurnTail {
@@ -5752,7 +5758,8 @@ impl AgentHost {
                     recorder.clone(),
                 )
                 .with_checkouts(checkouts)
-                .with_brief_view(question.view()),
+                .with_brief_view(question.view())
+                .with_run_clock(clock.clone()),
             ),
             // A child only reads, and never gets near the parent's processes
             // (`process_output`, `process_list` and `process_wait` read, but
@@ -8053,6 +8060,12 @@ fn execution_request(
             recalled_memory_tag: None,
             run_caps_carried: None,
             image_generation_model: None,
+            // The local loop sends every tool definition: "Keep ready" has
+            // nothing to decide until tools on demand reach the desktop
+            // (ADR-0073, story 4815).
+            keep_ready_toolkits: Vec::new(),
+            keep_ready_modules: Vec::new(),
+            run_clock: None,
         },
     }
 }

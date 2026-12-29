@@ -27,5 +27,9 @@ func refuseInvalidReasoningControl(configType string, body map[string]any) *conf
 	if err := configurationapp.ValidateLLMModelReasoning(data); err != nil {
 		return &configurationWriteFailure{status: http.StatusBadRequest, message: err.Error()}
 	}
+	// "Tools in requests" (ADR-0073) is checked on the same writes.
+	if err := configurationapp.ValidateLLMModelToolsInRequests(data); err != nil {
+		return &configurationWriteFailure{status: http.StatusBadRequest, message: err.Error()}
+	}
 	return nil
 }

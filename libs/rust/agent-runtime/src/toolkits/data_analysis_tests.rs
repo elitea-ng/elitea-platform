@@ -669,6 +669,40 @@ async fn pivot_spreads_and_fills() {
     assert_eq!(out["rows"], json!([["n", 1, 2], ["s", 7, 0]]));
 }
 
+/// A list of one text stands for the text; a list of several is refused with
+/// the reason, and none of them is picked.
+#[tokio::test]
+async fn a_list_of_one_value_stands_for_a_single_text_parameter() {
+    let rig = Rig::new().await;
+    rig.host
+        .put("p.csv", "region,tier,units\nn,a,1\nn,b,2\ns,a,3\ns,a,4\n");
+    let out = rig
+        .ok(
+            "pivot_data",
+            json!({"filename": "p.csv", "index": ["region"], "columns": ["tier"],
+                "values": ["units"], "fill_value": 0}),
+        )
+        .await;
+    assert_eq!(out["columns"], json!(["region", "a", "b"]));
+    let message = rig
+        .err(
+            "pivot_data",
+            json!({"filename": "p.csv", "index": ["region"], "columns": ["tier", "units"],
+                "values": "units"}),
+        )
+        .await;
+    assert!(message.contains("`columns` takes one value"), "{message}");
+    // An optional parameter: not read as absent.
+    let message = rig
+        .err(
+            "pivot_data",
+            json!({"filename": "p.csv", "index": ["region"], "columns": "tier",
+                "values": "units", "function": ["sum", "mean"]}),
+        )
+        .await;
+    assert!(message.contains("`function` takes one value"), "{message}");
+}
+
 #[tokio::test]
 async fn join_combines_two_files_and_names_overlaps() {
     let rig = Rig::new().await;
@@ -698,6 +732,26 @@ async fn join_combines_two_files_and_names_overlaps() {
         message.contains("must hold the same kind of value"),
         "{message}"
     );
+    // Captured: a 12B model wrote `on` next to `left_on` and `right_on`, got
+    // the error of a column that is in one file only, and sent it again 24
+    // times. The same columns in all three are one join; different ones are
+    // told which to remove.
+    let same = rig
+        .ok(
+            "join_data",
+            json!({"filename": "j/l.csv", "right_filename": "j/r.csv", "on": ["id"],
+                "left_on": ["id"], "right_on": ["id"]}),
+        )
+        .await;
+    assert_eq!(same["row_count"], 3);
+    let message = rig
+        .err(
+            "join_data",
+            json!({"filename": "j/l.csv", "right_filename": "j/r.csv", "on": ["id", "score"],
+                "left_on": ["id"], "right_on": ["id"]}),
+        )
+        .await;
+    assert!(message.contains("remove `on`"), "{message}");
     let message = rig
         .err(
             "join_data",
@@ -1381,34 +1435,10 @@ async fn the_default_sandbox_payload_fits_the_bytes_and_the_node_budget() {
     assert!(m.contains("Not even one row fits"), "{m}");
 }
 
-/// #2300: the ten data tools are bound together whenever the `data_analysis`
-/// toggle is on, so their declarations (name, description, argument schema)
-/// cost the model prompt tokens on every turn. This is their stated budget
-/// (about 4 bytes a token); it was 24 KB before the trim. A new tool or a
-/// longer description that trips it should be shortened, not given a bigger
-/// number.
-const DATA_TOOLS_BUDGET_BYTES: usize = 19_000;
-
-#[test]
-fn the_data_tools_fit_their_prompt_budget() {
-    let sizes: Vec<(usize, &str)> = ALL_TOOLS
-        .iter()
-        .map(|tool| {
-            let declaration = json!({"type": "function", "function": {
-                "name": tool.name(),
-                "description": tool.description(),
-                "parameters": tool.parameters_schema(),
-            }});
-            (declaration.to_string().len(), tool.name())
-        })
-        .collect();
-    let total: usize = sizes.iter().map(|(size, _)| size).sum();
-    assert!(
-        total <= DATA_TOOLS_BUDGET_BYTES,
-        "the data tools cost {total} bytes (~{} tokens) per turn, over the {DATA_TOOLS_BUDGET_BYTES} byte budget: {sizes:?}",
-        total / 4,
-    );
-}
+// The size of the ten data tools' declarations is counted with the rest of the
+// tool surface by the worker's test of the all-modules agent (ADR-0073, story
+// 2: `the_whole_tool_surface_of_the_all_modules_agent_fits_its_size_limit`), which
+// replaced the budget that stood here (#2300).
 
 #[tokio::test]
 async fn one_result_limit_is_stated_everywhere() {

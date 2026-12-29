@@ -21,6 +21,8 @@ export { SettingsDrawer } from './SettingsDrawer';
 /** @public */
 export type { SettingsDrawerProps, SettingsTab, SettingsSection } from './SettingsDrawer';
 
+export { SettingsNarrowNav } from './SettingsNarrowNav';
+
 export { SettingsRedirect } from './SettingsRedirect';
 
 export { SETTINGS_LAYOUT } from './settings.constants';

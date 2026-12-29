@@ -181,6 +181,39 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `auth.too_many_attempts` | Too many sign-in attempts were made from this client. | Wait for the retry window to elapse before signing in again. | user | yes | elitea-main |
 | `auth.user_provisioning_failed` | User provisioning failed during single sign-on. | Report the support reference to an administrator to check identity provider attributes and account status. | both | no | elitea-main |
 
+### backup
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `backup.archive_limits_exceeded` | The backup is larger or has more parts than the platform allows to read, so nothing was written. | Make a smaller backup with fewer parts, then restore it. | user | no | elitea-main |
+| `backup.archive_unreadable` | The file is not a project backup that this platform can read. | Upload a file that this platform made, without changes. | user | no | elitea-main |
+| `backup.archive_unsupported_version` | The backup was made in a format that this platform does not support. | Use a platform of the same or a newer version to restore it. | user | no | elitea-main |
+| `backup.audit_unavailable` | The action could not be recorded in the audit trail, so it was refused. | Try again later. If it repeats, tell the platform team. | both | yes | elitea-main |
+| `backup.busy` | The server is reading other archives right now, so this one was not opened. | Wait a moment, then try again. | user | yes | elitea-main |
+| `backup.category_unavailable` | A part of the backup that was asked for is not available, so nothing was started. | Open the backup options, untick the part that is not available, then try again. | user | no | elitea-main |
+| `backup.failed` | The backup stopped with an error, and nothing was kept. | Try again. If it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `backup.in_progress` | Another backup or restore of this project is running, so a new one did not start. | Wait for it to finish or cancel it, then try again. | user | yes | elitea-main |
+| `backup.limit_reached` | This project already keeps the most backups the platform allows, so a new one did not start. | Delete a backup you no longer need, then try again. | user | no | elitea-main |
+| `backup.members_not_allowed` | You may not restore members, or give a role that is higher than your own. | Ask a project administrator, or leave members out. | user | no | elitea-main |
+| `backup.no_longer_allowed` | The person who asked for this job no longer has the right to do it, so it was stopped. | Ask someone who holds the right to start it again. | user | no | elitea-main |
+| `backup.not_found` | There is no such backup in this project. | Open the list of backups and pick one that exists. | user | no | elitea-main |
+| `backup.not_ready` | The backup is not ready or has expired. | Wait for the backup to finish, or make a new one. | user | yes | elitea-main |
+| `backup.passphrase_required` | This archive needs a passphrase, and none was given. | Enter the passphrase of the archive, then try again. | user | no | elitea-main |
+| `backup.passphrase_too_weak` | The passphrase is too short to protect the archive, so nothing was started. | Use a longer passphrase. A lost passphrase cannot be recovered. | user | no | elitea-main |
+| `backup.passphrase_wrong` | The passphrase does not open this archive. | Check the passphrase and try again. | user | yes | elitea-main |
+| `backup.preview_not_found` | The restore preview does not exist or has expired, so nothing was restored. | Upload the file again to make a new preview. | user | no | elitea-main |
+| `backup.project_create_not_allowed` | The person is not allowed to create a project, so the restore into a new project did not start. | Restore into an existing project, or ask an administrator to create one. | user | no | elitea-main |
+| `backup.project_suspended` | The project is suspended, so nothing can be restored into it. | Ask a platform administrator to lift the suspension, then try again. | user | no | elitea-main |
+| `backup.restore_failed` | The restore stopped with an error and wrote nothing. | Try again. If it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `backup.restore_incomplete` | The restore wrote the objects, but some parts of it did not finish. | Read the list of parts that failed in the result, fix the cause, and add them by hand or restore again into this project. | user | no | elitea-main |
+| `backup.restore_too_late` | The restore has written its definitions, so it cannot be stopped. | Wait for the restore to finish. | user | no | elitea-main |
+| `backup.running` | The backup is running, so it cannot be deleted. | Cancel the backup first, then delete it. | user | no | elitea-main |
+| `backup.scan_failed` | The text of the project could not be checked for secrets, so the backup stopped and nothing was kept. | Shorten the very long text named in the job, then try again. | both | no | elitea-main |
+| `backup.secrets_need_encryption` | This file holds passwords and keys and is not encrypted, so it was not read. | Make a new backup with a passphrase, then use that file. | user | no | elitea-main |
+| `backup.secrets_not_allowed` | The platform does not allow backups to hold passwords and keys. | Ask a platform administrator to allow it in the Configuration, or leave passwords and keys out. | user | no | elitea-main |
+| `backup.storage_unavailable` | This platform has no storage for backups, so the action was not done. | Ask the platform team to set up the object store. | both | no | elitea-main |
+| `backup.too_many_attempts` | Too many tries to open an encrypted archive were made in a short time. | Wait a few minutes, then try again. | user | yes | elitea-main |
+
 ### browsersession
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -616,6 +649,15 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `sandbox.preparation.invalid_receipt` | Sandbox dependency preparation produced an invalid receipt or bundle metadata. | Inspect the preparation marker and supervisor receipt before retrying preparation. | operator | no | elitea-worker-rust |
 | `sandbox.signal_report.unconfigured` | The sandbox supervisor cannot report security signals to Main. | Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name. | operator | no | elitea-worker-rust |
 | `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
+
+### secret
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `secret.destination_unknown` | The secret is limited to listed hosts, and this place does not name a host. | Use the secret in a toolkit field that names a host, or remove the allowed hosts of the secret. | user | no | elitea-main |
+| `secret.host_not_allowed` | The secret is limited to other hosts, so it was not sent to this host. | Add the host to the allowed hosts of the secret, or use another secret. | user | no | elitea-main |
+| `secret.hosts_required` | The secret has no list of allowed hosts, and this deployment requires one. | Add the hosts the secret is meant for to the secret. | user | no | elitea-main |
+| `secret.hosts_unreadable` | The list of allowed hosts could not be read, so the secret was not used. | Try again. If it keeps failing, ask an administrator to check the service. | user | no | elitea-main |
 
 ### skill
 

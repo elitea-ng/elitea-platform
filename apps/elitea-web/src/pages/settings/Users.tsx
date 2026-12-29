@@ -59,7 +59,7 @@ interface UseUsersPageDataResult {
   setSearchText: (s: string) => void;
   // `isError` is part of the shape on purpose. The returned literals used to
   // narrow to `{isFetching, refetch}`. That narrowing made a failed member
-  // fetch unreachable from the page. The table rendered its "No users"
+  // fetch unreachable from the page. The table rendered its "No members"
   // placeholder, and no error was shown anywhere.
   userListQuery: { isFetching: boolean; isError: boolean; refetch?: () => void };
   roleListQuery: { isFetching: boolean; isError: boolean; refetch?: () => void };
@@ -287,8 +287,8 @@ export function Users({ projectId }: UsersProps) {
       setToastType('success');
       setToastMessage(
         wasMultiple
-          ? t('shared.ui.settings.users.multipleUsersDeleted', 'The users have been deleted')
-          : t('shared.ui.settings.users.userDeleted', 'The user has been deleted'),
+          ? t('shared.ui.settings.users.multipleUsersDeleted', 'The members have been deleted')
+          : t('shared.ui.settings.users.userDeleted', 'The member has been deleted'),
       );
     },
     onDeleteError: (error: unknown) => {
@@ -323,7 +323,7 @@ export function Users({ projectId }: UsersProps) {
     },
     onEditSuccess: () => {
       setToastType('success');
-      setToastMessage(t('shared.ui.settings.users.userEdited', 'The user has been edited successfully'));
+      setToastMessage(t('shared.ui.settings.users.userEdited', 'The member has been edited successfully'));
     },
     onEditError: (error: unknown) => {
       setToastType('error');

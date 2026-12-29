@@ -21,6 +21,51 @@ describe('BaseModal', () => {
     expect(queryByText('Hidden')).not.toBeInTheDocument();
   });
 
+  it('the close button has the narrow side padding of an icon, so it stays a circle', () => {
+    const { getByRole } = renderWithTheme(<BaseModal open title="T" content="c" onClose={vi.fn()} />);
+    const close = getComputedStyle(getByRole('button', { name: 'Close' }));
+    expect(close.paddingLeft).toMatch(/^calc\(0\.5 \* var\(--el-spacing\b/);
+    expect(close.paddingRight).toBe(close.paddingLeft);
+  });
+
+  it('gives the content a tab stop and a name only when it scrolls', () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get');
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
+    try {
+      heights.mockReturnValue(100);
+      client.mockReturnValue(100);
+      const fits = renderWithTheme(<BaseModal open title="Fits" content="short" />);
+      expect(fits.queryByRole('region', { name: 'Fits' })).not.toBeInTheDocument();
+      fits.unmount();
+
+      heights.mockReturnValue(900);
+      const scrolls = renderWithTheme(<BaseModal open title="Long" content="tall" />);
+      const region = scrolls.getByRole('region', { name: 'Long' });
+      expect(region).toHaveAttribute('tabindex', '0');
+    } finally {
+      heights.mockRestore();
+      client.mockRestore();
+    }
+  });
+
+  it('gives the tab stop when an open dialog swaps in content that scrolls', async () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get');
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
+    try {
+      heights.mockReturnValue(100);
+      client.mockReturnValue(100);
+      const view = renderWithTheme(<BaseModal open title="Restore" content={<p key="preview">preview</p>} />);
+      expect(view.queryByRole('region', { name: 'Restore' })).not.toBeInTheDocument();
+
+      heights.mockReturnValue(900);
+      view.rerender(<BaseModal open title="Restore" content={<ul key="result"><li>result</li></ul>} />);
+      expect(await view.findByRole('region', { name: 'Restore' })).toHaveAttribute('tabindex', '0');
+    } finally {
+      heights.mockRestore();
+      client.mockRestore();
+    }
+  });
+
   it('a wide complex modal is wider than the default one (#2097)', () => {
     const widthOf = (wide: boolean): number => {
       const { getByRole, unmount } = renderWithTheme(

@@ -159,6 +159,16 @@ func normalizeCurrentLocalAIModel(typeName string, data map[string]any) (map[str
 				normalized[field] = raw
 			}
 		}
+
+		// ADR-0073: written only when sent, so a row created without it stays
+		// byte-identical to the rows before the field existed and reads as
+		// Automatic.
+		if err := ValidateLLMModelToolsInRequests(data); err != nil {
+			return nil, currentLocalConfigurationFieldError("data." + ToolsInRequestsField)
+		}
+		if raw, sent := data[ToolsInRequestsField]; sent && raw != nil {
+			normalized[ToolsInRequestsField] = raw
+		}
 	}
 
 	credentials, err := normalizeCurrentLocalAICredentials(data)

@@ -96,6 +96,7 @@ fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls()
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         });
         let snapshot = SummaryModelSnapshot {
             llm_settings: object(
@@ -107,6 +108,7 @@ fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls()
                 context_window_fallback: false,
                 max_output_fallback: false,
                 max_input_tokens: None,
+                send_all_tools: false,
             },
             model_reasoning: None,
         };
@@ -153,6 +155,7 @@ fn an_unadmittable_subagent_model_is_dropped_not_the_turn() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         },
         model_reasoning: None,
     };
@@ -277,6 +280,9 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             recalled_memory_tag: None,
             run_caps_carried: None,
             image_generation_model: None,
+            keep_ready_toolkits: Vec::new(),
+            keep_ready_modules: Vec::new(),
+            run_clock: None,
         },
     }
 }
@@ -384,6 +390,7 @@ fn both_execution_profiles_admit_model_budgets_before_provider_binding() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         });
         let profile = OrdinaryNoToolProfile::validate(&request).unwrap();
         let budget = profile.context_budget().unwrap();
@@ -1599,6 +1606,7 @@ fn nested_profiles_inherit_policy_and_recompute_their_own_model_capacity() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         });
         let parent = OrdinaryNoToolProfile::validate(&request).unwrap();
         for agent_type in ["agent", "pipeline"] {
@@ -2383,6 +2391,7 @@ fn trusted_skill_model_override_reconciles_model_provider() {
                 context_window_fallback: false,
                 max_output_fallback: false,
                 max_input_tokens: None,
+                send_all_tools: false,
             },
             model_reasoning: None,
         }],
@@ -2427,4 +2436,89 @@ fn the_profile_knows_whether_the_model_can_see_images() {
     assert!(!image_input(AgentExecutionKind::Application, Some(false)));
     assert!(!image_input(AgentExecutionKind::Application, None));
     assert!(!image_input(AgentExecutionKind::Adhoc, None));
+}
+
+/// ADR-0073, story 4812: what an agent version keeps ready reaches the run's
+/// profile as tool groups (the toolkits first, then the modules). A version
+/// that keeps nothing ready, and a chat without a version (the server sends
+/// no lists for it), keep nothing ready.
+#[test]
+fn the_profile_carries_what_the_version_keeps_ready_as_tool_groups() {
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    assert_eq!(
+        OrdinaryNoToolProfile::validate(&request)
+            .unwrap()
+            .keep_ready()
+            .len(),
+        0
+    );
+    request.payload.keep_ready_toolkits = vec!["jira".to_owned(), "github".to_owned()];
+    request.payload.keep_ready_modules = vec!["attachments".to_owned(), "planner".to_owned()];
+    assert_eq!(
+        OrdinaryNoToolProfile::validate(&request)
+            .unwrap()
+            .keep_ready(),
+        ["jira", "github", "elitea_attachments", "planner"]
+    );
+}
+
+/// ADR-0073, story 4812: a nested agent keeps ready what ITS OWN version says
+/// (the toolkits main projects into `meta.keep_ready_toolkits`, then its
+/// modules), and never what the parent keeps ready.
+#[test]
+fn a_nested_agent_keeps_ready_what_its_own_version_says() {
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    request.payload.keep_ready_toolkits = vec!["jira".to_owned()];
+    request.payload.keep_ready_modules = vec!["attachments".to_owned()];
+    let parent = OrdinaryNoToolProfile::validate(&request).expect("a parent");
+    assert_eq!(parent.keep_ready(), ["jira", "elitea_attachments"]);
+
+    let child = |meta: Value| {
+        object(json!({
+            "agent_type": "agent", "instructions": "Child task.", "tools": [], "meta": meta,
+            "llm_settings": {"model_name": "smaller-child", "model_project_id": "00000000-0000-0000-0000-000000000017", "max_tokens": 2048, "openai_compatible": true},
+        }))
+    };
+    let nested = OrdinaryNoToolProfile::from_nested_version(
+        &child(json!({
+            "keep_ready_toolkits": ["github", "confluence"],
+            "keep_ready_modules": ["planner"],
+        })),
+        &parent,
+    )
+    .expect("a nested agent");
+    assert_eq!(nested.keep_ready(), ["github", "confluence", "planner"]);
+
+    let silent = OrdinaryNoToolProfile::from_nested_version(&child(json!({})), &parent)
+        .expect("a nested agent that keeps nothing ready");
+    assert_eq!(silent.keep_ready().len(), 0);
+    assert_eq!(parent.keep_ready(), ["jira", "elitea_attachments"]);
+}
+
+/// ADR-0073, story 4812: the model's Send all reaches the profile through the
+/// frozen limits, for a saved agent and for a chat; an input from before the
+/// setting, and the setting at Automatic, do not send all.
+#[test]
+fn the_profile_follows_the_send_all_setting_of_the_model() {
+    use super::request::ModelContextLimits;
+    for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {
+        for (send_all, expected) in [(true, true), (false, false)] {
+            let mut request = ordinary_request(kind);
+            request.payload.model_context_limits = Some(ModelContextLimits {
+                context_window_tokens: 200_000,
+                max_output_tokens: 16_000,
+                context_window_fallback: false,
+                max_output_fallback: false,
+                max_input_tokens: None,
+                send_all_tools: send_all,
+            });
+            assert_eq!(
+                OrdinaryNoToolProfile::validate(&request)
+                    .unwrap()
+                    .send_all_tools(),
+                expected,
+                "{kind:?} {send_all}"
+            );
+        }
+    }
 }

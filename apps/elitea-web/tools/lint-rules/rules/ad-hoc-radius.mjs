@@ -1,10 +1,15 @@
 import { propertyKeyName } from '../lib/ast.mjs';
+import { KIND_SCHEMA, kindTag } from '../lib/ratchet-kind.mjs';
 
 /**
  * R-T10 (spec §4.4): borderRadius uses the radiusSm|Md|Lg tokens only (via
- * theme.vars.shape.* or var(--el-radius-*)). The old app has 71 distinct
+ * theme.vars.shape.* or var(--el-shape-radius*)). The old app has 71 distinct
  * ad-hoc radius values. Literal numbers and px/percent strings are errors;
- * member expressions (theme.…) and var(--el-…) strings pass.
+ * member expressions (theme.…) and var(--el-shape-radius…) strings pass, and so
+ * does the keyword `inherit`: it copies the parent's radius (ADR-0062
+ * Amendment 2, item 4).
+ * Does not see a literal inside an expression (`isOpen ? 8 : 4`, `radius ?? 8`)
+ * or a `borderRadius` JSX prop: review holds them.
  */
 const RADIUS_KEYS = new Set([
   'borderRadius',
@@ -18,19 +23,20 @@ const RADIUS_KEYS = new Set([
   'borderEndEndRadius',
 ]);
 
-const ALLOWED_STRING_RE = /^\s*var\(--el-(shape-)?radius/;
-const TEMPLATE_RADIUS_RE = /border(?:-[a-z]+)*-radius\s*:\s*(?!\s*var\(--el-shape-radius)[^;{}]*\d/i;
+const ALLOWED_STRING_RE = /^\s*(?:var\(--el-shape-radius|inherit\s*$)/;
+const TEMPLATE_RADIUS_RE = /border(?:-[a-z]+)*-radius\s*:\s*(?!\s*var\(--el-shape-radius)(?:[^;{}]*\d|\s*var\()/i;
 
 export const adHocRadius = {
   meta: {
     type: 'problem',
     docs: {
       description:
-        'R-T10: ad-hoc borderRadius is banned — use the radiusSm|Md|Lg tokens (theme.vars.shape.* / var(--el-radius-*))',
+        'R-T10: ad-hoc borderRadius is banned — use the radiusSm|Md|Lg tokens (theme.vars.shape.* / var(--el-shape-radius*))',
     },
-    schema: [],
+    schema: KIND_SCHEMA,
   },
   create(context) {
+    const tag = kindTag(context);
     return {
       Property(node) {
         const key = propertyKeyName(node);
@@ -40,7 +46,7 @@ export const adHocRadius = {
           if (typeof value.value === 'number' || (typeof value.value === 'string' && !ALLOWED_STRING_RE.test(value.value))) {
             context.report({
               node: value,
-              message: `R-T10: ${key}: ${JSON.stringify(value.value)} — radii come from the radiusSm|Md|Lg tokens, not ad-hoc values`,
+              message: `${tag}R-T10: ${key}: ${JSON.stringify(value.value)} — radii come from the radiusSm|Md|Lg tokens, not ad-hoc values`,
             });
           }
         }
@@ -51,7 +57,7 @@ export const adHocRadius = {
           context.report({
             node,
             message:
-              'R-T10: ad-hoc border-radius inside a css template — radii come from the radiusSm|Md|Lg tokens',
+              `${tag}R-T10: ad-hoc border-radius inside a css template — radii come from the radiusSm|Md|Lg tokens`,
           });
         }
       },

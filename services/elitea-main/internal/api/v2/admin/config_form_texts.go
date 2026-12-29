@@ -349,10 +349,11 @@ var formTexts = map[string]formSectionText{
 	},
 	"default_secrets": {
 		title:       "Default secrets",
-		description: "Choose which secret names are treated as defaults.",
+		description: "Choose which secret names are treated as defaults, and whether project secrets need a list of allowed hosts.",
 		fields: map[string]formFieldText{
 			"default_secret_keys":       {title: "Default secret names", description: "Names that count as default secrets. The values stay in the project vault."},
 			"ignore_default_secret_api": {title: "Restrict access", description: "Hides the default names and blocks changes to them through the API, unless the request carries the project secret header."},
+			"require_secret_hosts":      {title: "Require allowed hosts", description: "When on, a reference to a project secret that has no list of allowed hosts is refused wherever the value is sent to a host. A secret that has a list is used only for the hosts on it, whatever this setting is."},
 		},
 	},
 	"delegation": {
@@ -607,6 +608,14 @@ var formTexts = map[string]formSectionText{
 		fields: map[string]formFieldText{
 			"max_idle_timeout_seconds":      {title: "Idle limit (seconds)", description: "Sign a browser out after this long without a request. 1 minute to 30 days."},
 			"max_absolute_lifetime_seconds": {title: "Session limit (seconds)", description: "Sign a browser out this long after sign-in, whatever it does. 1 minute to 365 days."},
+		},
+	},
+	"project_backups": {
+		title:       "Project backups",
+		description: "What a project backup may hold besides the definitions. Both switches are off by default.",
+		fields: map[string]formFieldText{
+			"allow_secrets":         {title: "Passwords and keys", description: "Off: a backup and a restore never carry a password or a key. On: a person who may manage the secrets of a project can put them in a backup that is encrypted with a passphrase."},
+			"allow_chats_of_others": {title: "Chats of other members", description: "Off: a backup holds only the shared chats and the private chats of the person who makes it."},
 		},
 	},
 	"share_links": {

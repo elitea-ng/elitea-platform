@@ -357,6 +357,7 @@ fn harness_with_parent(
             resume: Some(resume.clone()),
             tool_journals: None,
             under_graph_root,
+            orchestrator_launch: None,
         },
         definition_sha256,
     );
@@ -2142,6 +2143,7 @@ mod durable_member_calls {
             agent_thread: &str,
             lineage: &crate::agents::application_pipeline::PipelineToolCallLineage,
             definition_sha256: Option<[u8; 32]>,
+            descendant_paths: &[String],
         ) -> Result<AdmittedToolPipeline, GraphError> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             if self
@@ -2171,6 +2173,7 @@ mod durable_member_calls {
                 agent_thread: agent_thread.to_owned(),
                 writer: self.store.clone(),
                 definition_sha256: held.map_or(definition_sha256, |Held(stamp)| stamp),
+                descendant_paths: descendant_paths.iter().cloned().collect(),
             };
             self.threads.check_room()?;
             self.threads.register(admitted.clone());
@@ -2371,12 +2374,12 @@ mod durable_member_calls {
         assert!(persisted(&mut harness.events).is_empty());
     }
 
-    /// #3424: a durable nested thread admits no pause, so a member's call of a
-    /// pipeline is answered with the named refusal when it reaches the Printer:
-    /// nothing after the Printer runs.
+    /// Track D2a: a durable `/pt1:` member call whose pipeline carries a
+    /// checkpoint catalog pauses durably at its Printer node and returns a
+    /// fan-out card instead of the legacy unsupported refusal.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_member_call_that_reaches_a_printer_is_refused_by_name() {
-        let harness = harness(PRINTER_PIPELINE);
+    async fn a_member_call_that_reaches_a_printer_pauses_with_a_fanout_card() {
+        let harness = printer_harness();
         harness
             .resume
             .observe_call_lineage(&root_call_event())
@@ -2384,18 +2387,24 @@ mod durable_member_calls {
             .unwrap();
         let admission = admission(0, false);
         let result = call(&harness, &admission).await.unwrap();
+        let ids = crate::agents::application_tools::nested_application_interrupt_ids(&result)
+            .expect("interrupt ids");
+        assert_eq!(ids.len(), 1, "{result}");
+        let cards = result[crate::agents::application_tools::FANOUT_MEMBER_CARDS_KEY]
+            .as_array()
+            .expect("fanout cards");
+        assert_eq!(cards.len(), 1, "{result}");
+        assert_eq!(cards[0]["kind"], "hitl_node", "{result}");
         assert_eq!(
-            result["failure"]["code"],
-            crate::agents::application_pipeline::PRINTER_PAUSE_UNSUPPORTED_CODE,
+            cards[0]["display"]["guardrail_type"], "pipeline_static",
             "{result}"
         );
-        assert!(
-            result["error"]
-                .as_str()
-                .is_some_and(|message| message.contains("Printer node 'show'")),
+        assert_eq!(
+            cards[0]["interrupt_id"].as_str(),
+            ids.iter().next().map(String::as_str),
             "{result}"
         );
-        assert_eq!(result["failure"]["retryable"], false, "{result}");
+        assert!(admission.store.saves.load(Ordering::SeqCst) >= 1);
     }
 
     /// #3424 owner decision: a member call of a pipeline that holds a Printer
@@ -2639,6 +2648,7 @@ mod durable_member_calls {
             _: &str,
             _: &crate::agents::application_pipeline::PipelineToolCallLineage,
             _: Option<[u8; 32]>,
+            _: &[String],
         ) -> Result<AdmittedToolPipeline, GraphError> {
             Err(GraphError::CheckpointError(
                 "checkpoint.invalid_scope: not admitted".to_owned(),
@@ -2697,6 +2707,336 @@ mod durable_member_calls {
             );
         });
         elitea_faults::logtest::child_ran();
+    }
+
+    fn durable_catalog_harness(yaml: &str) -> Harness {
+        use crate::agents::pipeline::composition::{
+            PipelineCheckpointCatalog, PipelineCheckpointRevision,
+        };
+        let definition = PipelineDefinition::from_yaml(yaml).unwrap();
+        let runtimes =
+            PipelineNodeRuntimes::default().with_checkpoint_catalog(PipelineCheckpointCatalog {
+                root: Some(PipelineCheckpointRevision {
+                    application_id: ApplicationId::from_test_number(31),
+                    version_id: ApplicationVersionId::from_test_number(41),
+                    definition_digest: definition.definition_digest(),
+                }),
+                descendants: std::collections::BTreeMap::new(),
+            });
+        harness_with_runtimes(yaml, TOOL_NAME, runtimes)
+    }
+
+    const TERMINAL_AFTER_YAML: &str = r"
+state: {input: str, messages: list, verdict: str}
+entry_point: done
+interrupt_after: [done]
+nodes:
+  - id: done
+    type: state_modifier
+    template: 'DONE {{ input }}'
+    input: [input]
+    output: [verdict]
+    transition: END
+";
+
+    fn terminal_after_replay_event(
+        original_id: &str,
+        ids: &std::collections::BTreeSet<String>,
+    ) -> Event {
+        let mut replay = turn_root_call_event("replayed-terminal-call", "resumed-terminal-turn");
+        replay.branch = crate::agents::events::APPLICATION_BRANCH_ROOT.to_owned();
+        replay.llm_response.provider_metadata = Some(json!({
+            "elitea.application.replay_batch.v1": {
+                "event_id": original_id,
+                "interrupt_ids": ids,
+                "call_ordinals": {CALL_ID: 1}
+            }
+        }));
+        replay
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn durable_terminal_interrupt_after_pause_refuses_unresumed_replay_then_completes() {
+        use crate::agents::application_pipeline::{
+            DURABLE_COMPLETED_METADATA_KEY, static_pipeline_tool_pause,
+        };
+        use crate::agents::application_tools::install_static_application_resume;
+        use crate::agents::graph::static_tool_pause::parse_static_tool_decisions;
+        let mut harness = durable_catalog_harness(TERMINAL_AFTER_YAML);
+        let mut original = root_call_event();
+        original.branch = crate::agents::events::APPLICATION_BRANCH_ROOT.to_owned();
+        harness
+            .resume
+            .observe_call_lineage(&original)
+            .await
+            .unwrap();
+        let admission = admission(0, false);
+
+        // 1. Real adk-graph terminal interrupt_after pauses with pending_nodes=[] and cleared_interrupt=None.
+        let paused = call(&harness, &admission).await.unwrap();
+        let ids = crate::agents::application_tools::nested_application_interrupt_ids(&paused)
+            .expect("terminal interrupt_after pause ids");
+        assert_eq!(ids.len(), 1, "{paused}");
+        let thread = nested_thread();
+        let stored_pause = admission
+            .store
+            .load(&thread)
+            .await
+            .unwrap()
+            .expect("paused checkpoint");
+        assert_eq!(stored_pause.pending_nodes, [] as [String; 0]);
+        assert!(stored_pause.cleared_interrupt.is_none());
+        assert!(
+            !stored_pause
+                .metadata
+                .contains_key(DURABLE_COMPLETED_METADATA_KEY)
+        );
+
+        // 2. Re-entry with resume=None must fail closed instead of returning completed_text.
+        let err = call(&harness, &admission)
+            .await
+            .expect_err("unresolved terminal interrupt_after must fail closed on replay");
+        assert_eq!(err.code, "elitea_nested_agent.execution_failed");
+
+        // 3. Static continue resume completes cleanly and persists DURABLE_COMPLETED_METADATA_KEY = true.
+        let forwarded = persisted(&mut harness.events);
+        let pause_event = forwarded
+            .iter()
+            .find(|event| event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY))
+            .expect("forwarded pause event");
+        let pause = static_pipeline_tool_pause(pause_event)
+            .unwrap()
+            .expect("static pause binding");
+        let meta = serde_json::Map::from_iter([(
+            "pipeline_static_tool_resume_v1".to_owned(),
+            json!({"revision": 1, "decisions": [{"pause_id": pause.pause_id, "child_thread_id": pause.thread_id, "tool_call_id": CALL_ID, "action": "continue", "value": "proceed"}]}),
+        )]);
+        let decisions = parse_static_tool_decisions(&meta).unwrap().unwrap();
+        let mut events = vec![original.clone()];
+        events.extend(forwarded);
+        install_static_application_resume(&events, decisions, &presentations(), &harness.resume)
+            .await
+            .unwrap();
+        let replay = terminal_after_replay_event(&original.id, &ids);
+        harness.resume.observe_call_lineage(&replay).await.unwrap();
+        let resumed = with_member_tool_pipelines(
+            MemberToolPipelines {
+                admission: Some(admission.clone()),
+                agent_thread: AGENT_THREAD.to_owned(),
+                parent_scope: None,
+            },
+            harness.tool.execute(
+                turn_context("resumed-terminal-turn"),
+                json!({"task": "ship it"}),
+            ),
+        )
+        .await
+        .expect("resumed completion");
+        assert_eq!(resumed, json!({"response": "DONE ship it"}));
+        let stored_done = admission
+            .store
+            .load(&thread)
+            .await
+            .unwrap()
+            .expect("completed checkpoint");
+        assert_eq!(
+            stored_done.metadata.get(DURABLE_COMPLETED_METADATA_KEY),
+            Some(&Value::Bool(true))
+        );
+
+        // 4. Subsequent replay with resume=None serves stored completed text (C3) without re-running.
+        let saves_before = admission.store.saves.load(Ordering::SeqCst);
+        let replayed = call(&harness, &admission).await.unwrap();
+        assert_eq!(replayed, json!({"response": "DONE ship it"}));
+        assert_eq!(admission.store.saves.load(Ordering::SeqCst), saves_before);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn durable_branching_unvisited_terminal_interrupt_after_replays_completed_result() {
+        use crate::agents::application_pipeline::DURABLE_COMPLETED_METADATA_KEY;
+        const BRANCHING_AFTER_YAML: &str = r"
+state: {input: str, messages: list, verdict: str}
+entry_point: route
+interrupt_after: [branch_b]
+nodes:
+  - id: route
+    type: router
+    condition: '{{ input }}'
+    routes: [branch_a, branch_b]
+    default_output: branch_a
+    input: [input]
+  - id: branch_a
+    type: state_modifier
+    template: 'PATH_A {{ input }}'
+    input: [input]
+    output: [verdict]
+    transition: END
+  - id: branch_b
+    type: state_modifier
+    template: 'PATH_B {{ input }}'
+    input: [input]
+    output: [verdict]
+    transition: END
+";
+        let harness = durable_catalog_harness(BRANCHING_AFTER_YAML);
+        harness
+            .resume
+            .observe_call_lineage(&root_call_event())
+            .await
+            .unwrap();
+        let admission = admission(0, false);
+        let first = call(&harness, &admission).await.unwrap();
+        assert_eq!(first, json!({"response": "PATH_A ship it"}));
+        let thread = nested_thread();
+        let stored = admission
+            .store
+            .load(&thread)
+            .await
+            .unwrap()
+            .expect("completed checkpoint");
+        assert_eq!(stored.pending_nodes, [] as [String; 0]);
+        assert_eq!(
+            stored.metadata.get(DURABLE_COMPLETED_METADATA_KEY),
+            Some(&Value::Bool(true))
+        );
+        let saves_before = admission.store.saves.load(Ordering::SeqCst);
+        let replayed = call(&harness, &admission).await.unwrap();
+        assert_eq!(replayed, json!({"response": "PATH_A ship it"}));
+        assert_eq!(admission.store.saves.load(Ordering::SeqCst), saves_before);
+    }
+
+    const OVERSIZED_TERMINAL_AFTER_YAML: &str = r"
+state: {input: str, messages: list, verdict: str}
+entry_point: done
+interrupt_after: [done]
+nodes:
+  - id: done
+    type: state_modifier
+    template: 'DONE'
+    input: [input]
+    output: [verdict]
+    transition: END
+";
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn durable_oversized_terminal_interrupt_after_pause_refuses_replay_without_completed_marker()
+     {
+        use crate::agents::application_pipeline::DURABLE_COMPLETED_METADATA_KEY;
+        let big_task = "x".repeat(200_000);
+        let harness = durable_catalog_harness(OVERSIZED_TERMINAL_AFTER_YAML);
+        let mut original = root_call_event();
+        original.branch = crate::agents::events::APPLICATION_BRANCH_ROOT.to_owned();
+        if let Some(Part::FunctionCall { args, .. }) = original
+            .llm_response
+            .content
+            .as_mut()
+            .and_then(|c| c.parts.first_mut())
+        {
+            *args = json!({"task": big_task});
+        }
+        harness
+            .resume
+            .observe_call_lineage(&original)
+            .await
+            .unwrap();
+        let admission = admission(0, false);
+        let result = with_member_tool_pipelines(
+            MemberToolPipelines {
+                admission: Some(admission.clone()),
+                agent_thread: AGENT_THREAD.to_owned(),
+                parent_scope: None,
+            },
+            harness.tool.execute(context(), json!({"task": big_task})),
+        )
+        .await
+        .expect("oversized pause returns textual refusal");
+        assert!(nested_application_interrupt_ids(&result).is_none());
+        let response = result["response"].as_str().expect("textual refusal");
+        assert!(response.contains(&MAX_PIPELINE_TOOL_PENDING_BYTES.to_string()));
+        let thread = tool_pipeline_thread(
+            AGENT_THREAD,
+            &crate::agents::application_pipeline::PipelineToolCallLineage::from_call(&original, 0)
+                .unwrap(),
+        )
+        .unwrap();
+        let stored = admission
+            .store
+            .load(&thread)
+            .await
+            .unwrap()
+            .expect("paused checkpoint");
+        assert_eq!(stored.pending_nodes, [] as [String; 0]);
+        assert!(
+            !stored.metadata.contains_key(DURABLE_COMPLETED_METADATA_KEY),
+            "oversized pause refusal must never stamp durable completion marker"
+        );
+        let err = with_member_tool_pipelines(
+            MemberToolPipelines {
+                admission: Some(admission),
+                agent_thread: AGENT_THREAD.to_owned(),
+                parent_scope: None,
+            },
+            harness.tool.execute(context(), json!({"task": big_task})),
+        )
+        .await
+        .expect_err("unresumed replay of oversized terminal interrupt_after must fail closed");
+        assert_eq!(err.code, "elitea_nested_agent.execution_failed");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn durable_non_terminal_interrupt_after_with_error_transition_end_fails_closed() {
+        use crate::agents::application_pipeline::DURABLE_COMPLETED_METADATA_KEY;
+        const ERROR_END_AFTER_YAML: &str = r"
+state: {input: str, messages: list, verdict: str}
+entry_point: step
+interrupt_after: [step]
+nodes:
+  - id: step
+    type: state_modifier
+    template: '{{ input | nosuchfilter }}'
+    input: [input]
+    output: [verdict]
+    transition: finalize
+    settings:
+      on_error: error_output
+      error_transition: END
+  - id: finalize
+    type: state_modifier
+    template: 'FINAL {{ verdict }}'
+    input: [verdict]
+    output: [verdict]
+    transition: END
+";
+        let harness = durable_catalog_harness(ERROR_END_AFTER_YAML);
+        assert!(harness.tool.definition_has_static_after_for_test());
+        let mut original = root_call_event();
+        original.branch = crate::agents::events::APPLICATION_BRANCH_ROOT.to_owned();
+        harness
+            .resume
+            .observe_call_lineage(&original)
+            .await
+            .unwrap();
+        let admission = admission(0, false);
+        let paused = call(&harness, &admission).await.unwrap();
+        let ids = crate::agents::application_tools::nested_application_interrupt_ids(&paused)
+            .expect("error_transition END interrupt_after pause ids");
+        assert_eq!(ids.len(), 1, "{paused}");
+        let thread = nested_thread();
+        let stored = admission
+            .store
+            .load(&thread)
+            .await
+            .unwrap()
+            .expect("paused checkpoint");
+        assert_eq!(stored.pending_nodes, [] as [String; 0]);
+        assert!(
+            !stored.metadata.contains_key(DURABLE_COMPLETED_METADATA_KEY),
+            "error_transition END pause must not carry completion marker"
+        );
+        let err = call(&harness, &admission)
+            .await
+            .expect_err("unresumed replay after error_transition END pause must fail closed");
+        assert_eq!(err.code, "elitea_nested_agent.execution_failed");
     }
 }
 
@@ -2951,6 +3291,7 @@ nodes:
                 resume: Some(ApplicationResumeCoordinator::default()),
                 tool_journals: authority,
                 under_graph_root: false,
+                orchestrator_launch: None,
             },
             Some([7; 32]),
         )
@@ -3268,6 +3609,7 @@ nodes:
             agent_thread: &str,
             lineage: &crate::agents::application_pipeline::PipelineToolCallLineage,
             definition_sha256: Option<[u8; 32]>,
+            descendant_paths: &[String],
         ) -> Result<AdmittedToolPipeline, GraphError> {
             let thread_id = tool_pipeline_thread(agent_thread, lineage)?;
             let admitted = AdmittedToolPipeline {
@@ -3275,6 +3617,7 @@ nodes:
                 agent_thread: agent_thread.to_owned(),
                 writer: self.store.clone(),
                 definition_sha256,
+                descendant_paths: descendant_paths.iter().cloned().collect(),
             };
             self.threads.register(admitted.clone());
             Ok(admitted)
@@ -3339,6 +3682,7 @@ nodes:
                 resume: Some(resume.clone()),
                 tool_journals,
                 under_graph_root: false,
+                orchestrator_launch: None,
             },
             Some([0x5d; 32]),
         );

@@ -62,6 +62,12 @@ export const ApplicationReleaseToolkitPin = zod
       .describe("The agent's tool selection for this toolkit, or null."),
     configurations: zod.array(ApplicationReleaseConfigurationPin),
     credential_reference_ids: zod.array(zod.string()),
+    keep_ready: zod
+      .boolean()
+      .optional()
+      .describe(
+        '"Keep ready" of the link when the release was recorded (ADR-0073). A run of the release reads it from here. Left out when off.\n',
+      ),
   })
   .describe(
     "One toolkit of a release, by its position in the definition. Digests and identifiers only, never a setting value.\n",

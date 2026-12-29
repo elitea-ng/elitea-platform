@@ -1,0 +1,611 @@
+{
+  "tools": [
+    {
+      "name": "builder_find",
+      "description": "Find compact candidates in the current project across agents, pipelines, skills, project context (the Project Context builder: entity_type project_context, read and change it with builder_read and builder_propose), toolkits, models, configurations, or advanced builder operations (limit <= 10). Includes a one-time session playbook.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "description": "Entity type to inspect or modify.",
+            "enum": [
+              "agent",
+              "pipeline",
+              "skill",
+              "project_context",
+              "toolkit",
+              "model",
+              "configuration",
+              "operation"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum candidates (1..10, default 10).",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "query": {
+            "description": "Optional search substring or filter.",
+            "maxLength": 1024,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "entity_type"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "builder_read",
+      "description": "Read the normalized redacted flat state and SHA-256 revision of one entity before proposing changes. For skills, also returns the package files manifest and manifest_sha256; pass file_path to read a UTF-8 text file's bounded content.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_id": {
+            "description": "Entity ID (omit for project_context or operation).",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "entity_type": {
+            "description": "Entity type to inspect or modify.",
+            "enum": [
+              "agent",
+              "pipeline",
+              "skill",
+              "project_context",
+              "toolkit",
+              "model",
+              "configuration",
+              "operation"
+            ],
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Optional skill package file path (when entity_type is skill) to include bounded UTF-8 content.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "Operation name when entity_type is operation.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "version_id": {
+            "description": "Optional version ID for agent, pipeline, or skill.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "entity_type"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "builder_propose",
+      "description": "Validate changes (limits, pipeline limits, composition cycles, optimistic lock, no raw secrets) and stage an idempotent, 30-minute changeset ready for builder_apply. For skills, supports multi-file authoring via files ([{path, content}]), rename_files ([{from, to}]), and delete_files ([path], marks destructive). Before a create, make sure the user has said what the entity is for; if not, ask them first (ask_user when available) and do not invent it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "base_revision": {
+            "description": "SHA-256 revision returned by builder_read for optimistic locking.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": true,
+            "description": "Fields to create or update, or arguments for operation call.",
+            "type": "object"
+          },
+          "entity_id": {
+            "description": "Target entity ID for update/delete.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "entity_name": {
+            "description": "Optional entity name or operation identifier.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "entity_type": {
+            "description": "Entity type to inspect or modify.",
+            "enum": [
+              "agent",
+              "pipeline",
+              "skill",
+              "project_context",
+              "toolkit",
+              "model",
+              "configuration",
+              "operation"
+            ],
+            "type": "string"
+          },
+          "op": {
+            "description": "Proposed mutation kind.",
+            "enum": [
+              "create",
+              "update",
+              "delete",
+              "call"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "version_id": {
+            "description": "Target version ID for agent/pipeline/skill update.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "entity_type",
+          "op"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "builder_apply",
+      "description": "Atomically apply a staged changeset once, re-checking RBAC, optimistic revision, and composition bounds, creating automatic version backups for agents/pipelines.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "changeset_id": {
+            "description": "32-character hex changeset ID returned by builder_propose.",
+            "maxLength": 32,
+            "minLength": 32,
+            "pattern": "^[0-9a-fA-F]{32}$",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "changeset_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "builder_ref",
+      "description": "Look up concise Elitea Builder playbooks, schemas, limits, or pipeline composition reference topics.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "topic": {
+            "description": "Reference topic (e.g. overview, agent, pipeline, pipeline:overview, pipeline:node:<type>, skill, project_context, toolkit, credentials, operations).",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "topic"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_pipeline_docs",
+      "description": "Load concise on-demand pipeline YAML docs by topic (overview, state_and_mappings, node:<type>, example:etl) without bloating non-pipeline turns.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "topic": {
+            "description": "Doc topic: overview, state_and_mappings, node:<type>, or example:etl.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "topic"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "draft_pipeline_init",
+      "description": "Initialize a 1-hour tenant-scoped pipeline draft session (new or cloned from an existing pipeline version).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "description": "Optional existing pipeline application ID to clone into this draft.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "description": {
+            "description": "Optional pipeline description.",
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "name": {
+            "description": "Pipeline name (required for new drafts).",
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "state": {
+            "additionalProperties": true,
+            "description": "Optional initial pipeline state map.",
+            "type": "object"
+          },
+          "trigger": {
+            "description": "Trigger type (default chat).",
+            "enum": [
+              "chat",
+              "schedule",
+              "webhook"
+            ],
+            "type": "string"
+          },
+          "version_id": {
+            "description": "Optional version ID when cloning an existing pipeline.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "add_or_update_nodes",
+      "description": "Atomically add or update up to 16 pipeline nodes in a draft session (<=128 total) with immediate schema, settings, Jinja2, and toolkit validation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_id": {
+            "description": "Draft session UUID returned by draft_pipeline_init.",
+            "maxLength": 64,
+            "minLength": 32,
+            "type": "string"
+          },
+          "expected_revision": {
+            "description": "Expected current draft revision for optimistic CAS.",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "nodes": {
+            "description": "Batch of 1..16 node objects (each requires id and type).",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "draft_id",
+          "expected_revision",
+          "nodes"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "connect_edges",
+      "description": "Set entry_point and wire transitions, routes, default_output, parallel_branches, or map_worker edges on a draft session.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_id": {
+            "description": "Draft session UUID.",
+            "maxLength": 64,
+            "minLength": 32,
+            "type": "string"
+          },
+          "edges": {
+            "description": "Edges to connect in the pipeline DAG.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "description": "Source node ID.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Edge kind.",
+                  "enum": [
+                    "transition",
+                    "route",
+                    "default_output",
+                    "parallel_branches",
+                    "map_worker"
+                  ],
+                  "type": "string"
+                },
+                "route_key": {
+                  "description": "Optional branch ID or HITL route key (approve|reject|edit|cancel).",
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "to": {
+                  "description": "Target node ID or END.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "entry_point": {
+            "description": "Entry node ID.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "expected_revision": {
+            "description": "Expected current draft revision for optimistic CAS.",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "draft_id",
+          "expected_revision",
+          "entry_point",
+          "edges"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "validate_pipeline_yaml",
+      "description": "Validate a draft session or raw pipeline YAML against pipelinelimits, expansion bounds, composition cycles, and semantic rules.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_id": {
+            "description": "Draft session UUID to validate.",
+            "maxLength": 64,
+            "minLength": 32,
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "yaml": {
+            "description": "Raw pipeline YAML string (mutually exclusive with draft_id).",
+            "maxLength": 524288,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "save_pipeline",
+      "description": "Validate and persist a pipeline draft session via builder_changesets audit trail (create, update_draft with backup, or new_version).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "description": "Target pipeline application ID (for update_draft or new_version).",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "draft_id": {
+            "description": "Draft session UUID.",
+            "maxLength": 64,
+            "minLength": 32,
+            "type": "string"
+          },
+          "expected_revision": {
+            "description": "Expected current draft revision.",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "Save mode.",
+            "enum": [
+              "create",
+              "update_draft",
+              "new_version"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "version_id": {
+            "description": "Target pipeline version ID (for update_draft).",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "version_name": {
+            "description": "Optional version name (for new_version).",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "draft_id",
+          "expected_revision",
+          "mode"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "run_pipeline",
+      "description": "Execute a saved pipeline version directly in the project.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "description": "Saved pipeline application ID.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "draft_id": {
+            "description": "Optional draft session UUID linked to a saved pipeline.",
+            "maxLength": 64,
+            "minLength": 32,
+            "type": "string"
+          },
+          "input_state": {
+            "additionalProperties": true,
+            "description": "Optional initial state object.",
+            "type": "object"
+          },
+          "project_id": {
+            "description": "Current project ID. The server verifies this value.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "task": {
+            "description": "Task input text for the pipeline run.",
+            "maxLength": 65536,
+            "minLength": 0,
+            "type": "string"
+          },
+          "version_id": {
+            "description": "Optional saved pipeline version ID.",
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -30,7 +30,7 @@ import { ConsumptionCard, EfficiencyStrip } from './RunInsightCards';
 import { RunLimitsCard } from './RunLimitsCard';
 import { TrajectoryCard } from './TrajectoryCard';
 
-const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
+const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };
 
 export interface RunInsightsProps {
   readonly projectId: string | undefined;
@@ -75,7 +75,7 @@ export function RunInsights({ projectId, scorecard, dimensionNames }: RunInsight
   return (
     <Box sx={rootSx} data-testid="run-insights">
       {executionNote !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-execution-note">
+        <Typography variant="bodySmall" data-testid="run-execution-note">
           {executionNote}
         </Typography>
       )}

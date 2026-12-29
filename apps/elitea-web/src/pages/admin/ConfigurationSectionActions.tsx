@@ -23,6 +23,8 @@ import {
   AGENTIC_WIDEN_CRITICAL_ACTION,
   CODING_CLIENTS_WIDEN_ACTION,
   MAINTENANCE_ON_ACTION,
+  PROJECT_BACKUPS_WIDEN_ACTION,
+  SECRET_HOSTS_OFF_ACTION,
 } from './api/adminConfigurationApi';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import type { ConfigSectionState } from './useAdminConfigurationPage';
@@ -61,6 +63,36 @@ export function ConfigurationSectionActions({ state }: { readonly state: Omit<Co
         ),
         reach: { count: undefined, unit: 'people' },
         target: 'coding_clients',
+        confirmLabel: t('pages.admin.configuration.save', 'Save'),
+        run: (reason) => state.onSave(reason),
+      });
+      return;
+    }
+    if (state.projectBackupsSave) {
+      dangerous.ask({
+        action: PROJECT_BACKUPS_WIDEN_ACTION,
+        title: t('pages.admin.configuration.projectBackupsWiden.title', 'Widen project backups'),
+        change: t(
+          'pages.admin.configuration.projectBackupsWiden.change',
+          'This lets project administrators put passwords and keys, or the chats of other members, into a backup file. It is recorded as a security signal.',
+        ),
+        reach: { count: undefined, unit: 'people' },
+        target: 'project_backups',
+        confirmLabel: t('pages.admin.configuration.save', 'Save'),
+        run: (reason) => state.onSave(reason),
+      });
+      return;
+    }
+    if (state.secretHostsOff) {
+      dangerous.ask({
+        action: SECRET_HOSTS_OFF_ACTION,
+        title: t('pages.admin.configuration.secretHostsOff.title', 'Turn off the requirement of allowed hosts'),
+        change: t(
+          'pages.admin.configuration.secretHostsOff.change',
+          'A project secret without a list of allowed hosts is sent to any host again. It is recorded as a security signal.',
+        ),
+        reach: { count: undefined, unit: 'people' },
+        target: 'default_secrets',
         confirmLabel: t('pages.admin.configuration.save', 'Save'),
         run: (reason) => state.onSave(reason),
       });

@@ -11,6 +11,7 @@ describe('extractAgentCompareData', () => {
       welcomeMessage: '',
       conversationStarters: [],
       tools: [],
+      keepReadyModules: [],
     });
   });
 
@@ -25,7 +26,7 @@ describe('extractAgentCompareData', () => {
     expect(data.instructions).toBe('be brief');
     expect(data.welcomeMessage).toBe('hi');
     expect(data.conversationStarters).toEqual(['a', 'b']);
-    expect(data.tools).toEqual([{ id: '00000004-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }]);
+    expect(data.tools).toEqual([{ id: '00000004-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit', keepReady: false }]);
   });
 
   /**
@@ -38,7 +39,7 @@ describe('extractAgentCompareData', () => {
     const detail = {
       tools: [{ id: 99, name: 'helper', type: 'application', settings: { application_id: '00000012-0000-4000-8001-000000000000' } }],
     } as unknown as ApplicationVersionDetail;
-    expect(extractAgentCompareData(detail).tools[0]).toEqual({ id: '00000012-0000-4000-8001-000000000000', name: 'helper', entityType: 'agent' });
+    expect(extractAgentCompareData(detail).tools[0]).toEqual({ id: '00000012-0000-4000-8001-000000000000', name: 'helper', entityType: 'agent', keepReady: false });
   });
 
   it('marks an application tool with agent_type=pipeline as a pipeline, and falls back to toolkit otherwise', () => {
@@ -59,7 +60,7 @@ describe('issue 3467: a toolkit on a version read', () => {
     ({ tools: [{ id: '00000067-0000-4000-8001-000000000000', tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' }] }) as unknown as ApplicationVersionDetail;
 
   it('is a toolkit, whatever the owner column says', () => {
-    expect(extractAgentCompareData(versionWith()).tools[0]).toEqual({ id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', entityType: 'toolkit' });
+    expect(extractAgentCompareData(versionWith()).tools[0]).toEqual({ id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', entityType: 'toolkit', keepReady: false });
   });
 
   it('pairs into one row when both versions attach it', () => {
@@ -91,8 +92,8 @@ describe('issue 3467: a toolkit on a version read', () => {
 });
 
 describe('matchDependencies', () => {
-  const left = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }, { id: '00000002-0000-4000-8001-000000000000', name: 'only-left', entityType: 'toolkit' }];
-  const right = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }, { id: '00000003-0000-4000-8001-000000000000', name: 'only-right', entityType: 'toolkit' }];
+  const left = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit', keepReady: false }, { id: '00000002-0000-4000-8001-000000000000', name: 'only-left', entityType: 'toolkit', keepReady: false }];
+  const right = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit', keepReady: false }, { id: '00000003-0000-4000-8001-000000000000', name: 'only-right', entityType: 'toolkit', keepReady: false }];
 
   it('pairs shared dependencies and leaves one side null for the unique ones', () => {
     const rows = matchDependencies(left, right);
@@ -105,7 +106,7 @@ describe('matchDependencies', () => {
   });
 
   it('keys on entityType too — the same id under two types is two dependencies', () => {
-    const rows = matchDependencies([{ id: '00000001-0000-4000-8001-000000000000', name: 'a', entityType: 'toolkit' }], [{ id: '00000001-0000-4000-8001-000000000000', name: 'b', entityType: 'skill' }]);
+    const rows = matchDependencies([{ id: '00000001-0000-4000-8001-000000000000', name: 'a', entityType: 'toolkit', keepReady: false }], [{ id: '00000001-0000-4000-8001-000000000000', name: 'b', entityType: 'skill', keepReady: false }]);
     expect(rows.map((row) => row.key)).toEqual(['toolkit:00000001-0000-4000-8001-000000000000', 'skill:00000001-0000-4000-8001-000000000000']);
   });
 
@@ -139,5 +140,28 @@ describe('sortVersionsNewestFirst', () => {
     const input = [{ id: '00000001-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z' }, { id: '00000002-0000-4000-8001-000000000000', created_at: '2026-03-01T00:00:00Z' }];
     sortVersionsNewestFirst(input);
     expect(input.map((version) => version.id)).toEqual(['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000']);
+  });
+});
+
+// ADR-0073, story 4812: the compare of two versions sees what a version keeps ready.
+describe('extractAgentCompareData and Keep ready', () => {
+  const detail = {
+    tools: [
+      { id: '00000004-0000-4000-8001-000000000000', name: 'jira', type: 'toolkit', keep_ready: true },
+      { id: '00000005-0000-4000-8001-000000000000', name: 'github', type: 'toolkit' },
+    ],
+    meta: { keep_ready_modules: ['planner', 3] },
+  } as unknown as ApplicationVersionDetail;
+
+  it('reads the switch of each toolkit and the modules kept ready', () => {
+    const data = extractAgentCompareData(detail);
+    expect(data.tools.map((tool) => tool.keepReady)).toEqual([true, false]);
+    expect(data.keepReadyModules).toEqual(['planner']);
+  });
+
+  it('reads a version made before the setting as nothing kept ready', () => {
+    const data = extractAgentCompareData({ tools: [{ id: 'x', name: 'jira', type: 'toolkit' }] } as unknown as ApplicationVersionDetail);
+    expect(data.tools[0]?.keepReady).toBe(false);
+    expect(data.keepReadyModules).toEqual([]);
   });
 });

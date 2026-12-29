@@ -168,7 +168,8 @@ PUT	/api/v2/console/plugin_config_values/console/{plugin}	coding_clients:narrow	
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	coding_clients:widen	dangerous	true	deny	never	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	credential_review	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	dedicated_banner	none	false	allow	allowed	false
-PUT	/api/v2/console/plugin_config_values/console/{plugin}	default_secrets	none	false	allow	allowed	false
+PUT	/api/v2/console/plugin_config_values/console/{plugin}	default_secrets:off	dangerous	true	allow	allowed	false
+PUT	/api/v2/console/plugin_config_values/console/{plugin}	default_secrets:other	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	delegation	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	email	none	false	deny	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	entitlement_export	none	false	allow	allowed	false
@@ -186,6 +187,8 @@ PUT	/api/v2/console/plugin_config_values/console/{plugin}	native_clients	none	fa
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	notifications	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	platform_preamble	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	proactivity	none	false	allow	allowed	false
+PUT	/api/v2/console/plugin_config_values/console/{plugin}	project_backups:narrow	none	false	allow	allowed	false
+PUT	/api/v2/console/plugin_config_values/console/{plugin}	project_backups:widen	dangerous	true	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	remote_agents	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	resources	none	false	allow	allowed	false
 PUT	/api/v2/console/plugin_config_values/console/{plugin}	run_caps	none	false	allow	allowed	false

@@ -100,6 +100,7 @@ import (
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	v2predict "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	v2projectauditexport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectauditexport"
+	v2projectbackups "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectbackups"
 	v2projectcloudexecutor "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectcloudexecutor"
 	v2projectinfo "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -168,6 +169,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -703,6 +705,11 @@ type RouterConfig struct {
 	// delete with, instead of building a second one (see newProjectProvisioner). It is
 	// not called when the composition has no pool and so no provisioner.
 	OnProjectProvisioner func(*projectprovisioning.Provisioner)
+	// OnProjectBackups, when set, is called once with the runner of project
+	// backups and restores (issue 3920), after it is built. The process starts
+	// it only when background work may start. It is not called without a pool
+	// and an object store.
+	OnProjectBackups func(*projectbackup.Runner)
 	// ProjectCleanupContext is the context whose end means the process is
 	// shutting down. A project delete's cleanup continues in the background after
 	// the request has answered, and stops with this context, releasing its
@@ -1080,6 +1087,10 @@ type RouterConfig struct {
 	// 1): the watch list and the project's consent. Nil leaves the routes
 	// unmounted (404). The handler holds no chat reader.
 	AgentMonitoring *v2agentmonitoring.Handler
+	// ProjectBackups, when set, serves the routes of project backup and restore
+	// (issue 3920) in place of the handler that the router composes from the pool
+	// and the object store. A test that only walks the route table sets it.
+	ProjectBackups *v2projectbackups.Handler
 	// ExternalAgentIdentityAdmin serves the external agent identity admin
 	// API (ADR-0039, issue 1151). Set, like AgentIdentityAdmin, only with the
 	// credential governance flag on; nil mounts none of its routes.
@@ -3200,6 +3211,20 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// that is not a browser session.
 			if cfg.AgentMonitoring != nil {
 				cfg.AgentMonitoring.Mount(r, func(permission string) func(http.Handler) http.Handler {
+					return apimw.RequireResolvedPermissions(permissionResolver, platformauth.PermissionModeDefault, permission)
+				})
+			}
+
+			// Project backup and restore (issue 3920). Every route is gated by one
+			// of three project permissions that only the project role admin holds;
+			// a restore into a new project also needs the console's create-project
+			// right, checked in the handler.
+			backups := cfg.ProjectBackups
+			if backups == nil {
+				backups = composeProjectBackups(cfg, coreHandler, projectProvisioner, projectProvisionerOK, permissionResolver, configurationsHandler)
+			}
+			if backups != nil {
+				backups.Mount(r, func(permission string) func(http.Handler) http.Handler {
 					return apimw.RequireResolvedPermissions(permissionResolver, platformauth.PermissionModeDefault, permission)
 				})
 			}
@@ -6282,6 +6307,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(readMemory).Patch(v2agentmemory.EntryPath, memory.Update)
 					r.With(readMemory).Delete(v2agentmemory.EntryPath, memory.Delete)
 					r.With(readMemory).Put(v2agentmemory.OptOutPath, memory.SetOptOut)
+					r.With(readMemory).Post(v2agentmemory.ApprovePath, memory.ApproveAll)
 				}
 				// The heartbeat of a proactive agent (ADR-0050 decision 2,
 				// #1618): reads take models.applications.versions.get, saves

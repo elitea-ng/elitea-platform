@@ -2,33 +2,13 @@ import { memo, useCallback, useMemo } from 'react';
 
 import { useLocation } from '@tanstack/react-router';
 
-import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
-import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
-import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
-import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
-
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import SvgIcon from '@mui/material/SvgIcon';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { AnalyticsIcon } from '../icons/analytics-icon';
-import { BellIcon } from '../icons/bell-icon';
-import { BriefcaseIcon } from '../icons/briefcase-icon';
-import { CompassIcon } from '../icons/compass-icon';
-import { ConfigurationIcon } from '../icons/configuration-icon';
-import { DialIcon } from '../icons/dial-icon';
-import { EnvironmentIcon } from '../icons/environment-icon';
-import { HumanIcon } from '../icons/human-icon';
-import { KeyIcon } from '../icons/key-icon';
-import { LockIcon } from '../icons/lock-icon';
-import { LogoutIcon } from '../icons/logout-icon';
-import { MemoryIcon } from '../icons/memory-icon';
-import { ModelIcon } from '../icons/model-icon';
-import { PersonalizationIcon } from '../icons/personalization-icon';
-import { PromptIcon } from '../icons/prompt-icon';
-import { ReasonIcon } from '../icons/reason-icon';
 
+import { ICON_COMPONENTS } from './settingsIcons';
 import { SETTINGS_LAYOUT } from './settings.constants';
 import {
   nativeDrawerSx,
@@ -57,6 +37,8 @@ export interface SettingsTab {
 
 /** A group of tabs under a section header. */
 export interface SettingsSection {
+  /** Stable id of the group: the heading's anchor and the React key. */
+  id: string;
   /** Section label shown above its tabs. */
   section: string;
   /** Tabs in this section. */
@@ -73,53 +55,15 @@ export interface SettingsDrawerProps {
    * section names, no header bar), for Settings in a dialog over the app.
    */
   variant?: 'web' | 'native';
+  /**
+   * `stacked`: the drawer takes the full width and drops its title bar, for a
+   * narrow window where `SettingsNarrowNav` shows it above the page.
+   */
+  layout?: 'side' | 'stacked';
 }
 
-/*
- * ONE ENTRY PER TAB ID THAT `settings-layout.tsx` ACTUALLY RENDERS.
- *
- * This map used to be keyed on ids the layout no longer emits, so
- * `getIconComponent`'s `?? ConfigurationIcon` fallback answered for
- * `preferences`, `ai-personality`, `memory`, `usage` and `profile` — five of
- * the twelve nav rows drew the same generic gear. The baseline
- * (`[fsd]/features/settings/ui/settings-drawer/SettingsDrawer.jsx:26-42`)
- * gives each row its own glyph; these are that map, resolved against this
- * app's own icon set.
- */
-const ICON_COMPONENTS: Record<string, React.ComponentType> = {
-  'model-configuration': ModelIcon,
-  prompts: PromptIcon,
-  environment: EnvironmentIcon,
-  tokens: KeyIcon,
-  // The reference gives the briefcase to `project-general` and the compass to
-  // `project-context` (`SettingsDrawer.jsx:30-31`). This app's slug for the
-  // latter is `project-params`; the glyph follows the tab, not the slug.
-  'project-general': BriefcaseIcon,
-  'project-params': CompassIcon,
-  secrets: LockIcon,
-  users: HumanIcon,
-  analytics: AnalyticsIcon,
-  usage: DialIcon,
-  profile: HumanIcon,
-  personalization: PersonalizationIcon,
-  preferences: PersonalizationIcon,
-  'ai-personality': ReasonIcon,
-  memory: MemoryIcon,
-  notifications: BellIcon,
-  devices: DevicesOutlinedIcon,
-  // Issue 1617: the agent workforce (hiring and dismissal), not the generic
-  // gear Webhooks above it falls back to; no other row uses it.
-  'agent-workforce': GroupsOutlinedIcon,
-  // ADR-0058 E5.11 (issue 2413): the project's security signals.
-  security: ShieldOutlinedIcon,
-  // ADR-0040 Amendment 1 (issue 4129): the watched agents and their scores.
-  monitoring: MonitorHeartOutlinedIcon,
-  logout: LogoutIcon,
-};
-
-const getIconComponent = (tabId: string): React.ComponentType => {
-  return ICON_COMPONENTS[tabId] ?? ConfigurationIcon;
-};
+/** The icon of a row; a row without one is a defect the menu test catches, so there is no stand-in glyph. */
+const getIconComponent = (tabId: string): React.ComponentType | undefined => ICON_COMPONENTS[tabId];
 
 const menuItemSx =
   (isActive: boolean): SxProps<Theme> =>
@@ -177,7 +121,12 @@ const menuItemTextSx =
  * Left sidebar navigation for the Settings page. Ported from
  * `apps/elitea-ui/src/[fsd]/features/settings/ui/settings-drawer/SettingsDrawer.jsx`.
  */
-export const SettingsDrawer = memo(function SettingsDrawer({ sections, onItemClick, variant = 'web' }: SettingsDrawerProps) {
+export const SettingsDrawer = memo(function SettingsDrawer({
+  sections,
+  onItemClick,
+  variant = 'web',
+  layout = 'side',
+}: SettingsDrawerProps) {
   const native = variant === 'native';
   const location = useLocation();
 
@@ -213,12 +162,16 @@ export const SettingsDrawer = memo(function SettingsDrawer({ sections, onItemCli
     () =>
       sections.map((section, sectionIndex) => (
         <Box
-          key={section.section}
+          key={section.id}
+          component="section"
+          aria-labelledby={`settings-group-${section.id}`}
           sx={native ? nativeSectionGroupSx : sectionGroupSx}
         >
           {sectionIndex > 0 && !native && <Divider sx={sectionDividerSx} />}
+          {/* A real heading, so a screen reader can jump from group to group. */}
           <Box
-            component="span"
+            component="h2"
+            id={`settings-group-${section.id}`}
             sx={native ? nativeSectionHeaderSx : sectionHeaderSx}
           >
             {native ? sentenceCase(section.section) : section.section}
@@ -243,11 +196,13 @@ export const SettingsDrawer = memo(function SettingsDrawer({ sections, onItemCli
                 sx={native ? nativeItemSx(isActive) : menuItemSx(isActive)}
               >
                 <Box sx={native ? nativeIconSx : iconWrapperSx(isActive)}>
-                  <SvgIcon
-                    component={IconComponent}
-                    inheritViewBox
-                    sx={{ width: '1rem', height: '1rem' }}
-                  />
+                  {IconComponent ? (
+                    <SvgIcon
+                      component={IconComponent}
+                      inheritViewBox
+                      sx={{ width: '1rem', height: '1rem' }}
+                    />
+                  ) : null}
                 </Box>
                 <Box
                   component="span"
@@ -264,17 +219,21 @@ export const SettingsDrawer = memo(function SettingsDrawer({ sections, onItemCli
   );
 
   return (
-    <Box sx={native ? nativeDrawerSx : drawerSx}>
-      <Box sx={native ? nativeHeaderSx : headerSx}>
-        <Box
-          component="span"
-          sx={native ? nativeHeaderTextSx : headerTextSx}
-        >
-          {t('shared.ui.settings.drawer.title', 'Settings')}
+    <Box sx={native ? nativeDrawerSx : layout === 'stacked' ? stackedDrawerSx : drawerSx}>
+      {layout === 'stacked' ? null : (
+        <Box sx={native ? nativeHeaderSx : headerSx}>
+          <Box
+            component="span"
+            sx={native ? nativeHeaderTextSx : headerTextSx}
+          >
+            {t('shared.ui.settings.drawer.title', 'Settings')}
+          </Box>
         </Box>
-      </Box>
+      )}
 
-      <Box sx={native ? nativeMenuContainerSx : menuContainerSx}>{renderedSections}</Box>
+      <Box component="nav" aria-label={t('shared.ui.settings.drawer.title', 'Settings')} sx={native ? nativeMenuContainerSx : menuContainerSx}>
+        {renderedSections}
+      </Box>
     </Box>
   );
 });
@@ -289,6 +248,16 @@ const drawerSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
   height: '100%',
+  boxSizing: 'border-box',
+});
+
+const stackedDrawerSx: SxProps<Theme> = (theme) => ({
+  width: '100%',
+  borderBottom: `0.0625rem solid ${theme.vars.palette.border.table ?? 'transparent'}`,
+  backgroundColor: theme.vars.palette.background.tabPanel,
+  display: 'flex',
+  flexDirection: 'column',
+  maxHeight: '60vh',
   boxSizing: 'border-box',
 });
 
@@ -350,6 +319,8 @@ const sectionGroupSx: SxProps<Theme> = {
 
 const sectionHeaderSx: SxProps<Theme> = (theme) => ({
   display: 'block',
+  // An <h2>: take back the browser's heading margin and weight; the type scale below sets the rest.
+  margin: 0,
   color: theme.vars.palette.text.metrics,
   ...typeScale(theme.typography.subtitle),
   textTransform: 'uppercase',

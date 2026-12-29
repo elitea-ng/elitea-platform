@@ -100,6 +100,12 @@ export const ConfigurationModelItem = zod
       .describe(
         "Optional provider input-only ceiling, inside the combined context window.",
       ),
+    tools_in_requests: zod
+      .enum(["automatic", "send_all"])
+      .optional()
+      .describe(
+        '"Tools in requests" of the model (ADR-0073), `section=llm` only. `automatic`, the default and what an absent value means: the platform sends a short index of the tools when their definitions are large for the model. `send_all`: every definition is sent in each request to this model, for every agent that uses it, and "Keep ready" has no effect. It holds from the next run. It is written as `data.tools_in_requests` of the model\'s configuration row, by the routes that write a model.\n',
+      ),
     supports_reasoning: zod.boolean().nullish().describe("`reviewed` only."),
     reasoning_control: zod
       .enum(["effort", "budget", "toggle", "fixed_on", "fixed_off"])

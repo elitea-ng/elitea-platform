@@ -41,7 +41,7 @@ import { expect, test } from '@playwright/test';
 import { BASE_URL } from '../../../playwright.config';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 
-const PERSONALIZATION_URL = `${BASE_URL}/app/settings/personalization`;
+const PERSONALIZATION_URL = `${BASE_URL}/app/settings/ai-personality`;
 
 /* onetest: ELITEA-1718, ELITEA-1719 (reachable half) — "Bare" is listed in the Default Personality
  * dropdown alongside every other persona, and is a real, clickable option — without ever committing
@@ -56,7 +56,7 @@ test('ELITEA-1718: "Bare" appears in the Default Personality dropdown alongside 
   // — ahead of `ProfileContextManagement`'s and `VoicePersonalizationSection`'s
   // own selects, both later siblings in `ProfileFormContent.tsx`.
   const combobox = page.getByRole('combobox').first();
-  await expect(combobox, 'the Personalization page must render the Default Personality select').toBeVisible({
+  await expect(combobox, 'the AI personality page must render the Default Personality select').toBeVisible({
     timeout: 30_000,
   });
   await openMuiSelect(combobox);
@@ -67,11 +67,14 @@ test('ELITEA-1718: "Bare" appears in the Default Personality dropdown alongside 
   });
   const labels = (await options.allTextContents()).map((label) => label.trim());
 
-  expect(labels, 'the "Bare" persona must be listed').toContain('Bare');
+  // An option reads as its name followed by its description ("Bare" + "No ... identity"),
+  // so a persona is listed when an option BEGINS with its name.
+  const listed = (name: string) => labels.some((label) => label.startsWith(name));
+  expect(listed('Bare'), 'the "Bare" persona must be listed').toBe(true);
   // The full catalogue is present alongside it — Bare is an ADDITION, not a
   // replacement for any of the named personas.
   for (const name of ['Generic', 'QA', 'Nerdy', 'Quirky', 'Cynical', 'None']) {
-    expect(labels, `the "${name}" persona must still be listed beside "Bare"`).toContain(name);
+    expect(listed(name), `the "${name}" persona must still be listed beside "Bare"`).toBe(true);
   }
 
   // Bare is a real, clickable option (the client-side half of "selectable")

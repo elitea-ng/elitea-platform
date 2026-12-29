@@ -33,7 +33,9 @@ import { typeScale } from '../typeScale';
  * Its own file purely for `MuiButton.ts`'s `max-lines` budget — R-T12 wants
  * one MUI key per file, and this is still that key.
  *
- * TWO DELIBERATE DEVIATIONS from the baseline text:
+ * THREE DELIBERATE DEVIATIONS from the baseline text:
+ *  - `padding` is a step of the spacing scale, 4px above and below in place
+ *    of 6px. The fixed height sets the size, so the button looks the same.
  *  - font is `theme.typography.labelSmall` rather than a literal
  *    `0.75rem/500/1rem`. Identical values at the default pack, but R-T11
  *    bans ad-hoc sizes, and going through the variant means a pack that
@@ -41,9 +43,9 @@ import { typeScale } from '../typeScale';
  *  - the baseline sized the loading spinner with `width/height:
  *    1rem !important`, needed because CircularProgress writes its size to
  *    the `style` attribute. R-T5 bans `!important` without a waiver, and a
- *    rule that loses to an inline style is worse than no rule, so only the
- *    spinner's COLOUR is set here. Call sites needing 1rem pass `size` to
- *    CircularProgress themselves.
+ *    rule that loses to an inline style is worse than no rule, so the theme
+ *    sets only the spinner's COLOUR (`MuiButton.busy.ts`). Call sites
+ *    needing 1rem pass `size` to CircularProgress themselves.
  */
 export const MuiButtonDefaultProps: NonNullable<EliteaComponents['MuiButton']>['defaultProps'] = {
   disableRipple: true,
@@ -59,7 +61,7 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     borderRadius: theme.vars.shape.radiusPill,
     gap: theme.spacing(1),
     height: sizeRem(28),
-    padding: theme.spacing(0.75, 2),
+    padding: theme.spacing(0.5, 2),
     minWidth: sizeRem(48),
     '& .MuiButton-startIcon': {
       margin: 0,
@@ -74,6 +76,5 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     '& .MuiButton-endIcon': {
       '& > svg': { display: 'block', maxWidth: sizeRem(16), maxHeight: sizeRem(16) },
     },
-    '& .MuiCircularProgress-root': { color: theme.vars.palette.primary.main },
   }),
 };

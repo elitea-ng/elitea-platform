@@ -216,6 +216,7 @@ fn a_child_binds_the_named_model_or_none() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         },
         model_reasoning: None,
     };
@@ -233,6 +234,7 @@ fn a_child_binds_the_named_model_or_none() {
         max_model_turns: 12,
         run_caps: None,
         preamble: Some(Arc::from("preamble")),
+        tool_surface: None,
     };
     let models = vec![small];
     for own in [None, Some("agent-model")] {
@@ -286,6 +288,89 @@ fn a_child_binds_the_named_model_or_none() {
         )
         .is_none()
     );
+}
+
+/// ADR-0073, story 4812: a child (new, or resumed after a restart, which binds
+/// through the same function) sends every definition when ITS model says Send
+/// all: a named model by its own limits, "inherit" by the agent's.
+#[test]
+fn a_child_follows_the_send_all_setting_of_the_model_it_binds() {
+    use crate::agents::assembly::SummaryModelProfile;
+    use crate::agents::context_budget::RequestContextBudget;
+    use crate::agents::request::{ModelContextLimits, SummaryModelSnapshot};
+    use crate::transport::model_facade::{ModelAdapterKind, ModelInvocation};
+    use elitea_object_ids::ProjectId;
+
+    let limits = |send_all_tools| ModelContextLimits {
+        context_window_tokens: 32_000,
+        max_output_tokens: 4_000,
+        context_window_fallback: false,
+        max_output_fallback: false,
+        max_input_tokens: None,
+        send_all_tools,
+    };
+    let named = |send_all_tools| {
+        let snapshot = SummaryModelSnapshot {
+            llm_settings: serde_json::json!({
+                "model_name": "weak-model", "model_project_id": "00000000-0000-0000-0000-000000000009",
+                "max_tokens": 1024, "openai_compatible": true,
+            })
+            .as_object()
+            .cloned()
+            .expect("object"),
+            model_context_limits: limits(send_all_tools),
+            model_reasoning: None,
+        };
+        SummaryModelProfile::admit(&snapshot, &serde_json::Map::new()).expect("admitted")
+    };
+    let agent = |send_all_tools| ModelInvocation {
+        response_schema: None,
+        allow_text_continuation: false,
+        context_budget: RequestContextBudget::resolve(
+            Some(limits(send_all_tools)),
+            &serde_json::Map::new(),
+            Some(1_000),
+        )
+        .expect("a budget"),
+        model_name: "agent-model".to_owned(),
+        system_instruction: String::new(),
+        max_tokens: Some(8_000),
+        reasoning_effort: None,
+        reasoning: None,
+        temperature: None,
+        max_model_turns: 12,
+        run_caps: None,
+        preamble: None,
+        tool_surface: None,
+    };
+    let send_all_of = |agent: &ModelInvocation, models: &[SummaryModelProfile], name| {
+        super::child_invocation(
+            agent,
+            ModelAdapterKind::OpenAiCompatible,
+            ProjectId::from_test_number(4),
+            models,
+            name,
+        )
+        .expect("a model")
+        .2
+        .context_budget
+        .is_some_and(|budget| budget.limits.send_all_tools)
+    };
+    // The named model decides, whatever the agent's own model says.
+    assert!(send_all_of(
+        &agent(false),
+        &[named(true)],
+        Some("weak-model")
+    ));
+    assert!(!send_all_of(
+        &agent(true),
+        &[named(false)],
+        Some("weak-model")
+    ));
+    // "Inherit" and the agent's own name follow the agent's model.
+    assert!(send_all_of(&agent(true), &[], None));
+    assert!(send_all_of(&agent(true), &[], Some("agent-model")));
+    assert!(!send_all_of(&agent(false), &[], None));
 }
 
 /// #1826: an entry Main recalled into the instructions may be named in a

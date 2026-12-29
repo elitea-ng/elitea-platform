@@ -63,11 +63,19 @@ Attach up to 50 [skills](/menus/skills) per agent version from the **Skills** se
 
 ### Modules
 
-Built-in modules — attachments, image creation, data analysis, planner, Ask User, smart tools selection, swarm mode, and Agent & Pipeline Builder — turn on in **Tools** › **Modules**. A new agent starts with the modules you switched on for **Agents** in [Settings › General › Default Modules](/menus/settings/project-settings#default-modules). Swarm mode shows disabled with a reason: the platform's worker does not run it. An agent that already has it on can still turn it off. Image creation shows disabled when the deployment has no image model. See [Internal tools](/menus/internal-tools).
+Built-in modules — attachments, image creation, data analysis, planner, Ask User, swarm mode, and Agent & Pipeline Builder — turn on in **Tools** › **Modules**. A new agent starts with the modules you switched on for **Agents** in [Settings › General › Default Modules](/menus/settings/project-settings#default-modules). Swarm mode shows disabled with a reason: the platform's worker does not run it. An agent that already has it on can still turn it off. Image creation shows disabled when the deployment has no image model. See [Internal tools](/menus/internal-tools).
 
 ### Instructions, variables, and mentions
 
 The Instructions field has **Preview mode** and **Edit mode** buttons. A new agent opens in Edit mode; a saved agent opens in Preview mode, which shows the instructions as formatted Markdown. Select **Edit mode** to change them. In Edit mode the field starts compact and grows with what you type, the copy button copies the instructions, and the expand button opens them full screen (what you type there is applied to the agent when you close the full-screen view, with Esc or the close button). Type `/` in Instructions to mention a toolkit, MCP, agent, or pipeline already attached to the agent, and `~` to mention an attached skill. A `{{variable_name}}` placeholder in Instructions automatically adds a matching input field to the **Variables** section.
+
+#### The date
+
+Every agent run knows the date, without anything in its instructions. Each message you send reaches the model with one short platform note after it, for example `[Platform note, not part of the message: sent on Monday, 2026-12-28 (America/New_York).]`. The date is the day in your time zone, which the web app, the desktop app and the mobile app send with the message. A schedule uses its own time zone. A webhook, a heartbeat, an evaluation and a call through the API use UTC, and so does a message without a zone or with a zone name the platform does not know. The note says which zone it uses.
+
+The note is the platform's, not yours: it is not shown in the chat, in an export, in copied text or in search, and it is never counted as something you said. It is stored with the message and sent unchanged every time the message is sent again, so the model's earlier turns and the provider's prompt cache are not disturbed by the day changing. A message sent before this existed has no note. A sub-agent, a nested agent and a pipeline model node of the same run get the same date: a node's note is at the end of its system text, after the prompt you wrote. A run keeps the date it started with, also across a resume or after midnight.
+
+`{{current_date}}` in Instructions renders the date of the run in the same zone, as `YYYY-MM-DD`. It was the date of the server's own time zone before; where the server runs on UTC, as it does by default, nothing changes. An agent that already uses it still gets the note, with the same date.
 
 ### Editor notes
 

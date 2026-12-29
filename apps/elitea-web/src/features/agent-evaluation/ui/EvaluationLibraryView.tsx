@@ -30,7 +30,7 @@ import type { AgentId, VersionId } from '@elitea/client-core/ids';
 const rootSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
+  gap: 1,
 };
 const headerSx: SxProps<Theme> = {
   display: 'flex',
@@ -41,7 +41,7 @@ const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 
 const centeredSx: SxProps<Theme> = {
   display: 'flex',
   justifyContent: 'center',
-  padding: '2rem',
+  padding: 4,
 };
 
 export interface EvaluationLibraryViewProps {
@@ -127,7 +127,6 @@ function LibraryStatus({ isLoading, isError, isEmpty }: LibraryStatusProps): Rea
       <Typography
         variant="bodyMedium"
         component="p"
-        color="text.secondary"
         data-testid="evaluation-library-empty"
       >
         {t('features.agentEvaluation.empty', 'No dimensions yet.')}
@@ -176,7 +175,6 @@ export function EvaluationLibraryView(props: EvaluationLibraryViewProps): ReactN
         <Typography
           variant="bodyMedium"
           component="p"
-          color="text.secondary"
         >
           {t(
             'features.agentEvaluation.noReadPermission',
@@ -198,7 +196,6 @@ export function EvaluationLibraryView(props: EvaluationLibraryViewProps): ReactN
           <Typography
             variant="bodyMedium"
             component="p"
-            color="text.secondary"
           >
             {t('features.agentEvaluation.subtitle', 'Define reusable scoring dimensions for this project.')}
           </Typography>

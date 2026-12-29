@@ -1305,3 +1305,646 @@ nodes:
 		t.Fatalf("unexpected child wire for unblocked ScopedAgent: %+v", wire)
 	}
 }
+
+func TestRegisterSavedChildCumulativeDepthAcrossChainedScopes(t *testing.T) {
+	toolEntry := func(name string, appID, verID uint64) map[string]any {
+		return map[string]any{
+			"name":     name,
+			"type":     "application",
+			"settings": map[string]any{"application_id": na(appID), "application_version_id": nv(verID)},
+		}
+	}
+	freezeJSON := func(appID, verID uint64, value map[string]any) ([]byte, string, scope.SourceWire) {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		full := scope.FrozenDefinitionDigest(pn(7), na(appID), nv(verID), raw)
+		srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(appID), nv(verID), raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw, full, srcWire
+	}
+
+	callName := storage.SavedApplicationCallName(na(41), nv(42))
+	helperYAML := "Run helper."
+	pipeYAML := "state: {}\nentry_point: n1\nnodes: []\n"
+	childYAML := "state: {}\nentry_point: run_code\nnodes: []\n"
+
+	pipeRaw, pipeFull, pipeSrcWire := freezeJSON(11, 12, map[string]any{
+		"agent_type":   "pipeline",
+		"instructions": pipeYAML,
+		"tools":        []map[string]any{toolEntry("helper", 21, 22), toolEntry("child_code", 41, 42)},
+	})
+	pipeSrcRef := pipeSrcWire.Reference()
+	agentChildRaw, agentChildFull, agentChildSrcWire := freezeJSON(41, 42, map[string]any{
+		"agent_type":   "agent",
+		"instructions": helperYAML,
+		"tools":        []map[string]any{toolEntry("helper_tool", 41, 42)},
+	})
+	agentChildSrcRef := agentChildSrcWire.Reference()
+	childPipeRaw, childPipeFull, childPipeSrcWire := freezeJSON(51, 52, map[string]any{
+		"agent_type":   "pipeline",
+		"instructions": childYAML,
+	})
+	childPipeSrcRef := childPipeSrcWire.Reference()
+
+	appJSON, _ := json.Marshal(map[string]any{
+		"id":                na(11),
+		"version_id":        nv(12),
+		"source_definition": pipeSrcRef,
+		"version_details":   map[string]any{"instructions": pipeYAML},
+	})
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:    proto.String("root-thread"),
+		Application: appJSON,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execID := "0123456789abcdef0123456789abcdef"
+	rootThread := app.RootGraphThread("tenant-a", pn(7), pn(7), "root-thread")
+	input := storage.HTTPActionInput{
+		Payload:             payload,
+		ProjectID:           pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
+		TenantID:            "tenant-a",
+		ProjectionProjectID: pn(7),
+		ClaimID:             "claim-1",
+		LeaseEpoch:          1,
+		Deadline:            time.Now().Add(time.Minute),
+	}
+	claim := storage.ContentClaim{
+		ExecutionID:     execID,
+		Generation:      1,
+		ClaimID:         "claim-1",
+		FenceToken:      bytes.Repeat([]byte{0x42}, 32),
+		PeerCertificate: testWorkloadCert(t, "spiffe://elitea.local/ns/default/sa/worker"),
+	}
+
+	store := &mockScopeStore{
+		claimOK:    true,
+		jobRunning: true,
+		claimInput: input,
+		rootSource: pipeSrcWire,
+		rootRaw:    pipeRaw,
+		scopesByID: map[string][]byte{},
+		defsByKey: map[string][]byte{
+			pipeFull:       pipeRaw,
+			agentChildFull: agentChildRaw,
+			childPipeFull:  childPipeRaw,
+		},
+		sourcesByID: map[string][]byte{
+			pipeSrcRef.SourceID:       pipeSrcWire.CanonicalBytes(),
+			agentChildSrcRef.SourceID: agentChildSrcWire.CanonicalBytes(),
+			childPipeSrcRef.SourceID:  childPipeSrcWire.CanonicalBytes(),
+		},
+		sourcesByDef: map[string][]byte{
+			pipeFull:       pipeSrcWire.CanonicalBytes(),
+			agentChildFull: agentChildSrcWire.CanonicalBytes(),
+			childPipeFull:  childPipeSrcWire.CanonicalBytes(),
+		},
+	}
+
+	makeLineage := func(tag string) (string, string, string, string, string) {
+		batch := "batch-" + tag
+		call := "call-" + tag
+		argsDigest := scope.Digest([]byte("args-" + tag))
+		lineage, err := json.Marshal(struct {
+			Schema    string `json:"schema"`
+			Batch     string `json:"original_batch_event_id"`
+			Ordinal   uint32 `json:"original_ordinal"`
+			Call      string `json:"parent_call_id"`
+			Tool      string `json:"tool_name"`
+			Arguments string `json:"arguments_digest"`
+		}{
+			Schema:    "elitea.pipeline.tool-call.v1",
+			Batch:     batch,
+			Ordinal:   1,
+			Call:      call,
+			Tool:      callName,
+			Arguments: argsDigest,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return batch, call, argsDigest, base64.StdEncoding.EncodeToString(lineage), scope.Digest([]byte(batch))
+	}
+
+	// Build a chain S1 (root agent_graph, member_path="") -> S2..S7 (each agent_native,
+	// hop = 1, non-pipeline member so SEC-PR2-01 stays intact). S7 reaches cumulative depth 6.
+	s1Wire := scope.Wire{
+		SchemaVersion:       scope.Schema,
+		Revision:            1,
+		ExecutionID:         claim.ExecutionID,
+		Generation:          claim.Generation,
+		TenantID:            input.TenantID,
+		ResourceProjectID:   input.ProjectID,
+		ProjectionProjectID: input.ProjectionProjectID,
+		ActorID:             input.ActorID,
+		RootInputSHA256:     scope.Digest(input.Payload),
+		Family: scope.OriginalFamily{
+			Kind:                   "agent_graph",
+			ParentThreadID:         rootThread,
+			ChildThreadID:          "p1:chain",
+			NodeID:                 "entry",
+			GraphStep:              1,
+			Ordinal:                1,
+			OriginalInvocationID:   "inv-s1",
+			OriginalCallID:         "call-s1",
+			OriginalBatchSHA256:    scope.Digest([]byte("batch-s1")),
+			OriginalLineageWireB64: base64.StdEncoding.EncodeToString([]byte(`{"schema":"elitea.pipeline.tool-call.v1","original_batch_event_id":"batch-s1","original_ordinal":1,"parent_call_id":"call-s1","tool_name":"entry","arguments_digest":"` + scope.Digest([]byte("args-s1")) + `"}`)),
+			InputSHA256:            scope.Digest([]byte("args-s1")),
+			CatalogSHA256:          scope.Digest([]byte("cat-s1")),
+			AdmittedThreads:        []string{"p1:chain"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: na(41), VersionID: nv(42), FrozenDefinitionSHA256: agentChildFull},
+		Members: []scope.Member{
+			{
+				MemberPath:             "",
+				ThreadID:               "p1:chain",
+				ApplicationID:          na(41),
+				VersionID:              nv(42),
+				FrozenDefinitionSHA256: agentChildFull,
+				YAMLSHA256:             scope.Digest([]byte(helperYAML)),
+				AllowedNodeIDs:         []string{},
+				SourceReference:        &agentChildSrcRef,
+			},
+		},
+		RequestedPurposes: []scope.Purpose{scope.CodeRecovery},
+		Purposes:          []scope.Purpose{scope.CodeRecovery},
+	}
+	s1Wire.Canonicalize()
+	store.scopesByID[s1Wire.ScopeID] = s1Wire.CanonicalBytes()
+
+	makeRepo := func(memberThread string, appID objectids.ApplicationID, verID objectids.ApplicationVersionID, defFull string, raw []byte, yamlText string) *ExecutionChildScopesRepository {
+		return &ExecutionChildScopesRepository{
+			store: store,
+			catalog: staticCatalogSource{result: storage.CapturedSavedChildCatalog{
+				Members: []scope.Member{{
+					MemberPath:             "",
+					ThreadID:               memberThread,
+					ApplicationID:          appID,
+					VersionID:              verID,
+					FrozenDefinitionSHA256: defFull,
+					YAMLSHA256:             scope.Digest([]byte(yamlText)),
+					AllowedNodeIDs:         []string{},
+				}},
+				Definitions: map[string][]byte{defFull: raw},
+			}},
+			purposes: map[scope.Purpose]bool{scope.CodeRecovery: true},
+		}
+	}
+
+	prevRef := s1Wire.Reference()
+	prevThread := "p1:chain"
+	for depth := 1; depth <= scope.MaxMemberPathTiers; depth++ {
+		tag := "d" + string(rune('0'+depth))
+		batch, call, argsDigest, lineageB64, batchDigest := makeLineage(tag)
+		childThread := durableToolPipelineThread(prevThread, batch, 1, call, callName, argsDigest)
+		reg := scope.Registration{
+			SchemaVersion: scope.Schema,
+			Parent:        &prevRef,
+			Family: scope.OriginalFamily{
+				Kind:                   "agent_native",
+				ParentThreadID:         prevThread,
+				ChildThreadID:          childThread,
+				NodeID:                 callName,
+				GraphStep:              uint64(depth + 1),
+				Ordinal:                1,
+				OriginalInvocationID:   "inv-" + tag,
+				OriginalCallID:         call,
+				OriginalBatchSHA256:    batchDigest,
+				OriginalLineageWireB64: lineageB64,
+				InputSHA256:            argsDigest,
+				CatalogSHA256:          scope.Digest([]byte("cat-" + tag)),
+				AdmittedThreads:        []string{childThread},
+			},
+			Selected: scope.SavedSelector{ApplicationID: na(41), VersionID: nv(42), FrozenDefinitionSHA256: agentChildFull},
+			Purposes: []scope.Purpose{scope.CodeRecovery},
+			Members:  []scope.RequestedMember{{ThreadID: childThread, FrozenDefinitionSHA256: agentChildFull}},
+		}
+		repo := makeRepo(childThread, na(41), nv(42), agentChildFull, agentChildRaw, helperYAML)
+		wire, err := repo.RegisterSavedChild(t.Context(), claim, reg)
+		if err != nil {
+			t.Fatalf("chained depth %d should be allowed, got %v", depth, err)
+		}
+		store.scopesByID[wire.ScopeID] = wire.CanonicalBytes()
+		prevRef = wire.Reference()
+		prevThread = childThread
+	}
+
+	// Depth 7 must be denied with scope.ErrDenied.
+	batch7, call7, args7, lineage7, batchDigest7 := makeLineage("d7")
+	child7 := durableToolPipelineThread(prevThread, batch7, 1, call7, callName, args7)
+	reg7 := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &prevRef,
+		Family: scope.OriginalFamily{
+			Kind:                   "agent_native",
+			ParentThreadID:         prevThread,
+			ChildThreadID:          child7,
+			NodeID:                 callName,
+			GraphStep:              8,
+			Ordinal:                1,
+			OriginalInvocationID:   "inv-d7",
+			OriginalCallID:         call7,
+			OriginalBatchSHA256:    batchDigest7,
+			OriginalLineageWireB64: lineage7,
+			InputSHA256:            args7,
+			CatalogSHA256:          scope.Digest([]byte("cat-d7")),
+			AdmittedThreads:        []string{child7},
+		},
+		Selected: scope.SavedSelector{ApplicationID: na(41), VersionID: nv(42), FrozenDefinitionSHA256: agentChildFull},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members:  []scope.RequestedMember{{ThreadID: child7, FrozenDefinitionSHA256: agentChildFull}},
+	}
+	if _, err := makeRepo(child7, na(41), nv(42), agentChildFull, agentChildRaw, helperYAML).RegisterSavedChild(t.Context(), claim, reg7); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("chained depth 7 got %v, want ErrDenied", err)
+	}
+
+	// Valid 6-tier ETL shape: root agent_graph scope (parent == nil) holding a
+	// 5-tier member path ("n1/n2/n3/n4/n5") spawning a map_item with depth 1 ("n6")
+	// stays at 5 + 0 + 1 = 6 and MUST be allowed.
+	etlMembers := []scope.Member{
+		{MemberPath: "", ThreadID: "p1:etl", ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull, YAMLSHA256: scope.Digest([]byte(pipeYAML)), AllowedNodeIDs: []string{"n1"}, SourceReference: &pipeSrcRef},
+		{MemberPath: "n1", ThreadID: "p1:etl/n1", ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull, YAMLSHA256: scope.Digest([]byte(pipeYAML)), AllowedNodeIDs: []string{"n2"}, SourceReference: &pipeSrcRef},
+		{MemberPath: "n1/n2", ThreadID: "p1:etl/n1/n2", ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull, YAMLSHA256: scope.Digest([]byte(pipeYAML)), AllowedNodeIDs: []string{"n3"}, SourceReference: &pipeSrcRef},
+		{MemberPath: "n1/n2/n3", ThreadID: "p1:etl/n1/n2/n3", ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull, YAMLSHA256: scope.Digest([]byte(pipeYAML)), AllowedNodeIDs: []string{"n4"}, SourceReference: &pipeSrcRef},
+		{MemberPath: "n1/n2/n3/n4", ThreadID: "p1:etl/n1/n2/n3/n4", ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull, YAMLSHA256: scope.Digest([]byte(pipeYAML)), AllowedNodeIDs: []string{"n5"}, SourceReference: &pipeSrcRef},
+		{MemberPath: "n1/n2/n3/n4/n5", ThreadID: "p1:etl/n1/n2/n3/n4/n5", ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull, YAMLSHA256: scope.Digest([]byte(pipeYAML)), AllowedNodeIDs: []string{"per_batch"}, SourceReference: &pipeSrcRef},
+	}
+	etlWire := scope.Wire{
+		SchemaVersion:       scope.Schema,
+		Revision:            1,
+		ExecutionID:         claim.ExecutionID,
+		Generation:          claim.Generation,
+		TenantID:            input.TenantID,
+		ResourceProjectID:   input.ProjectID,
+		ProjectionProjectID: input.ProjectionProjectID,
+		ActorID:             input.ActorID,
+		RootInputSHA256:     scope.Digest(input.Payload),
+		Family: scope.OriginalFamily{
+			Kind:                   "agent_graph",
+			ParentThreadID:         rootThread,
+			ChildThreadID:          "p1:etl",
+			NodeID:                 "etl_entry",
+			GraphStep:              1,
+			Ordinal:                1,
+			OriginalInvocationID:   "inv-etl",
+			OriginalCallID:         "call-etl",
+			OriginalBatchSHA256:    scope.Digest([]byte("batch-etl")),
+			OriginalLineageWireB64: base64.StdEncoding.EncodeToString([]byte(`{"schema":"elitea.pipeline.tool-call.v1","original_batch_event_id":"batch-etl","original_ordinal":1,"parent_call_id":"call-etl","tool_name":"etl_entry","arguments_digest":"` + scope.Digest([]byte("args-etl")) + `"}`)),
+			InputSHA256:            scope.Digest([]byte("args-etl")),
+			CatalogSHA256:          scope.Digest([]byte("cat-etl")),
+			AdmittedThreads: []string{
+				"p1:etl", "p1:etl/n1", "p1:etl/n1/n2", "p1:etl/n1/n2/n3", "p1:etl/n1/n2/n3/n4", "p1:etl/n1/n2/n3/n4/n5",
+			},
+		},
+		Selected:          scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull},
+		Members:           etlMembers,
+		RequestedPurposes: []scope.Purpose{scope.CodeRecovery},
+		Purposes:          []scope.Purpose{scope.CodeRecovery},
+	}
+	etlWire.Canonicalize()
+	store.scopesByID[etlWire.ScopeID] = etlWire.CanonicalBytes()
+	etlRef := etlWire.Reference()
+	mapThread := "m1:etl-0"
+	etlMapReg := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &etlRef,
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  "p1:etl/n1/n2/n3/n4/n5",
+			ChildThreadID:   mapThread,
+			NodeID:          "per_batch",
+			OwnedNodeID:     "n6",
+			GraphStep:       2,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("map-cfg")),
+			InputSHA256:     scope.Digest([]byte("map-in")),
+			WorkerSHA256:    scope.Digest([]byte("map-cfg")),
+			SourceSHA256:    scope.Digest([]byte("map-src")),
+			CatalogSHA256:   scope.Digest([]byte("map-cat")),
+			AdmittedThreads: []string{mapThread, mapThread + "/n6"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: mapThread, FrozenDefinitionSHA256: pipeFull},
+			{MemberPath: "n6", ThreadID: mapThread + "/n6", FrozenDefinitionSHA256: childPipeFull},
+		},
+	}
+	etlMapRepo := &ExecutionChildScopesRepository{
+		store: store,
+		catalog: staticCatalogSource{result: storage.CapturedSavedChildCatalog{
+			Members: []scope.Member{
+				{MemberPath: "", ThreadID: mapThread, ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull, YAMLSHA256: scope.Digest([]byte(pipeYAML)), AllowedNodeIDs: []string{"n6"}},
+				{MemberPath: "n6", ThreadID: mapThread + "/n6", ApplicationID: na(51), VersionID: nv(52), FrozenDefinitionSHA256: childPipeFull, YAMLSHA256: scope.Digest([]byte(childYAML)), AllowedNodeIDs: []string{}},
+			},
+			Definitions: map[string][]byte{pipeFull: pipeRaw, childPipeFull: childPipeRaw},
+		}},
+		purposes: map[scope.Purpose]bool{scope.CodeRecovery: true},
+	}
+	if _, err := etlMapRepo.RegisterSavedChild(t.Context(), claim, etlMapReg); err != nil {
+		t.Fatalf("6-tier ETL map_item shape should be allowed, got %v", err)
+	}
+
+	// (a) SEC-PR2-01 stays enforced under the generalized depth check:
+	// agent_native under a pipeline parent member is denied even at shallow depth.
+	shallowBatch, shallowCall, shallowArgs, shallowLineage, shallowBatchDigest := makeLineage("sec-pr2-01")
+	shallowChild := durableToolPipelineThread("p1:etl", shallowBatch, 1, shallowCall, callName, shallowArgs)
+	secPR2Reg := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &etlRef,
+		Family: scope.OriginalFamily{
+			Kind:                   "agent_native",
+			ParentThreadID:         "p1:etl",
+			ChildThreadID:          shallowChild,
+			NodeID:                 callName,
+			GraphStep:              2,
+			Ordinal:                1,
+			OriginalInvocationID:   "inv-sec-pr2-01",
+			OriginalCallID:         shallowCall,
+			OriginalBatchSHA256:    shallowBatchDigest,
+			OriginalLineageWireB64: shallowLineage,
+			InputSHA256:            shallowArgs,
+			CatalogSHA256:          scope.Digest([]byte("cat-sec-pr2-01")),
+			AdmittedThreads:        []string{shallowChild},
+		},
+		Selected: scope.SavedSelector{ApplicationID: na(41), VersionID: nv(42), FrozenDefinitionSHA256: agentChildFull},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members:  []scope.RequestedMember{{ThreadID: shallowChild, FrozenDefinitionSHA256: agentChildFull}},
+	}
+	if _, err := makeRepo(shallowChild, na(41), nv(42), agentChildFull, agentChildRaw, helperYAML).RegisterSavedChild(t.Context(), claim, secPR2Reg); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("SEC-PR2-01 pipeline parent agent_native got %v, want ErrDenied", err)
+	}
+
+	// (c) map_item and parallel_branch cumulative depth 7 (5 + 0 + 2 = 7) are denied with scope.ErrDenied.
+	for _, kind := range []string{"map_item", "parallel_branch"} {
+		fanThread := "m1:etl-too-deep"
+		family := scope.OriginalFamily{
+			Kind:            kind,
+			ParentThreadID:  "p1:etl/n1/n2/n3/n4/n5",
+			ChildThreadID:   fanThread,
+			NodeID:          "per_batch",
+			OwnedNodeID:     "n6",
+			GraphStep:       3,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte(kind + "-cfg")),
+			InputSHA256:     scope.Digest([]byte(kind + "-in")),
+			CatalogSHA256:   scope.Digest([]byte(kind + "-cat")),
+			AdmittedThreads: []string{fanThread, fanThread + "/n6", fanThread + "/n6/n7"},
+		}
+		if kind == "map_item" {
+			family.WorkerSHA256 = scope.Digest([]byte(kind + "-cfg"))
+			family.SourceSHA256 = scope.Digest([]byte(kind + "-src"))
+		} else {
+			fanThread = "p1:etl-too-deep"
+			family.ChildThreadID = fanThread
+			family.BranchesSHA256 = scope.Digest([]byte(kind + "-br"))
+			family.AdmittedThreads = []string{fanThread, fanThread + "/n6", fanThread + "/n6/n7"}
+		}
+		tooDeepReg := scope.Registration{
+			SchemaVersion: scope.Schema,
+			Parent:        &etlRef,
+			Family:        family,
+			Selected:      scope.SavedSelector{ApplicationID: na(11), VersionID: nv(12), FrozenDefinitionSHA256: pipeFull},
+			Purposes:      []scope.Purpose{scope.CodeRecovery},
+			Members: []scope.RequestedMember{
+				{MemberPath: "", ThreadID: fanThread, FrozenDefinitionSHA256: pipeFull},
+				{MemberPath: "n6", ThreadID: fanThread + "/n6", FrozenDefinitionSHA256: childPipeFull},
+				{MemberPath: "n6/n7", ThreadID: fanThread + "/n6/n7", FrozenDefinitionSHA256: childPipeFull},
+			},
+		}
+		if _, err := etlMapRepo.RegisterSavedChild(t.Context(), claim, tooDeepReg); !errors.Is(err, scope.ErrDenied) {
+			t.Fatalf("%s cumulative depth 7 got %v, want ErrDenied", kind, err)
+		}
+	}
+
+	// (b) orchestrator_launch depth anchoring via enclosingScopeStaticDepthTx:
+	// build a 5-hop admitted orchestrator_launch chain ending at a non-pipeline
+	// agent member (depth 5), verify enclosingScopeStaticDepthTx returns 5,
+	// depth-6 agent_native (5 + 1 + 0 = 6) is allowed, and depth-7 (5 + 1 + 1 = 7) is denied.
+	launchStore := &launchAwareScopeStore{
+		mockScopeStore: store,
+		launches:       map[string]delegatedLaunchReceipt{},
+	}
+	var parentLaunchID string
+	var parentOrchRef *scope.Reference
+	parentOrchThread := rootThread
+	var ancestors []objectids.ApplicationID
+	for d := 1; d <= 5; d++ {
+		appID, verID := na(uint64(100+d)), nv(uint64(200+d))
+		defFull, srcRef := agentChildFull, agentChildSrcRef
+		if d == 5 {
+			appID, verID = na(41), nv(42)
+		} else {
+			_, frozenDef, frozenSrc := freezeJSON(uint64(100+d), uint64(200+d), map[string]any{
+				"agent_type":   "agent",
+				"instructions": helperYAML,
+				"tools":        []map[string]any{toolEntry("helper_tool", 41, 42)},
+			})
+			defFull = frozenDef
+			srcRef = frozenSrc.Reference()
+		}
+		invID := "orch-inv-" + string(rune('0'+d))
+		callID := "orch-call-" + string(rune('0'+d))
+		batchID := "orch-batch-" + string(rune('0'+d))
+		argsDigest := scope.Digest([]byte("orch-args-" + string(rune('0'+d))))
+		launchID := delegatedLaunchID(claim.ExecutionID, claim.Generation, scope.Digest(input.Payload), parentLaunchID, callID, batchID, 1)
+		receipt := delegatedLaunchReceipt{
+			ExecutionID:         claim.ExecutionID,
+			Generation:          claim.Generation,
+			LaunchID:            launchID,
+			ParentLaunchID:      parentLaunchID,
+			ResourceProjectID:   input.ProjectID,
+			ProjectionProjectID: input.ProjectionProjectID,
+			ActorID:             input.ActorID,
+			RootInputSHA256:     scope.Digest(input.Payload),
+			ApplicationID:       appID,
+			VersionID:           verID,
+			Kind:                "agent",
+			Depth:               uint32(d),
+			AncestorIDs:         append([]objectids.ApplicationID{}, ancestors...),
+			DefinitionSHA256:    defFull,
+			AllowedPurposes:     []string{string(scope.CodeRecovery)},
+			BudgetEpoch:         1,
+			CallID:              callID,
+			BatchEventID:        batchID,
+			Ordinal:             1,
+			ArgumentsSHA256:     argsDigest,
+			State:               "admitted",
+			AdmittedClaimID:     input.ClaimID,
+			AdmittedLeaseEpoch:  int64(input.LeaseEpoch),
+		}
+		receipt.DigestSHA256 = delegatedLaunchDigest(receipt)
+		launchStore.launches[launchID] = receipt
+		childThread := scope.OrchestratorLaunchChildThread(parentOrchThread, receipt.LaunchID, receipt.DigestSHA256)
+		orchWire := scope.Wire{
+			SchemaVersion:       scope.Schema,
+			Revision:            1,
+			ExecutionID:         claim.ExecutionID,
+			Generation:          claim.Generation,
+			TenantID:            input.TenantID,
+			ResourceProjectID:   input.ProjectID,
+			ProjectionProjectID: input.ProjectionProjectID,
+			ActorID:             input.ActorID,
+			RootInputSHA256:     scope.Digest(input.Payload),
+			Parent:              parentOrchRef,
+			Family: scope.OriginalFamily{
+				Kind:                 "orchestrator_launch",
+				ParentThreadID:       parentOrchThread,
+				ChildThreadID:        childThread,
+				NodeID:               "orch_delegate",
+				GraphStep:            uint64(d),
+				Ordinal:              1,
+				OriginalInvocationID: invID,
+				OriginalCallID:       callID,
+				OriginalBatchSHA256:  scope.Digest([]byte(batchID)),
+				InputSHA256:          argsDigest,
+				CatalogSHA256:        scope.Digest([]byte("orch-cat-" + string(rune('0'+d)))),
+				AdmittedThreads:      []string{childThread},
+				DelegatedLaunch: &scope.DelegatedLaunchRef{
+					LaunchID:     receipt.LaunchID,
+					DigestSHA256: receipt.DigestSHA256,
+				},
+			},
+			Selected: scope.SavedSelector{ApplicationID: appID, VersionID: verID, FrozenDefinitionSHA256: defFull},
+			Members: []scope.Member{{
+				MemberPath:             "",
+				ThreadID:               childThread,
+				ApplicationID:          appID,
+				VersionID:              verID,
+				FrozenDefinitionSHA256: defFull,
+				YAMLSHA256:             srcRef.YAMLSHA256,
+				AllowedNodeIDs:         []string{},
+				SourceReference:        &srcRef,
+			}},
+			RequestedPurposes: []scope.Purpose{scope.CodeRecovery},
+			Purposes:          []scope.Purpose{scope.CodeRecovery},
+		}
+		orchWire.Canonicalize()
+		store.scopesByID[orchWire.ScopeID] = orchWire.CanonicalBytes()
+		refCopy := orchWire.Reference()
+		parentOrchRef = &refCopy
+		parentOrchThread = childThread
+		parentLaunchID = receipt.LaunchID
+		ancestors = append(ancestors, appID)
+	}
+	anchoredDepth, err := enclosingScopeStaticDepthTx(t.Context(), launchStore, claim, *parentOrchRef, "")
+	if err != nil {
+		t.Fatalf("enclosingScopeStaticDepthTx on depth-5 orchestrator_launch failed: %v", err)
+	}
+	if anchoredDepth != 5 {
+		t.Fatalf("enclosingScopeStaticDepthTx = %d, want 5", anchoredDepth)
+	}
+	orchChildBatch, orchChildCall, orchChildArgs, orchChildLineage, orchChildBatchDigest := makeLineage("orch-d6")
+	orchChild6 := durableToolPipelineThread(parentOrchThread, orchChildBatch, 1, orchChildCall, callName, orchChildArgs)
+	orchReg6 := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        parentOrchRef,
+		Family: scope.OriginalFamily{
+			Kind:                   "agent_native",
+			ParentThreadID:         parentOrchThread,
+			ChildThreadID:          orchChild6,
+			NodeID:                 callName,
+			GraphStep:              6,
+			Ordinal:                1,
+			OriginalInvocationID:   "inv-orch-d6",
+			OriginalCallID:         orchChildCall,
+			OriginalBatchSHA256:    orchChildBatchDigest,
+			OriginalLineageWireB64: orchChildLineage,
+			InputSHA256:            orchChildArgs,
+			CatalogSHA256:          scope.Digest([]byte("cat-orch-d6")),
+			AdmittedThreads:        []string{orchChild6},
+		},
+		Selected: scope.SavedSelector{ApplicationID: na(41), VersionID: nv(42), FrozenDefinitionSHA256: agentChildFull},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members:  []scope.RequestedMember{{ThreadID: orchChild6, FrozenDefinitionSHA256: agentChildFull}},
+	}
+	orchRepo6 := &ExecutionChildScopesRepository{
+		store: launchStore,
+		catalog: staticCatalogSource{result: storage.CapturedSavedChildCatalog{
+			Members: []scope.Member{{
+				MemberPath:             "",
+				ThreadID:               orchChild6,
+				ApplicationID:          na(41),
+				VersionID:              nv(42),
+				FrozenDefinitionSHA256: agentChildFull,
+				YAMLSHA256:             scope.Digest([]byte(helperYAML)),
+				AllowedNodeIDs:         []string{},
+			}},
+			Definitions: map[string][]byte{agentChildFull: agentChildRaw},
+		}},
+		purposes: map[scope.Purpose]bool{scope.CodeRecovery: true},
+	}
+	if _, err := orchRepo6.RegisterSavedChild(t.Context(), claim, orchReg6); err != nil {
+		t.Fatalf("depth-6 agent_native under depth-5 orchestrator_launch failed: %v", err)
+	}
+	orchChild7Batch, orchChild7Call, orchChild7Args, orchChild7Lineage, orchChild7BatchDigest := makeLineage("orch-d7")
+	orchChild7 := durableToolPipelineThread(parentOrchThread, orchChild7Batch, 1, orchChild7Call, callName, orchChild7Args)
+	orchReg7 := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        parentOrchRef,
+		Family: scope.OriginalFamily{
+			Kind:                   "agent_native",
+			ParentThreadID:         parentOrchThread,
+			ChildThreadID:          orchChild7,
+			NodeID:                 callName,
+			GraphStep:              7,
+			Ordinal:                1,
+			OriginalInvocationID:   "inv-orch-d7",
+			OriginalCallID:         orchChild7Call,
+			OriginalBatchSHA256:    orchChild7BatchDigest,
+			OriginalLineageWireB64: orchChild7Lineage,
+			InputSHA256:            orchChild7Args,
+			CatalogSHA256:          scope.Digest([]byte("cat-orch-d7")),
+			AdmittedThreads:        []string{orchChild7, orchChild7 + "/sub"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: na(41), VersionID: nv(42), FrozenDefinitionSHA256: agentChildFull},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: orchChild7, FrozenDefinitionSHA256: agentChildFull},
+			{MemberPath: "sub", ThreadID: orchChild7 + "/sub", FrozenDefinitionSHA256: agentChildFull},
+		},
+	}
+	if _, err := orchRepo6.RegisterSavedChild(t.Context(), claim, orchReg7); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("depth-7 agent_native under depth-5 orchestrator_launch got %v, want ErrDenied", err)
+	}
+}
+
+type launchAwareScopeStore struct {
+	*mockScopeStore
+	launches map[string]delegatedLaunchReceipt
+}
+
+func (l *launchAwareScopeStore) WithinTx(ctx context.Context, opts pgx.TxOptions, fn func(sqlExecutor) error) error {
+	return l.mockScopeStore.WithinTx(ctx, opts, func(sqlExecutor) error {
+		return fn(l)
+	})
+}
+
+func (l *launchAwareScopeStore) QueryRow(ctx context.Context, query string, args ...any) sqlRow {
+	if strings.Contains(query, "FROM elitea_runtime.execution_delegated_launches") {
+		launchID, _ := args[2].(string)
+		r, ok := l.launches[launchID]
+		if !ok {
+			return valuesRow{err: pgx.ErrNoRows}
+		}
+		var parentPtr *string
+		if r.ParentLaunchID != "" {
+			p := r.ParentLaunchID
+			parentPtr = &p
+		}
+		return valuesRow{values: []any{
+			r.ExecutionID, int64(r.Generation), r.LaunchID, r.DigestSHA256, parentPtr,
+			r.ResourceProjectID, r.ProjectionProjectID, r.ActorID, r.RootInputSHA256,
+			r.ApplicationID, r.VersionID, r.Kind, int16(r.Depth), append([]objectids.ApplicationID{}, r.AncestorIDs...), r.DefinitionSHA256,
+			r.GrantDigest, append([]string{}, r.AllowedPurposes...), r.BudgetEpoch, r.CallID, r.BatchEventID,
+			int32(r.Ordinal), r.ArgumentsSHA256, r.State, r.AdmittedClaimID, r.AdmittedLeaseEpoch,
+		}}
+	}
+	return l.mockScopeStore.QueryRow(ctx, query, args...)
+}

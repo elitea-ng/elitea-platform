@@ -93,6 +93,9 @@ function defaultModelType(modelTypes: readonly string[]): string {
   return modelTypes[0] ?? DEFAULT_MODEL_TYPE;
 }
 
+/** "Tools in requests" of a model (ADR-0073). */
+export type ToolsInRequests = 'automatic' | 'send_all';
+
 /** Everything the form holds, so one reset statement can restate all of it. */
 export interface ModelForm {
   readonly name: string;
@@ -108,6 +111,8 @@ export interface ModelForm {
   readonly highTier: boolean;
   /** Held as typed, not as a number: an empty box is a state a number has no value for. */
   readonly contextWindow: string;
+  /** `data.tools_in_requests` (ADR-0073): Automatic is the default, Send all sends every tool definition to this model. */
+  readonly toolsInRequests: ToolsInRequests;
   readonly openaiCompatible: boolean;
   readonly supportsReasoning: boolean;
   readonly supportsVision: boolean;
@@ -167,6 +172,7 @@ export function formOf(
       lowTier: false,
       highTier: false,
       contextWindow: DEFAULT_CONTEXT_WINDOW,
+      toolsInRequests: 'automatic',
       openaiCompatible: false,
       supportsReasoning: false,
       supportsVision: DEFAULT_SUPPORTS_VISION,
@@ -194,6 +200,7 @@ export function formOf(
     lowTier: editing.low_tier ?? false,
     highTier: editing.high_tier ?? false,
     contextWindow: storedNumber(stored, 'context_window', DEFAULT_CONTEXT_WINDOW),
+    toolsInRequests: stored['tools_in_requests'] === 'send_all' ? 'send_all' : 'automatic',
     openaiCompatible: storedFlag(stored, 'openai_compatible', false),
     supportsReasoning: storedFlag(stored, 'supports_reasoning', false),
     supportsVision: storedFlag(stored, 'supports_vision', DEFAULT_SUPPORTS_VISION),
@@ -247,6 +254,8 @@ function chatFields(form: ModelForm): Partial<PlatformModelData> {
     openai_compatible: form.openaiCompatible,
     supports_reasoning: form.supportsReasoning,
     supports_vision: form.supportsVision,
+    // Always sent: the stored object is the merge base, so leaving the key out would keep a Send all the operator turned back.
+    tools_in_requests: form.toolsInRequests,
     ...(Number.isFinite(contextWindow) && contextWindow > 0
       ? { context_window: contextWindow }
       : {}),

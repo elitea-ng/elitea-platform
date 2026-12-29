@@ -36,9 +36,15 @@ const (
 	// ClassifyCodingClients classifies a save of the coding_clients section
 	// (ADR-0064 Amendment 2, A2.11): OutcomeWiden or OutcomeNarrow.
 	ClassifyCodingClients Classifier = "coding_clients_change"
+	// ClassifyProjectBackups classifies a save of the project_backups section
+	// (issue 3920): OutcomeWiden when it turns a switch on.
+	ClassifyProjectBackups Classifier = "project_backups_change"
 	// ClassifyNativeClient classifies a save of a registered native client
 	// (ADR-0064 decision 4, "A client kind"): NativeClientSaveAction.
 	ClassifyNativeClient Classifier = "native_client_change"
+	// ClassifySecretHostsRequirement classifies a save of the default_secrets
+	// section (issue 4105): SecretHostsRequirementAction.
+	ClassifySecretHostsRequirement Classifier = "secret_hosts_requirement"
 )
 
 // The outcomes.
@@ -56,6 +62,10 @@ const (
 	OutcomeOther     = "other"
 
 	OutcomeOn = "on"
+
+	// OutcomeOff is a save that turns a protection off (the secret host
+	// requirement).
+	OutcomeOff = "off"
 
 	OutcomePlatform = "platform"
 	OutcomeScoped   = "scoped"
@@ -84,7 +94,10 @@ var classifierOutcomes = map[Classifier][]string{
 
 	ClassifyAgenticAdministration: {OutcomeWidenCritical, OutcomeWiden, OutcomeNarrow},
 	ClassifyCodingClients:         {OutcomeWiden, OutcomeNarrow},
+	ClassifyProjectBackups:        {OutcomeWiden, OutcomeNarrow},
 	ClassifyNativeClient:          {OutcomeWiden, OutcomeOther},
+
+	ClassifySecretHostsRequirement: {OutcomeOff, OutcomeOther},
 }
 
 // RetentionBounds are the bounds of a retention policy. A nil MaxAgeDays keeps
@@ -242,4 +255,25 @@ func CodingClientsAction(widened bool) string {
 		return OutcomeWiden
 	}
 	return OutcomeNarrow
+}
+
+// ProjectBackupsAction answers the outcome of a save of the project_backups
+// section: OutcomeWiden when it turns a switch on, OutcomeNarrow otherwise.
+func ProjectBackupsAction(widened bool) string {
+	if widened {
+		return OutcomeWiden
+	}
+	return OutcomeNarrow
+}
+
+// SecretHostsRequirementAction answers OutcomeOff when a save of the
+// default_secrets section turns the requirement of allowed hosts from on to
+// off, and OutcomeOther for any other save. turnedOff is
+// platformconfig.RequireSecretHostsTurnedOff, the function the route, the plan
+// and the audit event all use, so they cannot disagree.
+func SecretHostsRequirementAction(turnedOff bool) string {
+	if turnedOff {
+		return OutcomeOff
+	}
+	return OutcomeOther
 }

@@ -190,7 +190,7 @@ function UnusedScopes({ item }: { readonly item: PermissionTrimmingItem }): Reac
   const scopes = item.unused_scopes ?? [];
   if (item.kind !== 'credential_grant' || scopes.length === 0) return null;
   return (
-    <Typography variant="bodySmall" component="div" color="text.secondary">
+    <Typography variant="bodySmall" component="div">
       {t('features.agentLifecycle.trimming.unusedScopes', 'Unused scopes: {{scopes}}', { scopes: scopes.join(', ') })}
     </Typography>
   );
@@ -210,7 +210,7 @@ function RowAction({
   if (!item.candidate) return null;
   if (!item.removable) {
     return (
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {notRemovableLabel(item.not_removable_reason)}
       </Typography>
     );

@@ -229,3 +229,25 @@ func TestCurrentModelSupportsVisionIsFrozenWithTheLimits(t *testing.T) {
 		})
 	}
 }
+
+// ADR-0073, issue 4812: "Tools in requests" of the model goes to the worker
+// with its limits, and Automatic (also an absent value) is the zero value.
+func TestToolsInRequestsOfTheModelIsFrozenIntoTheRun(t *testing.T) {
+	sendAll, automatic := configurationapp.ToolsInRequestsSendAll, configurationapp.ToolsInRequestsAutomatic
+	for name, tc := range map[string]struct {
+		value *string
+		want  bool
+	}{"send all": {&sendAll, true}, "automatic": {&automatic, false}, "absent": {nil, false}} {
+		version := map[string]any{}
+		err := freezeCurrentModelContextLimits(version, configurationapp.CurrentModelCatalogItem{
+			ContextWindow: ptrModelLimit(400000), MaxOutputTokens: ptrModelLimit(128000), ToolsInRequests: tc.value,
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		limits, err := currentFrozenModelContextLimits(version)
+		if err != nil || limits.SendAllTools != tc.want {
+			t.Errorf("%s: send_all_tools = %v (%v), want %v", name, limits, err, tc.want)
+		}
+	}
+}

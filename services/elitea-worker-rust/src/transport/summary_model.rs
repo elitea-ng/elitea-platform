@@ -170,6 +170,8 @@ fn summary_invocation(
     invocation.max_model_turns = 1;
     // A summary is not one of the run's model turns (ADR-0041 decision 3).
     invocation.run_caps = None;
+    // A summary sends no tools, so nothing is deferred (ADR-0073).
+    invocation.tool_surface = None;
     // Thinking off where the task model can be switched (ADR-0038
     // decision 4: summarisation and compaction never think); else nothing
     // is sent, as before the catalogue declared a control kind.

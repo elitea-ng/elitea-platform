@@ -1,0 +1,351 @@
+---
+title: "Back up and restore a project"
+description: "Make a copy of the agents, pipelines, toolkits, skills and agent memory of a project, keep it or download it, and restore it into a new project or into the same one. What is included, what is not, what you must connect again, and the limits."
+---
+
+A **backup** is a file that holds the definitions of a project. A **restore** reads such a file and makes new objects from it. A restore never replaces anything: it always makes new objects. A backup is not a replacement for the database backup of the installation, which is described in [Backups](/deployment/operations#backups).
+
+Only a project administrator can do this. Three permissions control it: `project.backup.create`, `project.backup.download` and `project.restore.apply`. The project role `admin` holds them. No other role holds them. A platform administrator gets them only when they enter the project through the console in the normal administration mode.
+
+## What a backup holds
+
+| Held | How |
+|---|---|
+| Agents and pipelines, with all their versions, tools, variables and tags | Always (category *Definitions*) |
+| Toolkits and the toolkit settings | Always, without their credentials, unless you choose *Passwords and keys*. |
+| Skills, with all their versions and package files | Always |
+| Evaluation datasets of agents | Always |
+| What the agents remember for everyone | On by default (category *Agent memory*). You can clear the box. |
+| Your chats, with their attachments, and your personal memory | Off by default (category *Chats*). You choose it. See [Chats and personal memory](#chats-and-personal-memory). |
+| The people of the project and their roles | Optional (category *Members*). You need the user rights of the project. |
+| The past runs: evaluation runs and pipeline runs, with result, score and times | Optional (category *Run history*). |
+| Passwords and keys: the named secrets and the saved credentials of the project, with their values | Off by default (category *Passwords and keys*). It needs the platform setting and a passphrase. See [Passwords and keys](#passwords-and-keys). |
+
+The backup also lists what it **does not** hold, with a count, so you can see the gap: for example the files of the project buckets.
+
+The dialog lists all six categories. A category that you cannot choose stays in the list, switched off, with the reason under it: the platform does not allow it, you lack a right, or this server does not offer it yet. Chats, members, run history, and passwords and keys are off by default. Passwords and keys always need a passphrase, and only when an administrator of the platform has allowed them.
+
+Under **Chats** the dialog says what the file will hold: your own chats and the shared chats you can read. The chats of other members and their private chats are held only when an administrator of the platform allows it; an administrator sees a link there to the backup settings in the console (**Access**, tab **Settings**). The same dialog shows **Passwords and keys** the same way, as the server answers: it is off until the platform allows it, it asks for a passphrase, and the server's rule for the length of the passphrase applies.
+
+### What each option brings
+
+| Option in the dialog | What comes along |
+|---|---|
+| **Definitions and skill files** (always on) | Agents, pipelines, toolkits without their credentials, skills with their files, variables, tags, folders and evaluation datasets. The tools of each agent version come back in the same order, with **Keep ready** as it was for each toolkit and each built-in module. Also every toolkit that no agent uses, the schedules, webhooks and triggers (switched off after a restore), the evaluation suites and dimensions of the project, and the project settings that a restore can carry. |
+| **Agent memory** | What the agents remember for everyone. |
+| **Chats** | Your own chats and the shared chats you can read, with their attachments, and your personal memory. |
+| **Members** | The people of the project and their roles, by name of role. |
+| **Run history** | Past pipeline and evaluation runs, as history only. |
+| **Passwords and keys** | The named secrets with their allowed hosts, and the saved credentials and AI providers of the project with their values. The file is always encrypted. After a restore, the toolkits are connected to the restored credentials. Without this option the backup holds only the names of the credentials, and the restore lists them for you to pick again. The setting **Tools in requests** of a model is part of its saved credential, so it comes back with the values, and not in a backup that holds only the names. |
+
+### Members
+
+A backup lists each member by account id and e-mail address, with the project roles. The roles are listed by name. A member whose role comes from the identity provider is listed, and a restore leaves that member as it is. The internal system role and the emergency account are never listed.
+
+A restore adds only people who already have an account on this installation, and only when the e-mail address of the account is confirmed: the person signed in through an identity provider, or the account comes from the directory. An address that was only typed into an invitation is not trusted, and that person is listed as "not confirmed". The restore matches by account id when the e-mail address is the same, and by e-mail address when it is not. It never makes an account and never sends an invitation. A person with no account is listed in the report as "not found". A person who is already a member keeps the roles they have. You cannot give a role that holds a right you do not hold yourself.
+
+The preview lists each person with the roles and what the restore will do for that person (add, or the reason it will not). Nothing is applied before you start the restore. Each member that is added gets the same membership audit event and the same "you were added to the project" notification as a member that you add by hand.
+
+### Run history
+
+A restore brings the past runs back as history only. A restored run cannot resume, run again, bill, or count for a budget, a schedule or a quota. The steps of a run are the evidence of the platform and are never carried. The restored runs are listed in the project, and they are deleted with the project. They name no person. The live run tables have no retention class, and the restored lines follow the life of the project in the same way; they do not appear among the live runs. A run that was still running when the backup was made is left out.
+
+### Chats and personal memory
+
+The category *Chats* is off by default. When you choose it, the backup holds:
+
+- your own chats, and the shared chats that you may read, with their messages in order;
+- the attachments of those messages;
+- your personal memory.
+
+The chats of **other members**, and their personal memory, are held only when the platform setting **Project backups may contain the chats of other members** is on (see [Platform settings](#platform-settings)). The backup says how many it left out.
+
+Only chats that a person made on the chat page are held. The conversations of other sources (support, evaluation, heartbeat, local work and similar) are not. The result of the backup counts them as `chats_other_sources`.
+
+A backup of chats never holds a running turn, a pending approval or question, a token count, a trace of tool calls, a share by link, a pin, a folder or a legal hold. Texts and attachments pass the same secret check as the rest. A text that looks like a secret is cut out, and an attachment of text that looks like one is left out. The backup lists each of them by number, never by content. Files that are not text, such as images and PDF files, are **not read** by that check. The files are in the backup, so the result of the backup lists them in its **notes** as `chat_attachments_not_scanned`, not among what is left out. A restore stores each file with its bare media type, and a download serves it with the same safe headers as any upload.
+
+A restore of chats follows these rules:
+
+- Every chat, message and attachment gets a new id. A message keeps its place and its time.
+- A restored message is closed history. It starts no run, calls no tool and sends no notification. You continue a chat with a new message.
+- A message is linked to an account only when its writer is the person who restores, or, when the platform setting is on **and** the file was made by this installation, a member of the target project. Every other writer gets a name-only participant in that chat. It has no account, is never the person who restores, and is marked as restored (the web shows it as such). Its name is: the display name from the file, as plain text, when the account still exists here or the file is from another installation; "Former member 1", "Former member 2" (numbers for each chat, no name) when the account is gone here. A name in a file proves nothing about who wrote the text, so it is always marked. No e-mail address is restored.
+- A private chat of another person comes back only when the setting is on and that person is a member of the target project. Otherwise the preview counts it as **person not found** or **person erased**.
+- A chat that the retention rule of the target project would remove at once is not restored. The preview counts it as **retention would remove it**.
+- An agent or a toolkit in a chat is linked again to the restored one. If the archive has no such agent, its name stays as text.
+- An attachment is stored again under the new chat, with its size and type checked as at an upload. An attachment that is too large, not valid or not in the file becomes a short text in its place. The preview counts them.
+- Restored personal memory is switched **off**. Turn on the entries that you want.
+- An erased person stays erased in a file of this installation: no name is shown and no account is made.
+- A restored chat keeps its title and its original dates. Its data holds the flag `restored_from_backup`, which the web can show.
+
+## What a backup leaves out, and why
+
+A backup never leaves anything out without saying so. The details of a backup and the preview of a restore list every type that was left out, with the count in the project and the reason. The dialog and the preview link here (**What is left out?**). A backup holds **every** toolkit and skill of the project, also those that no agent uses.
+
+The groups below say what each kind is and what to do after a restore. The [full list](#the-full-list) at the end of the page has the exact reason that the app shows.
+
+### Permissions and trust
+
+A backup never carries authority, so a restore never gives any.
+
+| Left out | What to do after a restore |
+|---|---|
+| Delegation grants, grants that let a webhook run without asking, the trust given to a skill, the authority of an index schedule | Give the permission again where you want it, for example approve the skill and grant the webhook again. |
+| Custom project roles and their permissions | Make the role again in the project, then set the roles of the members again. Members come back with the roles that already exist in the target. |
+
+### Decisions of an administrator
+
+| Left out | What to do after a restore |
+|---|---|
+| The limits of the project, the groups that see the project, the toolkit types the project may use | An administrator of the platform sets them again in the console. |
+
+### Records of this installation
+
+| Left out | What to do after a restore |
+|---|---|
+| Audit records, notifications, usage statistics, requests to connect outside services, old platform schedules and webhooks, feedback, likes and pins on shared items | Nothing. They belong to this installation and its history. A restore starts new records. |
+
+### Details of runs
+
+| Left out | What to do after a restore |
+|---|---|
+| The trace of tool calls, sub-agent lanes and context views of chat turns, detailed evaluation results, results of single evaluation cases, human scores, monitoring runs, and the logs of webhook and trigger calls | Nothing. The run history holds the summary of a run. Run an evaluation again when you need new details. |
+
+### Unfinished work
+
+| Left out | What to do after a restore |
+|---|---|
+| Open proposals of the agent builder, unsaved drafts of the pipeline editor, the cases that an evaluation suite leaves out | Ask the builder again, open the pipeline and edit it again, and choose the left-out cases of the suite again. |
+
+### Personal marks
+
+| Left out | What to do after a restore |
+|---|---|
+| Chat folders, archive marks, pins in the project list, likes and feedback on messages, the skills picked in one chat, the choice not to be remembered | Each person sets them again. |
+
+### Search indexes
+
+| Left out | What to do after a restore |
+|---|---|
+| Search indexes of toolkits | Run the index again. The result lists the toolkits that name an index or an embedding model. |
+
+### Credentials
+
+With **Passwords and keys** the backup carries the credentials of the project (see [Passwords and keys](#passwords-and-keys)). These are named in the backup and never carried:
+
+| Left out | What to do after a restore |
+|---|---|
+| Only the names of the saved credentials, when you did not choose **Passwords and keys** | Make the backup again with **Passwords and keys**, or enter the credentials again and pick them in the toolkits. |
+| Credentials that other projects or the platform share with this project. They are not rows of this project, so the result lists them by name. | Ask the owner to share them again, or pick a credential of your own in the toolkit. |
+| Credentials that this project shares with other projects | Share them again from the restored project. |
+| Sign-in tokens of a person | The person signs in again. |
+| Project settings that are kept with the saved credentials (egress list, execution settings, environment, prompts) | Set them again. |
+
+### What else is never in a file
+
+- Passwords, keys, tokens and the values of secrets, unless an administrator turned on the platform setting and you chose **Passwords and keys**. Everywhere else a text that looks like a secret is cut out of the file. The backup lists the object and the field, never the text.
+- Sessions and access tokens, legal holds and retention rules.
+- Agent identities and approval grants.
+- The steps of a run, budgets and usage.
+
+## Make a backup
+
+1. Open **Settings**, then **Backup and restore**.
+2. Choose **Back up**.
+3. Choose the categories. **Definitions and skill files** are always in the file. **Agent memory** is on and you can clear it.
+4. Optional: type a passphrase of at least 14 characters, and type it again. The whole file is then encrypted. It is required for passwords and keys and recommended when chats, members or run history are chosen. A lost passphrase cannot be recovered, not even by an administrator of the platform.
+5. Choose **Start backup**. One backup or restore can run in a project at a time.
+
+<Screenshot id="settings-backup-create" alt="The Back up dialog with the categories and the passphrase fields" />
+
+The list on the page shows each backup with its state (*Waiting*, *Running*, *Ready*, *Failed*, *Canceled*, *Expired*), its size, what it holds, who made it, when, and until when the server keeps it. The page asks the server again by itself while a backup runs.
+
+<Screenshot id="settings-backup-list" alt="The list of backups of a project" />
+
+The actions of a row:
+
+- **Details** shows the count of each category, **Left out of this backup** (each type with its count in the project and the reason), the texts that were cut out (by object and field, never the text) and what a restore will ask you to connect again.
+- **Download** saves the file. It is not offered to a person without `project.backup.download`.
+- **Restore** opens the restore of this backup. It is not offered to a person without `project.restore.apply`.
+- **Cancel backup** stops a backup that is waiting or running.
+- **Delete** removes the backup after you confirm. A backup that still runs cannot be deleted: cancel it first.
+
+The column **Made by** shows the name of the person, or the e-mail address when there is no name. A person whose account is gone shows as a short id.
+
+The server keeps the file for 7 days, and at most 10 files for each project. A file that you upload only to read a restore preview is kept for 24 hours. It does not use one of the 10 places, and you can delete it at once. A project holds at most 5 of them. You can download it or delete it. Every download is written to the audit log before the first byte is sent. If the audit log cannot be written, nothing is sent.
+
+## Restore
+
+1. Choose **Restore** on a kept backup, or choose **Restore from file** at the top of the page and **Choose a file**. Choose **Show preview**. The passphrase field appears only when the file is encrypted: the server says so, and then you type the passphrase and choose **Show preview** again. For a kept backup that is encrypted, the field is there from the start.
+2. Read the **preview**. It writes nothing. It shows what will be created (also the secrets, memory entries and runs, with their counts), the block **Left out of this backup** with each type, its count and the reason, which names are taken, the texts that were cut out of the file, and what you must connect again. A file that you upload is kept on the server for 24 hours only. In the preview, choose **Delete the uploaded file** to remove it at once.
+3. Clear the categories you do not want. A category that the file does not hold, or that the platform does not allow here, is switched off with the reason.
+4. Choose where to restore: **A new project** (you need the right to create projects in the console; give it a name) or **This project**. A way that is not allowed is switched off with the reason. A project under a legal hold takes a restore as an addition only.
+5. Choose **Start restore**. The dialog shows the progress. You can choose **Cancel restore** until the definitions are written. You can also close the dialog and open it again from the same button: the restore keeps running.
+6. When it is done, the result shows what was made, and the list of what to connect again. Each group links to the page of the project that you restore to. Choose **Done**.
+
+If the server is busy, the preview says so and offers **Try again**. If you type a wrong passphrase for a file you uploaded, the page asks for the passphrase again about the file that the server kept; it does not upload the file again. A file that holds passwords and keys but is not encrypted is refused at the preview: make a new backup with a passphrase.
+
+### When a part of a restore fails
+
+A restore can end as **Done, with failures** (the dialog adds: "Done, but these parts failed"). The objects are in the project, but a later part (passwords and keys, or members) did not finish, for example because the platform setting was turned off in between. The result names each part with its reason and keeps the link to the project. There is no way to start that restore again: a retry would not write the objects a second time. Add the missing parts by hand, or restore the same file into this project with only those categories chosen.
+
+In the preview, a text such as "In the backup, with a caveat" lists what is in the file but could not be checked for passwords and keys, for example the images and PDF files of chats. It is never part of the list of what is left out. For chats the preview also says how many can be restored and why the others cannot (for example an attachment that is not valid or too large). Personal memory comes back switched off, and the result lists how many entries to turn on.
+
+In the result, **Approve all** approves the memory that this restore wrote, only in the agents the server names for you; the others stay for the owner of the agent. A restored chat shows a small mark, **Restored from a backup**. A writer who has no account here is shown by name with "(restored)", without a picture and without a link to a profile.
+
+<Screenshot id="settings-backup-restore-preview" alt="The restore preview with the counts, the categories and the target" />
+
+After that step, the secrets and the members are written one part at a time. If one of them fails, the restore ends as **Done, with failures**. The result names the parts. The objects stay, and you cannot start that restore again. A restore into a new project removes the new project only when nothing was written.
+
+When a worker takes a backup or a restore, it checks again that the person still holds the right to do it, in that project, and that the account is not suspended. If not, the job ends with `backup.no_longer_allowed`. The platform settings for secrets and for the chats of other members are read again just before they are used.
+
+Rules of a restore:
+
+- A name that is taken gets the suffix " (restored)". Nothing is replaced or merged.
+- Every object gets a new id. You become the owner and the author.
+- A published version comes back as a draft. Publishing is a decision of a person in the target project.
+- Triggers, schedules, webhooks and the heartbeat come back switched off. A webhook has no usable secret: use **Regenerate** to see a new one once.
+- Restored agent memory is put in the review queue of each agent, as a new memory seed is. It is not used before the owner approves it. The preview and the result say how many entries wait. On the Memory tab of an agent, **Approve all** approves the waiting entries at once. It needs the same right as approving one entry. A restore can also be named, so that only its entries are approved. The result of a restore lists the restored agents that still have waiting memory, with the live count, for the agents you may approve for.
+- A file that was edited by hand cannot add a credential, an id of another project, a system application or any authority. Every object passes the same checks as a normal import.
+
+## Look at past restores
+
+Under the list of backups, **Past restores** lists every restore of the project: when it was made, its state, where it came from (a kept backup, or an uploaded file, with its date), where it wrote to (a new project, or this project), the categories, who made it, and how many objects it made. Choose **Open** on a row to read its result again, with the list of what to connect again and its links. You see this list only with `project.restore.apply`.
+
+## Legal hold
+
+A legal hold does not stop a backup. A backup only reads, and it makes a copy of the definitions. Deleting a backup file, or letting it expire, never deletes held data, because the file is a copy and the held data stays where it is. A restore into a project under a legal hold only adds objects. It never deletes or replaces anything, so the hold is not touched. The preview shows the notice `legal_hold_additive_only`.
+
+## Platform settings
+
+In the console, **Access**, tab **Settings**, the section **Project backups** has two switches. Both are off by default. Turning one on needs a reason and a recent sign-in, and raises a security signal.
+
+- **Project backups may contain passwords and keys.**
+- **Project backups may contain the chats of other members.**
+
+When a switch is off, the matching category is shown in the dialog with the reason.
+
+## Passwords and keys
+
+When the first switch is on and you choose **Passwords and keys**, the backup holds three things, all in the encrypted part of the file:
+
+- the secrets that were named on the Secrets page, each with its list of allowed hosts;
+- the saved credentials of the project itself (provider keys, models, toolkit credentials, storage), with the values behind them and the allowed hosts of those values;
+- the values that toolkits keep inline in their own settings.
+
+Only values that a saved credential or a toolkit refers to are carried. A secret that belongs to the platform itself (webhook signing, mail, sign-in providers) is never carried, whatever refers to it. The two secrets the platform reads itself, `secrets_header_value` and `context_manager`, are never carried either. The archive is always encrypted, so a passphrase is needed to make it and to restore it.
+
+The rights are asked in each place and again at the moment of use. A backup needs the rights to read secrets and to read saved credentials in the project it is made from. A restore needs the rights to create secrets and to create saved credentials in the project it writes to. A downloaded file that holds passwords and keys needs the same rights as the backup. The platform setting is read again each time.
+
+What is never carried: credentials that other projects or the platform share with this project (they are not rows of this project, so the result lists them by name to connect again), credentials that this project shares out, and the sign-in tokens of a person. A project setting that is kept with the credentials (egress list, execution settings, environment, prompts) is not carried either.
+
+A restore writes each credential through the same route as the credentials page, as the person who restores. Every rule of that route applies: the allowed types, the settings that need their own right, the check of the data, the vault for every password field, and the decision about whether a provider may be used. A credential that the route refuses is left out, and the result counts it with its reason (`credential_not_valid`, or `credential_not_allowed` when the person may not write it). The status of a restored credential is whatever that decision says; the file never sets it. If a title is already taken, ignoring case, the restored credential gets the title with `_restored` (then `_restored_2`, and so on), and the toolkits that used it are bound to the restored one. Nothing starts by itself: the restore makes no check, no index run and no call to a model. Test each credential once with **Test connection**.
+
+A toolkit keeps a reference to a saved credential or to a secret only when this restore wrote it. Every other reference is dropped and listed in the result, to connect again. This holds in both modes, and also for credentials that were only shared with the source project.
+
+If a restore does not finish before its objects are written, it removes the credentials and values it had added. If that cleanup fails, the result says so, and the platform tries again later.
+
+Without **Passwords and keys**, the credentials are listed by name and type, and the left-out line says that only the names are in the backup.
+
+A restore writes only the secrets that the target project does not hold. A secret that is already there keeps its value and its list, and its name appears in the result. A secret that came without a list of allowed hosts is listed in the result too. When the console requires a list for every secret, such a secret is refused when an agent uses it, until someone adds the hosts. A value or a name is never written to a log, an audit entry or an error text.
+
+## The list of restores
+
+The list of restores shows, for each restore, where its file came from: a kept backup (with its date), or an uploaded file (with its date and, when the file says it, the project that made it).
+
+## People in the file
+
+When the file holds members, the preview shows a table of **People in the file**: each e-mail address, the roles, and what a restore does. A person is either added, or left out with the reason: no account with this address here, the address of the account was never confirmed, the account no longer exists, your directory manages the person, a role is above your own rights, a role does not exist in the project you restore into, or the person is a member already and keeps their roles. At most 500 people are shown. Nothing is applied before you choose **Start restore**.
+
+## Restored history
+
+When the file held run history, the result of the restore has a **Restored history** button, and so does the **Past restores** section. It lists the restored pipeline and evaluation runs, newest first, at most 100. It is history only: a restored run cannot be resumed or run again, costs nothing, and does not count for a budget or a quota. Its steps are not in a backup.
+
+## Connect again after a restore
+
+The preview and the result list, by name only, with a link to the page where you deal with each group:
+
+- the credential fields of toolkits that you must enter again (**Open the toolkits**);
+- the saved credentials and providers that the toolkits used, which you must pick again (**Open the credentials**);
+- the names of secrets that agents refer to (**Open the secrets**);
+- the allowed hosts of secrets that you must enter again: the list is in the file, the value is not, so set the same hosts on the secret again (**Open the secrets**);
+- the values that are hidden from people and so were not in the file;
+- the models that this installation does not have (**Open the AI providers**): the agents that named them got the default model of the project, and the result lists the names that were meant;
+- the triggers, schedules, webhooks and heartbeats that are switched off until you switch them on (a restored webhook has no secret: use Regenerate on it);
+- the toolkits that name an index or an embedding model (**Open the toolkits**): an index is never in a backup, so run it again;
+- the people who were not found in the project you restore into. Nobody is created or invited.
+
+<Screenshot id="settings-backup-restore-result" alt="The result of a restore with the list of what to connect again" />
+
+## Limits
+
+- At most 5000 objects, 20000 files in the archive, and 5 GiB for the file.
+- At most 5000 chats, 500000 messages, 10000 attachments of 32 MiB each, and 50000 personal memory entries in one file.
+- One file of a skill can be 32 MiB at most.
+- A file that is over a limit is refused with a clear message.
+- A file from a newer major version of the format is refused.
+- A file that holds passwords and keys and is not encrypted is refused at the preview, with the reason.
+- A preview reads the whole file. When the server is busy, the preview says "busy, try again" and offers **Try again**. Nothing is lost.
+- A wrong passphrase does not drop an uploaded file: it stays for its 24 hours and you try again. The number of tries for each person stays the same.
+- Plan for a long preview of a large file.
+- The rows of finished jobs and of deleted archives are kept for 90 days, then removed. The list of restores reaches back that far.
+
+A restored message is linked to the account of another member only when you restore a backup that this server keeps itself, the platform setting for the chats of other members is on, and the mark of the installation matches. For a file that you uploaded, every other writer is shown by the name in the file and marked as restored, also with the setting on, because a mark in a file proves nothing. A chat whose owner cannot be matched is owned by you, so that you can open it, but no message of it is shown as written by you.
+
+## The full list
+
+These are the technical names of the types, as the details of a backup show them. These are the types that a backup leaves out on purpose, with the reason that you read next to the count:
+
+| Type | Why it is left out |
+|---|---|
+| `agent_memory_subject_optouts` | The choice of a person not to be remembered is personal and is not carried. |
+| `builder_changesets` | Open proposals of the agent builder are working drafts. Ask the builder again. |
+| `centry.audit_events` | Audit records are never carried. |
+| `centry.connector_requests` | Requests to connect an outside service are not carried. |
+| `centry.notifications` | Notifications of people are not carried. |
+| `centry.project_group_association` | Which groups see the project is access, not content. Set it again. |
+| `centry.project_quota` | The limits of the project are set by an administrator. |
+| `centry.schedule` | Old schedules of the platform are not carried. |
+| `centry.social_feedbacks` | Feedback on shared items is not carried. |
+| `centry.social_pins` | Pins on shared items are not carried. |
+| `centry.statistic` | Usage statistics are not carried. |
+| `centry.toolkit_type_project_grant` | Which toolkit types the project may use is set by an administrator. |
+| `chat_conversation_archives` | The archive marks of chats are set by each person. |
+| `chat_conversation_folders` | Chat folders are set by each person for their own view. |
+| `chat_message_context_view_frames` | The context views of chat turns are run data. |
+| `chat_message_context_views` | The context views of chat turns are run data. |
+| `chat_message_feedback` | Likes and feedback on chat messages are not carried. |
+| `chat_message_subagent_lanes` | The lanes of sub-agents in a chat are run data. |
+| `chat_message_trace_step` | The trace of tool calls in a chat is run data. |
+| `chat_messages_context` | The context of chat turns is run data. |
+| `configuration` | Only the names are in this backup. Choose Passwords and keys to include the credentials with their values. |
+| `configuration_settings` | Project settings that are kept with the saved credentials (egress list, execution settings, environment, prompts) are not carried. Set them again. |
+| `conversation_skill_settings` | The skill choices of one chat are not carried. |
+| `conversation_skills` | The skills that a person picked in one chat are not carried. |
+| `delegation_grants` | Delegation grants are authority. A backup never carries authority. |
+| `eval_case_runs` | The results of single evaluation cases are not carried. The run history holds the summary of a run. |
+| `eval_dimensions_not_project` | Evaluation dimensions that belong to one agent or to the platform catalogue are not carried. |
+| `eval_human_scores` | Human scores of evaluation results are not carried. |
+| `eval_results` | The detailed results of evaluation runs are not carried. |
+| `eval_suite_excluded_cases` | The cases that an evaluation suite leaves out are not carried, because the cases get new ids. Choose them again. |
+| `inbound_webhook_deliveries` | The log of received webhook calls is history. |
+| `inbound_webhook_grants` | Grants that let a webhook run without asking are authority. A backup never carries them. |
+| `index_schedule_mandates` | The authority of an index schedule is never carried. |
+| `monitoring_analyses` | Monitoring analyses are run data. |
+| `monitoring_runs` | Monitoring runs are run data. |
+| `monitoring_turn_results` | Monitoring results are run data. |
+| `pipeline_draft_sessions` | Unsaved drafts of the pipeline editor are not carried. |
+| `pipeline_trigger_deliveries` | The log of trigger calls is history. |
+| `project_entity_pins` | Pins of agents and skills in the project list are set by each person. |
+| `public.auth_core__project_role` | Custom project roles are not carried. Members come back with the roles that exist in the target. |
+| `public.auth_core__project_role_permission` | The permissions of custom project roles are not carried. |
+| `public.webhooks` | Old webhooks of the platform are not carried. |
+| `shared_credentials` | Credentials that this project shares with others are not carried. Credentials that other projects or the platform share with it are not in the project, so they are listed by name to connect again. |
+| `sign_in_tokens` | Sign-in tokens of a person are never carried. The person signs in again. |
+| `skill_trust` | The trust given to a skill is authority. A backup never carries it. |
+| `social_feedbacks` | Feedback on shared items is not carried. |
+| `social_likes` | Likes on shared items are not carried. |
+| `social_pins` | Pins on shared items are not carried. |
+
+Tables that hold only bookkeeping (indexes, caches, read marks, journals) are not listed: they hold nothing that a person made.
+
+If a text is too long to check, or the check fails, the backup fails. It does not skip the text.

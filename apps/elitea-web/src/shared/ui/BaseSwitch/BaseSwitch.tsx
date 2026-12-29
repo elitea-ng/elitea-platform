@@ -32,15 +32,16 @@ export type BaseSwitchProps = SwitchProps;
  * AND the actual `role="switch"` control is left with no accessible name
  * (`form elements must have labels`). Both were caught by this unit's own
  * Storybook a11y stories. Fixed the same way `BaseCheckbox` fixes it:
- * routing `aria-label`/`aria-labelledby` to the `input` slot.
+ * routing `aria-label`/`aria-labelledby`/`aria-describedby` to the `input` slot.
  */
 export const BaseSwitch = forwardRef<HTMLButtonElement, BaseSwitchProps>(function BaseSwitch(
-  { size = 'small', 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy, ...rest },
+  { size = 'small', 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy, 'aria-describedby': ariaDescribedBy, ...rest },
   ref,
 ) {
   const inputSlotProps = {
     ...(ariaLabel !== undefined ? { 'aria-label': ariaLabel } : {}),
     ...(ariaLabelledBy !== undefined ? { 'aria-labelledby': ariaLabelledBy } : {}),
+    ...(ariaDescribedBy !== undefined ? { 'aria-describedby': ariaDescribedBy } : {}),
   };
 
   return (

@@ -26,7 +26,7 @@ function SettingsAIPersonalityPage() {
   return (
     <Paper elevation={0} sx={styles.root}>
       <DrawerPageHeader
-        title={t('routes.settings.aipersonality.title', 'AI Personality')}
+        title={t('routes.settings.aipersonality.title', 'AI personality')}
         showBorder
       />
       <Box sx={styles.content}>

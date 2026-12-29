@@ -62,7 +62,7 @@ const CONVERSATION_PATH = `/elitea_core/conversation/prompt_lib/${DEFAULT_PROJEC
  * gate each entry sits behind. Names, not titles: the name is what the row is
  * keyed on and what `meta.internal_tools` stores; the title is only a label.
  */
-const UNGATED_TOOLS = ['data_analysis', 'planner', 'swarm', 'lazy_tools_mode'] as const;
+const UNGATED_TOOLS = ['data_analysis', 'planner', 'swarm'] as const;
 /** The Orchestrator, which answers in a new chat, always has these: listed only for the plain model (issue 4109). */
 const ORCHESTRATOR_TOOLS = ['ask_user', 'pyodide', 'subagents'] as const;
 /** Retired separate builder toggles folded into unified `internal_mcp`. */

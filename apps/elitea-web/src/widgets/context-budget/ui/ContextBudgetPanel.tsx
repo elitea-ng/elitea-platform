@@ -99,14 +99,14 @@ export function ContextBudgetPanel({ stats, onEdit, expanded = true, onToggleExp
         width: '100%',
         paddingY: theme.spacing(1),
         background: theme.vars.palette.background.secondary,
-        border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         borderRadius: theme.vars.shape.radiusMd,
       })}
     >
       <Box sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5), paddingX: theme.spacing(2) })}>
         <Typography
           variant="labelSmall"
-          sx={(theme: Theme) => ({ color: theme.vars.palette.text.secondary })}
+          sx={(theme: Theme) => ({ color: theme.vars.palette.role.text })}
         >
           {t('widgets.contextBudget.title', 'Context Budget')}
         </Typography>
@@ -144,7 +144,7 @@ export function ContextBudgetPanel({ stats, onEdit, expanded = true, onToggleExp
           <Typography
             variant="bodySmall"
             data-testid="context-budget-tokens"
-            sx={(theme: Theme) => ({ color: theme.vars.palette.text.secondary })}
+            sx={(theme: Theme) => ({ color: theme.vars.palette.role.text })}
           >
             {stats.usageAvailable ? t('widgets.contextBudget.tokens', '{{tokens}} tokens', { tokens: stats.tokensDisplay }) : t('widgets.contextBudget.unknown', 'Usage not yet measured')}
           </Typography>
@@ -152,7 +152,7 @@ export function ContextBudgetPanel({ stats, onEdit, expanded = true, onToggleExp
             <Typography
               variant="bodySmall"
               data-testid="context-budget-utilization"
-              sx={(theme: Theme) => ({ color: theme.vars.palette.text.secondary })}
+              sx={(theme: Theme) => ({ color: theme.vars.palette.role.text })}
             >
               {stats.usageAvailable ? t('widgets.contextBudget.percentage', '{{percentage}}%', { percentage: stats.utilizationPercentage }) : '—'}
             </Typography>
@@ -204,7 +204,7 @@ function ContextBudgetDetails({ stats }: ContextBudgetPanelProps): ReactNode {
           </Typography>
           <Typography
             variant="bodySmall"
-            sx={(theme: Theme) => ({ color: theme.vars.palette.text.secondary, textTransform: 'capitalize' })}
+            sx={(theme: Theme) => ({ color: theme.vars.palette.role.text, textTransform: 'capitalize' })}
           >
             {row.value}
           </Typography>
@@ -257,7 +257,7 @@ export function ContextBudgetCollapsed({ stats }: ContextBudgetPanelProps): Reac
               width: '100%',
               height: '100%',
               borderRadius: theme.vars.shape.radiusPill,
-              backgroundColor: stats.isHighUtilization ? theme.vars.palette.warning.yellow : theme.vars.palette.success.main,
+              backgroundColor: stats.isHighUtilization ? theme.vars.palette.warning.yellow : theme.vars.palette.role.success,
             })}
           />
         </Box>}
@@ -273,7 +273,7 @@ function ProgressBar({ percentage, isHigh }: { readonly percentage: number; read
         sx={(theme: Theme) => ({
           position: 'absolute',
           inset: 0,
-          backgroundColor: theme.vars.palette.border.lines,
+          backgroundColor: theme.vars.palette.role.border,
           borderRadius: theme.vars.shape.radiusPill,
         })}
       />
@@ -293,7 +293,7 @@ function ProgressBar({ percentage, isHigh }: { readonly percentage: number; read
           top: 0,
           bottom: 0,
           width: `${percentage}%`,
-          backgroundColor: isHigh ? theme.vars.palette.warning.yellow : theme.vars.palette.success.main,
+          backgroundColor: isHigh ? theme.vars.palette.warning.yellow : theme.vars.palette.role.success,
           borderRadius: theme.vars.shape.radiusPill,
         })}
       />

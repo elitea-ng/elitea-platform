@@ -46,7 +46,6 @@ use serde_json::{Value, json};
 use super::ParallelBranchDefinition;
 use super::compiler::{
     ParallelCompilerBinding, PipelineConfigurationError, PipelineDefinition, PipelineNodeRuntimes,
-    ToolPipelineCause,
 };
 use super::http_action_runtime::{
     HttpActionAttempt, HttpActionCommittedProjector, PipelineHttpActionExecutor,
@@ -2147,9 +2146,9 @@ nodes:
 
 #[test]
 fn durable_tool_pipeline_with_http_nodes_is_admitted_for_fanout_members() {
-    let def = PipelineDefinition::from_yaml(SIMPLE_GET_PIPELINE).expect("parse http pipeline");
+    let _def = PipelineDefinition::from_yaml(SIMPLE_GET_PIPELINE).expect("parse http pipeline");
     assert!(
-        def.durable_tool_refusal().is_none(),
+        PipelineDefinition::durable_tool_refusal().is_none(),
         "5d-3: durable Agent tool pipeline with HTTP nodes must be admitted"
     );
 
@@ -2164,9 +2163,9 @@ nodes:
     output: [out]
     transition: END
 ";
-    let code_def = PipelineDefinition::from_yaml(CODE_PIPELINE).expect("parse code pipeline");
+    let _code_def = PipelineDefinition::from_yaml(CODE_PIPELINE).expect("parse code pipeline");
     assert_eq!(
-        code_def.durable_tool_refusal(),
+        PipelineDefinition::durable_tool_refusal(),
         None,
         "W7: durable Agent tool pipeline with Code nodes must be admitted"
     );
@@ -2184,10 +2183,11 @@ nodes:
     output: [out]
     transition: END
 ";
-    let agent_def = PipelineDefinition::from_yaml(AGENT_PIPELINE).expect("parse agent pipeline");
+    let _agent_def = PipelineDefinition::from_yaml(AGENT_PIPELINE).expect("parse agent pipeline");
     assert_eq!(
-        agent_def.durable_tool_refusal(),
-        Some(ToolPipelineCause::Agent)
+        PipelineDefinition::durable_tool_refusal(),
+        None,
+        "Track D2a: multi-thread /pt1: durable Agent tool pipeline must be admitted"
     );
 }
 

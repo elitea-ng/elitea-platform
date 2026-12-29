@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
@@ -10,6 +11,7 @@ import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/sh
 import { routeTree } from '../../routeTree.gen';
 import { stubAuthContext } from '@/app/router-context';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { server } from '@/test/setup';
 
 /**
  * Shared QueryClient so tests don't re-create it each run.
@@ -29,6 +31,11 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 // tests do; msw answers what the shell asks for.
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'http://elitea.test/api/v2' });
+  // The AI Providers page reads the caller's profile for the default model.
+  server.use(
+    http.get('http://elitea.test/api/v2/social/author', () => HttpResponse.json({ id: '1', name: 'Me' })),
+    http.get('http://elitea.test/api/v2/support_assistant/config/', () => HttpResponse.json({ enabled: false })),
+  );
 });
 afterEach(() => {
   resetGeneratedClient();
@@ -67,8 +74,8 @@ function mountAt(path: string) {
  * DRAWER, which lists "AI Configuration" and "Secrets" as nav items on every
  * settings route — a bare text query for either would pass without the child
  * rendering at all:
- *   - model-configuration -> the `OpenAI Template` TAB (role-scoped; the tab
- *     bar belongs to `AIConfiguration`, and no drawer item carries that name)
+ *   - model-configuration -> the AI Providers subtitle (rendered by the page header; no drawer item
+ *     carries that name)
  *   - secrets -> the `Search secrets` input placeholder (rendered by
  *     `SecretsContent`'s own `DrawerPageHeader`)
  */
@@ -77,7 +84,7 @@ describe('settings nested layout', () => {
     mountAt('/settings/model-configuration');
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'OpenAI Template' })).toBeInTheDocument();
+      expect(screen.getByText(/Connect the services your AI runs on/)).toBeInTheDocument();
     });
   });
 
@@ -131,7 +138,7 @@ describe('settings nested layout', () => {
   it('moves between tabs through the router, and keeps a history entry behind', async () => {
     const router = mountAt('/settings/model-configuration');
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'OpenAI Template' })).toBeInTheDocument();
+      expect(screen.getByText(/Connect the services your AI runs on/)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Secrets' }));

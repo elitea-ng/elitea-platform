@@ -68,6 +68,9 @@ tauri-plugin-notification = "2"
 async-trait = "0.1.92"
 futures = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+# The system's zone name for the date a local turn is told (src/d0/run_clock.rs);
+# already in the tree through chrono's clock feature.
+iana-time-zone = "0.1"
 uuid = { version = "1", features = ["v4"] }
 similar = { version = "3", default-features = false, features = ["text"] }
 shlex = "2"

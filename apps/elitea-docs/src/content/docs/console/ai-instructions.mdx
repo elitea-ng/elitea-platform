@@ -1,0 +1,34 @@
+---
+title: "AI instructions"
+description: "Change the texts the platform sends to a model on a person's behalf, from the console."
+---
+
+**AI instructions** holds the texts the platform sends to a model on a person's behalf, for example the AI helper of a pipeline node, **Edit with AI** on an agent or a skill, and **Fix with AI** on a diagram that does not draw. They apply to the whole platform. The page is in the **Platform** area of the console.
+
+Before, they were **Settings › Service Prompts**, a setting of the public project. They are now changed here only, with their own permission.
+
+## Who can open and change it
+
+| Permission | Allows |
+|---|---|
+| `platform.texts.view` | Open the page and read the instructions. |
+| `platform.texts.manage` | Change the instructions. Includes reading. |
+
+The permissions are shown as **AI instructions**. The built-in roles **Global administrator** and **Platform administrator** hold both. A custom administration role can be given either one. A person without `platform.texts.manage` sees the page as view only.
+
+The permission is checked on the server for every way of changing these texts: the console, the configuration routes, the AI client tools and the project restore. Reading is unchanged: every project's screens read the texts without the permission.
+
+## The table
+
+One row for each instruction that a screen uses:
+
+- **Used in** says which screen sends it.
+- **Text** shows **Built-in** or **Changed**.
+- **Edit** opens the text. If the built-in text has placeholders such as `{current_config}`, the text must keep them, and the dialog says which one is missing.
+- **Reset to default** puts the built-in text back.
+
+A change applies to everyone on their next request. It is in the audit trail like the other console settings. A stored text that nothing reads has no row.
+
+## The old addresses
+
+`/app/settings/prompts` and `/app/settings/environment` send a person who can open this page to it. Anyone else sees a short note that the settings moved and who changes them. The **Environment** values (the sender name of system messages and the error display time) had no effect in the web app and are no longer offered; stored values stay.

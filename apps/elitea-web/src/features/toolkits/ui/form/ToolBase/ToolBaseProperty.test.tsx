@@ -432,6 +432,37 @@ describe('ToolBaseProperty', () => {
     expect(editField).toHaveBeenCalledWith('settings.available_by_mcp', true);
   });
 
+  it('shows a box ticked that the schema ticks by default, and unticking it stores false', async () => {
+    const user = userEvent.setup();
+    const editField = vi.fn();
+    const { getByRole } = renderWithTheme(
+      <ToolBaseProperty
+        {...baseProps({
+          field: { key: 'strict_options', schema: { title: 'Strict Options', type: 'boolean', default: true }, required: false },
+          editField,
+        })}
+      />,
+    );
+    expect(getByRole('checkbox')).toBeChecked();
+    await user.click(getByRole('checkbox'));
+    expect(editField).toHaveBeenCalledWith('settings.strict_options', false);
+  });
+
+  it('picks a provider from the list of an optional choice, and the first row stores null', async () => {
+    const user = userEvent.setup();
+    const editField = vi.fn();
+    const schema: ToolPropertySchema = { title: 'Default Search Provider', anyOf: [{ type: 'string', enum: ['tavily', 'brave'] }, { type: 'null' }], default: null };
+    const { getByRole } = renderWithTheme(
+      <ToolBaseProperty {...baseProps({ field: { key: 'default_search_provider', schema, required: false }, settings: { default_search_provider: 'brave' }, editField })} />,
+    );
+    await user.click(getByRole('combobox'));
+    await user.click(getByRole('option', { name: 'tavily' }));
+    expect(editField).toHaveBeenCalledWith('settings.default_search_provider', 'tavily');
+    await user.click(getByRole('combobox'));
+    await user.click(getByRole('option', { name: 'Platform default' }));
+    expect(editField).toHaveBeenLastCalledWith('settings.default_search_provider', null);
+  });
+
   it('commits an enum selection via editField (ToolBaseProperty.jsx:437-449)', async () => {
     const user = userEvent.setup();
     const editField = vi.fn();

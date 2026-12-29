@@ -3591,6 +3591,11 @@ export const getUpdateToolkitUrl = (projectId: string, toolId: string) => {
  * `entity_id` and `entity_type` (defaulting to "agent"). That shape is
  * out of scope for this operation's schema — see issue #38. Callers of
  * `updateToolkit` must not send `has_relation`.
+ *
+ * The relation body may also carry `keep_ready` (ADR-0073), a boolean:
+ * "Keep ready" of the link. A body without the key, or with `null`,
+ * leaves the stored value as it is, so a client that does not know the
+ * key never changes it; any other value answers 400.
  * @summary Update a toolkit instance
  */
 export const updateToolkit = async (

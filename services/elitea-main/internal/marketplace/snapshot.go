@@ -46,6 +46,9 @@ type VersionDefinition struct {
 type ToolRef struct {
 	Key           string   `json:"key"`
 	SelectedTools []string `json:"selected_tools"`
+	// KeepReady is "Keep ready" of the link (ADR-0073). Left out when off, so a
+	// snapshot of an agent that keeps nothing ready is the bytes it was.
+	KeepReady bool `json:"keep_ready,omitempty"`
 }
 
 // SkillRef is a skill mapping of the snapshot.
@@ -278,10 +281,11 @@ WHERE a.version_id = $1 ORDER BY t.name`, schema, schema), versionID)
 
 	type toolRow struct {
 		name, typ, selected, childApp, childVersion string
+		keepReady                                   bool
 	}
 	var tools []toolRow
 	toolRows, err := db.Query(ctx, fmt.Sprintf(`
-SELECT t.name, t.type, COALESCE(m.selected_tools::text, '[]'),
+SELECT t.name, t.type, COALESCE(m.selected_tools::text, '[]'), m.keep_ready,
        COALESCE(t.settings->>'application_id', ''), COALESCE(t.settings->>'application_version_id', '')
 FROM %s.entity_tool_mapping m JOIN %s.elitea_tools t ON t.id = m.tool_id
 WHERE m.entity_version_id = $1 ORDER BY m.id`, schema, schema), versionID)
@@ -290,7 +294,7 @@ WHERE m.entity_version_id = $1 ORDER BY m.id`, schema, schema), versionID)
 	}
 	for toolRows.Next() {
 		var row toolRow
-		if err := toolRows.Scan(&row.name, &row.typ, &row.selected, &row.childApp, &row.childVersion); err != nil {
+		if err := toolRows.Scan(&row.name, &row.typ, &row.selected, &row.keepReady, &row.childApp, &row.childVersion); err != nil {
 			toolRows.Close()
 			return DefinitionNode{}, VersionDefinition{}, err
 		}
@@ -358,7 +362,7 @@ WHERE m.entity_version_id = $1 ORDER BY m.id`, schema, schema), versionID)
 		if selected == nil {
 			selected = []string{}
 		}
-		node.Tools = append(node.Tools, ToolRef{Key: key, SelectedTools: selected})
+		node.Tools = append(node.Tools, ToolRef{Key: key, SelectedTools: selected, KeepReady: row.keepReady})
 	}
 
 	skillRows, err := db.Query(ctx, fmt.Sprintf(`

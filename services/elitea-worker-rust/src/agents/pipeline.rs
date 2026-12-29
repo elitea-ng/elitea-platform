@@ -21,6 +21,8 @@ use elitea_agent_runtime::approval_policy::ApprovalRule;
 use elitea_agent_runtime::delegation::{
     Delegation, DelegationEvidence, DelegationScope, RefusedDelegation,
 };
+use elitea_agent_runtime::tool_deferral::DeferralSettings;
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
 use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use serde_json::{Map, Value};
 use sqlx::PgPool;
@@ -2255,6 +2257,7 @@ impl NativePipelineLlmAgentFactory {
     fn bind_selected_tools(
         &self,
         definition: &LlmNodeDefinition,
+        tool_surface: &Arc<ToolSurfaceControl>,
     ) -> Result<ToolBindingPlan, LlmExecutionError> {
         let mut selected = Vec::new();
         for selection in definition.tool_selections() {
@@ -2269,9 +2272,15 @@ impl NativePipelineLlmAgentFactory {
                     .map_err(|_| LlmExecutionError::Unavailable)?,
             );
         }
+        // ADR-0073: the two tools of tools on demand, with their names
+        // reserved against the tools of the node's toolkits.
+        selected.push(tool_surface.frozen());
         bind_frozen_toolsets(
             &selected,
-            &BTreeSet::from([ASK_USER_TOOLSET_NAME.to_owned()]),
+            &BTreeSet::from([
+                ASK_USER_TOOLSET_NAME.to_owned(),
+                elitea_agent_runtime::tool_deferral::TOOLSET_NAME.to_owned(),
+            ]),
         )
         .map_err(|_| LlmExecutionError::Unavailable)
     }
@@ -2456,17 +2465,13 @@ impl PipelineApplicationResolver for NativePipelineApplicationResolver {
                 .applications
                 .presentation_catalog()
                 .fanout_tool_pipeline_refusal(),
-            // Review A: a saved pipeline worker's own Agent nodes are lent no
-            // nested thread admission, so a pipeline tool among their tools
-            // is refused before the run, never mid-run.
-            Some(NativePipelineApplicationParticipant::Pipeline { runtimes, .. })
-                if runtimes
-                    .application_resolver()
-                    .is_some_and(|resolver| resolver.holds_agent_pipeline_tool()) =>
-            {
-                Some(super::graph::compiler::ToolPipelineCause::InSavedPipeline)
-            }
-            _ => None,
+            // Track D2a: saved pipeline participants propagate durable `/pt1:`
+            // admission recursively; `InSavedPipeline` is lifted.
+            Some(
+                NativePipelineApplicationParticipant::Pipeline { .. }
+                | NativePipelineApplicationParticipant::Agent(_),
+            )
+            | None => None,
         }
     }
 
@@ -2601,6 +2606,71 @@ impl PipelineDirectToolResolver for NativePipelineDirectToolResolver {
     }
 }
 
+/// The system text of an llm node with the run's date at its end (issue 4932),
+/// unless the node's own text already holds that date (a prompt that renders
+/// `{{current_date}}`). Only the system text changes: the node's prompt and its
+/// output schema (`ModelInvocation::response_schema`, a field of its own) are
+/// as the author wrote them.
+fn node_system_text(
+    system: String,
+    clock: Option<&elitea_agent_runtime::run_clock::RunClock>,
+) -> String {
+    match clock {
+        Some(clock) if !system.contains(&clock.date_text()) => clock.append_to_system(&system),
+        _ => system,
+    }
+}
+
+#[cfg(test)]
+mod node_system_text_tests {
+    use elitea_agent_runtime::run_clock::RunClock;
+
+    use super::node_system_text;
+
+    fn clock() -> RunClock {
+        RunClock::in_zone(
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 28).expect("date"),
+            "America/New_York",
+        )
+        .expect("zone")
+    }
+
+    const NOTE: &str =
+        "[Platform note, not part of the message: sent on Monday, 2026-12-28 (America/New_York).]";
+
+    #[test]
+    fn the_date_is_the_end_of_the_nodes_system_text_and_nothing_else() {
+        // A node with a strict output contract: the contract is the node's
+        // output schema, a field of the request of its own; the system text
+        // only gains the line, after what the author wrote.
+        let author = "Classify the ticket. Answer only with the JSON of the schema.".to_owned();
+        assert_eq!(
+            node_system_text(author.clone(), Some(&clock())),
+            format!("{author}\n\n{NOTE}")
+        );
+        assert_eq!(node_system_text(author.clone(), None), author);
+    }
+
+    #[test]
+    fn a_node_whose_text_already_holds_the_date_gets_no_second_line() {
+        let author = "Today is 2026-12-28. Summarise the day.".to_owned();
+        assert_eq!(node_system_text(author.clone(), Some(&clock())), author);
+        // Another date in the text is the author's own: the line still goes.
+        let other = "The release was on 2026-12-01.".to_owned();
+        assert!(node_system_text(other, Some(&clock())).ends_with(NOTE));
+    }
+
+    #[test]
+    fn a_node_without_system_text_gets_the_default_sentence_and_the_line() {
+        let default =
+            "You are an AI assistant executing one bounded Elitea pipeline node.".to_owned();
+        assert_eq!(
+            node_system_text(default.clone(), Some(&clock())),
+            format!("{default}\n\n{NOTE}")
+        );
+    }
+}
+
 impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
     #[allow(clippy::too_many_lines)] // Keep model, replay, instruction, and tool binding in one ordered path.
     fn build(
@@ -2616,6 +2686,12 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
         } else {
             input.system().to_owned()
         };
+        // Issue 4932: the run's date goes to the end of the node's SYSTEM text,
+        // never into the prompt people wrote for the node (a translation, a
+        // classification, an extraction). The same date for every node of the
+        // run, so a replay builds the same system text.
+        let system_instruction = node_system_text(system_instruction, self.content.run_clock());
+        let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
         let invocation = ModelInvocation {
             response_schema: output_schema.clone(),
             allow_text_continuation: output_schema.is_some(),
@@ -2630,6 +2706,7 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                 + crate::agents::request::MAX_OUTPUT_CONTINUATION_CALLS,
             run_caps: Some(Arc::clone(&self.run_caps)),
             preamble: Some(Arc::clone(self.content.preamble())),
+            tool_surface: Some(Arc::clone(&tool_surface)),
         };
         let adapter = match self.profile.model_provider() {
             OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,
@@ -2676,7 +2753,13 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                 model.durable_completion(),
             )
             .with_replay_pending(replay.is_some());
-        let binding = self.bind_selected_tools(definition)?;
+        let binding = self.bind_selected_tools(definition, &tool_surface)?;
+        tool_surface.bind_groups(
+            binding
+                .bindings()
+                .map(|(toolset, _, exposed)| (exposed.to_owned(), toolset.to_owned()))
+                .collect(),
+        );
         let mut guards = self.guards_for_binding(&binding)?;
         let mut authorization = DelegatedAuthorizationCatalog::default();
         for (name, guard) in &guards {
@@ -2739,6 +2822,7 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
                 ..GenerateContentConfig::default()
             })
             .max_iterations(self.profile.step_limit())
+            .free_iteration(tool_surface.free_iteration())
             .tool_timeout(Duration::from_secs(definition.tool_execution_timeout()))
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true);

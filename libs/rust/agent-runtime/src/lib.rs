@@ -11,8 +11,7 @@
 //!   no digest depends on `serde_json`'s `preserve_order`;
 //! * [`exact_number`] — exact integer reading of JSON number text, never
 //!   through `f64`, shared by typed state reducers and data shaping;
-//! * [`planner`], [`lazy_tools`], [`subagents`] — the `planner`,
-//!   `lazy_tools_mode` (Smart Tools Selection) and `subagents` internal
+//! * [`planner`], [`subagents`] — the `planner` and `subagents` internal
 //!   tools;
 //! * [`memory_tools`] — `save_memory`, `search_memory` and `delete_memory`
 //!   over the host's [`host::MemoryStore`] (decision 8, gate 7b);
@@ -87,7 +86,6 @@ pub mod hand_floor;
 pub mod host;
 pub mod image_result;
 pub mod instruction_authority;
-pub mod lazy_tools;
 pub mod memory_tools;
 pub mod output_contract;
 pub mod planner;
@@ -96,6 +94,7 @@ pub mod preamble;
 pub mod remote_assertion;
 pub mod request;
 pub mod run_caps;
+pub mod run_clock;
 pub mod security_signals;
 pub mod soul;
 pub mod step_limit;
@@ -103,6 +102,8 @@ pub mod subagents;
 pub mod text;
 pub mod thinking;
 pub mod tool_category;
+pub mod tool_deferral;
+pub mod tool_deferral_tools;
 pub mod tool_envelope;
 pub mod tool_namespacing;
 pub mod tool_notice;
@@ -130,3 +131,5 @@ const _: fn(
     adk_agent::LlmAgentBuilder,
     std::sync::Arc<dyn adk_agent::SteeringSource>,
 ) -> adk_agent::LlmAgentBuilder = adk_agent::LlmAgentBuilder::steering_source;
+const _: fn(adk_agent::LlmAgentBuilder, adk_agent::FreeIteration) -> adk_agent::LlmAgentBuilder =
+    adk_agent::LlmAgentBuilder::free_iteration;

@@ -101,12 +101,13 @@ function codePreviewHeaderStyles(theme: ReturnType<typeof useTheme>) {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: '1.5rem',
+      flexWrap: 'wrap',
+      gap: '0.5rem 1.5rem',
       padding: '0.5rem 0.75rem',
       borderBottom: `1px solid ${t.vars.palette.border.lines}`,
       minHeight: '3rem',
       flexShrink: 0,
     },
-    controlsContainer: { display: 'flex', alignItems: 'center', gap: '2rem' },
+    controlsContainer: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem 2rem' },
   };
 }

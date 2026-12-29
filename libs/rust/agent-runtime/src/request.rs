@@ -172,6 +172,17 @@ pub struct AgentExecutionPayload {
     /// project's own model that Main named because the deployment names none.
     /// `None`: the worker's own `image_generation_model` setting, if any.
     pub image_generation_model: Option<String>,
+    /// The toolkits (by their frozen names, in the order of the agent page)
+    /// whose tool definitions the author keeps ready (ADR-0073): sent with
+    /// every request while they fit the share of the model's input. Empty:
+    /// none, or an input from before field 83.
+    pub keep_ready_toolkits: Vec<String>,
+    /// The built-in modules the author keeps ready (ADR-0073), by the names
+    /// of `internal_tools`. Empty: none, or an input from before field 84.
+    pub keep_ready_modules: Vec<String>,
+    /// The date of this run (issue 4932), fixed by Main when it admitted the
+    /// run. `None`: the worker resolves its own UTC clock once for the run.
+    pub run_clock: Option<crate::run_clock::RunClock>,
 }
 
 /// The per-run cap counters of the run a wait parked, carried across it.
@@ -337,6 +348,11 @@ pub struct ModelContextLimits {
     pub max_output_fallback: bool,
     #[serde(default)]
     pub max_input_tokens: Option<u32>,
+    /// "Tools in requests" of the model is Send all (ADR-0073): every tool
+    /// definition goes out with each request to this model, whatever an agent
+    /// keeps ready. Automatic, also the value of an older frozen input, is false.
+    #[serde(default)]
+    pub send_all_tools: bool,
 }
 
 #[derive(Eq, PartialEq)]

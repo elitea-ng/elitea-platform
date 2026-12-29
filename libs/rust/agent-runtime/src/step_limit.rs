@@ -285,6 +285,122 @@ mod tests {
         }
     }
 
+    /// A model that calls `read_tools` for its first `reads` answers, then
+    /// answers in text.
+    struct Reading {
+        reads: usize,
+        calls: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl Llm for Reading {
+        fn name(&self) -> &'static str {
+            "reading"
+        }
+
+        async fn generate_content(
+            &self,
+            _request: LlmRequest,
+            _stream: bool,
+        ) -> adk_core::Result<LlmResponseStream> {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst);
+            let mut content = Content::new("model");
+            if call < self.reads {
+                content.parts.push(Part::FunctionCall {
+                    name: crate::tool_deferral::READ_TOOLS.to_owned(),
+                    args: json!({}),
+                    id: Some(format!("call-{call}")),
+                    thought_signature: None,
+                });
+            } else {
+                content.parts.push(Part::Text {
+                    text: "done".to_owned(),
+                });
+            }
+            let response = LlmResponse {
+                content: Some(content),
+                turn_complete: true,
+                ..LlmResponse::default()
+            };
+            Ok(Box::pin(futures::stream::iter([Ok(response)])))
+        }
+    }
+
+    struct ReadDefinitions;
+
+    #[async_trait]
+    impl Tool for ReadDefinitions {
+        fn name(&self) -> &'static str {
+            crate::tool_deferral::READ_TOOLS
+        }
+
+        fn description(&self) -> &'static str {
+            "Read definitions."
+        }
+
+        async fn execute(
+            &self,
+            _ctx: Arc<dyn ToolContext>,
+            _args: Value,
+        ) -> adk_core::Result<Value> {
+            Ok(json!({"tools": []}))
+        }
+    }
+
+    /// Run a looping reader against a step limit of 2 and say how it ended.
+    async fn reading_run(reads: usize) -> (bool, usize) {
+        let model = Arc::new(Reading {
+            reads,
+            calls: AtomicUsize::new(0),
+        });
+        let control = crate::tool_deferral_tools::ToolSurfaceControl::pending(
+            crate::tool_deferral::DeferralSettings::default(),
+        );
+        let agent = LlmAgentBuilder::new("agent")
+            .model(model.clone())
+            .tool(Arc::new(ReadDefinitions))
+            .max_iterations(2)
+            .free_iteration(control.free_iteration())
+            .build()
+            .unwrap();
+        let sessions = Arc::new(InMemorySessionService::new());
+        sessions
+            .create(CreateRequest {
+                app_name: "app".to_owned(),
+                user_id: "user".to_owned(),
+                session_id: Some("s".to_owned()),
+                state: HashMap::new(),
+            })
+            .await
+            .unwrap();
+        let runner = Runner::builder()
+            .app_name("app")
+            .agent(Arc::new(agent))
+            .session_service(sessions)
+            .build()
+            .unwrap();
+        let mut stream = runner
+            .run_str("user", "s", Content::new("user").with_text("go"))
+            .await
+            .unwrap();
+        let mut failed = false;
+        while let Some(event) = stream.next().await {
+            failed |= event.is_err();
+        }
+        (failed, model.calls.load(Ordering::SeqCst))
+    }
+
+    /// Decision 5: answers that only read definitions give their step back,
+    /// five in a row; the sixth is a step like any other.
+    #[tokio::test]
+    async fn five_reads_in_a_row_do_not_use_up_the_step_limit() {
+        let (failed, calls) = reading_run(5).await;
+        assert!(!failed, "five reads and an answer fit a limit of 2");
+        assert_eq!(calls, 6);
+        let (failed, _) = reading_run(8).await;
+        assert!(failed, "the sixth read is a step, and the limit is 2");
+    }
+
     /// The tripwire: adk's own end of a run that used its steps is what
     /// [`reached`] recognises, and a continued run on the same session goes
     /// on from it.

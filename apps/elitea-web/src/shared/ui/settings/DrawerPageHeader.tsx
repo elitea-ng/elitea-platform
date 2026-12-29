@@ -8,6 +8,7 @@ import { combineSx } from '../lib/combineSx';
 import { PageCrumbFallback, useHasPageChrome, usePageCrumbs } from '../page-chrome';
 import { SimpleSearchBar } from '../SimpleSearchBar';
 import { t } from '@/shared/i18n';
+import { useSettingsPageTitle } from './SettingsPageTitle';
 
 export interface DrawerPageHeaderSlotProps {
   searchInput?: {
@@ -53,7 +54,9 @@ export const DrawerPageHeader = memo(function DrawerPageHeader({
   extraContent,
   slotProps,
 }: DrawerPageHeaderProps) {
-  usePageCrumbs([{ label: title }]);
+  // On a Settings menu page the crumb is the menu entry's name, not this part's own title.
+  const heading = useSettingsPageTitle() ?? title;
+  usePageCrumbs([{ label: heading }]);
   const inShell = useHasPageChrome();
   const { search, onChangeSearch, placeholder } = slotProps?.searchInput ?? {};
   const { onAdd, tooltip: addButtonTooltip, disabled: addButtonDisabled } = slotProps?.addButton ?? {};
@@ -75,7 +78,7 @@ export const DrawerPageHeader = memo(function DrawerPageHeader({
     <Box
       sx={combineSx(styles.container(showBorder), sx)}
     >
-      <PageCrumbFallback title={title} />
+      <PageCrumbFallback title={heading} />
       <Box sx={styles.body}>
         {showSearchInput && (
           // #6646: the shared search box, not a bare `<input>`. The bare

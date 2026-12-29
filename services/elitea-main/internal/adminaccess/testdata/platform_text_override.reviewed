@@ -1,0 +1,29 @@
+# The platform texts (shared 0452): the (route, configuration type) pairs a holder
+# of platform.texts.view or platform.texts.manage reaches in the public project it
+# is not a member of. One line per pair:
+#   METHOD PATTERN CONFIGURATION_TYPE CENTRAL_PERMISSION
+#
+# A pair is added to internal/adminaccess/platform_texts.go and to this file in the
+# same change, after a security review of what the type controls. Only the two
+# platform text types belong here.
+
+GET /api/v2/configurations/configurations/{projectID} environment_settings platform.texts.view
+GET /api/v2/configurations/configurations/{projectID} service_prompt platform.texts.view
+GET /api/v2/configurations/configurations/{mode}/{projectID} environment_settings platform.texts.view
+GET /api/v2/configurations/configurations/{mode}/{projectID} service_prompt platform.texts.view
+GET /api/v2/configurations/configuration/{projectID}/{configID} environment_settings platform.texts.view
+GET /api/v2/configurations/configuration/{projectID}/{configID} service_prompt platform.texts.view
+GET /api/v2/configurations/configuration/{mode}/{projectID}/{configID} environment_settings platform.texts.view
+GET /api/v2/configurations/configuration/{mode}/{projectID}/{configID} service_prompt platform.texts.view
+POST /api/v2/configurations/configurations/{projectID} environment_settings platform.texts.manage
+POST /api/v2/configurations/configurations/{projectID} service_prompt platform.texts.manage
+POST /api/v2/configurations/configurations/{mode}/{projectID} environment_settings platform.texts.manage
+POST /api/v2/configurations/configurations/{mode}/{projectID} service_prompt platform.texts.manage
+PUT /api/v2/configurations/configuration/{projectID}/{configID} environment_settings platform.texts.manage
+PUT /api/v2/configurations/configuration/{projectID}/{configID} service_prompt platform.texts.manage
+PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID} environment_settings platform.texts.manage
+PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID} service_prompt platform.texts.manage
+DELETE /api/v2/configurations/configuration/{projectID}/{configID} environment_settings platform.texts.manage
+DELETE /api/v2/configurations/configuration/{projectID}/{configID} service_prompt platform.texts.manage
+DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID} environment_settings platform.texts.manage
+DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID} service_prompt platform.texts.manage

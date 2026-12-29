@@ -394,6 +394,8 @@ func effectiveToolNames(linkSelected any, toolkitSettings map[string]any) []stri
 type reusedLink struct {
 	names []string
 	all   bool
+	// keepReady: one entry of the file keeps the toolkit ready (ADR-0073).
+	keepReady bool
 }
 
 // add merges one entry's effective tools. One entry that selects every tool

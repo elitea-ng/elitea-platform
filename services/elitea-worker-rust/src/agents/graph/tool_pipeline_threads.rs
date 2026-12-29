@@ -17,7 +17,7 @@
 //! by re-deriving it from the event's lineage receipt and the receipt's Agent
 //! thread, and only when that exact thread is registered for that Agent.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
 
 use adk_rust::Event;
@@ -40,18 +40,30 @@ pub(crate) const MAX_TOOL_PIPELINE_THREADS_PER_MEMBER: usize = 8;
 pub(crate) const MAX_TOOL_PIPELINE_THREAD_BYTES: usize = 1024;
 /// The private receipt stamped on every event a durable nested pipeline sends.
 pub(crate) const DURABLE_TOOL_THREAD_METADATA_KEY: &str = "elitea.pipeline.durable-tool-thread.v1";
+/// Inner durable pipeline receipts chained beneath the outermost receipt (outer -> inner).
+pub(crate) const DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY: &str =
+    "elitea.pipeline.durable-tool-thread-chain.v1";
+/// Maximum inductive `/pt1:` nesting depth, aligned with `MAX_PIPELINE_COMPOSITION_DEPTH`.
+pub(crate) const MAX_TOOL_PIPELINE_DEPTH: usize =
+    crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH;
 const THREAD_DOMAIN: &[u8] = b"elitea.pipeline.tool-thread.v1\0";
 pub(crate) const THREAD_SEGMENT: &str = "/pt1:";
 /// FU-291 review B: the member's ledger of its admitted nested threads,
 /// `<member>/pt1=ledger`. `=` is no graph-id byte and the name holds no
 /// `/pt1:`, so it is neither an admitted path nor a nested thread.
 pub(crate) const TOOL_LEDGER_SEGMENT: &str = "/pt1=ledger";
-/// The ledger row's state key: the admitted nested threads, in order, each
-/// with the definition digest stamped at its first admission (FU-338).
+/// The ledger row's state key: admitted nested threads in order, each with
+/// its definition digest and optional sorted relative descendant paths (omitted
+/// on single-thread entries for rolling compatibility with pre-D2a workers).
 pub(crate) const TOOL_LEDGER_KEY: &str = "elitea.pipeline.tool-threads.v2";
+/// Prefix shared by every tool-thread ledger schema version; any key sharing
+/// this prefix other than [`TOOL_LEDGER_KEY`] is refused as corrupt.
+pub(crate) const TOOL_LEDGER_KEY_PREFIX: &str = "elitea.pipeline.tool-threads.";
 /// The FU-291 ledger key, before the stamp: a row holding it is refused.
+#[cfg(test)]
 pub(crate) const TOOL_LEDGER_KEY_UNSTAMPED: &str = "elitea.pipeline.tool-threads.v1";
 const MAX_RECEIPT_BYTES: usize = 4096;
+const MAX_RECEIPT_CHAIN_BYTES: usize = 16 * 1024;
 /// The stable code of a refused admission the model reads as a tool error.
 pub(crate) const TOOL_PIPELINE_LIMIT_CODE: &str = "pipeline.tool_thread_limit";
 /// The member's shared thread total (`MAX_CHILD_THREADS`) is reached.
@@ -104,11 +116,54 @@ pub(crate) fn tool_pipeline_error_code(error: &GraphError) -> Option<&'static st
     .find(|code| coded(error, code))
 }
 
+fn valid_descendant_rel_path(path: &str) -> bool {
+    if path.is_empty() || path.len() > MAX_TOOL_PIPELINE_THREAD_BYTES {
+        return false;
+    }
+    let parts: Vec<&str> = path.split('/').collect();
+    parts.len() <= MAX_TOOL_PIPELINE_DEPTH
+        && parts.iter().all(|part| {
+            !part.is_empty()
+                && !matches!(*part, "." | "..")
+                && part.len() <= 128
+                && part.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':')
+                })
+        })
+}
+
+/// Number of `/`-separated tiers beneath `root` (e.g. `m1/a1/pt1:h` beneath `m1` -> 2).
+pub(crate) fn relative_tier_depth(root: &str, thread: &str) -> Option<usize> {
+    thread
+        .strip_prefix(root)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|rel| !rel.is_empty())
+        .map(|rel| rel.split('/').count())
+}
+
 fn valid_agent_thread(thread: &str) -> bool {
-    !thread.is_empty()
-        && thread.len() < MAX_TOOL_PIPELINE_THREAD_BYTES
-        && !thread.chars().any(char::is_control)
-        && !thread.contains(THREAD_SEGMENT)
+    if thread.is_empty()
+        || thread.len() >= MAX_TOOL_PIPELINE_THREAD_BYTES
+        || thread.chars().any(char::is_control)
+        || thread.contains(TOOL_LEDGER_SEGMENT)
+    {
+        return false;
+    }
+    let parts: Vec<&str> = thread.split('/').collect();
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || matches!(*part, "." | ".."))
+    {
+        return false;
+    }
+    // A `/pt1:<hash>` thread itself is a pipeline, never an Agent thread; only
+    // an admitted inner Agent descendant `<pt1>/<node>` may invoke a nested
+    // pipeline tool, bounded by cumulative tier depth <= 6.
+    if parts.last().is_some_and(|last| last.starts_with("pt1:")) {
+        return false;
+    }
+    let tier_depth = parts.len().saturating_sub(1);
+    tier_depth < MAX_TOOL_PIPELINE_DEPTH
 }
 
 /// D-2: the nested thread of one pipeline call by the Agent on `agent_thread`.
@@ -172,7 +227,7 @@ pub(crate) fn tool_pipeline_visit(thread: &str) -> String {
 pub(crate) trait ToolPipelineWriter: Checkpointer + NodeRecoveryFactory {}
 impl<T: Checkpointer + NodeRecoveryFactory> ToolPipelineWriter for T {}
 
-/// One admitted nested thread, durable before it is registered.
+/// One admitted nested thread family, durable before it is registered.
 #[derive(Clone)]
 pub(crate) struct AdmittedToolPipeline {
     pub(crate) thread_id: String,
@@ -182,6 +237,36 @@ pub(crate) struct AdmittedToolPipeline {
     /// in the member's ledger at this thread's first admission, before its
     /// writer existed; `None` when that admission had none.
     pub(crate) definition_sha256: Option<[u8; 32]>,
+    /// Exact admitted relative descendant paths (`<pt1>/<rel>`), never prefix-matched.
+    pub(crate) descendant_paths: BTreeSet<String>,
+}
+
+impl AdmittedToolPipeline {
+    /// Whether `thread` is exactly this `<pt1>` root or one admitted `<pt1>/<rel>` descendant.
+    pub(crate) fn allows_descendant(&self, thread: &str) -> bool {
+        if thread == self.thread_id {
+            return true;
+        }
+        self.is_admitted_agent_descendant(thread)
+    }
+
+    /// Whether `thread` is strictly an admitted `<pt1>/<rel>` descendant (never `<pt1>` itself).
+    pub(crate) fn is_admitted_agent_descendant(&self, thread: &str) -> bool {
+        thread
+            .strip_prefix(&self.thread_id)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rel| self.descendant_paths.contains(rel))
+    }
+
+    /// Sorted full thread IDs for `<pt1>` and every admitted `<pt1>/<rel>` descendant.
+    pub(crate) fn family_threads(&self) -> Vec<String> {
+        let mut threads = Vec::with_capacity(1 + self.descendant_paths.len());
+        threads.push(self.thread_id.clone());
+        for rel in &self.descendant_paths {
+            threads.push(format!("{}/{rel}", self.thread_id));
+        }
+        threads
+    }
 }
 
 /// The append-only, bounded set of one member's admitted nested threads.
@@ -224,26 +309,47 @@ impl ToolPipelineThreads {
     /// Reserve `thread_id` in the attached run-wide ledger, if any, returning
     /// its RAII lease. Idempotent on overlapping live re-admission; returns
     /// `TOOL_PIPELINE_TOTAL_LIMIT_CODE` on overflow.
+    #[cfg(test)]
     pub(crate) fn reserve_in_run_budget(
         &self,
         thread_id: &str,
     ) -> Result<Option<ThreadReservationGuard>, GraphError> {
+        self.reserve_family_in_run_budget(std::slice::from_ref(&thread_id.to_owned()))
+    }
+
+    /// Atomically reserve an entire `<pt1>` + `<pt1>/<child>` sub-family in
+    /// the attached run-wide ledger. On overflow no thread is reserved.
+    pub(crate) fn reserve_family_in_run_budget(
+        &self,
+        thread_ids: &[String],
+    ) -> Result<Option<ThreadReservationGuard>, GraphError> {
         match &self.run_budget {
             Some(budget) => budget
-                .reserve_thread_guarded(thread_id)
+                .reserve_threads_guarded(thread_ids.iter().map(String::as_str))
                 .map(Some)
                 .map_err(|_| total_limit_error()),
             None => Ok(None),
         }
     }
 
-    /// Thread IDs currently leased by this member's dynamic `/pt1:` calls.
+    /// Whether `agent_thread` is strictly an admitted `<pt1>/<rel>` descendant
+    /// of any previously registered `/pt1:` call in this member family.
+    pub(crate) fn is_admitted_agent_descendant(&self, agent_thread: &str) -> bool {
+        self.entries.read().is_ok_and(|entries| {
+            entries
+                .values()
+                .any(|entry| entry.is_admitted_agent_descendant(agent_thread))
+        })
+    }
+
+    /// Thread IDs currently leased by this member's dynamic `/pt1:` calls,
+    /// including admitted `<pt1>/<rel>` descendants.
     pub(crate) fn live_thread_ids(&self) -> Vec<String> {
-        self.budget_leases
-            .lock()
+        self.entries
+            .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .keys()
-            .cloned()
+            .values()
+            .flat_map(AdmittedToolPipeline::family_threads)
             .collect()
     }
 
@@ -281,11 +387,30 @@ impl ToolPipelineThreads {
 
     /// The bounds for a member that already holds `admitted` nested threads:
     /// the durable count at admission (review 2), never only this process's.
+    #[cfg(test)]
     pub(crate) fn check_room_for(&self, admitted: usize) -> Result<(), GraphError> {
-        if admitted >= MAX_TOOL_PIPELINE_THREADS_PER_MEMBER {
+        self.check_room_for_family(admitted, admitted, 1)
+    }
+
+    /// Check both the per-member call cap (`8`) and the shared member thread
+    /// cap (`MAX_CHILD_THREADS`, `129`) before admitting a `<pt1>` family of
+    /// `adding_threads` threads when `admitted_calls` calls occupying
+    /// `admitted_threads_total` threads are already stamped in the ledger.
+    pub(crate) fn check_room_for_family(
+        &self,
+        admitted_calls: usize,
+        admitted_threads_total: usize,
+        adding_threads: usize,
+    ) -> Result<(), GraphError> {
+        if admitted_calls >= MAX_TOOL_PIPELINE_THREADS_PER_MEMBER {
             return Err(limit_error());
         }
-        if self.static_threads.saturating_add(admitted) >= super::fanout_budget::MAX_CHILD_THREADS {
+        if self
+            .static_threads
+            .saturating_add(admitted_threads_total)
+            .saturating_add(adding_threads)
+            > super::fanout_budget::MAX_CHILD_THREADS
+        {
             return Err(total_limit_error());
         }
         Ok(())
@@ -328,42 +453,220 @@ pub(crate) trait ToolPipelineAdmission: Send + Sync {
     /// The one set this family admits into and the member's projector reads.
     fn tool_threads(&self) -> Arc<ToolPipelineThreads>;
 
-    /// D-3: activate the fenced writer of the nested thread of `lineage`, called
-    /// by the Agent on `agent_thread`, before the nested graph's first effect.
-    /// FU-338: a first admission stamps `definition_sha256` durably before the
-    /// writer; a re-admission returns the stamp it holds, never replaced.
+    /// D-3: activate the fenced writer family of the nested thread of `lineage`
+    /// and its exact `descendant_paths`, called by the Agent on `agent_thread`,
+    /// before the nested graph's first effect.
+    /// FU-338: a first admission stamps `definition_sha256` and sorted
+    /// `descendant_paths` durably before the writers; a re-admission returns
+    /// the stamp it holds, never replaced or widened.
     async fn admit_tool_pipeline(
         &self,
         agent_thread: &str,
         lineage: &PipelineToolCallLineage,
         definition_sha256: Option<[u8; 32]>,
+        descendant_paths: &[String],
     ) -> Result<AdmittedToolPipeline, GraphError>;
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct DurableToolThreadReceipt {
     schema: String,
     agent_thread: String,
     lineage: PipelineToolCallLineage,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    descendant_paths: Vec<String>,
+}
+
+/// One verified hop in a durable tool-pipeline receipt chain (outer -> inner).
+#[derive(Debug)]
+pub(crate) struct ProvedToolThreadHop {
+    pub(crate) thread_id: String,
+    pub(crate) agent_thread: String,
+}
+
+fn validate_receipt_descendants(
+    pt_root: &str,
+    paths: &[String],
+) -> Result<BTreeSet<String>, GraphError> {
+    if paths.len() > crate::agents::pipeline::composition::MAX_PIPELINE_CHECKPOINT_PATHS {
+        return Err(scope_error("the nested thread receipt exceeds its bound"));
+    }
+    let pt_root_tiers = pt_root.split('/').count().saturating_sub(1);
+    if pt_root_tiers > MAX_TOOL_PIPELINE_DEPTH {
+        return Err(scope_error("the nested thread receipt exceeds its bound"));
+    }
+    let mut set = BTreeSet::new();
+    for rel in paths {
+        if !valid_descendant_rel_path(rel)
+            || pt_root.len().saturating_add(1).saturating_add(rel.len())
+                > MAX_TOOL_PIPELINE_THREAD_BYTES
+            || pt_root_tiers.saturating_add(rel.split('/').count()) > MAX_TOOL_PIPELINE_DEPTH
+            || !set.insert(rel.clone())
+        {
+            return Err(scope_error("the nested thread receipt is invalid"));
+        }
+    }
+    for rel in &set {
+        let mut ancestor = rel.as_str();
+        while let Some((parent, _)) = ancestor.rsplit_once('/') {
+            if !set.contains(parent) {
+                return Err(scope_error("the nested thread receipt is invalid"));
+            }
+            ancestor = parent;
+        }
+    }
+    Ok(set)
+}
+
+fn parse_single_receipt(
+    raw: &str,
+) -> Result<(String, DurableToolThreadReceipt, BTreeSet<String>), GraphError> {
+    if raw.len() > MAX_RECEIPT_BYTES {
+        return Err(scope_error("the nested thread receipt exceeds its bound"));
+    }
+    let receipt: DurableToolThreadReceipt = serde_json::from_str(raw)
+        .map_err(|_| scope_error("the nested thread receipt is invalid"))?;
+    validate_receipt_value(receipt)
+}
+
+fn validate_receipt_value(
+    receipt: DurableToolThreadReceipt,
+) -> Result<(String, DurableToolThreadReceipt, BTreeSet<String>), GraphError> {
+    if receipt.schema != DURABLE_TOOL_THREAD_METADATA_KEY {
+        return Err(scope_error("the nested thread receipt is invalid"));
+    }
+    let thread = tool_pipeline_thread(&receipt.agent_thread, &receipt.lineage)?;
+    let descendants = validate_receipt_descendants(&thread, &receipt.descendant_paths)?;
+    Ok((thread, receipt, descendants))
+}
+
+fn thread_in_exact_family(pt_root: &str, descendants: &BTreeSet<String>, target: &str) -> bool {
+    if target == pt_root {
+        return true;
+    }
+    target
+        .strip_prefix(pt_root)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|rel| descendants.contains(rel))
+}
+
+fn agent_in_exact_descendants(pt_root: &str, descendants: &BTreeSet<String>, agent: &str) -> bool {
+    agent
+        .strip_prefix(pt_root)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|rel| descendants.contains(rel))
 }
 
 /// The receipt that proves a durable call's nested thread, serialized once
 /// per call and stamped on each of its events (review 6).
+#[cfg(test)]
 pub(crate) fn durable_tool_receipt(
     agent_thread: &str,
     lineage: &PipelineToolCallLineage,
 ) -> Result<String, GraphError> {
+    durable_tool_receipt_with_descendants(agent_thread, lineage, &[])
+}
+
+/// The receipt that proves a durable call's nested thread and its exact
+/// admitted descendant paths.
+pub(crate) fn durable_tool_receipt_with_descendants(
+    agent_thread: &str,
+    lineage: &PipelineToolCallLineage,
+    descendant_paths: &[String],
+) -> Result<String, GraphError> {
+    let thread = tool_pipeline_thread(agent_thread, lineage)?;
+    let sorted: Vec<String> = validate_receipt_descendants(&thread, descendant_paths)?
+        .into_iter()
+        .collect();
     let receipt = serde_json::to_string(&DurableToolThreadReceipt {
         schema: DURABLE_TOOL_THREAD_METADATA_KEY.to_owned(),
         agent_thread: agent_thread.to_owned(),
         lineage: lineage.clone(),
+        descendant_paths: sorted,
     })
     .map_err(|_| scope_error("the nested thread receipt is invalid"))?;
     if receipt.len() > MAX_RECEIPT_BYTES {
         return Err(scope_error("the nested thread receipt exceeds its bound"));
     }
     Ok(receipt)
+}
+
+/// Stamp `outer_receipt` on `event`, chaining any existing inner durable
+/// receipt(s) into `DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY` instead of
+/// overwriting them (outer -> inner order).
+pub(crate) fn stamp_or_chain_durable_tool_receipt(
+    event: &mut Event,
+    outer_receipt: &str,
+) -> Result<(), GraphError> {
+    let (outer_thread, outer_parsed, outer_descendants) = parse_single_receipt(outer_receipt)?;
+    let Some(existing_raw) = event
+        .provider_metadata
+        .get(DURABLE_TOOL_THREAD_METADATA_KEY)
+        .cloned()
+    else {
+        if event
+            .provider_metadata
+            .contains_key(DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY)
+        {
+            return Err(scope_error("the nested thread receipt chain is orphaned"));
+        }
+        event.provider_metadata.insert(
+            DURABLE_TOOL_THREAD_METADATA_KEY.to_owned(),
+            outer_receipt.to_owned(),
+        );
+        return Ok(());
+    };
+    let (_, prev, _) = parse_single_receipt(&existing_raw)?;
+    let mut inner_chain: Vec<DurableToolThreadReceipt> = match event
+        .provider_metadata
+        .get(DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY)
+    {
+        Some(raw_chain) => {
+            if raw_chain.len() > MAX_RECEIPT_CHAIN_BYTES {
+                return Err(scope_error(
+                    "the nested thread receipt chain exceeds its bound",
+                ));
+            }
+            serde_json::from_str(raw_chain)
+                .map_err(|_| scope_error("the nested thread receipt chain is invalid"))?
+        }
+        None => Vec::new(),
+    };
+    if inner_chain.len() + 2 > MAX_TOOL_PIPELINE_DEPTH {
+        return Err(scope_error(
+            "the nested thread receipt chain exceeds its bound",
+        ));
+    }
+    if !agent_in_exact_descendants(&outer_thread, &outer_descendants, &prev.agent_thread) {
+        return Err(scope_error("the nested thread receipt chain is invalid"));
+    }
+    let mut chained = Vec::with_capacity(inner_chain.len() + 1);
+    chained.push(prev);
+    chained.append(&mut inner_chain);
+    if chained.iter().any(|entry| {
+        entry.agent_thread == outer_parsed.agent_thread && entry.lineage == outer_parsed.lineage
+    }) {
+        return Err(scope_error("the nested thread receipt chain loops"));
+    }
+    let encoded_chain = serde_json::to_string(&chained)
+        .map_err(|_| scope_error("the nested thread receipt chain is invalid"))?;
+    if encoded_chain.len() > MAX_RECEIPT_CHAIN_BYTES {
+        return Err(scope_error(
+            "the nested thread receipt chain exceeds its bound",
+        ));
+    }
+    event.provider_metadata.insert(
+        DURABLE_TOOL_THREAD_METADATA_KEY.to_owned(),
+        outer_receipt.to_owned(),
+    );
+    event.provider_metadata.insert(
+        DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY.to_owned(),
+        encoded_chain,
+    );
+    // Re-verify the full chain invariant before the event leaves this boundary.
+    proved_receipt_chain(event)?;
+    Ok(())
 }
 
 /// Stamp the receipt that proves `event`'s nested thread.
@@ -374,54 +677,118 @@ pub(crate) fn stamp_durable_tool_thread(
     lineage: &PipelineToolCallLineage,
 ) -> Result<(), GraphError> {
     let receipt = durable_tool_receipt(agent_thread, lineage)?;
-    event
-        .provider_metadata
-        .insert(DURABLE_TOOL_THREAD_METADATA_KEY.to_owned(), receipt);
-    Ok(())
+    stamp_or_chain_durable_tool_receipt(event, &receipt)
 }
 
-/// An event's receipt, parsed once, with the nested thread it derives (one
-/// SHA-256). `None` without a receipt; an error when it is malformed or does
-/// not derive the thread the event names.
-fn proved_receipt(event: &Event) -> Result<Option<(String, DurableToolThreadReceipt)>, GraphError> {
+/// Stamp a receipt carrying admitted relative descendant paths, chaining any
+/// existing inner receipt(s) on `event`.
+#[cfg(test)]
+pub(crate) fn stamp_durable_tool_thread_with_descendants(
+    event: &mut Event,
+    agent_thread: &str,
+    lineage: &PipelineToolCallLineage,
+    descendant_paths: &[String],
+) -> Result<(), GraphError> {
+    let receipt = durable_tool_receipt_with_descendants(agent_thread, lineage, descendant_paths)?;
+    stamp_or_chain_durable_tool_receipt(event, &receipt)
+}
+
+/// Parse and verify the entire receipt chain (outer -> inner) on `event`.
+/// `None` without a receipt; an error when malformed, unchained, looped,
+/// past depth 6, or inconsistent with `DESCENDANT_CHECKPOINT_THREAD_KEY`.
+fn proved_receipt_chain(
+    event: &Event,
+) -> Result<Option<(Vec<ProvedToolThreadHop>, DurableToolThreadReceipt)>, GraphError> {
     let Some(raw) = event
         .provider_metadata
         .get(DURABLE_TOOL_THREAD_METADATA_KEY)
     else {
+        if event
+            .provider_metadata
+            .contains_key(DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY)
+        {
+            return Err(scope_error("the nested thread receipt chain is orphaned"));
+        }
         return Ok(None);
     };
-    if raw.len() > MAX_RECEIPT_BYTES {
-        return Err(scope_error("the nested thread receipt exceeds its bound"));
+    let (outer_thread, outer_receipt, outer_descendants) = parse_single_receipt(raw)?;
+    let inner_receipts: Vec<DurableToolThreadReceipt> = match event
+        .provider_metadata
+        .get(DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY)
+    {
+        Some(raw_chain) => {
+            if raw_chain.len() > MAX_RECEIPT_CHAIN_BYTES {
+                return Err(scope_error(
+                    "the nested thread receipt chain exceeds its bound",
+                ));
+            }
+            serde_json::from_str(raw_chain)
+                .map_err(|_| scope_error("the nested thread receipt chain is invalid"))?
+        }
+        None => Vec::new(),
+    };
+    if inner_receipts.len() + 1 > MAX_TOOL_PIPELINE_DEPTH {
+        return Err(scope_error(
+            "the nested thread receipt chain exceeds its bound",
+        ));
     }
-    let receipt: DurableToolThreadReceipt = serde_json::from_str(raw)
-        .map_err(|_| scope_error("the nested thread receipt is invalid"))?;
-    if receipt.schema != DURABLE_TOOL_THREAD_METADATA_KEY {
-        return Err(scope_error("the nested thread receipt is invalid"));
+    let mut hops = Vec::with_capacity(inner_receipts.len() + 1);
+    let mut prev_thread = outer_thread.clone();
+    let mut prev_descendants = outer_descendants;
+    hops.push(ProvedToolThreadHop {
+        thread_id: outer_thread,
+        agent_thread: outer_receipt.agent_thread.clone(),
+    });
+    for inner in inner_receipts {
+        let (thread, receipt, descendants) = validate_receipt_value(inner)?;
+        if !agent_in_exact_descendants(&prev_thread, &prev_descendants, &receipt.agent_thread) {
+            return Err(scope_error("the nested thread does not match its receipt"));
+        }
+        hops.push(ProvedToolThreadHop {
+            thread_id: thread.clone(),
+            agent_thread: receipt.agent_thread,
+        });
+        prev_thread = thread;
+        prev_descendants = descendants;
     }
-    let thread = tool_pipeline_thread(&receipt.agent_thread, &receipt.lineage)?;
-    if event
+    if let Some(named) = event
         .provider_metadata
         .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
-        .is_some_and(|named| named != &thread)
+        && !thread_in_exact_family(&prev_thread, &prev_descendants, named)
     {
         return Err(scope_error("the nested thread does not match its receipt"));
     }
-    Ok(Some((thread, receipt)))
+    Ok(Some((hops, outer_receipt)))
 }
 
-/// The nested thread `event` names, re-derived from its receipt, and the
-/// receipt's Agent thread. `None` without a receipt; an error when the
-/// receipt is malformed or does not derive the thread the event names.
+/// Every verified `(thread_id, agent_thread)` hop in `event`'s receipt chain
+/// (outer -> inner). `None` without a receipt.
+pub(crate) fn proved_durable_tool_thread_chain(
+    event: &Event,
+) -> Result<Option<Vec<ProvedToolThreadHop>>, GraphError> {
+    Ok(proved_receipt_chain(event)?.map(|(hops, _)| hops))
+}
+
+/// The outermost nested thread `event` names, re-derived from its receipt, and
+/// the receipt's Agent thread. `None` without a receipt.
+#[cfg(test)]
 pub(crate) fn proved_durable_tool_thread(
     event: &Event,
 ) -> Result<Option<(String, String)>, GraphError> {
-    Ok(proved_receipt(event)?.map(|(thread, receipt)| (thread, receipt.agent_thread)))
+    Ok(proved_receipt_chain(event)?.and_then(|(mut hops, _)| {
+        if hops.is_empty() {
+            None
+        } else {
+            let first = hops.remove(0);
+            Some((first.thread_id, first.agent_thread))
+        }
+    }))
 }
 
 /// The browser projector's admission of a durable nested pipeline's event:
-/// the receipt's lineage is exactly the projected call (batch, ordinal, call
-/// id, name, arguments) and it re-derives the thread the event names. `None`
-/// without a receipt. One parse and one derivation (review 6).
+/// the outermost receipt's lineage is exactly the projected call (batch,
+/// ordinal, call id, name, arguments), the entire chain is valid, and the
+/// named descendant thread is an exact member of the innermost proved call.
 pub(crate) fn durable_thread_for_projected_call(
     event: &Event,
     batch: &str,
@@ -430,7 +797,7 @@ pub(crate) fn durable_thread_for_projected_call(
     name: &str,
     args: &serde_json::Value,
 ) -> Result<Option<String>, GraphError> {
-    let Some((thread, receipt)) = proved_receipt(event)? else {
+    let Some((mut hops, receipt)) = proved_receipt_chain(event)? else {
         return Ok(None);
     };
     let lineage = &receipt.lineage;
@@ -444,7 +811,10 @@ pub(crate) fn durable_thread_for_projected_call(
     {
         return Err(scope_error("the nested thread receipt names another call"));
     }
-    Ok(Some(thread))
+    if hops.is_empty() {
+        return Err(scope_error("the nested thread receipt is invalid"));
+    }
+    Ok(Some(hops.remove(0).thread_id))
 }
 
 #[cfg(test)]

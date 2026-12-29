@@ -11,9 +11,10 @@ use serde::{Deserialize, Serialize};
 use super::{CheckpointWriterAuthority, PostgresCheckpointError, PostgresCheckpointer};
 use crate::agents::application_pipeline::PipelineToolCallLineage;
 use crate::agents::graph::tool_pipeline_threads::{
-    AdmittedToolPipeline, MAX_TOOL_PIPELINE_THREADS_PER_MEMBER, THREAD_SEGMENT, TOOL_LEDGER_KEY,
-    TOOL_LEDGER_KEY_UNSTAMPED, TOOL_LEDGER_SEGMENT, ToolPipelineAdmission, ToolPipelineThreads,
-    tool_pipeline_thread,
+    AdmittedToolPipeline, MAX_TOOL_PIPELINE_DEPTH, MAX_TOOL_PIPELINE_THREAD_BYTES,
+    MAX_TOOL_PIPELINE_THREADS_PER_MEMBER, THREAD_SEGMENT, TOOL_LEDGER_KEY, TOOL_LEDGER_KEY_PREFIX,
+    TOOL_LEDGER_SEGMENT, ToolPipelineAdmission, ToolPipelineThreads, ToolPipelineWriter,
+    relative_tier_depth, tool_pipeline_thread,
 };
 use crate::agents::graph::{
     ParallelActivation, ParallelBranchDefinition, ParallelCheckpointAppender,
@@ -563,18 +564,95 @@ impl crate::agents::graph::node_recovery_runtime::NodeRecoveryFactory for Applic
     }
 }
 
-/// One admitted nested thread of a member ledger row (FU-338): its name and
-/// Main's definition digest of its saved pipeline, stamped at its first
-/// admission as 64 lowercase hex digits, or `null` when that had none.
+/// Exact-match writer family for one admitted `<pt1>` root and its `<pt1>/<rel>`
+/// descendants. Any unadmitted thread fails closed with `InvalidScope`.
+struct ToolPipelineFamilyWriter {
+    writers: BTreeMap<String, PostgresCheckpointer>,
+}
+
+impl ToolPipelineFamilyWriter {
+    fn for_thread(&self, thread_id: &str) -> Result<&PostgresCheckpointer, GraphError> {
+        self.writers.get(thread_id).ok_or_else(|| {
+            PostgresCheckpointError::InvalidScope(
+                "the requested thread is not an admitted tool pipeline checkpoint",
+            )
+            .into()
+        })
+    }
+}
+
+#[async_trait]
+impl Checkpointer for ToolPipelineFamilyWriter {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        self.for_thread(&checkpoint.thread_id)?
+            .save(checkpoint)
+            .await
+    }
+
+    async fn load(&self, thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.for_thread(thread_id)?.load(thread_id).await
+    }
+
+    async fn load_by_id(&self, checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        for checkpointer in self.writers.values() {
+            if let Some(checkpoint) = checkpointer.load_by_id(checkpoint_id).await? {
+                return Ok(Some(checkpoint));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn list(&self, thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        self.for_thread(thread_id)?.list(thread_id).await
+    }
+
+    async fn delete(&self, thread_id: &str) -> Result<(), GraphError> {
+        self.for_thread(thread_id)?.delete(thread_id).await
+    }
+
+    async fn prune(&self, thread_id: &str, policy: &RetentionPolicy) -> Result<usize, GraphError> {
+        self.for_thread(thread_id)?.prune(thread_id, policy).await
+    }
+}
+
+#[async_trait]
+impl crate::agents::graph::node_recovery_runtime::NodeRecoveryFactory for ToolPipelineFamilyWriter {
+    async fn open(
+        &self,
+        activation: &crate::agents::graph::node_recovery_runtime::NodeAttemptActivation,
+        policy: &crate::agents::graph::node_recovery::NodeRecoveryPolicy,
+    ) -> Result<crate::agents::graph::node_recovery_runtime::NodeAttemptJournal, GraphError> {
+        crate::agents::graph::node_recovery_runtime::NodeRecoveryFactory::open(
+            self.for_thread(&activation.root_thread_id)?,
+            activation,
+            policy,
+        )
+        .await
+    }
+}
+
+/// One admitted nested thread family of a v2 member ledger row: its root
+/// `<pt1>` thread, Main's definition digest stamped at first admission (64
+/// lowercase hex digits or `null`), and its exact sorted relative descendant
+/// paths. Single-thread entries omit `descendant_paths` for rolling
+/// compatibility with pre-D2a workers; multi-thread entries emit
+/// `descendant_paths` so pre-D2a workers fail closed on unknown fields.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct LedgerEntry {
     thread: String,
     definition_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    descendant_paths: Vec<String>,
 }
 
-/// One admitted nested thread and its stamp, as read back.
-type LedgerStamp = (String, Option<[u8; 32]>);
+/// One admitted nested thread family and its stamp, as read back.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct LedgerStamp {
+    thread: String,
+    definition_sha256: Option<[u8; 32]>,
+    descendant_paths: Vec<String>,
+}
 
 fn encode_digest(digest: &[u8; 32]) -> String {
     use std::fmt::Write as _;
@@ -603,10 +681,10 @@ fn decode_digest(hex: &str) -> Option<[u8; 32]> {
     Some(digest)
 }
 
-/// The admitted nested threads a member ledger row holds, with their stamps:
-/// each one of this member's, at most the per-member bound, each stamp a
-/// digest or `null`. Anything else, an unstamped (FU-291) row included, is
-/// corrupt.
+/// The admitted nested threads a member ledger row holds, with their stamps.
+/// Only [`TOOL_LEDGER_KEY`] is accepted; any other key with prefix
+/// [`TOOL_LEDGER_KEY_PREFIX`] (including `v1`, `v3`, or unknown future versions)
+/// fails closed as corrupt.
 fn ledger_entries(
     member: &str,
     latest: Option<&Checkpoint>,
@@ -614,7 +692,11 @@ fn ledger_entries(
     let Some(latest) = latest else {
         return Ok(Vec::new());
     };
-    if latest.state.contains_key(TOOL_LEDGER_KEY_UNSTAMPED) {
+    if latest
+        .state
+        .keys()
+        .any(|key| key.starts_with(TOOL_LEDGER_KEY_PREFIX) && key != TOOL_LEDGER_KEY)
+    {
         return Err(PostgresCheckpointError::CorruptStoredState);
     }
     let entries: Vec<LedgerEntry> = latest
@@ -625,10 +707,10 @@ fn ledger_entries(
         .transpose()
         .map_err(|_| PostgresCheckpointError::CorruptStoredState)?
         .unwrap_or_default();
-    let prefix = format!("{member}/");
     if entries.len() > MAX_TOOL_PIPELINE_THREADS_PER_MEMBER {
         return Err(PostgresCheckpointError::CorruptStoredState);
     }
+    let mut seen_threads = BTreeSet::new();
     entries
         .into_iter()
         .map(|entry| {
@@ -637,31 +719,85 @@ fn ledger_entries(
                 .as_deref()
                 .map(|hex| decode_digest(hex).ok_or(PostgresCheckpointError::CorruptStoredState))
                 .transpose()?;
-            if !entry.thread.starts_with(&prefix) || !entry.thread.contains(THREAD_SEGMENT) {
+            if entry.thread.chars().any(char::is_control)
+                || entry.thread.contains(TOOL_LEDGER_SEGMENT)
+                || !entry.thread.contains(THREAD_SEGMENT)
+                || entry.thread.len() > MAX_TOOL_PIPELINE_THREAD_BYTES
+                || entry
+                    .thread
+                    .split('/')
+                    .any(|segment| segment.is_empty() || matches!(segment, "." | ".."))
+                || !seen_threads.insert(entry.thread.clone())
+            {
                 return Err(PostgresCheckpointError::CorruptStoredState);
             }
-            Ok((entry.thread, stamp))
+            let Some(entry_depth) = relative_tier_depth(member, &entry.thread) else {
+                return Err(PostgresCheckpointError::CorruptStoredState);
+            };
+            if entry_depth > MAX_TOOL_PIPELINE_DEPTH {
+                return Err(PostgresCheckpointError::CorruptStoredState);
+            }
+            let descendants = admitted_application_paths(&entry.descendant_paths)
+                .map_err(|_| PostgresCheckpointError::CorruptStoredState)?
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            for rel in &descendants {
+                if entry
+                    .thread
+                    .len()
+                    .saturating_add(1)
+                    .saturating_add(rel.len())
+                    > MAX_TOOL_PIPELINE_THREAD_BYTES
+                    || entry_depth.saturating_add(rel.split('/').count()) > MAX_TOOL_PIPELINE_DEPTH
+                {
+                    return Err(PostgresCheckpointError::CorruptStoredState);
+                }
+            }
+            Ok(LedgerStamp {
+                thread: entry.thread,
+                definition_sha256: stamp,
+                descendant_paths: descendants,
+            })
         })
         .collect()
+}
+
+fn family_thread_ids(root_thread: &str, descendant_paths: &[String]) -> Vec<String> {
+    let mut ids = Vec::with_capacity(1 + descendant_paths.len());
+    ids.push(root_thread.to_owned());
+    for rel in descendant_paths {
+        ids.push(format!("{root_thread}/{rel}"));
+    }
+    ids
 }
 
 impl ApplicationCheckpointers {
     /// FU-291 review B: the member's admitted nested threads live in one
     /// ledger thread (`<member>/pt1=ledger`), read by its exact thread (the
     /// `thread_order` index) and appended only after its latest row, under
-    /// the ledger writer's row lock (`append_after`). Two admissions of one
-    /// member, from any process or family object, serialize there: the bound
-    /// holds across takeovers and races. `thread` already in the ledger
-    /// re-admits; past the bound the admission is refused typed.
+    /// the ledger writer's row lock (`append_after`).
     ///
-    /// FU-338: a new entry carries `definition_sha256`, durable before the
-    /// thread's writer exists; the stamp returned is the one the ledger holds
-    /// for `thread`, a re-admission's never replaced.
+    /// Track D2a: writes `TOOL_LEDGER_KEY` (`v2`) storing each `<pt1>` root,
+    /// its `definition_sha256` stamp, and (only when non-empty) its exact
+    /// sorted relative descendant paths so single-thread entries stay
+    /// rolling-compatible while multi-thread rows fail closed on pre-D2a
+    /// workers. Every thread in `<pt1>` + `<pt1>/<child>` counts against
+    /// `MAX_CHILD_THREADS` (`129`) and is atomically reserved in
+    /// `RunFanoutBudget` before the ledger append.
     async fn reserve_in_ledger(
         &self,
         thread: &str,
         definition_sha256: Option<[u8; 32]>,
-    ) -> Result<(Option<[u8; 32]>, Option<ThreadReservationGuard>), GraphError> {
+        descendant_paths: &[String],
+    ) -> Result<
+        (
+            Option<[u8; 32]>,
+            Vec<String>,
+            Option<ThreadReservationGuard>,
+        ),
+        GraphError,
+    > {
         let ledger_thread = format!("{}{TOOL_LEDGER_SEGMENT}", self.root_thread);
         let ledger = self
             .tool_ledger
@@ -672,27 +808,51 @@ impl ApplicationCheckpointers {
                     .await
             })
             .await?;
+        let family_ids = family_thread_ids(thread, descendant_paths);
         // Each conflict means another admission appended; at most the bound
         // can, so this ends.
         for _ in 0..=MAX_TOOL_PIPELINE_THREADS_PER_MEMBER + 1 {
             let latest = ledger.load(&ledger_thread).await?;
             let entries = ledger_entries(&self.root_thread, latest.as_ref())?;
-            if let Some((_, stamp)) = entries.iter().find(|(admitted, _)| admitted == thread) {
-                let lease = self.tool_threads.reserve_in_run_budget(thread)?;
-                return Ok((*stamp, lease));
+            if let Some(existing) = entries.iter().find(|entry| entry.thread == thread) {
+                if existing.descendant_paths != descendant_paths {
+                    return Err(PostgresCheckpointError::InvalidScope(
+                        "the re-admitted nested pipeline descendant family does not match its ledger stamp",
+                    )
+                    .into());
+                }
+                let lease = self
+                    .tool_threads
+                    .reserve_family_in_run_budget(&family_ids)?;
+                return Ok((
+                    existing.definition_sha256,
+                    existing.descendant_paths.clone(),
+                    lease,
+                ));
             }
-            self.tool_threads.check_room_for(entries.len())?;
-            let lease = self.tool_threads.reserve_in_run_budget(thread)?;
+            let existing_threads = entries.iter().fold(0_usize, |acc, entry| {
+                acc.saturating_add(1 + entry.descendant_paths.len())
+            });
+            self.tool_threads.check_room_for_family(
+                entries.len(),
+                existing_threads,
+                family_ids.len(),
+            )?;
+            let lease = self
+                .tool_threads
+                .reserve_family_in_run_budget(&family_ids)?;
             let mut entries = entries
                 .into_iter()
-                .map(|(thread, stamp)| LedgerEntry {
-                    thread,
-                    definition_sha256: stamp.as_ref().map(encode_digest),
+                .map(|entry| LedgerEntry {
+                    thread: entry.thread,
+                    definition_sha256: entry.definition_sha256.as_ref().map(encode_digest),
+                    descendant_paths: entry.descendant_paths,
                 })
                 .collect::<Vec<_>>();
             entries.push(LedgerEntry {
                 thread: thread.to_owned(),
                 definition_sha256: definition_sha256.as_ref().map(encode_digest),
+                descendant_paths: descendant_paths.to_vec(),
             });
             let candidate = Checkpoint::new(
                 &ledger_thread,
@@ -707,10 +867,13 @@ impl ApplicationCheckpointers {
             match ParallelCheckpointAppender::append_after(ledger, latest.as_ref(), &candidate)
                 .await
             {
-                Ok(_) => return Ok((definition_sha256, lease)),
+                Ok(_) => return Ok((definition_sha256, descendant_paths.to_vec(), lease)),
                 Err(error)
                     if crate::state::checkpoint_error_code(&error)
-                        .is_some_and(|(code, _)| code == "checkpoint.conflict") => {}
+                        .is_some_and(|(code, _)| code == "checkpoint.conflict") =>
+                {
+                    // `lease` drops here, atomically refunding reserved threads before retry.
+                }
                 Err(error) => return Err(error),
             }
         }
@@ -724,52 +887,109 @@ impl ToolPipelineAdmission for ApplicationCheckpointers {
         Arc::clone(&self.tool_threads)
     }
 
-    /// D-3: the Agent thread is one of this family's own threads (never its
-    /// root), the nested thread is derived from it and the captured lineage,
-    /// and its writer is activated under the Agent writer's exact claim and
-    /// fence before it is registered. Re-admission in this process returns the
-    /// registered writer; after a takeover the same derivation re-activates it.
+    /// D-3 / D2a: `agent_thread` is either a non-root thread of this static
+    /// member family OR an admitted `<pt1>/<inner_agent>` descendant of an
+    /// already-registered `/pt1:` call in this member. `<pt1>` and every
+    /// `<pt1>/<rel>` descendant are depth-checked, reserved atomically in
+    /// `RunFanoutBudget`, stamped in ledger `v2`, and activated in one DB
+    /// transaction under the member claim and budget origin before registration.
     async fn admit_tool_pipeline(
         &self,
         agent_thread: &str,
         lineage: &PipelineToolCallLineage,
         definition_sha256: Option<[u8; 32]>,
+        descendant_paths: &[String],
     ) -> Result<AdmittedToolPipeline, GraphError> {
-        let agent = self
-            .threads
-            .get(agent_thread)
-            .filter(|_| agent_thread != self.root_thread)
-            .ok_or(PostgresCheckpointError::InvalidScope(
-                "the nested pipeline's Agent thread is not admitted in this family",
-            ))?;
-        let thread_id = tool_pipeline_thread(agent_thread, lineage)?;
-        if self.threads.contains_key(&thread_id) {
+        let normalized_paths: Vec<String> = admitted_application_paths(descendant_paths)?
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let parent_writer = if agent_thread != self.root_thread
+            && let Some(static_agent) = self.threads.get(agent_thread)
+        {
+            static_agent
+        } else if self.tool_threads.is_admitted_agent_descendant(agent_thread) {
+            self.root_writer()?
+        } else {
             return Err(PostgresCheckpointError::InvalidScope(
-                "the nested pipeline thread collides with an admitted thread",
+                "the nested pipeline's Agent thread is not admitted in this family",
             )
             .into());
+        };
+        let thread_id = tool_pipeline_thread(agent_thread, lineage)?;
+        let family_ids = family_thread_ids(&thread_id, &normalized_paths);
+        for candidate in &family_ids {
+            let Some(depth) = relative_tier_depth(&self.root_thread, candidate) else {
+                return Err(PostgresCheckpointError::InvalidScope(
+                    "the nested pipeline thread is invalid or collides with an admitted thread",
+                )
+                .into());
+            };
+            if depth > MAX_TOOL_PIPELINE_DEPTH
+                || candidate.len() > MAX_TOOL_PIPELINE_THREAD_BYTES
+                || self.threads.contains_key(candidate)
+            {
+                return Err(PostgresCheckpointError::InvalidScope(
+                    "the nested pipeline thread is invalid or collides with an admitted thread",
+                )
+                .into());
+            }
         }
+        let expected_set: BTreeSet<String> = normalized_paths.iter().cloned().collect();
         let _admission = self.tool_threads.admission().await;
         if let Some(admitted) = self.tool_threads.admitted(&thread_id, agent_thread) {
+            if admitted.descendant_paths != expected_set {
+                return Err(PostgresCheckpointError::InvalidScope(
+                    "the re-admitted nested pipeline descendant family does not match",
+                )
+                .into());
+            }
             return Ok(admitted);
         }
-        let (stamp, lease) = self
-            .reserve_in_ledger(&thread_id, definition_sha256)
+        let (stamp, stamped_paths, lease) = self
+            .reserve_in_ledger(&thread_id, definition_sha256, &normalized_paths)
             .await?;
-        // The slot and its stamp are durable before the writer: a crash in
-        // between leaves a reserved thread the same call re-admits, never an
-        // unledgered or unstamped row.
-        let writer = agent
-            .activate_fanout_child(
-                thread_id.clone(),
-                Some(agent.effective_execution_budget_origin()),
+        let mut authorities = Vec::with_capacity(family_ids.len());
+        for candidate in &family_ids {
+            authorities.push(
+                parent_writer
+                    .scope
+                    .authority
+                    .for_thread(candidate.clone())?,
+            );
+        }
+        // The slot and its stamp are durable before the writers: a crash in
+        // between leaves a reserved family the same call re-admits, never an
+        // unledgered or unstamped row. If activation fails, `lease` drops and
+        // refunds the RunFanoutBudget reservation automatically.
+        let activated = parent_writer
+            .activate_children_for_origin(
+                authorities,
+                Some(parent_writer.effective_execution_budget_origin()),
             )
             .await?;
+        if activated.len() != family_ids.len() {
+            return Err(PostgresCheckpointError::CorruptStoredState.into());
+        }
+        let writer: Arc<dyn ToolPipelineWriter> = if stamped_paths.is_empty() {
+            let root = activated
+                .into_iter()
+                .next()
+                .ok_or(PostgresCheckpointError::CorruptStoredState)?;
+            Arc::new(root)
+        } else {
+            let writers = activated
+                .into_iter()
+                .map(|writer| (writer.scope.authority.thread_id.clone(), writer))
+                .collect::<BTreeMap<_, _>>();
+            Arc::new(ToolPipelineFamilyWriter { writers })
+        };
         let admitted = AdmittedToolPipeline {
             thread_id,
             agent_thread: agent_thread.to_owned(),
-            writer: Arc::new(writer),
+            writer,
             definition_sha256: stamp,
+            descendant_paths: stamped_paths.into_iter().collect(),
         };
         self.tool_threads
             .register_with_lease(admitted.clone(), lease);
@@ -781,14 +1001,14 @@ impl ToolPipelineAdmission for ApplicationCheckpointers {
 mod tests {
     use super::{ApplicationBranchCatalog, admitted_application_paths};
 
-    /// FU-338: a ledger row reads back each admitted thread with its stamp;
-    /// a malformed stamp, a foreign thread or a row in the unstamped FU-291
-    /// format is corrupt, never read as "no stamp".
+    /// FU-338 / D2a: a ledger row reads back each admitted thread with its
+    /// stamp; a malformed stamp, a foreign thread, duplicate/malformed thread
+    /// syntax, depth past 6, or any ledger key other than `v2` is corrupt.
     #[test]
     fn a_ledger_row_reads_back_its_stamps_and_refuses_anything_else() {
         use super::{
-            Checkpoint, PostgresCheckpointError, TOOL_LEDGER_KEY, TOOL_LEDGER_KEY_UNSTAMPED,
-            decode_digest, encode_digest, ledger_entries,
+            Checkpoint, LedgerEntry, LedgerStamp, TOOL_LEDGER_KEY, decode_digest, encode_digest,
+            ledger_entries,
         };
         let row = |key: &str, value: serde_json::Value| {
             Checkpoint::new(
@@ -801,21 +1021,138 @@ mod tests {
         let digest = [0x5d; 32];
         assert_eq!(encode_digest(&digest), "5d".repeat(32));
         assert_eq!(decode_digest(&encode_digest(&digest)), Some(digest));
-        let stamped = row(
+        let stamped_v2 = row(
             TOOL_LEDGER_KEY,
             serde_json::json!([
-                {"thread": "m1/agent/pt1:a", "definition_sha256": "5d".repeat(32)},
-                {"thread": "m1/agent/pt1:b", "definition_sha256": null},
+                {
+                    "thread": "m1/agent/pt1:a",
+                    "definition_sha256": "5d".repeat(32),
+                    "descendant_paths": ["sub", "sub/inner"]
+                },
+                {
+                    "thread": "m1/agent/pt1:b",
+                    "definition_sha256": null
+                },
             ]),
         );
         assert_eq!(
-            ledger_entries("m1", Some(&stamped)).unwrap(),
+            ledger_entries("m1", Some(&stamped_v2)).unwrap(),
             [
-                ("m1/agent/pt1:a".to_owned(), Some(digest)),
-                ("m1/agent/pt1:b".to_owned(), None),
+                LedgerStamp {
+                    thread: "m1/agent/pt1:a".to_owned(),
+                    definition_sha256: Some(digest),
+                    descendant_paths: vec!["sub".to_owned(), "sub/inner".to_owned()],
+                },
+                LedgerStamp {
+                    thread: "m1/agent/pt1:b".to_owned(),
+                    definition_sha256: None,
+                    descendant_paths: Vec::new(),
+                },
             ]
         );
+        // Single-thread entries omit `descendant_paths`, staying compatible with pre-D2a workers.
+        let single_json = serde_json::to_value(LedgerEntry {
+            thread: "m1/agent/pt1:single".to_owned(),
+            definition_sha256: Some("5d".repeat(32)),
+            descendant_paths: Vec::new(),
+        })
+        .unwrap();
+        assert!(single_json.get("descendant_paths").is_none());
+    }
+
+    /// Pre-D2a rollback safety: single-thread D2a `v2` rows omit
+    /// `descendant_paths` and deserialize cleanly on a strict pre-D2a reader;
+    /// multi-thread rows (and ledger rows containing an inductive nested call,
+    /// whose parent entry carries non-empty `descendant_paths`) emit
+    /// `descendant_paths` so pre-D2a workers fail closed on unknown fields.
+    #[test]
+    fn pre_d2a_reader_accepts_single_thread_and_rejects_multithread_v2_rows() {
+        use super::LedgerEntry;
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct PreD2aLedgerEntry {
+            thread: String,
+            definition_sha256: Option<String>,
+        }
+
+        let single_row = serde_json::to_value(vec![LedgerEntry {
+            thread: "m1/agent/pt1:a".to_owned(),
+            definition_sha256: Some("5d".repeat(32)),
+            descendant_paths: Vec::new(),
+        }])
+        .unwrap();
+        let parsed: Vec<PreD2aLedgerEntry> = serde_json::from_value(single_row).unwrap();
+        assert_eq!(
+            parsed,
+            vec![PreD2aLedgerEntry {
+                thread: "m1/agent/pt1:a".to_owned(),
+                definition_sha256: Some("5d".repeat(32)),
+            }]
+        );
+
+        let multithread_row = serde_json::to_value(vec![LedgerEntry {
+            thread: "m1/agent/pt1:outer".to_owned(),
+            definition_sha256: Some("5d".repeat(32)),
+            descendant_paths: vec!["sub".to_owned(), "sub/agent".to_owned()],
+        }])
+        .unwrap();
+        let err = serde_json::from_value::<Vec<PreD2aLedgerEntry>>(multithread_row).unwrap_err();
+        assert!(err.to_string().contains("unknown field `descendant_paths`"));
+
+        let inductive_row = serde_json::to_value(vec![
+            LedgerEntry {
+                thread: "m1/agent/pt1:outer".to_owned(),
+                definition_sha256: Some("5d".repeat(32)),
+                descendant_paths: vec!["sub".to_owned()],
+            },
+            LedgerEntry {
+                thread: "m1/agent/pt1:outer/sub/pt1:inner".to_owned(),
+                definition_sha256: Some("5d".repeat(32)),
+                descendant_paths: Vec::new(),
+            },
+        ])
+        .unwrap();
+        let err = serde_json::from_value::<Vec<PreD2aLedgerEntry>>(inductive_row).unwrap_err();
+        assert!(err.to_string().contains("unknown field `descendant_paths`"));
+    }
+
+    #[test]
+    fn a_ledger_row_refuses_corrupt_unknown_versions_duplicates_and_depth_overflow() {
+        use super::{Checkpoint, PostgresCheckpointError, TOOL_LEDGER_KEY, ledger_entries};
+        use crate::agents::graph::tool_pipeline_threads::TOOL_LEDGER_KEY_UNSTAMPED;
+        let row = |key: &str, value: serde_json::Value| {
+            Checkpoint::new(
+                "m1/pt1=ledger",
+                std::collections::HashMap::from([(key.to_owned(), value)]),
+                0,
+                Vec::new(),
+            )
+        };
+        let dual_v2_v3 = Checkpoint::new(
+            "m1/pt1=ledger",
+            std::collections::HashMap::from([
+                (
+                    TOOL_LEDGER_KEY.to_owned(),
+                    serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": null}]),
+                ),
+                (
+                    "elitea.pipeline.tool-threads.v3".to_owned(),
+                    serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": null}]),
+                ),
+            ]),
+            0,
+            Vec::new(),
+        );
         for corrupt in [
+            dual_v2_v3,
+            row(
+                "elitea.pipeline.tool-threads.v3",
+                serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": null}]),
+            ),
+            row(
+                "elitea.pipeline.tool-threads.v99",
+                serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": null}]),
+            ),
             row(
                 TOOL_LEDGER_KEY,
                 serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": "5D".repeat(32)}]),
@@ -832,11 +1169,61 @@ mod tests {
                 TOOL_LEDGER_KEY,
                 serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": null, "x": 1}]),
             ),
+            row(
+                TOOL_LEDGER_KEY,
+                serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": null, "descendant_paths": ["sub/inner"]}]),
+            ),
+            row(
+                TOOL_LEDGER_KEY,
+                serde_json::json!([{"thread": "m1/agent/pt1:a", "definition_sha256": null, "descendant_paths": ["../escape"]}]),
+            ),
+            // Duplicate `entry.thread`.
+            row(
+                TOOL_LEDGER_KEY,
+                serde_json::json!([
+                    {"thread": "m1/agent/pt1:a", "definition_sha256": null},
+                    {"thread": "m1/agent/pt1:a", "definition_sha256": null}
+                ]),
+            ),
             row(TOOL_LEDGER_KEY, serde_json::json!(["m1/agent/pt1:a"])),
             row(
                 TOOL_LEDGER_KEY_UNSTAMPED,
                 serde_json::json!(["m1/agent/pt1:a"]),
             ),
+        ] {
+            assert!(matches!(
+                ledger_entries("m1", Some(&corrupt)),
+                Err(PostgresCheckpointError::CorruptStoredState)
+            ));
+        }
+    }
+
+    #[test]
+    fn a_ledger_row_refuses_malformed_thread_syntax_and_depth_overflow() {
+        use super::{Checkpoint, PostgresCheckpointError, TOOL_LEDGER_KEY, ledger_entries};
+        let row = |value: serde_json::Value| {
+            Checkpoint::new(
+                "m1/pt1=ledger",
+                std::collections::HashMap::from([(TOOL_LEDGER_KEY.to_owned(), value)]),
+                0,
+                Vec::new(),
+            )
+        };
+        for corrupt in [
+            row(serde_json::json!([{"thread": "m1/agent/pt1:a\n", "definition_sha256": null}])),
+            row(serde_json::json!([{"thread": "m1//agent/pt1:a", "definition_sha256": null}])),
+            row(serde_json::json!([{"thread": "m1/./pt1:a", "definition_sha256": null}])),
+            row(serde_json::json!([{"thread": "m1/../pt1:a", "definition_sha256": null}])),
+            row(serde_json::json!([{"thread": "m1/pt1=ledger/pt1:a", "definition_sha256": null}])),
+            row(serde_json::json!([{
+                "thread": "m1/a1/pt1:h1",
+                "definition_sha256": null,
+                "descendant_paths": ["d1", "d1/d2", "d1/d2/d3", "d1/d2/d3/d4", "d1/d2/d3/d4/d5"]
+            }])),
+            row(serde_json::json!([{
+                "thread": "m1/a1/pt1:h1/a2/pt1:h2/a3/pt1:h3/a4",
+                "definition_sha256": null
+            }])),
         ] {
             assert!(matches!(
                 ledger_entries("m1", Some(&corrupt)),

@@ -235,7 +235,6 @@ function CertificationSummary({ record }: { readonly record: AgentRegistryRecord
           <Typography
             component="dt"
             variant="labelSmall"
-            color="text.secondary"
           >
             {label}
           </Typography>
@@ -257,12 +256,12 @@ function stateReason(record: AgentRegistryRecord): string {
   return record.state_reason === '' ? when : `${record.state_reason} · ${when}`;
 }
 
-const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.75rem' };
+const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };
+const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 1.5 };
 const summarySx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: 'max-content 1fr',
-  columnGap: '1rem',
-  rowGap: '0.25rem',
+  columnGap: 2,
+  rowGap: 0.5,
   margin: 0,
 };

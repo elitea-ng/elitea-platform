@@ -77,6 +77,8 @@ export interface AgentToolAssociation {
   readonly name?: string | undefined;
   readonly elitea_title?: string | undefined;
   readonly toolkit_name?: string | undefined;
+  /** "Keep ready" of this link (ADR-0073); absent reads as off. */
+  readonly keep_ready?: boolean | undefined;
   readonly description?: string | undefined;
   readonly online?: boolean | undefined;
   /** `'pipeline' | undefined` — only meaningful when `type === 'application'`. */

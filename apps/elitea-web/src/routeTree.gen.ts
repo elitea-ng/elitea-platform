@@ -19,6 +19,7 @@ import { Route as ShellEliteaCatalogRouteImport } from './routes/_shell/elitea-c
 import { Route as ShellHelpCenterRouteImport } from './routes/_shell/help-center'
 import { Route as ShellMcpAuthCallbackRouteImport } from './routes/_shell/mcp-auth-callback'
 import { Route as ShellModeSwitchRouteImport } from './routes/_shell/mode-switch'
+import { Route as ShellNotificationsRouteImport } from './routes/_shell/notifications'
 import { Route as ShellOnboardingRouteImport } from './routes/_shell/onboarding'
 import { Route as ShellSettingsRouteRouteImport } from './routes/_shell/settings/route'
 import { Route as ShellAgentsIndexRouteImport } from './routes/_shell/agents/index'
@@ -46,9 +47,11 @@ import { Route as ShellPipelinesTabRouteImport } from './routes/_shell/pipelines
 import { Route as ShellPipelinesCreateRouteImport } from './routes/_shell/pipelines/create'
 import { Route as ShellSettingsIndexRouteImport } from './routes/_shell/settings/index'
 import { Route as ShellSettingsTabRouteImport } from './routes/_shell/settings/$tab'
+import { Route as ShellSettingsActionRulesRouteImport } from './routes/_shell/settings/action-rules'
 import { Route as ShellSettingsAgentWorkforceRouteImport } from './routes/_shell/settings/agent-workforce'
 import { Route as ShellSettingsAiPersonalityRouteImport } from './routes/_shell/settings/ai-personality'
 import { Route as ShellSettingsAnalyticsRouteImport } from './routes/_shell/settings/analytics'
+import { Route as ShellSettingsBackupRouteImport } from './routes/_shell/settings/backup'
 import { Route as ShellSettingsCreateConfigurationRouteImport } from './routes/_shell/settings/create-configuration'
 import { Route as ShellSettingsCreatePersonalTokenRouteImport } from './routes/_shell/settings/create-personal-token'
 import { Route as ShellSettingsDbActionsRouteImport } from './routes/_shell/settings/db-actions'
@@ -160,6 +163,11 @@ const ShellMcpAuthCallbackRoute = ShellMcpAuthCallbackRouteImport.update({
 const ShellModeSwitchRoute = ShellModeSwitchRouteImport.update({
   id: '/mode-switch',
   path: '/mode-switch',
+  getParentRoute: () => ShellRouteRoute,
+} as any)
+const ShellNotificationsRoute = ShellNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => ShellRouteRoute,
 } as any)
 const ShellOnboardingRoute = ShellOnboardingRouteImport.update({
@@ -299,6 +307,12 @@ const ShellSettingsTabRoute = ShellSettingsTabRouteImport.update({
   path: '/$tab',
   getParentRoute: () => ShellSettingsRouteRoute,
 } as any)
+const ShellSettingsActionRulesRoute =
+  ShellSettingsActionRulesRouteImport.update({
+    id: '/action-rules',
+    path: '/action-rules',
+    getParentRoute: () => ShellSettingsRouteRoute,
+  } as any)
 const ShellSettingsAgentWorkforceRoute =
   ShellSettingsAgentWorkforceRouteImport.update({
     id: '/agent-workforce',
@@ -314,6 +328,11 @@ const ShellSettingsAiPersonalityRoute =
 const ShellSettingsAnalyticsRoute = ShellSettingsAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => ShellSettingsRouteRoute,
+} as any)
+const ShellSettingsBackupRoute = ShellSettingsBackupRouteImport.update({
+  id: '/backup',
+  path: '/backup',
   getParentRoute: () => ShellSettingsRouteRoute,
 } as any)
 const ShellSettingsCreateConfigurationRoute =
@@ -682,6 +701,7 @@ export interface FileRoutesByFullPath {
   '/help-center': typeof ShellHelpCenterRoute
   '/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
   '/mode-switch': typeof ShellModeSwitchRoute
+  '/notifications': typeof ShellNotificationsRoute
   '/onboarding': typeof ShellOnboardingRoute
   '/agents/$tab': typeof ShellAgentsTabRouteWithChildren
   '/agents/create': typeof ShellAgentsCreateRoute
@@ -698,9 +718,11 @@ export interface FileRoutesByFullPath {
   '/pipelines/$tab': typeof ShellPipelinesTabRouteWithChildren
   '/pipelines/create': typeof ShellPipelinesCreateRoute
   '/settings/$tab': typeof ShellSettingsTabRoute
+  '/settings/action-rules': typeof ShellSettingsActionRulesRoute
   '/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/settings/analytics': typeof ShellSettingsAnalyticsRoute
+  '/settings/backup': typeof ShellSettingsBackupRoute
   '/settings/create-configuration': typeof ShellSettingsCreateConfigurationRouteWithChildren
   '/settings/create-personal-token': typeof ShellSettingsCreatePersonalTokenRoute
   '/settings/db-actions': typeof ShellSettingsDbActionsRoute
@@ -785,6 +807,7 @@ export interface FileRoutesByTo {
   '/help-center': typeof ShellHelpCenterRoute
   '/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
   '/mode-switch': typeof ShellModeSwitchRoute
+  '/notifications': typeof ShellNotificationsRoute
   '/onboarding': typeof ShellOnboardingRoute
   '/agents/$tab': typeof ShellAgentsTabRouteWithChildren
   '/agents/create': typeof ShellAgentsCreateRoute
@@ -801,9 +824,11 @@ export interface FileRoutesByTo {
   '/pipelines/$tab': typeof ShellPipelinesTabRouteWithChildren
   '/pipelines/create': typeof ShellPipelinesCreateRoute
   '/settings/$tab': typeof ShellSettingsTabRoute
+  '/settings/action-rules': typeof ShellSettingsActionRulesRoute
   '/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/settings/analytics': typeof ShellSettingsAnalyticsRoute
+  '/settings/backup': typeof ShellSettingsBackupRoute
   '/settings/create-configuration': typeof ShellSettingsCreateConfigurationRouteWithChildren
   '/settings/create-personal-token': typeof ShellSettingsCreatePersonalTokenRoute
   '/settings/db-actions': typeof ShellSettingsDbActionsRoute
@@ -891,6 +916,7 @@ export interface FileRoutesById {
   '/_shell/help-center': typeof ShellHelpCenterRoute
   '/_shell/mcp-auth-callback': typeof ShellMcpAuthCallbackRoute
   '/_shell/mode-switch': typeof ShellModeSwitchRoute
+  '/_shell/notifications': typeof ShellNotificationsRoute
   '/_shell/onboarding': typeof ShellOnboardingRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/agents/$tab': typeof ShellAgentsTabRouteWithChildren
@@ -908,9 +934,11 @@ export interface FileRoutesById {
   '/_shell/pipelines/$tab': typeof ShellPipelinesTabRouteWithChildren
   '/_shell/pipelines/create': typeof ShellPipelinesCreateRoute
   '/_shell/settings/$tab': typeof ShellSettingsTabRoute
+  '/_shell/settings/action-rules': typeof ShellSettingsActionRulesRoute
   '/_shell/settings/agent-workforce': typeof ShellSettingsAgentWorkforceRoute
   '/_shell/settings/ai-personality': typeof ShellSettingsAiPersonalityRoute
   '/_shell/settings/analytics': typeof ShellSettingsAnalyticsRoute
+  '/_shell/settings/backup': typeof ShellSettingsBackupRoute
   '/_shell/settings/create-configuration': typeof ShellSettingsCreateConfigurationRouteWithChildren
   '/_shell/settings/create-personal-token': typeof ShellSettingsCreatePersonalTokenRoute
   '/_shell/settings/db-actions': typeof ShellSettingsDbActionsRoute
@@ -998,6 +1026,7 @@ export interface FileRouteTypes {
     | '/help-center'
     | '/mcp-auth-callback'
     | '/mode-switch'
+    | '/notifications'
     | '/onboarding'
     | '/agents/$tab'
     | '/agents/create'
@@ -1014,9 +1043,11 @@ export interface FileRouteTypes {
     | '/pipelines/$tab'
     | '/pipelines/create'
     | '/settings/$tab'
+    | '/settings/action-rules'
     | '/settings/agent-workforce'
     | '/settings/ai-personality'
     | '/settings/analytics'
+    | '/settings/backup'
     | '/settings/create-configuration'
     | '/settings/create-personal-token'
     | '/settings/db-actions'
@@ -1101,6 +1132,7 @@ export interface FileRouteTypes {
     | '/help-center'
     | '/mcp-auth-callback'
     | '/mode-switch'
+    | '/notifications'
     | '/onboarding'
     | '/agents/$tab'
     | '/agents/create'
@@ -1117,9 +1149,11 @@ export interface FileRouteTypes {
     | '/pipelines/$tab'
     | '/pipelines/create'
     | '/settings/$tab'
+    | '/settings/action-rules'
     | '/settings/agent-workforce'
     | '/settings/ai-personality'
     | '/settings/analytics'
+    | '/settings/backup'
     | '/settings/create-configuration'
     | '/settings/create-personal-token'
     | '/settings/db-actions'
@@ -1206,6 +1240,7 @@ export interface FileRouteTypes {
     | '/_shell/help-center'
     | '/_shell/mcp-auth-callback'
     | '/_shell/mode-switch'
+    | '/_shell/notifications'
     | '/_shell/onboarding'
     | '/_shell/'
     | '/_shell/agents/$tab'
@@ -1223,9 +1258,11 @@ export interface FileRouteTypes {
     | '/_shell/pipelines/$tab'
     | '/_shell/pipelines/create'
     | '/_shell/settings/$tab'
+    | '/_shell/settings/action-rules'
     | '/_shell/settings/agent-workforce'
     | '/_shell/settings/ai-personality'
     | '/_shell/settings/analytics'
+    | '/_shell/settings/backup'
     | '/_shell/settings/create-configuration'
     | '/_shell/settings/create-personal-token'
     | '/_shell/settings/db-actions'
@@ -1379,6 +1416,13 @@ declare module '@tanstack/react-router' {
       path: '/mode-switch'
       fullPath: '/mode-switch'
       preLoaderRoute: typeof ShellModeSwitchRouteImport
+      parentRoute: typeof ShellRouteRoute
+    }
+    '/_shell/notifications': {
+      id: '/_shell/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof ShellNotificationsRouteImport
       parentRoute: typeof ShellRouteRoute
     }
     '/_shell/onboarding': {
@@ -1570,6 +1614,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellSettingsTabRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
+    '/_shell/settings/action-rules': {
+      id: '/_shell/settings/action-rules'
+      path: '/action-rules'
+      fullPath: '/settings/action-rules'
+      preLoaderRoute: typeof ShellSettingsActionRulesRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
     '/_shell/settings/agent-workforce': {
       id: '/_shell/settings/agent-workforce'
       path: '/agent-workforce'
@@ -1589,6 +1640,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/settings/analytics'
       preLoaderRoute: typeof ShellSettingsAnalyticsRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
+    '/_shell/settings/backup': {
+      id: '/_shell/settings/backup'
+      path: '/backup'
+      fullPath: '/settings/backup'
+      preLoaderRoute: typeof ShellSettingsBackupRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
     '/_shell/settings/create-configuration': {
@@ -2059,9 +2117,11 @@ const ShellSettingsCreateConfigurationRouteWithChildren =
 
 interface ShellSettingsRouteRouteChildren {
   ShellSettingsTabRoute: typeof ShellSettingsTabRoute
+  ShellSettingsActionRulesRoute: typeof ShellSettingsActionRulesRoute
   ShellSettingsAgentWorkforceRoute: typeof ShellSettingsAgentWorkforceRoute
   ShellSettingsAiPersonalityRoute: typeof ShellSettingsAiPersonalityRoute
   ShellSettingsAnalyticsRoute: typeof ShellSettingsAnalyticsRoute
+  ShellSettingsBackupRoute: typeof ShellSettingsBackupRoute
   ShellSettingsCreateConfigurationRoute: typeof ShellSettingsCreateConfigurationRouteWithChildren
   ShellSettingsCreatePersonalTokenRoute: typeof ShellSettingsCreatePersonalTokenRoute
   ShellSettingsDbActionsRoute: typeof ShellSettingsDbActionsRoute
@@ -2092,9 +2152,11 @@ interface ShellSettingsRouteRouteChildren {
 
 const ShellSettingsRouteRouteChildren: ShellSettingsRouteRouteChildren = {
   ShellSettingsTabRoute: ShellSettingsTabRoute,
+  ShellSettingsActionRulesRoute: ShellSettingsActionRulesRoute,
   ShellSettingsAgentWorkforceRoute: ShellSettingsAgentWorkforceRoute,
   ShellSettingsAiPersonalityRoute: ShellSettingsAiPersonalityRoute,
   ShellSettingsAnalyticsRoute: ShellSettingsAnalyticsRoute,
+  ShellSettingsBackupRoute: ShellSettingsBackupRoute,
   ShellSettingsCreateConfigurationRoute:
     ShellSettingsCreateConfigurationRouteWithChildren,
   ShellSettingsCreatePersonalTokenRoute: ShellSettingsCreatePersonalTokenRoute,
@@ -2360,6 +2422,7 @@ interface ShellRouteRouteChildren {
   ShellHelpCenterRoute: typeof ShellHelpCenterRoute
   ShellMcpAuthCallbackRoute: typeof ShellMcpAuthCallbackRoute
   ShellModeSwitchRoute: typeof ShellModeSwitchRoute
+  ShellNotificationsRoute: typeof ShellNotificationsRoute
   ShellOnboardingRoute: typeof ShellOnboardingRoute
   ShellIndexRoute: typeof ShellIndexRoute
   ShellAgentsTabRoute: typeof ShellAgentsTabRouteWithChildren
@@ -2411,6 +2474,7 @@ const ShellRouteRouteChildren: ShellRouteRouteChildren = {
   ShellHelpCenterRoute: ShellHelpCenterRoute,
   ShellMcpAuthCallbackRoute: ShellMcpAuthCallbackRoute,
   ShellModeSwitchRoute: ShellModeSwitchRoute,
+  ShellNotificationsRoute: ShellNotificationsRoute,
   ShellOnboardingRoute: ShellOnboardingRoute,
   ShellIndexRoute: ShellIndexRoute,
   ShellAgentsTabRoute: ShellAgentsTabRouteWithChildren,

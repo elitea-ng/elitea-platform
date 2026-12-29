@@ -173,17 +173,33 @@ impl ToolResultElision {
     #[must_use]
     pub fn request_tokens(&self, request: &LlmRequest) -> u64 {
         let contents: usize = request.contents.iter().map(content_bytes).sum();
+        // ADR-0073: when the request defers tools, their definitions count at
+        // the rate of the deferral. A request that sends every definition
+        // counts as before (bytes over four).
+        let deferred = request.tools.contains_key(crate::tool_deferral::CALL_TOOL)
+            || request.tools.contains_key(crate::tool_deferral::READ_TOOLS);
         let tools: usize = request
             .tools
             .iter()
-            .map(|(name, declaration)| name.len() + declaration.to_string().len())
+            .map(|(name, declaration)| {
+                if deferred {
+                    crate::tool_deferral::declaration_bytes(name, declaration)
+                } else {
+                    name.len() + declaration.to_string().len()
+                }
+            })
             .sum();
         let config = request
             .config
             .as_ref()
             .and_then(|config| serde_json::to_string(config).ok())
             .map_or(0, |text| text.len());
-        estimate_tokens(contents + tools + config).saturating_add(self.fixed_tokens)
+        let tokens = if deferred {
+            estimate_tokens(contents + config) + crate::tool_deferral::definition_tokens(tools)
+        } else {
+            estimate_tokens(contents + tools + config)
+        };
+        tokens.saturating_add(self.fixed_tokens)
     }
 
     /// The setting in a conversation's context settings: `None` when
@@ -440,6 +456,28 @@ mod tests {
         assert_eq!(json_of(&long.contents), json_of(&again));
     }
 
+    /// ADR-0073: a request that sends every definition counts them as before
+    /// (bytes over four); a request that defers counts them at 3/8.
+    #[test]
+    fn tool_definitions_count_at_the_rate_of_the_request() {
+        let elision = ToolResultElision::new(5_000);
+        let mut full = request(turn(2));
+        let declaration = json!({ "description": "d".repeat(8_000) });
+        full.tools
+            .insert("read_file".to_owned(), declaration.clone());
+        let bare = elision.request_tokens(&request(turn(2)));
+        let bytes = "read_file".len() + declaration.to_string().len();
+        assert_eq!(
+            elision.request_tokens(&full),
+            bare + crate::context_budget::estimate_tokens(bytes)
+        );
+        let mut deferring = full.clone();
+        deferring
+            .tools
+            .insert(crate::tool_deferral::CALL_TOOL.to_owned(), json!({}));
+        assert!(elision.request_tokens(&deferring) > elision.request_tokens(&full));
+    }
+
     /// The instruction a transport adds and the tool declarations count
     /// toward the threshold, as the provider request carries them.
     #[test]
@@ -482,6 +520,7 @@ mod tests {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: input,
+            send_all_tools: false,
         };
         assert_eq!(
             ToolResultElision::for_limits(Some(limits(32_000, None))).threshold_tokens,

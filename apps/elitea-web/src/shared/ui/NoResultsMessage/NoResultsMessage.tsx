@@ -34,7 +34,7 @@ export function NoResultsMessage({ title, description }: NoResultsMessageProps):
       </Typography>
       <Typography
         variant="bodyMedium"
-        sx={(theme) => ({ color: theme.vars.palette.text.disabled, textAlign: 'center', maxWidth: '25rem' })}
+        sx={(theme) => ({ color: theme.vars.palette.role.textMuted, textAlign: 'center', maxWidth: '25rem' })}
       >
         {description}
       </Typography>

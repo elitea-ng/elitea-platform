@@ -445,6 +445,7 @@ func mapCurrentModelCandidate(
 	if err != nil {
 		return currentModelCandidate{}, err
 	}
+	item.ToolsInRequests = currentModelToolsInRequests(data)
 	item.SupportsVision, err = optionalCurrentModelBool(data, "supports_vision")
 	if err != nil {
 		return currentModelCandidate{}, err
@@ -539,6 +540,22 @@ func currentModelDescription(data map[string]json.RawMessage) *string {
 		return nil
 	}
 	return configurationapp.ReadLLMModelDescription(value)
+}
+
+// currentModelToolsInRequests reads "Tools in requests" (ADR-0073). It is read
+// tolerantly, as the description is: a value that is not one of the two names
+// reads as absent, which is Automatic, and never removes the model from the
+// picker.
+func currentModelToolsInRequests(data map[string]json.RawMessage) *string {
+	raw, ok := data[configurationapp.ToolsInRequestsField]
+	if !ok || currentModelJSONNull(raw) {
+		return nil
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil || !configurationapp.IsToolsInRequests(value) {
+		return nil
+	}
+	return &value
 }
 
 func decodeCurrentModelData(raw []byte) (map[string]json.RawMessage, error) {

@@ -98,6 +98,10 @@ var decisionSixFirstList = []decisionItem{
 	{"platform-wide kill switch", adminaccess.DangerDangerous, []string{"POST /api/v2/console/execution_suspensions platform"}},
 	{"maintenance mode on", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/console/plugin_config_values/console/{plugin} maintenance:on"}},
+	{"turn on passwords and keys, or the chats of other members, in project backups", adminaccess.DangerDangerous, []string{
+		"PUT /api/v2/console/plugin_config_values/console/{plugin} project_backups:widen"}},
+	{"turn off the requirement of allowed hosts for secrets", adminaccess.DangerDangerous, []string{
+		"PUT /api/v2/console/plugin_config_values/console/{plugin} default_secrets:off"}},
 	{"reset branding", adminaccess.DangerDangerous, []string{"DELETE /api/v2/console/branding/console"}},
 	{"revoke a credential", adminaccess.DangerDangerous, []string{"POST /api/v2/console/credential_inventory/revoke"}},
 	{"bulk actions over more than one project", adminaccess.DangerDangerous, []string{"POST /api/v2/console/invites_bulk/console"}},

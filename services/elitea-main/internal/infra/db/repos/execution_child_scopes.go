@@ -348,21 +348,19 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			if verifyCapturedSavedToolFamily(root, parent, request.Family) != nil {
 				return scope.ErrDenied
 			}
-			// Enforce cumulative depth <= MaxMemberPathTiers across any enclosing
-			// orchestrator_launch scope and static child families.
+			// Enforce cumulative cross-scope depth <= MaxMemberPathTiers across
+			// all parent-chained scopes (orchestrator_launch and static chains).
 			if request.Parent != nil {
-				enclosingDepth, underOrch, err := enclosingOrchestratorStaticDepthTx(ctx, tx, claim, *request.Parent, parent.MemberPath)
+				enclosingDepth, err := enclosingScopeStaticDepthTx(ctx, tx, claim, *request.Parent, parent.MemberPath)
 				if err != nil {
 					return err
 				}
-				if underOrch {
-					hop := 0
-					if request.Family.Kind == "agent_native" || request.Family.Kind == "agent_graph" {
-						hop = 1
-					}
-					if enclosingDepth+hop+maxRequestedMemberDepth(request.Members) > scope.MaxMemberPathTiers {
-						return scope.ErrDenied
-					}
+				hop := 0
+				if request.Family.Kind == "agent_native" || request.Family.Kind == "agent_graph" {
+					hop = 1
+				}
+				if enclosingDepth+hop+maxRequestedMemberDepth(request.Members) > scope.MaxMemberPathTiers {
+					return scope.ErrDenied
 				}
 			}
 		}

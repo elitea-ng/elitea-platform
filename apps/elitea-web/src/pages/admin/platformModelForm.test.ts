@@ -84,3 +84,26 @@ describe('platform model DIAL protocol', () => {
     expect(modelDraftOf(form, DIAL_STORED.data).data['dial_protocol']).toBe('openai');
   });
 });
+
+// ADR-0073, story 4812: "Tools in requests" of a platform model.
+describe('platform model Tools in requests', () => {
+  const SEND_ALL = { ...STORED, data: { ...STORED.data, tools_in_requests: 'send_all' } } as unknown as PlatformModel;
+
+  it('opens on Automatic for a new model and for one that never stated it, and on the stored value otherwise', () => {
+    expect(formOf(undefined, ['llm_model']).toolsInRequests).toBe('automatic');
+    expect(formOf(STORED, ['llm_model']).toolsInRequests).toBe('automatic');
+    expect(formOf(SEND_ALL, ['llm_model']).toolsInRequests).toBe('send_all');
+  });
+
+  it('writes the choice, so turning it back to Automatic reaches the merged object', () => {
+    const back = { ...formOf(SEND_ALL, ['llm_model']), toolsInRequests: 'automatic' as const };
+    expect(modelDraftOf(back, SEND_ALL.data).data['tools_in_requests']).toBe('automatic');
+    const all = { ...formOf(STORED, ['llm_model']), toolsInRequests: 'send_all' as const };
+    expect(modelDraftOf(all, STORED.data).data['tools_in_requests']).toBe('send_all');
+  });
+
+  it('writes nothing for a model kind that is not a chat model', () => {
+    const form = { ...formOf(undefined, ['embedding_model']), type: 'embedding_model' };
+    expect('tools_in_requests' in modelDraftOf(form, undefined).data).toBe(false);
+  });
+});

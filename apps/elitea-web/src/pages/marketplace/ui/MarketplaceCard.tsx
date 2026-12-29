@@ -93,7 +93,7 @@ export const MarketplaceCard = memo(function MarketplaceCard({ card }: Marketpla
               {card.name || t('marketplace.untitled', 'Untitled')}
             </Typography>
             {card.publisher !== undefined && (
-              <Typography variant="bodySmall" color="text.secondary" sx={styles.title}>
+              <Typography variant="bodySmall" sx={styles.title}>
                 {t('marketplace.card.publisher', 'by {{name}}', { name: card.publisher })}
               </Typography>
             )}
@@ -107,7 +107,7 @@ export const MarketplaceCard = memo(function MarketplaceCard({ card }: Marketpla
             />
           )}
         </Box>
-        <Typography variant="bodySmall" color="text.secondary" sx={styles.description}>
+        <Typography variant="bodySmall" sx={styles.description}>
           {card.description}
         </Typography>
         <Box sx={styles.chips}>
@@ -126,13 +126,13 @@ export const MarketplaceCard = memo(function MarketplaceCard({ card }: Marketpla
           />
         </Box>
         <Box sx={card.kind === 'skills' ? styles.footerWithTry : styles.footer}>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {card.version ?? ''}
           </Typography>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {ratingText(card)}
           </Typography>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t('marketplace.card.hires', '{{count}} hires', { count: card.hires })}
           </Typography>
         </Box>
@@ -164,8 +164,8 @@ const styles: Record<string, SxProps<Theme>> = {
     color: 'inherit',
     textDecoration: 'none',
   },
-  like: { position: 'absolute', right: '1rem', bottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' },
-  header: { display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' },
+  like: { position: 'absolute', right: (theme) => theme.spacing(2), bottom: (theme) => theme.spacing(1), display: 'flex', alignItems: 'center', gap: 1 },
+  header: { display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' },
   icon: (theme: Theme) => ({ width: '2rem', height: '2rem', flexShrink: 0, borderRadius: theme.vars.shape.radiusSm }),
   monogram: (theme: Theme) => ({
     width: '2rem',
@@ -176,11 +176,11 @@ const styles: Record<string, SxProps<Theme>> = {
     justifyContent: 'center',
     borderRadius: theme.vars.shape.radiusSm,
     background: theme.vars.palette.background.secondary,
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
     fontWeight: 600,
   }),
   titles: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' },
-  chips: { display: 'flex', flexWrap: 'wrap', gap: '0.25rem' },
+  chips: { display: 'flex', flexWrap: 'wrap', gap: 0.5 },
   title: {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -201,11 +201,11 @@ const styles: Record<string, SxProps<Theme>> = {
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
-    gap: '0.5rem',
+    gap: 1,
     minHeight: '1.25rem',
     // Room for the heart, which sits beside the link at the card's corner.
     paddingRight: '3.5rem',
   },
   // Room for Try as well, beside the heart.
-  footerWithTry: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', minHeight: '1.25rem', paddingRight: '7.5rem' },
+  footerWithTry: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, minHeight: '1.25rem', paddingRight: '7.5rem' },
 };

@@ -18,10 +18,10 @@ describe('system notices setting', () => {
 });
 
 describe('systemNoticeText', () => {
-  it('titles the notice with the kind and shows the message, links as their text', () => {
+  it('titles the notice in words and shows the message, links as their text', () => {
     const notification = { id: '1', eventType: 'workspace_reclaim_requested', meta: { message: 'Open [the thread](/chat/7) to take it back' } } as unknown as NormalizedNotification;
     const { title, body } = systemNoticeText(notification);
-    expect(title).toBe('Workspace reclaim requested');
+    expect(title).toBe('A work thread was asked back');
     expect(body).not.toContain('](');
     expect(body).toContain('to take it back');
   });

@@ -125,7 +125,7 @@ function AgentOverview({
       : ` · ${t('marketplace.card.publisher', 'by {{name}}', { name: listing.publisher.name })}`;
   return (
     <ListingBlock id="overview" title={t('marketplace.listing.overview', 'Overview')}>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('marketplace.listing.category', 'Category: {{category}}', {
           category: listing.category || t('marketplace.listing.noCategory', 'None'),
         })}

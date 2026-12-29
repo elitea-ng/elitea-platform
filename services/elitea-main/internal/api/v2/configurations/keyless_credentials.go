@@ -28,7 +28,7 @@ import (
 // caller's.
 
 const keylessCredentialPlatformOnlyMessage = `data.auth_mode "workload_identity" is accepted only for a ` +
-	`platform provider (Administration, LLM providers): a project credential must hold its own key`
+	`platform provider (Console › Models and spend › Providers and models): a project credential must hold its own key`
 
 type platformCredentialWriteKey struct{}
 
@@ -110,7 +110,7 @@ func refuseUnsavedKeylessCheck(configType string, data map[string]any) (string, 
 	}
 	if mode == configurationapp.CredentialAuthModeWorkloadIdentity {
 		return "A keyless (workload identity) provider is tested after it is saved, " +
-			"from Administration, LLM providers.", true
+			"from Console › Models and spend › Providers and models.", true
 	}
 	return "", false
 }

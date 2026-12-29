@@ -1,20 +1,17 @@
 /**
- * ROUTE-062 `/settings/notifications` — notification center settings page.
- *
- * The page itself is `routes/-pages/Notifications.tsx`. This file holds the
- * route definition only, and it does not export the component — see
- * `tokens.tsx` for why that matters to the bundle budget (issue #493).
+ * `/settings/notifications` — the old address of the notification centre,
+ * now `/notifications`. It stays for good: the server stores this address in
+ * the links of security signal pushes and rows, and people bookmarked it.
+ * The redirect keeps the query (`?notification=<id>` opens the pushed row).
  */
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 import { pickParams } from '@/routes/-search/params';
-import { RouteError, RoutePending } from '@/routes/-ui/RouteStatus';
-import { NotificationsPage } from '@/routes/-pages/Notifications';
 
 export const Route = createFileRoute('/_shell/settings/notifications')({
-  // `notification`: the pushed row to highlight (ADR-0058 E5.8 follow-up).
   validateSearch: pickParams('notification'),
-  pendingComponent: RoutePending,
-  errorComponent: RouteError,
-  component: NotificationsPage,
+  beforeLoad: ({ search }) => {
+    // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router's beforeLoad redirect contract: throw the Response redirect() returns, not an Error.
+    throw redirect({ to: '/notifications', search: { notification: search.notification }, replace: true });
+  },
 });

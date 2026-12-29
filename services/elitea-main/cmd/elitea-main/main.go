@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
 	"log/slog"
 	"net/http"
 	"os"
@@ -118,6 +117,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/chathistory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -2447,6 +2447,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if unsecreterErr != nil {
 			return fmt.Errorf("compose DeepWiki unsecreter: %w", unsecreterErr)
 		}
+		deepwikiUnsecreter = deepwikiUnsecreter.WithHostsRequirement(func(ctx context.Context) (bool, error) {
+			return platformconfig.LoadRequireSecretHosts(ctx, pool)
+		})
 		deepwikiConfigurations, configurationsErr := dbrepos.NewCurrentConfigurationsRepository(pool)
 		if configurationsErr != nil {
 			return fmt.Errorf("compose DeepWiki configuration reader: %w", configurationsErr)
@@ -3786,6 +3789,18 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		toolkitReconcilerErr = startToolkitDeletionReconciler(ctx, toolkitReconciler, journal, logger)
 	}
 
+	// The runner of project backups and restores (issue 3920): the router builds
+	// it over its own handlers, and the process starts it when background work
+	// may start. A self-check starts nothing.
+	startProjectBackups := func(runner *projectbackup.Runner) {
+		if !backgroundWorkMayStart() {
+			return
+		}
+		runner.Logger = logger
+		runner.MayStart = backgroundWorkMayStart
+		go runner.Run(ctx)
+	}
+
 	// The browser edge (#1359 P2, P3): /app and /docs relayed to the web
 	// container, `/` redirected to /app/. Compose sets it, and the chart sets
 	// it to the elitea-web Service whenever it renders one.
@@ -3951,6 +3966,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		GovernedMCPOutbound:           governedMCPComposed.Outbound,
 		WebUpstream:                   webUpstream,
 		OnProjectProvisioner:          startDeletionReconciler,
+		OnProjectBackups:              startProjectBackups,
 		OnToolkitCleanupJournal:       startToolkitReconciler,
 		ProjectCleanupContext:         ctx,
 		ProjectDeleteBudget:           projectDeleteBudget,

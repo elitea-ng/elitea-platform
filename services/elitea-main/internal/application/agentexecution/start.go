@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 	"github.com/google/uuid"
@@ -165,7 +166,11 @@ type CurrentApplicationTarget struct {
 	// binding, so an agent re-added later is re-seeded under since_joined.
 	ParticipantJoinedAt string
 	InternalTools       json.RawMessage
-	OriginalSource      *scope.SourceReference
+	// KeepReadyToolkits are the names of the toolkits the author keeps ready
+	// (ADR-0073), in the order of the agent page. The worker keeps their tool
+	// definitions in every model request, while they fit the model.
+	KeepReadyToolkits []string
+	OriginalSource    *scope.SourceReference
 	// Release is the agent release the run executes (release.go); nil for
 	// a run of a draft, of a version published before releases existed, or
 	// of the catalogue. When set, VersionDetails and SourceVersionDetails
@@ -247,6 +252,10 @@ type CurrentApplicationStartRequest struct {
 	// withdrawn. Zero runs the participant's version, which is the
 	// application's published release when that version is published.
 	ReleaseID objectids.ReleaseID
+	// TimeZone is the IANA zone of the person's device (issue 4932): the zone
+	// of the date every agent of the run is told. Empty, or a zone this
+	// service does not know: UTC.
+	TimeZone string
 	// AssertedScope is the scope of the caller's verified delegation
 	// assertion (ADR-0044 decision 4); nil without one. See
 	// SubmitRequest.AssertedScope.
@@ -764,6 +773,7 @@ func currentApplicationInputWithView(
 		"version_id":      target.ApplicationVersionID,
 		"variables":       json.RawMessage(target.Variables),
 		"version_details": json.RawMessage(versionDetails),
+		runClockMember:    runClockInput(request.TimeZone),
 	}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {
@@ -853,6 +863,12 @@ func currentApplicationInputWithView(
 	}
 	if stepsLimit != nil {
 		input.StepsLimit = stepsLimit
+	}
+	// ADR-0073: what the author keeps ready, toolkits in the order of the page
+	// and then the modules.
+	input.KeepReadyToolkits = slices.Clone(target.KeepReadyToolkits)
+	if meta, isObject := version["meta"].(map[string]any); isObject {
+		input.KeepReadyModules = keepready.Modules(meta)
 	}
 	input.ContextView = contextViewInput(view.Settings, target.ParticipantJoinedAt, modelContextLimits, input.ChatHistory, input.ChatHistoryRefs)
 	return input, view, nil

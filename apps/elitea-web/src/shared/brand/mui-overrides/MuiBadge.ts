@@ -8,11 +8,11 @@ export const MuiBadge: EliteaComponents['MuiBadge'] = {
   styleOverrides: {
     badge: ({ theme }) => ({
       ...typeScale(theme.typography.labelSmall),
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
       height: sizeRem(16),
       minWidth: sizeRem(16),
       borderRadius: theme.vars.shape.radiusMd,
-      padding: `0 ${theme.spacing(0.5625)}`,
+      padding: theme.spacing(0, 0.5),
       background: theme.vars.palette.background.tabButton.active,
     }),
   },

@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "За замовчуванням увімкнено",
   "features.cloudExecutorSwitch.option.off": "Вимкнено",
   "features.cloudExecutorSwitch.option.on": "Увімкнено",
-  "features.cloudExecutorSwitch.platformOff": "Хмарний виконавець вимкнено для цього розгортання, тому надсилання в хмару вимкнено в усіх проєктах. Адміністратор може ввімкнути його в розділі «Адмін», «Конфігурація», «Хмарний виконавець».",
+  "features.cloudExecutorSwitch.platformOff": "Хмарний виконавець вимкнено для цього розгортання, тому надсилання в хмару вимкнено в усіх проєктах. Адміністратор може ввімкнути його в розділі Консоль › Платформа › Клієнтські застосунки › Налаштування.",
   "features.cloudExecutorSwitch.project.section": "Надсилання в хмару (хмарний виконавець)",
   "features.cloudExecutorSwitch.readOnly.project": "Змінити це може лише адміністратор проєкту.",
   "features.cloudExecutorSwitch.source.default": "Використовується значення за замовчуванням для проєктів",

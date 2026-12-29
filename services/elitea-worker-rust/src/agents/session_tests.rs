@@ -3122,6 +3122,7 @@ async fn checkpoint_inspection_admits_summary_preparation_before_model_binding()
         context_window_fallback: false,
         max_output_fallback: false,
         max_input_tokens: None,
+        send_all_tools: false,
     });
     let profile = OrdinaryNoToolProfile::validate(&request).unwrap();
     let plan = OrdinaryNativeAgentPlan::from_authorized(
@@ -3895,7 +3896,7 @@ async fn an_approved_effectful_sensitive_call_runs_once_at_the_root() {
 /// Sub-agents (#1226) are bound last, over every toolset bound before them,
 /// and a child is never offered a tool that needs a confirmation (the
 /// workspace command's conditional entry included): it has no way to ask.
-/// The nested applications and Smart Tools Selection's meta-tools are not
+/// The nested applications are not
 /// offered either.
 #[test]
 fn subagents_see_the_bound_toolsets_less_what_needs_a_person() {
@@ -3906,11 +3907,7 @@ fn subagents_see_the_bound_toolsets_less_what_needs_a_person() {
     let seen = Arc::new(Mutex::new(None));
     let record = Arc::clone(&seen);
     let _runtime = OrdinaryRuntimeBindings::new(
-        vec![
-            named("github"),
-            named("elitea_nested_applications"),
-            named(elitea_agent_runtime::lazy_tools::TOOLSET_NAME),
-        ],
+        vec![named("github"), named("elitea_nested_applications")],
         sensitive,
         DelegatedAuthorizationCatalog::default(),
         ApplicationRuntimeProjection::default(),
@@ -5386,3 +5383,5 @@ fn a_nested_childs_wait_parks_the_root_and_resumes_through_the_parent() {
     );
     assert!(super::provider_bridge::nested_external_wait_authority(None).is_none());
 }
+
+mod deferred_equivalence;

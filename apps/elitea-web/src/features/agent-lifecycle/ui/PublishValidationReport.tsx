@@ -95,5 +95,5 @@ export function PublishValidationReport({ validation }: PublishValidationReportP
   );
 }
 
-const sectionSx: SxProps<Theme> = { marginTop: '0.75rem' };
+const sectionSx: SxProps<Theme> = { marginTop: 1.5 };
 const listSx: SxProps<Theme> = { margin: 0, paddingLeft: '1.25rem' };

@@ -187,6 +187,13 @@ updates:
       - "libs/rust/vendor/**"
       - "**/vendor/**"
     ignore:
+      # html-to-markdown-rs 4.2.0 (measured on the 2026-12-29 dependency PR)
+      # escapes brackets in page text, so our image descriptions reach the model
+      # and the index as `\[Image ...\]` and two Confluence attachment tests
+      # fail. The change of what is indexed is made on purpose in #4935, which
+      # also removes this entry. In all three cargo entries.
+      - dependency-name: html-to-markdown-rs
+        versions: [">= 4.2.0"]
       # libs/rust/office-core pins zavora-slide, zavora-docx and zavora-xlsx
       # exactly, and its sub-crates move only with them (ADR-0032 decision 5):
       # a bump is a reviewed PR that reruns the hostile corpus, never a scanner
@@ -317,6 +324,13 @@ updates:
       - "libs/rust/vendor/**"
       - "**/vendor/**"
     ignore:
+      # html-to-markdown-rs 4.2.0 (measured on the 2026-12-29 dependency PR)
+      # escapes brackets in page text, so our image descriptions reach the model
+      # and the index as `\[Image ...\]` and two Confluence attachment tests
+      # fail. The change of what is indexed is made on purpose in #4935, which
+      # also removes this entry. In all three cargo entries.
+      - dependency-name: html-to-markdown-rs
+        versions: [">= 4.2.0"]
       # libs/rust/office-core pins zavora-slide, zavora-docx and zavora-xlsx
       # exactly, and its sub-crates move only with them (ADR-0032 decision 5):
       # a bump is a reviewed PR that reruns the hostile corpus, never a scanner
@@ -385,6 +399,13 @@ updates:
       - "libs/rust/vendor/**"
       - "**/vendor/**"
     ignore:
+      # html-to-markdown-rs 4.2.0 (measured on the 2026-12-29 dependency PR)
+      # escapes brackets in page text, so our image descriptions reach the model
+      # and the index as `\[Image ...\]` and two Confluence attachment tests
+      # fail. The change of what is indexed is made on purpose in #4935, which
+      # also removes this entry. In all three cargo entries.
+      - dependency-name: html-to-markdown-rs
+        versions: [">= 4.2.0"]
       # libs/rust/office-core pins zavora-slide, zavora-docx and zavora-xlsx
       # exactly, and its sub-crates move only with them (ADR-0032 decision 5):
       # a bump is a reviewed PR that reruns the hostile corpus, never a scanner
