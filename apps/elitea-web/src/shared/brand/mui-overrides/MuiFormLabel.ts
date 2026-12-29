@@ -15,13 +15,18 @@ import { typeScale } from '../typeScale';
 /*
  * A focused label takes the focus ring's colour (brand guide v3: `signal`),
  * not MUI's `primary.main`: dark Indigo is 2.69:1 on `elevated`, under AA for
- * text. An error label keeps MUI's error colour.
+ * text. An error label and its asterisk read `role.danger`, not MUI's
+ * `error.main`: that red is a fill, 4.04:1 as text on the dark page.
  */
 export const MuiFormLabel: EliteaComponents['MuiFormLabel'] = {
   styleOverrides: {
     root: ({ theme }) => ({
       ...typeScale(theme.typography.labelMedium),
       '&.Mui-focused:not(.Mui-error)': { color: theme.vars.palette.focus.ring },
+      '&.Mui-error': { color: theme.vars.palette.role.danger },
+    }),
+    asterisk: ({ theme }) => ({
+      '&.Mui-error': { color: theme.vars.palette.role.danger },
     }),
   },
 };

@@ -1,3 +1,4 @@
+import { within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -61,6 +62,34 @@ describe('RadioButtonGroup', () => {
     );
     await user.click(getByRole('radio', { name: /^Option A/ }));
     expect(onChange).toHaveBeenCalledWith('a');
+  });
+
+  it('keeps the choice of each group when two groups stand on one page', async () => {
+    const user = userEvent.setup();
+    const { getByRole } = renderWithTheme(
+      <>
+        <RadioButtonGroup
+          items={ITEMS}
+          defaultValue="b"
+          onChange={() => {}}
+          aria-label="First"
+        />
+        <RadioButtonGroup
+          items={ITEMS}
+          defaultValue="b"
+          onChange={() => {}}
+          aria-label="Second"
+        />
+      </>,
+    );
+    const first = within(getByRole('radiogroup', { name: 'First' }));
+    const second = within(getByRole('radiogroup', { name: 'Second' }));
+    expect(first.getByRole('radio', { name: 'Option B' })).toBeChecked();
+
+    await user.click(second.getByRole('radio', { name: /^Option A/ }));
+
+    expect(second.getByRole('radio', { name: /^Option A/ })).toBeChecked();
+    expect(first.getByRole('radio', { name: 'Option B' })).toBeChecked();
   });
 
   it('disables an individual item', () => {
