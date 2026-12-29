@@ -22,8 +22,13 @@
 Elitea AI is the workspace where a company uses AI every day, and the gateway
 that keeps that use under control. Teams chat, build agents and run pipelines
 on web and desktop. Administrators set identity, roles, budgets and
-guardrails in a separate Console. You run the whole platform yourself, on
-infrastructure you control. It is open source under the Apache-2.0 licence.
+guardrails in a separate Console.
+
+It is platform-agnostic. Run it on-premises, in your cloud, or on one
+machine. Connect the models and the AI gateway you already use. Integrate
+the tools your teams already work in. You run the whole platform yourself,
+on infrastructure you control. It is open source under the Apache-2.0
+licence.
 
 Agents are part of the story. They are not the whole story.
 
@@ -92,16 +97,28 @@ happened.
 - **Credential vault**: provider keys and toolkit credentials stay in a
   vault. Projects use them without seeing them. Some providers need no key
   at all, through workload identity.
-- **Your providers**: bring the model providers you already pay for. Elitea
-  AI calls them with credentials you store, under rules you set.
+- **Your providers, your gateway**: bring OpenAI, Anthropic, Azure OpenAI,
+  Amazon Bedrock, Google Vertex AI or EPAM AI DIAL. Or point Elitea AI at
+  Ollama, vLLM, or any OpenAI-compatible gateway you already run. Elitea AI
+  calls them with credentials you store, under rules you set.
 
 ## Integrations on both sides
 
-- **In the workspace**, toolkits connect Jira, GitHub, Confluence, Azure
-  DevOps, GitLab, Bitbucket, Slack, Salesforce, ServiceNow, SharePoint,
-  Figma, Sonar, Xray, Zephyr Scale and more. The
+Elitea AI is built to be integrated. The named integrations, grouped:
+
+| Group | Integrations |
+|---|---|
+| Engineering and delivery | GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Confluence, Sonar, Postman, Kubernetes, Keycloak |
+| Business and knowledge | Salesforce, ServiceNow, Slack, SharePoint, Figma, Aha!, Rally, Google Places, PowerPoint |
+| Testing and quality | Xray, Zephyr Scale, Zephyr Enterprise, TestRail, qTest, TestIO, Report Portal, Carrier |
+| Data and search | SQL databases, Elasticsearch, BigQuery, Azure AI Search, OpenAPI services, web search |
+| Security and operations | Splunk, Microsoft Sentinel, Datadog, Elastic, Google SecOps, MCP, Argo CD, Helm |
+| Models and gateways | OpenAI, Anthropic, Azure OpenAI, Amazon Bedrock, Google Vertex AI, EPAM AI DIAL, Ollama, vLLM, OpenAI-compatible gateways |
+
+- **In the workspace**, toolkits connect the systems above, from Jira and
+  GitHub to Salesforce and ServiceNow. The
   [toolkit catalogue](https://elitea-ng.github.io/elitea-platform/reference/toolkit-catalogue)
-  lists every type.
+  lists every type. Toolkit credentials stay in the project vault.
 - **Over MCP, both ways**: call your agents from Claude Code, Cursor or
   VS Code. Connect remote MCP servers as tools in Elitea AI. Nothing is
   exposed by default.
@@ -126,6 +143,20 @@ happened.
 | Desktop (macOS, Windows, Linux) | The same workspace, plus local work in your folders. Builds are attached to [releases](https://github.com/elitea-ng/elitea-platform/releases). The macOS build is signed and notarised. The Windows and Linux builds are not signed yet. |
 | Mobile (iOS, Android) | An Expo app (`apps/elitea-mobile`). Connect it to a deployment by address or by connect link. |
 | Command line | The `elitea` command (`apps/elitea-cli`). Install it with `npm install -g @elitea-ng/cli@beta`. Sign in, print a token, ask an agent, and keep agents and pipelines as files in Git. |
+
+## Runs where your business runs
+
+- **On-premises**: install the Helm chart on your own Kubernetes cluster.
+  Manage it with Argo CD if you use GitOps. You bring PostgreSQL,
+  S3-compatible object storage and an ingress controller.
+- **In your cloud**: the same chart runs on managed Kubernetes. A worked
+  example deploys on Google Cloud with GKE and Argo CD. Nothing in the
+  platform needs a vendor cloud account.
+- **On one machine**: the Compose stack runs the whole platform on one
+  host, for evaluation and small teams.
+
+Identity is platform-agnostic too: sign in through your OIDC or SAML
+provider, and provision users and groups over SCIM.
 
 ## Get started
 

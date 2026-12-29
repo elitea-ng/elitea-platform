@@ -1,0 +1,65 @@
+---
+/**
+ * The landing hero visual: a designed illustration, not a screenshot.
+ * It shows the business shape of the platform: teams in one workspace,
+ * one governed gateway, and the deployment choices. The caption on the
+ * page says it is an illustration. Colours are the docs theme tokens:
+ * neutrals carry it, Indigo is the primary, Violet marks AI, and the
+ * single orange dot is the live marker in the mark.
+ */
+const teams = ['Support', 'Engineering', 'Sales', 'Finance'];
+const controls = ['SSO and roles', 'Budgets', 'Guardrails', 'Audit and SIEM'];
+const places = ['On-premises', 'Your cloud', 'One machine'];
+---
+
+<figure class="docs-hero-visual not-content" role="img" aria-label="Illustration of Elitea AI: support, engineering, sales and finance teams work in one workspace. One gateway applies SSO, budgets, guardrails and audit. The platform runs on-premises, in your cloud, or on one machine.">
+  <div class="docs-hero-visual__window">
+    <div class="docs-hero-visual__bar">
+      <span class="docs-hero-visual__mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="docs-hero-visual__title">Elitea AI workspace</span>
+      <span class="docs-hero-visual__live"><span class="docs-hero-visual__dot" aria-hidden="true"></span>Web and desktop</span>
+    </div>
+    <div class="docs-hero-visual__body">
+      <nav class="docs-hero-visual__teams" aria-hidden="true">
+        <p class="docs-hero-visual__eyebrow">Teams</p>
+        {teams.map((team, index) => (
+          <span class:list={['docs-hero-visual__team', { 'docs-hero-visual__team--active': index === 0 }]}>{team}</span>
+        ))}
+        <p class="docs-hero-visual__eyebrow">Shared</p>
+        <span class="docs-hero-visual__team">Marketplace</span>
+        <span class="docs-hero-visual__team">Agents and pipelines</span>
+      </nav>
+      <div class="docs-hero-visual__chat">
+        <p class="docs-hero-visual__ask">Summarise this week&rsquo;s support escalations. Link the tickets and the runbooks.</p>
+        <div class="docs-hero-visual__answer">
+          <p class="docs-hero-visual__answer-head"><span class="docs-hero-visual__ai" aria-hidden="true"></span>Support agent</p>
+          <p>Three themes drive the queue: sign-in, billing exports and slow search. Each theme links to its tickets, owners and next step.</p>
+          <p class="docs-hero-visual__sources">
+            <span>Jira</span><span>Confluence</span><span>SharePoint</span><span>Slack</span>
+          </p>
+        </div>
+        <div class="docs-hero-visual__cards" aria-hidden="true">
+          <span><strong>Engineering</strong>Release notes from GitHub</span>
+          <span><strong>Sales</strong>Account briefs from Salesforce</span>
+          <span><strong>Finance</strong>Invoice checks over SQL</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="docs-hero-visual__side">
+    <section class="docs-hero-visual__panel">
+      <p class="docs-hero-visual__eyebrow">One AI gateway</p>
+      <ul>
+        {controls.map((control) => <li>{control}</li>)}
+      </ul>
+      <p class="docs-hero-visual__note">Your models. Your gateway. Your rules.</p>
+    </section>
+    <section class="docs-hero-visual__panel">
+      <p class="docs-hero-visual__eyebrow">Runs where you run</p>
+      <p class="docs-hero-visual__places">
+        {places.map((place) => <span>{place}</span>)}
+      </p>
+      <p class="docs-hero-visual__note">Kubernetes with Helm, or Compose on one host.</p>
+    </section>
+  </div>
+</figure>

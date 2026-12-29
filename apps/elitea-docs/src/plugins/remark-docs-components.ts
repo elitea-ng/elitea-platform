@@ -19,6 +19,8 @@ const IMPORTS: Record<string, string> = {
   Check: 'callouts/Check.astro',
   Frame: 'Frame.astro',
   HeroActions: 'HeroActions.astro',
+  HeroVisual: 'HeroVisual.astro',
+  IntegrationsWall: 'IntegrationsWall.astro',
   Icon: 'Icon.astro',
   Info: 'callouts/Info.astro',
   Note: 'callouts/Note.astro',

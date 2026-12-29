@@ -1,10 +1,10 @@
 ---
 title: "Elitea AI"
-description: "Elitea AI is a self-hosted AI workspace and gateway. Teams chat and build agents on web and desktop. SSO, roles, budgets, guardrails, toolkits and audit keep AI under your control."
+description: "Elitea AI is the AI core your organisation runs itself: a platform-agnostic workspace and gateway for web and desktop, with SSO, roles, budgets, guardrails, integrations and audit. Run it on-premises, in your cloud, or on one machine."
 template: splash
 hero:
   title: "The AI core your organisation runs itself"
-  tagline: "Elitea AI is the workspace where your teams use AI every day, on web and desktop. One AI gateway, SSO, roles, guardrails and audit keep that work under your control. Agents and pipelines are part of it, not the whole story."
+  tagline: "Elitea AI is the workspace where your teams use AI every day, on web and desktop. One AI gateway, SSO, roles, guardrails and audit keep that work under your control. It is platform-agnostic: run it on-premises, in your cloud, or on one machine, and connect your models, your gateway and your tools. Agents and pipelines are part of it, not the whole story."
 ---
 
 <HeroActions
@@ -15,15 +15,20 @@ hero:
   tertiaryLabel="View on GitHub"
   tertiaryHref="https://github.com/elitea-ng/elitea-platform"
 >
-  Self-hosted · Apache-2.0 · Web, desktop, mobile and command-line clients
+  Platform-agnostic · On-premises or cloud · Apache-2.0
 </HeroActions>
 
-<Screenshot
-  id="catalog-agents"
-  alt="The Marketplace page in a seeded demo project. One published agent card appears under Popular in your organisation and under All agents. Browse filters for kind, publisher and risk tier sit on the right."
-/>
+<HeroVisual />
 
-<p class="docs-landing-caption">The Marketplace in a seeded demo project. The project holds one published agent, so the lists are short.</p>
+<p class="docs-landing-caption">An illustration, not a screenshot. Teams work in one workspace. The gateway governs every model call. You choose where the platform runs.</p>
+
+## Connects to the stack you already run
+
+Elitea AI is built to be integrated. Toolkits bring your business systems into the workspace. Backend integrations send audit and security records to your operators. Model providers and gateways connect through one governed path. Credentials stay in the project vault.
+
+<IntegrationsWall />
+
+The [toolkit catalogue](/reference/toolkit-catalogue) lists every toolkit type. The [integrations documentation](/integrations/mcp/mcp-server) covers MCP, SIEM export, webhooks and the REST API.
 
 ## Web and desktop, where the work happens
 
@@ -89,7 +94,7 @@ Every model call from agents, DeepWiki and Inventory passes through one gateway.
     Provider keys and toolkit credentials stay in a vault. Projects use them without seeing them. Some providers need no key at all, through workload identity.
   </Card>
   <Card title="Your providers" icon="plug" href="/getting-started/configure-ai-provider">
-    Bring the model providers you already pay for. Elitea AI calls them with credentials you store, under rules you set.
+    Bring OpenAI, Anthropic, Azure OpenAI, Amazon Bedrock, Google Vertex AI or EPAM AI DIAL. Or point Elitea AI at Ollama, vLLM, or any OpenAI-compatible gateway you already run.
   </Card>
 </CardGroup>
 
@@ -97,7 +102,7 @@ Every model call from agents, DeepWiki and Inventory passes through one gateway.
 
 Elitea AI connects to the tools your teams use, and to the systems your operators run.
 
-**In the workspace**, toolkits connect Jira, GitHub, Confluence, Azure DevOps, GitLab, Bitbucket, Slack, Salesforce, ServiceNow, SharePoint, Figma, Sonar, Xray, Zephyr Scale and more. The [toolkit catalogue](/reference/toolkit-catalogue) lists every type. Credentials stay in the project vault.
+**In the workspace**, toolkits connect the systems in the wall above, from Jira and GitHub to Salesforce and ServiceNow. Test teams get Xray, Zephyr, TestRail and qTest in the same catalogue. Credentials stay in the project vault.
 
 **Over MCP, both ways.** Call your agents from Claude Code, Cursor or VS Code. Connect remote MCP servers as tools in Elitea AI. Nothing is exposed by default. See [MCP server](/integrations/mcp/mcp-server).
 
@@ -136,13 +141,23 @@ Connect the toolkits your teams need. Then chat, build agents and publish them t
 </Step>
 </Steps>
 
-## Run it yourself
+## Platform-agnostic: runs where your business runs
 
-Elitea AI is self-hosted and open source under the Apache-2.0 licence. You run it on infrastructure you control. Your prompts, credentials and records stay in your deployment. Model calls go to the providers you configure.
+Elitea AI does not tie you to a vendor cloud, a model provider or a deployment shape. You run it on infrastructure you control, under the Apache-2.0 licence. Your prompts, credentials and records stay in your deployment. Model calls go to the providers and gateways you configure.
 
-The Compose stack runs on one host, for evaluation and small teams. It bundles PostgreSQL, NATS, object storage (RustFS) and Qdrant.
+<CardGroup cols={3}>
+  <Card title="On-premises" icon="server" href="/deployment/overview">
+    Install the Helm chart on your own Kubernetes cluster. Manage it with Argo CD if you use GitOps. You bring PostgreSQL, S3-compatible object storage and an ingress controller.
+  </Card>
+  <Card title="In your cloud" icon="cloud" href="/deployment/gke-argocd">
+    The same chart runs on managed Kubernetes. A worked example deploys on Google Cloud with GKE and Argo CD. Nothing in the platform needs a vendor cloud account.
+  </Card>
+  <Card title="On one machine" icon="monitor" href="/getting-started/install">
+    The Compose stack runs the whole platform on one host, for evaluation and small teams. It bundles PostgreSQL, NATS, object storage (RustFS) and Qdrant.
+  </Card>
+</CardGroup>
 
-The Helm chart installs Elitea AI on Kubernetes. It bundles NATS and Qdrant. You bring PostgreSQL, object storage and an ingress controller.
+Identity is platform-agnostic too. Sign in through your OIDC or SAML provider, and provision users and groups over SCIM. Models are your choice: a hosted provider, a self-hosted Ollama or vLLM server, or an OpenAI-compatible gateway in front of either.
 
 Start with [Install Elitea](/getting-started/install). For Kubernetes, read the [deployment overview](/deployment/overview) and [Install with Helm](/deployment/helm-install).
 
