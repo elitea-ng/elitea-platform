@@ -367,22 +367,6 @@
       "notes": "Light counterpart."
     },
     {
-      "file": "settings-personalization.dark.jpeg",
-      "route": "/settings/personalization",
-      "targetComponent": "src/pages/settings/Personalization.tsx",
-      "theme": "dark",
-      "wiringStatus": "wired",
-      "notes": "Centred avatar + name + email, then GENERAL (Default Personality select, Default User Instructions), DEFAULT CONTEXT MANAGEMENT (toggle, Max Context Tokens 64000, Preserve Recent Messages 5), nested DEFAULT SUMMARIZATION (toggle, instructions, Target Summary Tokens 4096). Reached from the user chip in the rail, not the Settings sub-nav."
-    },
-    {
-      "file": "settings-personalization.light.jpeg",
-      "route": "/settings/personalization",
-      "targetComponent": "src/pages/settings/Personalization.tsx",
-      "theme": "light",
-      "wiringStatus": "wired",
-      "notes": "Light counterpart; toggles are magenta."
-    },
-    {
       "file": "agents-hub-modal-confluence.dark.jpeg",
       "route": "/marketplace",
       "targetComponent": "src/pages/marketplace/ui/AgentListing.tsx",
@@ -1403,6 +1387,26 @@
       "notes": "The outbound e-mail settings: the eight-control form, the per-field source tag (database / environment / unset), the write-only password with its \"no password stored\" placeholder, and the test-message box. This stack configures no relay, so the reference is the \"not configured\" state with the server's own reason — the honest finished screen, not scaffolding.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-email-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/console/ai-instructions",
+      "targetComponent": "src/pages/admin/AiInstructions.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The AI instructions table: what each is called, where it is used, built-in or changed, edit and reset. The stack stores no changed text, so every row reads Built-in.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
+      "route": "/console/ai-instructions",
+      "targetComponent": "src/pages/admin/AiInstructions.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The AI instructions table: what each is called, where it is used, built-in or changed, edit and reset. The stack stores no changed text, so every row reads Built-in.",
+      "surface": "admin",
+      "baseline": null
     },
     {
       "file": null,

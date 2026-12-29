@@ -10,7 +10,7 @@
  *  - a member without `users.view` (a live 403 on
  *    `GET /api/v2/console/users/default/00000001-0000-4000-8001-000000000000`) saw the header and blank space;
  *  - a failed fetch fell through to `UsersTable`'s `users.length === 0`
- *    branch and stated "No users", which is not known to be true.
+ *    branch and stated "No members", which is not known to be true.
  *
  * The third state matters just as much: `usePermissionSet` answers an EMPTY
  * set while the permission request is in flight, so a banner gated on
@@ -77,9 +77,9 @@ describe('UsersPageContent', () => {
     );
 
     expect(screen.getByText('The system did not load the project members.')).toBeInTheDocument();
-    // "No users" is a claim about the project, and a failed request supports
+    // "No members" is a claim about the project, and a failed request supports
     // no such claim. The error must REPLACE the table, not sit beside it.
-    expect(screen.queryByText('No users')).not.toBeInTheDocument();
+    expect(screen.queryByText('No members')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe('UsersPageContent', () => {
   it('renders the member list once the request succeeds', () => {
     renderWithTheme(<UsersPageContent {...makeProps()} />);
 
-    expect(screen.getByText('No users')).toBeInTheDocument();
+    expect(screen.getByText('No members')).toBeInTheDocument();
     expect(
       screen.queryByText('You do not have permission to view the project members.'),
     ).not.toBeInTheDocument();

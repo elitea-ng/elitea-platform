@@ -59,6 +59,11 @@ data:
     {{- if $r.imageGenerationModel }}
     {{- $_ := set $config "image_generation_model" $r.imageGenerationModel }}
     {{- end }}
+    {{- /* How tool definitions reach a model (ADR-0073): automatic or full.
+    Written only when set; the worker then runs automatic. */}}
+    {{- if $r.toolSurface }}
+    {{- $_ := set $config "tool_surface" $r.toolSurface }}
+    {{- end }}
     {{- /* The egress allowlist of the web toolkits' provider calls (#1238).
     Written only when set; the worker then allows every provider origin its
     registry declares. */}}

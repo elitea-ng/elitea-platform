@@ -1,5 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+
+import ButtonBase from '@mui/material/ButtonBase';
 
 import { COLOR_SCHEME_ATTRIBUTE, FONT_FACE_STYLE_ATTRIBUTE } from '@/shared/brand';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
@@ -54,17 +56,34 @@ describe('foundation page frame', () => {
     }
   });
 
-  it('puts the wrapper it is given around each copy of each block, and nothing else', () => {
+  it('takes its samples out of the Tab order, also one drawn later', async () => {
     const { container } = renderWithTheme(
-      <Schemes wrap={(block) => <section data-wrapper>{block}</section>}>
-        <Example label="First">a</Example>
-        <Example label="Second">b</Example>
+      <Schemes>
+        <button type="button">first</button>
       </Schemes>,
     );
-    expect(container.querySelectorAll('[data-wrapper]')).toHaveLength(4);
+    for (const button of container.querySelectorAll('button')) expect(button.tabIndex).toBe(-1);
+    const late = document.createElement('button');
+    halves(container, 'dark')[0]?.append(late);
+    await waitFor(() => expect(late.tabIndex).toBe(-1));
+    late.remove();
   });
 
-  it('keeps a layout child whole when no wrapper is given', () => {
+  it('keeps a button out of the Tab order when it turns on later', async () => {
+    const sample = (disabled: boolean) => (
+      <Schemes>
+        <ButtonBase disabled={disabled}>Delete</ButtonBase>
+      </Schemes>
+    );
+    const { rerender } = renderWithTheme(sample(true));
+    rerender(sample(false));
+    for (const button of screen.getAllByRole('button', { name: 'Delete' })) {
+      expect(button).toBeEnabled();
+      await waitFor(() => expect(button.tabIndex).toBe(-1));
+    }
+  });
+
+  it('keeps a layout child whole that holds examples', () => {
     const { container } = renderWithTheme(
       <Schemes>
         <div data-layout>
@@ -120,6 +139,60 @@ describe('foundation page frame', () => {
     const cell = container.querySelector(cellSelector('small', 'disabled'));
     expect(cell?.querySelector('button')).toBeDisabled();
     expect(container.querySelectorAll(cellSelector('small'))).toHaveLength(2);
+  });
+
+  it('puts the states down and the variants across when it is transposed', () => {
+    const { container } = renderWithTheme(
+      <StateGrid
+        transpose
+        states={['default', 'disabled']}
+        rows={['small', 'large'].map((label) => ({ label, cell: (state) => `${label} ${state}` }))}
+      />,
+    );
+    expect(Array.from(container.querySelectorAll('[data-state]'), (cell) => cell.textContent)).toEqual([
+      'small default',
+      'large default',
+      'small disabled',
+      'large disabled',
+    ]);
+  });
+
+  it('draws a state on the element the row names, not on the first control', () => {
+    renderWithTheme(
+      <StateGrid
+        states={['hover', 'keyboard focus']}
+        rows={[
+          {
+            label: 'panel',
+            target: '[aria-label="Close"]',
+            cell: () => (
+              <>
+                <button type="button">Refresh</button>
+                <button type="button" aria-label="Close" />
+              </>
+            ),
+          },
+        ]}
+      />,
+    );
+    const [hovered, focused] = screen.getAllByRole('button', { name: 'Close' });
+    expect(hovered).toHaveAttribute('data-drawn-hover');
+    expect(focused).toHaveAttribute('data-drawn-focus');
+    for (const refresh of screen.getAllByRole('button', { name: 'Refresh' })) {
+      expect(refresh).not.toHaveAttribute('data-drawn-hover');
+      expect(refresh).not.toHaveAttribute('data-drawn-focus');
+    }
+  });
+
+  it('draws no hover and no press on a disabled control', () => {
+    renderWithTheme(
+      <StateGrid
+        states={['hover', 'pressed']}
+        rows={[{ label: 'off', cell: (state) => <button type="button" disabled aria-label={state} /> }]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'hover' })).not.toHaveAttribute('data-drawn-hover');
+    expect(screen.getByRole('button', { name: 'pressed' })).not.toHaveAttribute('data-drawn-active');
   });
 
   it('declares the brand fonts while the page is shown, and removes them when it closes', () => {

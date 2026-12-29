@@ -13,7 +13,7 @@ export { AI_CONFIG_TOUR_ID };
 export const AI_CONFIG_TOUR_COMPLETION = {
   keepExploring: [
     {
-      label: 'Personal Tokens',
+      label: 'Personal tokens',
       tourId: PERSONAL_TOKENS_TOUR_ID,
     },
   ],

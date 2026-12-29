@@ -52,7 +52,7 @@ async function renderNotificationButton(options: RenderOptions = {}): Promise<An
   const chatRoute = createRoute({ getParentRoute: () => rootRoute, path: '/chat', component: () => <div>chat-page</div> });
   const notificationsRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/settings/notifications',
+    path: '/notifications',
     component: () => <div>notifications-page</div>,
   });
   const routeTree = rootRoute.addChildren([homeRoute, chatRoute, notificationsRoute]);
@@ -89,12 +89,14 @@ async function renderNotificationButton(options: RenderOptions = {}): Promise<An
  * `NotificationListItem.test.tsx`'s own manually-built fixtures.
  */
 function wireNotification(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const id = typeof overrides['id'] === 'string' ? overrides['id'] : '00000001-0000-4000-8001-000000000000';
   return {
-    id: '00000001-0000-4000-8001-000000000000',
-    event_type: 'private_project_created',
+    id,
+    event_type: 'generic',
     created_at: '2026-01-01T00:00:00Z',
     is_seen: false,
-    meta: {},
+    // Each row says something of its own, so no two of them are "equal events" that collapse into one.
+    meta: { message: `Row ${id}` },
     ...overrides,
   };
 }
@@ -310,9 +312,9 @@ describe('NotificationButton — popover', () => {
     const user = userEvent.setup();
     await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
-    expect(await screen.findAllByText('Project was successfully created.')).toHaveLength(2);
+    expect(await screen.findAllByText(/^Row /)).toHaveLength(2);
     expect(screen.getByText('Mark all as read')).toBeInTheDocument();
-    expect(screen.getByText('View all')).toBeInTheDocument();
+    expect(screen.getByText('See all notifications')).toBeInTheDocument();
   });
 
   it('shows an empty state when there are no unread notifications', async () => {
@@ -321,7 +323,92 @@ describe('NotificationButton — popover', () => {
     await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
     expect(await screen.findByText('No new notifications right now')).toBeInTheDocument();
-    expect(screen.queryByText('Mark all as read')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeDisabled();
+  });
+
+  it('shows the same rows as one row with a count, with the plain title and no raw type', async () => {
+    const signal = (n: number) =>
+      wireNotification({
+        id: `0000000${n}-0000-4000-8001-000000000000`,
+        event_type: 'security_signal',
+        created_at: new Date(Date.now() - n * 600_000).toISOString(),
+        meta: { kind: 'signal', signal_type: 'platform.chain_broken', severity: 'critical', message: 'Critical security signal platform.chain_broken on the platform.' },
+      });
+    server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [signal(1), signal(2), signal(3), signal(4)], total: 4 })));
+    const user = userEvent.setup();
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
+    await user.click(screen.getByTestId('sidebar-notification-button'));
+    expect(await screen.findAllByTestId('notification-row')).toHaveLength(1);
+    expect(screen.getByText('Audit chain check failed')).toBeInTheDocument();
+    expect(screen.getByText(/4 times · last 10 minutes ago/)).toBeInTheDocument();
+    expect(screen.queryByText(/chain_broken/)).toBeNull();
+  });
+
+  it('keeps the mark button and the action link in the row without hover or focus', async () => {
+    server.use(
+      http.get(LIST_PATH, () =>
+        HttpResponse.json({
+          rows: [wireNotification({ event_type: 'personal_access_token_expiring', meta: { token_name: 'ci-token' } })],
+          total: 1,
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
+    await user.click(screen.getByTestId('sidebar-notification-button'));
+    const action = await screen.findByRole('link', { name: 'Manage tokens' });
+    expect(action).toHaveAttribute('href', expect.stringContaining('/settings/tokens'));
+    expect(screen.getByRole('button', { name: 'Mark as read' })).toBeVisible();
+    const before = screen.getByTestId('notification-row').outerHTML;
+    await user.hover(screen.getByTestId('notification-row'));
+    expect(screen.getByRole('link', { name: 'Manage tokens' })).toBeVisible();
+    expect(screen.getByTestId('notification-row').outerHTML).toBe(before);
+  });
+
+  it('marks the whole group read when its link is opened', async () => {
+    let sent: unknown;
+    server.use(
+      http.get(LIST_PATH, () =>
+        HttpResponse.json({ rows: [wireNotification({ event_type: 'personal_access_token_expiring', meta: { token_name: 'ci' } })], total: 1 }),
+      ),
+      http.put(LIST_PATH, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    const user = userEvent.setup();
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
+    await user.click(screen.getByTestId('sidebar-notification-button'));
+    await user.click(await screen.findByRole('link', { name: 'Manage tokens' }));
+    await waitFor(() => expect(sent).toMatchObject({ is_seen: true, ids: ['00000001-0000-4000-8001-000000000000'] }));
+  });
+
+  it('shows an error with a retry, not an empty list, when the read fails', async () => {
+    server.use(http.get(LIST_PATH, () => new HttpResponse('404 page not found', { status: 404 })));
+    const user = userEvent.setup();
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
+    await user.click(screen.getByTestId('sidebar-notification-button'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The requested resource was not found!');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('No new notifications right now')).toBeNull();
+  });
+
+  it('asks for every notification, not only the unread ones, under All', async () => {
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get(LIST_PATH, ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.get('limit') === '100') seen.push(url.searchParams.get('only_new'));
+        return HttpResponse.json({ rows: [], total: 0 });
+      }),
+    );
+    const user = userEvent.setup();
+    await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
+    await user.click(screen.getByTestId('sidebar-notification-button'));
+    await waitFor(() => expect(seen).toEqual(['true']));
+    await user.click(screen.getByRole('tab', { name: 'All' }));
+    await waitFor(() => expect(seen.at(-1)).toBeNull());
+    expect(await screen.findByText('No notifications yet')).toBeInTheDocument();
   });
 
   it('"Mark all as read" fires the bulk-mark-seen mutation with ids: "all"', async () => {
@@ -349,15 +436,15 @@ describe('NotificationButton — popover', () => {
     expect(await screen.findByText('Mark all as read')).toBeDisabled();
   });
 
-  it('"View all" navigates to /settings/notifications and closes the popover', async () => {
+  it('"See all notifications" navigates to /notifications and closes the popover', async () => {
     server.use(http.get(LIST_PATH, () => HttpResponse.json({ rows: [wireNotification()], total: 1 })));
     const user = userEvent.setup();
     const router = await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
-    const viewAllButton = await screen.findByText('View all');
+    const viewAllButton = await screen.findByText('See all notifications');
     await user.click(viewAllButton);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/notifications'));
-    await waitFor(() => expect(screen.queryByText('View all')).toBeNull());
+    await waitFor(() => expect(router.state.location.pathname).toBe('/notifications'));
+    await waitFor(() => expect(screen.queryByText('See all notifications')).toBeNull());
   });
 
   it('the close button in the popover header closes it', async () => {
@@ -367,7 +454,7 @@ describe('NotificationButton — popover', () => {
     await user.click(screen.getByTestId('sidebar-notification-button'));
     await screen.findByText('Notifications');
     await user.click(screen.getByRole('button', { name: 'Close notifications' }));
-    await waitFor(() => expect(screen.queryByText('View all')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('See all notifications')).toBeNull());
   });
 });
 
@@ -382,7 +469,7 @@ describe('NotificationButton — popover', () => {
  * `NotificationListItem` may not even expose as text.
  */
 describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => {
-  const MESSAGE_TEXT = 'Project was successfully created.';
+  const MESSAGE_TEXT = /^Row /;
 
   function makeGroup(startId: string, count: number): Record<string, unknown>[] {
     return Array.from({ length: count }, (_, index) => wireNotification({ id: startId + index }));
@@ -403,12 +490,12 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         const url = new URL(request.url);
         const offset = url.searchParams.get('offset');
         // The bell's own unread-badge query (`pageSize: 1`) also hits this
-        // route at `offset=0`; only the popover's own `limit=20` requests
+        // route at `offset=0`; only the popover's own `limit=100` requests
         // are the ones this test is about.
-        if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
+        if (url.searchParams.get('limit') !== '100') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 22 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 2), total: 22 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 100), total: 102 });
+        if (offset === '100') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 2), total: 22 });
         return HttpResponse.json({ rows: [], total: 22 });
       }),
     );
@@ -416,21 +503,21 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
     await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
     await user.click(screen.getByTestId('sidebar-notification-button'));
 
-    // Group 1: 20 rows, nothing more loaded yet.
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(20));
+    // Group 1: 100 rows, nothing more loaded yet.
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(100));
 
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
 
-    // Group 2 (the last, partial one) APPENDS — group 1's 20 rows are still
+    // Group 2 (the last, partial one) APPENDS — group 1's 100 rows are still
     // on screen, not replaced (ELITEA-0748's own core assertion).
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(22));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(102));
     expect(screen.queryByText('No new notifications right now')).toBeNull();
 
     // A further scroll past the last group must not fire a third request —
     // `hasNextPage` is false once every row is accounted for against `total`.
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(offsetsRequested).toEqual(['0', '20']);
+    expect(offsetsRequested).toEqual(['0', '100']);
   });
 
   it('ELITEA-0747: resets to the first group on close and reopen, and can page again from there', async () => {
@@ -439,10 +526,10 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
       http.get(LIST_PATH, ({ request }) => {
         const url = new URL(request.url);
         const offset = url.searchParams.get('offset');
-        if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
+        if (url.searchParams.get('limit') !== '100') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 25 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 5), total: 25 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 100), total: 105 });
+        if (offset === '100') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 5), total: 25 });
         return HttpResponse.json({ rows: [], total: 25 });
       }),
     );
@@ -450,21 +537,21 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
     await renderNotificationButton({ personalProjectId: '00000007-0000-4000-8001-000000000000' });
 
     await user.click(screen.getByTestId('sidebar-notification-button'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(20));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(100));
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(25));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(105));
 
     await user.click(screen.getByRole('button', { name: 'Close notifications' }));
-    await waitFor(() => expect(screen.queryByText('View all')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('See all notifications')).toBeNull());
 
     // Reopen: no stale, already-accumulated 25 rows — back to group 1 alone,
     // exactly like the very first open of the session.
     await user.click(screen.getByTestId('sidebar-notification-button'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(20));
-    expect(offsetsRequested).toEqual(['0', '20', '0']);
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(100));
+    expect(offsetsRequested).toEqual(['0', '100', '0']);
 
     // And scrolling still loads the next group correctly post-reopen.
     scrollToBottom(screen.getByTestId('sidebar-notification-scroll-area'));
-    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(25));
+    await waitFor(() => expect(screen.getAllByText(MESSAGE_TEXT)).toHaveLength(105));
   });
 });

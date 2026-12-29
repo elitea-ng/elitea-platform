@@ -19,7 +19,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const dialogOf = (canvasElement: HTMLElement) =>
-  within(within(canvasElement.ownerDocument.body).getByRole('dialog', { name: 'Invite users' }));
+  within(within(canvasElement.ownerDocument.body).getByRole('dialog', { name: 'Invite members' }));
 
 export const Default: Story = {
   play: async ({ canvasElement, args }) => {

@@ -97,7 +97,7 @@ describe('Settings › the Users tab and the personal-project gate', () => {
     const router = mountUsersTab(authFor('00000001-0000-4000-8001-000000000000'));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Users' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Members' })).toBeInTheDocument();
     });
     // The redirect is what actually broke the journeys: the dialog opened and
     // was then torn out of the DOM. Give the effect every chance to fire
@@ -124,6 +124,6 @@ describe('Settings › the Users tab and the personal-project gate', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/project-general');
     });
-    expect(screen.queryByRole('button', { name: 'Users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Members' })).not.toBeInTheDocument();
   });
 });

@@ -152,7 +152,6 @@ function ProblemText({ problem }: { readonly problem: NonNullable<ReturnType<typ
   return (
     <Typography
       variant="bodySmall"
-      color="text.secondary"
       data-testid="release-gate-problem"
     >
       {text}
@@ -163,9 +162,9 @@ function ProblemText({ problem }: { readonly problem: NonNullable<ReturnType<typ
 const sectionSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  padding: '0.75rem',
+  gap: 1,
+  padding: 1.5,
   border: `1px solid ${theme.vars.palette.divider}`,
   borderRadius: 'var(--el-shape-radiusSm, 4px)',
 });
-const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '1rem' };
+const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 2 };

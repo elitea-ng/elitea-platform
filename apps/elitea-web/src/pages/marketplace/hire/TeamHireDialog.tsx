@@ -116,7 +116,7 @@ function MemberSection({ member, mode, choices, optionsFor, onChoose }: MemberSe
         </Alert>
       )}
       {member.hireable && reusesMember(member, mode) && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid={`team-hire-reused-${member.position}`}>
+        <Typography variant="bodySmall" data-testid={`team-hire-reused-${member.position}`}>
           {t('marketplace.teamHire.reused', 'Uses the agent this project already installed from this version.')}
         </Typography>
       )}

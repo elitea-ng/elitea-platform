@@ -212,7 +212,7 @@ function UsersPageBody({
  * request therefore rendered as blank space under the header: the user could
  * not tell whether the project has no members, whether they lack access, or
  * whether the request failed. The error branch REPLACES the table on purpose.
- * `UsersTable` renders its "No users" placeholder for an empty list. That
+ * `UsersTable` renders its "No members" placeholder for an empty list. That
  * placeholder states a fact that is not known to be true when the fetch
  * failed.
  */

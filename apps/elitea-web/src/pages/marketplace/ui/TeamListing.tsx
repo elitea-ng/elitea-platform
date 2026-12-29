@@ -47,7 +47,7 @@ function TeamMemberRow({ member, isLead }: { readonly member: MarketplaceTeamMem
           {member.name}
         </Link>
         {member.description !== '' && (
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {member.description}
           </Typography>
         )}
@@ -64,7 +64,7 @@ function TeamMemberRow({ member, isLead }: { readonly member: MarketplaceTeamMem
 function TeamMembers({ team }: { readonly team: MarketplaceTeamDetail }): ReactNode {
   return (
     <>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {floorText(team)}
       </Typography>
       <Box component="ul" sx={membersSx} data-testid="marketplace-team-members">
@@ -140,9 +140,9 @@ export function TeamListing({ listingId }: { readonly listingId: string }): Reac
   return <TeamListingView detail={detail} projectId={projectId} />;
 }
 
-const membersSx: SxProps<Theme> = { margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const membersSx: SxProps<Theme> = { margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 1 };
 
-const memberSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
+const memberSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
 
 const avatarSx: SxProps<Theme> = (theme: Theme) => ({
   width: '2rem',

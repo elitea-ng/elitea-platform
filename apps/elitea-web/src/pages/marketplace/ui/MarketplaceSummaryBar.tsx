@@ -139,8 +139,8 @@ const barSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
   flexWrap: 'wrap',
-  gap: '0.75rem',
-  paddingBlock: '0.5rem',
+  gap: 1.5,
+  paddingBlock: 1,
   borderBottom: 1,
   borderColor: 'divider',
 };
@@ -151,5 +151,5 @@ const chipsSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
   flexWrap: 'wrap',
-  gap: '0.5rem',
+  gap: 1,
 };

@@ -35,8 +35,8 @@ export const DeleteUserButton = memo(function DeleteUserButton({
 
   const entityName = useMemo(() => {
     if (userIds.length > 1)
-      return t('shared.ui.settings.users.multipleUsers', 'users');
-    return t('shared.ui.settings.users.user', 'user');
+      return t('shared.ui.settings.users.multipleUsers', 'members');
+    return t('shared.ui.settings.users.user', 'member');
   }, [userIds.length]);
 
   const handleDelete = useCallback(() => {
@@ -55,7 +55,7 @@ export const DeleteUserButton = memo(function DeleteUserButton({
   return (
     <>
       <Tooltip
-        title={t('shared.ui.settings.users.deleteUser', 'Delete user')}
+        title={t('shared.ui.settings.users.deleteUser', 'Delete member')}
         placement="top"
       >
         <IconButton
@@ -63,7 +63,7 @@ export const DeleteUserButton = memo(function DeleteUserButton({
           onClick={handleDelete}
           disabled={disabled || isLoading}
           sx={combineSx(sx, buttonSx)}
-          aria-label={t('shared.ui.settings.users.deleteUser', 'Delete user')}
+          aria-label={t('shared.ui.settings.users.deleteUser', 'Delete member')}
         >
           <SvgIcon
             component={RemoveIcon}
@@ -78,7 +78,7 @@ export const DeleteUserButton = memo(function DeleteUserButton({
         onConfirm={handleConfirmed}
         onClose={handleCancel}
         copy={{
-          title: t('shared.ui.settings.users.deleteUserConfirm', 'Delete user'),
+          title: t('shared.ui.settings.users.deleteUserConfirm', 'Delete member'),
           confirmText: t('shared.ui.settings.users.deleteConfirm', 'Delete'),
         }}
       />

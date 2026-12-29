@@ -120,7 +120,7 @@ const INVITE_EMAIL = `${AUTOTEST_PREFIX}invite-usr@autotest.local`;
 
 /** The invite dialog carries no data-testid; its title is the only landmark. */
 const inviteDialog = (page: import('@playwright/test').Page) =>
-  page.getByRole('dialog').filter({ hasText: 'Invite users' });
+  page.getByRole('dialog').filter({ hasText: 'Invite members' });
 
 test('J22a: invite dialog is reachable by URL and only by the flag', async ({
   page,
@@ -157,14 +157,14 @@ test('J22a: invite dialog is reachable by URL and only by the flag', async ({
   // QP-002 that a permanently-mounted modal (or a stub that always shows one)
   // would otherwise satisfy for free.
   await page.goto(BASE_URL + '/app/settings/users');
-  await expect(page.getByPlaceholder('Search users…')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByPlaceholder('Search members…')).toBeVisible({ timeout: 15_000 });
   await expect(dlg).toHaveCount(0);
 
   // Header controls gated on real RBAC grants (canView → search, canCreate →
   // invite). The e2e-member persona holds `configuration.users.users.{view,create}`
   // via its project `editor` role, so both must render; a permission regression
   // fails here. Clicking Invite must open the same dialog.
-  const inviteControl = page.locator('button[title="Invite users"]');
+  const inviteControl = page.locator('button[title="Invite members"]');
   await expect(inviteControl).toBeVisible();
   await inviteControl.click();
   await expect(dlg).toBeVisible();
@@ -246,7 +246,7 @@ test('J22c: roles dropdown is populated from the seeded server roles', async ({ 
  * `{"rows":[{email:"e2e-admin@autotest.local",…,roles:["admin"]}, …],"total":2}`
  * (asserted below). src/pages/settings/Users.tsx used to read
  * `userListQuery.data?.data?.data`, one unwrap too many, so `rows` was always
- * `[]` and UsersTable rendered its "No users" branch (UsersTable.tsx:245-266)
+ * `[]` and UsersTable rendered its "No members" branch (UsersTable.tsx:245-266)
  * while the pagination footer, gated on `total > 0`, never mounted at all.
  *
  * The response assertion and the DOM assertions are deliberately in the same
@@ -271,9 +271,9 @@ test('J22d: member list renders the seeded project members', async ({ page }) =>
     expect(body.rows.map((r) => r.email)).toContain(member.email);
   }
 
-  // The client half. `No users` must NOT be what a project with two seeded
+  // The client half. `No members` must NOT be what a project with two seeded
   // members shows.
-  await expect(page.getByText('No users')).toHaveCount(0);
+  await expect(page.getByText('No members')).toHaveCount(0);
 
   const grid = page.getByRole('grid');
   await expect(grid).toBeVisible({ timeout: 15_000 });
@@ -294,7 +294,7 @@ test('J22d: member list renders the seeded project members', async ({ page }) =>
 
   // Search is wired to the fetched rows, not to a static list: filtering to the
   // admin persona must drop the member row and keep the admin row.
-  await page.getByPlaceholder('Search users…').fill('e2e-admin');
+  await page.getByPlaceholder('Search members…').fill('e2e-admin');
   await expect(
     grid.getByRole('row').filter({ hasText: 'e2e-member@autotest.local' }),
   ).toHaveCount(0);
@@ -506,7 +506,7 @@ test.describe('#130 write path', () => {
     // E2E stack configures no SMTP, so it sees the second; a stack with a
     // relay sees the first. Either proves the write landed.
     await expect(
-      page.getByText(/The user has been (added\. No invitation e-mail was sent\.|invited by e-mail)/),
+      page.getByText(/The member has been (added\. No invitation e-mail was sent\.|invited by e-mail)/),
     ).toBeVisible({ timeout: 15_000 });
 
     // RE-READ #1: straight off the server, no client code in the path.
@@ -567,7 +567,7 @@ test.describe('#130 write path', () => {
     const save = editDialog.getByRole('button', { name: /^save$/i });
     await expect(save).toBeEnabled();
     await save.click();
-    await expect(page.getByText('The user has been edited successfully')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('The member has been edited successfully')).toBeVisible({ timeout: 15_000 });
 
     // RE-READ #1 — and it has to be a REPLACEMENT: a handler that merely
     // inserted the new row would report ['editor','viewer'] here.
@@ -593,11 +593,11 @@ test.describe('#130 write path', () => {
     await selectRowByEmail(page, WRITE_PATH_EMAIL);
     // Delete lives only in the header (UsersPageHeader.tsx), gated on
     // `selectedUsers.length >= 1` — there is no per-row delete control.
-    await page.getByRole('button', { name: 'Delete user' }).first().click();
-    const confirm = page.getByRole('dialog').filter({ hasText: 'Delete user' });
+    await page.getByRole('button', { name: 'Delete member' }).first().click();
+    const confirm = page.getByRole('dialog').filter({ hasText: 'Delete member' });
     await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: /^delete$/i }).click();
-    await expect(page.getByText('The user has been deleted')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('The member has been deleted')).toBeVisible({ timeout: 15_000 });
 
     // RE-READ #1 — server side.
     const after = await apiMembers(page.request);
@@ -718,8 +718,8 @@ test.describe('#130 write path', () => {
        */
       const toolbar = page
         .locator('div')
-        .filter({ has: page.getByPlaceholder('Search users…') })
-        .filter({ has: page.locator('button[title="Invite users"]') })
+        .filter({ has: page.getByPlaceholder('Search members…') })
+        .filter({ has: page.locator('button[title="Invite members"]') })
         .last();
       const headerEdit = toolbar.getByRole('button', { name: 'Edit role' });
       await expect(headerEdit).toHaveCount(1);
@@ -781,7 +781,7 @@ test.describe('#130 write path', () => {
 
       // Waited on only so the mutation has certainly settled; the toast is the
       // same one the no-op handler used to produce.
-      await expect(page.getByText('The user has been edited successfully')).toBeVisible({
+      await expect(page.getByText('The member has been edited successfully')).toBeVisible({
         timeout: 15_000,
       });
 

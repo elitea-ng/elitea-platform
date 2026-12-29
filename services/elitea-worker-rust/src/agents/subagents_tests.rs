@@ -233,6 +233,7 @@ fn a_child_binds_the_named_model_or_none() {
         max_model_turns: 12,
         run_caps: None,
         preamble: Some(Arc::from("preamble")),
+        tool_surface: None,
     };
     let models = vec![small];
     for own in [None, Some("agent-model")] {

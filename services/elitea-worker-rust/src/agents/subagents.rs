@@ -9,7 +9,7 @@
 //! and its own system prompt. It is offered the turn's bound toolsets, which
 //! the runtime filters to the read-only tools; this host also leaves out the
 //! nested applications (one depth budget: a sub-agent never runs an
-//! application child), Smart Tools Selection's meta-tools and every tool
+//! application child) and every tool
 //! that needs a confirmation or a delegated authorization (a child has no
 //! way to ask).
 //!
@@ -170,7 +170,8 @@ pub(crate) fn subagent_pause_channel() -> (SubAgentPauseSignal, SubAgentPauseRec
 /// Toolsets a child is never offered, by name.
 pub(crate) const WITHHELD_TOOLSETS: [&str; 5] = [
     "elitea_nested_applications",
-    elitea_agent_runtime::lazy_tools::TOOLSET_NAME,
+    // A child gets its own `read_tools` and `call_tool` (ADR-0073).
+    elitea_agent_runtime::tool_deferral::TOOLSET_NAME,
     super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
     elitea_agent_runtime::subagents::TOOLSET_NAME,
     elitea_agent_runtime::planner::TOOLSET_NAME,
@@ -399,16 +400,15 @@ fn lists_statically(offered: &[Arc<dyn Toolset>], name: &str) -> bool {
 #[path = "subagents_tests.rs"]
 mod tests;
 
-#[async_trait]
-impl SubAgentHost for WorkerSubAgents {
-    /// #1825: `model` is `None` for the agent's own model, or a name the
-    /// run's sub-agent policy admitted (Main froze it from the project
-    /// catalogue, with its limits); any other name is refused.
-    fn bind_model(
+impl WorkerSubAgents {
+    /// Bind a child's model. `tool_surface` is the child's own state of
+    /// `read_tools` and `call_tool` (ADR-0073), or none.
+    fn bind_child_model(
         &self,
         child: &ChildIdentity,
         system_instruction: &str,
         model: Option<&str>,
+        tool_surface: Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
     ) -> Result<Arc<dyn Llm>, HostError> {
         if let Ok(mut map) = self.child_models.lock() {
             map.insert(
@@ -432,6 +432,9 @@ impl SubAgentHost for WorkerSubAgents {
         let invocation = ModelInvocation {
             system_instruction: system_instruction.to_owned(),
             max_model_turns: MAX_CHILD_STEPS,
+            // The parent's state is never the child's (ADR-0073): the child
+            // has its own, or none.
+            tool_surface,
             ..invocation
         };
         let bound = self
@@ -451,7 +454,31 @@ impl SubAgentHost for WorkerSubAgents {
         }
         Ok(chat.model)
     }
+}
 
+#[async_trait]
+impl SubAgentHost for WorkerSubAgents {
+    /// #1825: `model` is `None` for the agent's own model, or a name the
+    /// run's sub-agent policy admitted (Main froze it from the project
+    /// catalogue, with its limits); any other name is refused.
+    fn bind_model(
+        &self,
+        child: &ChildIdentity,
+        system_instruction: &str,
+        model: Option<&str>,
+    ) -> Result<Arc<dyn Llm>, HostError> {
+        self.bind_child_model(child, system_instruction, model, None)
+    }
+
+    fn bind_model_with_surface(
+        &self,
+        child: &ChildIdentity,
+        system_instruction: &str,
+        model: Option<&str>,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
+    ) -> Result<Arc<dyn Llm>, HostError> {
+        self.bind_child_model(child, system_instruction, model, Some(Arc::clone(surface)))
+    }
     async fn toolsets(&self, _child: &ChildIdentity) -> Result<Vec<Arc<dyn Toolset>>, HostError> {
         Ok(self.toolsets.clone())
     }
@@ -608,6 +635,7 @@ impl WorkerSubAgents {
         run_input: DirectHitlRunInput,
         replay_toolsets: Vec<Arc<dyn Toolset>>,
         generation_config: GenerateContentConfig,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<ResumedSubagentOutcome, HostError> {
         use adk_rust::futures::StreamExt as _;
 
@@ -625,6 +653,7 @@ impl WorkerSubAgents {
                 run_input,
                 replay_toolsets,
                 generation_config,
+                surface,
             )
             .await?;
 
@@ -686,6 +715,7 @@ impl WorkerSubAgents {
         replay_model: Arc<dyn Llm>,
         replay_toolsets: &[Arc<dyn Toolset>],
         generation_config: GenerateContentConfig,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<(Arc<dyn Agent>, Arc<Counters>), HostError> {
         let requested = retained
             .requested_tools
@@ -714,9 +744,18 @@ impl WorkerSubAgents {
             .model(budgeted_model)
             .generate_content_config(generation_config)
             .max_iterations(retained.remaining_steps.max(1))
+            .free_iteration(surface.free_iteration())
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true)
             .tool_execution_strategy(adk_rust::ToolExecutionStrategy::Auto);
+        // The child's own `read_tools` and `call_tool`, not filtered by the
+        // grant: what they reach is what the child's own request holds.
+        for toolset in replay_toolsets
+            .iter()
+            .filter(|toolset| toolset.name() == elitea_agent_runtime::tool_deferral::TOOLSET_NAME)
+        {
+            builder = builder.toolset(Arc::clone(toolset));
+        }
         for toolset in Self::child_toolsets(replay_toolsets) {
             let normalized = UnblockedToolsetName::wrap(toolset);
             let filtered = if retained.isolated {
@@ -752,6 +791,7 @@ impl WorkerSubAgents {
         run_input: DirectHitlRunInput,
         replay_toolsets: Vec<Arc<dyn Toolset>>,
         generation_config: GenerateContentConfig,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<
         (
             Arc<adk_rust::session::InMemorySessionService>,
@@ -772,6 +812,7 @@ impl WorkerSubAgents {
             replay_model,
             &replay_toolsets,
             generation_config,
+            surface,
         )?;
         let sessions = Arc::new(InMemorySessionService::new());
         sessions
@@ -957,6 +998,7 @@ impl WorkerSubAgents {
         &self,
         model_name: Option<&str>,
         system_instruction: &str,
+        surface: &Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Result<(Arc<dyn Llm>, GenerateContentConfig), HostError> {
         let (adapter, model_project_id, invocation) = child_invocation(
             &self.invocation,
@@ -974,6 +1016,9 @@ impl WorkerSubAgents {
         let invocation = ModelInvocation {
             system_instruction: system_instruction.to_owned(),
             max_model_turns: MAX_CHILD_STEPS,
+            // The resumed child's own `read_tools` and `call_tool` state
+            // (ADR-0073): history written as `call_tool` needs them declared.
+            tool_surface: Some(Arc::clone(surface)),
             ..invocation
         };
         let bound = self

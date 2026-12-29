@@ -30,11 +30,11 @@ export function ListingRequirements({
   });
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }} data-testid="marketplace-requirements">
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {summary}
       </Typography>
       {requirements.items.length === 0 ? (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('marketplace.requirements.none', 'It needs nothing from your project.')}
         </Typography>
       ) : (

@@ -11,7 +11,7 @@ import type {
   MarketplaceListingSummary,
 } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
 
 import { server } from '../../../test/setup';
 
@@ -370,5 +370,19 @@ describe('ListingFeedback', () => {
     expect(screen.getByTestId('marketplace-feedback-empty')).toHaveTextContent(
       'No feedback yet. Reviews come from people whose project hired this listing.',
     );
+  });
+});
+
+describe('the reviews on the scale (ADR-0062 stage 4)', () => {
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  it('have the scale between the items of the list', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockFeedback(feedbackOf());
+    mount();
+    await screen.findByTestId('marketplace-feedback-item-1');
+    expect(getComputedStyle(screen.getByTestId('marketplace-feedback-list')).gap).toBe(spacingStep(2));
   });
 });

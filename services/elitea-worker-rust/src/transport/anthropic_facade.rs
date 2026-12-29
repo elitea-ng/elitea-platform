@@ -8,7 +8,6 @@
 
 #![allow(dead_code)] // Capability registration remains intentionally disabled.
 
-use std::collections::HashSet;
 use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -32,7 +31,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use bytes::Bytes;
 use http::header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
-use http::{HeaderName, HeaderValue, Method, Request, StatusCode, Version};
+use http::{HeaderName, HeaderValue, Method, Request, Response, StatusCode, Version};
 use http_body_util::Full;
 use tokio::time::timeout;
 use tonic::body::Body;
@@ -42,8 +41,8 @@ use zeroize::Zeroizing;
 use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation, ModelGatewayClient, budget_refusal,
     context_note_texts, current_loop_start, gateway_sse_splitter, is_context_note_only,
-    is_generic_rejection, model_error, next_response_chunk, rejection_with_detail, sse_error,
-    valid_execution_id, valid_tool_call_id, valid_tool_name, validate_invocation,
+    is_generic_rejection, model_error, next_response_chunk, read_rejection, rejection_error,
+    sse_error, valid_execution_id, valid_tool_call_id, valid_tool_name, validate_invocation,
     validate_llm_request, validate_response_head, without_thinking,
 };
 use super::runtime_context::ClaimScopedEliteaContext;
@@ -291,7 +290,9 @@ impl crate::agents::context_budget::ModelRequestBudget for EliteaAnthropicModel 
     ) -> adk_rust::Result<crate::agents::context_budget::RequestContextUsage> {
         let budget =
             native_context_budget(&self.invocation)?.ok_or_else(invalid_anthropic_request)?;
-        let encoded = encode_anthropic_body(request, true, &self.invocation)?;
+        // ADR-0073: the size that is measured is the size that is sent.
+        let prepared = super::tool_surface::prepare_fixed(request, &self.invocation);
+        let encoded = encode_anthropic_body(&prepared.request, true, &prepared.invocation)?;
         budget.measure_provider_request(&encoded, self.config.max_request_bytes)
     }
 }
@@ -320,7 +321,7 @@ impl Llm for EliteaAnthropicModel {
         let turn = self
             .calls
             .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                (current < self.invocation.max_model_turns).then_some(current + 1)
+                (current < self.invocation.turn_limit()).then_some(current + 1)
             })
             .map(|current| current + 1)
             .map_err(|_| {
@@ -331,6 +332,14 @@ impl Llm for EliteaAnthropicModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
+        let mut prepared = super::tool_surface::prepare_fixed(&request, &self.invocation);
+        prepared.admitted = prepared
+            .admitted
+            .clone()
+            .with_id_seed(&self.execution_id, prepared.request.contents.len());
+        prepared.record(&self.invocation);
+        let surface = prepared.surface();
+        surface.record();
         let span = tracing::info_span!(
             "agent.model.request",
             model_adapter = "anthropic",
@@ -338,59 +347,19 @@ impl Llm for EliteaAnthropicModel {
             response_model = tracing::field::Empty,
             billing_project_id = %self.billing_project_id,
             turn,
-            tool_count = request.tools.len(),
+            tool_count = surface.sent,
+            tools_bound = surface.bound,
+            tools_sent = surface.sent,
+            tool_definition_bytes = surface.bytes,
             streaming = stream,
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
             retryable = tracing::field::Empty,
         );
         let result: Result<LlmResponseStream, AdkError> = async {
-            log_anthropic_request_started(
-                &self.invocation.model_name,
-                stream,
-                turn,
-                request.tools.len(),
-            );
-            let allowed_tools = request.tools.keys().cloned().collect();
-            let body = build_anthropic_body(&request, stream, &self.invocation, &self.config)?;
-            let request = build_anthropic_request(
-                body,
-                self.billing_project_id,
-                self.token.as_str(),
-                self.execution_id.as_str(),
-            )?;
-            let response = timeout(
-                self.config.response_header_timeout,
-                self.transport.post(request),
-            )
-            .await
-            .map_err(|_| {
-                anthropic_error(
-                    ErrorCategory::Timeout,
-                    "response_header_timeout",
-                    "the native Anthropic response header timed out",
-                )
-            })?
-            .map_err(|_| {
-                anthropic_error(
-                    ErrorCategory::Unavailable,
-                    "transport",
-                    "the native Anthropic transport is unavailable",
-                )
-            })?;
-            // #6732: name the refusing budget, as the OpenAI-compatible facade
-            // does. validate_response_head alone reports every 402 unscoped.
-            if response.status() == StatusCode::PAYMENT_REQUIRED
-                && response.version() == Version::HTTP_2
-            {
-                return Err(budget_refusal(response, self.config.response_header_timeout).await);
-            }
-            if is_generic_rejection(response.status()) && response.version() == Version::HTTP_2 {
-                return Err(
-                    rejection_with_detail(response, self.config.response_header_timeout).await,
-                );
-            }
-            validate_response_head(&response)?;
+            log_anthropic_request_started(&self.invocation.model_name, stream, turn, surface);
+            let allowed_tools = prepared.admitted.clone();
+            let response = self.send_once(&prepared, stream).await?;
             Ok(anthropic_response_stream(
                 response,
                 &self.invocation.model_name,
@@ -410,6 +379,108 @@ impl Llm for EliteaAnthropicModel {
             &self.invocation.model_name,
         )
     }
+}
+
+impl EliteaAnthropicModel {
+    /// Send the prepared request. When the provider answers that a thinking
+    /// block is bound to a different conversation (the prefix of the history
+    /// changed since the model wrote it, as when a run waited for an approval
+    /// across an upgrade), send the same request once more without any
+    /// thinking block: the provider documents that dropping all of them is
+    /// accepted and costs only that reasoning. Nothing was streamed yet, and
+    /// the turn and the run's caps were charged once, before the first send.
+    async fn send_once(
+        &self,
+        prepared: &super::tool_surface::Prepared<'_>,
+        stream: bool,
+    ) -> Result<Response<Body>, AdkError> {
+        let mut without_thinking_request: Option<LlmRequest> = None;
+        loop {
+            let request = without_thinking_request
+                .as_ref()
+                .unwrap_or(prepared.request.as_ref());
+            let response = self.post_prepared(request, prepared, stream).await?;
+            // #6732: name the refusing budget, as the OpenAI-compatible facade
+            // does. validate_response_head alone reports every 402 unscoped.
+            if response.status() == StatusCode::PAYMENT_REQUIRED
+                && response.version() == Version::HTTP_2
+            {
+                return Err(budget_refusal(response, self.config.response_header_timeout).await);
+            }
+            if is_generic_rejection(response.status()) && response.version() == Version::HTTP_2 {
+                let (status, bytes) =
+                    read_rejection(response, self.config.response_header_timeout).await;
+                if without_thinking_request.is_none()
+                    && status == StatusCode::BAD_REQUEST.as_u16()
+                    && is_thinking_prefix_mismatch(&bytes)
+                {
+                    tracing::warn!(
+                        event = "model_thinking_dropped_and_retried",
+                        "the provider refused the thinking of an earlier answer as bound to a different conversation; the request is sent once more without thinking blocks"
+                    );
+                    crate::metrics::global().model_thinking_retry();
+                    let mut stripped = prepared.request.as_ref().clone();
+                    stripped.contents = stripped
+                        .contents
+                        .iter()
+                        .filter_map(|content| {
+                            without_thinking(content).map(std::borrow::Cow::into_owned)
+                        })
+                        .collect();
+                    without_thinking_request = Some(stripped);
+                    continue;
+                }
+                return Err(rejection_error(status, &bytes));
+            }
+            validate_response_head(&response)?;
+            return Ok(response);
+        }
+    }
+
+    async fn post_prepared(
+        &self,
+        request: &LlmRequest,
+        prepared: &super::tool_surface::Prepared<'_>,
+        stream: bool,
+    ) -> Result<Response<Body>, AdkError> {
+        let body = build_anthropic_body(request, stream, &prepared.invocation, &self.config)?;
+        let request = build_anthropic_request(
+            body,
+            self.billing_project_id,
+            self.token.as_str(),
+            self.execution_id.as_str(),
+        )?;
+        timeout(
+            self.config.response_header_timeout,
+            self.transport.post(request),
+        )
+        .await
+        .map_err(|_| {
+            anthropic_error(
+                ErrorCategory::Timeout,
+                "response_header_timeout",
+                "the native Anthropic response header timed out",
+            )
+        })?
+        .map_err(|_| {
+            anthropic_error(
+                ErrorCategory::Unavailable,
+                "transport",
+                "the native Anthropic transport is unavailable",
+            )
+        })
+    }
+}
+
+/// The provider's refusal of a thinking block whose prefix changed. Only the
+/// sentence the provider documents for matching is read, from the message of
+/// the error body the gateway passes on (status and message are the
+/// provider's, also for Bedrock and Vertex).
+fn is_thinking_prefix_mismatch(body: &[u8]) -> bool {
+    let Some(message) = super::openai_compatible_facade::rejection_detail(body) else {
+        return false;
+    };
+    message.contains("The block is bound to a different conversation")
 }
 
 fn record_anthropic_request_outcome(
@@ -437,14 +508,22 @@ fn record_anthropic_request_outcome(
     }
 }
 
-fn log_anthropic_request_started(model: &str, stream: bool, turn: u32, tool_count: usize) {
+fn log_anthropic_request_started(
+    model: &str,
+    stream: bool,
+    turn: u32,
+    surface: super::tool_surface::ToolSurface,
+) {
     tracing::info!(
         event = "agent_model_request_started",
         model,
         provider = "gateway",
         stream,
         turn,
-        tool_count,
+        tool_count = surface.sent,
+        tools_bound = surface.bound,
+        tools_sent = surface.sent,
+        tool_definition_bytes = surface.bytes,
         "Forwarding Anthropic messages completion request to gateway"
     );
 }
@@ -1123,7 +1202,7 @@ struct AnthropicStreamState {
     input_tokens: i32,
     cache_read_tokens: Option<i32>,
     cache_creation_tokens: Option<i32>,
-    allowed_tools: HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     tool_calls: Vec<Part>,
     tool_turn: bool,
     terminal: Option<Box<LlmResponse>>,
@@ -1137,7 +1216,7 @@ struct AnthropicStreamState {
 }
 
 impl AnthropicStreamState {
-    fn new(expected_model: &str, allowed_tools: HashSet<String>) -> Self {
+    fn new(expected_model: &str, allowed_tools: super::tool_surface::AdmittedTools) -> Self {
         Self {
             expected_model: expected_model.to_owned(),
             span: tracing::Span::none(),
@@ -1241,7 +1320,13 @@ impl AnthropicStreamState {
         event: ContentBlockStartEvent,
     ) -> Result<Option<LlmResponse>, AdkError> {
         self.require_content_phase(event.index)?;
-        let block = match event.content_block {
+        let mut content_block = event.content_block;
+        if let ContentBlock::ToolUse(tool) = &mut content_block {
+            tool.name = self
+                .allowed_tools
+                .salvage_name(std::mem::take(&mut tool.name));
+        }
+        let block = match content_block {
             ContentBlock::Text(text)
                 if text.text.is_empty() && text.citations.as_ref().is_none_or(Vec::is_empty) =>
             {
@@ -1396,6 +1481,9 @@ impl AnthropicStreamState {
             if !args.is_object() {
                 return Err(invalid_anthropic_tool_call());
             }
+            // ADR-0073: a valid `call_tool` is the call of the tool it names.
+            // The id is checked above and kept.
+            let (name, args) = self.allowed_tools.read_call(&id, name, args);
             self.tool_calls.push(Part::FunctionCall {
                 name,
                 args,
@@ -1564,7 +1652,7 @@ fn anthropic_response_stream(
     mut response: http::Response<Body>,
     expected_model: &str,
     limits: AnthropicStreamLimits,
-    allowed_tools: HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     completion: Arc<Mutex<AnthropicCompletionState>>,
     span: tracing::Span,
 ) -> LlmResponseStream {
@@ -1576,6 +1664,8 @@ fn anthropic_response_stream(
             limits.max_events,
             false,
         );
+        let mut hold = super::text_call::TextHold::new(allowed_tools.offers_call_tool());
+        let correcting = allowed_tools.clone();
         let mut state = AnthropicStreamState::new(&expected_model, allowed_tools).on_span(span);
         let mut accumulated = String::new();
         let mut semantic_bytes = 0_usize;
@@ -1591,14 +1681,36 @@ fn anthropic_response_stream(
                 let event = parse_anthropic_event(event)?;
                 if let Some(response) = state.apply(event)? {
                     record_anthropic_response(&response, &mut accumulated, &mut semantic_bytes)?;
-                    yield response;
+                    if let Some(response) = held_back(&mut hold, response) {
+                        yield response;
+                    }
                 }
             }
             if input_finished {
                 break;
             }
         }
-        let (terminal, completed_turn) = state.finish()?;
+        let (mut terminal, mut completed_turn) = state.finish()?;
+        if hold.holding() {
+            let whole = completed_turn
+                && terminal.content.is_none()
+                && terminal.finish_reason == Some(FinishReason::Stop);
+            match whole.then(|| correcting.correction_for(hold.text())).flatten() {
+                Some(call) => {
+                    // A call written as text: no answer, a refused call.
+                    hold.take();
+                    accumulated.clear();
+                    terminal.content = Some(Content { role: "model".to_owned(), parts: vec![call] });
+                    terminal.turn_complete = false;
+                    completed_turn = false;
+                }
+                None => {
+                    if let Some(response) = partial_text(hold.take()) {
+                        yield response;
+                    }
+                }
+            }
+        }
         if completed_turn {
             // A completed turn's terminal carries text only when it is the
             // note of dropped tool uses (issue 3050); it is part of the answer.
@@ -1622,6 +1734,35 @@ fn parse_anthropic_event(event: SseEvent) -> Result<MessageStreamEvent, AdkError
         value["type"] = serde_json::Value::String("stream_error".to_owned());
     }
     serde_json::from_value(value).map_err(|_| invalid_anthropic_stream())
+}
+
+/// A streamed text part goes through the hold for calls written as text: it
+/// is held, or comes out with everything held before it. Other responses
+/// pass.
+fn held_back(
+    hold: &mut super::text_call::TextHold,
+    mut response: LlmResponse,
+) -> Option<LlmResponse> {
+    if !response.partial {
+        return Some(response);
+    }
+    let text = match response
+        .content
+        .as_ref()
+        .map(|content| content.parts.as_slice())
+    {
+        Some([Part::Text { text }]) => text.clone(),
+        _ => return Some(response),
+    };
+    let shown = hold.push(&text)?;
+    if let Some(Part::Text { text }) = response
+        .content
+        .as_mut()
+        .and_then(|content| content.parts.first_mut())
+    {
+        *text = shown;
+    }
+    Some(response)
 }
 
 fn partial_text(text: String) -> Option<LlmResponse> {

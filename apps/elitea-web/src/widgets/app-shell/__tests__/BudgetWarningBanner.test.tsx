@@ -73,7 +73,7 @@ describe('BudgetWarningBanner', () => {
     // The reference's own copy: "Budget warning: Acme has reached 80% of its
     // monthly budget."
     expect(banner).toHaveTextContent('Budget warning: alpha-team has reached 93% of its monthly budget.');
-    expect(screen.getByTestId('budget-warning-usage-link')).toHaveAttribute('href', '/settings/usage');
+    expect(screen.getByTestId('budget-warning-usage-link')).toHaveAttribute('href', '/settings/analytics?tab=spend');
   });
 
   it('stays away when the server says the threshold is not crossed', async () => {

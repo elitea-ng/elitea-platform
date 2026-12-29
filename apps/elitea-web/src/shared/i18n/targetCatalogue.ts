@@ -82,6 +82,7 @@ export const APP_OMITTED_PREFIXES = [
   'pages.admin.permissionTrimming',
   'pages.admin.platformDefault',
   'pages.admin.platformModels',
+  'pages.admin.platformTexts',
   'pages.admin.projectActivity',
   'pages.admin.projects',
   'pages.admin.providersModels',

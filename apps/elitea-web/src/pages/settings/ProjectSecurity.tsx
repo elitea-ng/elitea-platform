@@ -23,9 +23,13 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { SecuritySignalList } from '@/pages/admin/SecuritySignalList';
 import { t } from '@/shared/i18n';
+import { shortId } from '@/shared/ui/IdText';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
+
+import { LinkProjectAlert, useLinkProject } from './LinkProject';
+import type { LinkProjectState } from './LinkProject';
 
 /** The selected project's id, or undefined when none is selected (nothing is read). */
 function selectedProjectId(raw: unknown): ProjectId | undefined {
@@ -37,8 +41,41 @@ function ProjectSignals({ projectId }: { readonly projectId: ProjectId }) {
   return <SecuritySignalList projectId={projectId} selectedId={selected} onSelect={setSelected} />;
 }
 
-export const ProjectSecurityContent = memo(function ProjectSecurityContent() {
+/**
+ * A signal's link names its project (`?project_id=`). While that is not the
+ * selected project, the list below would be another project's, so it is held
+ * back: the person switches (when the project is theirs) or is told it cannot
+ * be opened. A malformed id is no link at all.
+ */
+function LinkNotice({ link }: { readonly link: LinkProjectState }) {
+  if (!link.mismatch) return null;
+  const { linkProjectName, selectedProjectName, onSwitch, onDismiss } = link.notice;
+  // Until the project list is read, the page cannot tell "not yours" from "not loaded yet".
+  if (onSwitch === null && !link.projectsKnown) return null;
+  return (
+    <LinkProjectAlert
+      message={
+        onSwitch === null
+          ? t('pages.settings.security.link.unavailable', 'This link is for {{linkProject}}, which you cannot open.', { linkProject: linkProjectName })
+          : t(
+              'pages.settings.security.link.mismatch',
+              'This link is for {{linkProject}}, but {{selectedProject}} is selected. Switch to {{linkProject}} to see its signals.',
+              { linkProject: linkProjectName, selectedProject: selectedProjectName },
+            )
+      }
+      switchLabel={t('pages.settings.security.link.switch', 'Switch to {{project}}', { project: linkProjectName })}
+      dismissLabel={t('pages.settings.security.link.dismiss', 'Show the selected project')}
+      onSwitch={onSwitch}
+      onDismiss={onDismiss}
+    />
+  );
+}
+
+export const ProjectSecurityContent = memo(function ProjectSecurityContent({ linkProjectId }: { readonly linkProjectId?: string | undefined }) {
   const projectId = selectedProjectId(useSelectedProjectStore((s) => s.project?.id));
+  const linkId = parseObjectId(linkProjectId) ?? '';
+  const link = useLinkProject(linkId, (id) => t('pages.settings.security.link.unknownProject', 'project {{id}}', { id: shortId(id) }));
+  const held = link.mismatch;
   return (
     <Paper elevation={0} sx={styles.root}>
       <DrawerPageHeader title={t('pages.settings.security.title', 'Security')} />
@@ -49,7 +86,8 @@ export const ProjectSecurityContent = memo(function ProjectSecurityContent() {
             "The security signals of this project: blocked prompt attacks, refused calls and other findings, as the platform recorded them. Only this project's signals are shown. Reviewing them is done by the security team in the console.",
           )}
         </Typography>
-        {projectId === undefined ? null : <ProjectSignals key={projectId} projectId={projectId} />}
+        <LinkNotice link={link} />
+        {projectId === undefined || held ? null : <ProjectSignals key={projectId} projectId={projectId} />}
       </Box>
     </Paper>
   );

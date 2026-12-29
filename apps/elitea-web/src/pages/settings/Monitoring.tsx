@@ -25,7 +25,7 @@ export const MonitoringContent = memo(function MonitoringContent() {
   const permissions = usePermissionSet(projectId);
   return (
     <Paper elevation={0} sx={styles.root}>
-      <DrawerPageHeader title={t('pages.settings.monitoring.title', 'Monitoring')} />
+      <DrawerPageHeader title={t('pages.settings.monitoring.title', 'Agent monitoring')} />
       <Box sx={styles.content} data-testid="settings-monitoring">
         <Typography variant="bodySmall" color="role.textMuted">
           {t(

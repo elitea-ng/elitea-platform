@@ -68,7 +68,7 @@ const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.75rem',
+    gap: 1.5,
     width: '100%',
     flex: '0 1 auto',
     alignItems: 'center',
@@ -77,14 +77,14 @@ const styles = {
   containerExpanded: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.75rem',
+    gap: 1.5,
     width: '100%',
     flex: '0 0 auto',
     alignItems: 'center',
   },
   header: { color: 'text.tertiary', flexShrink: 0 },
   text: {
-    color: 'text.secondary',
+    color: 'role.text',
     width: '100%',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -96,7 +96,7 @@ const styles = {
     WebkitLineClamp: 8,
   },
   textExpanded: {
-    color: 'text.secondary',
+    color: 'role.text',
     width: '100%',
     wordBreak: 'break-word',
     whiteSpace: 'pre-wrap',

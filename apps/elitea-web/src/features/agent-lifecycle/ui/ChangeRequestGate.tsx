@@ -31,7 +31,6 @@ export function ChangeRequestGate({ projectId, applicationId, request }: ChangeR
     return (
       <Typography
         variant="bodySmall"
-        color="text.secondary"
         data-testid="change-request-gate"
       >
         {t(
@@ -64,7 +63,6 @@ export function ChangeRequestGate({ projectId, applicationId, request }: ChangeR
       {request.overridden_at !== null && (
         <Typography
           variant="bodySmall"
-          color="text.secondary"
         >
           <ShortIds text={t('features.agentLifecycle.gate.overriddenBy', 'Overridden by {{who}} on {{when}}: {{reason}}', {
             who: formatUser(request.overridden_by),
@@ -166,6 +164,6 @@ function gateStateLabel(state: string, overridden: boolean): string {
   }
 }
 
-const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };
+const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const listSx: SxProps<Theme> = { margin: 0, paddingLeft: '1.25rem' };

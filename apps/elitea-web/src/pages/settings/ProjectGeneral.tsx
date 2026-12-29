@@ -12,7 +12,9 @@
  *
  * Accordions, all expanded, all left-chevron, in this order:
  *   GENERAL                   — avatar, name, teammate count
- *   AI CONFIGURATIONS         — the OpenAI base URL / server URL / project id
+ *   CONNECTION                — how to call this project: the OpenAI base URL,
+ *                               server URL and project id, with call samples
+ *                               (anchor `connection`; `ProjectConnectionPanel`)
  *   DEFAULT MODULES           — per module, a Chats and an Agents switch: the
  *                               modules a new chat or agent starts with
  *                               (#3716, #3717; `./DefaultModules`). As in v1,
@@ -38,7 +40,7 @@
  * `1rem 1.5rem` / `2.375rem` bottom / `1.5rem` gap below — the reference's
  * own numbers.
  */
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useEffect } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -48,7 +50,7 @@ import { MonitoringConsentCard } from '@/features/agent-monitoring';
 import { ChatTemplatesSection } from '@/features/chat-templates';
 import { ProjectCloudExecutorSection } from '@/features/cloud-executor-switch';
 import { ProjectExcerptSection } from '@/features/excerpt-switch';
-import { projectContextFeature, projectGeneralFeature, type SelectedProjectIcon } from '@/features/settings';
+import { aiConfigurationFeature, projectContextFeature, type SelectedProjectIcon } from '@/features/settings';
 import { AccordionConstants } from '@/shared/lib/constants';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { t } from '@/shared/i18n';
@@ -60,7 +62,13 @@ import { DefaultModules } from './DefaultModules';
 import { ProjectSiemExport } from './ProjectSiemExport';
 
 const { ProjectParamsHeader } = projectContextFeature;
-const { ProjectAIConfigurationSection } = projectGeneralFeature;
+const { ProjectConnectionPanel } = aiConfigurationFeature;
+
+/** Scrolls to `id` when the address carries `#id`. The page opens once per visit, so this reads the address once. */
+function scrollToHash(id: string): void {
+  if (window.location.hash.replace(/^#/, '') !== id) return;
+  document.getElementById(id)?.scrollIntoView?.({ block: 'start' });
+}
 
 export interface ProjectGeneralProps {
   readonly projectId: string;
@@ -104,6 +112,15 @@ export const ProjectGeneral = memo(function ProjectGeneral({
   const canSeeMonitoring = permissionSet.has(PERMISSIONS.monitoring.read);
 
   const updateProjectInfo = useUpdateProjectInfoMutation(projectId);
+
+  /*
+   * `#connection` (AI Providers links here) scrolls to the connection block.
+   * The section is open from the first render, so the element exists as soon
+   * as this page has drawn.
+   */
+  useEffect(() => {
+    scrollToHash('connection');
+  }, []);
 
   /*
    * The project icon moved here WITH its writer. `ProjectContext.tsx` used to
@@ -154,14 +171,19 @@ export const ProjectGeneral = memo(function ProjectGeneral({
           ]}
         />
         <BasicAccordion
-          data-testid="ai-configurations"
+          data-testid="connection-section"
           showMode={AccordionConstants.AccordionShowMode.LeftMode}
           defaultExpanded
           slotSx={{ details: detailsSx }}
           items={[
             {
-              title: t('settings.projectGeneral.aiConfigurations', 'AI Configurations'),
-              content: <ProjectAIConfigurationSection projectId={projectId} />,
+              title: t('settings.projectGeneral.connection', 'Connection'),
+              // In a narrow pane the address row and the code sample scroll sideways instead of being cut off.
+              content: (
+                <Box sx={{ minWidth: 0, overflowX: 'auto' }}>
+                  <ProjectConnectionPanel projectId={projectId} />
+                </Box>
+              ),
             },
           ]}
         />

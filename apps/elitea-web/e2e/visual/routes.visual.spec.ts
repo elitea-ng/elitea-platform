@@ -156,21 +156,13 @@ const ROUTES: readonly VisualRoute[] = [
     light: true,
   },
   {
-    // @covers /settings/personalization
-    name: 'settings-personalization',
-    path: '/app/settings/personalization',
-    // The resolved profile block, NOT `getByRole('textbox').first()`.
-    //
-    // Found by the audit #174 asked for. This page's Formik form renders every
-    // one of its textboxes while `useGetCurrentAuthor` is still in flight
-    // (initialised from `undefined` author data); only `ProfileUserInfo`
-    // switches between a Skeleton and the real name/avatar/email.
-    //
-    // Re-verified here under the corrected method. This page's own data IS
-    // `/social/author`, which the shell allowlist normally lets through, so a
-    // shell-allowed stall leaves the landmark resolving — that is the harness,
-    // not the landmark. Stalling `/social/author` too: loaded YES, stalled no.
-    landmark: (page) => page.getByTestId('profile-user-info'),
+    // @covers /settings/preferences
+    name: 'settings-preferences',
+    path: '/app/settings/preferences',
+    // Profile and preferences: the Account block's identity card, which waits for
+    // `/social/author` (the page's first block); its textboxes and selects below
+    // draw before the data arrives.
+    landmark: (page) => page.getByTestId('profile-identity'),
     light: true,
   },
   {
@@ -258,24 +250,6 @@ const ROUTES: readonly VisualRoute[] = [
     // from the toggle card + editor to the centred empty state.
     landmark: (page) =>
       page.getByTestId('project-context-body').or(page.getByTestId('project-context-empty-state')),
-  },
-  {
-    // @covers /settings/environment
-    name: 'settings-environment',
-    path: '/app/settings/environment',
-    // The first field row, NOT `settings-environment`: that wrapper renders
-    // while the configuration list is still in flight, so it is satisfied by
-    // the spinner-era shell. The row exists only once the available types have
-    // answered (#3946: this screen had no baseline because it rendered nothing
-    // on a stack whose build-time and server public project ids differed).
-    // THE BASELINE PNG MUST BE GENERATED in the pinned container (README).
-    //
-    // The PUBLIC project (#3962). Environment exists only there, and the
-    // server's and the front end's public project are both 99 (`e2e-public`)
-    // on this stack, so the shot is taken in it. Project 1, where every other
-    // shot stands, is private: Project Context shows and Environment is hidden.
-    project: { id: testGuid(99), name: 'e2e-public' },
-    landmark: (page) => page.getByLabel('Error toast duration'),
   },
   {
     // @covers /settings/project-general
@@ -408,47 +382,13 @@ const ROUTES: readonly VisualRoute[] = [
     // @covers /settings/model-configuration
     name: 'settings-model-configuration',
     path: '/app/settings/model-configuration',
-    // MOVED, because the element it named no longer exists. The landmark was
-    // the `Configurations` HEADING that `ConfigurationsPanel` drew above its
-    // own toolbar. The settings parity work (fedca78b) deleted it: production
-    // shows one title bar per settings tab, and this page had two — the
-    // page's `DrawerPageHeader` ("AI Providers") and the panel's own heading
-    // and rule under it. The panel row is now a right-aligned toolbar with no
-    // heading at all, so this locator matched nothing and the shot was never
-    // taken (`element(s) not found`, run 34016199152). A landmark that names
-    // deleted chrome fails LOUDLY, which is the good half of this class — the
-    // dangerous half is a landmark that survives a restructure by matching
-    // something a loading state also renders.
-    //
-    // The LLMs section accordion replaces it, and it is a strictly stronger
-    // landmark than the heading was:
-    //   - `useConfigurationsBySection` returns `data: null` while ANY of its
-    //     seven section queries is in flight, and `AIConfiguration` renders a
-    //     literal "Loading…" in place of the panel for a null `data`. So no
-    //     part of the panel exists during load.
-    //   - `ConfigurationSection` returns its own "Loading…" line while
-    //     `isLoading`, and `null` for an empty list. The accordion — and this
-    //     testid with it — is reachable only from a RESOLVED, NON-EMPTY LLM
-    //     list. The seed guarantees one (`scripts/e2e-stack.sh`'s
-    //     `e2e-mock-model-llm` row, `section = 'llm'` in `p_1.configuration`).
-    //
-    // Re-measured under this file's own method rather than admitted on that
-    // reading: `**\/api\/v2\/configurations\/**` stalled for five minutes with
-    // the shell's four endpoints let through, sampled at 3/8/15/22/30/45/60s.
-    // The testid was absent at every sample and "Loading…" present at every
-    // sample; loaded, the testid is there and "Loading…" is gone. Loaded YES,
-    // stalled no — the same fact from both directions, as before.
-    //
-    // NOT the section TITLE text ("LLMs"), even though it measures the same
-    // today. `ConfigurationSection` prints that title from TWO branches — the
-    // resolved accordion and its own "LLMs / Loading…" line — and only the
-    // hook's current shape (`data` is null whenever anything is in flight)
-    // keeps the second one unreachable from this page. The testid is on the
-    // resolved branch alone, so it does not depend on that coincidence.
-    //
-    // THE BASELINE PNG MUST BE REGENERATED with this change: the page is the
-    // rebuilt one (page header, pill-wrapped labelled selects, accordions).
-    landmark: (page) => page.getByTestId('ai-providers-section-llms'),
+    // The defaults card of the AI Providers page. It draws only from the
+    // resolved lists of the page (while they load the page shows a single
+    // "Loading..." line, and a failed load shows an alert instead), and the
+    // seed guarantees rows (`scripts/e2e-stack.sh`'s `e2e-mock-model-llm`
+    // row). The other states of this page are in `ai-providers.visual.spec.ts`.
+    // THE BASELINE PNG MUST BE REGENERATED with the redesign.
+    landmark: (page) => page.getByTestId('ai-providers-defaults'),
   },
   {
     // @covers /toolkits/create
@@ -702,7 +642,7 @@ async function useLightScheme(page: Page): Promise<void> {
   // worker shares (`fixtures/serverTheme.ts`). Only switching tests carry the
   // stub: an intercepted page rasterises its text differently.
   await keepThemeOffTheServer(page);
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   const light = page.getByRole('button', { name: 'Light', exact: true });
   await expect(light).toBeVisible({ timeout: 20_000 });
   await light.click();

@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "默认为开启",
   "features.cloudExecutorSwitch.option.off": "关闭",
   "features.cloudExecutorSwitch.option.on": "开启",
-  "features.cloudExecutorSwitch.platformOff": "此部署已关闭云执行器，因此所有项目中的“发送到云端”都是关闭的。管理员可以在管理中的“配置”，“云执行器”下开启它。",
+  "features.cloudExecutorSwitch.platformOff": "此部署已关闭云执行器，因此所有项目中的“发送到云端”都是关闭的。管理员可在“控制台 › 平台 › 客户端应用 › 设置”中开启。",
   "features.cloudExecutorSwitch.project.section": "发送到云端（云执行器）",
   "features.cloudExecutorSwitch.readOnly.project": "只有项目管理员才能更改此项。",
   "features.cloudExecutorSwitch.source.default": "遵循项目的默认设置",

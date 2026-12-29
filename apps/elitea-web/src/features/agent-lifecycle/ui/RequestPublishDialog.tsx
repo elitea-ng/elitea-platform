@@ -176,7 +176,6 @@ function RequestOutcome({ changeRequest }: { readonly changeRequest: AgentChange
       </Alert>
       <Typography
         variant="bodySmall"
-        color="text.secondary"
       >
         {t(
           'features.agentLifecycle.requestPublish.followUp',
@@ -187,4 +186,4 @@ function RequestOutcome({ changeRequest }: { readonly changeRequest: AgentChange
   );
 }
 
-const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '0.5rem' };
+const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5, paddingTop: 1 };

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
@@ -582,11 +583,6 @@ var CredentialSections = []string{
 	"ai_credentials", "credentials", "llm", "embedding", "image_generation", "asr", "tts", "vectorstorage", "storage",
 }
 
-// platformTextTypes are the types of the configuration table that hold the
-// texts of the platform. They need their own permission and a backup never
-// carries them, so a file that names one is not honoured.
-var platformTextTypes = []string{"service_prompt", "environment_settings"}
-
 // restorableCredential says whether a row of a file may be written as a saved
 // credential: its section is one that a backup reads and its type is not one of
 // the platform texts. The file may have been edited by hand.
@@ -594,8 +590,9 @@ func restorableCredential(row CredentialItem) bool {
 	if !slices.Contains(CredentialSections, strings.TrimSpace(row.Section)) {
 		return false
 	}
-	kind := strings.ToLower(strings.TrimSpace(row.Type))
-	return !slices.Contains(platformTextTypes, kind)
+	// The two platform text types need their own permission and a backup never
+	// carries them, so a file that names one is not honoured.
+	return !adminaccess.IsPlatformTextType(row.Type)
 }
 
 // secretFieldReferences lists the names in {{secret.NAME}} references that sit in

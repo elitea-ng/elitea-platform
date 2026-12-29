@@ -245,8 +245,8 @@ test('J4: logout clears user state and el.* storage', async ({ browser }) => {
   // encountered an internal error" (PR 1812's webkit-3of3, two attempts of
   // three): the shell's background reads restart after `networkidle`, so no
   // wait made the second navigation safe. One document, no race.
-  await signInThroughOidc(page, 'e2e-member@autotest.local', '/app/settings/profile');
-  await page.waitForURL('**/app/settings/profile', { timeout: 15_000 });
+  await signInThroughOidc(page, 'e2e-member@autotest.local', '/app/settings/preferences');
+  await page.waitForURL('**/app/settings/preferences', { timeout: 15_000 });
 
   /*
    * Wait for the logout control to be interactive before touching storage.

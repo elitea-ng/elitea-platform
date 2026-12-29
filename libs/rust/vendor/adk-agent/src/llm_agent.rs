@@ -31,6 +31,10 @@ use crate::{
     workflow::with_user_content_override,
 };
 
+/// Elitea patch (ADR-0073): decides, from the names of a step's calls, that
+/// the step is free (see `LlmAgentBuilder::free_iteration`).
+pub type FreeIteration = Arc<dyn Fn(&[String]) -> bool + Send + Sync>;
+
 /// Default maximum number of LLM round-trips (iterations) before the agent stops.
 pub const DEFAULT_MAX_ITERATIONS: u32 = 100;
 
@@ -316,6 +320,9 @@ pub struct LlmAgent {
     tool_call_confirmation: Option<Arc<dyn ToolCallConfirmation>>,
     /// Elitea patch (steering): queued user messages, taken at safe points.
     steering_source: Option<Arc<dyn SteeringSource>>,
+    /// Elitea patch (ADR-0073): asked with the names of a step's calls once
+    /// their results are in the history; `true` gives the iteration back.
+    free_iteration: Option<FreeIteration>,
     /// Per-agent tool execution strategy override. When `Some`, overrides the
     /// `RunConfig` strategy for this agent's dispatch loop.
     tool_execution_strategy: Option<ToolExecutionStrategy>,
@@ -788,6 +795,9 @@ pub struct LlmAgentBuilder {
     tool_confirmation_policy: ToolConfirmationPolicy,
     tool_call_confirmation: Option<Arc<dyn ToolCallConfirmation>>,
     steering_source: Option<Arc<dyn SteeringSource>>,
+    /// Elitea patch (ADR-0073): asked with the names of a step's calls once
+    /// their results are in the history; `true` gives the iteration back.
+    free_iteration: Option<FreeIteration>,
     tool_execution_strategy: Option<ToolExecutionStrategy>,
     parallelize_agent_delegations: bool,
     input_guardrails: GuardrailSet,
@@ -843,6 +853,7 @@ impl LlmAgentBuilder {
             tool_confirmation_policy: ToolConfirmationPolicy::Never,
             tool_call_confirmation: None,
             steering_source: None,
+            free_iteration: None,
             tool_execution_strategy: None,
             parallelize_agent_delegations: false,
             input_guardrails: GuardrailSet::new(),
@@ -1245,6 +1256,16 @@ impl LlmAgentBuilder {
         self
     }
 
+    /// Elitea patch (ADR-0073): after a step's tool results are in the
+    /// history, ask `decide` with the names of the step's calls. When it
+    /// answers `true` the step does not count against `max_iterations`
+    /// (`read_tools` answers are free reads, bounded by the caller). Unset,
+    /// nothing changes.
+    pub fn free_iteration(mut self, decide: FreeIteration) -> Self {
+        self.free_iteration = Some(decide);
+        self
+    }
+
     /// Require confirmation for all tool calls.
     pub fn require_tool_confirmation_for_all(mut self) -> Self {
         self.tool_confirmation_policy = ToolConfirmationPolicy::Always;
@@ -1503,6 +1524,7 @@ impl LlmAgentBuilder {
             tool_confirmation_policy: self.tool_confirmation_policy,
             tool_call_confirmation: self.tool_call_confirmation,
             steering_source: self.steering_source,
+            free_iteration: self.free_iteration,
             tool_execution_strategy: self.tool_execution_strategy,
             parallelize_agent_delegations: self.parallelize_agent_delegations,
             input_guardrails: Arc::new(self.input_guardrails),
@@ -2680,6 +2702,7 @@ impl Agent for LlmAgent {
         let tool_confirmation_policy = self.tool_confirmation_policy.clone();
         let tool_call_confirmation = self.tool_call_confirmation.clone();
         let steering_source = self.steering_source.clone();
+        let free_iteration = self.free_iteration.clone();
         let tool_guardrails = Arc::clone(&self.tool_guardrails);
         let output_guardrails = self.output_guardrails.clone();
         let agent_tool_execution_strategy = self.tool_execution_strategy;
@@ -3704,6 +3727,14 @@ impl Agent for LlmAgent {
                     tool_map = refreshed_tools.map;
                     tool_declarations = refreshed_tools.declarations;
                     valid_transfer_targets = refreshed_tools.transfer_targets;
+
+                    // Elitea patch (ADR-0073): a step that only read tool
+                    // definitions does not use up an iteration.
+                    if let Some(decide) = free_iteration.as_ref()
+                        && decide(&function_call_names)
+                    {
+                        iteration = iteration.saturating_sub(1);
+                    }
 
                     // Elitea patch (steering): the safe point. The step's tool
                     // results are in the history and the next model request is

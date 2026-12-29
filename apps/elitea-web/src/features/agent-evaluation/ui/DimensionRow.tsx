@@ -38,8 +38,9 @@ const DIMENSION_TAG_TOOLTIP_DELAY_MS = 2000;
 const rowSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '1rem',
-  padding: '0.75rem 0',
+  gap: 2,
+  py: 1.5,
+  px: 0,
   borderBottom: 1,
   borderColor: 'divider',
 };
@@ -49,8 +50,8 @@ const bodySx: SxProps<Theme> = {
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  columnGap: '0.75rem',
-  rowGap: '0.25rem',
+  columnGap: 1.5,
+  rowGap: 0.5,
 };
 // `10ch` is the floor the issue asks for: the name shrinks to ten visible
 // characters, and below that the tags move to the next line.
@@ -63,7 +64,7 @@ const nameSx: SxProps<Theme> = { flex: '1 1 10ch', minWidth: '10ch' };
 // takes the name column's width, clips there and ellipsizes.
 const nameTextSx: SxProps<Theme> = { display: 'block' };
 const cannotScoreSx: SxProps<Theme> = { flexBasis: '100%', color: 'role.warning' };
-const tagsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.25rem' };
+const tagsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 0.5 };
 
 function engineLabel(engine: EvalEngine): string {
   switch (engine) {

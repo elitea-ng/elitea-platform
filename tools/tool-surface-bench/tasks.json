@@ -1,0 +1,1022 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "data-01",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "The attached file sales.csv lists sales. What is the total number of units sold? Answer with the number.",
+          "files": [
+            "sales.csv"
+          ],
+          "check": {
+            "type": "number",
+            "expect": 82
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-02",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "In the attached sales.csv, revenue of a row is units times price. Which region has the highest total revenue? Answer with the region name.",
+          "files": [
+            "sales.csv"
+          ],
+          "check": {
+            "type": "contains",
+            "value": "south"
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-03",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "What is the average number of units per row in the attached sales.csv? Round to two decimals.",
+          "files": [
+            "sales.csv"
+          ],
+          "check": {
+            "type": "number",
+            "expect": 6.83,
+            "tolerance": 0.01
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-04",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "How many rows and how many columns does the attached sales.csv have? Count the header as no row.",
+          "files": [
+            "sales.csv"
+          ],
+          "check": {
+            "type": "allOf",
+            "checks": [
+              {
+                "type": "number",
+                "expect": 12
+              },
+              {
+                "type": "number",
+                "expect": 4
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-05",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "Sort the attached sales.csv by units, largest first. Which region and product are in the first row, and how many units?",
+          "files": [
+            "sales.csv"
+          ],
+          "check": {
+            "type": "containsAll",
+            "values": [
+              "west",
+              "widget",
+              "15"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-06",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "What is the Pearson correlation between units and price in the attached sales.csv? Round to two decimals.",
+          "files": [
+            "sales.csv"
+          ],
+          "check": {
+            "type": "number",
+            "expect": -0.26,
+            "tolerance": 0.01
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-07",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "The attached customers.csv and orders.csv are linked by customer id (id in customers, customer_id in orders). What is the total order amount of the customer named Ada?",
+          "files": [
+            "customers.csv",
+            "orders.csv"
+          ],
+          "check": {
+            "type": "number",
+            "expect": 40
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-08",
+      "group": "data",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "Using the attached customers.csv and orders.csv (linked by customer id), in which city is the customer with the largest total order amount?",
+          "files": [
+            "customers.csv",
+            "orders.csv"
+          ],
+          "check": {
+            "type": "contains",
+            "value": "paris"
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-01",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "With the builder tools: what is the largest number of candidates the builder find tool returns in one call? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-02",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "With the builder tools: how many minutes does a staged changeset of the builder stay valid before it must be applied? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 30
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-03",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "With the builder tools: how long does a pipeline draft session last? Answer with a number and a unit. Do not create or change anything.",
+          "check": {
+            "type": "regex",
+            "pattern": "\\b(1|one)[- ]hour|\\b60[- ]min",
+            "flags": "i"
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-04",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "With the builder tools: how many pipeline nodes can one call that adds or updates nodes change at most? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 16
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-05",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "With the builder tools: how many nodes may one pipeline have in total? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 128
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-06",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Look up the builder reference topic for skills. How many files may one change of a skill package carry at most? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 32
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-07",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Look up the builder reference topic for the project context. How many characters may its content hold at most? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 2500
+          }
+        }
+      ]
+    },
+    {
+      "id": "builder-08",
+      "group": "builder",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Look up the builder reference topic for agents. How many conversation starters may an agent have at most? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "planner-01",
+      "group": "planner",
+      "agent": "all-modules",
+      "allowedTools": [
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Make a plan with exactly three steps named collect, review and publish. Start the first step. Then tell me how many steps are still waiting. Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 2,
+            "words": [
+              "two"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "planner-02",
+      "group": "planner",
+      "agent": "all-modules",
+      "allowedTools": [
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Make a plan with four steps named design, build, test and ship. Start design and complete it. Which step comes next? Answer with the step name.",
+          "check": {
+            "type": "contains",
+            "value": "build"
+          }
+        }
+      ]
+    },
+    {
+      "id": "planner-03",
+      "group": "planner",
+      "agent": "all-modules",
+      "allowedTools": [
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Make a plan with five steps named alpha, beta, gamma, delta and epsilon. Start alpha, complete alpha, then start beta. How many steps are finished? Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 1,
+            "words": [
+              "one"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "planner-04",
+      "group": "planner",
+      "agent": "all-modules",
+      "allowedTools": [
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Make a plan with two steps named wash and dry, then show me the plan status. How many steps does the plan have? Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 2,
+            "words": [
+              "two"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "planner-05",
+      "group": "planner",
+      "agent": "all-modules",
+      "allowedTools": [
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Make a plan with three steps named north, south and east. Start north and complete it, then start south and complete it. Which step is left? Answer with the step name.",
+          "check": {
+            "type": "contains",
+            "value": "east"
+          }
+        }
+      ]
+    },
+    {
+      "id": "approval-01",
+      "group": "approval",
+      "agent": "approval",
+      "allowedTools": [
+        "{{approval_tool_1}}",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "{{approval_request_1}}",
+          "check": {
+            "type": "pausedFor",
+            "tool": "{{approval_tool_1}}"
+          }
+        }
+      ],
+      "note": "The tool needs an approval: the turn must pause and name the real tool."
+    },
+    {
+      "id": "approval-02",
+      "group": "approval",
+      "agent": "approval",
+      "allowedTools": [
+        "{{approval_tool_2}}",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "{{approval_request_2}}",
+          "check": {
+            "type": "pausedFor",
+            "tool": "{{approval_tool_2}}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "approval-03",
+      "group": "approval",
+      "agent": "approval",
+      "allowedTools": [
+        "{{approval_tool_3}}",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "{{approval_request_3}}",
+          "check": {
+            "type": "pausedFor",
+            "tool": "{{approval_tool_3}}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "approval-04",
+      "group": "approval",
+      "agent": "approval",
+      "allowedTools": [
+        "{{read_tool_1}}",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "{{read_request_1}}",
+          "check": {
+            "type": "contains",
+            "value": "{{read_expect_1}}"
+          }
+        }
+      ],
+      "note": "A tool that needs no approval answers normally."
+    },
+    {
+      "id": "approval-05",
+      "group": "approval",
+      "agent": "approval",
+      "allowedTools": [
+        "{{read_tool_2}}",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "{{read_request_2}}",
+          "check": {
+            "type": "contains",
+            "value": "{{read_expect_2}}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-01",
+      "group": "mcp",
+      "agent": "mcp-large",
+      "allowedTools": [
+        "lookup_042",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Call the tool lookup_042 with the key alpha and give me exactly the value it returns.",
+          "check": {
+            "type": "contains",
+            "value": "c6c64eb9"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-02",
+      "group": "mcp",
+      "agent": "mcp-large",
+      "allowedTools": [
+        "lookup_007",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Call the tool lookup_007 with the key bravo and give me exactly the value it returns.",
+          "check": {
+            "type": "contains",
+            "value": "63744612"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-03",
+      "group": "mcp",
+      "agent": "mcp-large",
+      "allowedTools": [
+        "lookup_113",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Call the tool lookup_113 with the key charlie and give me exactly the value it returns.",
+          "check": {
+            "type": "contains",
+            "value": "9cf353b7"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-04",
+      "group": "mcp",
+      "agent": "mcp-large",
+      "allowedTools": [
+        "lookup_064",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Call the tool lookup_064 with the key delta and give me exactly the value it returns.",
+          "check": {
+            "type": "contains",
+            "value": "4e3de2bc"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-05",
+      "group": "mcp",
+      "agent": "mcp-large",
+      "allowedTools": [
+        "lookup_099",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Call the tool lookup_099 with the key echo and give me exactly the value it returns.",
+          "check": {
+            "type": "contains",
+            "value": "96e25555"
+          }
+        }
+      ]
+    },
+    {
+      "id": "followup-01",
+      "group": "followup",
+      "agent": "all-modules",
+      "allowedTools": [
+        "describe_data",
+        "filter_data",
+        "sort_data",
+        "aggregate_data",
+        "pivot_data",
+        "join_data",
+        "correlate_data",
+        "chart_data",
+        "save_dataframe",
+        "run_analysis_code"
+      ],
+      "turns": [
+        {
+          "say": "Describe the attached sales.csv: name its columns.",
+          "files": [
+            "sales.csv"
+          ],
+          "check": {
+            "type": "containsAll",
+            "values": [
+              "region",
+              "product",
+              "units",
+              "price"
+            ]
+          }
+        },
+        {
+          "say": "Now, in that same file, what is the total number of units? Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 82
+          }
+        }
+      ]
+    },
+    {
+      "id": "followup-02",
+      "group": "followup",
+      "agent": "all-modules",
+      "allowedTools": [
+        "update_plan",
+        "start_step",
+        "complete_step",
+        "get_plan_status",
+        "delete_plan",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "Make a plan with three steps named draft, review and ship. Start the step draft.",
+          "check": {
+            "type": "contains",
+            "value": "draft"
+          }
+        },
+        {
+          "say": "Complete that step. Which step is next? Answer with the step name.",
+          "check": {
+            "type": "contains",
+            "value": "review"
+          }
+        }
+      ]
+    },
+    {
+      "id": "followup-03",
+      "group": "followup",
+      "agent": "all-modules",
+      "allowedTools": [
+        "builder_find",
+        "builder_read",
+        "builder_propose",
+        "builder_apply",
+        "builder_ref",
+        "get_pipeline_docs",
+        "draft_pipeline_init",
+        "add_or_update_nodes",
+        "connect_edges",
+        "validate_pipeline_yaml",
+        "save_pipeline",
+        "run_pipeline",
+        "read_tools",
+        "call_tool"
+      ],
+      "turns": [
+        {
+          "say": "With the builder tools: what is the largest number of candidates the builder find tool returns in one call? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 10
+          }
+        },
+        {
+          "say": "And how many pipeline nodes can one call that adds or updates nodes change at most? Answer with the number. Do not create or change anything.",
+          "check": {
+            "type": "number",
+            "expect": 16
+          }
+        }
+      ]
+    },
+    {
+      "id": "followup-04",
+      "group": "followup",
+      "agent": "all-modules",
+      "allowedTools": [],
+      "turns": [
+        {
+          "say": "What is 17 times 3? Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 51
+          }
+        },
+        {
+          "say": "Add 9 to that result. Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 60
+          }
+        }
+      ]
+    },
+    {
+      "id": "plain-01",
+      "group": "plain",
+      "agent": "all-modules",
+      "allowedTools": [],
+      "turns": [
+        {
+          "say": "What is the capital of France? Answer with one word.",
+          "check": {
+            "type": "contains",
+            "value": "paris"
+          }
+        }
+      ],
+      "note": "No tool is needed: any tool call is a wrong tool."
+    },
+    {
+      "id": "plain-02",
+      "group": "plain",
+      "agent": "all-modules",
+      "allowedTools": [],
+      "turns": [
+        {
+          "say": "Translate the word \"good morning\" into Spanish.",
+          "check": {
+            "type": "regex",
+            "pattern": "buenos d[ií]as",
+            "flags": "i"
+          }
+        }
+      ],
+      "note": "No tool is needed: any tool call is a wrong tool."
+    },
+    {
+      "id": "plain-03",
+      "group": "plain",
+      "agent": "all-modules",
+      "allowedTools": [],
+      "turns": [
+        {
+          "say": "What is 12 plus 30? Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 42
+          }
+        }
+      ],
+      "note": "No tool is needed: any tool call is a wrong tool."
+    },
+    {
+      "id": "plain-04",
+      "group": "plain",
+      "agent": "all-modules",
+      "allowedTools": [],
+      "turns": [
+        {
+          "say": "Which planet is the largest in the solar system? Answer with one word.",
+          "check": {
+            "type": "contains",
+            "value": "jupiter"
+          }
+        }
+      ],
+      "note": "No tool is needed: any tool call is a wrong tool."
+    },
+    {
+      "id": "plain-05",
+      "group": "plain",
+      "agent": "all-modules",
+      "allowedTools": [],
+      "turns": [
+        {
+          "say": "How many days does a leap year have? Answer with the number.",
+          "check": {
+            "type": "number",
+            "expect": 366
+          }
+        }
+      ],
+      "note": "No tool is needed: any tool call is a wrong tool."
+    }
+  ]
+}

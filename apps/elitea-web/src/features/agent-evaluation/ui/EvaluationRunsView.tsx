@@ -36,7 +36,7 @@ import { UnscoredDimensionsNote } from './UnscoredDimensionsNote';
 import { RunStartForm } from './RunStartForm';
 import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
-const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
 const alertSx: SxProps<Theme> = { color: 'role.danger' };
 const statusSx: SxProps<Theme> = { color: 'role.text' };
 
