@@ -60,7 +60,7 @@ const versionNameSx: SxProps<Theme> = { fontWeight: 600 };
 const errorSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'block',
   marginTop: theme.spacing(1.5),
-  color: theme.vars.palette.error.main,
+  color: theme.vars.palette.role.danger,
 });
 
 export function SetDefaultVersionDialog({

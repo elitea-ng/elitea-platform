@@ -1,13 +1,13 @@
 # Field error labels, the delete error and empty results read the brand roles (#3094, ADR-0062)
 
-**What changed.** Four texts of the web app take their colour from another id. Before, their contrast was below 4.5 to 1.
+**What changed.** Five texts of the web app take their colour from another id. Before, their contrast was below 4.5 to 1.
 
 **Which ids read what.**
 
 | Text | Previous id | New id |
 |---|---|---|
 | Label of a field with an error, and its asterisk | `error.main` | `role.danger` |
-| Error text in the delete dialog | `error.main` | `role.danger` |
+| Error text in the delete dialog, and in the dialog that sets the default version of an agent | `error.main` | `role.danger` |
 | Description of **No results** | `text.disabled` | `role.textMuted` |
 | Label of a red `elitea` button while it is pressed | `role.textMuted` | `text.button.primary` |
 

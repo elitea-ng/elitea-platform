@@ -92,6 +92,38 @@ describe('RadioButtonGroup', () => {
     expect(first.getByRole('radio', { name: 'Option B' })).toBeChecked();
   });
 
+  it('reaches each group with Tab, and an arrow key stays in its group', async () => {
+    const user = userEvent.setup();
+    const two = ITEMS.slice(0, 2);
+    const { getByRole } = renderWithTheme(
+      <>
+        <RadioButtonGroup
+          items={two}
+          defaultValue="b"
+          onChange={() => {}}
+          aria-label="First"
+        />
+        <RadioButtonGroup
+          items={two}
+          defaultValue="b"
+          onChange={() => {}}
+          aria-label="Second"
+        />
+      </>,
+    );
+    const first = within(getByRole('radiogroup', { name: 'First' }));
+    const second = within(getByRole('radiogroup', { name: 'Second' }));
+
+    await user.tab();
+    expect(first.getByRole('radio', { name: 'Option B' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(first.getByRole('radio', { name: /^Option A/ })).toHaveFocus();
+    expect(first.getByRole('radio', { name: /^Option A/ })).toBeChecked();
+    expect(second.getByRole('radio', { name: 'Option B' })).toBeChecked();
+    await user.tab();
+    expect(second.getByRole('radio', { name: 'Option B' })).toHaveFocus();
+  });
+
   it('disables an individual item', () => {
     const { getByRole } = renderWithTheme(
       <RadioButtonGroup
