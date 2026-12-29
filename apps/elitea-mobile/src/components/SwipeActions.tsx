@@ -58,6 +58,9 @@ interface Controller {
   armed: boolean;
   now: Bound;
   responder: ReturnType<typeof PanResponder.create>;
+  /** Hands the row's current actions and state setters to the gesture. */
+  bind: (now: Bound) => void;
+  measure: (width: number) => void;
   close: () => void;
   runTrailing: (action: RowAction | null) => Promise<void>;
   runLeading: () => Promise<void>;
@@ -80,6 +83,12 @@ function createController(): Controller {
     busy: false,
     armed: false,
     now: { leading: null, primary: null, trailing: null, setBusy: () => {}, setOpen: () => {}, setFull: () => {} },
+    bind: (now) => {
+      ctl.now = now;
+    },
+    measure: (width) => {
+      ctl.width = Math.max(1, width);
+    },
     close: () => {
       if (openRow === ctl) openRow = null;
       ctl.now.setOpen(false);
@@ -179,7 +188,7 @@ export function SwipeActions({
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(false);
   useEffect(() => {
-    ctl.now = { leading, primary: trailingPrimary, trailing, setBusy, setOpen, setFull };
+    ctl.bind({ leading, primary: trailingPrimary, trailing, setBusy, setOpen, setFull });
   }, [ctl, leading, trailingPrimary, trailing]);
   useEffect(
     () => () => {
@@ -208,9 +217,7 @@ export function SwipeActions({
     <View
       testID={testID}
       style={card}
-      onLayout={(e) => {
-        ctl.width = Math.max(1, e.nativeEvent.layout.width);
-      }}>
+      onLayout={(e) => ctl.measure(e.nativeEvent.layout.width)}>
       {leading ? (
         // Pin: the `secondarySoft` / `secondarySoftOn` pair (a proven 4.5:1 pair, §2.1), shown
         // only while the row moves right.
