@@ -494,8 +494,6 @@ const EMPTY_SECTIONS: readonly { readonly label: string; readonly props: EmptySt
 
 export const EmptyStatePage: Story = {
   name: 'Empty state',
-  // A known defect: `NoResultsMessage` gives its description the colour of disabled text, 2.67:1 in light.
-  parameters: { a11y: { context: { exclude: ['[data-sample="no results"]'] } } },
   render: () => (
     <ElementPage
       title="Empty state"
@@ -518,7 +516,7 @@ export const EmptyStatePage: Story = {
           </Example>
         ))}
         <Example label="NoResultsMessage">
-          <Box data-sample="no results" sx={{ width: 560 }}>
+          <Box sx={{ width: 560 }}>
             <NoResultsMessage title="No agents found" description="Change the name or reset the filters." />
           </Box>
         </Example>

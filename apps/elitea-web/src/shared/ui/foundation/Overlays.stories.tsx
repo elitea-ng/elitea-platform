@@ -159,8 +159,6 @@ const DIALOG_BUTTONS: readonly StateGridRow[] = [
 
 export const DialogPage: Story = {
   name: 'Dialog',
-  // A known defect: the error text of `DeleteEntityModal` is 3.33:1 in dark (4.5:1 is necessary). Only it is out.
-  parameters: { a11y: { context: { exclude: ['[data-sample="error"] [role="alert"]'] } } },
   render: () => (
     <ElementPage
       title="Dialog"
