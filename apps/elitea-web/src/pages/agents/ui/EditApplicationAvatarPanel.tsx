@@ -163,7 +163,7 @@ export function EditApplicationAvatarPanel({
 
   return (
     <Box sx={panelSx} data-testid="edit-application-avatar-panel">
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium">
         {t(
           'pages.agents.editApplication.avatar.intro',
           'The avatar shows in chat. Each state can have its own image, animated WebP, or muted MP4 or WebM loop, at most 4 seconds, 512 px and 2 MiB. A state with no file shows the still with the default motion.',
@@ -181,7 +181,7 @@ export function EditApplicationAvatarPanel({
                 size="4rem"
               />
               <Typography variant="labelSmall">{slotLabel(name)}</Typography>
-              <Typography variant="bodySmall" color="text.secondary" data-testid={`avatar-slot-${name}-source`}>
+              <Typography variant="bodySmall" data-testid={`avatar-slot-${name}-source`}>
                 {slot !== undefined
                   ? t('pages.agents.editApplication.avatar.own', 'Own file')
                   : name === 'still'
@@ -233,11 +233,11 @@ export function EditApplicationAvatarPanel({
   );
 }
 
-const panelSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '48rem' };
+const panelSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, maxWidth: '48rem' };
 const gridSx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(9rem, 1fr))',
-  gap: '1rem',
+  gap: 2,
 };
 const cardSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
