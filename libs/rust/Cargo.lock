@@ -2424,7 +2424,7 @@ dependencies = [
  "futures",
  "hmac",
  "html-escape",
- "html-to-markdown-rs 4.2.0",
+ "html-to-markdown-rs 4.1.1",
  "http",
  "http-body-util",
  "hyper",
@@ -2592,7 +2592,7 @@ dependencies = [
  "chardetng",
  "elitea-content-source",
  "encoding_rs",
- "html-to-markdown-rs 4.2.0",
+ "html-to-markdown-rs 4.1.1",
  "tokio",
  "xberg",
 ]
@@ -5115,9 +5115,9 @@ dependencies = [
 
 [[package]]
 name = "html-to-markdown-rs"
-version = "4.2.0"
+version = "4.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54b781681723384d0e70a86d51e1e0b6b3fa42d7a623c86d06ce8bdca8a66443"
+checksum = "c9613c99844917f07767b0cd27f6834ff52fdb6dc3ac68853273093a72c510fc"
 dependencies = [
  "ahash",
  "astral-html",
