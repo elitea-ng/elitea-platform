@@ -168,24 +168,82 @@ fn parsed(text: &str) -> Option<Value> {
     serde_json::from_str(&closed).ok()
 }
 
-/// Whether the whole answer is one object that names `call_tool`,
-/// `read_tools` or a tool of the request, with an `arguments` (or `args`)
-/// object. Nothing is run from it.
+/// The keys under which a written call holds its arguments.
+const ARGUMENT_KEYS: [&str; 5] = ["arguments", "args", "input", "parameters", "params"];
+
+/// The first `"name"` of an answer that starts with an object: its value.
+fn leading_name(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix('{')?.trim_start();
+    let rest = rest.strip_prefix("\"name\"")?.trim_start();
+    let rest = rest.strip_prefix(':')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    rest.split_once('"').map(|(name, _)| name)
+}
+
+/// Where the first object of `text` closes (after its closing brace), or
+/// `None` when it never does.
+fn object_end(text: &str) -> Option<usize> {
+    let (mut depth, mut in_string, mut escaped) = (0_usize, false, false);
+    for (offset, character) in text.char_indices() {
+        if in_string {
+            match (escaped, character) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match character {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(offset + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether one of the argument keys holds an object somewhere in `text`.
+fn has_argument_object(text: &str) -> bool {
+    ARGUMENT_KEYS.iter().any(|key| {
+        let quoted = format!("\"{key}\"");
+        text.match_indices(&quoted).any(|(at, _)| {
+            text[at + quoted.len()..]
+                .trim_start()
+                .strip_prefix(':')
+                .is_some_and(|after| after.trim_start().starts_with('{'))
+        })
+    })
+}
+
+/// Whether the whole answer is one object that starts with the name of
+/// `call_tool`, `read_tools` or a tool of the request and holds an object under
+/// `arguments` (or `args`, `input`, `parameters`, `params`). The text may be
+/// broken JSON (a brace too many or too few, a key twice): it counts when
+/// nothing but closing brackets follows the object. Prose around it makes it
+/// an answer. Nothing is run from it.
 pub(crate) fn is_written_call(text: &str, names_a_tool: &dyn Fn(&str) -> bool) -> bool {
     let text = unfenced(text);
-    if !text.starts_with('{') {
+    if !text.starts_with('{') || !leading_name(text).is_some_and(names_a_tool) {
         return false;
     }
-    let Some(Value::Object(object)) = parsed(text) else {
-        return false;
-    };
-    object
-        .get("name")
-        .and_then(Value::as_str)
-        .is_some_and(names_a_tool)
-        && ["arguments", "args"]
-            .iter()
-            .any(|key| object.get(*key).is_some_and(Value::is_object))
+    if let Some(parsed) = parsed(text) {
+        return parsed.as_object().is_some_and(|object| {
+            ARGUMENT_KEYS
+                .iter()
+                .any(|key| object.get(*key).is_some_and(Value::is_object))
+        });
+    }
+    let rest = object_end(text).map_or("", |end| &text[end..]);
+    rest.chars()
+        .all(|character| character.is_whitespace() || character == '}' || character == ']')
+        && has_argument_object(text)
 }
 
 /// The refused call that takes the place of a written one: the bound

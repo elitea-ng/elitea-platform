@@ -2418,7 +2418,8 @@ impl OpenAiStreamState {
         let mut calls = Vec::new();
         let mut rejected = None;
         for call in assembler.finish().map_err(|_| invalid_tool_call())? {
-            let call = call.map_err(|_| invalid_tool_call())?;
+            let mut call = call.map_err(|_| invalid_tool_call())?;
+            call.name = self.allowed_tools.salvage_name(call.name);
             if !self.allowed_tools.contains(&call.name) {
                 super::model_facade::signal_undeclared_call(&call.name);
                 if !self.emitted {
@@ -3121,10 +3122,11 @@ impl ResponsesStreamState {
         let mut seen_ids = std::collections::HashSet::with_capacity(map.len());
         let mut calls = Vec::new();
         let mut rejected = None;
-        for (_, buf) in map {
+        for (_, mut buf) in map {
             if !seen_ids.insert(buf.call_id.clone()) {
                 return Err(invalid_tool_call());
             }
+            buf.name = self.allowed_tools.salvage_name(buf.name);
             if !self.allowed_tools.contains(&buf.name) {
                 super::model_facade::signal_undeclared_call(&buf.name);
                 if !self.emitted {

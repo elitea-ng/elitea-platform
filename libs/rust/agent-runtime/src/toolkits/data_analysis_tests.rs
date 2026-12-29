@@ -669,6 +669,40 @@ async fn pivot_spreads_and_fills() {
     assert_eq!(out["rows"], json!([["n", 1, 2], ["s", 7, 0]]));
 }
 
+/// A list of one text stands for the text; a list of several is refused with
+/// the reason, and none of them is picked.
+#[tokio::test]
+async fn a_list_of_one_value_stands_for_a_single_text_parameter() {
+    let rig = Rig::new().await;
+    rig.host
+        .put("p.csv", "region,tier,units\nn,a,1\nn,b,2\ns,a,3\ns,a,4\n");
+    let out = rig
+        .ok(
+            "pivot_data",
+            json!({"filename": "p.csv", "index": ["region"], "columns": ["tier"],
+                "values": ["units"], "fill_value": 0}),
+        )
+        .await;
+    assert_eq!(out["columns"], json!(["region", "a", "b"]));
+    let message = rig
+        .err(
+            "pivot_data",
+            json!({"filename": "p.csv", "index": ["region"], "columns": ["tier", "units"],
+                "values": "units"}),
+        )
+        .await;
+    assert!(message.contains("`columns` takes one value"), "{message}");
+    // An optional parameter: not read as absent.
+    let message = rig
+        .err(
+            "pivot_data",
+            json!({"filename": "p.csv", "index": ["region"], "columns": "tier",
+                "values": "units", "function": ["sum", "mean"]}),
+        )
+        .await;
+    assert!(message.contains("`function` takes one value"), "{message}");
+}
+
 #[tokio::test]
 async fn join_combines_two_files_and_names_overlaps() {
     let rig = Rig::new().await;
@@ -698,6 +732,26 @@ async fn join_combines_two_files_and_names_overlaps() {
         message.contains("must hold the same kind of value"),
         "{message}"
     );
+    // Captured: a 12B model wrote `on` next to `left_on` and `right_on`, got
+    // the error of a column that is in one file only, and sent it again 24
+    // times. The same columns in all three are one join; different ones are
+    // told which to remove.
+    let same = rig
+        .ok(
+            "join_data",
+            json!({"filename": "j/l.csv", "right_filename": "j/r.csv", "on": ["id"],
+                "left_on": ["id"], "right_on": ["id"]}),
+        )
+        .await;
+    assert_eq!(same["row_count"], 3);
+    let message = rig
+        .err(
+            "join_data",
+            json!({"filename": "j/l.csv", "right_filename": "j/r.csv", "on": ["id", "score"],
+                "left_on": ["id"], "right_on": ["id"]}),
+        )
+        .await;
+    assert!(message.contains("remove `on`"), "{message}");
     let message = rig
         .err(
             "join_data",

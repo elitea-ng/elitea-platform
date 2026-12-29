@@ -7,6 +7,8 @@ pub mod control_grpc;
 pub(crate) mod credential_redeemer;
 #[cfg(test)]
 mod credential_redeemer_tests;
+#[cfg(test)]
+mod deferral_seam_tests;
 pub(crate) mod embeddings_facade;
 pub(crate) mod extractor_client;
 pub(crate) mod gateway_call;
@@ -47,6 +49,8 @@ mod tool_deferral_facade_tests;
 mod tool_envelope;
 mod tool_images;
 pub(crate) mod tool_surface;
+#[cfg(test)]
+pub(crate) mod tool_surface_testkit;
 
 pub use control_grpc::{
     ControlGrpcClient, ControlGrpcConfig, ControlGrpcError, ControlRpc, TonicControlRpc,

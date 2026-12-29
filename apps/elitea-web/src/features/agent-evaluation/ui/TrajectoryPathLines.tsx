@@ -28,7 +28,7 @@ export function TrajectoryPathLines({ caseId, lines }: { readonly caseId: string
       <Box component="ul" sx={listSx}>
         {lines.map((line) => (
           <li key={`${line.rule}:${line.expected}`} data-testid={`trajectory-path-line-${line.state}`}>
-            <Typography variant="bodySmall" component="span" color={line.state === 'broken' ? 'error' : 'role.text'}>
+            <Typography variant="bodySmall" component="span" sx={line.state === 'broken' ? { color: 'role.danger' } : undefined}>
               {t('features.agentEvaluation.path.line', '{{mark}} {{expected}}: {{actual}}', {
                 mark: mark(line.state),
                 expected: line.expected,

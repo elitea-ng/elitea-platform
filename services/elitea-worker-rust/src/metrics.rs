@@ -232,6 +232,11 @@ impl SandboxFailure {
 const OUTCOME_LABEL: &[&str] = &["outcome"];
 const TOOL_LABELS: &[&str] = &["tool_class", "outcome"];
 const REASON_LABEL: &[&str] = &["reason"];
+
+/// Why a run sends every tool definition from then on: the closed list of the
+/// `reason` label of `elitea_worker_tool_surface_fallbacks_total`.
+pub const TOOL_SURFACE_FALLBACK_REASONS: [&str; 3] =
+    ["call_tool_refused", "written_as_text", "definitions_read"];
 const POOL_LABEL: &[&str] = &["pool"];
 const ROUTE_LABEL: &[&str] = &["route"];
 
@@ -258,7 +263,7 @@ pub struct WorkerMetrics {
     sandbox_failures: Vec<Counter>,
     tool_definition_bytes: Histogram,
     thinking_retries: Counter,
-    tool_surface_fallbacks: Counter,
+    tool_surface_fallbacks: Vec<Counter>,
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
 }
 
@@ -387,12 +392,17 @@ impl WorkerMetrics {
             })
             .collect();
         let tool_definition_bytes = tool_definition_bytes_histogram(&mut registry);
-        let tool_surface_fallbacks = registry.counter(
-            "elitea_worker_tool_surface_fallbacks_total",
-            "Runs that sent every tool definition from then on, because calls of call_tool kept being refused.",
-            &[],
-            &[],
-        );
+        let tool_surface_fallbacks = TOOL_SURFACE_FALLBACK_REASONS
+            .iter()
+            .map(|reason| {
+                registry.counter(
+                    "elitea_worker_tool_surface_fallbacks_total",
+                    "Runs that sent every tool definition from then on, by the reason.",
+                    REASON_LABEL,
+                    &[*reason],
+                )
+            })
+            .collect();
         let thinking_retries = registry.counter(
             "elitea_worker_model_thinking_retries_total",
             "Model requests sent a second time without thinking blocks, because the provider refused the thinking of an earlier answer as bound to a different conversation.",
@@ -463,9 +473,15 @@ impl WorkerMetrics {
         }
     }
 
-    /// A run fell back to sending every tool definition.
-    pub fn tool_surface_fallback(&self) {
-        self.tool_surface_fallbacks.inc();
+    /// A run fell back to sending every tool definition, for one of the
+    /// reasons of [`TOOL_SURFACE_FALLBACK_REASONS`] (any other is not counted).
+    pub fn tool_surface_fallback(&self, reason: &str) {
+        if let Some(index) = TOOL_SURFACE_FALLBACK_REASONS
+            .iter()
+            .position(|known| *known == reason)
+        {
+            self.tool_surface_fallbacks[index].inc();
+        }
     }
 
     /// A model request was sent again without thinking blocks.

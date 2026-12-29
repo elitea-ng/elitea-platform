@@ -67,7 +67,7 @@ function Side({
   const text = fieldText(value);
   return (
     <Box sx={{ flex: '1 1 0', minWidth: 0 }} data-testid={testId}>
-      <Typography variant="labelSmall" color="text.secondary" component="p">
+      <Typography variant="labelSmall" component="p">
         {label}
       </Typography>
       <Typography variant="bodySmall" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'monospace' }}>
@@ -241,7 +241,7 @@ function ReviewBody({
         ))}
       </Box>
       {same.length > 0 && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('marketplace.upstream.sameFields', 'Same on both sides: {{fields}}.', {
             fields: same.map((field) => field.label).join(', '),
           })}

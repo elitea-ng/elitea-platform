@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use adk_rust::LlmRequest;
 use elitea_agent_runtime::tool_deferral::{self, CallOutcome, ToolPlan};
-use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
+use elitea_agent_runtime::tool_deferral_tools::{self, ToolSurfaceControl};
 use serde_json::Value;
 
 use super::openai_compatible_facade::ModelFacadeInvocation;
@@ -103,6 +103,30 @@ impl AdmittedTools {
         self.names.contains(name)
     }
 
+    /// The name a call is read as. A request that defers tools lists them under
+    /// a group, and a small model may write the group in front (`group:name`).
+    /// That is the tool only by the rule `call_tool` uses: the group is the one
+    /// that holds the tool in this request. Any other name stays as written.
+    pub(crate) fn salvage_name(&self, name: String) -> String {
+        let Some(plan) = &self.plan else {
+            return name;
+        };
+        if self.names.contains(&name) {
+            return name;
+        }
+        match plan.tool_of_grouped_name(&name) {
+            Some(tool) if self.names.contains(&tool) => {
+                tracing::info!(
+                    event = "model_tool_name_group_dropped",
+                    tool_name = %tool_deferral::noted_name(&tool),
+                    "a call named its tool with its group in front; it was read as the tool"
+                );
+                tool
+            }
+            _ => name,
+        }
+    }
+
     /// Whether the request offered `call_tool`: only then can an answer that
     /// writes a call as text be taken for one.
     pub(crate) fn offers_call_tool(&self) -> bool {
@@ -166,11 +190,26 @@ impl AdmittedTools {
                 CallOutcome::Replace { name: real, .. } => {
                     record.note(id, real, tool_deferral::Original::Replaced(args.clone()));
                 }
+                CallOutcome::RefuseAs { .. } => {
+                    record.note(
+                        id,
+                        tool_deferral::CALL_TOOL,
+                        tool_deferral::Original::Direct,
+                    );
+                }
                 _ => record.note(id, &name, tool_deferral::Original::Direct),
             }
         }
         match outcome {
             CallOutcome::Keep => (name, args),
+            CallOutcome::RefuseAs { args: wrapped } => {
+                tracing::warn!(
+                    event = "model_tool_call_refused",
+                    asked_tool = %tool_deferral::noted_name(&name),
+                    "a call of a tool whose definition was not read did not fit it; nothing ran"
+                );
+                (tool_deferral::CALL_TOOL.to_owned(), wrapped)
+            }
             CallOutcome::Replace { name: real, args } => {
                 tracing::info!(
                     event = "model_tool_call_replaced",
@@ -222,6 +261,56 @@ pub(crate) fn prepare<'a>(
     request: &'a LlmRequest,
     invocation: &'a ModelFacadeInvocation,
 ) -> Prepared<'a> {
+    prepare_with(request, invocation, Surface::Switching)
+}
+
+/// [`prepare`] for a route whose provider binds a thinking block to the system
+/// instruction, the tool list and every earlier message: the split of the run
+/// stays as the first request made it.
+pub(crate) fn prepare_fixed<'a>(
+    request: &'a LlmRequest,
+    invocation: &'a ModelFacadeInvocation,
+) -> Prepared<'a> {
+    prepare_with(request, invocation, Surface::Fixed)
+}
+
+/// Whether the tool surface of a run may change after its first request.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Surface {
+    /// The run sends every definition from the first refused `call_tool` call.
+    Switching,
+    /// It does not: a changed tool list would end the thinking blocks of the
+    /// run. The one place that decides it is [`Surface::may_switch`].
+    Fixed,
+}
+
+impl Surface {
+    /// A refused call on a fixed surface gets its definition with the refusal
+    /// and nothing else changes.
+    fn may_switch(self) -> bool {
+        self == Self::Switching
+    }
+}
+
+/// The key of a tool list for [`ToolSurfaceControl::frozen_plan`]: the
+/// definitions and the settings. The same tools give the same key in every
+/// request of a run.
+fn surface_key(request: &LlmRequest, settings: &tool_deferral::DeferralSettings) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    let tools: std::collections::BTreeMap<&String, &Value> = request.tools.iter().collect();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_string(&tools)
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    format!("{settings:?}").hash(&mut hasher);
+    hasher.finish()
+}
+
+fn prepare_with<'a>(
+    request: &'a LlmRequest,
+    invocation: &'a ModelFacadeInvocation,
+    surface: Surface,
+) -> Prepared<'a> {
     let bound = request.tools.len();
     let Some(control) = &invocation.tool_surface else {
         // No control: nothing can be deferred, so the two tools of the
@@ -249,7 +338,11 @@ pub(crate) fn prepare<'a>(
         .is_some_and(|budget| budget.limits.send_all_tools);
     // A run whose first call of `call_tool` was refused sends every
     // definition from then on, when they all fit half of the input.
-    if let Some(reason) = control.fallback_reason()
+    if surface.may_switch() {
+        control.note_reads_in_history(tool_deferral_tools::read_answers_in(&request.contents));
+    }
+    if surface.may_switch()
+        && let Some(reason) = control.fallback_reason()
         && tool_deferral::full_surface_fits(request, input_limit)
         && control.fall_back()
     {
@@ -259,11 +352,19 @@ pub(crate) fn prepare<'a>(
             refused_calls = control.refusals(),
             "the run sends every tool definition from now on"
         );
-        crate::metrics::global().tool_surface_fallback();
+        crate::metrics::global().tool_surface_fallback(reason);
     }
     let deferred = if control.fell_back() {
-        tool_deferral::full_surface(request.clone(), &control.groups(), Some(control.calls()))
-    } else {
+        let mut full =
+            tool_deferral::full_surface(request.clone(), &control.groups(), Some(control.calls()));
+        // The switch to every definition is one change of the tool list: the
+        // two tools of the deferral go with it, because a model that still
+        // sees `call_tool` goes on calling through it. A late call of either
+        // is still admitted and answered.
+        full.request.tools.remove(tool_deferral::READ_TOOLS);
+        full.request.tools.remove(tool_deferral::CALL_TOOL);
+        full
+    } else if surface.may_switch() {
         tool_deferral::defer_request_with(
             request.clone(),
             &control.groups(),
@@ -271,6 +372,13 @@ pub(crate) fn prepare<'a>(
             &settings,
             Some(control.calls()),
         )
+    } else {
+        let (groups, settings) = (control.groups(), control.settings());
+        let key = surface_key(request, &settings);
+        let plan = control.frozen_plan(key, || {
+            tool_deferral::plan_request(request, &groups, input_limit, &settings)
+        });
+        tool_deferral::apply_plan(request.clone(), plan, Some(control.calls()))
     };
     let mut names: HashSet<String> = request.tools.keys().cloned().collect();
     if deferred.plan.is_none() {

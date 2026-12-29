@@ -101,7 +101,7 @@ const styles = {
     font: 'inherit',
   },
   // A refused like snaps back; the heart says so beyond the screen reader.
-  failed: { color: 'error.main' },
+  failed: { color: 'role.danger' },
   visuallyHidden: {
     position: 'absolute',
     width: '1px',

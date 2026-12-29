@@ -189,6 +189,14 @@ pub enum CallOutcome {
         /// call keeps today's security signal.
         undeclared: Option<String>,
     },
+    /// A deferred tool called by its own name whose definition the run has not
+    /// seen, with arguments its definition rules out. It runs nothing: the
+    /// call passes on as this `call_tool` call, which answers with the reason
+    /// and the definition.
+    RefuseAs {
+        /// The arguments of the `call_tool` call: `name` and `arguments`.
+        args: Value,
+    },
 }
 
 /// Why a `call_tool` was not replaced.
@@ -291,13 +299,39 @@ pub fn defer_request(
 /// that the history is written back as the model produced it.
 #[must_use]
 pub fn defer_request_with(
-    mut request: LlmRequest,
+    request: LlmRequest,
     groups: &BTreeMap<String, String>,
     input_limit: Option<u64>,
     settings: &DeferralSettings,
     record: Option<&CallRecord>,
 ) -> Deferred {
-    let Some(plan) = plan_for(&request, groups, input_limit, settings) else {
+    let plan = plan_for(&request, groups, input_limit, settings).map(Arc::new);
+    apply_plan(request, plan, record)
+}
+
+/// The plan [`defer_request_with`] would use for this request: what is direct,
+/// what is deferred and the text of the index. `None`: nothing is deferred.
+#[must_use]
+pub fn plan_request(
+    request: &LlmRequest,
+    groups: &BTreeMap<String, String>,
+    input_limit: Option<u64>,
+    settings: &DeferralSettings,
+) -> Option<Arc<ToolPlan>> {
+    plan_for(request, groups, input_limit, settings).map(Arc::new)
+}
+
+/// The request under a plan that was made earlier (or none): the deferred
+/// tools leave the list and the history is written as the model produced it.
+/// A run whose provider binds earlier messages to the tool list keeps one plan
+/// for as long as its tools stay the same.
+#[must_use]
+pub fn apply_plan(
+    mut request: LlmRequest,
+    plan: Option<Arc<ToolPlan>>,
+    record: Option<&CallRecord>,
+) -> Deferred {
+    let Some(plan) = plan else {
         request.tools.remove(READ_TOOLS);
         request.tools.remove(CALL_TOOL);
         return Deferred {
@@ -309,9 +343,10 @@ pub fn defer_request_with(
         .tools
         .retain(|name, _| !plan.deferred.contains(name));
     plan.rewrite_history(&mut request.contents, record);
+    plan.append_error_definitions(&mut request.contents);
     Deferred {
         request,
-        plan: Some(Arc::new(plan)),
+        plan: Some(plan),
     }
 }
 
@@ -660,7 +695,12 @@ impl ToolPlan {
                 // A call this run read is written back exactly as the model
                 // produced it: `call_tool` with its own arguments, or the
                 // direct call untouched. Only a call the run did not read (a
-                // history from before a restart) is rebuilt from the plan.
+                // history from before a restart) is rebuilt from the plan, in
+                // the plain form `{"name", "arguments"}`: the record is not
+                // stored, so after a restart the arguments may differ in
+                // spelling from what the model wrote, and a provider that
+                // bound a thinking block to them refuses it once, which the
+                // one retry without thinking covers.
                 match id
                     .as_deref()
                     .and_then(|id| record.and_then(|r| r.get(id, name)))
@@ -713,7 +753,9 @@ impl ToolPlan {
         is_read: &dyn Fn(&str) -> bool,
     ) -> CallOutcome {
         if name != CALL_TOOL {
-            return CallOutcome::Keep;
+            return self
+                .refusal_of_direct(name, args, is_read)
+                .map_or(CallOutcome::Keep, |args| CallOutcome::RefuseAs { args });
         }
         match self.replacement(args, is_read) {
             Ok((tool, arguments)) => CallOutcome::Replace {
@@ -753,17 +795,65 @@ impl ToolPlan {
             });
         };
         match refusal {
-            Refusal::NoName => Self::missing_name_answer(),
+            Refusal::NoName => self.missing_name_answer_for(args),
             Refusal::Unknown(raw) => self.unknown_name_answer(&raw),
             Refusal::NotDeferred(name) => json!({
-                "error": format!("{} is not a tool to run with call_tool", noted_name(&name)),
-                "hint": "Nothing ran.",
+                "error": if self.is_direct() {
+                    format!("{} is not a tool to call", noted_name(&name))
+                } else {
+                    format!("{} is not a tool to run with call_tool", noted_name(&name))
+                },
+                "hint": format!("Nothing ran. {}", self.call_again(None)).trim_end().to_owned(),
             }),
             Refusal::BadArguments(name, reason) => json!({
                 "error": format!("the arguments do not fit {}: {reason}", noted_name(&name)),
                 "definition": self.definition(&name),
-                "hint": "Nothing ran. Call it again with arguments that fit.",
+                "hint": format!("Nothing ran. {}", self.call_again(Some(name.as_str()))),
             }),
+        }
+    }
+
+    /// Add the definition of a deferred tool to the first answer of an error
+    /// the tool gave while the history does not hold its definition (it ran
+    /// without having been read): once for the tool, as large as one
+    /// definition may be. An answer that says a policy, an approval or an
+    /// access stopped the call is left as it is. The same history gives the
+    /// same result in every request.
+    pub fn append_error_definitions(&self, contents: &mut [Content]) {
+        if self.deferred.is_empty() {
+            return;
+        }
+        let mut read = BTreeSet::new();
+        for part in contents
+            .iter_mut()
+            .flat_map(|content| content.parts.iter_mut())
+        {
+            let Part::FunctionResponse {
+                function_response, ..
+            } = part
+            else {
+                continue;
+            };
+            let name = function_response.name.clone();
+            crate::tool_deferral_tools::read_definitions(
+                &name,
+                &function_response.response,
+                &mut read,
+            );
+            if !self.deferred.contains(&name)
+                || read.contains(&name)
+                || !is_tool_error(&function_response.response)
+            {
+                continue;
+            }
+            let declaration = self.declarations.get(&name).unwrap_or(&Value::Null);
+            if tokens_of(&name, declaration) > shapes::DEFINITION_TOKENS {
+                continue;
+            }
+            if let Some(answer) = function_response.response.as_object_mut() {
+                answer.insert("tool_definition".to_owned(), self.definition(&name));
+                read.insert(name);
+            }
         }
     }
 
@@ -848,8 +938,11 @@ impl ToolPlan {
         }
         if !again.is_empty() {
             answer["already_read"] = json!(again);
-            answer["hint"] =
-                json!("Already read above: call it now with call_tool (name and arguments).");
+            answer["hint"] = json!(if self.is_direct() {
+                "Already read above: call it now, by its own name."
+            } else {
+                "Already read above: call it now with call_tool (name and arguments)."
+            });
         }
         answer
     }
@@ -989,6 +1082,39 @@ fn fits_type(kind: &str, value: &Value) -> bool {
         ("string" | "object" | "array" | "boolean" | "number" | "integer", _) => false,
         _ => true,
     }
+}
+
+/// Whether a tool's answer is an error of the tool itself: `status` is
+/// `error`, or it holds an `error` text and no hint of ours. Not when the text
+/// says that a confirmation, a policy, a permission or an access stopped it.
+fn is_tool_error(answer: &Value) -> bool {
+    let Some(object) = answer.as_object() else {
+        return false;
+    };
+    let text = if object.get("status").and_then(Value::as_str) == Some("error") {
+        object.get("message").and_then(Value::as_str)
+    } else if object.contains_key("hint") {
+        None
+    } else {
+        object.get("error").and_then(Value::as_str)
+    };
+    text.is_some_and(|text| {
+        let lower = text.to_lowercase();
+        ![
+            "denied",
+            "confirm",
+            "approv",
+            "permission",
+            "forbidden",
+            "not allowed",
+            "policy",
+            "unauthor",
+            "access",
+            "refused",
+        ]
+        .iter()
+        .any(|word| lower.contains(word))
+    })
 }
 
 /// The description of `read_tools`, read by models.

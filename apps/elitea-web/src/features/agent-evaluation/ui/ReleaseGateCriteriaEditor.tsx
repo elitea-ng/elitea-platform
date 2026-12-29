@@ -122,5 +122,5 @@ export function ReleaseGateCriteriaEditor({
   );
 }
 
-const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' };
+const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
+const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 };

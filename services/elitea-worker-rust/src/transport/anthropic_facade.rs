@@ -291,7 +291,7 @@ impl crate::agents::context_budget::ModelRequestBudget for EliteaAnthropicModel 
         let budget =
             native_context_budget(&self.invocation)?.ok_or_else(invalid_anthropic_request)?;
         // ADR-0073: the size that is measured is the size that is sent.
-        let prepared = super::tool_surface::prepare(request, &self.invocation);
+        let prepared = super::tool_surface::prepare_fixed(request, &self.invocation);
         let encoded = encode_anthropic_body(&prepared.request, true, &prepared.invocation)?;
         budget.measure_provider_request(&encoded, self.config.max_request_bytes)
     }
@@ -332,7 +332,7 @@ impl Llm for EliteaAnthropicModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
-        let mut prepared = super::tool_surface::prepare(&request, &self.invocation);
+        let mut prepared = super::tool_surface::prepare_fixed(&request, &self.invocation);
         prepared.admitted = prepared
             .admitted
             .clone()
@@ -1320,7 +1320,13 @@ impl AnthropicStreamState {
         event: ContentBlockStartEvent,
     ) -> Result<Option<LlmResponse>, AdkError> {
         self.require_content_phase(event.index)?;
-        let block = match event.content_block {
+        let mut content_block = event.content_block;
+        if let ContentBlock::ToolUse(tool) = &mut content_block {
+            tool.name = self
+                .allowed_tools
+                .salvage_name(std::mem::take(&mut tool.name));
+        }
+        let block = match content_block {
             ContentBlock::Text(text)
                 if text.text.is_empty() && text.citations.as_ref().is_none_or(Vec::is_empty) =>
             {

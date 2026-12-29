@@ -1444,3 +1444,381 @@ fn guessed_argument_names_of_an_unread_definition_are_refused_with_it() {
         );
     }
 }
+
+/// A deferred tool of the request whose arguments cannot be judged with plain
+/// rules (`anyOf`), and one with an `enum`.
+fn plan_with_odd_schemas() -> Arc<ToolPlan> {
+    let mut request = big_request();
+    for (name, parameters) in [
+        (
+            "free_form",
+            json!({"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}}]}),
+        ),
+        (
+            "choose",
+            json!({
+                "type": "object",
+                "properties": {"how": {"type": "string", "enum": ["inner", "left"]}},
+                "required": ["how"]
+            }),
+        ),
+    ] {
+        let mut declaration = declaration(name, 120);
+        declaration["parameters"] = parameters;
+        request.tools.insert(name.to_owned(), declaration);
+    }
+    let plan = defer(request).plan.expect("deferred");
+    assert!(plan.is_deferred("free_form") && plan.is_deferred("choose"));
+    plan
+}
+
+fn unread(_: &str) -> bool {
+    false
+}
+
+/// Captured argument shapes of a small model that called a deferred tool by its
+/// own name without having read it: a key that is none of the tool's, a list
+/// where the definition says text.
+#[test]
+fn a_direct_call_of_an_unread_deferred_tool_that_does_not_fit_runs_nothing() {
+    let plan = plan();
+    for args in [
+        json!({"file_path": "a"}),
+        json!({"path": ["a"]}),
+        json!({"path": "a", "count": "two"}),
+    ] {
+        let wrapped = json!({"name": "tool_07", "arguments": args});
+        assert_eq!(
+            plan.resolve_call_with("tool_07", &args, &unread),
+            CallOutcome::RefuseAs {
+                args: wrapped.clone()
+            },
+            "{args}"
+        );
+        // The call_tool call that stands for it answers with the reason and
+        // the definition, and counts as a refusal of call_tool.
+        assert!(matches!(
+            plan.resolve_call_with(CALL_TOOL, &wrapped, &unread),
+            CallOutcome::Refuse { .. }
+        ));
+        let answer = plan.refusal_for_with(&wrapped, &unread);
+        assert!(answer["definition"]["parameters"].is_object(), "{answer}");
+        assert!(
+            answer["error"]
+                .as_str()
+                .is_some_and(|text| text.contains("tool_07")),
+            "{answer}"
+        );
+    }
+}
+
+#[test]
+fn a_direct_call_that_fits_or_whose_definition_was_read_runs_as_before() {
+    let plan = plan();
+    let fits = json!({"path": "a", "count": 2});
+    assert_eq!(
+        plan.resolve_call_with("tool_07", &fits, &unread),
+        CallOutcome::Keep
+    );
+    let bad = json!({"file_path": "a"});
+    assert_eq!(
+        plan.resolve_call_with("tool_07", &bad, &|name| name == "tool_07"),
+        CallOutcome::Keep,
+        "a tool whose definition was read"
+    );
+    assert_eq!(
+        plan.resolve_call_with("not_a_tool", &bad, &unread),
+        CallOutcome::Keep,
+        "a name that is no deferred tool is left to the other checks"
+    );
+    assert_eq!(plan.resolve_call("tool_07", &bad), CallOutcome::Keep);
+}
+
+#[test]
+fn an_enum_is_checked_for_an_unread_tool_and_a_schema_that_cannot_be_judged_is_not() {
+    let plan = plan_with_odd_schemas();
+    let bad = json!({"how": "sideways"});
+    assert!(matches!(
+        plan.resolve_call_with("choose", &bad, &unread),
+        CallOutcome::RefuseAs { .. }
+    ));
+    let wrapped = json!({"name": "choose", "arguments": bad});
+    assert!(matches!(
+        plan.resolve_call_with(CALL_TOOL, &wrapped, &unread),
+        CallOutcome::Refuse { .. }
+    ));
+    let answer = plan.refusal_for_with(&wrapped, &unread);
+    assert!(
+        answer["error"]
+            .as_str()
+            .is_some_and(|text| text.contains("must be one of inner, left")),
+        "{answer}"
+    );
+    assert_eq!(
+        plan.resolve_call_with("choose", &json!({"how": "LEFT"}), &unread),
+        CallOutcome::Keep,
+        "text is compared without regard to case"
+    );
+    assert_eq!(
+        plan.resolve_call_with("choose", &bad, &|_| true),
+        CallOutcome::Keep
+    );
+    assert_eq!(
+        plan.resolve_call_with("free_form", &json!({"a": 1, "zzz": []}), &unread),
+        CallOutcome::Keep,
+        "never refused in doubt"
+    );
+}
+
+fn response_in_history(tool: &str, answer: Value) -> Content {
+    Content {
+        role: "function".to_owned(),
+        parts: vec![Part::FunctionResponse {
+            function_response: adk_core::FunctionResponseData::new(tool, answer),
+            id: Some(format!("r-{tool}")),
+            annotations: None,
+        }],
+    }
+}
+
+#[test]
+fn the_error_of_a_tool_that_ran_unread_carries_its_definition_once() {
+    let plan = plan();
+    let error = || json!({"message": "`path` is required.", "status": "error"});
+    let mut contents = vec![
+        response_in_history("tool_03", error()),
+        response_in_history("tool_03", error()),
+        response_in_history("tool_05", json!({"rows": []})),
+        response_in_history(
+            "tool_06",
+            json!({"error": "Platform refused access to the file store."}),
+        ),
+        response_in_history("tool_08", json!({"error": "no", "hint": "Nothing ran."})),
+        response_in_history(READ_TOOLS, plan.read(&json!({"names": ["tool_09"]}))),
+        response_in_history("tool_09", error()),
+    ];
+    plan.append_error_definitions(&mut contents);
+    let answers: Vec<&Value> = contents
+        .iter()
+        .map(|content| match &content.parts[0] {
+            Part::FunctionResponse {
+                function_response, ..
+            } => &function_response.response,
+            _ => unreachable!("a response"),
+        })
+        .collect();
+    assert!(
+        answers[0]["tool_definition"]["parameters"].is_object(),
+        "{}",
+        answers[0]
+    );
+    assert!(
+        answers[1].get("tool_definition").is_none(),
+        "once for the tool"
+    );
+    assert!(answers[2].get("tool_definition").is_none(), "not an error");
+    assert!(
+        answers[3].get("tool_definition").is_none(),
+        "an access refusal"
+    );
+    assert!(
+        answers[4].get("tool_definition").is_none(),
+        "an answer of ours"
+    );
+    assert!(
+        answers[6].get("tool_definition").is_none(),
+        "its definition was read"
+    );
+    // The same history gives the same request.
+    let mut again = vec![
+        response_in_history("tool_03", error()),
+        response_in_history("tool_03", error()),
+    ];
+    plan.append_error_definitions(&mut again);
+    assert_eq!(
+        serde_json::to_string(&again[0]).unwrap_or_default(),
+        serde_json::to_string(&contents[0]).unwrap_or_default()
+    );
+}
+
+#[test]
+fn a_definition_in_a_refusal_or_in_an_error_counts_as_read() {
+    let plan = plan();
+    let control = crate::tool_deferral_tools::ToolSurfaceControl::new(
+        BTreeMap::new(),
+        DeferralSettings::default(),
+    );
+    let refusal = plan.refusal_for_with(
+        &json!({"name": "tool_07", "arguments": {"file_path": "a"}}),
+        &unread,
+    );
+    let mut contents = vec![
+        response_in_history(CALL_TOOL, refusal),
+        response_in_history(
+            "tool_03",
+            json!({"message": "`path` is required.", "status": "error"}),
+        ),
+    ];
+    plan.append_error_definitions(&mut contents);
+    control.note_read_definitions(&contents);
+    assert!(control.definition_read("tool_07"));
+    assert!(control.definition_read("tool_03"));
+    assert!(!control.definition_read("tool_04"));
+    // In the next step the same tool is no longer checked as an unread one.
+    let bad = json!({"file_path": "a"});
+    let is_read = |name: &str| control.definition_read(name);
+    assert_eq!(
+        plan.resolve_call_with("tool_03", &bad, &is_read),
+        CallOutcome::Keep
+    );
+    assert!(matches!(
+        plan.resolve_call_with("tool_04", &bad, &is_read),
+        CallOutcome::RefuseAs { .. }
+    ));
+}
+
+/// A definition added to an error counts only as the definition of the tool
+/// that answered: the answer of another tool cannot mark tools as read.
+#[test]
+fn a_definition_in_the_answer_of_another_tool_marks_nothing_as_read() {
+    let plan = plan();
+    let control = crate::tool_deferral_tools::ToolSurfaceControl::new(
+        BTreeMap::new(),
+        DeferralSettings::default(),
+    );
+    let foreign = plan.definition("tool_09");
+    let own = plan.definition("tool_03");
+    control.note_read_definitions(&[
+        response_in_history("outside_tool", json!({"tool_definition": foreign})),
+        response_in_history("tool_04", json!({"tool_definition": own.clone()})),
+        response_in_history("tool_03", json!({"tool_definition": own})),
+    ]);
+    assert!(!control.definition_read("tool_09"));
+    assert!(!control.definition_read("outside_tool"));
+    assert!(
+        control.definition_read("tool_03"),
+        "the tool's own answer counts"
+    );
+    assert!(!control.definition_read("tool_04"));
+}
+
+/// The prefix rule: two requests of one run carry the same earlier messages
+/// byte for byte, the appended definition included.
+#[test]
+fn two_requests_in_a_row_carry_byte_equal_earlier_messages() {
+    let call = |name: &str, id: &str| Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: name.to_owned(),
+            args: json!({"file_path": "a"}),
+            id: Some(id.to_owned()),
+            thought_signature: None,
+        }],
+    };
+    let error = || json!({"message": "`path` is required.", "status": "error"});
+    let first = vec![
+        Content::new("user").with_text("hello"),
+        call("tool_03", "c1"),
+        response_in_history("tool_03", error()),
+    ];
+    let mut second = first.clone();
+    second.push(call("tool_05", "c2"));
+    second.push(response_in_history("tool_05", error()));
+    second.push(call("tool_03", "c3"));
+    second.push(response_in_history("tool_03", error()));
+    let sent = |contents: Vec<Content>| {
+        let mut request = big_request();
+        request.contents = contents;
+        defer(request).request.contents
+    };
+    let (one, two) = (sent(first), sent(second));
+    assert!(
+        serde_json::to_string(&one[2])
+            .unwrap_or_default()
+            .contains("tool_definition"),
+        "the definition is in the first request"
+    );
+    for (index, earlier) in one.iter().enumerate() {
+        assert_eq!(
+            serde_json::to_string(earlier).unwrap_or_default(),
+            serde_json::to_string(&two[index]).unwrap_or_default(),
+            "message {index}"
+        );
+    }
+    assert!(
+        !serde_json::to_string(&two[6])
+            .unwrap_or_default()
+            .contains("tool_definition"),
+        "once for the tool"
+    );
+}
+
+/// After a restart the record of the run is gone: the call is rebuilt in the
+/// plain form, with its arguments as a value, not as the model wrote them.
+/// Nothing extra is stored, and the one retry without thinking covers a
+/// provider that bound a thinking block to the old spelling.
+#[test]
+fn after_a_restart_the_original_arguments_are_rebuilt_in_the_plain_form() {
+    let written = json!({"name": "tool_02", "arguments": "{\"path\": \"x\"}", "note": 1});
+    let history = |record: Option<&CallRecord>| {
+        let mut request = big_request();
+        request.contents.push(Content {
+            role: "model".to_owned(),
+            parts: vec![call("tool_02", json!({"path": "x"}), "id-1")],
+        });
+        let deferred = defer_request_with(
+            request,
+            &big_groups(),
+            Some(WINDOW),
+            &DeferralSettings::default(),
+            record,
+        );
+        match deferred.request.contents.last().map(|c| &c.parts[0]) {
+            Some(Part::FunctionCall { name, args, .. }) => (name.clone(), args.clone()),
+            other => panic!("a call, got {other:?}"),
+        }
+    };
+    let record = CallRecord::default();
+    record.note("id-1", "tool_02", Original::Replaced(written.clone()));
+    assert_eq!(history(Some(&record)), (CALL_TOOL.to_owned(), written));
+    assert_eq!(
+        history(Some(&CallRecord::default())),
+        (
+            CALL_TOOL.to_owned(),
+            json!({"name": "tool_02", "arguments": {"path": "x"}})
+        ),
+        "a run that has lost its record writes the plain form"
+    );
+}
+
+/// A run whose surface is fixed keeps the plan of its first request for the
+/// same tools, and makes a new one when the tools really change.
+#[test]
+fn a_fixed_surface_keeps_its_plan_until_the_tools_change() {
+    let control = crate::tool_deferral_tools::ToolSurfaceControl::new(
+        big_groups(),
+        DeferralSettings::default(),
+    );
+    let request = big_request();
+    let make = |request: &LlmRequest| {
+        plan_request(
+            request,
+            &big_groups(),
+            Some(WINDOW),
+            &DeferralSettings::default(),
+        )
+    };
+    let first = control.frozen_plan(1, || make(&request));
+    let again = control.frozen_plan(1, || panic!("nothing is made for the same tools"));
+    assert_eq!(
+        first.as_ref().map(|plan| plan.index().to_owned()),
+        again.as_ref().map(|plan| plan.index().to_owned())
+    );
+    let mut fewer = request.clone();
+    fewer.tools.remove("tool_00");
+    let changed = control.frozen_plan(2, || make(&fewer));
+    assert!(
+        changed.is_some(),
+        "a changed tool list gets a plan of its own"
+    );
+}

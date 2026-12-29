@@ -54,8 +54,32 @@ pub struct ToolSurfaceControl {
     calls: Arc<CallRecord>,
     settings: DeferralSettings,
     plan: Mutex<Option<Arc<ToolPlan>>>,
+    /// The plan of a run whose surface stays as it is, with the tool list it
+    /// was made for ([`Self::frozen_plan`]).
+    frozen: Mutex<Option<(u64, Option<Arc<ToolPlan>>)>>,
     reads: FreeReads,
     refused: RefusedCalls,
+}
+
+/// The answers of `read_tools` after which a run sends every definition: a
+/// run that keeps reading definitions saves nothing with the list, and each
+/// tool it reaches costs it two steps.
+pub const READS_BEFORE_FALLBACK: u32 = 3;
+
+/// How many answers of `read_tools` the history holds (calls, not names: a
+/// repeated read counts too). The count comes from the history of the
+/// request, so it is the same after a restart of the worker.
+#[must_use]
+pub fn read_answers_in(contents: &[Content]) -> u32 {
+    let count = contents
+        .iter()
+        .flat_map(|content| content.parts.iter())
+        .filter(|part| {
+            matches!(part, Part::FunctionResponse { function_response, .. }
+                if function_response.name == READ_TOOLS)
+        })
+        .count();
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// The same refusal in a row, after which the model is told to stop.
@@ -77,12 +101,16 @@ struct RefusedCalls {
     /// The arguments of the latest refusal and how many in a row had them.
     streak: Mutex<(String, u32)>,
     fell_back: AtomicBool,
+    /// The most answers of `read_tools` a request of the run held.
+    reads_seen: AtomicU32,
     /// Written calls replaced by a correction.
     corrections: AtomicU32,
 }
 
 /// Free reads in a row, before and after a summary of the history (decision
-/// 5 of the ADR).
+/// 5 of the ADR). On a route that may switch to every definition the limits
+/// are reached only when not everything fits the model's input: from the third
+/// answer of `read_tools` the run sends every definition that fits.
 pub const FREE_READS_PER_SEGMENT: u32 = 5;
 /// Free reads in one run.
 pub const FREE_READS_PER_RUN: u32 = 20;
@@ -124,6 +152,7 @@ impl ToolSurfaceControl {
             calls: Arc::new(CallRecord::default()),
             settings,
             plan: Mutex::new(None),
+            frozen: Mutex::new(None),
             reads: FreeReads::default(),
             refused: RefusedCalls::default(),
         })
@@ -209,9 +238,16 @@ impl ToolSurfaceControl {
         self.refused.surface_used.load(Ordering::Acquire)
     }
 
+    /// The answers of `read_tools` the history of a request holds
+    /// ([`read_answers_in`]): the third one brings every definition.
+    pub fn note_reads_in_history(&self, answers: u32) {
+        self.refused.reads_seen.fetch_max(answers, Ordering::AcqRel);
+    }
+
     /// Why the run should send every definition now, when it should and did
-    /// not yet: the first refused call of `call_tool`, or two answers that only
-    /// wrote a call as text. A closed set of two reasons.
+    /// not yet: the first refused call of `call_tool`, two answers that only
+    /// wrote a call as text, or the third answer of `read_tools`. A closed set
+    /// of three reasons.
     #[must_use]
     pub fn fallback_reason(&self) -> Option<&'static str> {
         if self.fell_back() {
@@ -220,6 +256,8 @@ impl ToolSurfaceControl {
             Some("call_tool_refused")
         } else if self.refused.corrections.load(Ordering::Acquire) >= MAX_TEXT_CORRECTIONS {
             Some("written_as_text")
+        } else if self.refused.reads_seen.load(Ordering::Acquire) >= READS_BEFORE_FALLBACK {
+            Some("definitions_read")
         } else {
             None
         }
@@ -267,9 +305,12 @@ impl ToolSurfaceControl {
             if let Part::FunctionResponse {
                 function_response, ..
             } = part
-                && function_response.name == READ_TOOLS
             {
-                collect_read_names(&function_response.response, &mut read, 0);
+                read_definitions(
+                    &function_response.name,
+                    &function_response.response,
+                    &mut read,
+                );
             }
         }
         *self
@@ -346,6 +387,26 @@ impl ToolSurfaceControl {
         let mut settings = self.settings.clone();
         settings.send_all |= operator_send_all;
         settings
+    }
+
+    /// The plan of the first request of the run, again for every later request
+    /// whose tool list is the same (`key` stands for the list, the groups and
+    /// the limits). A tool list that really changed gets a new plan, which then
+    /// is the one kept. `make` runs only when there is nothing to keep.
+    pub fn frozen_plan(
+        &self,
+        key: u64,
+        make: impl FnOnce() -> Option<Arc<ToolPlan>>,
+    ) -> Option<Arc<ToolPlan>> {
+        let mut frozen = self.frozen.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((kept, plan)) = frozen.as_ref()
+            && *kept == key
+        {
+            return plan.clone();
+        }
+        let plan = make();
+        *frozen = Some((key, plan.clone()));
+        plan
     }
 
     /// The plan of the model request just sent (`None`: nothing deferred).
@@ -527,6 +588,35 @@ impl Toolset for RecordingToolset {
             listed.insert(tool.name().to_owned(), self.inner.name().to_owned());
         }
         Ok(tools)
+    }
+}
+
+/// The names of the whole definitions an answer of tool `tool` holds: those of
+/// a `read_tools` answer, the one a refused `call_tool` call answered with, and
+/// the one added to the error of a tool that ran without having been read
+/// (`tool_definition`, in the answer of that same tool).
+pub(crate) fn read_definitions(tool: &str, answer: &Value, read: &mut BTreeSet<String>) {
+    let whole = |definition: &Value, read: &mut BTreeSet<String>| {
+        if let Some(name) = definition.get("name").and_then(Value::as_str)
+            && definition.get("parameters").is_some()
+        {
+            read.insert(name.to_owned());
+        }
+    };
+    if tool == READ_TOOLS {
+        collect_read_names(answer, read, 0);
+    } else if tool == CALL_TOOL
+        && let Some(definition) = answer.get("definition")
+    {
+        whole(definition, &mut *read);
+    }
+    // Only the answer of the tool the definition is of: another tool's answer
+    // cannot mark tools as read.
+    if let Some(definition) = answer
+        .get("tool_definition")
+        .filter(|definition| definition.get("name").and_then(Value::as_str) == Some(tool))
+    {
+        whole(definition, &mut *read);
     }
 }
 
