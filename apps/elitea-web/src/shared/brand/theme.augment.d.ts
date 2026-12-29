@@ -28,7 +28,7 @@ declare module '@mui/material/styles' {
   }
 
   /**
-   * The eight variants of the one type scale (`shared/brand/typography.ts`):
+   * The nine variants of the one type scale (`shared/brand/typography.ts`):
    * four sizes, shared by the app and the console. Every MUI stock
    * variant still exists on `theme.typography` (MUI renders them internally)
    * but is aliased onto one of these; call sites may not name them (see
@@ -38,6 +38,7 @@ declare module '@mui/material/styles' {
     headingLarge: React.CSSProperties;
     headingMedium: React.CSSProperties;
     headingSmall: React.CSSProperties;
+    labelStrong: React.CSSProperties;
     labelMedium: React.CSSProperties;
     labelSmall: React.CSSProperties;
     bodyMedium: React.CSSProperties;
@@ -53,6 +54,7 @@ declare module '@mui/material/styles' {
     headingLarge?: React.CSSProperties;
     headingMedium?: React.CSSProperties;
     headingSmall?: React.CSSProperties;
+    labelStrong?: React.CSSProperties;
     labelMedium?: React.CSSProperties;
     labelSmall?: React.CSSProperties;
     bodyMedium?: React.CSSProperties;
@@ -69,6 +71,28 @@ declare module '@mui/material/styles' {
     radiusLg?: number;
     /** [S1 Part B] Additive — the pill/circle escape hatch (see buildTheme.ts). */
     radiusPill?: number;
+  }
+
+  /**
+   * The brand durations (`fast` 120 ms, `base` 200 ms, `handoff` 400 ms) and
+   * the brand curve, from `MOTION_TOKENS` (see buildTheme.ts). Read them as
+   * `theme.vars.brandMotion.*`: the variable is 0 under reduced motion. The
+   * plain `theme.brandMotion.*` is not, so `Theme` does not declare it and a
+   * read of it is a type error.
+   */
+  interface BrandMotion {
+    fast: string;
+    base: string;
+    handoff: string;
+    easing: string;
+  }
+
+  interface ThemeOptions {
+    brandMotion?: BrandMotion;
+  }
+
+  interface ThemeVars {
+    brandMotion: BrandMotion;
   }
 
   /** MainTheme.js:92-111 — ten prompt-list rungs plus `tablet`. */
@@ -126,7 +150,7 @@ declare module '@mui/material/Button' {
 
 declare module '@mui/material/Typography' {
   /**
-   * `<Typography variant="labelSmall">` — the eight variants declared above.
+   * `<Typography variant="labelSmall">` — the nine variants declared above.
    *
    * Every stock variant is switched OFF, so naming one on Typography,
    * ListItemText `slotProps`, DialogTitle, Link or DialogContentText (all of
@@ -139,6 +163,7 @@ declare module '@mui/material/Typography' {
     headingLarge: true;
     headingMedium: true;
     headingSmall: true;
+    labelStrong: true;
     labelMedium: true;
     labelSmall: true;
     bodyMedium: true;

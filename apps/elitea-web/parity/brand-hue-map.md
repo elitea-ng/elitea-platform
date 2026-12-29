@@ -272,7 +272,7 @@ Rounding to *even* pixels is what makes the ladder reproduce the baseline exactl
 |---|---|---|---|---|
 | +2 | 20.16 | 20 | `1.25rem` | headingLarge |
 | +1 | 16.80 | 16 | `1rem` | headingMedium |
-| 0 | 14.00 | 14 | `0.875rem` | headingSmall, labelMedium, bodyMedium |
+| 0 | 14.00 | 14 | `0.875rem` | headingSmall, labelStrong, labelMedium, bodyMedium |
 | −1 | 11.67 | 12 | `0.75rem` | labelSmall, bodySmall, bodySmall2, subtitle |
 | −2 | 9.72 | 10 | `0.625rem` | labelTiny |
 

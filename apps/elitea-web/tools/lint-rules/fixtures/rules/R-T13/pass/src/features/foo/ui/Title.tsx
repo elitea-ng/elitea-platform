@@ -1,4 +1,4 @@
-// GREEN (R-T13): the eight type-scale variants; `component` may still name a tag.
+// GREEN (R-T13): the nine type-scale variants; `component` may still name a tag.
 declare const theme: { typography: Record<string, Record<string, string>> };
 declare function Typography(props: { variant?: string; component?: string; children?: string }): null;
 declare function Counter(props: { textVariant?: string }): null;

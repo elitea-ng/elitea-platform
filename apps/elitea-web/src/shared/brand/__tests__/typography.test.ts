@@ -5,7 +5,7 @@ import { avatarInitialsType, labelShrinkScale, typeScale } from '../typeScale';
 import { ladderPx, MIN_FONT_PX, sizePx, toTypography } from '../typography';
 
 /**
- * The one type scale (typography spec rev. 2): four sizes, eight variants,
+ * The one type scale (typography spec rev. 2): four sizes, nine variants,
  * every MUI stock variant aliased onto them.
  *
  * N4 parity with `MainTheme.js:17-89` is DELIBERATELY DROPPED here for three
@@ -29,6 +29,7 @@ const CUSTOM = [
   'headingLarge',
   'headingMedium',
   'headingSmall',
+  'labelStrong',
   'labelMedium',
   'bodyMedium',
   'labelSmall',
@@ -138,6 +139,7 @@ describe('default-pack variants', () => {
     headingLarge: { fontWeight: 700, size: '1.25rem', leading: 1.4 },
     headingMedium: { fontWeight: 700, size: '1rem', leading: 1.5 },
     headingSmall: { fontWeight: 700, size: '0.875rem', leading: 1.43 },
+    labelStrong: { fontWeight: 600, size: '0.875rem', leading: 1.4 },
     labelMedium: { fontWeight: 500, size: '0.875rem', leading: 1.43 },
     bodyMedium: { fontWeight: 400, size: '0.875rem', leading: 1.43 },
     labelSmall: { fontWeight: 500, size: '0.75rem', leading: 1.4 },
