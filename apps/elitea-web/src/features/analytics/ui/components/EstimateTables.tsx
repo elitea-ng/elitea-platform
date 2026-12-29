@@ -95,6 +95,13 @@ export interface EstimateRow {
   readonly inputCost?: number | undefined;
   readonly outputCost?: number | undefined;
   readonly totalCost?: number | undefined;
+  /**
+   * What the tool providers billed for this row's tool operations. Set only on
+   * the rows the server can attribute them to (a caller, an agent); a zero is a
+   * real zero there, so the column prints it. Absent on a model row, which has
+   * no tool fees to show.
+   */
+  readonly toolCost?: number | undefined;
 }
 
 export interface EstimateTableProps {
@@ -224,6 +231,7 @@ export function CostTable({
   emptyMessage,
 }: EstimateTableProps): ReactNode {
   const unpriced = t('analytics.costs.unpriced', 'not priced');
+  const showTools = rows.some((row) => row.toolCost !== undefined);
   if (rows.length === 0) {
     return (
       <TableShell title={title} subtitle={subtitle}>
@@ -247,6 +255,11 @@ export function CostTable({
           <Typography sx={combineSx(headerCellSx, { flex: 1, textAlign: 'right' })}>
             {t('analytics.costs.columnOutput', 'Output Token Cost')}
           </Typography>
+          {showTools && (
+            <Typography sx={combineSx(headerCellSx, { flex: 1, textAlign: 'right' })}>
+              {t('analytics.costs.columnToolFees', 'Tool Fees')}
+            </Typography>
+          )}
           <Typography sx={combineSx(headerCellSx, { flex: 1, textAlign: 'right' })}>
             {t('analytics.estimate.columnShare', 'Share')}
           </Typography>
@@ -263,9 +276,67 @@ export function CostTable({
             <Typography sx={combineSx(cellValueSx, { flex: 1, textAlign: 'right' })}>
               {row.outputCost === undefined ? unpriced : fmtUsd(row.outputCost)}
             </Typography>
+            {showTools && (
+              <Typography sx={combineSx(cellValueSx, { flex: 1, textAlign: 'right' })}>
+                {fmtUsd(row.toolCost ?? 0)}
+              </Typography>
+            )}
             <Typography sx={combineSx(cellValueSx, { flex: 1, textAlign: 'right' })}>
               {row.totalCost === undefined ? unpriced : fmtShare(row.totalCost, shareTotal)}
             </Typography>
+          </Box>
+        ))}
+      </Box>
+    </TableShell>
+  );
+}
+
+/** One provider and operation of the tool fees: what was billed, and in which units. */
+export interface ToolOperationRow {
+  readonly key: string;
+  readonly provider: string;
+  readonly operation: string;
+  readonly unit: string;
+  readonly operations: number;
+  readonly units: number;
+  readonly cost: number;
+}
+
+export interface ToolOperationTableProps {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly rows: readonly ToolOperationRow[];
+}
+
+/**
+ * The tool fees per provider and operation. The money is what the provider
+ * billed, never an estimate, so there is no "not priced" state here.
+ */
+export function ToolOperationTable({ title, subtitle, rows }: ToolOperationTableProps): ReactNode {
+  const right = { flex: 1, textAlign: 'right' } as const;
+  return (
+    <TableShell title={title} subtitle={subtitle}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', width: '100%', overflow: 'auto' }}>
+        <Box sx={headerRowSx}>
+          <Typography sx={combineSx(headerCellSx, { flex: 2 })}>
+            {t('analytics.costs.columnProvider', 'Provider')}
+          </Typography>
+          <Typography sx={combineSx(headerCellSx, { flex: 2 })}>
+            {t('analytics.costs.columnOperation', 'Operation')}
+          </Typography>
+          <Typography sx={combineSx(headerCellSx, right)}>{t('analytics.costs.columnOperations', 'Operations')}</Typography>
+          <Typography sx={combineSx(headerCellSx, right)}>{t('analytics.costs.columnUnits', 'Units')}</Typography>
+          <Typography sx={combineSx(headerCellSx, right)}>{t('analytics.costs.columnCost', 'Cost')}</Typography>
+        </Box>
+        {rows.map((row, index) => (
+          <Box key={row.key} sx={rowSx}>
+            <Box sx={{ flex: 2, minWidth: 0 }}>
+              <EntityCell label={row.provider} index={index} />
+            </Box>
+            <Typography sx={combineSx(cellValueSx, { flex: 2 })}>{row.operation}</Typography>
+            <Typography sx={combineSx(cellValueSx, right)}>{fmtNum(row.operations)}</Typography>
+            <Typography sx={combineSx(cellValueSx, right)}>{`${fmtNum(row.units)} ${row.unit}`}</Typography>
+            <Typography sx={combineSx(cellValueSx, right)}>{fmtUsd(row.cost)}</Typography>
           </Box>
         ))}
       </Box>
