@@ -61,5 +61,5 @@ export function fixFor(kind, key, value, px, context) {
   if (px <= 2) return `this is a line, use ${widthName(px)} ${FROM}`;
   if (onScale(px, STEPS)) return `use sizeRem(${px}) ${FROM}`;
   const near = nearestSteps(px, STEPS).map((step) => `sizeRem(${step})`);
-  return `${Number(px.toFixed(2))}px is not a step, use the nearest: ${near.join(' or ')} ${FROM}`;
+  return `${Number(px.toFixed(2))}px is not a step, use the nearest: ${near.join(' or ')} ${FROM}; if none fits, see ADR-0062 Amendment 7, item 10`;
 }

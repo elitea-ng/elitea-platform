@@ -120,10 +120,14 @@ export const STYLES_BY_WEIGHT = {
   700: ['headingSmall', 'headingMedium', 'headingLarge'],
 };
 
+/** `labelStrong` is the only style of 600 and it is 14 px: a 12 px text keeps its size and takes 500 (item 7). */
+const SMALL_600 = ' (14 px); for a 12 px text, labelSmall (500)';
+
 function weightFix(value) {
   const weight = { normal: 400, bold: 700 }[value] ?? value;
   const styles = STYLES_BY_WEIGHT[weight];
-  return styles ? `use the text style that has it: ${styles.join(', ')}` : `no text style has it: use the nearest one, such as labelStrong (600)`;
+  if (styles) return `use the text style that has it: ${styles.join(', ')}${Number(weight) === 600 ? SMALL_600 : ''}`;
+  return `no text style has it: use the nearest one, such as labelStrong (600)`;
 }
 
 function caseFix(value) {
@@ -135,8 +139,8 @@ function caseFix(value) {
 /** A family of code, with or without «mono» in its name. */
 const CODE_FAMILY_RE = /mono|menlo|monaco|consolas|courier|fira code/i;
 
-/** The fix that the message of `kind` names for `value` (the table of item 3). */
-export function fixFor(kind, value) {
+/** The fix that the message of `kind` names for `value` of the style key `key` (the table of item 3). */
+export function fixFor(kind, value, key) {
   switch (kind) {
     case 'font-weight':
       return weightFix(plain(value));
@@ -151,7 +155,7 @@ export function fixFor(kind, value) {
     case 'transition-duration':
       return `use ${nearestDuration(typeof value === 'number' ? value : timesMs(value)[0])}`;
     case 'raw-shadow':
-      return 'use theme.vars.palette.boxShadow.default';
+      return camel(key) === 'textShadow' ? 'remove it' : 'use theme.vars.palette.boxShadow.default';
     case 'focus-ring':
       return 'use focusRingSx from shared/brand/focusRing, with { inset: true } for a ring inside';
     default:

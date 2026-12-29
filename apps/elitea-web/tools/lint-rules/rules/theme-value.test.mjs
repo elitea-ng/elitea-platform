@@ -20,12 +20,14 @@ const FOO = 'src/features/foo/ui';
 const sx = (body) => `export const a = (theme, open, x) => ({ ${body} });`;
 const weight = (value, fix) => `[font-weight] R-T18: fontWeight: ${value} — ${fix}`;
 const has = (...styles) => `use the text style that has it: ${styles.join(', ')}`;
-const W600 = weight(600, has('labelStrong'));
+const HAS_600 = `${has('labelStrong')} (14 px); for a 12 px text, labelSmall (500)`;
+const W600 = weight(600, HAS_600);
 const line = (value) => `[line-height] R-T18: lineHeight: ${value} — use the line height of the text style`;
 const spacing = (key, value) => `[letter-spacing] R-T18: ${key}: ${value} — use the letter spacing of the text style`;
 const textCase = (value, fix) => `[text-case] R-T18: textTransform: "${value}" — ${fix}`;
 const mono = (value) => `[font-family] R-T18: fontFamily: "${value}" — use monoFontFamily from shared/brand/typeScale`;
 const time = (key, value, name) => `[transition-duration] R-T18: ${key}: ${value} — use theme.vars.brandMotion.${name}`;
+const created = (key, value, name) => `${time(key, value, name)}; in sx, write it in a plain transition, not in theme.transitions.create()`;
 const shadow = (key, value) => `[raw-shadow] R-T18: ${key}: ${value} — use theme.vars.palette.boxShadow.default`;
 const elevation = (value) => `[raw-shadow] R-T18: elevation: ${value} — use elevation={0}, and theme.vars.palette.boxShadow.default for a shadow`;
 const ring = (key, value) => `[focus-ring] R-T18: ${key}: ${value} — use focusRingSx from shared/brand/focusRing, with { inset: true } for a ring inside`;
@@ -46,8 +48,8 @@ const CASES = [
   ['an array of values', sx('fontWeight: [600]'), [W600]],
   ['a value with a type', sx('fontWeight: 600 as const'), [W600]],
   ['a JSX prop', 'export const A = () => <Typography fontWeight={600} />;', [W600]],
-  ['a key in quotes', sx("'font-weight': 600"), ['[font-weight] R-T18: font-weight: 600 — use the text style that has it: labelStrong']],
-  ['a value with !important', sx("fontWeight: '600 !important', lineHeight: '1 !important'"), [weight('"600 !important"', has('labelStrong'))]],
+  ['a key in quotes', sx("'font-weight': 600"), [`[font-weight] R-T18: font-weight: 600 — ${HAS_600}`]],
+  ['a value with !important', sx("fontWeight: '600 !important', lineHeight: '1 !important'"), [weight('"600 !important"', HAS_600)]],
   ['a weight of the theme', sx("fontWeight: theme.typography.labelStrong.fontWeight, '& b': { fontWeight: 'inherit' }"), []],
   ['a computed key is not a style key', 'export const a = (fontWeight) => ({ [fontWeight]: 600 });', []],
   // line-height, letter-spacing, text-case, font-family
@@ -70,9 +72,9 @@ const CASES = [
   ['a time in the middle', sx("transition: 'opacity 160ms'"), [time('transition', '"opacity 160ms"', 'fast')]],
   ['a time next to a read', sx('transition: `opacity ${x} ease, color 0.3s`'), [time('transition', '"opacity … ease, color 0.3s"', 'base')]],
   ['a duration and a delay', sx("transitionDuration: '120ms', transitionDelay: '0.3s'"), [time('transitionDuration', '"120ms"', 'fast'), time('transitionDelay', '"0.3s"', 'base')]],
-  ['a number in transitions.create', sx("transition: theme.transitions.create('width', { duration: 200, delay: 0 })"), [time('duration', 200, 'base')]],
-  ['a time in transitions.create', sx("transition: theme.transitions.create('width', { duration: '120ms' })"), [time('duration', '"120ms"', 'fast')]],
-  ['a number in transitions.create with no theme before it', 'export const a = ({ transitions }) => transitions.create("width", { duration: open ? 200 : 100 });', [time('duration', 200, 'base'), time('duration', 100, 'fast')]],
+  ['a number in transitions.create', sx("transition: theme.transitions.create('width', { duration: 200, delay: 0 })"), [created('duration', 200, 'base')]],
+  ['a time in transitions.create', sx("transition: theme.transitions.create('width', { duration: '120ms' })"), [created('duration', '"120ms"', 'fast')]],
+  ['a number in transitions.create with no theme before it', 'export const a = ({ transitions }) => transitions.create("width", { duration: open ? 200 : 100 });', [created('duration', 200, 'base'), created('duration', 100, 'fast')]],
   ['a time of the theme', sx("transition: `opacity ${theme.vars.brandMotion.fast}`, '& b': { transition: theme.transitions.create('width', { duration: theme.transitions.duration.short }) }"), []],
   ['no time', sx("transition: 'none', '& b': { transition: 'opacity 0s' }, '& i': { transitionDuration: '0ms' }"), []],
   ['a name with a number is not a time', sx("transition: 'var(--x-2s)'"), []],
@@ -90,7 +92,8 @@ const CASES = [
   ['a blur that is a read, and a spread', sx('boxShadow: `0 0 ${x}px ${x}`, "& b": { boxShadow: `0 0 0 ${x}px ${x}` }'), []],
   ['a shadow with a prefix', sx("WebkitBoxShadow: '0 4px 12px'"), [shadow('WebkitBoxShadow', '"0 4px 12px"')]],
   ['a step of the MUI shadows', sx('boxShadow: 3'), [shadow('boxShadow', 3)]],
-  ['a text shadow', sx('textShadow: `0 1px 2px ${x}`'), [shadow('textShadow', '"0 1px 2px …"')]],
+  ['a text shadow', sx('textShadow: `0 1px 2px ${x}`'), ['[raw-shadow] R-T18: textShadow: "0 1px 2px …" — remove it']],
+  ['a text shadow in a CSS template', 'export const A = styled.div`text-shadow: 0 1px 2px #000;`;', ['[raw-shadow] R-T18: text-shadow: "0 1px 2px #000" — remove it']],
   ['an edge', sx("boxShadow: `inset 0 0 0 2px ${x}`, '& b': { boxShadow: `2px 0 0 0 color-mix(in srgb, var(--x) 14%, rgb(1, 2, 3))` }"), []],
   ['no shadow and the shadow of the theme', sx("boxShadow: 'none', '& b': { boxShadow: 0 }, '& i': { boxShadow: theme.vars.palette.boxShadow.default }"), []],
   ['an elevation', 'export const A = ({ up }) => <Paper elevation={up ? 8 : 0} />;', [elevation(8)]],
@@ -118,7 +121,7 @@ const CASES = [
     'a CSS template',
     'export const A = styled.div`font-weight: 600; transition: opacity 120ms; &:focus-visible { outline: 2px solid ${(p) => p.c}; } @media (max-width: 900px) { line-height: 1.5; }`;',
     [
-      '[font-weight] R-T18: font-weight: "600" — use the text style that has it: labelStrong',
+      `[font-weight] R-T18: font-weight: "600" — ${HAS_600}`,
       time('transition', '"opacity 120ms"', 'fast'),
       ring('outline', '"2px solid …"'),
       width('@media (max-width: 900px)'),

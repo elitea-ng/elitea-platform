@@ -25,7 +25,7 @@ const styledObject = (body) => `export const A = styled('div')(({ theme, open, x
 const FROM = 'from shared/brand/sizes';
 const size = (key, value, fix) => `[raw-size] R-T19: ${key}: ${value} — ${fix} ${FROM}`;
 const step = (key, value, n) => size(key, value, `use sizeRem(${n})`);
-const near = (key, value, px, ...steps) => size(key, value, `${px}px is not a step, use the nearest: ${steps.map((n) => `sizeRem(${n})`).join(' or ')}`);
+const near = (key, value, px, ...steps) => `${size(key, value, `${px}px is not a step, use the nearest: ${steps.map((n) => `sizeRem(${n})`).join(' or ')}`)}; if none fits, see ADR-0062 Amendment 7, item 10`;
 const line = (key, value, name) => size(key, value, `this is a line, use BORDER_WIDTH.${name}`);
 const border = (key, value, name) => `[border-width] R-T19: ${key}: ${value} — use BORDER_WIDTH.${name} ${FROM}`;
 const wholeBorder = (key, value, name) => `[border-width] R-T19: ${key}: ${value} — use \`\${BORDER_WIDTH.${name}} solid\`, BORDER_WIDTH is ${FROM}`;

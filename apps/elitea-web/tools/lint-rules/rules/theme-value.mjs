@@ -45,7 +45,7 @@ export const themeValue = {
     schema: [],
   },
   create(context) {
-    const report = (node, kind, name, value, fix = fixFor(kind, value)) =>
+    const report = (node, kind, name, value, fix = fixFor(kind, value, name)) =>
       context.report({ node, message: `[${kind}] R-T18: ${name}: ${shown(value)} — ${fix}` });
 
     const checkKey = (key, valueNode, selectorsOf) => {
@@ -95,7 +95,10 @@ export const themeValue = {
           if (option.type !== 'Property' || !['duration', 'delay'].includes(keyText(option))) continue;
           for (const [at, value] of writtenValues(option.value)) {
             // MUI takes a number of ms or a CSS time.
-            if (typeof value === 'number' ? value > 0 : isHandWritten('transition-duration', value)) report(at, 'transition-duration', keyText(option), value);
+            if (typeof value === 'number' ? value <= 0 : !isHandWritten('transition-duration', value)) continue;
+            // In `sx`, create() keeps its time when a person asks for less motion (item 2).
+            const fix = `${fixFor('transition-duration', value)}; in sx, write it in a plain transition, not in theme.transitions.create()`;
+            report(at, 'transition-duration', keyText(option), value, fix);
           }
         }
       },
