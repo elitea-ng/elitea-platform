@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "Вебпошук",
   "features.agents.internalTools.noSearchProvider": "Не підключено жодного постачальника пошуку",
   "features.agents.internalTools.webSearchInfo": "Дає агенту змогу шукати в інтернеті й читати сторінки. Кожен пошук коштує грошей і надсилає свій запит зовнішній компанії.",
-  "features.chatMessages.skippedCapabilities.webSearch": "Вебпошук"
+  "features.chatMessages.skippedCapabilities.webSearch": "Вебпошук",
+  "features.agents.internalTools.webSearchNotAllowed": "Вебпошук заборонено в цьому проєкті"
 }

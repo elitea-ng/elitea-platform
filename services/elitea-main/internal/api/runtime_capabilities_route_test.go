@@ -83,6 +83,10 @@ type webSearchByProject struct {
 	asked     []objectids.ProjectID
 }
 
+func (s *webSearchByProject) ProjectWebToolkitAllowed(context.Context, objectids.ProjectID) (bool, error) {
+	return true, nil
+}
+
 func (s *webSearchByProject) ProjectWebSearchConnected(_ context.Context, project objectids.ProjectID) (bool, error) {
 	s.asked = append(s.asked, project)
 	return s.connected[project], nil

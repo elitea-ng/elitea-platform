@@ -24,10 +24,31 @@ const (
 	// The toolkit's name is the one the module has: it names the entry on the
 	// turn's notice when the module is left out.
 	webSearchToolkitName = "web_search"
-	webToolkitType       = configurationapp.WebToolkitType
+	// When the platform or the project does not allow the `web` toolkit type
+	// the left-out entry has this name instead, so the notice can say why: the
+	// worker knows one left-out reason only, and a new one would end every
+	// snapshot on an older worker.
+	webSearchToolkitNameNotAllowed = "web_search_not_allowed"
+	webToolkitType                 = configurationapp.WebToolkitType
 )
 
 type webSearchModuleOffKey struct{}
+
+// CurrentWebToolkitTypeGate says whether the platform and a project allow the
+// `web` toolkit type (the rule the toolkit list applies to a toolkit of it).
+type CurrentWebToolkitTypeGate interface {
+	WebToolkitTypeAllowed(ctx context.Context, projectID objectids.ProjectID) (bool, error)
+}
+
+// WithWebToolkitTypeGate makes the Web search module follow the toolkit-type
+// policy: a platform or project that does not allow the `web` type has no
+// module, and a run that has it saved leaves it out with a notice.
+func (service *CurrentApplicationToolSnapshotService) WithWebToolkitTypeGate(
+	gate CurrentWebToolkitTypeGate,
+) *CurrentApplicationToolSnapshotService {
+	service.webTypes = gate
+	return service
+}
 
 // WithoutWebSearchModule marks a freeze whose result a desktop reads: its
 // local loop reaches a cloud toolkit only through the toolkits SAVED in the
@@ -128,6 +149,26 @@ func (service *CurrentApplicationToolSnapshotService) freezeWebSearchModule(
 	}
 	if governed {
 		return frozenTools, nil
+	}
+	if service.webTypes != nil {
+		allowed, typeErr := service.webTypes.WebToolkitTypeAllowed(ctx, request.ProjectID)
+		if typeErr != nil {
+			if contextErr := ctx.Err(); contextErr != nil {
+				return nil, contextErr
+			}
+			// An unreadable policy leaves the module out, as an unreadable
+			// provider setting does: the turn still runs.
+			allowed = false
+			slog.WarnContext(ctx, "web search module: the toolkit type policy could not be read; the module was left out",
+				"event", "agent_toolkit_skipped", "toolkit_type", webToolkitType, "project_id", request.ProjectID, "err", typeErr)
+		}
+		if !allowed {
+			return append(frozenTools, map[string]any{
+				"id": webSearchToolkitID(request.ProjectID).String(), "type": webToolkitType,
+				"toolkit_name": webSearchToolkitNameNotAllowed, "name": webSearchToolkitNameNotAllowed,
+				"settings": map[string]any{}, FrozenToolkitUnavailableReasonKey: FrozenToolkitCredentialUnavailable,
+			}), nil
+		}
 	}
 	selected := make([]any, 0, len(configurationapp.WebSearchModuleTools))
 	for _, name := range configurationapp.WebSearchModuleTools {

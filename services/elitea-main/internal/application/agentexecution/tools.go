@@ -132,6 +132,9 @@ type CurrentApplicationToolSnapshotService struct {
 	// project's own (#3966). nil: the freeze states no trust, and the worker
 	// reads a versioned skill as untrusted.
 	skillTrust CurrentSkillVersionTrustResolver
+	// webTypes says whether the platform and a project allow the `web`
+	// toolkit type, which the Web search module is made of. nil: no filter.
+	webTypes CurrentWebToolkitTypeGate
 }
 
 // CurrentAgentRunGovernance answers whether a run carries the governed

@@ -23496,6 +23496,20 @@ components:
             python, javascript, typescript and rust. Empty when the
             deployment has no code sandbox, in which case
             internal_tools.pyodide is false.
+        internal_tool_reasons:
+          type: object
+          additionalProperties:
+            type: string
+          description: >
+            Client contract 2.3. Why an `internal_tools` entry is false when the
+            reason is not the usual one. Today only `web_search`:
+            `toolkit_type_not_allowed` means the platform or the project does not
+            allow the `web` toolkit type, which the module is made of, so its
+            switch cannot be turned on (and a run that has it saved leaves it
+            out with a notice). Absent for a tool with no such reason: a false
+            `web_search` without it means no search provider is connected.
+          example:
+            web_search: toolkit_type_not_allowed
         internal_tool_tokens:
           type: object
           additionalProperties: { type: integer, minimum: 1 }
@@ -71865,7 +71879,9 @@ paths:
         provider or which key. A client offers the module's switch only when
         this is true, and a missing entry is not a yes. A run whose provider
         went away between the switch and the send runs without the module and
-        says so on the turn's notice; it is never refused.
+        says so on the turn's notice; it is never refused. When the platform or
+        the project does not allow the `web` toolkit type, `web_search` is false
+        and `internal_tool_reasons.web_search` is `toolkit_type_not_allowed`.
 
         Client contract 1.147: the optional `project_id` makes the answer
         about one project of the caller. The deployment's image model is one

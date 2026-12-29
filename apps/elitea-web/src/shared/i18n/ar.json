@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "بحث الويب",
   "features.agents.internalTools.noSearchProvider": "لم يتم ربط أي مزوّد بحث",
   "features.agents.internalTools.webSearchInfo": "اسمح للوكيل بالبحث في الويب وقراءة الصفحات. كل عملية بحث تكلّف مالًا وترسل استعلامها إلى شركة خارجية.",
-  "features.chatMessages.skippedCapabilities.webSearch": "بحث الويب"
+  "features.chatMessages.skippedCapabilities.webSearch": "بحث الويب",
+  "features.agents.internalTools.webSearchNotAllowed": "البحث في الويب غير مسموح به في هذا المشروع"
 }

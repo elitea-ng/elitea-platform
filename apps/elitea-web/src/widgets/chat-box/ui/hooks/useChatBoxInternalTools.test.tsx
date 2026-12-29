@@ -172,6 +172,18 @@ describe('a new chat inherits the Default Modules for chats (#3717)', () => {
       expect(await result.current.getInternalToolsForSend()).toEqual(['ask_user']);
     });
 
+    it('says the toolkit type is not allowed, not that no provider is connected, when the platform or project forbids it', async () => {
+      personalization = { default_web_search_enabled: true };
+      server.use(http.get('/api/v2/elitea_core/runtime_capabilities', () => HttpResponse.json({
+        worker: 'rust', internal_tools: { image_generation: false, swarm: false, web_search: false },
+        internal_tool_reasons: { web_search: 'toolkit_type_not_allowed' }, hidden_toolkit_types: [],
+      })));
+      const { result } = await mount(newChat);
+      await waitFor(() => expect(result.current.internalToolsButtonTools.find((tool) => tool.key === 'web_search')?.unavailableReason).toBe('Web search is not allowed in this project'));
+      expect(enabled(result, 'web_search')).toBe(false);
+      expect(await result.current.getInternalToolsForSend()).toEqual([]);
+    });
+
     it('is neither on nor sent while no search provider is connected, whatever the profile says, and says why', async () => {
       personalization = { default_web_search_enabled: true };
       capabilities(false);

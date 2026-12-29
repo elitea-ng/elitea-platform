@@ -418,7 +418,14 @@ func TestRuntimeCapabilitiesServesTheTokensOfEachModuleFromTheOneFormula(t *test
 // zero project is the deployment's own question.
 type fakeWebSearch struct {
 	connected map[objectids.ProjectID]bool
-	err       error
+	// blocked lists the projects whose policy does not allow the web toolkit type.
+	blocked map[objectids.ProjectID]bool
+	err     error
+	typeErr error
+}
+
+func (f *fakeWebSearch) ProjectWebToolkitAllowed(_ context.Context, project objectids.ProjectID) (bool, error) {
+	return !f.blocked[project], f.typeErr
 }
 
 func (f *fakeWebSearch) ProjectWebSearchConnected(_ context.Context, project objectids.ProjectID) (bool, error) {
@@ -460,5 +467,44 @@ func TestRuntimeCapabilitiesWebSearchFollowsTheProjectsProviders(t *testing.T) {
 	failing := getProjectCapabilities(t, capabilitiesOf(seven), toolkits.WithProjectWebSearch(&fakeWebSearch{err: errors.New("down")}))
 	if failing.InternalTools["web_search"] {
 		t.Error("an unreadable provider source must not turn the module on")
+	}
+}
+
+// A platform or project that does not allow the `web` toolkit type cannot run
+// the module whatever providers it has: web_search reads false with its own
+// reason, which is not the "no provider" one (that carries no reason). A
+// project that allows the type and has no provider carries no reason, and an
+// unreadable policy reads false without claiming a reason.
+func TestRuntimeCapabilitiesWebSearchSaysWhenTheToolkitTypeIsNotAllowed(t *testing.T) {
+	t.Parallel()
+
+	source := &fakeWebSearch{
+		connected: map[objectids.ProjectID]bool{seven: true, eight: true, {}: true},
+		blocked:   map[objectids.ProjectID]bool{eight: true, {}: true},
+	}
+	options := []toolkits.Option{toolkits.WithWorkerImplementation("rust"), toolkits.WithProjectWebSearch(source)}
+
+	allowed := getProjectCapabilities(t, capabilitiesOf(seven), options...)
+	if !allowed.InternalTools["web_search"] || allowed.InternalToolReasons != nil {
+		t.Errorf("a project that allows the type and has a provider: tools=%v reasons=%v", allowed.InternalTools, allowed.InternalToolReasons)
+	}
+	for _, target := range []string{capabilitiesOf(eight), "/runtime_capabilities"} {
+		blocked := getProjectCapabilities(t, target, options...)
+		if blocked.InternalTools["web_search"] {
+			t.Errorf("%s: a project that does not allow the web toolkit type must read web_search=false", target)
+		}
+		if blocked.InternalToolReasons == nil || (*blocked.InternalToolReasons)["web_search"] != "toolkit_type_not_allowed" {
+			t.Errorf("%s: the answer must carry the reason, got %v", target, blocked.InternalToolReasons)
+		}
+	}
+	noProvider := getProjectCapabilities(t, capabilitiesOf(objectids.ProjectIDFromTestNumber(9)), options...)
+	if noProvider.InternalTools["web_search"] || noProvider.InternalToolReasons != nil {
+		t.Errorf("no provider is no reason: tools=%v reasons=%v", noProvider.InternalTools, noProvider.InternalToolReasons)
+	}
+	unreadable := getProjectCapabilities(t, capabilitiesOf(seven), toolkits.WithProjectWebSearch(&fakeWebSearch{
+		connected: map[objectids.ProjectID]bool{seven: true}, typeErr: errors.New("down"),
+	}))
+	if unreadable.InternalTools["web_search"] || unreadable.InternalToolReasons != nil {
+		t.Error("an unreadable policy must not turn the module on, and must not claim a reason")
 	}
 }

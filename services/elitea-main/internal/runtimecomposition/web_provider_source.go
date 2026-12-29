@@ -85,3 +85,9 @@ func (runtime *CurrentConfigurationsRuntime) NewProjectWebSearch(pool *pgxpool.P
 	}
 	return configurationapp.NewProjectWebSearch(source)
 }
+
+// WebToolkitTypeAllowed is the freeze's question for the Web search module:
+// does the platform, and the project, allow the `web` toolkit type.
+func (s *currentWebProviderSource) WebToolkitTypeAllowed(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
+	return configurationapp.WebSearchToolkitTypeAllowed(ctx, s, projectID)
+}

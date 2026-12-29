@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "Recherche web",
   "features.agents.internalTools.noSearchProvider": "Aucun fournisseur de recherche n’est connecté",
   "features.agents.internalTools.webSearchInfo": "Permet à l’agent de faire des recherches sur le web et de lire des pages. Chaque recherche coûte de l’argent et envoie sa requête à une entreprise externe.",
-  "features.chatMessages.skippedCapabilities.webSearch": "Recherche web"
+  "features.chatMessages.skippedCapabilities.webSearch": "Recherche web",
+  "features.agents.internalTools.webSearchNotAllowed": "La recherche web n’est pas autorisée dans ce projet"
 }

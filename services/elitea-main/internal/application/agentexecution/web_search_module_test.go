@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -176,4 +177,60 @@ func TestWebSearchModuleNeverReachesTheWorkerAsAnInternalTool(t *testing.T) {
 	encoded, err := currentRuntimeInternalTools(json.RawMessage(`["planner","web_search","planner"]`))
 	require.NoError(t, err)
 	require.JSONEq(t, `["planner"]`, string(encoded))
+}
+
+type webTypeGateStub struct {
+	allowed bool
+	err     error
+	asked   []objectids.ProjectID
+}
+
+func (g *webTypeGateStub) WebToolkitTypeAllowed(_ context.Context, project objectids.ProjectID) (bool, error) {
+	g.asked = append(g.asked, project)
+	return g.allowed, g.err
+}
+
+// A platform or project that does not allow the `web` toolkit type has no
+// module: the run still starts, the entry is left out under its own name so the
+// notice can say why, nothing reaches the worker, and no provider setting is
+// read. An unreadable policy leaves it out too; an allowing one freezes it.
+func TestWebSearchModuleFollowsTheToolkitTypePolicy(t *testing.T) {
+	cases := map[string]struct {
+		gate     *webTypeGateStub
+		wantName string
+		wantLeft bool
+	}{
+		"allowed":     {&webTypeGateStub{allowed: true}, "web_search", false},
+		"not allowed": {&webTypeGateStub{allowed: false}, "web_search_not_allowed", true},
+		"unreadable":  {&webTypeGateStub{err: errors.New("down")}, "web_search_not_allowed", true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			service, settings := webModuleService(t, frozenWebSettings("tavily", map[string]any{"tavily": keyed()}), guardrails.Policy{})
+			service = service.WithWebToolkitTypeGate(tc.gate)
+			version := freezeWebModule(context.Background(), t, service, `["web_search"]`, `[]`, "", false)
+
+			tools := webToolsOf(version)
+			require.Len(t, tools, 1)
+			require.Equal(t, tc.wantName, tools[0]["toolkit_name"])
+			require.Equal(t, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}, tc.gate.asked)
+			if tc.wantLeft {
+				require.Equal(t, FrozenToolkitCredentialUnavailable, tools[0][FrozenToolkitUnavailableReasonKey])
+				require.Equal(t, map[string]any{}, tools[0]["settings"])
+				require.Empty(t, settings.requests, "a type that is not allowed reads no provider settings")
+			} else {
+				require.Nil(t, tools[0][FrozenToolkitUnavailableReasonKey])
+			}
+		})
+	}
+}
+
+// A module that is off asks no policy, and a gate does not lift a guardrail.
+func TestWebSearchModuleOffAsksNoToolkitTypePolicy(t *testing.T) {
+	gate := &webTypeGateStub{allowed: false}
+	service, _ := webModuleService(t, frozenWebSettings("tavily", map[string]any{"tavily": keyed()}), guardrails.Policy{})
+	service = service.WithWebToolkitTypeGate(gate)
+	version := freezeWebModule(context.Background(), t, service, `[]`, `[]`, "", false)
+	require.Empty(t, webToolsOf(version))
+	require.Empty(t, gate.asked)
 }

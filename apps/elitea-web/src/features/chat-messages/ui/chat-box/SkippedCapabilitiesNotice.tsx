@@ -10,7 +10,16 @@ import type { SkippedCapabilities, SkippedCapability } from '../../lib/skippedCa
  * credential of the toolkit, which the module does not have, so the notice says what a person can act on.
  */
 function isWebSearchModule(item: SkippedCapability): boolean {
-  return item.kind === 'toolkit' && item.type === 'web' && item.name === 'web_search';
+  return item.kind === 'toolkit' && item.type === 'web' && (item.name === 'web_search' || item.name === WEB_SEARCH_NOT_ALLOWED);
+}
+
+/** The name Main gives the left-out module when the platform or the project does not allow the `web` toolkit type. */
+const WEB_SEARCH_NOT_ALLOWED = 'web_search_not_allowed';
+
+function webSearchReason(item: SkippedCapability): string {
+  return item.name === WEB_SEARCH_NOT_ALLOWED
+    ? t('features.agents.internalTools.webSearchNotAllowed', 'Web search is not allowed in this project')
+    : t('features.agents.internalTools.noSearchProvider', 'No search provider is connected');
 }
 
 function label(item: SkippedCapability): string {
@@ -35,7 +44,7 @@ export function SkippedCapabilitiesNotice({ skipped }: { readonly skipped: Skipp
           {t('features.chatMessages.skippedCapabilities.entry', '{{label}}: {{reason}}.', {
             label: label(item),
             reason: isWebSearchModule(item)
-              ? t('features.agents.internalTools.noSearchProvider', 'No search provider is connected')
+              ? webSearchReason(item)
               : item.reason.replace(/\.$/, ''),
           })}
         </Typography>

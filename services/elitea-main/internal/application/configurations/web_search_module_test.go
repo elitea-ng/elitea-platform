@@ -112,3 +112,31 @@ func TestModuleSearchProviderPrefersTheDefaultThenActiveThenInstantAnswers(t *te
 		}
 	}
 }
+
+// The module is made of the `web` toolkit, so it follows the toolkit-type
+// policy: a project (or the platform) that does not allow the type has no
+// module, for a named project and for the deployment's own question (the public
+// project).
+func TestWebSearchToolkitTypeFollowsThePolicy(t *testing.T) {
+	t.Parallel()
+	for _, allowed := range []bool{true, false} {
+		source := webModuleSource(WebProviderPolicy{EnabledProviders: []string{"ddg_instant"}}, nil)
+		source.allowed = map[string]bool{WebToolkitType: allowed}
+		got, err := WebSearchToolkitTypeAllowed(context.Background(), source, webModuleProject)
+		if err != nil || got != allowed {
+			t.Fatalf("allowed=%v: got %v err=%v", allowed, got, err)
+		}
+		answer, err := NewProjectWebSearch(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, project := range []objectids.ProjectID{webModuleProject, {}} {
+			if got, err := answer.ProjectWebToolkitAllowed(context.Background(), project); err != nil || got != allowed {
+				t.Fatalf("allowed=%v project=%v: got %v err=%v", allowed, project, got, err)
+			}
+		}
+	}
+	if got, _ := WebSearchToolkitTypeAllowed(context.Background(), nil, webModuleProject); got {
+		t.Fatal("no source must not read as allowed")
+	}
+}

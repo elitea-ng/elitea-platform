@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "Веб-поиск",
   "features.agents.internalTools.noSearchProvider": "Не подключён ни один поставщик поиска",
   "features.agents.internalTools.webSearchInfo": "Позволяет агенту искать в интернете и читать страницы. Каждый поиск стоит денег и отправляет свой запрос внешней компании.",
-  "features.chatMessages.skippedCapabilities.webSearch": "Веб-поиск"
+  "features.chatMessages.skippedCapabilities.webSearch": "Веб-поиск",
+  "features.agents.internalTools.webSearchNotAllowed": "Веб-поиск не разрешён в этом проекте"
 }

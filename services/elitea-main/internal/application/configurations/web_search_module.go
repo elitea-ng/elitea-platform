@@ -108,3 +108,25 @@ func (p *ProjectWebSearch) ProjectWebSearchConnected(ctx context.Context, projec
 	}
 	return WebSearchConnected(ctx, p.source, projectID)
 }
+
+// WebSearchToolkitTypeAllowed reports whether the platform and the project
+// allow the `web` toolkit type, which the Web search module is made of. It is
+// the rule the toolkit list applies to a toolkit of that type.
+func WebSearchToolkitTypeAllowed(ctx context.Context, source CurrentWebProviderSource, projectID objectids.ProjectID) (bool, error) {
+	if source == nil {
+		return false, nil
+	}
+	return source.ToolkitTypeAllowed(ctx, projectID, WebToolkitType)
+}
+
+// ProjectWebToolkitAllowed is WebSearchToolkitTypeAllowed for one project, or
+// for the public project when projectID is the zero value.
+func (p *ProjectWebSearch) ProjectWebToolkitAllowed(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
+	if !projectID.Valid() {
+		var err error
+		if projectID, err = p.source.PublicProjectID(ctx); err != nil {
+			return false, err
+		}
+	}
+	return WebSearchToolkitTypeAllowed(ctx, p.source, projectID)
+}

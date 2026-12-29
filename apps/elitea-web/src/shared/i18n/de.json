@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "Websuche",
   "features.agents.internalTools.noSearchProvider": "Es ist kein Suchanbieter verbunden",
   "features.agents.internalTools.webSearchInfo": "Der Agent kann im Web suchen und Seiten lesen. Jede Suche kostet Geld und sendet ihre Suchanfrage an ein externes Unternehmen.",
-  "features.chatMessages.skippedCapabilities.webSearch": "Websuche"
+  "features.chatMessages.skippedCapabilities.webSearch": "Websuche",
+  "features.agents.internalTools.webSearchNotAllowed": "Die Websuche ist in diesem Projekt nicht erlaubt"
 }

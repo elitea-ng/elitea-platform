@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "חיפוש באינטרנט",
   "features.agents.internalTools.noSearchProvider": "לא מחובר ספק חיפוש",
   "features.agents.internalTools.webSearchInfo": "מאפשר לסוכן לחפש באינטרנט ולקרוא דפים. כל חיפוש עולה כסף ושולח את השאילתה שלו לחברה חיצונית.",
-  "features.chatMessages.skippedCapabilities.webSearch": "חיפוש באינטרנט"
+  "features.chatMessages.skippedCapabilities.webSearch": "חיפוש באינטרנט",
+  "features.agents.internalTools.webSearchNotAllowed": "חיפוש באינטרנט אינו מותר בפרויקט הזה"
 }

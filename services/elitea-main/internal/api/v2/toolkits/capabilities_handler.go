@@ -61,6 +61,9 @@ func WithProjectImageModels(source ProjectImageModelSource) Option {
 // which provider or key. The zero project asks for the deployment's answer.
 type ProjectWebSearchSource interface {
 	ProjectWebSearchConnected(ctx context.Context, projectID objectids.ProjectID) (bool, error)
+	// ProjectWebToolkitAllowed says whether the platform and the project allow
+	// the `web` toolkit type, which the module is made of.
+	ProjectWebToolkitAllowed(ctx context.Context, projectID objectids.ProjectID) (bool, error)
 }
 
 // WithProjectWebSearch supplies the Web search module's availability
@@ -210,7 +213,7 @@ type RuntimeCapabilitiesResponse struct {
 // so "" here means the composition root left this Option out.
 func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 	imageModel := h.imageGenerationModelFor(r)
-	webSearch := h.webSearchConnectedFor(r)
+	webSearch, webTypeBlocked := h.webSearchStateFor(r)
 	internalTools := make(map[string]bool, len(platformInternalTools))
 	for _, tool := range platformInternalTools {
 		available := true
@@ -237,7 +240,12 @@ func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var reasons *map[string]string
+	if webTypeBlocked {
+		reasons = &map[string]string{"web_search": "toolkit_type_not_allowed"}
+	}
 	writeJSON(w, http.StatusOK, RuntimeCapabilitiesResponse{
+		InternalToolReasons:  reasons,
 		Worker:               h.workerImplementation,
 		InternalTools:        internalTools,
 		HiddenToolkitTypes:   hidden,
@@ -285,27 +293,37 @@ func (h *Handler) imageGenerationModelFor(r *http.Request) string {
 	return model
 }
 
-// webSearchConnectedFor answers the Web search module for the request's
-// project (the one the route's gate admitted), or the deployment's when it
-// names none. It is false when no source is wired, when the project id does
-// not parse, and when the read fails: the module's switch needs a positive
-// answer, and the answer never names a provider.
-func (h *Handler) webSearchConnectedFor(r *http.Request) bool {
+// webSearchStateFor answers the Web search module for the request's project
+// (the one the route's gate admitted), or the deployment's when it names none:
+// whether it can be switched on, and whether the reason it cannot is that the
+// platform or the project does not allow the `web` toolkit type. It is false
+// when no source is wired, when the project id does not parse, and when a read
+// fails: the module's switch needs a positive answer, and the answer never
+// names a provider.
+func (h *Handler) webSearchStateFor(r *http.Request) (connected, typeBlocked bool) {
 	if h.projectWebSearch == nil {
-		return false
+		return false, false
 	}
 	var projectID objectids.ProjectID
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
 		parsed, ok := objectids.Param[objectids.ProjectID](raw)
 		if !ok {
-			return false
+			return false, false
 		}
 		projectID = parsed
 	}
-	connected, err := h.projectWebSearch.ProjectWebSearchConnected(r.Context(), projectID)
+	allowed, err := h.projectWebSearch.ProjectWebToolkitAllowed(r.Context(), projectID)
+	if err != nil {
+		slog.WarnContext(r.Context(), "runtime capabilities: web toolkit type policy unavailable", "err", err)
+		return false, false
+	}
+	if !allowed {
+		return false, true
+	}
+	connected, err = h.projectWebSearch.ProjectWebSearchConnected(r.Context(), projectID)
 	if err != nil {
 		slog.WarnContext(r.Context(), "runtime capabilities: web search availability unavailable", "err", err)
-		return false
+		return false, false
 	}
-	return connected
+	return connected, false
 }

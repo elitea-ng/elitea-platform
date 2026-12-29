@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "Zoeken op het web",
   "features.agents.internalTools.noSearchProvider": "Er is geen zoekprovider gekoppeld",
   "features.agents.internalTools.webSearchInfo": "Laat de agent op het web zoeken en pagina’s lezen. Elke zoekopdracht kost geld en stuurt de zoekvraag naar een extern bedrijf.",
-  "features.chatMessages.skippedCapabilities.webSearch": "Zoeken op het web"
+  "features.chatMessages.skippedCapabilities.webSearch": "Zoeken op het web",
+  "features.agents.internalTools.webSearchNotAllowed": "Zoeken op het web is in dit project niet toegestaan"
 }

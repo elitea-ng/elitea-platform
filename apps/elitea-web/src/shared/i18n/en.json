@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.noSearchProvider": "No search provider is connected",
   "features.agents.internalTools.webSearchInfo": "Let the agent search the web and read pages. Each search costs money and sends its query to an outside company.",
   "features.agents.internalTools.webSearchTitle": "Web search",
-  "features.chatMessages.skippedCapabilities.webSearch": "Web search"
+  "features.chatMessages.skippedCapabilities.webSearch": "Web search",
+  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project"
 }

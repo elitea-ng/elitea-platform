@@ -3904,7 +3904,9 @@ export const getGetRuntimeCapabilitiesUrl = (
  * provider or which key. A client offers the module's switch only when
  * this is true, and a missing entry is not a yes. A run whose provider
  * went away between the switch and the send runs without the module and
- * says so on the turn's notice; it is never refused.
+ * says so on the turn's notice; it is never refused. When the platform or
+ * the project does not allow the `web` toolkit type, `web_search` is false
+ * and `internal_tool_reasons.web_search` is `toolkit_type_not_allowed`.
  *
  * Client contract 1.147: the optional `project_id` makes the answer
  * about one project of the caller. The deployment's image model is one

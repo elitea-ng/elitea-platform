@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "網頁搜尋",
   "features.agents.internalTools.noSearchProvider": "尚未連接任何搜尋供應商",
   "features.agents.internalTools.webSearchInfo": "讓代理可以搜尋網頁並閱讀頁面。每次搜尋都會產生費用，並將查詢內容傳送給外部公司。",
-  "features.chatMessages.skippedCapabilities.webSearch": "網頁搜尋"
+  "features.chatMessages.skippedCapabilities.webSearch": "網頁搜尋",
+  "features.agents.internalTools.webSearchNotAllowed": "此專案不允許使用網頁搜尋"
 }

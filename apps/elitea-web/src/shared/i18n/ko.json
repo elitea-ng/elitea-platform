@@ -12301,5 +12301,6 @@
   "features.agents.internalTools.webSearchTitle": "웹 검색",
   "features.agents.internalTools.noSearchProvider": "연결된 검색 제공업체가 없습니다",
   "features.agents.internalTools.webSearchInfo": "에이전트가 웹을 검색하고 페이지를 읽을 수 있게 합니다. 검색할 때마다 비용이 발생하며, 검색어는 외부 회사로 전송됩니다.",
-  "features.chatMessages.skippedCapabilities.webSearch": "웹 검색"
+  "features.chatMessages.skippedCapabilities.webSearch": "웹 검색",
+  "features.agents.internalTools.webSearchNotAllowed": "이 프로젝트에서는 웹 검색이 허용되지 않습니다"
 }

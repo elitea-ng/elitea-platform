@@ -191,6 +191,7 @@ function unavailableReasonFor(
   worker: string | undefined,
   toolName: string,
   capabilitiesKnown: boolean,
+  reason?: string,
 ): string {
   if (toolName === 'image_generation') {
     if (!capabilitiesKnown) {
@@ -205,6 +206,10 @@ function unavailableReasonFor(
     );
   }
   if (toolName === 'web_search') {
+    // The platform or the project does not allow the `web` toolkit type the module is made of: not a missing provider.
+    if (reason === 'toolkit_type_not_allowed') {
+      return t('features.agents.internalTools.webSearchNotAllowed', 'Web search is not allowed in this project');
+    }
     return t('features.agents.internalTools.noSearchProvider', 'No search provider is connected');
   }
   if (toolName === 'pyodide') {
@@ -288,7 +293,7 @@ export function useAvailableInternalTools(options: UseAvailableInternalToolsOpti
           title: localizedTitle(tool),
           infoTooltip: localizedInfoTooltip(tool),
           available,
-          ...(available ? {} : { unavailableReason: unavailableReasonFor(capabilities?.worker, tool.name, capabilities !== undefined) }),
+          ...(available ? {} : { unavailableReason: unavailableReasonFor(capabilities?.worker, tool.name, capabilities !== undefined, capabilities?.internal_tool_reasons?.[tool.name]) }),
         };
       }),
     [includeAgentOnly, isMcpVisible, capabilities],

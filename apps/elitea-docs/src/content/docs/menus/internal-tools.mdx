@@ -69,7 +69,7 @@ Lets the assistant search the web and read pages, with two tools: `web_search` a
 Every search is billed to the project, like a model call, and sends its query to a search company outside the platform. For that reason the module is **off for everyone** until someone switches it on, in a chat, on an agent, or as a default.
 </Warning>
 
-**When it can be switched on.** The module is available in a project when a search provider is usable there: an administrator has enabled a provider in **Console › Providers and models › Search and web providers** and it has the key it needs (the platform's key, or the project's own credential), or the provider needs no key. Otherwise the switch shows off and disabled with the note "No search provider is connected". The answer never names the provider or the key, and a person who is not a member of the project learns nothing about it.
+**When it can be switched on.** The module is available in a project when a search provider is usable there: an administrator has enabled a provider in **Console › Providers and models › Search and web providers** and it has the key it needs (the platform's key, or the project's own credential), or the provider needs no key. Otherwise the switch shows off and disabled with the note "No search provider is connected". A platform or project that does not allow the Web search toolkit type (see [Toolkits](/menus/toolkits)) does not offer the module either: the switch shows "Web search is not allowed in this project", and a run that still has it saved leaves it out and says so in the notice. The answer never names the provider or the key, and a person who is not a member of the project learns nothing about it.
 
 **What a run does.**
 
