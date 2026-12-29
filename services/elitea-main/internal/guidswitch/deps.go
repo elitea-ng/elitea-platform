@@ -56,6 +56,9 @@ func captureAndDrop(ctx context.Context, tx pgx.Tx, schema, table string, column
 	}
 	found = append(found, views...)
 
+	// The catalog has no index on the table that a foreign key points to, and a read of
+	// all constraints for each table of each project is quadratic in the projects.
+	// The dependencies have an index: every key and check depends on its tables.
 	rows, err := tx.Query(ctx, `
 SELECT n.nspname, c.relname, con.conname, con.contype::text, pg_get_constraintdef(con.oid),
        con.contype = 'f' AND (SELECT relnamespace FROM pg_class WHERE oid = con.confrelid) <> c.relnamespace,
@@ -63,7 +66,11 @@ SELECT n.nspname, c.relname, con.conname, con.contype::text, pg_get_constraintde
   FROM pg_constraint AS con
   JOIN pg_class AS c ON c.oid = con.conrelid
   JOIN pg_namespace AS n ON n.oid = c.relnamespace
- WHERE con.contype IN ('f', 'c')
+ WHERE con.oid = ANY (ARRAY(SELECT own.oid FROM pg_constraint AS own WHERE own.conrelid = $1
+                           UNION
+                           SELECT d.objid FROM pg_depend AS d
+                            WHERE d.classid = 'pg_constraint'::regclass AND d.refclassid = 'pg_class'::regclass AND d.refobjid = $1))
+   AND con.contype IN ('f', 'c')
    AND ((con.conrelid = $1 AND con.conkey && $2::int2[])
      OR (con.contype = 'f' AND con.confrelid = $1 AND con.confkey && $2::int2[])
      OR (con.contype = 'f' AND con.confrelid = $1 AND con.confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = $1 AND attname = $3 AND NOT attisdropped)]))
@@ -103,7 +110,7 @@ SELECT n.nspname, ic.relname, pg_get_indexdef(i.indexrelid)
   JOIN pg_namespace AS n ON n.oid = ic.relnamespace
  WHERE i.indrelid = $1 AND (i.indpred IS NOT NULL OR i.indexprs IS NOT NULL)
    AND NOT i.indisprimary
-   AND NOT EXISTS (SELECT 1 FROM pg_constraint AS k WHERE k.conindid = i.indexrelid)
+   AND NOT EXISTS (SELECT 1 FROM pg_constraint AS k WHERE k.conrelid = i.indrelid AND k.conindid = i.indexrelid)
    AND EXISTS (SELECT 1 FROM pg_depend AS d
                 WHERE d.classid = 'pg_class'::regclass AND d.objid = i.indexrelid
                   AND d.refobjid = i.indrelid AND d.refobjsubid = ANY ($2::int2[]))`, oid, attnums)

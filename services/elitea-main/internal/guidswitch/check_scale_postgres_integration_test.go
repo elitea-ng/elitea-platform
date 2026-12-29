@@ -47,6 +47,20 @@ SELECT 'run-' || g, 1, 'agent.execute.application.v1', 'bundle', 'e', 's' || g, 
   FROM generate_series(1, $1::int) AS g`, runs, orphans)
 }
 
+// readOnlyPool opens the database of pool again, read only. It copies the settings of
+// the pool: its connection string names the database of the server, not this one.
+func readOnlyPool(t *testing.T, pool *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	cfg := pool.Config()
+	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	readOnly, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(readOnly.Close)
+	const name = "SELECT current_database()"
+	require.Equal(t, scalar[string](t, pool, name), scalar[string](t, readOnly, name))
+	return readOnly
+}
+
 func TestCheckDoesNotGrowWithTheSquareOfTheRuns(t *testing.T) {
 	pool := realDatabase(t)
 	exec(t, pool, `
@@ -74,12 +88,7 @@ INSERT INTO p_2.applications (name, owner_id) VALUES ('b1', 1)`)
 	require.EqualValues(t, orphans, found, "the runs whose agent does not exist, counted in the project of each run")
 
 	// The live check reads the same rows.
-	live, err := pgxpool.ParseConfig(pool.Config().ConnString())
-	require.NoError(t, err)
-	live.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
-	readOnly, err := pgxpool.NewWithConfig(ctx, live)
-	require.NoError(t, err)
-	defer readOnly.Close()
+	readOnly := readOnlyPool(t, pool)
 	start = time.Now()
 	result, err := guidswitch.CheckLive(ctx, readOnly, platformmigrations.IDColumns, guidswitch.DefaultRules(), tenantCanon(t), time.Minute)
 	require.NoError(t, err)
@@ -198,12 +207,7 @@ INSERT INTO p_%[1]d.social_pins (entity_name, entity_id, user_id) SELECT 'applic
 		t.Logf("SCALE check: %d problems, %d orphans", len(report.Problems), len(report.Orphans))
 	})
 	timed("check live (read only)", func() {
-		cfg, err := pgxpool.ParseConfig(pool.Config().ConnString())
-		require.NoError(t, err)
-		cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
-		readOnly, err := pgxpool.NewWithConfig(ctx, cfg)
-		require.NoError(t, err)
-		defer readOnly.Close()
+		readOnly := readOnlyPool(t, pool)
 		cctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		result, err := guidswitch.CheckLive(cctx, readOnly, platformmigrations.IDColumns, guidswitch.DefaultRules(), tenantCanon(t), 5*time.Minute)
