@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "کیا چھوڑ دیا جاتا ہے؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} بحال نہیں کیے جا سکتے: آپ کو یہ اسناد لکھنے کی اجازت نہیں، یا ان کی قسم یہاں مجاز نہیں۔",
   "projectBackup.job.credentialsCleanupFailed": "بحالی مکمل نہیں ہوئی۔ اس نے جو کچھ اسناد شامل کی تھیں ان میں سے بعض ہٹائی نہ جا سکیں۔ ان پر اس بحالی کا نشان ہے؛ انہیں اسناد کے صفحے پر حذف کریں۔",
-  "projectBackup.partial.titleDone": "مکمل، مگر یہ حصے ناکام رہے"
+  "projectBackup.partial.titleDone": "مکمل، مگر یہ حصے ناکام رہے",
+  "features.toolkits.toolBase.enumField.noChoice": "پلیٹ فارم کی ڈیفالٹ"
 }

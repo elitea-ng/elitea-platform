@@ -31,7 +31,7 @@ use super::adapters::tavily::{
     CRAWL_URL, HTTP_GRACE, MAP_URL, SITE_TIMEOUT_SECS, Tavily, charged_credits, crawl_credits,
     map_credits, site_body,
 };
-use super::capability::{CallEnd, error_result, query_hash};
+use super::capability::{CallEnd, Clock, error_result, query_hash};
 use super::config::{WebConfigError, host_in_domain};
 use super::meter::{AuditTarget, Meter, MeteredOp, Units};
 use super::tavily_catalogue::tool_args_schema;
@@ -104,7 +104,7 @@ impl Kind {
     const fn description(self) -> &'static str {
         match self {
             Self::Search => {
-                "Search the web for current information. Returns titles, URLs and short snippets."
+                "Search the web for current information. Returns titles, URLs, short snippets and the date of a result when it has one, led by today's date (UTC). Do not add a year to a query unless the person named one. For recent things set `time_range` (day, week, month or year), and compare the dates of results with today's date."
             }
             Self::Extract => "Fetch the readable content of up to 5 web pages (markdown).",
             Self::Crawl => {
@@ -488,6 +488,8 @@ struct State {
     client: Tavily,
     meter: Option<Arc<dyn Meter>>,
     egress: Arc<crate::egress::RunEgress>,
+    /// Today's date (UTC), as the search result leads with it.
+    today: Clock,
     /// The credential (its id, else the toolkit's name): what a run's call
     /// budget is counted against.
     budget_key: String,
@@ -715,6 +717,7 @@ impl State {
             "max_results": self.config.max_results.clamp(1, 10),
             "include_answer": false,
             "include_raw_content": false,
+            "include_published_date": true,
             "auto_parameters": false,
             "include_usage": true,
             "timeout": SEARCH_TIMEOUT_SECS,
@@ -755,16 +758,27 @@ impl State {
             .filter_map(Value::as_object)
             .filter(|item| self.allowed_result(item.get("url")))
             .collect();
+        let today = format!("Today (UTC): {}", (self.today)());
         if items.is_empty() {
-            return Ok(wrap(SEARCH, &format!("No results found for: {query}")));
+            return Ok(wrap(
+                SEARCH,
+                &format!("{today}\n\nNo results found for: {query}"),
+            ));
         }
         let lines: Vec<String> = items
             .iter()
             .enumerate()
             .map(|(index, item)| {
                 let field = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default();
+                // The date is Tavily's estimate, and often missing.
+                let date = field("published_date").trim();
+                let published = if date.is_empty() {
+                    String::new()
+                } else {
+                    format!("Published: {date}\n")
+                };
                 format!(
-                    "[{}] {}\nURL: {}\n{}",
+                    "[{}] {}\nURL: {}\n{published}{}",
                     index + 1,
                     field("title"),
                     field("url"),
@@ -772,7 +786,7 @@ impl State {
                 )
             })
             .collect();
-        Ok(wrap(SEARCH, &lines.join("\n\n")))
+        Ok(wrap(SEARCH, &format!("{today}\n\n{}", lines.join("\n\n"))))
     }
 
     async fn extract(
@@ -1073,6 +1087,7 @@ pub(crate) fn build_tavily_toolset(
         policy,
         host,
         &transports,
+        super::capability::utc_today,
     )
 }
 
@@ -1083,6 +1098,7 @@ pub(crate) fn build_tavily_with(
     policy: &Arc<ToolAdmissionPolicy>,
     host: Option<&WebToolHost>,
     transports: TransportFactory<'_>,
+    today: Clock,
 ) -> Result<BasicToolset, WebToolsetError> {
     if config
         .selected_tools
@@ -1103,6 +1119,7 @@ pub(crate) fn build_tavily_with(
         client,
         meter: host.map(|host| Arc::clone(&host.meter)),
         egress: Arc::clone(policy.egress()),
+        today,
     });
     let tools: Vec<Arc<dyn Tool>> = TOOLS
         .iter()

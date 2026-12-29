@@ -21,9 +21,10 @@ import {
   ObjectField,
 } from './ToolBaseProperty.renderers';
 import { SecretFieldInput } from './SecretFieldInput';
-import { isCredentialLikeKind, isIntegerKind, resolveAnyOfDefault } from './ToolBaseProperty.kinds';
+import { booleanFieldChecked, enumFieldEditValue, enumFieldOptions, isCredentialLikeKind, isIntegerKind, resolveAnyOfDefault } from './ToolBaseProperty.kinds';
 import type { FieldKind } from './ToolBaseProperty.kinds';
 import type { ToolBasePropertyCredentialContext, ToolBasePropertySlots } from './ToolBaseProperty.types';
+import { t } from '@/shared/i18n';
 import { MAX_NAME_LENGTH } from '@/shared/lib/limits';
 import type { CredentialLikeFieldContext, EditToolField, OpenApiSpecFieldContext, SetToolErrors, ToolPropertySchema } from './types';
 
@@ -265,7 +266,7 @@ function renderObject(ctx: FieldRenderContext): ReactNode {
 function renderBoolean(ctx: FieldRenderContext): ReactNode {
   return (
     <BooleanField
-      checked={Boolean(ctx.settings[ctx.key])}
+      checked={booleanFieldChecked(ctx.schema, ctx.settings[ctx.key])}
       label={ctx.label}
       description={ctx.schema.description}
       required={ctx.key === 'cloud' ? false : ctx.required}
@@ -285,7 +286,7 @@ function resolveEnumValue(ctx: FieldRenderContext, options: readonly { value: st
 }
 
 function renderEnum(ctx: FieldRenderContext): ReactNode {
-  const options = (ctx.schema.enum ?? []).map((item) => ({ label: item, value: item }));
+  const options = enumFieldOptions(ctx.schema, t('features.toolkits.toolBase.enumField.noChoice', 'Platform default'));
   return (
     <EnumSelectField
       label={ctx.label}
@@ -294,7 +295,7 @@ function renderEnum(ctx: FieldRenderContext): ReactNode {
       value={resolveEnumValue(ctx, options)}
       options={options}
       disabled={ctx.effectiveDisabled}
-      onChange={(value) => ctx.editField(ctx.buildEditFieldPath(ctx.key), value)}
+      onChange={(value) => ctx.editField(ctx.buildEditFieldPath(ctx.key), enumFieldEditValue(ctx.schema, value))}
     />
   );
 }

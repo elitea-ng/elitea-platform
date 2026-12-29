@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "哪些内容不包含？",
   "projectBackup.cannotRestore.credentialNotAllowed": "无法还原 {{count}} 项：你无权写入此凭据，或其类型在此处不被允许。",
   "projectBackup.job.credentialsCleanupFailed": "还原未完成。它已添加的部分凭据无法移除。这些凭据带有本次还原的标记，请在凭据页面中删除。",
-  "projectBackup.partial.titleDone": "已完成，但以下部分失败"
+  "projectBackup.partial.titleDone": "已完成，但以下部分失败",
+  "features.toolkits.toolBase.enumField.noChoice": "平台默认"
 }

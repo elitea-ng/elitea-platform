@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "Qu’est-ce qui est exclu ?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} ne peuvent pas être restaurés : vous n’avez pas le droit d’écrire cet identifiant, ou son type n’est pas autorisé ici.",
   "projectBackup.job.credentialsCleanupFailed": "La restauration n’a pas abouti. Certains identifiants qu’elle avait ajoutés n’ont pas pu être supprimés. Ils portent la marque de cette restauration ; supprimez-les sur la page des identifiants.",
-  "projectBackup.partial.titleDone": "Terminé, mais ces parties ont échoué"
+  "projectBackup.partial.titleDone": "Terminé, mais ces parties ont échoué",
+  "features.toolkits.toolBase.enumField.noChoice": "Valeur par défaut de la plateforme"
 }

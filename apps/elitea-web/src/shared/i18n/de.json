@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "Was wird weggelassen?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} können nicht wiederhergestellt werden: Sie dürfen diese Zugangsdaten nicht schreiben, oder ihr Typ ist hier nicht erlaubt.",
   "projectBackup.job.credentialsCleanupFailed": "Die Wiederherstellung wurde nicht abgeschlossen. Einige Zugangsdaten, die sie angelegt hatte, konnten nicht entfernt werden. Sie tragen die Markierung dieser Wiederherstellung; löschen Sie sie auf der Seite „Zugangsdaten“.",
-  "projectBackup.partial.titleDone": "Fertig, aber diese Teile sind fehlgeschlagen"
+  "projectBackup.partial.titleDone": "Fertig, aber diese Teile sind fehlgeschlagen",
+  "features.toolkits.toolBase.enumField.noChoice": "Plattform-Standard"
 }

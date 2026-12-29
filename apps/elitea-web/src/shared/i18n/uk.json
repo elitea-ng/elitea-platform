@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "Що не включається?",
   "projectBackup.cannotRestore.credentialNotAllowed": "Не вдається відновити {{count}}: у вас немає права записувати ці облікові дані, або їхній тип тут не дозволений.",
   "projectBackup.job.credentialsCleanupFailed": "Відновлення не завершено. Частину доданих ним облікових даних не вдалося видалити. Вони позначені цим відновленням; видаліть їх на сторінці облікових даних.",
-  "projectBackup.partial.titleDone": "Готово, але ці частини не виконано"
+  "projectBackup.partial.titleDone": "Готово, але ці частини не виконано",
+  "features.toolkits.toolBase.enumField.noChoice": "Типово для платформи"
 }

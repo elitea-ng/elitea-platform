@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "Wat wordt weggelaten?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} kunnen niet worden hersteld: je mag deze inloggegevens niet schrijven, of het type is hier niet toegestaan.",
   "projectBackup.job.credentialsCleanupFailed": "Het herstel is niet voltooid. Sommige inloggegevens die het had toegevoegd, konden niet worden verwijderd. Ze dragen de markering van dit herstel; verwijder ze op de pagina met inloggegevens.",
-  "projectBackup.partial.titleDone": "Klaar, maar deze onderdelen zijn mislukt"
+  "projectBackup.partial.titleDone": "Klaar, maar deze onderdelen zijn mislukt",
+  "features.toolkits.toolBase.enumField.noChoice": "Platformstandaard"
 }

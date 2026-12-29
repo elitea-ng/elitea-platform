@@ -7,7 +7,9 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{CallEnd, DATA_NOTE, OptionCheck, SiteRequest, cut, fetch, frame_untrusted, metered};
+use super::{
+    CallEnd, DATA_NOTE, OptionCheck, SiteRequest, cut, fetch, frame_untrusted, given, metered,
+};
 use crate::toolkits::families::web::config::host_in_domain;
 use crate::toolkits::families::web::meter::{AuditTarget, MeteredOp};
 use crate::toolkits::families::web::registry::{self, Capability};
@@ -130,7 +132,7 @@ fn parse(
             .filter(|value| (MIN_MAX_BYTES..=fetch::MAX_MAX_BYTES).contains(value))
             .ok_or_else(|| invalid("`max_bytes` must be 1000 to 500000"))?,
     };
-    let provider = match arguments.get("provider") {
+    let provider = match given(arguments, "provider") {
         None | Some(Value::Null) => None,
         Some(Value::String(value)) => Some(value.clone()),
         Some(_) => return Err(invalid("`provider` must be a string")),

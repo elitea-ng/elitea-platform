@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "Co zostaje pominięte?",
   "projectBackup.cannotRestore.credentialNotAllowed": "Nie można przywrócić {{count}}: nie masz prawa zapisać tych danych uwierzytelniających albo ich typ nie jest tu dozwolony.",
   "projectBackup.job.credentialsCleanupFailed": "Przywracanie nie zostało ukończone. Nie udało się usunąć części dodanych przez nie danych uwierzytelniających. Mają one oznaczenie tego przywracania; usuń je na stronie danych uwierzytelniających.",
-  "projectBackup.partial.titleDone": "Ukończono, ale te części się nie powiodły"
+  "projectBackup.partial.titleDone": "Ukończono, ale te części się nie powiodły",
+  "features.toolkits.toolBase.enumField.noChoice": "Domyślne ustawienie platformy"
 }

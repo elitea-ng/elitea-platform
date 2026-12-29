@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "מה נשאר בחוץ?",
   "projectBackup.cannotRestore.credentialNotAllowed": "לא ניתן לשחזר {{count}}: אין לך הרשאה לכתוב פרטי גישה אלה, או שהסוג שלהם אינו מותר כאן.",
   "projectBackup.job.credentialsCleanupFailed": "השחזור לא הושלם. לא ניתן היה להסיר חלק מפרטי הגישה שהוא הוסיף. הם נושאים את הסימון של שחזור זה; מחקו אותם בעמוד פרטי הגישה.",
-  "projectBackup.partial.titleDone": "הושלם, אך החלקים האלה נכשלו"
+  "projectBackup.partial.titleDone": "הושלם, אך החלקים האלה נכשלו",
+  "features.toolkits.toolBase.enumField.noChoice": "ברירת המחדל של הפלטפורמה"
 }

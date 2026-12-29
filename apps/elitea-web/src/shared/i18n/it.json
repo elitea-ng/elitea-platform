@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "Cosa viene escluso?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} non possono essere ripristinati: non hai il permesso di scrivere questa credenziale, oppure il suo tipo non è consentito qui.",
   "projectBackup.job.credentialsCleanupFailed": "Il ripristino non è stato completato. Alcune credenziali che aveva aggiunto non è stato possibile rimuoverle. Portano il contrassegno di questo ripristino; eliminale nella pagina delle credenziali.",
-  "projectBackup.partial.titleDone": "Completato, ma queste parti non sono riuscite"
+  "projectBackup.partial.titleDone": "Completato, ma queste parti non sono riuscite",
+  "features.toolkits.toolBase.enumField.noChoice": "Predefinito della piattaforma"
 }

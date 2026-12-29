@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "¿Qué queda fuera?",
   "projectBackup.cannotRestore.credentialNotAllowed": "No se pueden restaurar {{count}}: no tienes permiso para escribir esta credencial, o su tipo no está permitido aquí.",
   "projectBackup.job.credentialsCleanupFailed": "La restauración no terminó. No se pudieron eliminar algunas credenciales que había añadido. Llevan la marca de esta restauración; elimínalas en la página de credenciales.",
-  "projectBackup.partial.titleDone": "Listo, pero estas partes fallaron"
+  "projectBackup.partial.titleDone": "Listo, pero estas partes fallaron",
+  "features.toolkits.toolBase.enumField.noChoice": "Predeterminado de la plataforma"
 }

@@ -57,6 +57,39 @@ export function resolveAnyOfDefault(schema: ToolPropertySchema): unknown {
   return schema.anyOf?.find((branch) => branch.default !== undefined)?.default;
 }
 
+/** The choices of a string field: its own `enum`, else the one an `Optional[Literal[...]]` branch lists in `anyOf`. */
+export function enumChoices(schema: ToolPropertySchema): readonly string[] {
+  if (schema.enum?.length) return schema.enum;
+  return schema.anyOf?.find((branch) => branch.enum?.length)?.enum ?? [];
+}
+
+/** Whether "no value" is one of the field's choices: the `anyOf` has a `null` branch (the setting is optional). */
+export function isOptionalChoice(schema: ToolPropertySchema): boolean {
+  return anyOfHasType(schema.anyOf, 'null');
+}
+
+/** What a checkbox shows: the stored value, else the schema's default (a setting not stored yet runs with it). */
+export function booleanFieldChecked(schema: ToolPropertySchema, stored: unknown): boolean {
+  if (stored === undefined || stored === null) return resolveAnyOfDefault(schema) === true;
+  return Boolean(stored);
+}
+
+export interface EnumFieldOption {
+  readonly label: string;
+  readonly value: string;
+}
+
+/** The rows of a choice field. An optional setting can be left out: its first row (`noChoiceLabel`, value `''`) says so. */
+export function enumFieldOptions(schema: ToolPropertySchema, noChoiceLabel: string): readonly EnumFieldOption[] {
+  const choices = enumChoices(schema).map((item) => ({ label: item, value: item }));
+  return isOptionalChoice(schema) ? [{ label: noChoiceLabel, value: '' }, ...choices] : choices;
+}
+
+/** What picking a row stores: the "no choice" row of an optional setting is `null`, as its schema says. */
+export function enumFieldEditValue(schema: ToolPropertySchema, picked: string): string | null {
+  return picked === '' && isOptionalChoice(schema) ? null : picked;
+}
+
 export type FieldKind =
   | 'openapiSpec'
   | 'oauthAppSelect'
@@ -84,7 +117,7 @@ function hasMultipleLines(schema: ToolPropertySchema): boolean {
 
 /** The 3 string-typed sub-kinds (`enum`/`codeLanguage`/`multiline`), split out of `resolveFieldKind` to keep both functions under the §3.5 complexity budget. `undefined` means "plain string — fall through to `default`". */
 function resolveStringFieldKind(schema: ToolPropertySchema): FieldKind | undefined {
-  if (schema.enum?.length) return 'enum';
+  if (enumChoices(schema).length > 0) return 'enum';
   if (schema.code_language !== undefined) return 'codeLanguage';
   if (hasMultipleLines(schema)) return 'multiline';
   return undefined;

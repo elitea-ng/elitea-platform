@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "ما الذي يُترك خارج النسخة؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "تعذّرت استعادة {{count}}: لا يحق لك كتابة بيانات الاعتماد هذه، أو أن نوعها غير مسموح به هنا.",
   "projectBackup.job.credentialsCleanupFailed": "لم تكتمل الاستعادة. تعذّرت إزالة بعض بيانات الاعتماد التي أضافتها. تحمل علامة هذه الاستعادة؛ احذفها في صفحة بيانات الاعتماد.",
-  "projectBackup.partial.titleDone": "اكتملت، لكن فشلت هذه الأجزاء"
+  "projectBackup.partial.titleDone": "اكتملت، لكن فشلت هذه الأجزاء",
+  "features.toolkits.toolBase.enumField.noChoice": "الافتراضي للمنصة"
 }

@@ -11948,5 +11948,6 @@
   "projectBackup.leftOut.link": "What is left out?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} cannot be restored: you may not write this credential, or its type is not allowed here.",
   "projectBackup.job.credentialsCleanupFailed": "The restore did not finish. Some credentials it had added could not be removed. They carry the mark of this restore; delete them on the credentials page.",
-  "projectBackup.partial.titleDone": "Done, but these parts failed"
+  "projectBackup.partial.titleDone": "Done, but these parts failed",
+  "features.toolkits.toolBase.enumField.noChoice": "Platform default"
 }
