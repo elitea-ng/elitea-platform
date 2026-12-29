@@ -140,6 +140,14 @@ describe('the editor of an agent', () => {
     await user.upload(screen.getByTestId('avatar-file-input'), new File(['x'], 'still.png', { type: 'image/png' }));
     expectRule(await screen.findByTestId('avatar-problem'), DANGER);
   }, testTimeout(20_000));
+
+  it('has the danger role in the reason why the image model made no avatar', async () => {
+    server.use(http.post('*/elitea_core/agent_media_generate/prompt_lib/:projectId', () => HttpResponse.json({ error: 'The model is busy.' }, { status: 400 })));
+    const user = await openEditor();
+    await user.click(screen.getByTestId('edit-application-tab-avatar'));
+    await user.click(await screen.findByTestId('avatar-generate-stills'));
+    expectRule(await screen.findByTestId('avatar-generate-problem'), DANGER);
+  }, testTimeout(20_000));
 });
 
 describe('the banner of an agent from the Marketplace', () => {
