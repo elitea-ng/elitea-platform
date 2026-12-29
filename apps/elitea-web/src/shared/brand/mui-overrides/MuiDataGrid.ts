@@ -141,6 +141,9 @@ export const MuiDataGrid: EliteaComponents['MuiDataGrid'] = {
         '& .MuiDataGrid-row:hover': {
           backgroundColor: 'transparent',
         },
+        '& .MuiDataGrid-editInputCell input': {
+          padding: theme.spacing(0, 1),
+        },
         '& .MuiDataGrid-row .MuiInput-root::after, & .MuiDataGrid-row .MuiInput-root::before': {
           display: 'none',
         },

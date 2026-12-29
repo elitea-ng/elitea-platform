@@ -98,6 +98,7 @@ describe('the component overrides and the spacing scale', () => {
     ['MuiCheckbox | xl | padding', theme.spacing(1.5)],
     ['MuiToggleButton | root | padding', theme.spacing(0.5, 1)],
     ['MuiBadge | badge | padding', theme.spacing(0, 0.5)],
+    ['MuiDataGrid | root | & .DataGrid-editInputCell input | padding', theme.spacing(0, 1)],
   ])('%s is %s', (place, value) => {
     expect(at(place)).toBe(value);
   });

@@ -14,6 +14,7 @@ In comfortable density these parts look different:
 | small checkbox, the box that takes the click | 26 px | 30 px |
 | large checkbox, the same box | 40 px | 36 px |
 | badge, space at each side of the number | 4.5 px | 4 px |
+| text of a table cell while it is edited, space at the left and right | 10 px | 8 px |
 
 The height of a button and of an icon button (28 px) does not change on the web. A toggle is 28 px high; before, it was
 28.8 px.
