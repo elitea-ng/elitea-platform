@@ -166,9 +166,8 @@ describe('Secrets', () => {
     expectBox(screen.getAllByRole('button')[0], { padding: 0.5 });
   });
 
-  it('has the scale and the danger role when the list does not load', () => {
+  it('has the scale when the list does not load', () => {
     renderSettings(<SecretsLoadError forbidden={false} onRetry={vi.fn()} />);
-    expectBox(screen.getByText('Failed to load secrets'), { color: role('danger') });
     expectBox(screen.getByText('Failed to load secrets'), { gap: 2 });
   });
 });

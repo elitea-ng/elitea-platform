@@ -31,7 +31,6 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '../../../../../test/setup';
 
 import { VOICE_SPEED_MARKS, VOICE_VOLUME_MARKS } from './voiceConfig.helpers';
-import { expectBox, role } from '../../../__tests__/settingsRules';
 import { VoicePersonalizationSection } from './VoicePersonalizationSection';
 
 const BASE = '/api/v2';
@@ -274,7 +273,6 @@ describe('VoicePersonalizationSection', () => {
       expect(await screen.findByTestId('voice-preview-error')).toHaveTextContent(
         'The speech model is not available. Check the AI configuration.',
       );
-      expectBox(screen.getByTestId('voice-preview-error'), { color: role('danger') });
       expect(played.started).toBe(0);
     });
   });

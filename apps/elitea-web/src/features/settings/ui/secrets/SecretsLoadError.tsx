@@ -30,7 +30,7 @@ export interface SecretsLoadErrorProps {
 export const SecretsLoadError = memo(function SecretsLoadError({ forbidden, onRetry }: SecretsLoadErrorProps) {
   return (
     <Box role="alert" data-testid={SECRETS_LOAD_ERROR_TESTID} sx={tableStyles.loadError}>
-      <Typography variant="bodyMedium" sx={{ color: 'role.danger' }}>
+      <Typography variant="bodyMedium" color="error">
         {forbidden
           ? t('entities.secret.error.forbidden', 'The access is not allowed')
           : t('entities.secret.error.listFailed', 'Failed to load secrets')}
