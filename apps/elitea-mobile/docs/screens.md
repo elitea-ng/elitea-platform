@@ -135,9 +135,7 @@ G ──────────────────────────
 
 ```
 G ───────────────────────────────
- (●) avatar 36                [glass ◯ 🔔³]     bell 40, badge
-  ┌ LOGO20 Acme Corp AI ▾ ┐                    workspace pill (glass) → /workspace
-  └───────────────────────┘
+ (●)   ( LOGO20 Acme Corp AI ▾ )   [glass ◯ 🔔³]   avatar 36, workspace pill, bell 40 with badge
  Hello, Alex                    display; "Alex" in accent
  What can I help with?          display, textPrimary
 
@@ -157,6 +155,9 @@ G ──────────────────────────
 [ Home ]  [ Chats ]  [ Discover ]  [ Settings ]
 ```
 
+- **The workspace pill is in the middle of the bar**, between the avatar and the bell, and stays
+  there on scroll. At accessibility text sizes it stands above the greeting instead, because the
+  bar cannot grow with the text.
 - **Project scope:** the workspace pill shows the *workspace*. When there are several
   projects, it reads "Acme Corp AI · Marketing" (the project replaces the old header
   `ProjectChip`).
@@ -175,8 +176,8 @@ G ──────────────────────────
 - **Offline:** the `warningSoft` offline strip sits under the workspace pill. Cards still
   work (the outbox), Talk is disabled with the reason "Voice needs a connection", and the
   recent rows come from the encrypted cache.
-- **iOS:** on scroll the greeting collapses and an inline "Home" title appears in a glass
-  nav bar. The bell stays. **Android:** an M3 medium top app bar, which behaves the same
+- **iOS:** on scroll the greeting goes under the bar, which gets the app's own ground. The
+  avatar, the workspace pill and the bell stay (at accessibility text sizes: an inline "Home"). **Android:** an M3 medium top app bar, which behaves the same
   way.
 - **Dark:** the cards are glass `#1A2036` α .72 with a top hairline. The accent "Alex" is
   cyan `#00BFE6`.
@@ -414,6 +415,9 @@ G ──────────────────────────
 - In-app only (push is out of the MVP). The list is fed by the existing
   `notificationStream`.
 - Each row's label is "{title}, {detail}, {time}, unread".
+- A tap marks the row as read and opens what it names: the conversation of a mention, a finished
+  run, an agent's note or an approval, or the security signal. A row that names nothing is only
+  marked as read; once read it has no press state.
 - **Empty:** Elitea mark (96), "You're all caught up".
 - New items show a glass toast on any screen ("Research finished · View"). It is not
   shown while VoiceOver is focused in the composer. It is announced politely.

@@ -29,8 +29,8 @@ export interface NotificationsViewProps {
   filters: readonly FilterOption[];
   filter: NotificationFilter;
   onFilter: (next: NotificationFilter) => void;
-  /** Opens what a row names: a conversation (mentions) or a security signal. */
-  onOpen: (group: InboxGroup, target: NotificationTarget) => void;
+  /** Opens what a row names: a conversation or a security signal; null: the row names nothing, the tap only marks it as read. */
+  onOpen: (group: InboxGroup, target: NotificationTarget | null) => void;
   /** Dismisses a row, with all the notifications it stands for (client contract 1.3, live list only); null: rows cannot be swiped. */
   onDismiss: ((group: InboxGroup) => Promise<boolean>) | null;
   /** "Mark all as read" and "Clear all" above the list; null hides one. */
@@ -47,7 +47,8 @@ export interface NotificationsViewProps {
  * Yesterday, Previous 7 days, Earlier), each row with its type symbol in a tinted circle, the
  * title (emphasized while unread, with an accent dot AND "unread" in its label, never colour
  * alone), the server's one-line detail and the age. A row that opens a conversation has the
- * link role and a chevron; one that does not has no press state at all (X12). Swipe left
+ * link role and a chevron; one that does not is a button while it is unread (a tap marks it as
+ * read) and has no press state at all once read (X12). Swipe left
  * dismisses (also the row's accessibility action). Type filter chips sit above the list.
  * "Mark all as read" and "Clear all" are text buttons above the list. Equal notifications share one
  * row with their number (`groupNotifications`). The route and the
@@ -158,7 +159,7 @@ export function NotificationsView({
 }
 
 /** One inbox row; see `NotificationsView`. */
-export function NotificationRow({ row, count = 1, a11y, onOpen }: { row: InboxRow; count?: number; a11y?: SwipeRowA11y; onOpen: (row: InboxRow, target: NotificationTarget) => void }) {
+export function NotificationRow({ row, count = 1, a11y, onOpen }: { row: InboxRow; count?: number; a11y?: SwipeRowA11y; onOpen: (row: InboxRow, target: NotificationTarget | null) => void }) {
   const design = useDesign();
   const { colors } = design;
   const view = describeNotification(row);
@@ -215,7 +216,7 @@ export function NotificationRow({ row, count = 1, a11y, onOpen }: { row: InboxRo
         {chevron}
       </View>
     );
-  if (ref === null) {
+  if (ref === null && !unread) {
     return (
       <View {...a11y} accessible accessibilityLabel={label} style={{ backgroundColor: colors.surface }}>
         {body(false)}
@@ -225,9 +226,9 @@ export function NotificationRow({ row, count = 1, a11y, onOpen }: { row: InboxRo
   return (
     <Pressable
       {...a11y}
-      accessibilityRole="link"
+      accessibilityRole={ref === null ? 'button' : 'link'}
       accessibilityLabel={label}
-      accessibilityHint={ref.kind === 'signal' ? 'Opens the security signal' : 'Opens the conversation'}
+      accessibilityHint={ref === null ? 'Marks it as read' : ref.kind === 'signal' ? 'Opens the security signal' : 'Opens the conversation'}
       android_ripple={ripple(design)}
       onPress={() => onOpen(row, ref)}
       style={{ backgroundColor: colors.surface }}>

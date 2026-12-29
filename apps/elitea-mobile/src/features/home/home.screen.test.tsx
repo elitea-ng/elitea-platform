@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { DesignProvider } from '@/design/DesignProvider';
-import { firstNameOf, HOME_TITLE_AFTER, HomeView, homeHeaderOptions, homeScrollState, type HomeViewProps } from '@/features/home/HomeView';
+import { firstNameOf, HOME_TITLE_AFTER, HomeView, homeHeaderOptions, homeScrollState, homeTitleWidth, type HomeViewProps } from '@/features/home/HomeView';
 import { GALLERY_BRANDS } from '@/features/designGallery/DesignGallery';
 import { markTint, scaledMarkSize, WorkspaceMark } from '@/features/workspaces/WorkspaceMark';
 import { workspacePillLines } from '@/features/workspaces/WorkspacePill';
@@ -148,6 +148,24 @@ describe('Home navigation bar (§4.1)', () => {
   it('shows the inline "Home" only once the greeting scrolled away', () => {
     expect(homeHeaderOptions(design, { ...base, collapsed: false }, 'ios').headerTitle).toBe('');
     expect(homeHeaderOptions(design, { ...base, collapsed: true }, 'ios').headerTitle).toBe('Home');
+  });
+
+  it('has the workspace switcher in the middle of the bar, at rest and scrolled', async () => {
+    const onWorkspace = jest.fn();
+    const workspace = { origin: 'https://acme.elitea.ai', name: 'Acme', logoMark: null, brand: null };
+    for (const collapsed of [false, true]) {
+      const options = homeHeaderOptions(design, { ...base, collapsed, workspace, project: 'My project', onWorkspace, titleMaxWidth: 240 }, 'ios');
+      expect(options.headerTitleAlign).toBe('center');
+      const title = options.headerTitle as (props: object) => ReactElement;
+      const view = await render(title({}));
+      expect(screen.getByText('Acme · My project')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('workspace-pill'));
+      await view.unmount();
+    }
+    expect(onWorkspace).toHaveBeenCalledTimes(2);
+    // Room for the avatar and the bell on a phone; never wider than a pill on a tablet.
+    expect(homeTitleWidth(393)).toBe(233);
+    expect(homeTitleWidth(1024)).toBe(320);
   });
 
   it('gives the bar its ground as soon as the content moves, the title only once it has collapsed', () => {

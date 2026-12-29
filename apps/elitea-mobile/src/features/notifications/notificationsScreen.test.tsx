@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { Alert, StyleSheet } from 'react-native';
 
 import { notificationsPage } from '@/api/__fixtures__/settings13';
@@ -11,6 +12,7 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 
 let mockRows: unknown[] = [];
 const mockClear = jest.fn(async () => undefined);
+const mockSeen = jest.fn(async (_project: string, _id: string) => true);
 const mockDismiss = jest.fn(async (ids: string[]) => {
   mockRows = mockRows.filter((r) => !ids.includes((r as { id: string }).id));
   return true;
@@ -23,6 +25,7 @@ jest.mock('@/api/queries/notifications', () => {
     useInvalidateNotifications: () => jest.fn(),
     useDismissNotification: () => mockDismiss,
     clearNotifications: () => mockClear(),
+    markSeen: (project: string, id: string) => mockSeen(project, id),
   };
 });
 let mockContract = '1.3';
@@ -56,6 +59,26 @@ it('dismisses a row through its screen-reader action (the same path as the swipe
   expect(mockDismiss).toHaveBeenCalledWith([gid(10)]);
   await view.rerender(<NotificationsScreen />);
   expect(screen.queryByTestId(`notification-${gid(10)}`)).toBeNull();
+});
+
+const row = (id: number, event_type: string, meta: object, is_seen = false) => ({ id: gid(id), is_seen, project_id: gid(90503), scope: 'project', user_id: gid(2), meta, event_type, created_at: '2026-12-29T10:00:00Z', updated_at: '2026-12-29T10:00:00Z' });
+
+it('a finished run opens its conversation and is marked as read', async () => {
+  mockRows = [row(41, 'run_finished', { outcome: 'completed', conversation_uuid: gid(700), project_id: gid(90503) })];
+  await render(<NotificationsScreen />);
+  await fireEvent.press(screen.getByRole('link', { name: /^Run finished, The answer is in the chat\., .*, unread$/ }));
+  expect(mockSeen).toHaveBeenCalledWith(gid(90503), gid(41));
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(700) } });
+});
+
+it('a tap on an unread row that leads nowhere marks it as read; a read one does nothing', async () => {
+  mockRows = [row(42, 'moderation_approved', { message: 'Approved' }), row(43, 'agent_finished', {}, true)];
+  await render(<NotificationsScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: /^Moderation approved, Approved, .*, unread$/ }));
+  expect(mockSeen).toHaveBeenCalledTimes(1);
+  expect(mockSeen).toHaveBeenCalledWith(gid(90503), gid(42));
+  expect(router.push).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: /^Agent finished/ })).toBeNull();
 });
 
 it('the Dismiss action sits on the element a screen reader focuses, linked or not', async () => {

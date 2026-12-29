@@ -83,7 +83,8 @@ export default function NotificationsScreen() {
             .catch(() => false)
             .then(invalidate);
         }
-        if (target.kind === 'conversation') router.push({ pathname: '/c/[id]', params: { id: target.ref } });
+        if (target === null) haptic('tabOrChipChange');
+        else if (target.kind === 'conversation') router.push({ pathname: '/c/[id]', params: { id: target.ref } });
         else router.push({ pathname: '/security-signals/[id]', params: { id: target.link.signalId, ...signalParams(target.link) } });
       }}
       onDismiss={canDismiss ? (group) => dismiss(group.rows.map((row) => row.id)) : null}

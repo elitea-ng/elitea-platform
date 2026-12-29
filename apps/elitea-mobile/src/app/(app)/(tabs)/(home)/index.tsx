@@ -1,13 +1,14 @@
 import { router, Stack } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 
 import { flattenConversationPages, useConversations } from '@/api/queries/conversations';
 import type { ObjectId } from '@/api/ids';
 import { useDesign } from '@/design/DesignProvider';
 import { buildRecentRows } from '@/features/chats/chatListModel';
 import { useChatRowActions } from '@/features/chats/useChatRowActions';
-import { firstNameOf, HOME_RECENTS, HomeView, homeHeaderOptions, type HomeScroll } from '@/features/home/HomeView';
+import { firstNameOf, HOME_RECENTS, HomeView, homeHeaderOptions, homeTitleWidth, type HomeScroll } from '@/features/home/HomeView';
 import { handOff, type ThenAction } from '@/features/intents/intentHandoff';
 import { useNotificationCount } from '@/features/notifications/NotificationBell';
 import { useProjectLabel } from '@/features/projects/ProjectChip';
@@ -36,6 +37,7 @@ export default function HomeScreen() {
   const [scroll, setScroll] = useState<HomeScroll>('rest');
   const [dictation] = useState(canDictateOnDevice);
   const headerHeight = useHeaderHeight();
+  const { width } = useWindowDimensions();
   const pull = usePullRefresh(conversations.refetch);
   const openChat = (id: ObjectId) => router.push({ pathname: '/c/[id]', params: { id: String(id) } });
   const overlay = useConversationOverlay(selection.projectId);
@@ -54,6 +56,10 @@ export default function HomeScreen() {
           unseen,
           onBell: () => router.push('/notifications'),
           onAvatar: () => router.navigate('/settings'),
+          workspace: design.accessibilityLayout ? null : workspace,
+          project,
+          onWorkspace: () => router.push('/projects'),
+          titleMaxWidth: homeTitleWidth(width),
         })}
       />
       <HomeView

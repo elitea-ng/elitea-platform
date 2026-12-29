@@ -67,12 +67,17 @@ export function homeScrollState(
   return 'rest';
 }
 
+/** The room between the avatar and the bell for the switcher, on a window of this width; a tablet's stays a pill. */
+export function homeTitleWidth(windowWidth: number): number {
+  return Math.min(320, Math.max(120, windowWidth - 2 * 80));
+}
+
 /**
  * Home's navigation bar (§4.1): transparent over the gradient, the user's avatar leading (opens
- * Settings) and the bell with its badge trailing (a native SF Symbol bar button with the system
- * badge on iOS 26, a 48 dp action with an in-frame badge on Android). The inline title "Home"
- * appears only once the greeting has scrolled away, like a collapsing large title; the bar's
- * material comes as soon as the content moves, so the pill never slides under a bare status bar.
+ * Settings), the workspace switcher in the middle, and the bell with its badge trailing (a native SF Symbol bar button with the system
+ * badge on iOS 26, a 48 dp action with an in-frame badge on Android). At accessibility text sizes
+ * the switcher does not fit the bar: it stands above the greeting, and the inline title "Home"
+ * appears once the greeting has scrolled away. The bar's material comes as soon as the content moves.
  */
 export function homeHeaderOptions(
   design: Pick<Design, 'colors'>,
@@ -84,12 +89,32 @@ export function homeHeaderOptions(
     unseen,
     onBell,
     onAvatar,
-  }: { collapsed: boolean; /** The content has moved off rest: the bar gets its material. Defaults to `collapsed`. */ scrolled?: boolean; userName: string | null; avatarUri: string | null; unseen: number; onBell: () => void; onAvatar: () => void },
+    workspace = null,
+    project = null,
+    onWorkspace,
+    titleMaxWidth,
+  }: { collapsed: boolean; /** The content has moved off rest: the bar gets its material. Defaults to `collapsed`. */ scrolled?: boolean; userName: string | null; avatarUri: string | null; unseen: number; onBell: () => void; onAvatar: () => void; /** The switcher in the middle of the bar; null: the inline "Home" instead. */ workspace?: ActiveWorkspace | null; project?: string | null; onWorkspace?: () => void; titleMaxWidth?: number },
   on: UiPlatform = uiPlatform,
 ): NativeStackNavigationOptions {
   return {
     title: 'Home',
-    headerTitle: collapsed ? 'Home' : '',
+    headerTitleAlign: 'center',
+    headerTitle: workspace
+      ? () => (
+          <WorkspacePillView
+            inBar
+            maxWidth={titleMaxWidth}
+            origin={workspace.origin}
+            image={workspace.logoMark}
+            brand={workspace.brand}
+            name={workspace.name}
+            project={project}
+            onPress={onWorkspace}
+          />
+        )
+      : collapsed
+        ? 'Home'
+        : '',
     headerTransparent: true,
     headerShadowVisible: false,
     headerLargeTitle: false,
@@ -199,7 +224,8 @@ export function HomeView({
       style={styles.flex}
       contentContainerStyle={[styles.content, { paddingTop: topInset + 4 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} progressViewOffset={topInset} />}>
-      {workspace ? (
+      {/* In the bar (`homeHeaderOptions`), except at accessibility sizes: the bar cannot grow with the text. */}
+      {workspace && design.accessibilityLayout ? (
         <WorkspacePillView
           origin={workspace.origin}
           image={workspace.logoMark}

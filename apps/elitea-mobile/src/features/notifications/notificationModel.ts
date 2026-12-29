@@ -38,6 +38,18 @@ export const PROJECT_ADDED_EVENT = 'user_was_added_to_some_project_as_teammate';
  */
 export const SECURITY_SIGNAL_EVENT = 'security_signal';
 
+/**
+ * `run_finished` (client contract 1.32): a run the person may have left has ended. meta holds ids
+ * and the outcome only: `outcome`, `conversation_uuid`, `origin`. A tap opens the conversation.
+ */
+export const RUN_FINISHED_EVENT = 'run_finished';
+
+/** `agent_heartbeat`: a proactive agent wrote to its owner. meta: `conversation_id`, `agent_name`, `text`. */
+export const AGENT_NOTE_EVENT = 'agent_heartbeat';
+
+/** `agent_approval_required`: an unattended run waits for its owner's answer in the conversation. */
+export const APPROVAL_EVENT = 'agent_approval_required';
+
 /** Where a tap on a row goes: a conversation, or a security signal. */
 export type NotificationTarget = { kind: 'conversation'; ref: string } | { kind: 'signal'; link: SignalLink };
 
@@ -49,7 +61,7 @@ export interface NotificationView {
   icon: IconName;
   /** The thread to open on tap (`/c/<id>`), when the row names one. */
   conversationRef: string | null;
-  /** What a tap opens, or null when the row is text. */
+  /** What a tap opens, or null when the row leads nowhere (a tap then only marks it as read). */
   target: NotificationTarget | null;
 }
 
@@ -77,6 +89,37 @@ function cleanDetail(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const text = value.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
   return text === '' ? null : text.length > 160 ? `${text.slice(0, 159)}…` : text;
+}
+
+/** The conversation any row names: `conversation_id`, or `conversation_uuid` (runs). */
+function namedConversation(meta: Record<string, unknown> | null): string | null {
+  return mentionConversationRef(meta) ?? (isConversationRef(meta?.conversation_uuid) ? meta.conversation_uuid.toLowerCase() : null);
+}
+
+const RUN_OUTCOMES: Readonly<Record<string, { title: string; detail: string; icon: IconName }>> = {
+  completed: { title: 'Run finished', detail: 'The answer is in the chat.', icon: 'checkCircle' },
+  failed: { title: 'Run failed', detail: 'Open the chat to see why.', icon: 'error' },
+  waiting: { title: 'A run needs you', detail: 'It waits for your answer in the chat.', icon: 'warning' },
+  limit_reached: { title: 'Run stopped at a limit', detail: 'Open the chat to continue it.', icon: 'warning' },
+};
+
+/** A row about an agent or a run: its words, and the conversation it names. */
+function describeOther(eventType: string, meta: Record<string, unknown> | null, icon: IconName): NotificationView {
+  const conversationRef = namedConversation(meta);
+  const target: NotificationTarget | null = conversationRef === null ? null : { kind: 'conversation', ref: conversationRef };
+  const message = cleanDetail(meta?.message);
+  if (eventType === RUN_FINISHED_EVENT) {
+    const outcome = typeof meta?.outcome === 'string' && Object.hasOwn(RUN_OUTCOMES, meta.outcome) ? RUN_OUTCOMES[meta.outcome] : undefined;
+    return { title: outcome?.title ?? 'Run finished', detail: message ?? (target === null ? null : (outcome?.detail ?? null)), icon: outcome?.icon ?? icon, conversationRef, target };
+  }
+  if (eventType === AGENT_NOTE_EVENT) {
+    const agent = cleanName(meta?.agent_name);
+    return { title: agent ? `${agent} left you a note` : 'An agent left you a note', detail: cleanDetail(meta?.text) ?? message, icon: 'newChat', conversationRef, target };
+  }
+  if (eventType === APPROVAL_EVENT) {
+    return { title: 'An agent waits for your approval', detail: message, icon: 'warning', conversationRef, target };
+  }
+  return { title: notificationTitle(eventType), detail: message, icon, conversationRef, target };
 }
 
 /** The symbol of an event type: a mention, an approval or a rejection, someone added, else the bell. */
@@ -161,9 +204,7 @@ export function describeNotification(notification: Pick<Notification, 'event_typ
   if (notification.event_type === SECURITY_SIGNAL_EVENT) return describeSecuritySignal(meta, icon);
   if (notification.event_type === CHAT_ADDED_EVENT) return describeChatAdded(meta, icon);
   if (notification.event_type === PROJECT_ADDED_EVENT) return describeProjectAdded(meta, icon);
-  if (notification.event_type !== MENTION_EVENT) {
-    return { title: notificationTitle(notification.event_type), detail: cleanDetail(meta?.message), icon, conversationRef: null, target: null };
-  }
+  if (notification.event_type !== MENTION_EVENT) return describeOther(notification.event_type, meta, icon);
   const sender = cleanName(asRecord(meta?.sender)?.name) ?? cleanName(meta?.initiator_name);
   const conversationRef = mentionConversationRef(meta);
   return {
@@ -197,6 +238,9 @@ export function filterLabel(eventType: string): string {
   if (eventType === SECURITY_SIGNAL_EVENT) return 'Security signals';
   if (eventType === CHAT_ADDED_EVENT) return 'Added to chats';
   if (eventType === PROJECT_ADDED_EVENT) return 'Added to projects';
+  if (eventType === RUN_FINISHED_EVENT) return 'Runs';
+  if (eventType === AGENT_NOTE_EVENT) return 'Agent notes';
+  if (eventType === APPROVAL_EVENT) return 'Approvals';
   return eventType === MENTION_EVENT ? 'Mentions' : notificationTitle(eventType);
 }
 

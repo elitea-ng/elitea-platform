@@ -490,7 +490,7 @@ the app moved into the Elitea platform repository. The files and how they are ma
 - **Top row:** a user avatar (36) on the left. It is the user's photo if the server has
   one, else initials on `accentSoft`. On the right is a glass circular bell button (40)
   with a badge.
-- **Workspace pill:** under the top row, or centred on wide layouts. It shows the logo
+- **Workspace pill:** in the middle of the top row; above the greeting at accessibility text sizes. It shows the logo
   mark (20) + workspace name, plus a chevron that opens Workspaces & projects.
 - **Greeting:** display role, two lines. The first line is "Hello, {firstName}", where
   the name is set in `accent`. This matches the reference's coloured "Ask Me". The second

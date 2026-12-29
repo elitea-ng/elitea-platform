@@ -64,6 +64,8 @@ export function WorkspacePillView({
   name = null,
   project = null,
   onPress,
+  inBar = false,
+  maxWidth,
 }: {
   origin: string;
   image: BrandImage | null;
@@ -71,6 +73,9 @@ export function WorkspacePillView({
   name?: string | null;
   project?: string | null;
   onPress?: () => void;
+  /** In the middle of a navigation bar: no margins of its own, and the text keeps the bar's height. */
+  inBar?: boolean;
+  maxWidth?: number;
 }) {
   const design = useDesign();
   // The same leading edge as the large title and the search field above it (D7).
@@ -78,7 +83,7 @@ export function WorkspacePillView({
   const host = displayHost(origin);
   const { title, caption } = workspacePillLines(host, name, project);
   return (
-    <View style={[styles.wrap, { paddingHorizontal: margin }]}>
+    <View style={inBar ? { maxWidth } : [styles.wrap, { paddingHorizontal: margin }]}>
       <Pressable
         testID="workspace-pill"
         accessibilityRole="button"
