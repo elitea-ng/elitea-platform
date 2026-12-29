@@ -636,7 +636,7 @@ func (w *walker) enterPipeline(p path, id Identity, child Version) (path, error)
 	// Pipeline roots allow nested Parallel/Map nodes in child pipelines reached
 	// along the root graph path or directly through a Parallel/Map branch Agent
 	// node. Ordinary agents and agent-root tools stay refused.
-	if child.ParallelNode != "" && !(p.graphRoot && (!p.underAgent || p.underFanoutBranch)) {
+	if child.ParallelNode != "" && (!p.graphRoot || (p.underAgent && !p.underFanoutBranch)) {
 		return path{}, violation(BoundNestedParallel, fmt.Sprintf(
 			"Pipeline %s has Parallel node %s, so it cannot run as a tool of an agent (%s). Start pipeline %s directly or remove the attachment before saving.",
 			label(child.Name), label(child.ParallelNode), chain(p.trail, child.Name), label(child.Name)))

@@ -82,6 +82,14 @@ interface MemberHierarchy {
   readonly parent_agent_path: readonly AgentPathTier[];
 }
 
+function isBlankField(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}
+
+function matchesLeafTier(last: AgentPathTier | undefined, name: string, callId: string): boolean {
+  return last !== undefined && name !== '' && callId !== '' && callId === last.call_id && name === last.name;
+}
+
 function hierarchyOf(raw: Raw): (MemberHierarchy & { readonly rawPath: readonly unknown[] }) | undefined {
   const rawPath = raw['parent_agent_path'];
   if (!Array.isArray(rawPath) || rawPath.length > MAX_HIERARCHY_TIERS) return undefined;
@@ -90,16 +98,13 @@ function hierarchyOf(raw: Raw): (MemberHierarchy & { readonly rawPath: readonly 
   const rawName = raw['parent_agent_name'];
   const rawCallId = raw['parent_agent_call_id'];
   if (path.length === 0) {
-    const emptyName = rawName === null || rawName === undefined || rawName === '';
-    const emptyCallId = rawCallId === null || rawCallId === undefined || rawCallId === '';
-    return emptyName && emptyCallId
+    return isBlankField(rawName) && isBlankField(rawCallId)
       ? { parent_agent_name: '', parent_agent_call_id: '', parent_agent_path: [], rawPath }
       : undefined;
   }
   const name = text(rawName);
   const callId = text(rawCallId);
-  const last = path[path.length - 1];
-  if (!last || !name || !callId || callId !== last.call_id || name !== last.name) return undefined;
+  if (!matchesLeafTier(path[path.length - 1], name, callId)) return undefined;
   return { parent_agent_name: name, parent_agent_call_id: callId, parent_agent_path: path, rawPath };
 }
 
@@ -188,6 +193,18 @@ function lastMemberTier(path: readonly AgentPathTier[]): AgentPathTier | undefin
   return undefined;
 }
 
+function readCardFanout(
+  rawFanout: unknown,
+  leaf: AgentPathTier | undefined,
+): { readonly ok: true; readonly fanout: FanoutMemberV1 | undefined } | { readonly ok: false } {
+  if (rawFanout === null || rawFanout === undefined) {
+    return leaf === undefined ? { ok: true, fanout: undefined } : { ok: false };
+  }
+  const fanout = memberV1(rawFanout);
+  if (!fanout || leaf?.sibling_ordinal !== fanout.ordinal) return { ok: false };
+  return { ok: true, fanout };
+}
+
 /** `interrupt_card_v1` of an `agent_interrupt_pending` frame, or a list entry's `card`. */
 export function readInterruptCard(value: unknown): FanoutInterruptCard | undefined {
   const raw = record(value);
@@ -202,9 +219,8 @@ export function readInterruptCard(value: unknown): FanoutInterruptCard | undefin
   if (!memberTiers.ok) return undefined;
   // §4 coherence: a member card's leaf (innermost) fo1_ tier carries its
   // ordinal; a coordinator card carries no fan-out metadata or fo1_ tier.
-  const fanout = memberV1(raw['fanout_v1']);
-  if (raw['fanout_v1'] !== null && raw['fanout_v1'] !== undefined && !fanout) return undefined;
-  if (fanout ? memberTiers.leaf?.sibling_ordinal !== fanout.ordinal : memberTiers.leaf !== undefined) return undefined;
+  const cardFanout = readCardFanout(raw['fanout_v1'], memberTiers.leaf);
+  if (!cardFanout.ok) return undefined;
   return {
     parent_agent_name: hierarchy.parent_agent_name,
     parent_agent_call_id: hierarchy.parent_agent_call_id,
@@ -214,7 +230,7 @@ export function readInterruptCard(value: unknown): FanoutInterruptCard | undefin
     kind,
     available_actions: actions as readonly string[],
     display,
-    fanout_v1: fanout,
+    fanout_v1: cardFanout.fanout,
   };
 }
 

@@ -102,9 +102,10 @@ func TestParseCardOrderedMemberTiers(t *testing.T) {
 		path := make([]map[string]any, 0, count)
 		for i := 0; i < count; i++ {
 			ord := i + 1
-			if i == count-1 {
+			switch i {
+			case count - 1:
 				ord = 1
-			} else if i == 0 {
+			case 0:
 				ord = MaxFanoutOrdinal
 			}
 			path = append(path, map[string]any{"call_id": fo(string([]byte{'0' + byte(i), 'a'})), "name": "Fan", "sibling_ordinal": ord})

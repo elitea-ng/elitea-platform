@@ -2114,7 +2114,7 @@ nodes:
 				th += "/" + p
 			}
 			admitted = append(admitted, th)
-			allowed := []string{}
+			var allowed []string
 			if i == len(paths)-1 {
 				allowed = lastAllowed
 			} else {
