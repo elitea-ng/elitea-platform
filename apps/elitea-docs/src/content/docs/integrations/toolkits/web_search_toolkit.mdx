@@ -19,7 +19,7 @@ In **Console › Providers and models › Search and web providers**, switch the
 </Step>
 
 <Step title="Set the platform key">
-In **Console › Models and spend › Providers and models › Search and web providers**, choose **Set key** on a **Tavily**, **Firecrawl** or **Brave Search** row, paste the key and give the reason. The key is sealed in the vault and shown nowhere afterwards: the row only says **Key set**. **Test connection** checks it with the provider. A project uses its own credential first. If it has none, it uses this platform key. A row with a switched-on provider and **No key** serves only the projects that have their own credential. **DuckDuckGo Instant Answers** needs no key. **Shodan** only accepts a project's own key, so the panel offers no platform key for it and refuses one sent to the API. A project's own credential is still created as a **tavily**, **firecrawl**, **brave_search**, **duckduckgo_instant** or **shodan** credential in its settings.
+In **Console › Models and spend › Providers and models › Search and web providers**, choose **Set key** on a **Tavily**, **Firecrawl** or **Brave Search** row, paste the key and give the reason. The key is sealed in the vault and shown nowhere afterwards: the row only says **Key set**, which means the key is stored and sealed. **Test connection** checks it with the provider. A project uses its own credential first. If it has none, it uses this platform key. A row with a switched-on provider and **No key** serves only the projects that have their own credential. **DuckDuckGo Instant Answers** needs no key. **Shodan** only accepts a project's own key, so the panel offers no platform key for it and refuses one sent to the API. A project's own credential is still created as a **tavily**, **firecrawl**, **brave_search**, **duckduckgo_instant** or **shodan** credential in its settings.
 </Step>
 
 <Step title="Check the price">
@@ -50,6 +50,8 @@ Prices, limits and terms change, so check them with the provider before you rely
 
 Elitea never stores results beyond the turn. Logs and audit record hashes, hosts and looked-up addresses, never full URLs or queries.
 
+A Tavily search or page read is billed the credits Tavily reports. Tavily counts page reads across calls (one credit per five) and reports the credit in the call that makes it due, so a single read can be reported as 0 and the reports add up exactly. A call that reports no usage is billed one credit.
+
 Crawls and maps are billed as page reads: the price row of `web_fetch` for the provider, in the unit the provider is priced in (credits for Tavily). They show in **Settings › Analytics › Spend** as "Web fetch · Tavily".
 
 ## The Tavily toolkit
@@ -70,13 +72,23 @@ Tavily's results and page text reach the model wrapped as untrusted external con
 
 The toolkit runs on the cloud worker. On the desktop it follows the same switch as the Web Search toolkit (`local_work.web`), and its calls go through the cloud like those of `web`. The mobile app uses it through the cloud, like every toolkit.
 
+## What the search tools tell the model
+
+`web_search` of the **Web search** toolkit and of the **Tavily** toolkit give the model today's date (UTC): the result of the Web search toolkit carries a `today` field, and the result of the Tavily toolkit begins with `Today (UTC): YYYY-MM-DD`. The tool's description, which does not change from day to day, tells the model not to add a year to a query unless the person named one, to use `freshness` (`time_range` for Tavily) for recent things, and to compare the dates of results with today's date.
+
+Tavily is asked for the date of each result, at no extra cost. It is an estimate and a result may have none: `published_at` of the Web search toolkit is then empty, and the Tavily toolkit prints no `Published` line. With Tavily as provider, `country` (a two-letter code, only for a general search) and `language` (a two-letter code) are passed on. Tavily knows a fixed list of countries: another one is refused while **Strict options** is on, and dropped and listed in `ignored_options` when it is off.
+
+An optional argument that a model sends empty (`""`, or only spaces) counts as not given, in every tool of the Web search and Tavily toolkits. A wrong, non-empty value is still refused. In **Test settings** of a toolkit, an optional field you leave empty is not sent either.
+
+**Default Search Provider** of the Web search toolkit is a choice of the known providers; the first row, **Platform default**, uses the provider the administrator chose.
+
 ## Available tools
 
 <Accordion title="Web Search (4)">
 
 | Tool | What it does |
 |---|---|
-| `web_search` | Searches the web through the toolkit's default provider, or the platform default |
+| `web_search` | Searches the web through the toolkit's default provider, or the platform default. Optional `topic`, `freshness`, domain lists, `country`, `language`, `safe_search` and `provider` |
 | `web_fetch` | Reads one page as Markdown or text, directly or through a provider |
 | `web_crawl` | Crawls a site from a start URL and returns the pages found, as Markdown. Offered when an enabled provider crawls (Tavily) |
 | `web_map` | Lists the URLs of a site from a start URL, without page content. Offered when an enabled provider maps (Tavily, Firecrawl) |

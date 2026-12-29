@@ -114,6 +114,8 @@ test('a mixed save of existing and brand-new tags persists all of them', async (
 
 /* onetest: ELITEA-0783 — a pipeline that already carries 1 saved tag keeps it after 2 more system-new tags are added in the same save. */
 test('a pipeline with one saved tag keeps it after adding two more in one save', async ({ page }) => {
+  // Twice the journey of its neighbours: the form opens and saves two times.
+  test.setTimeout(60_000);
   const suffix = Date.now() % 1e9;
   const savedTagName = `${AUTOTEST_PREFIX}Saved${suffix}`;
   const pipeline = await createPipelineThroughApi(page.request, `${AUTOTEST_PREFIX}tags-keep-${suffix}`);

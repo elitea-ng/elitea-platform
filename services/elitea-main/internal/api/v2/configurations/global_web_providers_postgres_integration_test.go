@@ -188,6 +188,16 @@ func TestAWebProviderKeyIsPublishedSharedInThePublicProjectAndNeverReturned(t *t
 	if !listed.KeySet || !listed.Sealed || listed.ConfigID == (objectids.ConfigurationID{}) {
 		t.Fatalf("tavily after the write = %+v, want set, sealed, with a row", listed)
 	}
+	// The admission column is the AI providers' and stays false for a web
+	// provider row; the listing reads "in order" from the key, so a row written
+	// before this fix is right without a new save.
+	if _, err := pool.Exec(context.Background(), fmt.Sprintf(
+		`UPDATE %s.configuration SET status_ok = false WHERE type = 'tavily'`, schemaOf(storedCheckProject))); err != nil {
+		t.Fatalf("clear the admission column: %v", err)
+	}
+	if after := webProviderList(t, router)["tavily"]; !after.StatusOK {
+		t.Fatalf("a sealed key with status_ok = false in the row reads %+v, want status_ok", after)
+	}
 	for _, body := range []string{created.Body.String(), webProviderDo(t, router, http.MethodGet, "/", "").Body.String()} {
 		if strings.Contains(body, key) || strings.Contains(body, "{{secret") {
 			t.Fatalf("a response carries the key or its reference: %s", body)

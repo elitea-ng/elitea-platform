@@ -59,6 +59,7 @@ interface ToolPropertySchemaBranch {
   readonly type?: string;
   readonly format?: string;
   readonly secret?: boolean;
+  readonly enum?: readonly string[];
   readonly default?: unknown;
   readonly exclusiveMinimum?: number;
   readonly minimum?: number;

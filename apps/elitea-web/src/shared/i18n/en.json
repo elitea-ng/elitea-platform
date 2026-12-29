@@ -11371,6 +11371,7 @@
   "agents.delegation.targetsGrown": "The list of allowed targets grew: re-approval needed.",
   "features.chatMessages.hitl.target": "Goes to: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "The repositories or projects this toolkit may use, separated by commas. Leave empty for any target the credential reaches.",
+  "features.toolkits.toolBase.enumField.noChoice": "Platform default",
   "pages.admin.toolkitTargets.column.calls": "Calls in {{days}} days",
   "pages.admin.toolkitTargets.column.project": "Project",
   "pages.admin.toolkitTargets.column.targets": "Targets seen",

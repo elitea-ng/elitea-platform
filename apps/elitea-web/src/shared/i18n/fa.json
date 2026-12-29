@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "فهرست هدف‌های مجاز بزرگ‌تر شد: تأیید دوباره لازم است.",
   "features.chatMessages.hitl.target": "مقصد: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "مخزن‌ها یا پروژه‌هایی که این جعبه‌ابزار می‌تواند استفاده کند، با ویرگول جدا شوند. برای هر هدفی که اعتبارنامه به آن می‌رسد، خالی بگذارید.",
+  "features.toolkits.toolBase.enumField.noChoice": "پیش‌فرض پلتفرم",
   "pages.admin.toolkitTargets.column.calls": "فراخوانی‌ها در {{days}} روز",
   "pages.admin.toolkitTargets.column.project": "پروژه",
   "pages.admin.toolkitTargets.column.targets": "هدف‌های دیده‌شده",

@@ -59,7 +59,7 @@ import { validateToolkitForm } from '../../lib/helpers/toolkitChat.helpers';
 import type { ToolFormSchema } from '../../lib/helpers/toolkitChat.helpers';
 import type { ToolkitConversationValues } from '../../lib/helpers/toolkitConversation.helpers';
 
-import { resolveDefaultValue } from './TestTools.helpers';
+import { resolveDefaultValue, toolParamsToSend } from './TestTools.helpers';
 import { TestToolResultPanel } from './TestToolResultPanel';
 import { TestToolSettings } from './TestToolSettings';
 import { mcpToolOptionsFromSettings, useGetSelectedToolSchema } from './useGetSelectedToolSchema';
@@ -131,8 +131,8 @@ export function TestToolPane({ projectId, toolkitId, values, renderAuthorization
 
   const onRunTool = useCallback(() => {
     if (selectedTool === null) return;
-    void run(selectedTool, toolInputVariables);
-  }, [run, selectedTool, toolInputVariables]);
+    void run(selectedTool, toolParamsToSend(selectedToolSchema, toolInputVariables));
+  }, [run, selectedTool, selectedToolSchema, toolInputVariables]);
 
   // The baseline's own default-filling pass, once per picked tool.
   useEffect(() => {

@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "允许目标列表已扩大：需要重新批准。",
   "features.chatMessages.hitl.target": "发送至：{{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "此工具包可以使用的仓库或项目，以逗号分隔。留空表示凭据可触及的任何目标。",
+  "features.toolkits.toolBase.enumField.noChoice": "平台默认",
   "pages.admin.toolkitTargets.column.calls": "{{days}} 天内的调用次数",
   "pages.admin.toolkitTargets.column.project": "项目",
   "pages.admin.toolkitTargets.column.targets": "观察到的目标",

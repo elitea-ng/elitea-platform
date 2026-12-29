@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "允許目標清單已擴大：需要重新核准。",
   "features.chatMessages.hitl.target": "傳送至：{{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "此工具組可以使用的儲存庫或專案，以逗號分隔。留空表示憑證可觸及的任何目標。",
+  "features.toolkits.toolBase.enumField.noChoice": "平台預設",
   "pages.admin.toolkitTargets.column.calls": "{{days}} 天內的呼叫次數",
   "pages.admin.toolkitTargets.column.project": "專案",
   "pages.admin.toolkitTargets.column.targets": "觀察到的目標",

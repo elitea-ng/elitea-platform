@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "Lista dozwolonych celów się powiększyła: wymagane ponowne zatwierdzenie.",
   "features.chatMessages.hitl.target": "Trafia do: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "Repozytoria lub projekty, z których może korzystać ten zestaw narzędzi, rozdzielone przecinkami. Zostaw puste dla każdego celu, do którego sięga poświadczenie.",
+  "features.toolkits.toolBase.enumField.noChoice": "Domyślne ustawienie platformy",
   "pages.admin.toolkitTargets.column.calls": "Wywołania w {{days}} dni",
   "pages.admin.toolkitTargets.column.project": "Projekt",
   "pages.admin.toolkitTargets.column.targets": "Zaobserwowane cele",

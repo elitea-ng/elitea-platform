@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "De lijst met toegestane doelen is gegroeid: opnieuw goedkeuren is nodig.",
   "features.chatMessages.hitl.target": "Gaat naar: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "De repositories of projecten die deze toolkit mag gebruiken, gescheiden door komma's. Laat leeg voor elk doel dat de credential bereikt.",
+  "features.toolkits.toolBase.enumField.noChoice": "Platformstandaard",
   "pages.admin.toolkitTargets.column.calls": "Aanroepen in {{days}} dagen",
   "pages.admin.toolkitTargets.column.project": "Project",
   "pages.admin.toolkitTargets.column.targets": "Waargenomen doelen",
