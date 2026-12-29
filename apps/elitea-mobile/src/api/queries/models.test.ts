@@ -76,7 +76,7 @@ describe('models', () => {
     });
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
     await expect(
-      startConversationWithModel(gid(90107), { name: 'shared/big', displayName: 'Big', projectId: gid(1), isDefault: false }, client),
+      startConversationWithModel(gid(90107), { name: 'shared/big', displayName: 'Big', projectId: gid(1), isDefault: false }, null, client),
     ).resolves.toEqual({ id: gid(5) });
     expect(JSON.parse(calls[0].body)).toEqual({
       // Not the model's name: the chat gets its title after the first answer.
@@ -90,5 +90,14 @@ describe('models', () => {
         },
       ],
     });
+  });
+
+  it('starts the conversation with the given toolkit', async () => {
+    const { fetch, calls } = routedFetch({
+      [`POST /api/v2/elitea_core/conversations/prompt_lib/${gid(90107)}`]: () => ({ status: 201, body: { id: gid(5) } }),
+    });
+    const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
+    await startConversationWithModel(gid(90107), { name: 'big', displayName: 'Big', projectId: gid(1), isDefault: false }, gid(77), client);
+    expect(JSON.parse(calls[0].body).participants[1]).toEqual({ entity_name: 'toolkit', entity_meta: { id: gid(77), project_id: gid(90107) } });
   });
 });

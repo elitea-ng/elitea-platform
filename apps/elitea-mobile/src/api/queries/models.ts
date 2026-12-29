@@ -118,6 +118,8 @@ export const NEW_CHAT_NAME = 'New Chat';
 export async function startConversationWithModel(
   projectId: ObjectId,
   model: ChatModel,
+  /** A toolkit the chat starts with (the person's default web search). */
+  toolkitId: ObjectId | null = null,
   client: ApiClient = sessionApiClient(),
 ): Promise<{ id: ObjectId }> {
   const body: CreateConversationRequest = {
@@ -136,6 +138,7 @@ export async function startConversationWithModel(
           },
         },
       },
+      ...(toolkitId === null ? [] : [{ entity_name: 'toolkit' as const, entity_meta: { id: toolkitId, project_id: projectId } }]),
     ],
   };
   const created = await unwrap(

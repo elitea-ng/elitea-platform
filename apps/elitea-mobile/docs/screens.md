@@ -213,6 +213,12 @@ message goes.
   field and is never sent; Home's Dictate starts dictation; Home's photo and file chips make the
   chat and open the picker (see Files). A URL can set none of these.
 
+- **Web search by default.** When the person turned on Web search for new chats in their settings
+  (`default_web_search_enabled`), a model chat starts with the web search toolkit of the project
+  (`web`, else `tavily`). Without such a toolkit, or when it cannot be read within three seconds,
+  the chat starts without search. A chat with an agent keeps the agent's own tools.
+- Beside the open keyboard the mark is small (48), so that the suggestions stay in sight.
+
 ## 3. Chat list (tab 2, "Chats")
 
 ```

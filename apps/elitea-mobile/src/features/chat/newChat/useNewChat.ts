@@ -1,9 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler } from 'react-native';
 
 import type { ObjectId } from '@/api/ids';
 import { useAgents } from '@/api/queries/agents';
+import { prefetchDefaultSearch } from '@/api/queries/defaultSearch';
 import { useModels } from '@/api/queries/models';
 import { agentChoice, cannotStartReason, modelChoice, type Choice } from '@/features/chat/newChat/choice';
 import { useStartChat, type StartPlan } from '@/features/chat/newChat/useStartChat';
@@ -73,6 +75,9 @@ export function useNewChat(projectId: ObjectId, intent: string | undefined) {
     });
     return () => subscription.remove();
   }, [listOpen]);
+
+  const queryClient = useQueryClient();
+  useEffect(() => prefetchDefaultSearch(queryClient, projectId), [queryClient, projectId]);
 
   const startChat = useStartChat(projectId);
   const start = async (plan: StartPlan): Promise<string | null> => {

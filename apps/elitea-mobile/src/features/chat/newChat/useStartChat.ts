@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useRef } from 'react';
 
 import { StartConversationError, startConversationWithAgent } from '@/api/queries/agents';
+import { defaultSearchToolkit } from '@/api/queries/defaultSearch';
 import { queryKeys } from '@/api/queries/keys';
 import { startConversationWithModel } from '@/api/queries/models';
 import type { ObjectId } from '@/api/ids';
@@ -37,7 +38,7 @@ export function useStartChat(projectId: ObjectId | null): (choice: Choice, plan:
     busy.current = true;
     try {
       const created =
-        choice.kind === 'agent' ? await startConversationWithAgent(projectId, choice.agent) : await startConversationWithModel(projectId, choice.model);
+        choice.kind === 'agent' ? await startConversationWithAgent(projectId, choice.agent) : await startConversationWithModel(projectId, choice.model, await defaultSearchToolkit(queryClient, projectId));
       void queryClient.invalidateQueries({ queryKey: queryKeys.conversations(projectId) });
       const intent =
         plan.kind === 'send'

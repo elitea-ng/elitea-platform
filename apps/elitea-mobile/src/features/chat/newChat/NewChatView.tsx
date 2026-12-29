@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 
 import { useAgentVersion } from '@/api/queries/agents';
 import type { ObjectId } from '@/api/ids';
@@ -40,6 +41,7 @@ export function NewChatView({
   onChoose: () => void;
   onStart: (plan: StartPlan) => Promise<string | null>;
 }) {
+  const keyboardUp = useKeyboardState((state) => state.isVisible);
   const [draft, setDraft] = useState<{ text: string; key: number } | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const agent = target?.kind === 'agent' ? target.agent : null;
@@ -65,6 +67,7 @@ export function NewChatView({
             suggestions={agent ? (version.data?.starters ?? []) : MODEL_CHAT_SUGGESTIONS}
             onSuggestion={(text) => setDraft((current) => ({ text, key: (current?.key ?? 0) + 1 }))}
             bottomInset={composerHeight}
+            compact={keyboardUp}
           />
         )}
         composer={

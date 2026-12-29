@@ -21,6 +21,7 @@ export function ChatEmptyState({
   suggestions,
   onSuggestion,
   bottomInset,
+  compact = false,
 }: {
   /** Null for a model chat: "Ask anything". */
   agentName: string | null;
@@ -31,6 +32,8 @@ export function ChatEmptyState({
   onSuggestion: (text: string) => void;
   /** Room the floating composer takes at the bottom. */
   bottomInset: number;
+  /** Beside an open keyboard: a small mark, so that the suggestions stay in sight. */
+  compact?: boolean;
 }) {
   const design = useDesign();
   const { space, radius, colors } = design;
@@ -47,7 +50,7 @@ export function ChatEmptyState({
           {iconUri ? (
             <Avatar name={agentName ?? 'Elitea'} kind="agent" imageUri={iconUri} size={design.size.avatar.lg} decorative />
           ) : (
-            <BrandMark size={design.accessibilityLayout ? 72 : 112} decorative />
+            <BrandMark size={compact ? 48 : design.accessibilityLayout ? 72 : 112} decorative />
           )}
           <Text variant="title2" heading style={styles.center}>
             {agentName === null ? 'Ask anything' : `Ask ${agentName} anything`}
