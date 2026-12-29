@@ -64,12 +64,12 @@ function getInitials(name: string): string {
 /*
  * THE COLOUR GOES IN `sx`, NOT IN THE `color` PROP.
  *
- * `<Typography color="text.secondary">` emits no colour rule in this MUI
- * setup, so the value cell inherited `text.primary` and every row rendered
+ * The `color` prop of `Typography` emits no colour rule in this MUI setup,
+ * so the value cell inherited the muted colour and every row rendered
  * label and value in the SAME muted grey. Measured against a live
  * deployment the two differ: the label is `rgb(169, 183, 193)`
- * (`text.primary`) and the value is `rgb(255, 255, 255)`
- * (`text.secondary`). The row is a label/value pair; drawing both halves
+ * (`role.textMuted`) and the value is `rgb(255, 255, 255)`
+ * (`role.text`). The row is a label/value pair; drawing both halves
  * identically removed the only signal that says which is which.
  */
 function IdentityRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
@@ -190,7 +190,7 @@ const avatarFallbackSx =
   });
 
 /* Same `color=` no-op as `IdentityRow`: production draws the display name in
- * `text.secondary` (white), this app drew it in the inherited muted grey. */
+ * `role.text` (white), this app drew it in the inherited muted grey. */
 const nameSx: SxProps<Theme> = (theme) => ({
   fontWeight: 600,
   color: theme.vars.palette.role.text,

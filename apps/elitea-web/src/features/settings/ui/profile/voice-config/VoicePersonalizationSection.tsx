@@ -224,7 +224,7 @@ export const VoicePersonalizationSection = memo(({ projectId }: VoicePersonaliza
                 </Box>
               )}
               {previewError && (
-                <Typography role="alert" variant="bodySmall" color="error" data-testid="voice-preview-error">
+                <Typography role="alert" variant="bodySmall" sx={{ color: 'role.danger' }} data-testid="voice-preview-error">
                   {previewError}
                 </Typography>
               )}

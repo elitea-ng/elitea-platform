@@ -102,7 +102,7 @@ const imageSx: SxProps<Theme> = { width: '2.5rem', height: '2.5rem' };
 /*
  * `headingSmall` is 0.875rem/600; the reference overrides the SIZE to
  * 1.125rem while keeping the weight, and the live page confirms it
- * (`18px/600/24px`). The colour goes in `sx` because `color="text.secondary"`
+ * (`18px/600/24px`). The colour goes in `sx` because the `color` prop
  * emits no rule in this MUI setup.
  */
 const titleSx: SxProps<Theme> = (theme) => ({
