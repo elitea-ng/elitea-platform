@@ -64,7 +64,7 @@ export function enumChoices(schema: ToolPropertySchema): readonly string[] {
 }
 
 /** Whether "no value" is one of the field's choices: the `anyOf` has a `null` branch (the setting is optional). */
-export function isOptionalChoice(schema: ToolPropertySchema): boolean {
+function isOptionalChoice(schema: ToolPropertySchema): boolean {
   return anyOfHasType(schema.anyOf, 'null');
 }
 
