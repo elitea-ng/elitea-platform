@@ -25,7 +25,21 @@ function row(id: number, eventType: string, meta: Record<string, string>, isSeen
   } as unknown as NormalizedNotification;
 }
 
-const SIGNAL = { kind: 'signal', signal_type: 'platform.chain_broken', severity: 'critical', category: 'platform', scope: 'platform', subject: 'platform' };
+const CONVERSATION = '00000008-0000-4000-8001-000000000000';
+/** A project signal as the server writes it: with the relative link that names its scope, which is what gives the row its "Open the signal" action. */
+const SIGNAL = {
+  kind: 'signal',
+  signal_type: 'platform.chain_broken',
+  severity: 'critical',
+  category: 'platform',
+  scope: 'project',
+  subject: 'platform',
+  linkScope: 'project',
+  link: `/security/signals/00000009-0000-4000-8001-000000000000?scope=project&project=${PROJECT}`,
+  projectId: PROJECT,
+};
+/** A finished run opens its conversation, so the row needs the conversation and its project. */
+const RUN = { message: 'The run finished.', conversationUuid: CONVERSATION, projectId: PROJECT };
 
 function Frame({ rows, context }: { readonly rows: readonly NormalizedNotification[]; readonly context: 'panel' | 'page' }) {
   const [group] = groupNotifications([...rows]);
@@ -80,7 +94,7 @@ export const UnknownType: Story = {
 
 /** Hovering the row changes nothing: the link and the mark button stay where they were, no control appears. */
 export const HoverChangesNothing: Story = {
-  args: { context: 'panel', rows: [row(8, 'run_finished', { message: 'The run finished.' })] },
+  args: { context: 'panel', rows: [row(8, 'run_finished', RUN)] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const action = await canvas.findByTestId('notification-action');

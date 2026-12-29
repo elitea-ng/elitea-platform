@@ -60,13 +60,13 @@ export const DeletesByKeyboard: Story = {
   },
 };
 
-/** Two or more users: the question speaks of users. */
+/** Two or more members: the question speaks of members. */
 export const SeveralUsers: Story = {
   args: { userIds: ['1', '2'] },
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete member' }));
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete member' });
-    await expect(dialog).toHaveTextContent('Are you sure you want to delete users?');
+    await expect(dialog).toHaveTextContent('Are you sure you want to delete members?');
   },
 };
 
@@ -85,7 +85,7 @@ export const Disabled: Story = {
   },
 };
 
-/** The server deletes the user or changes the roles: the two buttons wait. */
+/** The server deletes the member or changes the roles: the two buttons wait. */
 export const Loading: Story = {
   args: { isLoading: true },
   play: async ({ canvasElement }) => {

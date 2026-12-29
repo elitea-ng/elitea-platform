@@ -41,13 +41,15 @@ export const Default: Story = {
   },
 };
 
-/** Arrow keys move between the tabs; the other part replaces the first. */
+/** Arrow keys move the focus between the tabs and Enter opens the focused one (manual activation, as the tab pattern allows); the other part replaces the first. */
 export const SwitchesWithTheKeyboard: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const first = await canvas.findByRole('tab', { name: 'Outgoing' });
     first.focus();
     await userEvent.keyboard('{ArrowRight}');
+    await expect(canvas.getByRole('tab', { name: 'Incoming' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
     await expect(await canvas.findByText('The webhooks others call to start a run.')).toBeVisible();
     await expect(canvas.queryByText('The webhooks the platform sends.')).not.toBeInTheDocument();
   },
