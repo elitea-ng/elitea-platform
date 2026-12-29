@@ -12297,5 +12297,9 @@
   "features.agents.compareVersions.keptReadyModules": "Klaargehouden modules",
   "features.agents.keepReady.fitUnknown": "Het is niet bekend of dit in het model past, omdat een eerder hulpmiddel geen grootte heeft.",
   "features.agents.keepReady.sizeUnknown": "Grootte onbekend. De server kan niet zeggen hoeveel tokens dit toevoegt.",
-  "features.agents.keepReady.switchLabel": "{{name}} klaarhouden"
+  "features.agents.keepReady.switchLabel": "{{name}} klaarhouden",
+  "features.agents.internalTools.webSearchTitle": "Zoeken op het web",
+  "features.agents.internalTools.noSearchProvider": "Er is geen zoekprovider gekoppeld",
+  "features.agents.internalTools.webSearchInfo": "Laat de agent op het web zoeken en pagina’s lezen. Elke zoekopdracht kost geld en stuurt de zoekvraag naar een extern bedrijf.",
+  "features.chatMessages.skippedCapabilities.webSearch": "Zoeken op het web"
 }

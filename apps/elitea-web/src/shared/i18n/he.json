@@ -12297,5 +12297,9 @@
   "features.agents.compareVersions.keptReadyModules": "מודולים שמוחזקים מוכנים",
   "features.agents.keepReady.fitUnknown": "לא ידוע אם זה נכנס במודל, כי לכלי שלפניו אין גודל.",
   "features.agents.keepReady.sizeUnknown": "הגודל לא ידוע. השרת לא יכול לומר כמה אסימונים זה מוסיף.",
-  "features.agents.keepReady.switchLabel": "להחזיק את {{name}} מוכן"
+  "features.agents.keepReady.switchLabel": "להחזיק את {{name}} מוכן",
+  "features.agents.internalTools.webSearchTitle": "חיפוש באינטרנט",
+  "features.agents.internalTools.noSearchProvider": "לא מחובר ספק חיפוש",
+  "features.agents.internalTools.webSearchInfo": "מאפשר לסוכן לחפש באינטרנט ולקרוא דפים. כל חיפוש עולה כסף ושולח את השאילתה שלו לחברה חיצונית.",
+  "features.chatMessages.skippedCapabilities.webSearch": "חיפוש באינטרנט"
 }

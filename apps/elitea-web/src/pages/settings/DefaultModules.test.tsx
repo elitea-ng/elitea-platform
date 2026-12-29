@@ -3,7 +3,7 @@
  * the caller's profile, so the only doubles are MSW handlers at that boundary.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -64,6 +64,7 @@ describe('Settings › General › Default Modules (#3716)', () => {
       .map((row) => row.getAttribute('data-testid'));
     expect(rows).toEqual([
       'default-module-image_generation',
+      'default-module-web_search',
       'default-module-data_analysis',
       'default-module-internal_mcp',
       'default-module-ask_user',
@@ -113,6 +114,59 @@ describe('Settings › General › Default Modules (#3716)', () => {
     await waitFor(() => expect(screen.getByText('No image model is configured for this deployment')).toBeInTheDocument());
     expect(screen.getByLabelText('Swarm Mode on by default for new chats')).not.toBeChecked();
     expect(screen.getByLabelText('Swarm Mode on by default for new chats')).toBeDisabled();
+  });
+
+  describe('Web search', () => {
+    const capabilities = (webSearch: boolean | undefined) =>
+      server.use(
+        http.get(`${BASE}/elitea_core/runtime_capabilities`, () =>
+          HttpResponse.json({
+            worker: 'rust',
+            internal_tools: { image_generation: false, swarm: false, ...(webSearch === undefined ? {} : { web_search: webSearch }) },
+            hidden_toolkit_types: [],
+          }),
+        ),
+      );
+
+    it('is off for everyone by default and says that a search costs money and goes to an outside company', async () => {
+      capabilities(true);
+      mount();
+      await waitFor(() => expect(screen.getByLabelText('Web search on by default for new chats')).toBeEnabled());
+      expect(screen.getByLabelText('Web search on by default for new chats')).not.toBeChecked();
+      expect(screen.getByLabelText('Web search on by default for new agents')).not.toBeChecked();
+      expect(screen.getByText(/Each search costs money and sends its query to an outside company/)).toBeInTheDocument();
+    });
+
+    it('is disabled with the reason when no search provider is connected, and an answer that does not mention it is not a yes', async () => {
+      for (const answer of [false, undefined]) {
+        capabilities(answer);
+        personalization = { default_web_search_enabled: true };
+        mount();
+        await waitFor(() => expect(screen.getAllByText('No search provider is connected').length).toBeGreaterThan(0));
+        const chats = screen.getAllByLabelText('Web search on by default for new chats').at(-1);
+        expect(chats).not.toBeChecked();
+        expect(chats).toBeDisabled();
+        cleanup();
+      }
+    });
+
+    it('shows a stored true as on once a provider is connected, under v1’s keys', async () => {
+      capabilities(true);
+      personalization = { default_web_search_enabled: true, default_agent_web_search_enabled: true };
+      mount();
+      await waitFor(() => expect(screen.getByLabelText('Web search on by default for new chats')).toBeChecked());
+      expect(screen.getByLabelText('Web search on by default for new agents')).toBeChecked();
+    });
+
+    it('writes its own keys when switched on', async () => {
+      capabilities(true);
+      mount();
+      const chats = () => screen.getByLabelText('Web search on by default for new chats');
+      await waitFor(() => expect(chats()).toBeEnabled());
+      fireEvent.click(chats());
+      await waitFor(() => expect(written).toHaveLength(1));
+      expect(written[0]?.['personalization']).toMatchObject({ persona: 'concise', default_web_search_enabled: true });
+    });
   });
 
   // #4104: the three modules the report had switched on, none of which this deployment can run. Settings must not

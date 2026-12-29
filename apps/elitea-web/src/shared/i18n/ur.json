@@ -12297,5 +12297,9 @@
   "features.agents.compareVersions.keptReadyModules": "تیار رکھے گئے ماڈیولز",
   "features.agents.keepReady.fitUnknown": "معلوم نہیں کہ یہ ماڈل میں سمائے گا یا نہیں، کیونکہ اس سے پہلے کے ایک ٹول کا سائز معلوم نہیں۔",
   "features.agents.keepReady.sizeUnknown": "سائز معلوم نہیں۔ سرور یہ نہیں بتا سکتا کہ یہ کتنے ٹوکن شامل کرتا ہے۔",
-  "features.agents.keepReady.switchLabel": "{{name}} کو تیار رکھیں"
+  "features.agents.keepReady.switchLabel": "{{name}} کو تیار رکھیں",
+  "features.agents.internalTools.webSearchTitle": "ویب تلاش",
+  "features.agents.internalTools.noSearchProvider": "کوئی تلاش فراہم کنندہ منسلک نہیں ہے",
+  "features.agents.internalTools.webSearchInfo": "ایجنٹ کو ویب پر تلاش کرنے اور صفحات پڑھنے کی اجازت دیتا ہے۔ ہر تلاش پر پیسے لگتے ہیں اور اس کی استفسار ایک بیرونی کمپنی کو بھیجی جاتی ہے۔",
+  "features.chatMessages.skippedCapabilities.webSearch": "ویب تلاش"
 }

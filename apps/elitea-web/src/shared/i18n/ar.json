@@ -12297,5 +12297,9 @@
   "features.agents.compareVersions.keptReadyModules": "الوحدات المُبقاة جاهزة",
   "features.agents.keepReady.fitUnknown": "لا يُعرف هل يتسع هذا في النموذج، لأن إحدى الأدوات قبله ليس لها حجم معروف.",
   "features.agents.keepReady.sizeUnknown": "الحجم غير معروف. لا يستطيع الخادم تحديد عدد الرموز التي يضيفها.",
-  "features.agents.keepReady.switchLabel": "إبقاء {{name}} جاهزًا"
+  "features.agents.keepReady.switchLabel": "إبقاء {{name}} جاهزًا",
+  "features.agents.internalTools.webSearchTitle": "بحث الويب",
+  "features.agents.internalTools.noSearchProvider": "لم يتم ربط أي مزوّد بحث",
+  "features.agents.internalTools.webSearchInfo": "اسمح للوكيل بالبحث في الويب وقراءة الصفحات. كل عملية بحث تكلّف مالًا وترسل استعلامها إلى شركة خارجية.",
+  "features.chatMessages.skippedCapabilities.webSearch": "بحث الويب"
 }

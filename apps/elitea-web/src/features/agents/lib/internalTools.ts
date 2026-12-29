@@ -12,6 +12,7 @@ import { PieChartIcon } from '@/shared/ui/icons/pie-chart-icon';
 import { PythonIcon } from '@/shared/ui/icons/python-icon';
 import { SwarmIcon } from '@/shared/ui/icons/swarm-icon';
 import type { SvgIconComponent } from '@/shared/ui/icons/svg-icon.types';
+import { WebSearchIcon } from '@/shared/ui/icons/web-search-icon';
 
 import { useIsMcpVisible } from '../api/useIsMcpVisible';
 import { productName } from '@/shared/brand';
@@ -150,6 +151,17 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
       text: 'Let the agent hand independent investigations to read-only sub-agents that run in parallel, each with a fresh context, and report back.',
     },
   },
+  {
+    // Off for everyone until someone switches it on. Main turns it into one `web` toolkit (web_search and web_fetch)
+    // when a run starts, so it needs a search provider the deployment or the project has connected: that is
+    // GET /elitea_core/runtime_capabilities's answer for this name (it never says which provider).
+    name: 'web_search',
+    title: 'Web search',
+    icon: 'WebSearchIcon',
+    infoTooltip: {
+      text: 'Let the agent search the web and read pages. Each search costs money and sends its query to an outside company.',
+    },
+  },
 ] as const;
 
 /** `AgentInternalToolSwitch.jsx`'s `iconMap`, re-keyed to this port's icon names (see the module doc comment). */
@@ -163,6 +175,7 @@ export const INTERNAL_TOOL_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   PieChartIcon,
   PythonIcon,
   SwarmIcon,
+  WebSearchIcon,
 };
 
 /**
@@ -191,6 +204,9 @@ function unavailableReasonFor(
       'No image model is configured for this deployment',
     );
   }
+  if (toolName === 'web_search') {
+    return t('features.agents.internalTools.noSearchProvider', 'No search provider is connected');
+  }
   if (toolName === 'pyodide') {
     return t(
       'features.agents.internalTools.noCodeSandbox',
@@ -206,11 +222,25 @@ function unavailableReasonFor(
 /** The tool's title in the reader's language, where the tool has a key for it (issue 2117). */
 function localizedTitle(tool: InternalToolDescriptor): string {
   if (tool.name === 'internal_mcp') return t('features.agents.internalTools.internalMcpTitle', 'Agent & Pipeline Builder');
+  if (tool.name === 'web_search') return t('features.agents.internalTools.webSearchTitle', 'Web search');
   return tool.title;
 }
 
+/** The tool's info text in the reader's language, where the tool has a key for it. */
+function localizedInfoTooltip(tool: InternalToolDescriptor): InternalToolInfoTooltip {
+  if (tool.name === 'web_search') {
+    return {
+      text: t(
+        'features.agents.internalTools.webSearchInfo',
+        'Let the agent search the web and read pages. Each search costs money and sends its query to an outside company.',
+      ),
+    };
+  }
+  return tool.infoTooltip;
+}
+
 /** Tools offered only when the capabilities answer says the worker runs them (see `useAvailableInternalTools`). */
-const NEEDS_POSITIVE_PROOF: ReadonlySet<string> = new Set(['image_generation', 'swarm']);
+const NEEDS_POSITIVE_PROOF: ReadonlySet<string> = new Set(['image_generation', 'swarm', 'web_search']);
 
 export interface UseAvailableInternalToolsOptions {
   readonly includeAgentOnly?: boolean;
@@ -256,6 +286,7 @@ export function useAvailableInternalTools(options: UseAvailableInternalToolsOpti
         return {
           ...tool,
           title: localizedTitle(tool),
+          infoTooltip: localizedInfoTooltip(tool),
           available,
           ...(available ? {} : { unavailableReason: unavailableReasonFor(capabilities?.worker, tool.name, capabilities !== undefined) }),
         };

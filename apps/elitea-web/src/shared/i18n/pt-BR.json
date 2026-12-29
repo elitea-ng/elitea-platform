@@ -12297,5 +12297,9 @@
   "features.agents.compareVersions.keptReadyModules": "Módulos mantidos prontos",
   "features.agents.keepReady.fitUnknown": "Não se sabe se isto cabe no modelo, porque uma ferramenta anterior não tem tamanho.",
   "features.agents.keepReady.sizeUnknown": "Tamanho desconhecido. O servidor não consegue dizer quantos tokens isto adiciona.",
-  "features.agents.keepReady.switchLabel": "Manter {{name}} pronto"
+  "features.agents.keepReady.switchLabel": "Manter {{name}} pronto",
+  "features.agents.internalTools.webSearchTitle": "Pesquisa na web",
+  "features.agents.internalTools.noSearchProvider": "Nenhum provedor de pesquisa está conectado",
+  "features.agents.internalTools.webSearchInfo": "Permite que o agente pesquise na web e leia páginas. Cada pesquisa custa dinheiro e envia a consulta a uma empresa externa.",
+  "features.chatMessages.skippedCapabilities.webSearch": "Pesquisa na web"
 }

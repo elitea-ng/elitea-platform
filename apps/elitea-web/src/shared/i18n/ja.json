@@ -12297,5 +12297,9 @@
   "features.agents.compareVersions.keptReadyModules": "常備するモジュール",
   "features.agents.keepReady.fitUnknown": "手前のツールにサイズがないため、これがモデルに収まるかどうかは分かりません。",
   "features.agents.keepReady.sizeUnknown": "サイズ不明。サーバーは追加されるトークン数を示せません。",
-  "features.agents.keepReady.switchLabel": "{{name}}を常備する"
+  "features.agents.keepReady.switchLabel": "{{name}}を常備する",
+  "features.agents.internalTools.webSearchTitle": "Web 検索",
+  "features.agents.internalTools.noSearchProvider": "検索プロバイダーが接続されていません",
+  "features.agents.internalTools.webSearchInfo": "エージェントが Web を検索し、ページを読めるようにします。検索のたびに費用がかかり、検索クエリは外部の企業に送信されます。",
+  "features.chatMessages.skippedCapabilities.webSearch": "Web 検索"
 }
