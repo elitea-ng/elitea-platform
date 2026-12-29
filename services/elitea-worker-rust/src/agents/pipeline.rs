@@ -2608,6 +2608,71 @@ impl PipelineDirectToolResolver for NativePipelineDirectToolResolver {
     }
 }
 
+/// The system text of an llm node with the run's date at its end (issue 4932),
+/// unless the node's own text already holds that date (a prompt that renders
+/// `{{current_date}}`). Only the system text changes: the node's prompt and its
+/// output schema (`ModelInvocation::response_schema`, a field of its own) are
+/// as the author wrote them.
+fn node_system_text(
+    system: String,
+    clock: Option<&elitea_agent_runtime::run_clock::RunClock>,
+) -> String {
+    match clock {
+        Some(clock) if !system.contains(&clock.date_text()) => clock.append_to_system(&system),
+        _ => system,
+    }
+}
+
+#[cfg(test)]
+mod node_system_text_tests {
+    use elitea_agent_runtime::run_clock::RunClock;
+
+    use super::node_system_text;
+
+    fn clock() -> RunClock {
+        RunClock::in_zone(
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 28).expect("date"),
+            "America/New_York",
+        )
+        .expect("zone")
+    }
+
+    const NOTE: &str =
+        "[Platform note, not part of the message: sent on Monday, 2026-12-28 (America/New_York).]";
+
+    #[test]
+    fn the_date_is_the_end_of_the_nodes_system_text_and_nothing_else() {
+        // A node with a strict output contract: the contract is the node's
+        // output schema, a field of the request of its own; the system text
+        // only gains the line, after what the author wrote.
+        let author = "Classify the ticket. Answer only with the JSON of the schema.".to_owned();
+        assert_eq!(
+            node_system_text(author.clone(), Some(&clock())),
+            format!("{author}\n\n{NOTE}")
+        );
+        assert_eq!(node_system_text(author.clone(), None), author);
+    }
+
+    #[test]
+    fn a_node_whose_text_already_holds_the_date_gets_no_second_line() {
+        let author = "Today is 2026-12-28. Summarise the day.".to_owned();
+        assert_eq!(node_system_text(author.clone(), Some(&clock())), author);
+        // Another date in the text is the author's own: the line still goes.
+        let other = "The release was on 2026-12-01.".to_owned();
+        assert!(node_system_text(other, Some(&clock())).ends_with(NOTE));
+    }
+
+    #[test]
+    fn a_node_without_system_text_gets_the_default_sentence_and_the_line() {
+        let default =
+            "You are an AI assistant executing one bounded Elitea pipeline node.".to_owned();
+        assert_eq!(
+            node_system_text(default.clone(), Some(&clock())),
+            format!("{default}\n\n{NOTE}")
+        );
+    }
+}
+
 impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
     #[allow(clippy::too_many_lines)] // Keep model, replay, instruction, and tool binding in one ordered path.
     fn build(
@@ -2623,6 +2688,11 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
         } else {
             input.system().to_owned()
         };
+        // Issue 4932: the run's date goes to the end of the node's SYSTEM text,
+        // never into the prompt people wrote for the node (a translation, a
+        // classification, an extraction). The same date for every node of the
+        // run, so a replay builds the same system text.
+        let system_instruction = node_system_text(system_instruction, self.content.run_clock());
         let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
         let invocation = ModelInvocation {
             response_schema: output_schema.clone(),

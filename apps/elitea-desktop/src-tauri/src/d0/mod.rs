@@ -86,6 +86,7 @@ pub mod processes;
 pub mod recorder;
 pub mod remote_tools;
 pub mod resume;
+pub mod run_clock;
 pub mod session;
 pub mod skills;
 pub mod slash_commands;

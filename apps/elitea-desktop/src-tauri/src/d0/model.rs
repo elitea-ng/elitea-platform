@@ -2259,6 +2259,59 @@ mod tests {
         );
     }
 
+    // Issue 4932: the turn's message carries the date as its last text part,
+    // and the tail still goes right before it; a session from before the note
+    // (an older turn without it) lays out as it did.
+    #[test]
+    fn the_tail_goes_before_a_message_that_carries_the_date_and_before_one_that_does_not() {
+        use crate::d0::brief::TurnQuestion;
+        use crate::d0::run_clock::clock_of;
+        use chrono::{NaiveDate, TimeZone, Utc};
+
+        let now = Utc.with_ymd_and_hms(2026, 12, 29, 3, 30, 0).unwrap();
+        let local = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let question = TurnQuestion::new("", "fix the test", &[]).with_run_clock(clock_of(
+            now,
+            local,
+            Some("America/New_York"),
+        ));
+        let tail = TurnTail {
+            text: "## Environment (this turn)".into(),
+            anchor: question.anchor(),
+        };
+        let mut request = thread_request();
+        request.contents[2] = question.content();
+        let body = request_body_in(&model_request(), &request, layout(Some(&tail), false)).unwrap();
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages[3]["name"], HOST_CONTEXT_NAME);
+        assert_eq!(messages[4]["role"], "user");
+        // The text parts go out as lines of one message: the note is the
+        // last line, never the first.
+        assert_eq!(
+            messages[4]["content"],
+            "fix the test\n[Platform note, not part of the message: sent on Monday, 2026-12-28 (America/New_York).]"
+        );
+        // The same clock gives the same body, every time it is built.
+        assert_eq!(
+            body,
+            request_body_in(&model_request(), &request, layout(Some(&tail), false)).unwrap()
+        );
+        // A turn stored without a note (an older version) and a tail made
+        // for it: laid out as before.
+        let older = TurnTail {
+            text: tail.text.clone(),
+            anchor: "fix the test".into(),
+        };
+        let body = request_body_in(
+            &model_request(),
+            &thread_request(),
+            layout(Some(&older), false),
+        )
+        .unwrap();
+        assert_eq!(body["messages"][3]["name"], HOST_CONTEXT_NAME);
+        assert_eq!(body["messages"][4]["content"], "fix the test");
+    }
+
     #[test]
     fn cache_hints_mark_the_system_message_the_last_tool_and_the_last_message() {
         let mut request = thread_request();

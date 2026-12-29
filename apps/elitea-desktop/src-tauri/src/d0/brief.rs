@@ -202,6 +202,8 @@ fn shown_name(name: &str) -> String {
 pub struct TurnQuestion {
     text: String,
     attachments: Vec<(String, String)>,
+    /// The turn's date (issue 4932): the platform's note, the last text part.
+    clock: Option<elitea_agent_runtime::run_clock::RunClock>,
 }
 
 impl TurnQuestion {
@@ -221,7 +223,17 @@ impl TurnQuestion {
         Self {
             text: tagged(question_id, message),
             attachments,
+            clock: None,
         }
+    }
+
+    /// The turn's date: the note is the content's last text part, after the
+    /// images' note, and so the last line of [`Self::anchor`]. Not a quotable
+    /// part: only the first text part of a message is.
+    #[must_use]
+    pub fn with_run_clock(mut self, clock: elitea_agent_runtime::run_clock::RunClock) -> Self {
+        self.clock = Some(clock);
+        self
     }
 
     /// The note that names the images, its own text part after the
@@ -241,8 +253,12 @@ impl TurnQuestion {
     #[must_use]
     pub fn content(&self) -> Content {
         let content = Content::new("user").with_text(self.text.clone());
-        match self.attachment_note() {
+        let content = match self.attachment_note() {
             Some(note) => content.with_text(note),
+            None => content,
+        };
+        match &self.clock {
+            Some(clock) => clock.append_note(content),
             None => content,
         }
     }
@@ -251,10 +267,14 @@ impl TurnQuestion {
     /// one per line: [`super::model::TurnTail::anchor`]).
     #[must_use]
     pub fn anchor(&self) -> String {
-        match self.attachment_note() {
-            Some(note) => format!("{}\n{note}", self.text),
-            None => self.text.clone(),
-        }
+        let mut lines = vec![self.text.clone()];
+        lines.extend(self.attachment_note());
+        lines.extend(
+            self.clock
+                .as_ref()
+                .map(elitea_agent_runtime::run_clock::RunClock::note),
+        );
+        lines.join("\n")
     }
 
     /// What a brief of this turn may name beyond the request's messages.

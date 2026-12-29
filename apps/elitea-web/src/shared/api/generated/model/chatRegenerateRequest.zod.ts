@@ -56,6 +56,12 @@ export const ChatRegenerateRequest = zod
     question_id: zod
       .uuid()
       .describe("The question being re-answered (lowercase canonical UUID)."),
+    time_zone: zod
+      .string()
+      .optional()
+      .describe(
+        "The IANA time zone of the person's device (for example `America/New_York`), added in client contract 2.2. The agents of the turn are told the date in this zone, as a platform note beside the message that nobody sees in the chat: without it, or with a name the server does not know (or longer than 64 bytes), the date is UTC (never an error). The date of a run is fixed when the run starts and stays the same through every resume.\n",
+      ),
     regeneration_id: zod
       .uuid()
       .describe(

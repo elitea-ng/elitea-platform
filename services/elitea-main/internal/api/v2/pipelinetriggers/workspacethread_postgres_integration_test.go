@@ -277,6 +277,42 @@ func TestAThreadScheduleStoresAndShowsItsTarget(t *testing.T) {
 	}
 }
 
+// Issue 4932: a schedule that targets a handed-off thread tells the turn's
+// agents the date in the schedule's own zone, and UTC when it has none.
+func TestAThreadScheduleTurnCarriesTheSchedulesZone(t *testing.T) {
+	for _, tc := range []struct {
+		name, zone, want string
+	}{
+		{"a zone of its own", "Asia/Tokyo", "Asia/Tokyo"},
+		{"no zone", "", "UTC"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, threads := newThreadHarness(t)
+			installApprovalTables(t, h.pool)
+			versionID := seedPipeline(t, h.pool, homeSchema, "Thread anchor", ownerUserID)
+			thread := seedThread(t, h, ownerUserID)
+			fields := map[string]any{
+				"cron": "*/5 * * * *", "active": true, "target_kind": "workspace_thread",
+				"conversation_uuid": thread, "prompt": "Run the nightly checks.", "on_approval_required": "skip",
+			}
+			if tc.zone != "" {
+				fields["timezone"] = tc.zone
+			}
+			response := h.do(t, http.MethodPut, scheduleRoute(versionID), threadBody(t, fields), nil)
+			if response.Code != http.StatusOK {
+				t.Fatalf("save: status = %d, body = %s", response.Code, response.Body.String())
+			}
+			now := time.Now().UTC().Truncate(5 * time.Minute).Add(5 * time.Second)
+			if result, err := h.handler.RunDueSchedules(context.Background(), now); err != nil || result.Dispatched != 1 {
+				t.Fatalf("tick = %+v, %v", result, err)
+			}
+			if got := threads.turns[0].TimeZone; got != tc.want {
+				t.Fatalf("time zone of the turn = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 	h, threads := newThreadHarness(t)
 	installApprovalTables(t, h.pool)

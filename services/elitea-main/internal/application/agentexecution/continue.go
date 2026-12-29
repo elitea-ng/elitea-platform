@@ -1011,7 +1011,9 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		return nil, nil, "", ErrUnsupportedCurrentAgentStart
 	}
 
-	restoreContinuationContext(policy, input)
+	if err := restoreContinuationContext(policy, input); err != nil {
+		return nil, nil, "", err
+	}
 	if err := service.revalidateContinuationSummaryModel(ctx, projectID, actorUserID, input); err != nil {
 		return nil, nil, "", err
 	}

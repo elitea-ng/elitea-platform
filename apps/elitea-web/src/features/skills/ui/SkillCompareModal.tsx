@@ -63,7 +63,6 @@ function CompareField(props: { readonly label: string; readonly before: string; 
       {noDiff ? (
         <Typography
           variant="bodySmall"
-          color="text.secondary"
           sx={noDiffSx}
         >
           {t('features.skills.compareVersions.noDiff', 'No differences.')}
@@ -110,7 +109,7 @@ export function SkillCompareModal(props: SkillCompareModalProps): ReactNode {
           <Typography variant="labelMedium">
             {t('features.skills.compareVersions.baseVersion', 'Current version')}
           </Typography>
-          <Typography color="text.secondary">{left?.name ?? ''}</Typography>
+          <Typography>{left?.name ?? ''}</Typography>
         </Box>
         <TextField
           select
@@ -159,8 +158,8 @@ export function SkillCompareModal(props: SkillCompareModalProps): ReactNode {
   );
 }
 
-const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.5rem', minWidth: '40rem' };
-const selectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem' };
-const fieldsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.5rem' };
-const fieldSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 3, minWidth: '40rem' };
+const selectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2 };
+const fieldsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 3 };
+const fieldSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
 const noDiffSx: SxProps<Theme> = { fontStyle: 'italic' };

@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { browserTimeZone } from '@/shared/ui/cron/timezone';
 import { server } from '@/test/setup';
 
 import {
@@ -151,7 +152,7 @@ describe('regenerate — SSE contract (issue #93)', () => {
       events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events',
     });
     expect(new URL(String(seenUrl)).searchParams.get('execution_contract')).toBe('agent.regenerate.v1');
-    expect(seenBody).toEqual({ question: 'redo' });
+    expect(seenBody).toEqual({ question: 'redo', time_zone: browserTimeZone() });
   });
 
   it('omits the query entirely when no contract is requested (pre-#93 behaviour)', async () => {
@@ -183,7 +184,31 @@ describe('startAgentExecution (issue #93)', () => {
       startAgentExecution({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', contract: 'agent.execute.application.v1', body: { question: 'hi' } }),
     ).resolves.toMatchObject({ events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1/events' });
     expect(new URL(String(seenUrl)).searchParams.get('execution_contract')).toBe('agent.execute.application.v1');
-    expect(seenBody).toEqual({ question: 'hi' });
+    expect(seenBody).toEqual({ question: 'hi', time_zone: browserTimeZone() });
+  });
+
+  it('names the zone of the device in every start and regeneration, so the agents are told the date there (issue 4932)', async () => {
+    const zone = vi
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone: 'America/New_York' } as Intl.ResolvedDateTimeFormatOptions);
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`${BASE}/elitea_core/messages/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+      http.post(`${BASE}/elitea_core/regenerate/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    try {
+      await startAgentExecution({ projectId: '00000007-0000-4000-8001-000000000000', conversationUuid: 'uuid-1', contract: 'agent.execute.application.v1', body: { question: 'hi' } });
+      await regenerate({ projectId: '00000007-0000-4000-8001-000000000000', id: '00000001-0000-4000-8001-000000000000' });
+    } finally {
+      zone.mockRestore();
+    }
+    expect(bodies).toEqual([{ question: 'hi', time_zone: 'America/New_York' }, { time_zone: 'America/New_York' }]);
   });
 
   it('rejects when the route rejects the contract — the caller decides to fall back', async () => {

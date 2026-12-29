@@ -252,6 +252,10 @@ type CurrentApplicationStartRequest struct {
 	// withdrawn. Zero runs the participant's version, which is the
 	// application's published release when that version is published.
 	ReleaseID objectids.ReleaseID
+	// TimeZone is the IANA zone of the person's device (issue 4932): the zone
+	// of the date every agent of the run is told. Empty, or a zone this
+	// service does not know: UTC.
+	TimeZone string
 	// AssertedScope is the scope of the caller's verified delegation
 	// assertion (ADR-0044 decision 4); nil without one. See
 	// SubmitRequest.AssertedScope.
@@ -769,6 +773,7 @@ func currentApplicationInputWithView(
 		"version_id":      target.ApplicationVersionID,
 		"variables":       json.RawMessage(target.Variables),
 		"version_details": json.RawMessage(versionDetails),
+		runClockMember:    runClockInput(request.TimeZone),
 	}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {

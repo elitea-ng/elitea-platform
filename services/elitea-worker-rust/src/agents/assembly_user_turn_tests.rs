@@ -439,3 +439,78 @@ fn a_tagged_peer_message_is_kept_on_replay() {
     let text = texts(events[0].llm_response.content.as_ref().expect("content"))[0].to_owned();
     assert_eq!(text.matches("<untrusted").count(), 0);
 }
+
+// Issue 4932: the date of the run is a last text part of a turn's own message.
+
+fn clock(date: &str, zone: &str) -> elitea_agent_runtime::run_clock::RunClock {
+    elitea_agent_runtime::run_clock::RunClock::from_wire(date, zone).expect("a clock")
+}
+
+/// A turn that asks a question of its own carries the platform note after the
+/// typed text and the attachment blocks; the typed text is not changed.
+#[test]
+fn a_turn_carries_the_date_of_the_run_as_its_last_part() {
+    for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {
+        let mut request = ordinary_request(kind);
+        request.payload.user_input = UserInput::Text("what is today's date?".to_owned());
+        request.payload.input_attachments = vec![json!({
+            "type": "text",
+            "text": "<untrusted-attachment-0123456789abcdef id=\"a1\">\nbody\n</untrusted-attachment-0123456789abcdef>",
+        })];
+        request.payload.run_clock = Some(clock("2026-12-28", "America/New_York"));
+        let plan = plan_for(&request);
+        let parts = texts(plan.user_content());
+        assert_eq!(parts.first().copied(), Some("what is today's date?"));
+        assert_eq!(
+            parts.last().copied(),
+            Some(
+                "[Platform note, not part of the message: sent on Monday, 2026-12-28 (America/New_York).]"
+            )
+        );
+        assert_eq!(parts.len(), 3, "{parts:?}");
+    }
+}
+
+/// Without a clock (a test, the desktop) nothing is added.
+#[test]
+fn a_turn_without_a_run_clock_is_unchanged() {
+    let mut request = ordinary_request(AgentExecutionKind::Adhoc);
+    request.payload.user_input = UserInput::Text("hello".to_owned());
+    request.payload.run_clock = None;
+    let plan = plan_for(&request);
+    assert_eq!(texts(plan.user_content()), vec!["hello"]);
+}
+
+/// Two turns of one conversation on different days differ only in the note of
+/// the new message: the same message built twice is the same bytes, so a
+/// stored message replays as it was sent.
+#[test]
+fn the_same_message_on_two_days_differs_only_in_its_note() {
+    let build = |date: &str| {
+        let mut request = ordinary_request(AgentExecutionKind::Adhoc);
+        request.payload.user_input = UserInput::Text("same question".to_owned());
+        request.payload.run_clock = Some(clock(date, "UTC"));
+        let plan = plan_for(&request);
+        texts(plan.user_content())
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let monday = build("2026-12-28");
+    assert_eq!(monday, build("2026-12-28"));
+    let tuesday = build("2026-12-29");
+    assert_eq!(monday[0], tuesday[0]);
+    assert_ne!(monday[1], tuesday[1]);
+    assert!(tuesday[1].contains("Tuesday, 2026-12-29 (UTC)"));
+}
+
+/// A pipeline's byte-exact input and a resume carry no note: the pipeline's
+/// model nodes get the date in their system text instead.
+#[test]
+fn a_pipeline_turn_carries_no_note() {
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    request.payload.user_input = UserInput::Text("input".to_owned());
+    request.payload.run_clock = Some(clock("2026-12-28", "UTC"));
+    let plan = pipeline_plan_for(&request);
+    assert_eq!(texts(plan.user_content()), vec!["input"]);
+}

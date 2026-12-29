@@ -720,7 +720,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
               borderRadius: '8px',
               border: '1px solid',
               borderColor: 'divider',
-              background: '#fafafa',
+              backgroundColor: 'role.surface',
             }}
           >
             <Typography variant="labelMedium">Loading the canvas...</Typography>
@@ -762,7 +762,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
               padding: '0 20px',
               border: '1px solid',
               borderColor: 'divider',
-              background: '#fafafa',
+              backgroundColor: 'role.surface',
               boxSizing: 'border-box',
             }}
           >

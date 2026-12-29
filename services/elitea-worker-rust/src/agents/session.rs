@@ -1499,6 +1499,12 @@ impl AuthorizedNativeCommandBinding {
             request.payload.platform_preamble.as_ref(),
         )
         .map_err(|_| invalid_input())?;
+        // Issue 4932: the run's date reaches every agent of the run through
+        // its content controls, like the platform preamble.
+        let content = std::sync::Arc::new(
+            elitea_agent_runtime::preamble::ContentControls::clone(&content)
+                .with_run_clock(request.payload.run_clock.clone()),
+        );
         Ok(Self::new(command, agent, approval, content)
             // A `condition_resume` continues the parked run's counters
             // (ADR-0045 Amendment 1, A1.2); every other run starts at zero.
@@ -2038,6 +2044,13 @@ impl OrdinaryNativeAgentPlan {
             attachments,
             byte_exact_input,
         );
+        // Issue 4932: a turn that asks a question of its own is stored with
+        // the date it was sent on, as a last text part (`run_clock.rs`). A
+        // resume, a continuation and a pipeline's byte-exact input carry none.
+        let user_content = match request.payload.run_clock.as_ref() {
+            Some(clock) if writes_question && !byte_exact_input => clock.append_note(user_content),
+            _ => user_content,
+        };
         Ok(Self {
             user_id,
             session_id,

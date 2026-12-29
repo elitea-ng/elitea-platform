@@ -227,6 +227,10 @@ type currentApplicationStartBody struct {
 	AttachmentsInfo json.RawMessage         `json:"attachments_info"`
 	LLMSettings     json.RawMessage         `json:"llm_settings"`
 	MCPTokens       json.RawMessage         `json:"mcp_tokens"`
+	// TimeZone is the IANA zone of the person's device (issue 4932): the zone
+	// of the date the agents of this turn are told. An unknown name is not an
+	// error, the turn uses UTC.
+	TimeZone string `json:"time_zone"`
 	// The people this message TAGS (#977). Two spellings, and both are read:
 	// the platform's own wire is snake_case, but the composer builds its
 	// payload with `userIds` (`buildDefaultMessagePayload`,
@@ -281,6 +285,7 @@ type currentRegenerationBody struct {
 	QuestionID       string                  `json:"question_id"`
 	RegenerationID   string                  `json:"regeneration_id"`
 	UpdatedItems     json.RawMessage         `json:"updated_items"`
+	TimeZone         string                  `json:"time_zone"`
 }
 
 type currentContinuationBody struct {
@@ -463,7 +468,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		outcome, err = handler.useCase.StartCurrentApplication(
 			request.Context(),
 			agentexecutionapp.CurrentApplicationStartRequest{
-				MCPTokens: bytes.Clone(body.MCPTokens),
+				MCPTokens: bytes.Clone(body.MCPTokens), TimeZone: body.TimeZone,
 				ProjectID: projectID, ActorUserID: actorUserID,
 				ConversationUUID: conversationID, TargetParticipantID: body.ParticipantID,
 				QuestionID: body.QuestionID, UserInput: body.Payload.UserInput,
@@ -498,7 +503,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		outcome, err = handler.useCase.StartCurrentAdhoc(
 			request.Context(),
 			agentexecutionapp.CurrentAdhocStartRequest{
-				MCPTokens: bytes.Clone(body.MCPTokens),
+				MCPTokens: bytes.Clone(body.MCPTokens), TimeZone: body.TimeZone,
 				ProjectID: projectID, ActorUserID: actorUserID,
 				ConversationUUID: conversationID, TargetParticipantID: body.ParticipantID,
 				QuestionID: body.QuestionID, UserInput: body.Payload.UserInput,
@@ -606,7 +611,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	outcome, err := handler.useCase.RegenerateCurrentAgent(
 		request.Context(),
 		agentexecutionapp.CurrentRegenerationRequest{
-			MCPTokens: bytes.Clone(body.Payload.MCPTokens),
+			MCPTokens: bytes.Clone(body.Payload.MCPTokens), TimeZone: body.TimeZone,
 			ProjectID: projectID, ActorUserID: actorUserID,
 			ConversationUUID: body.ConversationUUID, QuestionID: body.QuestionID,
 			ResponseMessageID: responseMessageID, RegenerationID: body.RegenerationID,

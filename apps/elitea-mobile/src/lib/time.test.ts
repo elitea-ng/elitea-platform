@@ -1,4 +1,4 @@
-import { formatAge, parseServerTime } from '@/lib/time';
+import { deviceTimeZone, formatAge, parseServerTime } from '@/lib/time';
 
 describe('parseServerTime', () => {
   it('reads RFC 3339 and zone-less server timestamps (as UTC)', () => {
@@ -44,5 +44,25 @@ describe('formatAge after a week: the local calendar date (S4)', () => {
 
   it('never an ISO date', () => {
     expect(formatAge('2026-09-01T12:00:00Z', now)).not.toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('deviceTimeZone (issue 4932)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('names the zone of the device', () => {
+    jest
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone: 'America/New_York' } as Intl.ResolvedDateTimeFormatOptions);
+    expect(deviceTimeZone()).toBe('America/New_York');
+  });
+
+  it('is null when the runtime cannot say', () => {
+    jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({} as Intl.ResolvedDateTimeFormatOptions);
+    expect(deviceTimeZone()).toBeNull();
+    jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(() => {
+      throw new Error('no Intl');
+    });
+    expect(deviceTimeZone()).toBeNull();
   });
 });

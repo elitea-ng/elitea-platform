@@ -97,7 +97,8 @@
 
 use std::collections::BTreeMap;
 
-use chrono::Local;
+use chrono::Utc;
+use elitea_agent_runtime::run_clock::RunClock;
 use serde_json::{Map, Value};
 
 use super::assembly::{invalid_profile, resource_exhausted_profile};
@@ -117,6 +118,9 @@ const MAX_RENDERED_BYTES: usize = super::request::MAX_AGENT_INSTRUCTION_BYTES;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AgentVariables {
     values: BTreeMap<String, String>,
+    /// The run's date (issue 4932): what `{{current_date}}` renders, the date
+    /// every message of the run carries. `None`: today in UTC.
+    run_clock: Option<RunClock>,
 }
 
 impl AgentVariables {
@@ -174,7 +178,10 @@ impl AgentVariables {
                 values.insert(name, value);
             }
         }
-        Ok(Self { values })
+        Ok(Self {
+            values,
+            run_clock: None,
+        })
     }
 
     /// Render one stored `instructions` string, or return it untouched.
@@ -183,8 +190,24 @@ impl AgentVariables {
     /// yields the original template, because a prompt that reaches the model
     /// with its braces intact is what the SDK worker would have sent, and it
     /// is strictly better than ending the turn over an author's typo.
+    ///
+    /// `{{current_date}}` is the run's date in the run's time zone
+    /// (`run_clock.rs`), so it never disagrees with the date a message of the
+    /// same run carries; without one it is today in UTC (it was the
+    /// container's own zone before).
     pub(super) fn render(&self, instructions: &str) -> String {
-        self.render_with_date(instructions, &Local::now().format("%Y-%m-%d").to_string())
+        let date = self.run_clock.as_ref().map_or_else(
+            || RunClock::utc_on(Utc::now()).date_text(),
+            RunClock::date_text,
+        );
+        self.render_with_date(instructions, &date)
+    }
+
+    /// The same variables, rendered on `run_clock`'s date.
+    #[must_use]
+    pub(super) fn with_run_clock(mut self, run_clock: Option<RunClock>) -> Self {
+        self.run_clock = run_clock;
+        self
     }
 
     fn render_with_date(&self, instructions: &str, current_date: &str) -> String {
@@ -239,6 +262,13 @@ impl AgentCallVariables {
         // These are invocation controls, never variable overrides.
         names.retain(|name| !matches!(name.as_str(), "task" | "chat_history"));
         Ok(Self { defaults, names })
+    }
+
+    /// The same call variables, rendered on `run_clock`'s date.
+    #[must_use]
+    pub(super) fn with_run_clock(mut self, run_clock: Option<RunClock>) -> Self {
+        self.defaults = self.defaults.with_run_clock(run_clock);
+        self
     }
 
     pub(super) fn schema_properties(&self) -> Map<String, Value> {
@@ -592,6 +622,37 @@ mod tests {
             ),
             "always"
         );
+    }
+
+    /// Issue 4932: `{{current_date}}` is the run's date in the run's zone, the
+    /// same date the message of the run carries; a nested agent's call
+    /// variables keep it.
+    #[test]
+    fn current_date_is_the_date_of_the_run_clock() {
+        let clock =
+            elitea_agent_runtime::run_clock::RunClock::from_wire("2026-12-28", "America/New_York")
+                .expect("a clock");
+        let variables = AgentVariables::admit(&version(json!([]), json!({})), None)
+            .expect("admitted variables")
+            .with_run_clock(Some(clock.clone()));
+        assert_eq!(variables.render("on {{current_date}}"), "on 2026-12-28");
+        let call = super::AgentCallVariables::admit(&version(json!([]), json!({})))
+            .expect("call variables")
+            .with_run_clock(Some(clock));
+        let bound = call.bind(&serde_json::Map::new()).expect("bound");
+        assert_eq!(bound.render("{{current_date}}"), "2026-12-28");
+    }
+
+    /// Without a run clock the date is today in UTC, not the container's zone.
+    #[test]
+    fn current_date_without_a_clock_is_today_in_utc() {
+        let variables = AgentVariables::admit(&version(json!([]), json!({})), None)
+            .expect("admitted variables");
+        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let rendered = variables.render("{{current_date}}");
+        // A test run across midnight UTC sees the day change once.
+        let after = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        assert!(rendered == today || rendered == after, "{rendered}");
     }
 
     /// `meta.variables` is applied after the version\'s own list, matching the

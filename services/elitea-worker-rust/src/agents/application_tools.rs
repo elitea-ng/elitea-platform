@@ -4355,6 +4355,9 @@ struct BuiltApplication {
     delegation: DelegationEvidence,
     /// SEC-5E4-01 + W7: action/Code capabilities of this agent's nested pipeline tools.
     action_caps: ChildActionCapabilities,
+    /// The run's date (issue 4932): the task this agent is called with carries
+    /// it, the same as every other agent of the run.
+    run_clock: Option<elitea_agent_runtime::run_clock::RunClock>,
 }
 
 /// One root toolset plus its frozen browser-presentation join.
@@ -5234,7 +5237,9 @@ impl ApplicationAssemblyState<'_> {
                 .get("soul")
                 .map(|soul| Map::from_iter([("soul".to_owned(), soul.clone())]))
                 .unwrap_or_default(),
-            variables: super::variables::AgentCallVariables::admit(&version)?,
+            variables: super::variables::AgentCallVariables::admit(&version)?
+                .with_run_clock(self.policy.content_controls().run_clock().cloned()),
+            run_clock: self.policy.content_controls().run_clock().cloned(),
             agent,
             model_name,
             child_tools,
@@ -6818,6 +6823,48 @@ impl ApplicationAgentTool {
         (invocation_id, guard)
     }
 
+    /// The held call of this invocation, if the run is resuming one.
+    async fn take_resume(
+        &self,
+        ctx: &dyn ToolContext,
+    ) -> adk_rust::Result<Option<ChildApplicationResume>> {
+        match &self.resume {
+            Some(coordinator) => {
+                coordinator
+                    .take(ctx.invocation_id(), ctx.function_call_id())
+                    .await
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// The user message a fresh child starts with: the task, and the run's
+    /// date (issue 4932) as the same last part every agent of the run gets.
+    fn fresh_task_content(&self, task: String) -> Content {
+        let content = Content::new("user").with_text(task);
+        match &self.application.run_clock {
+            Some(clock) => clock.append_note(content),
+            None => content,
+        }
+    }
+
+    /// A child can end normally after its approved call's dispatch record
+    /// failed (its step limit spent on that call): the run still stops here.
+    async fn fail_on_dispatch_abort(&self) -> adk_rust::Result<()> {
+        let Some(error) = self
+            .application
+            .agent
+            .model_scopes
+            .as_ref()
+            .and_then(|scopes| scopes.dispatch_abort().error())
+        else {
+            return Ok(());
+        };
+        self.send_fatal(ApplicationEventFailure::Model(error.code))
+            .await?;
+        Err(error)
+    }
+
     async fn invoke_child(
         &self,
         ctx: Arc<dyn ToolContext>,
@@ -6831,14 +6878,7 @@ impl ApplicationAgentTool {
         if pipeline_container {
             self.send_container_call(ctx.as_ref(), &arguments).await?;
         }
-        let resume = match &self.resume {
-            Some(coordinator) => {
-                coordinator
-                    .take(ctx.invocation_id(), ctx.function_call_id())
-                    .await?
-            }
-            None => None,
-        };
+        let resume = self.take_resume(ctx.as_ref()).await?;
         if let Some(resume) = &resume
             && let Some(result) = resume
                 .retained_result(
@@ -6876,7 +6916,7 @@ impl ApplicationAgentTool {
             Some(_) => return Err(tool_input_error()),
             None => (
                 local_agent as Arc<dyn Agent>,
-                Content::new("user").with_text(task),
+                self.fresh_task_content(task),
                 application_run_config(),
                 Vec::new(),
                 None,
@@ -6909,17 +6949,7 @@ impl ApplicationAgentTool {
             .await?;
         // A child can end normally after its approved call's dispatch record
         // failed (its step limit spent on that call): the run still stops here.
-        if let Some(error) = self
-            .application
-            .agent
-            .model_scopes
-            .as_ref()
-            .and_then(|scopes| scopes.dispatch_abort().error())
-        {
-            self.send_fatal(ApplicationEventFailure::Model(error.code))
-                .await?;
-            return Err(error);
-        }
+        self.fail_on_dispatch_abort().await?;
         if pipeline_container && !is_nested_interrupt_result(&result) {
             self.send_container_result(ctx.as_ref(), result.clone())
                 .await?;
