@@ -1400,7 +1400,12 @@ async fn after_the_fallback_every_definition_is_sent_whatever_is_kept_ready() {
     .await;
     run.responses.expect("an answer");
     let body = body_of(&run.captured, 0);
-    assert_eq!(names_of_sent_tools(&body).len(), 22);
+    let names = names_of_sent_tools(&body);
+    assert_eq!(names.len(), 20, "{names:?}");
+    assert!(
+        !names.contains(&CALL_TOOL.to_owned()) && !names.contains(&READ_TOOLS.to_owned()),
+        "the two tools leave in the same switch: {names:?}"
+    );
     let system = body["messages"][0]["content"].as_str().unwrap_or_default();
     assert!(!system.contains("<tool_index>"));
     assert!(control.fell_back());
