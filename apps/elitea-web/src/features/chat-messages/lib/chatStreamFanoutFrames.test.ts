@@ -200,7 +200,7 @@ describe('agent_fanout_member and agent_fanout_progress', () => {
       ],
     };
     const history = apply(seed(), member(outerStatus), member(innerStatus));
-    const actions = (history[0]?.toolActions ?? []) as readonly { id: string; name: string }[];
+    const actions = (history[0]?.toolActions ?? []) as unknown as readonly { id: string; name: string }[];
     expect(actions.map((action) => [action.id, action.name])).toEqual([
       [fanoutMemberActionId(outerCallId), 'Outer'],
       [fanoutMemberActionId(innerCallId), 'Inner'],
