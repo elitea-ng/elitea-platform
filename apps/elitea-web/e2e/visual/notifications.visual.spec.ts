@@ -4,7 +4,7 @@
  * (dark, light, narrow). The list is mocked, as in the journeys of
  * `settings.notification-center.spec.ts`: no route creates a notification, so
  * the rows are fixed here. Their times are masked (`notification-time` and
- * `time`); the day headings do not move because every row is made "now".
+ * `time`); the page clock is frozen at noon and every row is relative to it, so the day headings do not move with the time of the run.
  *
  * Baselines come only from the pinned container (`e2e/visual/README.md`).
  */
@@ -15,11 +15,18 @@ import { test } from './lib/test';
 import { BASE_URL } from '../../playwright.config';
 import { testGuid } from '../../scripts/lib/test-guids.mjs';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
-import { SNAPSHOT_TOLERANCE, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
+import { SNAPSHOT_TOLERANCE, middayToday, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
 
 const LIST_PATH_RE = /\/api\/v2\/notifications\/notifications\/prompt_lib\/[0-9a-f-]{36}/;
 const PROJECT = testGuid(7);
 const CONVERSATION = testGuid(8);
+
+/** The page's clock: today at noon, so the day headings do not depend on the time of the run (a run at 00:05 would put the older rows under "Yesterday"). */
+const NOW = middayToday();
+
+async function freezeClock(page: Page): Promise<void> {
+  await page.clock.setFixedTime(NOW);
+}
 
 interface Row {
   readonly id: string;
@@ -30,7 +37,7 @@ interface Row {
 }
 
 function row(n: number, eventType: string, meta: Record<string, unknown>, isSeen = false, minutesAgo = 2): Row {
-  return { id: testGuid(9300 + n), event_type: eventType, created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(), is_seen: isSeen, meta };
+  return { id: testGuid(9300 + n), event_type: eventType, created_at: new Date(NOW - minutesAgo * 60_000).toISOString(), is_seen: isSeen, meta };
 }
 
 const CHAIN = {
@@ -59,6 +66,7 @@ function fixture(): Row[] {
 }
 
 async function mockList(page: Page, rows: readonly Row[]): Promise<void> {
+  await freezeClock(page);
   await page.route(LIST_PATH_RE, async (route) => {
     if (route.request().method() !== 'GET') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
@@ -102,6 +110,7 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 async function useLightScheme(page: Page): Promise<void> {
+  await freezeClock(page);
   await keepThemeOffTheServer(page);
   await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   const light = page.getByRole('button', { name: 'Light', exact: true });

@@ -72,4 +72,16 @@ describe('relativeNotificationTime and notificationDay', () => {
     expect(notificationDay(new Date(2026, 11, 24, 12, 0, 0).toISOString(), at)).toBe('week');
     expect(notificationDay(new Date(2026, 11, 1, 12, 0, 0).toISOString(), at)).toBe('earlier');
   });
+
+  it('groups the rows of the visual fixture (up to 5 hours old) under Today only at midday, not at 00:05', () => {
+    // `e2e/visual/notifications.visual.spec.ts` seeds rows 4 minutes to 5 hours
+    // before its clock. With the clock at the real time of a run just after
+    // midnight the older rows are in yesterday's group; the spec freezes the page
+    // clock at noon, where all of them are today's.
+    const fiveHours = 300 * 60_000;
+    const midnightRun = new Date(2026, 11, 29, 0, 5, 0);
+    const noon = new Date(2026, 11, 29, 12, 0, 0);
+    expect(notificationDay(new Date(midnightRun.getTime() - fiveHours).toISOString(), midnightRun)).toBe('yesterday');
+    expect(notificationDay(new Date(noon.getTime() - fiveHours).toISOString(), noon)).toBe('today');
+  });
 });

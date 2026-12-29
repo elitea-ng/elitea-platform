@@ -14,7 +14,7 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { BASE_URL } from '../../../playwright.config';
+import { BASE_URL, E2E_TIMEZONE } from '../../../playwright.config';
 import { DEFAULT_PROJECT_NAME, ensureProjectSelected } from '../../fixtures/project';
 
 /**
@@ -513,4 +513,22 @@ export async function selectProject(page: Page, project: VisualProject | undefin
   await page.goto(BASE_URL + '/app/', { waitUntil: 'domcontentloaded' });
   await shellSettled(page, projectName);
   return projectName;
+}
+
+/**
+ * Today at 12:00 in the zone the browsers run in (`E2E_TIMEZONE`), as epoch
+ * milliseconds. A spec that groups by day (the notification feed) freezes the
+ * page clock at this time and makes its rows relative to it, so a run just
+ * after midnight reads the same "Today" as a run at noon.
+ */
+export function middayToday(now: number = Date.now(), zone: string = E2E_TIMEZONE): number {
+  const part = (instant: number, type: string): number => {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(instant);
+    return Number(parts.find((p) => p.type === type)?.value);
+  };
+  const asUtc = (instant: number): number =>
+    Date.UTC(part(instant, 'year'), part(instant, 'month') - 1, part(instant, 'day'), part(instant, 'hour'), part(instant, 'minute'), part(instant, 'second'));
+  const offset = asUtc(now) - Math.floor(now / 1000) * 1000;
+  const wallMidday = Date.UTC(part(now, 'year'), part(now, 'month') - 1, part(now, 'day'), 12);
+  return wallMidday - offset;
 }
