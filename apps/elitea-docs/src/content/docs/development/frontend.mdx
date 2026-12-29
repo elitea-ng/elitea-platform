@@ -34,6 +34,8 @@ Stories are read from `src/shared/ui` and `src/widgets`. The page templates in `
 
 The **Foundation** group shows the look of the web app: colours, typography, spacing, and each element in its states, light and dark next to each other. Its pages are in `src/shared/ui/foundation`, and their frame is in `src/test/foundation`. To read them, run `npx storybook dev -p 6006` in `apps/elitea-web` and open **Foundation**, **About**. The values come from the theme and the brand pack, so a page changes when they change.
 
+The published Storybook is at [elitea-ng.github.io/elitea-platform/storybook](https://elitea-ng.github.io/elitea-platform/storybook/). Each stable release updates it, and so does a manual run of `docs-pages.yml`. A merge to `main` does not.
+
 ## End-to-end tests
 
 See [Run the browser test stack](/development/e2e-stack) for bringing up the stack Playwright needs and running `npm run e2e`, `npm run e2e:chat-stream`, and `npm run e2e:visual`.

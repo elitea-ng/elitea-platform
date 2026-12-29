@@ -205,6 +205,10 @@ jobs:
             }
           done
           npm run test:storybook
+      - name: Storybook build
+        # The tests above do not run `storybook build`. docs-pages.yml does, on a
+        # stable release, and a build that fails there stops the docs as well.
+        run: npx storybook build --disable-telemetry --output-dir "$RUNNER_TEMP/storybook"
 
   desktop-journeys:
     name: Desktop journeys (harness)
