@@ -3,7 +3,10 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
 
 import { flattenConversationPages, useConversations } from '@/api/queries/conversations';
+import type { ObjectId } from '@/api/ids';
 import { useDesign } from '@/design/DesignProvider';
+import { buildRecentRows } from '@/features/chats/chatListModel';
+import { useChatRowActions } from '@/features/chats/useChatRowActions';
 import { firstNameOf, HOME_RECENTS, HomeView, homeHeaderOptions, type HomeScroll } from '@/features/home/HomeView';
 import { handOff, type ThenAction } from '@/features/intents/intentHandoff';
 import { useNotificationCount } from '@/features/notifications/NotificationBell';
@@ -11,8 +14,9 @@ import { useProjectLabel } from '@/features/projects/ProjectChip';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { canDictateOnDevice } from '@/features/speech/dictation';
 import { useActiveWorkspace } from '@/features/workspaces/activeWorkspace';
-import { formatAge } from '@/lib/time';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { useSelfProfile } from '@/state/selfIdentity';
+import { useConversationOverlay } from '@/sync/appConversationOps';
 import { GradientBackground, uiPlatform } from '@/ui';
 
 /** Opens New chat; it then dictates, or makes the chat and opens the photo or file picker, once. */
@@ -32,7 +36,11 @@ export default function HomeScreen() {
   const [scroll, setScroll] = useState<HomeScroll>('rest');
   const [dictation] = useState(canDictateOnDevice);
   const headerHeight = useHeaderHeight();
-  const all = flattenConversationPages(conversations.data?.pages);
+  const pull = usePullRefresh(conversations.refetch);
+  const openChat = (id: ObjectId) => router.push({ pathname: '/c/[id]', params: { id: String(id) } });
+  const overlay = useConversationOverlay(selection.projectId);
+  const { actions, hidden, toast } = useChatRowActions(selection.projectId, { onOpen: openChat });
+  const recents = buildRecentRows({ loaded: flattenConversationPages(conversations.data?.pages), overlay, hidden }).slice(0, HOME_RECENTS);
   const offline = conversations.data?.pages.some((page) => page.offline === true) ?? false;
   const loading = selection.projectId === null || conversations.isLoading;
   return (
@@ -55,24 +63,25 @@ export default function HomeScreen() {
         onWorkspace={() => router.push('/projects')}
         offline={offline}
         noProject={selection.noProject}
-        recents={loading && !selection.noProject ? null : all.slice(0, HOME_RECENTS).map((c) => ({ id: c.id, title: c.name, age: formatAge(c.updated_at) }))}
+        recents={loading && !selection.noProject ? null : recents}
         recentsFailed={conversations.error != null}
         onRetry={() => void conversations.refetch()}
-        onOpenChat={(id) => router.push({ pathname: '/c/[id]', params: { id: String(id) } })}
+        onOpenChat={openChat}
         onSeeAll={() => router.navigate('/chats')}
         onNewChat={() => router.push('/new')}
         onDiscover={() => router.navigate('/discover')}
         onVoice={dictation ? () => newChatThen('dictate') : null}
         onAttachPhoto={() => newChatThen('photos')}
         onAttachFile={() => newChatThen('files')}
-        refreshing={conversations.isRefetching && !conversations.isFetchingNextPage}
-        onRefresh={() => void conversations.refetch()}
+        {...pull}
+        actions={actions}
         topInset={uiPlatform === 'android' ? headerHeight : 0}
         scrollRestInset={uiPlatform === 'ios' ? headerHeight : 0}
         onScrollState={(next) => {
           if (next !== scroll) setScroll(next);
         }}
       />
+      {toast}
     </GradientBackground>
   );
 }

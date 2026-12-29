@@ -130,7 +130,7 @@ export function DiscoverView({
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={data.length === 0 ? styles.grow : styles.content}
+      contentContainerStyle={styles.content}
       data={data}
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? [styles.columns, { paddingHorizontal: margin }] : undefined}
@@ -142,7 +142,8 @@ export function DiscoverView({
           {filters}
         </>
       }
-      ListEmptyComponent={empty}
+      // Right below the header: centred in what is left of the screen, it sat under the tab bar.
+      ListEmptyComponent={<View style={styles.empty}>{empty}</View>}
       ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.state} color={colors.accent} /> : undefined}
       onEndReachedThreshold={0.5}
       onEndReached={onEndReached}
@@ -279,8 +280,8 @@ function AgentListRow({
 }
 
 const styles = StyleSheet.create({
-  grow: { flexGrow: 1 },
   content: { paddingBottom: 32 },
+  empty: { paddingTop: 40 },
   state: { padding: 32, alignItems: 'center' },
   filterBar: { flexGrow: 0, flexShrink: 0 },
   listTags: { paddingTop: 4 },

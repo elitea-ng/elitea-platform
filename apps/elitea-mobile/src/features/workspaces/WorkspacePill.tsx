@@ -6,6 +6,7 @@ import { useDesign } from '@/design/DesignProvider';
 import { displayHost } from '@/features/connect/connectFlow';
 import { useActiveWorkspace } from '@/features/workspaces/activeWorkspace';
 import { WorkspaceMark } from '@/features/workspaces/WorkspaceMark';
+import { useWorkspaceList } from '@/state/workspaceList';
 import type { BrandImage } from '@/theme/brandPack';
 import { hitSlopFor, Icon, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
 
@@ -13,11 +14,14 @@ import { hitSlopFor, Icon, ripple, Text, uiPlatform, useLayoutMargin } from '@/u
  * The active workspace under a large title (design-system §3.5): the logo mark (or a monogram
  * tile in the workspace's accent) and the host in the SYSTEM font, so the user always sees which
  * workspace a list belongs to. The bar's own title is the plain screen name: a custom title view
- * would stand beside the large title instead of taking its place on scroll. Tapping it opens the workspace switcher.
+ * would stand beside the large title instead of taking its place on scroll. Tapping it opens the
+ * workspace switcher. Only with two or more workspaces: with one there is nothing to mix up, and
+ * Home and Settings have the switcher.
  */
 export function WorkspacePill({ project, onPress }: { project?: string | null; onPress?: () => void } = {}) {
   const workspace = useActiveWorkspace();
-  if (workspace === null) return null;
+  const several = useWorkspaceList().length > 1;
+  if (workspace === null || !several) return null;
   return (
     <WorkspacePillView
       origin={workspace.origin}

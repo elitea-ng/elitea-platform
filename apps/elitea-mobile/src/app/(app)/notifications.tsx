@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import { speaksContract } from '@/api/discovery';
 import { clearNotifications, markAllSeen, markSeen, useDismissNotification, useInvalidateNotifications, useNotifications } from '@/api/queries/notifications';
 import { OfflineNotice } from '@/components/OfflineNotice';
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { applyFilter, filterOptions, type NotificationFilter } from '@/features/notifications/notificationModel';
 import { NotificationsView } from '@/features/notifications/NotificationsView';
 import { formatAge } from '@/lib/time';
@@ -22,7 +22,6 @@ import { haptic } from '@/ui';
  * "Mark all as read" (while anything is unread) and "Clear all" are above the list; clearing asks first.
  */
 export default function NotificationsScreen() {
-  const design = useDesign();
   const projectId = useSession((s) => s.projectId);
   const notifications = useNotifications(projectId);
   const invalidate = useInvalidateNotifications(projectId);
@@ -91,7 +90,7 @@ export default function NotificationsScreen() {
       onRetry={() => void notifications.refetch()}
       header={<OfflineNotice visible={offline} />}
       refreshControl={
-        <RefreshControl refreshing={notifications.isRefetching} onRefresh={() => void notifications.refetch()} tintColor={design.colors.accent} />
+        <PullRefresh refetch={notifications.refetch} />
       }
     />
   );

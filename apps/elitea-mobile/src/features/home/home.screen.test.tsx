@@ -24,8 +24,8 @@ function props(over: Partial<HomeViewProps> = {}): HomeViewProps {
     onWorkspace: jest.fn(),
     offline: false,
     recents: [
-      { id: gid(1), title: 'Elitea launch planning', age: '12m' },
-      { id: gid(2), title: '', age: '3h' },
+      { id: gid(1), name: 'Elitea launch planning', updated_at: '2026-10-07T11:48:00Z', age: '12m' },
+      { id: gid(2), name: '', updated_at: '2026-10-07T09:00:00Z', age: '3h' },
     ],
     recentsFailed: false,
     onRetry: jest.fn(),
@@ -100,6 +100,18 @@ describe('Home (docs/screens.md §2)', () => {
     expect(p.onSeeAll).toHaveBeenCalled();
   });
 
+  it('gives a recent chat the actions of the Chats tab: screen reader actions and the long-press menu', async () => {
+    const actions = { onDelete: jest.fn(async () => true), onToggleArchive: jest.fn(), onRename: jest.fn() };
+    await render(<HomeView {...props({ actions })} />);
+    const row = screen.getByTestId(`home-recent-${gid(1)}`);
+    expect(row.props.accessibilityActions.map((a: { name: string }) => a.name)).toEqual(['rename', 'archive', 'delete']);
+    await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'archive' } });
+    expect(actions.onToggleArchive).toHaveBeenCalledWith(expect.objectContaining({ id: gid(1) }));
+    await fireEvent(row, 'longPress');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+    expect(actions.onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: gid(1) }));
+  });
+
   it('with no chats yet shows the Elitea mark empty state, without a second New chat under the tab bar (and no See all)', async () => {
     await render(<HomeView {...props({ recents: [] })} />);
     expect(screen.getByRole('header', { name: 'Ask me anything' })).toBeTruthy();
@@ -138,11 +150,12 @@ describe('Home navigation bar (§4.1)', () => {
     expect(homeHeaderOptions(design, { ...base, collapsed: true }, 'ios').headerTitle).toBe('Home');
   });
 
-  it('gives the bar its material as soon as the content moves, the title only once it has collapsed', () => {
-    expect(homeHeaderOptions(design, { ...base, collapsed: false }, 'ios').headerBlurEffect).toBeUndefined();
-    expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, 'ios').headerBlurEffect).toBe('systemChromeMaterial');
+  it('gives the bar its ground as soon as the content moves, the title only once it has collapsed', () => {
+    for (const platform of ['ios', 'android'] as const) {
+      expect(homeHeaderOptions(design, { ...base, collapsed: false }, platform).headerStyle).toEqual({ backgroundColor: 'transparent' });
+      expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, platform).headerStyle).toEqual({ backgroundColor: design.colors.background });
+    }
     expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, 'ios').headerTitle).toBe('');
-    expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, 'android').headerStyle).toEqual({ backgroundColor: design.colors.background });
   });
 
   it('measures the scroll from the resting offset under the automatic iOS inset (EH-1)', () => {

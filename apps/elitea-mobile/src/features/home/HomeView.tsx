@@ -1,9 +1,13 @@
 import type { NativeStackNavigationOptions } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import { SwipeActions } from '@/components/SwipeActions';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import type { Design } from '@/design/resolve';
 import { useDesign } from '@/design/DesignProvider';
+import { ChatRowMenu, hasRowActions, rowActions, type ChatListItem, type ChatRowActions } from '@/features/chats/chatRowActions';
+import { UNTITLED } from '@/features/chats/ConversationRow';
 import { notificationBellAction } from '@/features/notifications/NotificationBell';
 import type { ActiveWorkspace } from '@/features/workspaces/activeWorkspace';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
@@ -25,13 +29,6 @@ import {
 } from '@/ui';
 import type { ObjectId } from '@/api/ids';
 
-export interface RecentChat {
-  id: ObjectId;
-  title: string;
-  /** "9:41", "Yesterday", "Sep 28". */
-  age: string;
-}
-
 /** The first word of a profile name, for the greeting ("Alex Smith" → "Alex"). */
 export function firstNameOf(name: string | null | undefined): string | null {
   const first = (name ?? '').trim().split(/\s+/)[0] ?? '';
@@ -48,7 +45,7 @@ export const HOME_TITLE_AFTER = 96;
 export const HOME_MATERIAL_AFTER = 1;
 
 /**
- * Where Home's header is: `rest` (transparent, no title), `scrolled` (the bar's material behind
+ * Where Home's header is: `rest` (transparent, no title), `scrolled` (the bar's ground behind
  * the avatar and bell, still no title) and `collapsed` (material and the inline "Home").
  */
 export type HomeScroll = 'rest' | 'scrolled' | 'collapsed';
@@ -96,8 +93,8 @@ export function homeHeaderOptions(
     headerTransparent: true,
     headerShadowVisible: false,
     headerLargeTitle: false,
-    headerBlurEffect: (scrolled || collapsed) && on === 'ios' ? 'systemChromeMaterial' : undefined,
-    headerStyle: on === 'android' ? { backgroundColor: scrolled || collapsed ? design.colors.background : 'transparent' } : undefined,
+    // The app's own ground, not the system's grey material: that reads as a block on a dark workspace.
+    headerStyle: { backgroundColor: scrolled || collapsed ? design.colors.background : 'transparent' },
     headerTitleStyle: { color: design.colors.textPrimary },
     headerLeft: () => <HeaderAvatar name={userName} uri={avatarUri} onPress={onAvatar} />,
     ...headerActionOptions([{ ...notificationBellAction(unseen), onPress: onBell }], design, on),
@@ -133,7 +130,9 @@ export interface HomeViewProps {
    */
   noProject?: boolean;
   /** Null while loading. */
-  recents: readonly RecentChat[] | null;
+  recents: readonly ChatListItem[] | null;
+  /** What a recent chat can do by swipe and long press: as on the Chats tab. */
+  actions?: ChatRowActions | null;
   recentsFailed: boolean;
   onRetry: () => void;
   onOpenChat: (id: ObjectId) => void;
@@ -168,6 +167,7 @@ export function HomeView({
   offline,
   noProject = false,
   recents,
+  actions = null,
   recentsFailed,
   onRetry,
   onOpenChat,
@@ -186,6 +186,7 @@ export function HomeView({
   const design = useDesign();
   const { colors } = design;
   const margin = useLayoutMargin();
+  const [menu, setMenu] = useState<ChatListItem | null>(null);
   const onScroll = onScrollState
     ? (event: NativeSyntheticEvent<NativeScrollEvent>) => onScrollState(homeScrollState(event.nativeEvent, scrollRestInset))
     : undefined;
@@ -289,27 +290,40 @@ export function HomeView({
           ) : (
             <View style={styles.recents}>
               {recents.slice(0, HOME_RECENTS).map((chat) => (
-                <RecentRow key={chat.id} chat={chat} onPress={() => onOpenChat(chat.id)} />
+                <RecentRow key={chat.id} chat={chat} actions={actions} onPress={() => onOpenChat(chat.id)} onMenu={() => setMenu(chat)} />
               ))}
             </View>
           )}
         </View>
       )}
+      <ChatRowMenu row={menu} actions={actions} onClose={() => setMenu(null)} />
     </ScrollView>
   );
 }
 
-/** A "Recent chats" row (§4.4): glass, radius 16, a chat tile, the title and age, the arrow (visual). */
-function RecentRow({ chat, onPress }: { chat: RecentChat; onPress: () => void }) {
+/** A "Recent chats" row (§4.4): glass, radius 16, a chat tile, the title and age, the arrow (visual); the Chats tab's swipe and long press. */
+function RecentRow({ chat, actions, onPress, onMenu }: { chat: ChatListItem; actions: ChatRowActions | null; onPress: () => void; onMenu: () => void }) {
   const design = useDesign();
-  const title = chat.title || 'Untitled conversation';
+  const title = chat.name || UNTITLED;
+  const { pin, rename, archive, fork, remove } = rowActions(chat, actions);
+  const ios = uiPlatform === 'ios';
   return (
+    <SwipeActions
+      radius={design.radius.listRow}
+      trailingPrimary={archive}
+      trailing={ios || archive === null ? remove : null}
+      extra={[pin, rename, fork, !ios && archive !== null ? remove : null].filter((a) => a !== null)}>
+      {(a11y) => (
     <Pressable
       testID={`home-recent-${chat.id}`}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${chat.age}`}
       accessibilityHint="Opens the chat"
+      accessibilityActions={a11y.accessibilityActions}
+      onAccessibilityAction={a11y.onAccessibilityAction}
+      accessibilityState={a11y.accessibilityState}
       onPress={onPress}
+      onLongPress={hasRowActions(actions) ? onMenu : undefined}
       android_ripple={ripple(design)}
       style={({ pressed }) => (pressed && uiPlatform === 'ios' ? styles.pressed : null)}>
       <GlassSurface radius={design.radius.listRow} style={[styles.recent, { minHeight: Math.max(64, hitTarget()) }]}>
@@ -332,6 +346,8 @@ function RecentRow({ chat, onPress }: { chat: RecentChat; onPress: () => void })
         <ArrowButton size={36} />
       </GlassSurface>
     </Pressable>
+      )}
+    </SwipeActions>
   );
 }
 

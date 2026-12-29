@@ -1,15 +1,13 @@
 import { router, type Href } from 'expo-router';
-import { RefreshControl } from 'react-native';
 
 import { useWikiToolkits } from '@/api/queries/wikis';
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { WikiListView } from '@/features/wiki/WikiViews';
 import { useOnline } from '@/lib/network';
 import { useSession } from '@/state/session';
 
 /** Settings → Wikis (#3994 L9): the selected project's DeepWikis, read only. Online only. */
 export default function WikisScreen() {
-  const { colors } = useDesign();
   const projectId = useSession((s) => s.projectId);
   const online = useOnline();
   const wikis = useWikiToolkits(projectId, online);
@@ -26,7 +24,7 @@ export default function WikisScreen() {
       wikis={wikis.data ?? []}
       onOpen={(wiki) => router.push({ pathname: '/wiki/[toolkitId]', params: { toolkitId: String(wiki.id) } } as Href)}
       onRetry={() => void wikis.refetch()}
-      refreshControl={<RefreshControl refreshing={wikis.isRefetching} onRefresh={() => void wikis.refetch()} tintColor={colors.accent} />}
+      refreshControl={<PullRefresh refetch={wikis.refetch} />}
     />
   );
 }

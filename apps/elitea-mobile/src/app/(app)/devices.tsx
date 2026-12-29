@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import { deviceErrorText, revokeDevice, useDevices, useForgetDevice, type NativeDevice } from '@/api/queries/devices';
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { displayHost } from '@/features/connect/connectFlow';
 import { DevicesView } from '@/features/settings/DevicesView';
 import { formatAge } from '@/lib/time';
@@ -15,7 +15,6 @@ import { haptic } from '@/ui';
  * only; the list lives in memory.
  */
 export default function DevicesScreen() {
-  const { colors } = useDesign();
   const origin = useSession((s) => s.serverOrigin);
   const devices = useDevices(origin !== null);
   const forget = useForgetDevice();
@@ -68,7 +67,7 @@ export default function DevicesScreen() {
       banner={banner}
       onRevoke={onRevoke}
       onRetry={() => void devices.refetch()}
-      refreshControl={<RefreshControl refreshing={devices.isRefetching} onRefresh={() => void devices.refetch()} tintColor={colors.accent} />}
+      refreshControl={<PullRefresh refetch={devices.refetch} />}
     />
   );
 }

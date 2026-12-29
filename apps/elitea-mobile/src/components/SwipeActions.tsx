@@ -1,19 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, PanResponder, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
 
 import type { SwipeRowA11y } from '@/components/SwipeToDelete';
 import { useDesign } from '@/design/DesignProvider';
 import { haptic, Icon, Text, type IconName } from '@/ui';
 
 /**
- * A list row with a swipe action on each side (docs/design-system.md §4.11), core PanResponder
- * and Animated like `SwipeToDelete`:
+ * A list row with swipe actions (docs/design-system.md §4.11), core PanResponder and Animated
+ * like `SwipeToDelete`:
  * - `leading` (drag right; iOS only in the Chats list): a toggle such as Pin. Past the
  *   threshold the row springs back and the action runs; the row stays.
- * - `trailing` (drag left): a removal such as Delete. Past the threshold the row slides out
- *   and the action runs; it resolves false when nothing was removed (the user cancelled the
- *   confirmation, the action failed) and the row slides back.
- * Crossing the threshold plays the swipe haptic once (§1.10). Vertical drags stay with the list.
+ * - `trailing` (drag left): a removal such as Delete.
+ * - `trailingPrimary` (drag left): the milder way to clear a row, such as Archive.
+ * With both, a short drag opens the row on two buttons (a tap on the row closes it), and a full
+ * swipe runs the primary one, never Delete. With one, a drag past the threshold runs it.
+ * Then the row slides out; when the action resolves false (cancelled, failed) it slides back.
+ * Crossing a threshold plays the swipe haptic once (§1.10). Vertical drags stay with the list.
  *
  * Every swipe action, plus `extra` actions (Rename), is also a named accessibility action on
  * the row's own accessible element (through `children`), because swipes are invisible to
@@ -31,8 +33,21 @@ export interface RowAction {
 }
 
 export const SWIPE_ACTION_FRACTION = 0.3;
+/** With two trailing buttons: how far a full swipe goes, as a part of the row's width. */
+export const SWIPE_FULL_FRACTION = 0.6;
+/** The width of one trailing button. */
+export const SWIPE_BUTTON_WIDTH = 84;
 const FLING_VELOCITY = 0.8;
 const START_SLOP = 12;
+
+interface Bound {
+  leading: RowAction | null;
+  primary: RowAction | null;
+  trailing: RowAction | null;
+  setBusy: (busy: boolean) => void;
+  setOpen: (open: boolean) => void;
+  setFull: (full: boolean) => void;
+}
 
 interface Controller {
   offset: Animated.Value;
@@ -41,19 +56,21 @@ interface Controller {
   width: number;
   busy: boolean;
   armed: boolean;
-  leading: RowAction | null;
-  trailing: RowAction | null;
-  setBusy: (busy: boolean) => void;
-  bind: (leading: RowAction | null, trailing: RowAction | null, setBusy: (busy: boolean) => void) => void;
-  setWidth: (width: number) => void;
+  now: Bound;
   responder: ReturnType<typeof PanResponder.create>;
-  runTrailing: () => Promise<void>;
+  close: () => void;
+  runTrailing: (action: RowAction | null) => Promise<void>;
   runLeading: () => Promise<void>;
 }
 
+/** The one open row: another row's swipe, or a tap on this one, closes it. */
+let openRow: Controller | null = null;
+
 function createController(): Controller {
-  const spring = () => Animated.spring(ctl.offset, { toValue: 0, useNativeDriver: true }).start();
-  const past = (dx: number) => Math.abs(dx) > ctl.width * SWIPE_ACTION_FRACTION;
+  const moveTo = (toValue: number) => Animated.spring(ctl.offset, { toValue, useNativeDriver: true, overshootClamping: true }).start();
+  const two = () => ctl.now.primary !== null && ctl.now.trailing !== null;
+  const left = () => ctl.now.primary ?? ctl.now.trailing;
+  const past = (dx: number) => Math.abs(dx) > ctl.width * (dx < 0 && two() ? SWIPE_FULL_FRACTION : SWIPE_ACTION_FRACTION);
   const offset = new Animated.Value(0);
   const ctl: Controller = {
     offset,
@@ -62,35 +79,30 @@ function createController(): Controller {
     width: 1,
     busy: false,
     armed: false,
-    leading: null,
-    trailing: null,
-    setBusy: () => {},
-    bind: (leading, trailing, setBusy) => {
-      ctl.leading = leading;
-      ctl.trailing = trailing;
-      ctl.setBusy = setBusy;
-    },
-    setWidth: (width) => {
-      ctl.width = Math.max(1, width);
+    now: { leading: null, primary: null, trailing: null, setBusy: () => {}, setOpen: () => {}, setFull: () => {} },
+    close: () => {
+      if (openRow === ctl) openRow = null;
+      ctl.now.setOpen(false);
+      ctl.now.setFull(false);
+      moveTo(0);
     },
     runLeading: async () => {
-      const action = ctl.leading;
+      const action = ctl.now.leading;
       if (action === null || ctl.busy) return;
       ctl.busy = true;
-      ctl.setBusy(true);
+      ctl.now.setBusy(true);
       try {
         await action.run();
       } catch {
         // The action reports its own failure.
       }
       ctl.busy = false;
-      ctl.setBusy(false);
+      ctl.now.setBusy(false);
     },
-    runTrailing: async () => {
-      const action = ctl.trailing;
+    runTrailing: async (action) => {
       if (action === null || ctl.busy) return;
       ctl.busy = true;
-      ctl.setBusy(true);
+      ctl.now.setBusy(true);
       let removed = false;
       try {
         removed = (await action.run()) === true;
@@ -98,71 +110,91 @@ function createController(): Controller {
         removed = false;
       }
       ctl.busy = false;
-      ctl.setBusy(false);
-      if (!removed) spring();
+      ctl.now.setBusy(false);
+      if (!removed) ctl.close();
     },
     responder: PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) =>
         !ctl.busy &&
         Math.abs(g.dx) > Math.abs(g.dy) * 1.5 &&
-        ((g.dx < -START_SLOP && ctl.trailing !== null) || (g.dx > START_SLOP && ctl.leading !== null)),
+        ((g.dx < -START_SLOP && left() !== null) || (g.dx > START_SLOP && ctl.now.leading !== null)),
       onPanResponderGrant: () => {
+        openRow?.close();
         ctl.armed = false;
       },
       onPanResponderMove: (_, g) => {
-        const dx = g.dx < 0 ? (ctl.trailing ? g.dx : 0) : ctl.leading ? g.dx : 0;
+        const dx = g.dx < 0 ? (left() ? g.dx : 0) : ctl.now.leading ? g.dx : 0;
         ctl.offset.setValue(dx);
         const armed = past(dx);
         if (armed && !ctl.armed) haptic('swipeActionThreshold');
+        if (armed !== ctl.armed) ctl.now.setFull(armed && dx < 0 && two());
         ctl.armed = armed;
       },
       onPanResponderRelease: (_, g) => {
-        const toTrailing = ctl.trailing !== null && g.dx < 0 && (past(g.dx) || g.vx < -FLING_VELOCITY);
-        const toLeading = ctl.leading !== null && g.dx > 0 && (past(g.dx) || g.vx > FLING_VELOCITY);
-        if (toTrailing) {
+        const flungLeft = g.vx < -FLING_VELOCITY;
+        if (left() !== null && g.dx < 0 && (past(g.dx) || (flungLeft && !two()))) {
           Animated.timing(ctl.offset, { toValue: -ctl.width, duration: 160, useNativeDriver: true }).start(() => {
-            void ctl.runTrailing();
+            void ctl.runTrailing(left());
           });
           return;
         }
-        spring();
-        if (toLeading) void ctl.runLeading();
+        if (two() && g.dx < 0 && (-g.dx > SWIPE_BUTTON_WIDTH || flungLeft)) {
+          openRow = ctl;
+          ctl.now.setOpen(true);
+          moveTo(-2 * SWIPE_BUTTON_WIDTH);
+          return;
+        }
+        moveTo(0);
+        if (ctl.now.leading !== null && g.dx > 0 && (past(g.dx) || g.vx > FLING_VELOCITY)) void ctl.runLeading();
       },
-      onPanResponderTerminate: spring,
+      onPanResponderTerminate: () => ctl.close(),
     }),
   };
   return ctl;
 }
 
 export function SwipeActions({
-  leading,
-  trailing,
+  leading = null,
+  trailing = null,
+  trailingPrimary = null,
   extra = [],
+  radius,
   testID,
   children,
 }: {
   leading?: RowAction | null;
   trailing?: RowAction | null;
+  /** Shown beside `trailing`, and what a full swipe does (Archive). */
+  trailingPrimary?: RowAction | null;
   /** Actions with no swipe (Rename): accessibility actions only, next to the swipe ones. */
   extra?: readonly RowAction[];
+  /** A row that is a card of its own (Home): its corners, and no ground of the row's own at rest. */
+  radius?: number;
   testID?: string;
   children: (a11y: SwipeRowA11y) => ReactNode;
 }) {
   const { colors } = useDesign();
   const [ctl] = useState(createController);
   const [busy, setBusy] = useState(false);
-  const lead = leading ?? null;
-  const trail = trailing ?? null;
+  const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(false);
   useEffect(() => {
-    ctl.bind(lead, trail, setBusy);
-  }, [ctl, lead, trail]);
+    ctl.now = { leading, primary: trailingPrimary, trailing, setBusy, setOpen, setFull };
+  }, [ctl, leading, trailingPrimary, trailing]);
+  useEffect(
+    () => () => {
+      if (openRow === ctl) openRow = null;
+    },
+    [ctl],
+  );
 
-  const all = [lead, ...extra, trail].filter((a): a is RowAction => a !== null);
+  const all = [leading, ...extra, trailingPrimary, trailing].filter((a): a is RowAction => a !== null);
   const onAction = (event: AccessibilityActionEvent) => {
     const name = event.nativeEvent.actionName;
     if (ctl.busy) return;
-    if (trail && name === trail.name) void ctl.runTrailing();
-    else if (lead && name === lead.name) void ctl.runLeading();
+    if (leading && name === leading.name) void ctl.runLeading();
+    else if (trailing && name === trailing.name) void ctl.runTrailing(trailing);
+    else if (trailingPrimary && name === trailingPrimary.name) void ctl.runTrailing(trailingPrimary);
     else void extra.find((a) => a.name === name)?.run();
   };
   const a11y: SwipeRowA11y = {
@@ -170,43 +202,73 @@ export function SwipeActions({
     onAccessibilityAction: all.length > 0 ? onAction : undefined,
     accessibilityState: busy ? { busy: true } : undefined,
   };
-  const swipeable = lead !== null || trail !== null;
+  const swipeable = leading !== null || trailing !== null || trailingPrimary !== null;
+  const card = radius === undefined ? null : ({ borderRadius: radius, borderCurve: 'continuous', overflow: 'hidden' } as const);
   return (
-    <View testID={testID} onLayout={(e) => ctl.setWidth(e.nativeEvent.layout.width)}>
-      {lead ? (
+    <View
+      testID={testID}
+      style={card}
+      onLayout={(e) => {
+        ctl.width = Math.max(1, e.nativeEvent.layout.width);
+      }}>
+      {leading ? (
         // Pin: the `secondarySoft` / `secondarySoftOn` pair (a proven 4.5:1 pair, §2.1), shown
         // only while the row moves right.
         <Animated.View
-          style={[StyleSheet.absoluteFill, styles.behind, styles.start, { backgroundColor: colors.secondarySoft, opacity: ctl.leadOpacity }]}
+          style={[StyleSheet.absoluteFill, styles.behind, { backgroundColor: colors.secondarySoft, opacity: ctl.leadOpacity }]}
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden>
-          <Icon name={lead.icon} size={20} color={colors.secondarySoftOn} />
+          <Icon name={leading.icon} size={20} color={colors.secondarySoftOn} />
           <Text variant="subheadline" color={colors.secondarySoftOn} style={styles.behindText}>
-            {lead.label}
+            {leading.label}
           </Text>
         </Animated.View>
       ) : null}
-      {trail ? (
+      {trailing || trailingPrimary ? (
+        // Hidden from screen readers: they have the same actions on the row itself.
         <Animated.View
-          style={[StyleSheet.absoluteFill, styles.behind, styles.end, { backgroundColor: colors.danger, opacity: ctl.trailOpacity }]}
+          pointerEvents={open ? 'auto' : 'none'}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.buttons,
+            { backgroundColor: trailingPrimary ? colors.secondarySoft : colors.danger, opacity: ctl.trailOpacity },
+          ]}
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden>
-          <Icon name={trail.icon} size={20} tone="dangerOn" />
-          <Text variant="subheadline" tone="dangerOn" style={styles.behindText}>
-            {trail.label}
-          </Text>
+          {trailingPrimary ? <SwipeButton action={trailingPrimary} onPress={() => void ctl.runTrailing(trailingPrimary)} /> : null}
+          {trailing && !full ? <SwipeButton action={trailing} danger onPress={() => void ctl.runTrailing(trailing)} /> : null}
         </Animated.View>
       ) : null}
-      <Animated.View style={{ transform: [{ translateX: ctl.offset }], backgroundColor: colors.surface }} {...(swipeable ? ctl.responder.panHandlers : {})}>
+      <Animated.View
+        style={[{ transform: [{ translateX: ctl.offset }] }, card, radius === undefined ? { backgroundColor: colors.surface } : null]}
+        {...(swipeable ? ctl.responder.panHandlers : {})}>
+        {radius === undefined ? null : (
+          // A glass card is see-through: a ground under it while it moves over the buttons.
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, opacity: Animated.add(ctl.leadOpacity, ctl.trailOpacity) }]} />
+        )}
         {children(a11y)}
+        {open ? <View testID="swipe-close" style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} onResponderGrant={ctl.close} /> : null}
       </Animated.View>
     </View>
   );
 }
 
+function SwipeButton({ action, danger = false, onPress }: { action: RowAction; danger?: boolean; onPress: () => void }) {
+  const { colors } = useDesign();
+  const color = danger ? colors.dangerOn : colors.secondarySoftOn;
+  return (
+    <Pressable testID={`swipe-${action.name}`} onPress={onPress} style={[styles.button, { backgroundColor: danger ? colors.danger : colors.secondarySoft }]}>
+      <Icon name={action.icon} size={20} color={color} />
+      <Text variant="footnote" color={color} style={styles.behindText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+        {action.label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  behind: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20 },
-  start: { justifyContent: 'flex-start' },
-  end: { justifyContent: 'flex-end' },
+  behind: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6, paddingHorizontal: 20 },
+  buttons: { flexDirection: 'row', justifyContent: 'flex-end' },
+  button: { width: SWIPE_BUTTON_WIDTH, alignItems: 'center', justifyContent: 'center', gap: 4 },
   behindText: { fontWeight: '600' },
 });

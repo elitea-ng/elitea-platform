@@ -21,7 +21,7 @@ export default function DesignHomePreview() {
   const [now] = useState(() => Date.now());
   const [scroll, setScroll] = useState<HomeScroll>('rest');
   const headerHeight = useHeaderHeight();
-  const recents = params.empty === '1' ? [] : SAMPLE_CHATS.slice(0, HOME_RECENTS).map((c) => sampleChatRow(c, now)).map((c) => ({ id: c.id, title: c.name, age: formatAge(c.updated_at, now) }));
+  const recents = params.empty === '1' ? [] : SAMPLE_CHATS.slice(0, HOME_RECENTS).map((c) => sampleChatRow(c, now)).map((c) => ({ ...c, age: formatAge(c.updated_at, now) }));
   return (
     <GradientBackground>
       <Stack.Screen

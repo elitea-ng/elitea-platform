@@ -246,7 +246,9 @@ message goes.
   again. Opening a chat marks it read.
 - **Avatar:** the agent icon if it has one, else the Elitea mark (with the single-use
   rule, design-system §4.6 and §5), else a monogram.
-- Swipe actions follow design-system §4.11 (as built: §13). Long-press opens Pin, Rename,
+- The pull-to-refresh spinner shows only for a refresh the person pulled (`PullRefresh`), never
+  for a list that reads again on its own.
+- Swipe actions follow design-system §4.11 (as built: §13), here and on Home's recent chats. Long-press opens Pin, Rename,
   Fork, Archive and Delete. Pin and Rename need client contract 1.4. Fork (client contract
   1.11) copies the whole chat into a new one and opens it; it needs a connection. Archive needs client contract
   1.10 and the permission the web app checks (`models.chat.conversation.edit`); it is queued

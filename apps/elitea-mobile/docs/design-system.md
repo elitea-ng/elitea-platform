@@ -459,7 +459,10 @@ The derived soft and bubble values pass too.
   - the Home header's workspace pill
   - the Settings → Workspace row
   - the lock screen
-  - every approval card ("Running on acme.example.com").
+  - every approval card ("Running on acme.example.com")
+  - with two or more workspaces on the device: every signed-in header, as text under the title,
+    and a pill under the large title of Chats and Marketplace. With one workspace these are
+    left out; the switcher is on Home and in Settings only.
 - The logo is never placed over or behind the Elitea mark, and the Elitea mark is never placed over
   the logo (§5).
 - The workspace name is never shown as the app name. The app name stays "Elitea AI" on
@@ -1176,10 +1179,12 @@ Landed on `feat/conversation-list`:
   the pin glyph in `secondary` as its leading element and "pinned" in its spoken label, never the
   glyph alone (§4.4).
 - **Swipe actions (§4.11).** iOS: the leading swipe toggles Pin/Unpin (`secondarySoft` fill,
-  `secondarySoftOn` icon and label, a proven pair), the trailing swipe Deletes (`danger`). There
-  is no Archive in the contract, so the trailing swipe is Delete, and it always asks first
-  (the system alert); a full swipe therefore never deletes on its own. Android: the trailing
-  swipe only (M3 has no leading swipe actions); Pin and Rename are in the long-press menu. The
+  `secondarySoftOn` icon and label, a proven pair), the trailing swipe opens Archive
+  (`secondarySoft`) and Delete (`danger`) as buttons, and a full swipe archives. Delete always
+  asks first (the system alert); both offer an Undo. Without the archive permission (or before
+  client contract 1.10) the trailing swipe is Delete alone. Android: one trailing swipe, Archive
+  where it is possible, else Delete; the rest is in the long-press menu. Home's recent chats have
+  the same trailing swipe and long press; Pin has no swipe there (Home does not show pins). The
   threshold haptic plays once when a swipe crosses it (§1.10). `SwipeActions` is the two-sided
   sibling of `SwipeToDelete`.
 - **Long press** opens `ActionMenu` with Pin/Unpin, Rename and Delete; the same three are the
