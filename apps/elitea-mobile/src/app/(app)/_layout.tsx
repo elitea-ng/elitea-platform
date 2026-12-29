@@ -6,7 +6,7 @@ import { Button, sheetOptions } from '@/ui';
 import { useQuickActions } from '@/features/quickActions/useQuickActions';
 import { useWidgetSnapshot } from '@/features/surfaces/useWidgetSnapshot';
 import { useAppIntentHandler } from '@/features/intents/useAppIntentHandler';
-import { workspaceHeaderOptions } from '@/features/workspaces/workspaceHeader';
+import { solidHeaderOptions, workspaceHeaderOptions, workspaceTitleBeside } from '@/features/workspaces/workspaceHeader';
 import { useSelfIdentityRefresh } from '@/state/selfIdentity';
 import { useTelemetryNotice } from '@/telemetry/useTelemetryNotice';
 
@@ -41,7 +41,16 @@ export default function AppLayout() {
     <Stack screenOptions={workspaceHeaderOptions}>
       {/* Its title is the back label of every screen above the tabs. */}
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
-      <Stack.Screen name="c/[id]" options={{ title: 'Conversation' }} />
+      {/* Its list is inverted: the system's blur at the edges of a scroll view would cover all of it. */}
+      <Stack.Screen
+        name="c/[id]"
+        options={{
+          title: 'Conversation',
+          ...solidHeaderOptions(design),
+          ...workspaceTitleBeside(210),
+          scrollEdgeEffects: { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' },
+        }}
+      />
       <Stack.Screen name="projects" options={{ title: 'Projects', ...switcher }} />
       <Stack.Screen name="workspaces" options={{ title: 'Workspaces', ...switcher }} />
       {/* Rename a chat (client contract 1.4): a sheet with Cancel and Save in its bar (§4.10). */}
@@ -53,6 +62,7 @@ export default function AppLayout() {
         name="new"
         options={{
           title: 'New chat',
+          ...solidHeaderOptions(design),
           presentation: 'modal',
           headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
         }}

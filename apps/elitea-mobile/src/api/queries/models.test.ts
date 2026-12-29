@@ -79,7 +79,8 @@ describe('models', () => {
       startConversationWithModel(gid(90107), { name: 'shared/big', displayName: 'Big', projectId: gid(1), isDefault: false }, client),
     ).resolves.toEqual({ id: gid(5) });
     expect(JSON.parse(calls[0].body)).toEqual({
-      name: 'Big',
+      // Not the model's name: the chat gets its title after the first answer.
+      name: 'New Chat',
       is_private: true,
       participants: [
         {

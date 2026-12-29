@@ -29,6 +29,7 @@ import { clearSelectedChat, selectChat, useSelectedChat } from '@/features/chats
 import { isTwoPane, listPaneWidth, useScreenWidth } from '@/features/chats/twoPane';
 import { HANDOFF_CONTRACT } from '@/features/localWork/model';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
+import { workspaceTitleBeside } from '@/features/workspaces/workspaceHeader';
 import { WorkspacePill } from '@/features/workspaces/WorkspacePill';
 import { log } from '@/lib/log';
 import { useCoarseClock } from '@/lib/useCoarseClock';
@@ -151,7 +152,7 @@ export default function ConversationsScreen() {
   // Two panes share one navigation bar: an inline title there, so the bar keeps one height and
   // the detail column (which starts under it) does not move while the list scrolls.
   const header = (
-    <Stack.Screen options={{ ...searchBarOptions(design, { placeholder: 'Search chats', onChange: setQuery }), headerLargeTitle: !twoPane }} />
+    <Stack.Screen options={{ ...searchBarOptions(design, { placeholder: 'Search chats', onChange: setQuery }), headerLargeTitle: !twoPane, ...workspaceTitleBeside(BAR_BUTTONS_WIDTH) }} />
   );
 
   if (selection.noProject) {
@@ -371,6 +372,9 @@ export default function ConversationsScreen() {
     </>
   );
 }
+
+/** The project button on one side, notifications and New chat on the other. */
+const BAR_BUTTONS_WIDTH = 290;
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
