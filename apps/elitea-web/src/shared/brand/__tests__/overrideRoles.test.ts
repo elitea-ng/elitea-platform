@@ -61,6 +61,7 @@ const READS: Record<string, string[]> = {
     'MuiButton | secondary | color',
     'MuiButton | iconCounter | color',
     'MuiButton | iconLabel | color',
+    'MuiButton | root | &.-disabled .CircularProgress-root | color',
     'MuiButton | tertiary | &:hover, &:focus-visible | color',
     'MuiButton | elitea secondary | color',
     'MuiButton | elitea tertiary | &:hover, &:focus-visible | color',
@@ -110,7 +111,6 @@ const READS: Record<string, string[]> = {
     'MuiSelect | standard | &:not(.-error).Input-underline.-disabled:before | borderBottom',
   ],
   primary: [
-    'MuiButton | root | & .CircularProgress-root | color',
     'MuiChip | filled primary | background',
   ],
   success: [

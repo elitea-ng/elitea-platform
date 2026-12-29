@@ -8,7 +8,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -58,7 +58,7 @@ const MODEL = {
   data: { name: 'gpt-4o', ai_credentials: { elitea_title: 'main_openai', private: false } },
 };
 
-function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown[]>; failList?: number } = {}): void {
+function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown[]>; failList?: number; permissionsAfter?: Promise<void>; onList?: () => void; ownModels?: boolean } = {}): void {
   const rows = options.rows ?? { ai_credentials: [PROVIDER], llm: [MODEL] };
   server.use(
     http.get(`${BASE}/configurations/models/${PROJECT_ID}`, ({ request }) =>
@@ -68,11 +68,15 @@ function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown
       if (options.failList !== undefined) return HttpResponse.json({ message: 'down' }, { status: options.failList });
       const section = new URL(request.url).searchParams.get('section') ?? '';
       const items = rows[section] ?? [];
+      options.onList?.();
       return HttpResponse.json({ total: items.length, items });
     }),
-    http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT_ID}`, () =>
-      HttpResponse.json(options.canEdit === false ? [] : [{ name: PERMISSIONS.configuration.update, enabled: true }]),
-    ),
+    // Stated here: the generated default answers this one at random, and the page offers "Add" by it.
+    http.get(`${BASE}/elitea_core/runtime_capabilities`, () => HttpResponse.json({ allow_project_own_llms: options.ownModels ?? true })),
+    http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT_ID}`, async () => {
+      await options.permissionsAfter;
+      return HttpResponse.json(options.canEdit === false ? [] : [{ name: PERMISSIONS.configuration.update, enabled: true }]);
+    }),
   );
 }
 
@@ -118,6 +122,27 @@ describe('AI Providers', () => {
     expect(screen.queryByRole('button', { name: 'Request a model connection' })).not.toBeInTheDocument();
   });
 
+  it('says nothing about what the caller may do before the server has answered', async () => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let listed = false;
+    mockBackend({ permissionsAfter: held, onList: () => (listed = true) });
+    renderPage();
+
+    await waitFor(() => expect(listed).toBe(true));
+    expect(await screen.findByText('AI Providers')).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-providers-read-only')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request a model connection' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('add-open')).not.toBeInTheDocument();
+
+    answer();
+    expect(await screen.findByTestId('add-open')).toBeInTheDocument();
+    expect(await screen.findByTestId('provider-p-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-providers-read-only')).not.toBeInTheDocument();
+  });
+
   it('names the kinds with no model in one line instead of drawing empty fields', async () => {
     mockBackend();
     renderPage();
@@ -157,6 +182,16 @@ describe('AI Providers', () => {
     for (const prefix of ['model-edit-', 'model-remove-', 'model-default-', 'provider-edit-', 'provider-remove-', 'provider-add-model-', 'configuration-revalidate-']) {
       expect(document.querySelector(`[data-testid^="${prefix}"]`), prefix).toBeNull();
     }
+  });
+
+  it('offers the request instead of "Add" when the deployment keeps models at the platform level', async () => {
+    mockBackend({ ownModels: false });
+    renderPage();
+
+    expect(await screen.findByTestId('ai-providers-platform-level')).toHaveTextContent(/platform level/i);
+    expect(screen.getByRole('button', { name: 'Request a model connection' })).toBeInTheDocument();
+    expect(screen.queryByTestId('add-open')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ai-providers-read-only')).not.toBeInTheDocument();
   });
 
   it('shows a first-run state with a way to connect a provider when the project has none', async () => {

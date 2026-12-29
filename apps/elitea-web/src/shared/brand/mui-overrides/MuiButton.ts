@@ -169,11 +169,11 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       // BaseBtn.jsx:369-399
       props: { variant: 'iconLabel' },
       style: ({ theme }) => ({
-        gap: '0.375rem',
+        gap: theme.spacing(1),
         borderRadius: theme.vars.shape.radiusLg,
         border: `0.0625rem solid ${theme.vars.palette.role.border}`,
-        paddingLeft: '0.75rem',
-        paddingRight: '0.75rem',
+        paddingLeft: theme.spacing(1.5),
+        paddingRight: theme.spacing(1.5),
         backgroundColor: theme.vars.palette.background.button.iconLabelButton.default,
         color: theme.vars.palette.role.text,
         '&:hover, &:focus-visible': {
@@ -193,8 +193,8 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       style: ({ theme }) => ({
         minWidth: '1.75rem',
         borderRadius: theme.vars.shape.radiusLg,
-        gap: '0.625rem',
-        padding: '0.375rem 1rem',
+        gap: theme.spacing(1),
+        padding: theme.spacing(0.5, 2),
         backgroundColor: 'transparent',
         color: theme.vars.palette.text.default,
         '--btn-icon-fill': theme.vars.palette.icon.fill.default,
@@ -235,7 +235,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       // file header for why the four colours below are separate entries).
       props: { variant: 'elitea' },
       style: ({ theme }) => ({
-        padding: '0.375rem 1rem',
+        padding: theme.spacing(0.5, 2),
         borderRadius: theme.vars.shape.radiusPill,
       }),
     },
@@ -280,8 +280,8 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         backgroundColor: 'transparent',
         minWidth: '1.75rem',
         borderRadius: theme.vars.shape.radiusLg,
-        padding: '0.375rem 0.75rem',
-        gap: '0.625rem',
+        padding: theme.spacing(0.5, 1.5),
+        gap: theme.spacing(1),
         '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.background.button.tertiary.hover, color: theme.vars.palette.role.text },
         '&:active': { color: theme.vars.palette.role.textMuted, backgroundColor: theme.vars.palette.background.button.tertiary.pressed },
         '&:disabled': { color: theme.vars.palette.text.button.disabled, backgroundColor: 'transparent' },
@@ -294,7 +294,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         color: theme.vars.palette.text.button.primary,
         backgroundColor: theme.vars.palette.background.button.alarm.default,
         borderRadius: theme.vars.shape.radiusLg,
-        gap: '0.625rem',
+        gap: theme.spacing(1),
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.alarm.hover,
         },
@@ -315,8 +315,8 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       style: ({ theme }) => ({
         minWidth: '1.75rem',
         borderRadius: theme.vars.shape.radiusLg,
-        padding: '0.375rem',
-        gap: '0.625rem',
+        padding: theme.spacing(0.5, 1),
+        gap: theme.spacing(1),
         backgroundColor: 'transparent',
         color: theme.vars.palette.text.default,
         '&:hover, &:focus-visible': {

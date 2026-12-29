@@ -19,7 +19,7 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
       display: 'flex',
       height: '1.75rem',
       width: '1.75rem',
-      padding: theme.spacing(0.75),
+      padding: theme.spacing(0.5),
       alignItems: 'center',
       justifyContent: 'center',
       gap: theme.spacing(0.5),
@@ -73,7 +73,7 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
         // Baseline `IconButton.jsx:66,122` is `16px` on a 28px-tall box — a
         // full pill. `radiusMd` (8px) rendered these as rounded rectangles.
         borderRadius: theme.vars.shape.radiusPill,
-        padding: theme.spacing(0.75),
+        padding: theme.spacing(0.5),
         '& .MuiSvgIcon-root path': { fill: theme.vars.palette.icon.fill.default },
         '&:hover': {
           background: theme.vars.palette.background.button.secondary.default,
@@ -102,8 +102,8 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
         // Baseline `IconButton.jsx:66,122` is `16px` on a 28px-tall box — a
         // full pill. `radiusMd` (8px) rendered these as rounded rectangles.
         borderRadius: theme.vars.shape.radiusPill,
-        padding: theme.spacing(0.75),
-        gap: theme.spacing(1.25),
+        padding: theme.spacing(0.5),
+        gap: theme.spacing(1),
         '&:hover': { background: theme.vars.palette.background.button.alarm.hover },
         '&:active': {
           color: theme.vars.palette.role.textMuted,

@@ -16,7 +16,6 @@
   "src/features/pipelines/ui/settings/TriggerTypeSelector.tsx": 1,
   "src/features/toolkits/sharepoint/ui/SharepointDelegatedLoginButton.tsx": 1,
   "src/pages/workspace/sessionParts.tsx": 1,
-  "src/shared/brand/mui-overrides/MuiButton.root.ts": 1,
   "src/shared/ui/native-composer/nativeComposer.tsx": 1,
   "src/shared/ui/status-page/StatusPage.tsx": 1,
   "src/widgets/chat/ui/chat-button/SendButton.tsx": 1,
