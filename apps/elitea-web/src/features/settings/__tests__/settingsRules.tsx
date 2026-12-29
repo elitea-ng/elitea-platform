@@ -10,7 +10,16 @@ import { rulesOf } from '@/test/rulesOf';
 
 export const PROJECT = '00000007-0000-4000-8001-000000000000';
 
-export const role = (name: string): string => `var(--el-palette-role-${name})`;
+const ROLES = {
+  bg: 'var(--el-palette-role-bg)',
+  border: 'var(--el-palette-role-border)',
+  danger: 'var(--el-palette-role-danger)',
+  text: 'var(--el-palette-role-text)',
+  textMuted: 'var(--el-palette-role-textMuted)',
+};
+
+/** Written in full above: the brand-pack gate reads the sources, and a name put together from parts is unknown to it. */
+export const role = (name: keyof typeof ROLES): string => ROLES[name];
 
 export function renderSettings(ui: ReactElement): RenderResult {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

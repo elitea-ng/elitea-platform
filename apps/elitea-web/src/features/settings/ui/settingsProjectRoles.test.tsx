@@ -186,6 +186,6 @@ describe('Personal tokens', () => {
     const router = createRouter({ routeTree: createRootRoute({ component: () => <TokensTable /> }), history: createMemoryHistory({ initialEntries: ['/'] }), context: { auth } satisfies RouterContext });
     const { container } = renderSettings(<RouterProvider router={router} />);
     await waitFor(() => expect(container.querySelectorAll('div').length).toBeGreaterThan(2));
-    expectBox([...container.querySelectorAll('div')].at(-1), { marginBottom: 1 });
+    expectBox([...container.querySelectorAll('div')].at(-1), { height: '40px', marginBottom: 1 });
   });
 });

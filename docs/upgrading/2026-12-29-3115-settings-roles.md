@@ -7,7 +7,7 @@ The default pack colours stay the same in both schemes, except two error texts. 
 
 | Role | Previous id | Where |
 | --- | --- | --- |
-| `role.text` | `text.secondary` | the text of an empty list of webhooks, action rules and memories; the description in the dialogs of a webhook, a memory and a model request, and the help under a field of an action rule; the pages of the list of secrets; the e-mail and the roles of a member; the name, the initials and the values of the profile; the name of a sound setting; the title of the dialog of a new token and of an empty project context; the initial and the number of teammates of the project |
+| `role.text` | `text.secondary` | the text of an empty list of webhooks, their deliveries, action rules, memories and members; the text while all memories are updated; the description in the dialogs of a webhook, a memory and a model request, and the help under a field of an action rule; the pages of the list of secrets; the e-mail and the roles of a member; the name, the initials and the values of the profile; the name of a sound setting; the title of the dialog of a new token and of an empty project context; the initial and the number of teammates of the project |
 | `role.danger` | `error.main` | the note under a credential that is not chosen, in the dialog of a DB action rule; the counter of the project context, when the text is at its limit |
 | `role.textMuted` | `text.primary` | the labels of the profile; the label of the teammates in **General**; the name of a member; the counter of the project context |
 | `role.bg` | `background.default` | the ring round the edit button on the icon of the project |
