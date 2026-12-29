@@ -217,7 +217,6 @@ function PublishStepper({ step }: { readonly step: Step }): ReactNode {
           key={name}
           component="span"
           variant="labelSmall"
-          color={name === step ? 'text.primary' : 'text.secondary'}
           {...(name === step ? CURRENT_STEP_TEST_ID : {})}
         >
           {stepLabel(name)}
@@ -234,5 +233,5 @@ function confirmLabel(step: Step): string {
     : t('features.agentLifecycle.publish.confirm', 'Publish');
 }
 
-const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: '24rem' };
-const stepperSx: SxProps<Theme> = { display: 'flex', gap: '1.5rem' };
+const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: '24rem' };
+const stepperSx: SxProps<Theme> = { display: 'flex', gap: 3 };

@@ -363,4 +363,4 @@ function firstErrorMessage(primary: Error | null, secondary: Error | null): stri
   return undefined;
 }
 
-const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem' };
+const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5 };

@@ -214,9 +214,9 @@ const rootSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', flexDirecti
 const headerRowSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', alignItems: 'flex-start', gap: theme.spacing(1.5), minWidth: 0 });
 const headerFaceSx: SxProps<Theme> = { display: 'flex', flexShrink: 0 };
 const headerSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5), flex: 1, minWidth: 0 });
-const eyebrowSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary, textTransform: 'uppercase', letterSpacing: '0.04em' });
-const titleSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, color: theme.vars.palette.text.primary, wordBreak: 'break-word' });
-const descriptionSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary, wordBreak: 'break-word' });
+const eyebrowSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text, textTransform: 'uppercase', letterSpacing: '0.04em' });
+const titleSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, color: theme.vars.palette.role.textMuted, wordBreak: 'break-word' });
+const descriptionSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text, wordBreak: 'break-word' });
 const statsSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', flexWrap: 'wrap', gap: theme.spacing(1), margin: 0 });
 const statSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
@@ -225,8 +225,8 @@ const statSx: SxProps<Theme> = (theme: Theme) => ({
   minWidth: theme.spacing(10),
   padding: theme.spacing(1, 1.5),
   borderRadius: theme.vars.shape.radiusMd,
-  border: `1px solid ${theme.vars.palette.border.lines}`,
+  border: `1px solid ${theme.vars.palette.role.border}`,
   background: theme.vars.palette.background.card.default,
 });
-const statLabelSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary });
-const statValueSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, color: theme.vars.palette.text.primary });
+const statLabelSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text });
+const statValueSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, color: theme.vars.palette.role.textMuted });

@@ -82,7 +82,7 @@ export function ReleaseHistoryDialog({
             label={t('features.agentLifecycle.releases.tabRevisions', 'Revisions of this version')}
           />
         </Tabs>
-        <Box sx={{ paddingTop: '1rem' }}>
+        <Box sx={{ paddingTop: 2 }}>
           {tab === 'releases' ? (
             <ReleasesTab
               open={open}
@@ -188,7 +188,7 @@ function ReleaseRow({
   return (
     <TableRow data-testid={`release-row-${release.id}`}>
       <TableCell>
-        {release.name} <Typography variant="bodySmall" component="span" color="text.secondary">#{release.id}</Typography>
+        {release.name} <Typography variant="bodySmall" component="span">#{release.id}</Typography>
       </TableCell>
       <TableCell data-testid="release-time">{new Date(release.created_at).toLocaleString()}</TableCell>
       <TableCell sx={{ fontFamily: 'monospace' }}>{release.definition_digest.slice(0, 12)}</TableCell>
@@ -241,7 +241,7 @@ function ReleaseChanges({
   const previous = detail.data.previous_release_id;
   return (
     <Box
-      sx={{ paddingTop: '1rem' }}
+      sx={{ paddingTop: 2 }}
       data-testid="release-changes"
     >
       <Typography variant="labelMedium">
@@ -282,7 +282,7 @@ function RevisionsTab({
       {revisions.data.rows.map((revision) => (
         <Box
           key={revision.id}
-          sx={{ paddingBottom: '0.75rem' }}
+          sx={{ paddingBottom: 1.5 }}
         >
           <Typography variant="labelMedium">
             <ShortIds text={t('features.agentLifecycle.releases.revisionHeading', 'Revision {{revision}} · user {{actor}} · {{time}}', {
@@ -294,7 +294,6 @@ function RevisionsTab({
           {revision.kind === 'baseline' ? (
             <Typography
               variant="bodySmall"
-              color="text.secondary"
             >
               {t('features.agentLifecycle.releases.baseline', 'The version as it was before its first recorded save.')}
             </Typography>

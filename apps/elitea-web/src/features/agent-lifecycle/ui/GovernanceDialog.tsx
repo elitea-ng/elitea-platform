@@ -86,7 +86,7 @@ export function GovernanceDialog({ open, projectId, applicationId, onClose }: Go
             data-testid="governance-tab-trimming"
           />
         </Tabs>
-        <Box sx={{ paddingTop: '1rem' }}>
+        <Box sx={{ paddingTop: 2 }}>
           {tab === 'registry' && (
             <GovernanceRegistryTab
               projectId={projectId}
@@ -160,4 +160,4 @@ function CertificationBanner({ record }: { readonly record: AgentRegistryRecord 
   return null;
 }
 
-const bannerSx = { marginBottom: '0.5rem' };
+const bannerSx = { marginBottom: 1 };
