@@ -222,8 +222,8 @@ function DisabledPublishEntry({ testIdPrefix, actions }: { readonly testIdPrefix
 }
 
 const blockedReasonSx: SxProps<Theme> = { display: 'block', maxWidth: '18rem', px: 2, pb: 1, color: 'role.textMuted' };
-const groupSx: SxProps<Theme> = { display: 'block', padding: '0.5rem 1rem 0.25rem', color: 'text.secondary' };
+const groupSx: SxProps<Theme> = { display: 'block', pt: 1, px: 2, pb: 0.5, color: 'role.text' };
 const iconSx: SxProps<Theme> = ({ typography }) => ({
   fontSize: typography.headingMedium.fontSize,
-  marginRight: '0.75rem',
+  marginRight: 1.5,
 });
