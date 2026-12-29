@@ -48,7 +48,7 @@ export function GovernanceTrimmingTab({ projectId, applicationId }: GovernanceTr
   };
   return (
     <Box sx={stackSx} data-testid="governance-trimming">
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium">
         {t(
           'features.agentLifecycle.trimming.intro',
           'Permissions granted to this agent against their use in the last {{days}} days. An unused one is a removal candidate; removing it edits the draft version.',
@@ -69,5 +69,5 @@ export function GovernanceTrimmingTab({ projectId, applicationId }: GovernanceTr
 const stackSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.75rem',
+  gap: 1.5,
 };

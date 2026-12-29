@@ -177,5 +177,5 @@ export function AttestationAddForm({ projectId, applicationId, onDone }: Attesta
   );
 }
 
-const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.75rem' };
+const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };
+const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 1.5 };
