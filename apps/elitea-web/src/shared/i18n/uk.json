@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "Список дозволених цілей розрісся: потрібне повторне схвалення.",
   "features.chatMessages.hitl.target": "Іде до: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "Репозиторії або проєкти, якими може користуватися цей набір інструментів, через коми. Залиште порожнім для будь-якої цілі, до якої сягають облікові дані.",
+  "features.toolkits.toolBase.enumField.noChoice": "Типово для платформи",
   "pages.admin.toolkitTargets.column.calls": "Виклики за {{days}} дн.",
   "pages.admin.toolkitTargets.column.project": "Проєкт",
   "pages.admin.toolkitTargets.column.targets": "Виявлені цілі",

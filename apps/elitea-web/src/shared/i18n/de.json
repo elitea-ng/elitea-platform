@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "Die Liste der zulässigen Ziele ist gewachsen: erneute Genehmigung erforderlich.",
   "features.chatMessages.hitl.target": "Geht an: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "Die Repositorys oder Projekte, die dieses Toolkit verwenden darf, durch Kommas getrennt. Leer lassen für jedes Ziel, das die Zugangsdaten erreichen.",
+  "features.toolkits.toolBase.enumField.noChoice": "Plattform-Standard",
   "pages.admin.toolkitTargets.column.calls": "Aufrufe in {{days}} Tagen",
   "pages.admin.toolkitTargets.column.project": "Projekt",
   "pages.admin.toolkitTargets.column.targets": "Erkannte Ziele",

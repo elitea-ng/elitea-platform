@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "許可されたターゲットのリストが増えました。再承認が必要です。",
   "features.chatMessages.hitl.target": "送信先: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "このツールキットが使用できるリポジトリまたはプロジェクトを、カンマ区切りで指定します。空にすると、認証情報が届くすべてのターゲットが対象になります。",
+  "features.toolkits.toolBase.enumField.noChoice": "プラットフォームの既定",
   "pages.admin.toolkitTargets.column.calls": "{{days}} 日間の呼び出し",
   "pages.admin.toolkitTargets.column.project": "プロジェクト",
   "pages.admin.toolkitTargets.column.targets": "確認されたターゲット",

@@ -23,7 +23,7 @@ import type { ToolFormSchema } from '../../lib/helpers/toolkitChat.helpers';
 import { useToolkitChat } from '../../lib/hooks/useToolkitChat.hooks';
 import type { ToolkitChatModel } from '../../lib/hooks/useToolkitChat.types';
 
-import { getMessageContentForCopy, resolveDefaultValue } from './TestTools.helpers';
+import { getMessageContentForCopy, resolveDefaultValue, toolParamsToSend } from './TestTools.helpers';
 import type { TestToolsProps } from './TestTools.types';
 import { mcpToolOptionsFromSettings, useGetSelectedToolSchema } from './useGetSelectedToolSchema';
 import { TestToolSettings } from './TestToolSettings';
@@ -174,9 +174,10 @@ export function TestTools(props: TestToolsProps): ReactNode {
     return validateToolkitForm(selectedToolSchema as ToolFormSchema, toolInputVariables);
   }, [selectedTool, toolInputVariables, selectedToolSchema, values.type]);
 
+  const sentInputVariables = useMemo(() => toolParamsToSend(selectedToolSchema, toolInputVariables), [selectedToolSchema, toolInputVariables]);
   const { chatHistory, handleRunTool, handleClearChat, isRunning, onSelectModel, onSetLLMSettings, selectedModel, llmSettings } = useToolkitChat({
     runTool: selectedTool ?? '',
-    toolInputVariables,
+    toolInputVariables: sentInputVariables,
     toolkitId,
     isValidForm,
     index: undefined,

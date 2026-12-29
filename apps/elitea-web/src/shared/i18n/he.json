@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "רשימת היעדים המותרים גדלה: נדרש אישור מחדש.",
   "features.chatMessages.hitl.target": "נשלח אל: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "המאגרים או הפרויקטים שערכת הכלים הזו רשאית להשתמש בהם, מופרדים בפסיקים. השאירו ריק לכל יעד שפרטי הגישה מגיעים אליו.",
+  "features.toolkits.toolBase.enumField.noChoice": "ברירת המחדל של הפלטפורמה",
   "pages.admin.toolkitTargets.column.calls": "קריאות ב-{{days}} ימים",
   "pages.admin.toolkitTargets.column.project": "פרויקט",
   "pages.admin.toolkitTargets.column.targets": "יעדים שנצפו",

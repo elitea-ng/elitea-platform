@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "نمت قائمة الأهداف المسموح بها: يلزم إعادة الموافقة.",
   "features.chatMessages.hitl.target": "يذهب إلى: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "المستودعات أو المشاريع التي يجوز لمجموعة الأدوات هذه استخدامها، مفصولة بفواصل. اتركه فارغًا لأي هدف تصل إليه بيانات الاعتماد.",
+  "features.toolkits.toolBase.enumField.noChoice": "الافتراضي للمنصة",
   "pages.admin.toolkitTargets.column.calls": "الاستدعاءات في {{days}} يومًا",
   "pages.admin.toolkitTargets.column.project": "المشروع",
   "pages.admin.toolkitTargets.column.targets": "الأهداف المرصودة",

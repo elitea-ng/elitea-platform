@@ -143,6 +143,8 @@ pub(crate) struct WebState {
     extra_fetch_ports: Vec<u16>,
     /// The run's public egress policy (#1490).
     pub(crate) egress: Arc<crate::egress::RunEgress>,
+    /// Today's date (UTC) as the search tool reports it.
+    pub(crate) today: capability::Clock,
 }
 
 impl WebState {
@@ -288,6 +290,8 @@ pub(crate) struct Parts<'a> {
     /// Private addresses the direct fetch may dial. Production passes none
     /// whatever the host's allowlist says; a test lifts its loopback origin.
     pub(crate) fetch_permits: PermitSet,
+    /// The clock the search tool reads today's date from.
+    pub(crate) today: capability::Clock,
 }
 
 fn providers(
@@ -354,6 +358,7 @@ pub(crate) fn build_web_toolset(
             transports: &transports,
             extra_fetch_ports: Vec::new(),
             fetch_permits: PermitSet::default(),
+            today: capability::utc_today,
         },
     )
 }
@@ -375,6 +380,7 @@ pub(crate) fn build_host_intel_toolset(
             transports: &transports,
             extra_fetch_ports: Vec::new(),
             fetch_permits: PermitSet::default(),
+            today: capability::utc_today,
         },
     )
 }
@@ -433,6 +439,7 @@ pub(crate) fn build_web_with(
         meter: parts.host.map(|host| Arc::clone(&host.meter)),
         extra_fetch_ports: parts.extra_fetch_ports.clone(),
         egress: Arc::clone(policy.egress()),
+        today: parts.today,
     });
     assemble(
         toolkit_name,
@@ -465,6 +472,7 @@ pub(crate) fn build_host_intel_with(
         meter: parts.host.map(|host| Arc::clone(&host.meter)),
         extra_fetch_ports: Vec::new(),
         egress: Arc::clone(policy.egress()),
+        today: parts.today,
     });
     assemble(
         toolkit_name,

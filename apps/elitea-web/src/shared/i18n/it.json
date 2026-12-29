@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "L’elenco delle destinazioni consentite è cresciuto: serve una nuova approvazione.",
   "features.chatMessages.hitl.target": "Va a: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "I repository o i progetti che questo toolkit può usare, separati da virgole. Lascia vuoto per qualsiasi destinazione raggiunta dalla credenziale.",
+  "features.toolkits.toolBase.enumField.noChoice": "Predefinito della piattaforma",
   "pages.admin.toolkitTargets.column.calls": "Chiamate in {{days}} giorni",
   "pages.admin.toolkitTargets.column.project": "Progetto",
   "pages.admin.toolkitTargets.column.targets": "Destinazioni viste",

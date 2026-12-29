@@ -172,6 +172,9 @@ test.describe('DeepWiki generation', () => {
   });
 
   test('DWIKI-005b: a completed generation LANDS in the bucket and the browser reads it', async ({ page }) => {
+    // From "no wiki", whatever the test before left: its run can finish while
+    // the page reloads, before Stop reaches it, and then Generate asks first.
+    await clearWiki(page.request, SEEDED.mutable.wikiId);
     await openDeepWiki(page, TOOLKIT_PATH);
     await (await generateButton(page)).click();
     await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'completed', {
