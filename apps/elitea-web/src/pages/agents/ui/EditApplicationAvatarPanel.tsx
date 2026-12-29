@@ -215,7 +215,7 @@ export function EditApplicationAvatarPanel({
       </Box>
       <input ref={input} type="file" hidden onChange={handleFile} data-testid="avatar-file-input" />
       {problem !== undefined && (
-        <Typography variant="bodySmall" color="error" data-testid="avatar-problem">
+        <Typography variant="bodySmall" sx={{ color: 'role.danger' }} data-testid="avatar-problem">
           {problem}
         </Typography>
       )}

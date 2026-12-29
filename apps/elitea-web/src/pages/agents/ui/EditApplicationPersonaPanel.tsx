@@ -167,7 +167,7 @@ export function EditApplicationPersonaPanel({ versionFields, disabled }: EditApp
           fullWidth
         />
       ))}
-      <Typography variant="bodySmall" color={tooLarge ? 'error' : undefined} data-testid="persona-size">
+      <Typography variant="bodySmall" sx={tooLarge ? { color: 'role.danger' } : undefined} data-testid="persona-size">
         {t('pages.agents.editApplication.persona.size', '{{bytes}} of {{max}} bytes', {
           bytes: String(bytes),
           max: String(SOUL_MAX_TEXT_BYTES),
