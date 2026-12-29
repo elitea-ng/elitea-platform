@@ -31,6 +31,7 @@ fn selection(native: bool) -> SummaryModelProfile {
                 context_window_fallback: false,
                 max_output_fallback: false,
                 max_input_tokens: Some(20_000),
+                send_all_tools: false,
             },
             model_reasoning: None,
         },

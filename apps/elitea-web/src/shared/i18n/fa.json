@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "چه چیزی کنار گذاشته می‌شود؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "بازیابی {{count}} مورد ممکن نیست: اجازهٔ نوشتن این اعتبارنامه را ندارید، یا نوع آن اینجا مجاز نیست.",
   "projectBackup.job.credentialsCleanupFailed": "بازیابی کامل نشد. حذف برخی از اعتبارنامه‌هایی که افزوده بود ممکن نشد. آن‌ها نشان این بازیابی را دارند؛ آن‌ها را در صفحهٔ اعتبارنامه‌ها حذف کنید.",
-  "projectBackup.partial.titleDone": "انجام شد، اما این بخش‌ها ناموفق بودند"
+  "projectBackup.partial.titleDone": "انجام شد، اما این بخش‌ها ناموفق بودند",
+  "features.agents.keepReady.doesNotFit": "این مورد همراه با آنچه پیش از آن آماده نگه داشته می‌شود در مدل انتخاب‌شده جا نمی‌شود. کنار گذاشته می‌شود و فقط وقتی عامل آن را بخواهد فرستاده می‌شود.",
+  "features.agents.keepReady.help": "این گزینه را برای ابزاری روشن کنید که عامل تقریباً در هر پاسخ از آن استفاده می‌کند. در این صورت توضیح آن همیشه برای مدل فرستاده می‌شود و عامل می‌تواند بلافاصله از آن استفاده کند. این کار بخشی از فضایی را که مدل می‌تواند بخواند اشغال می‌کند، پس فقط آنچه لازم دارید آماده نگه دارید.",
+  "features.agents.keepReady.label": "آماده نگه‌داشتن",
+  "features.agents.keepReady.tokens": "حدود {{tokens}} توکن به هر درخواست اضافه می‌کند.",
+  "shared.toolsInRequests.label": "ابزارها در درخواست‌ها",
+  "shared.toolsInRequests.automatic": "خودکار",
+  "shared.toolsInRequests.help": "گزینه «خودکار» فهرست کوتاهی از ابزارها را می‌فرستد و توضیح کامل را فقط وقتی عامل نیاز دارد، و به این ترتیب درخواست‌ها کوچک می‌مانند. گزینه «ارسال همه» همهٔ توضیح‌ها را با هر درخواست به این مدل می‌فرستد، برای هر عاملی که از آن استفاده می‌کند. آن را برای مدلی انتخاب کنید که با فهرست کوتاه خوب کار نمی‌کند. از اجرای بعدی اعمال می‌شود.",
+  "shared.toolsInRequests.sendAll": "ارسال همه",
+  "features.agents.compareVersions.keptReady": "آماده نگه داشته شده",
+  "features.agents.compareVersions.keptReadyModules": "ماژول‌های آماده نگه داشته شده",
+  "features.agents.keepReady.fitUnknown": "معلوم نیست این مورد در مدل جا می‌شود یا نه، چون ابزاری پیش از آن اندازه‌ای ندارد.",
+  "features.agents.keepReady.sizeUnknown": "اندازه نامشخص است. سرور نمی‌تواند بگوید چند توکن اضافه می‌کند.",
+  "features.agents.keepReady.switchLabel": "آماده نگه داشتن {{name}}"
 }

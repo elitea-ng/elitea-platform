@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "ما الذي يُترك خارج النسخة؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "تعذّرت استعادة {{count}}: لا يحق لك كتابة بيانات الاعتماد هذه، أو أن نوعها غير مسموح به هنا.",
   "projectBackup.job.credentialsCleanupFailed": "لم تكتمل الاستعادة. تعذّرت إزالة بعض بيانات الاعتماد التي أضافتها. تحمل علامة هذه الاستعادة؛ احذفها في صفحة بيانات الاعتماد.",
-  "projectBackup.partial.titleDone": "اكتملت، لكن فشلت هذه الأجزاء"
+  "projectBackup.partial.titleDone": "اكتملت، لكن فشلت هذه الأجزاء",
+  "features.agents.keepReady.doesNotFit": "هذا لا يتسع في النموذج المختار مع ما يُبقى جاهزًا قبله. سيُترك جانبًا ولن يُرسل إلا عندما يطلبه الوكيل.",
+  "features.agents.keepReady.help": "فعّل هذا لأداة يستخدمها الوكيل في كل إجابة تقريبًا. عندها يُرسل وصفها دائمًا إلى النموذج، فيستطيع الوكيل استخدامها فورًا. يشغل هذا جزءًا من المساحة التي يستطيع النموذج قراءتها، لذا أبقِ جاهزًا ما تحتاجه فقط.",
+  "features.agents.keepReady.label": "إبقاء جاهزًا",
+  "features.agents.keepReady.tokens": "يضيف نحو {{tokens}} من الرموز إلى كل طلب.",
+  "shared.toolsInRequests.label": "الأدوات في الطلبات",
+  "shared.toolsInRequests.automatic": "تلقائي",
+  "shared.toolsInRequests.help": "يرسل الخيار «تلقائي» قائمة قصيرة بالأدوات، ولا يرسل الوصف الكامل إلا عندما يحتاجه الوكيل، فتبقى الطلبات صغيرة. أما «إرسال الكل» فيرسل كل وصف مع كل طلب إلى هذا النموذج، لكل وكيل يستخدمه. اختره لنموذج لا يتعامل جيدًا مع القائمة القصيرة. يسري من التشغيل التالي.",
+  "shared.toolsInRequests.sendAll": "إرسال الكل",
+  "features.agents.compareVersions.keptReady": "مُبقى جاهزًا",
+  "features.agents.compareVersions.keptReadyModules": "الوحدات المُبقاة جاهزة",
+  "features.agents.keepReady.fitUnknown": "لا يُعرف هل يتسع هذا في النموذج، لأن إحدى الأدوات قبله ليس لها حجم معروف.",
+  "features.agents.keepReady.sizeUnknown": "الحجم غير معروف. لا يستطيع الخادم تحديد عدد الرموز التي يضيفها.",
+  "features.agents.keepReady.switchLabel": "إبقاء {{name}} جاهزًا"
 }

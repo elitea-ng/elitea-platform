@@ -28,6 +28,7 @@ pub(crate) mod grounding_model;
 pub(crate) mod idle_compaction;
 pub(crate) use elitea_agent_runtime::instruction_authority;
 pub(crate) mod internal_tools;
+pub(crate) mod keep_ready;
 mod model_checkpoint;
 mod model_scope;
 pub(crate) mod native_runtime;

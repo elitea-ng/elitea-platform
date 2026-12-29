@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "Qu’est-ce qui est exclu ?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} ne peuvent pas être restaurés : vous n’avez pas le droit d’écrire cet identifiant, ou son type n’est pas autorisé ici.",
   "projectBackup.job.credentialsCleanupFailed": "La restauration n’a pas abouti. Certains identifiants qu’elle avait ajoutés n’ont pas pu être supprimés. Ils portent la marque de cette restauration ; supprimez-les sur la page des identifiants.",
-  "projectBackup.partial.titleDone": "Terminé, mais ces parties ont échoué"
+  "projectBackup.partial.titleDone": "Terminé, mais ces parties ont échoué",
+  "features.agents.keepReady.doesNotFit": "Cela ne tient pas dans le modèle choisi avec ce qui est déjà gardé prêt avant. Cet élément sera laissé de côté et envoyé seulement quand l’agent le demande.",
+  "features.agents.keepReady.help": "Activez ceci pour un outil que l’agent utilise dans presque chaque réponse. Ses instructions sont alors toujours envoyées au modèle, et l’agent peut l’utiliser tout de suite. Cela prend une partie de la place que le modèle peut lire : ne gardez prêt que ce dont vous avez besoin.",
+  "features.agents.keepReady.label": "Garder prêt",
+  "features.agents.keepReady.tokens": "Ajoute environ {{tokens}} tokens à chaque requête.",
+  "shared.toolsInRequests.label": "Outils dans les requêtes",
+  "shared.toolsInRequests.automatic": "Automatique",
+  "shared.toolsInRequests.help": "Automatique envoie une courte liste des outils et la description complète seulement quand l’agent en a besoin, ce qui garde les requêtes petites. Tout envoyer envoie chaque description avec chaque requête à ce modèle, pour tous les agents qui l’utilisent. Choisissez-le pour un modèle qui gère mal la courte liste. Le réglage s’applique dès la prochaine exécution.",
+  "shared.toolsInRequests.sendAll": "Tout envoyer",
+  "features.agents.compareVersions.keptReady": "Gardé prêt",
+  "features.agents.compareVersions.keptReadyModules": "Modules gardés prêts",
+  "features.agents.keepReady.fitUnknown": "On ne sait pas si cela tient dans le modèle, car un outil placé avant n'a pas de taille.",
+  "features.agents.keepReady.sizeUnknown": "Taille inconnue. Le serveur ne peut pas dire combien de jetons cela ajoute.",
+  "features.agents.keepReady.switchLabel": "Garder {{name}} prêt"
 }

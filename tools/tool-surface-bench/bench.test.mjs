@@ -2,22 +2,23 @@
 // data, the numbers, a run against a fake of the platform, the resume, the
 // limit on parallel work, the paired comparison and the command line.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { request as httpsRequest } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createClient } from './lib/api.mjs';
+import { ApiError, createClient } from './lib/api.mjs';
 import { evaluate, numbersIn } from './lib/checks.mjs';
 import { compareReport, runReport } from './lib/report.mjs';
-import { MAX_PARALLEL, parallelism, pendingJobs, prepareTasks, runJob, runPool } from './lib/runner.mjs';
+import { MAX_PARALLEL, RunHalted, parallelism, pendingJobs, prepareTasks, runJob, runPool } from './lib/runner.mjs';
 import { SseParser, foldFrame, newFold } from './lib/sse.mjs';
 import { bootstrap, compare, summarize } from './lib/stats.mjs';
 import { openRun, readMeta, readResults } from './lib/store.mjs';
 import { GROUPS, TASK_COUNT, loadTasks, taskProblems, variablesOf, withVariables } from './lib/tasks.mjs';
 import { TOKEN, createFakePlatform } from './fake-platform.mjs';
-import { TOOL_COUNT, createMockServer, lookupValue, toolList } from './mock-mcp-server.mjs';
+import { TOOL_COUNT, createMockServer, lookupValue, namedValue, recordAnswer, toolList } from './mock-mcp-server.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const BENCH = join(HERE, 'bench.mjs');
@@ -114,6 +115,21 @@ test('the expected answers of the data tasks follow from the files', () => {
   for (const [, customer, amount] of rows('orders.csv')) totals[customer] = (totals[customer] ?? 0) + Number(amount);
   assert.equal(totals[1], 40);
   assert.equal(customers[Object.entries(totals).sort((a, b) => b[1] - a[1])[0][0]].city, 'Paris');
+  // The harder tasks.
+  const perRegion = {};
+  for (const [region, , units] of sales) perRegion[region] = (perRegion[region] ?? 0) + Number(units);
+  assert.deepEqual(Object.entries(perRegion).sort((a, b) => b[1] - a[1])[0], ['south', 27]);
+  const widgets = {};
+  for (const [region, product, units] of sales) if (product === 'widget') widgets[region] = (widgets[region] ?? 0) + Number(units);
+  assert.deepEqual(Object.entries(widgets).sort((a, b) => b[1] - a[1])[0], ['west', 20]);
+  assert.equal(sales.filter((r) => r[3] === '10').reduce((a, r) => a + Number(r[2]), 0), 28);
+  const orders = rows('orders.csv');
+  const average = (id) => orders.filter((o) => o[1] === id).reduce((a, o, _, l) => a + Number(o[2]) / l.length, 0);
+  assert.deepEqual(['1', '2', '3'].map(average), [20, 20.5, 7]);
+  assert.equal(orders.reduce((a, o) => a + Number(o[2]), 0), 88);
+  const revenueOf = (product) => sales.filter((r) => r[1] === product).reduce((a, r) => a + Number(r[2]) * Number(r[3]), 0);
+  assert.deepEqual([revenueOf('gadget'), revenueOf('widget')], [280, 135]);
+  assert.equal(sales.filter((r) => r[0] === 'south' && r[1] === 'gadget').reduce((a, r) => a + Number(r[2]), 0), 12);
   const first = Object.entries(JSON.parse(readFileSync(join(HERE, 'tasks.json'), 'utf8')).tasks.find((t) => t.id === 'data-05').turns[0].check.values);
   assert.deepEqual(first.map(([, v]) => v), ['west', 'widget', '15']);
 });
@@ -121,10 +137,66 @@ test('the expected answers of the data tasks follow from the files', () => {
 test('the MCP tasks name the values the mock server gives', () => {
   assert.equal(toolList().length, TOOL_COUNT);
   assert.ok(TOOL_COUNT > 100);
-  for (const task of TASKS.filter((t) => t.group === 'mcp')) {
+  for (const task of TASKS.filter((t) => t.group === 'mcp' && /Call the tool lookup_/.test(t.turns[0].say))) {
     const [, number, key] = /Call the tool lookup_(\d+) with the key (\w+)/.exec(task.turns[0].say);
     assert.equal(task.turns[0].check.value, lookupValue(Number(number), key), task.id);
   }
+  const shipment = { order_id: '8123', address: { city: 'Berlin', zip: '10115' }, items: [{ sku: 'A-1', qty: 3 }, { sku: 'B-2', qty: 1 }], priority: 'express' };
+  const expected = {
+    'mcp-01': [
+      namedValue('order_get', { order_id: '7001' }),
+      namedValue('order_get_archived', { order_id: '1204' }),
+      namedValue('order_status', { order_id: '7001' }),
+      namedValue('order_get_many', { order_ids: ['7002', '7003'] }),
+      namedValue('order_find', { customer_id: 'C42', status: 'paid' }),
+      namedValue('customer_get_by_email', { email: 'mia@example.org' }),
+    ],
+    'mcp-02': [namedValue('shipment_create', shipment), namedValue('shipment_quote', { ...shipment, priority: 'standard' })],
+    'mcp-03': ['4711', '4712', '4713'].map((n) => namedValue('invoice_get', { invoice_id: `INV-${n}` })),
+  };
+  for (const [id, values] of Object.entries(expected)) {
+    const check = TASKS.find((t) => t.id === id).turns[0].check;
+    assert.deepEqual(check.values ?? [check.value], values, id);
+  }
+  assert.notEqual(namedValue('shipment_quote', shipment), namedValue('shipment_create', shipment));
+});
+
+test('the twin task mcp-01b names the values the record answers give', async () => {
+  const twin = loadTasks(join(HERE, 'tasks-twin.json'), { partial: true }).tasks[0];
+  assert.equal(twin.id, 'mcp-01b');
+  const answers = [
+    recordAnswer('order_get', { order_id: '7001' }),
+    recordAnswer('order_get_archived', { order_id: '1204' }),
+    recordAnswer('order_get_many', { order_ids: ['7002', '7003'] }),
+    recordAnswer('order_find', { customer_id: 'C42', status: 'paid' }),
+    recordAnswer('customer_get_by_email', { email: 'mia@example.org' }),
+  ].join(' ');
+  for (const value of twin.turns[0].check.values) assert.ok(answers.includes(value), value);
+  assert.equal(recordAnswer('invoice_get', { invoice_id: 'INV-1' }), null);
+  const server = createMockServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const ask = async (path) => (await (await fetch(`${url}${path}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'order_status', arguments: { order_id: '7001' } } }) })).json()).result.content[0].text;
+  assert.equal(await ask('/mcp'), namedValue('order_status', { order_id: '7001' }));
+  assert.equal(await ask('/mcp/record'), '{"order_id":"7001","status":"paid"}');
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test('the named tools refuse arguments that are wrong, and say how they should look', async () => {
+  const server = createMockServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const call = async (name, args) => (await (await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json()).result;
+  const plain = await call('invoice_get', { invoice_id: '4711' });
+  assert.equal(plain.isError, true);
+  assert.match(plain.content[0].text, /INV-<number>/);
+  assert.equal((await call('invoice_get', { invoice_id: 'INV-4711' })).isError, false);
+  assert.match((await call('order_status_set', { order_id: '1', status: 'lost' })).content[0].text, /one of open, paid, shipped, cancelled/);
+  assert.match((await call('shipment_create', { order_id: '1', address: { city: 'x' }, items: [{ sku: 'a', qty: 1 }], priority: 'standard' })).content[0].text, /address\.zip/);
+  assert.equal((await call('order_get_many', { order_ids: ['1', '2'] })).isError, false);
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
 });
 
 test('the mock MCP server lists its tools and answers a call', async () => {
@@ -136,6 +208,36 @@ test('the mock MCP server lists its tools and answers a call', async () => {
   const call = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lookup_042', arguments: { key: 'alpha' } } });
   assert.equal(call.result.content[0].text, lookupValue(42, 'alpha'));
   assert.ok((await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'lookup_500', arguments: { key: 'a' } } })).error);
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+});
+
+const hasOpenssl = (() => {
+  try {
+    execFileSync('openssl', ['version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test('the mock MCP server serves https with a certificate and key it is given', { skip: !hasOpenssl && 'openssl is not installed' }, async () => {
+  const dir = tmp();
+  const cert = join(dir, 'cert.pem');
+  const key = join(dir, 'key.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  const server = createMockServer({ cert: readFileSync(cert), key: readFileSync(key) });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const answer = await new Promise((resolve, reject) => {
+    const req = httpsRequest({ host: '127.0.0.1', port: server.address().port, method: 'POST', ca: readFileSync(cert), servername: 'localhost' }, (res) => {
+      const parts = [];
+      res.on('data', (part) => parts.push(part));
+      res.on('end', () => resolve(JSON.parse(Buffer.concat(parts).toString('utf8'))));
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lookup_007', arguments: { key: 'beta' } } }));
+  });
+  assert.equal(answer.result.content[0].text, lookupValue(7, 'beta'));
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
 });
@@ -254,7 +356,7 @@ async function withPlatform(behave, body) {
     const client = createClient({ origin, token: TOKEN });
     const abort = new AbortController();
     const options = { label: 't', fixtures: join(HERE, 'fixtures'), turnTimeoutMs: 3000, usageWaitMs: 200, usagePollMs: 20, pollMs: 20, keepConversations: false };
-    await body({ platform, ctx: { client, projectId: PROJECT, agents: { p: AGENT }, options, signal: abort.signal }, abort });
+    await body({ platform, ctx: { client, projectId: PROJECT, agents: { p: AGENT }, versions: new Map(), options, signal: abort.signal }, abort });
   } finally {
     await platform.stop();
   }
@@ -336,13 +438,24 @@ test('a second turn goes into the same conversation, and attachments are uploade
   });
 });
 
+test('a suspended agent halts the run instead of filling it with failed jobs', async () => {
+  const refuse = new ApiError(409, 'the agent is suspended (execution_suspended)');
+  const client = { agentVersion: async () => 'v1', createConversation: async () => ({ id: 'c', participantId: 'p' }), sendMessage: async () => { throw refuse; }, deleteConversation: async () => {} };
+  const options = { label: 't', fixtures: HERE, turnTimeoutMs: 1000, usageWaitMs: 50, usagePollMs: 10, pollMs: 10 };
+  const ctx = { client, projectId: PROJECT, agents: { p: AGENT }, versions: new Map(), options, signal: new AbortController().signal };
+  await assert.rejects(runJob(ctx, task(), 1), (error) => error instanceof RunHalted && /suspended/.test(error.message) && /resume/.test(error.message));
+  // Another refusal (a 409 for another reason) is still a job's own error.
+  const other = { ...client, sendMessage: async () => { throw new ApiError(409, 'a conflict'); } };
+  assert.match((await runJob({ ...ctx, client: other }, task(), 1)).error, /conflict/);
+});
+
 test('an error of the platform ends the job as an error, not as a crash', async () => {
   const platform = createFakePlatform();
   const origin = await platform.start();
   try {
     const client = createClient({ origin, token: 'wrong', tries: 1 });
     const options = { label: 't', fixtures: HERE, turnTimeoutMs: 1000, usageWaitMs: 50, usagePollMs: 10, pollMs: 10 };
-    const r = await runJob({ client, projectId: PROJECT, agents: { p: AGENT }, options, signal: new AbortController().signal }, task(), 1);
+    const r = await runJob({ client, projectId: PROJECT, agents: { p: AGENT }, versions: new Map(), options, signal: new AbortController().signal }, task(), 1);
     assert.deepEqual([r.solved, r.usage.available], [false, false]);
     assert.match(r.error, /401/);
     assert.ok(!JSON.stringify(r).includes('wrong'));

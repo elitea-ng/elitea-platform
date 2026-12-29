@@ -70,7 +70,6 @@ describe('Settings › General › Default Modules (#3716)', () => {
       'default-module-planner',
       'default-module-pyodide',
       'default-module-swarm',
-      'default-module-lazy_tools_mode',
     ]);
     expect(screen.getByText('Chats')).toBeInTheDocument();
     expect(screen.getByText('Agents')).toBeInTheDocument();

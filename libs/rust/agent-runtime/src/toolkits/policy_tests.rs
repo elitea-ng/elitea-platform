@@ -298,6 +298,8 @@ fn request(tools: Vec<Value>) -> AgentExecutionRequest {
             recalled_memory_tag: None,
             run_caps_carried: None,
             image_generation_model: None,
+            keep_ready_toolkits: Vec::new(),
+            keep_ready_modules: Vec::new(),
         },
     }
 }

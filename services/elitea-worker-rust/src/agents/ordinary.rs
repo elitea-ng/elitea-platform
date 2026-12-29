@@ -1599,7 +1599,14 @@ impl OrdinaryNativeAgentAssembler {
         // ADR-0073: `read_tools` and `call_tool`, bound for the run so that a
         // call of either is never answered "tool not found". The binder
         // reserves the two names against the toolkits' tools.
-        let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
+        // The order of ADR-0073: the operator's switch is applied inside the
+        // control; then the model's Send all; then what the author keeps
+        // ready; then the automatic split.
+        let tool_surface = ToolSurfaceControl::pending(DeferralSettings {
+            send_all: profile.send_all_tools(),
+            kept: profile.keep_ready().to_vec(),
+            ..DeferralSettings::default()
+        });
         let mut frozen = frozen;
         frozen.push(tool_surface.frozen());
         let binding =

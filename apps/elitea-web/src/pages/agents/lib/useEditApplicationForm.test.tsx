@@ -250,6 +250,7 @@ describe('useEditApplicationForm', () => {
       category: 'support',
       step_limit: 40,
       internal_tools: [],
+      keep_ready_modules: [],
       notes: '',
       output_contract: null,
       citations: null,

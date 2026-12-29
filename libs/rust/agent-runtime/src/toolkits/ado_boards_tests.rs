@@ -692,7 +692,7 @@ async fn host_toolset(
     transport: &Arc<FixtureTransport>,
     platform: &Arc<FakePlatform>,
 ) -> Vec<Arc<dyn adk_core::Tool>> {
-    let toolset = build_with_client("boards", &[], &policy(&[]), host_tools(transport, platform))
+    let toolset = build_with_client("gate", &[], &policy(&[]), host_tools(transport, platform))
         .expect("toolset with a host");
     tools(&toolset).await
 }

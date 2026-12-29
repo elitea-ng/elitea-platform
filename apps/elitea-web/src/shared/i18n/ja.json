@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "含まれないものは？",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} 件を復元できません。この認証情報を書き込む権限がないか、その種類がここでは許可されていません。",
   "projectBackup.job.credentialsCleanupFailed": "復元が完了しませんでした。追加された認証情報の一部を削除できませんでした。これらには今回の復元の印が付いています。認証情報のページで削除してください。",
-  "projectBackup.partial.titleDone": "完了しましたが、次の部分は失敗しました"
+  "projectBackup.partial.titleDone": "完了しましたが、次の部分は失敗しました",
+  "features.agents.keepReady.doesNotFit": "選んだモデルには、これより前に常備されているものと合わせると収まりません。常備から外され、エージェントが求めたときだけ送られます。",
+  "features.agents.keepReady.help": "エージェントがほぼすべての回答で使うツールに対してオンにします。ツールの説明が常にモデルへ送られるため、エージェントはすぐに使えます。モデルが読める容量の一部を使うので、常備するのは必要なものだけにしてください。",
+  "features.agents.keepReady.label": "常備する",
+  "features.agents.keepReady.tokens": "リクエストごとに約{{tokens}}トークンが加わります。",
+  "shared.toolsInRequests.label": "リクエスト内のツール",
+  "shared.toolsInRequests.automatic": "自動",
+  "shared.toolsInRequests.help": "「自動」では、ツールの短い一覧を送り、詳しい説明はエージェントが必要としたときだけ送るため、リクエストが小さく保たれます。「すべて送る」では、このモデルを使うすべてのエージェントについて、すべての説明を毎回のリクエストと一緒に送ります。短い一覧をうまく扱えないモデルに選んでください。次の実行から反映されます。",
+  "shared.toolsInRequests.sendAll": "すべて送る",
+  "features.agents.compareVersions.keptReady": "常備",
+  "features.agents.compareVersions.keptReadyModules": "常備するモジュール",
+  "features.agents.keepReady.fitUnknown": "手前のツールにサイズがないため、これがモデルに収まるかどうかは分かりません。",
+  "features.agents.keepReady.sizeUnknown": "サイズ不明。サーバーは追加されるトークン数を示せません。",
+  "features.agents.keepReady.switchLabel": "{{name}}を常備する"
 }

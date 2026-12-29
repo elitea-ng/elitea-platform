@@ -2573,7 +2573,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 284: tenant/0284_restored_run_history.sql, the table that holds the run
 	// history that a project restore brings back, as history only (issue 3920).
 	// No permission.
-	require.EqualValues(t, 284, Head(tenant))
+	//
+	// 285: tenant/0285_keep_ready.sql, "Keep ready" on the link between a version and a
+	// toolkit (ADR-0073, issue 4812).
+	require.EqualValues(t, 285, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

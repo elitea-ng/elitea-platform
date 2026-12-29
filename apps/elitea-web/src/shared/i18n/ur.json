@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "کیا چھوڑ دیا جاتا ہے؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} بحال نہیں کیے جا سکتے: آپ کو یہ اسناد لکھنے کی اجازت نہیں، یا ان کی قسم یہاں مجاز نہیں۔",
   "projectBackup.job.credentialsCleanupFailed": "بحالی مکمل نہیں ہوئی۔ اس نے جو کچھ اسناد شامل کی تھیں ان میں سے بعض ہٹائی نہ جا سکیں۔ ان پر اس بحالی کا نشان ہے؛ انہیں اسناد کے صفحے پر حذف کریں۔",
-  "projectBackup.partial.titleDone": "مکمل، مگر یہ حصے ناکام رہے"
+  "projectBackup.partial.titleDone": "مکمل، مگر یہ حصے ناکام رہے",
+  "features.agents.keepReady.doesNotFit": "یہ منتخب ماڈل میں اس کے ساتھ نہیں سماتا جو پہلے سے تیار رکھا گیا ہے۔ اسے چھوڑ دیا جائے گا اور صرف اس وقت بھیجا جائے گا جب ایجنٹ اسے مانگے۔",
+  "features.agents.keepReady.help": "یہ اس ٹول کے لیے آن کریں جسے ایجنٹ تقریباً ہر جواب میں استعمال کرتا ہے۔ پھر اس کی وضاحت ہمیشہ ماڈل کو بھیجی جاتی ہے، اس لیے ایجنٹ اسے فوراً استعمال کر سکتا ہے۔ یہ اس جگہ کا ایک حصہ لیتا ہے جو ماڈل پڑھ سکتا ہے، اس لیے صرف وہی تیار رکھیں جس کی ضرورت ہو۔",
+  "features.agents.keepReady.label": "تیار رکھیں",
+  "features.agents.keepReady.tokens": "ہر درخواست میں تقریباً {{tokens}} ٹوکنز کا اضافہ کرتا ہے۔",
+  "shared.toolsInRequests.label": "درخواستوں میں ٹولز",
+  "shared.toolsInRequests.automatic": "خودکار",
+  "shared.toolsInRequests.help": "«خودکار» ٹولز کی مختصر فہرست بھیجتا ہے اور مکمل وضاحت صرف اس وقت جب ایجنٹ کو ضرورت ہو، جس سے درخواستیں چھوٹی رہتی ہیں۔ «سب بھیجیں» ہر وضاحت ہر درخواست کے ساتھ اس ماڈل کو بھیجتا ہے، ہر اس ایجنٹ کے لیے جو اسے استعمال کرتا ہے۔ اسے اس ماڈل کے لیے چنیں جو مختصر فہرست کو اچھی طرح نہیں سنبھالتا۔ یہ اگلے رن سے نافذ ہوتا ہے۔",
+  "shared.toolsInRequests.sendAll": "سب بھیجیں",
+  "features.agents.compareVersions.keptReady": "تیار رکھا گیا",
+  "features.agents.compareVersions.keptReadyModules": "تیار رکھے گئے ماڈیولز",
+  "features.agents.keepReady.fitUnknown": "معلوم نہیں کہ یہ ماڈل میں سمائے گا یا نہیں، کیونکہ اس سے پہلے کے ایک ٹول کا سائز معلوم نہیں۔",
+  "features.agents.keepReady.sizeUnknown": "سائز معلوم نہیں۔ سرور یہ نہیں بتا سکتا کہ یہ کتنے ٹوکن شامل کرتا ہے۔",
+  "features.agents.keepReady.switchLabel": "{{name}} کو تیار رکھیں"
 }

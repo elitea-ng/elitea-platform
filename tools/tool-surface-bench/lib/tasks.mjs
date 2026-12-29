@@ -20,7 +20,7 @@ export const TASK_COUNT = Object.values(GROUPS).reduce((sum, n) => sum + n, 0);
 const VARIABLE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
 /** Every problem of a task list, as text. An empty list means the tasks are well formed. */
-export function taskProblems(tasks) {
+export function taskProblems(tasks, { partial = false } = {}) {
   const problems = [];
   const seen = new Set();
   if (!Array.isArray(tasks)) return ['tasks is not a list'];
@@ -43,6 +43,7 @@ export function taskProblems(tasks) {
       if (problem) problems.push(problem);
     }
   }
+  if (partial) return problems;
   const counts = Object.fromEntries(Object.keys(GROUPS).map((g) => [g, tasks.filter((t) => t?.group === g).length]));
   for (const [group, want] of Object.entries(GROUPS)) {
     if (counts[group] !== want) problems.push(`group ${group} holds ${counts[group]} tasks, the design wants ${want}`);
@@ -50,11 +51,11 @@ export function taskProblems(tasks) {
   return problems;
 }
 
-/** Load tasks.json: the tasks and a digest of the file (a resumed run must use the same tasks). */
-export function loadTasks(path) {
+/** Load tasks.json (or, with `{ partial: true }`, a file of extra tasks that need not fill the groups): the tasks and a digest of the file (a resumed run must use the same tasks). */
+export function loadTasks(path, options) {
   const raw = readFileSync(path, 'utf8');
   const tasks = JSON.parse(raw).tasks;
-  const problems = taskProblems(tasks);
+  const problems = taskProblems(tasks, options);
   if (problems.length > 0) throw new Error(`${path} is not valid:\n- ${problems.join('\n- ')}`);
   return { tasks, digest: createHash('sha256').update(raw).digest('hex').slice(0, 16) };
 }

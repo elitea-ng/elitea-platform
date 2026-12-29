@@ -79,6 +79,10 @@ pub(crate) struct OrdinaryNoToolProfile {
     /// `supports_vision`, frozen by Main). Only the root agent's model is
     /// known here; a nested agent and a pipeline shell carry false.
     image_input: bool,
+    /// The tool groups the author keeps ready (ADR-0073), in the order of the
+    /// agent page: the toolkits, then the modules. Only the root agent of a
+    /// run carries any; a nested agent's tools are deferred by its own model.
+    keep_ready: Vec<String>,
     instruction_plan: super::instruction_authority::InstructionPlan,
     /// The version's `meta.edit_format` (`auto`, `str_replace`, `patch`),
     /// when it names one: with the model it picks the workspace's edit
@@ -360,6 +364,7 @@ impl OrdinaryNoToolProfile {
             step_compaction: common.step_compaction,
             internal_tools,
             image_input: false,
+            keep_ready: Vec::new(),
             instruction_plan: super::instruction_authority::InstructionPlan::admit(request)?,
             edit_format: application_edit_format(request),
             output_contract: None,
@@ -439,6 +444,10 @@ impl OrdinaryNoToolProfile {
             step_compaction: common.step_compaction,
             internal_tools,
             image_input: application_supports_vision(request),
+            keep_ready: super::keep_ready::kept_groups(
+                &request.payload.keep_ready_toolkits,
+                &request.payload.keep_ready_modules,
+            ),
             instruction_plan,
             edit_format: application_edit_format(request),
             output_contract: application_output_contract(request)?,
@@ -558,6 +567,15 @@ impl OrdinaryNoToolProfile {
             step_compaction: None,
             internal_tools,
             image_input: false,
+            // The nested agent's OWN choice, from its own version (never the
+            // parent's), kept ready against the input of ITS model: the
+            // toolkits and modules its own version lists (ADR-0073). Main puts
+            // the toolkits into `meta.keep_ready_toolkits` of the version it
+            // projects, in the order of the version's links.
+            keep_ready: super::keep_ready::kept_groups(
+                &nested_keep_ready_names(version, "keep_ready_toolkits"),
+                &nested_keep_ready_names(version, "keep_ready_modules"),
+            ),
             instruction_plan: super::instruction_authority::InstructionPlan::nested(
                 version,
                 &fallback.instruction_plan,
@@ -827,6 +845,20 @@ impl OrdinaryNoToolProfile {
     #[must_use]
     pub(crate) const fn image_input(&self) -> bool {
         self.image_input
+    }
+
+    /// The tool groups the author keeps ready (ADR-0073).
+    #[must_use]
+    pub(crate) fn keep_ready(&self) -> &[String] {
+        &self.keep_ready
+    }
+
+    /// Whether the run's model is set to Send all (ADR-0073): every tool
+    /// definition goes out with each request, whatever an author keeps ready.
+    #[must_use]
+    pub(crate) fn send_all_tools(&self) -> bool {
+        self.context_budget
+            .is_some_and(|budget| budget.limits.send_all_tools)
     }
 }
 
@@ -1515,6 +1547,24 @@ fn version_output_contract(
     elitea_agent_runtime::output_contract::OutputContract::from_value(contract)
         .map(|contract| contract.map(Arc::new))
         .map_err(|_| invalid_profile())
+}
+
+/// The names a nested version keeps ready under `meta.<key>` (toolkits or
+/// built-in modules): the strings, in the stored order. Anything else keeps
+/// none: the key only chooses what is sent, and it is checked where it is saved.
+fn nested_keep_ready_names(version: &Map<String, Value>, key: &str) -> Vec<String> {
+    version
+        .get("meta")
+        .and_then(Value::as_object)
+        .and_then(|meta| meta.get(key))
+        .and_then(Value::as_array)
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(|name| name.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn internal_tools_from_version(

@@ -1,12 +1,12 @@
 ---
 title: "Internal tools"
-description: "Built-in chat and agent capabilities — image creation, data analysis, the code sandbox, attachments, planner, swarm mode, and smart tools selection."
+description: "Built-in chat and agent capabilities — image creation, data analysis, the code sandbox, attachments, planner, swarm mode, and Keep ready."
 ---
 
 Internal tools are capabilities you turn on from **Modules** in chat or an agent's Tools section, without configuring an external toolkit. They come from a fixed platform catalogue (`features/agents/lib/internalTools.ts`) and are turned on per conversation or saved as an agent's default.
 
 <Note title="Which worker runs which module">
-**Planner**, **Attachments**, **Data analysis**, **Smart tools selection**, **Python sandbox** and **Image creation** run on the platform's agent worker (Image creation needs an image model, and Python sandbox needs the deployment's code sandbox, see below). **Agent & Pipeline Builder** (the platform's own MCP and builder tools) also runs on the worker: the platform hands the run its built-in builder MCP server. **Swarm mode** is not run by the platform's worker: it shows disabled with a "Not available on the Rust worker" note (agent Tools section) so you can see the gap before turning it on, and a run that still has it on gets a visible in-conversation notice rather than the capability silently doing nothing (tracked in #866).
+**Planner**, **Attachments**, **Data analysis**, **Python sandbox** and **Image creation** run on the platform's agent worker (Image creation needs an image model, and Python sandbox needs the deployment's code sandbox, see below). **Agent & Pipeline Builder** (the platform's own MCP and builder tools) also runs on the worker: the platform hands the run its built-in builder MCP server. **Swarm mode** is not run by the platform's worker: it shows disabled with a "Not available on the Rust worker" note (agent Tools section) so you can see the gap before turning it on, and a run that still has it on gets a visible in-conversation notice rather than the capability silently doing nothing (tracked in #866).
 
 {/* source: services/elitea-main/internal/application/agentexecution/internal_mcp.go (internal_mcp → mcp_elitea_internal_builder); services/elitea-main/internal/api/v2/toolkits/capabilities_handler.go (platformInternalTools); apps/elitea-web/e2e/journeys/api/api.runtime-capabilities.spec.ts */}
 </Note>
@@ -43,7 +43,7 @@ The assistant can set these parameters:
 Image generation is billed per image by the LLM gateway, to the project, like every other model call. A budget limit refuses the call, and the assistant tells you so.
 </Warning>
 
-**Enabling it.** The toggle is on when the deployment has an image model. An administrator sets `global.imageGenerationModel` in the Helm values to the registry name of an image model the gateway serves. When it is empty, the toggle shows disabled with the note "No image model is configured for this deployment". When the operator sets none, a project can use its own: add an image model to the project (or share one with it) and choose it as the project's default image model in **Settings › AI configuration**; the toggle is then on in that project, and a run there creates its images with that model. A model that only one project owns is not available in other projects. When the operator sets `global.imageGenerationModel`, that model is used everywhere and the project's choice does not apply.
+**Enabling it.** The toggle is on when the deployment has an image model. An administrator sets `global.imageGenerationModel` in the Helm values to the registry name of an image model the gateway serves. When it is empty, the toggle shows disabled with the note "No image model is configured for this deployment". When the operator sets none, a project can use its own: add an image model to the project (or share one with it) and choose it as the project's default image model in **Settings › AI Providers**; the toggle is then on in that project, and a run there creates its images with that model. A model that only one project owns is not available in other projects. When the operator sets `global.imageGenerationModel`, that model is used everywhere and the project's choice does not apply.
 
 <Note title="Desktop">
 The cloud agent worker runs this tool. The desktop app's local agent loop does not offer it yet.
@@ -99,17 +99,17 @@ Lets an agent write a plan for a multi-step task and tick it off as it works: a 
 
 Turns a set of agents into peers that can hand off control to one another mid-conversation, all sharing the same conversation history. The agent the user addresses is simply the default entry point; any peer can transfer to any other with a `transfer_to_<agent_name>` tool, and each hand-off's task argument must be fully self-contained — the receiving agent gets no other context. An agent with swarm mode on cannot be attached as a tool of another agent or pipeline: the **+Agent** picker shows it disabled with the reason, and the platform refuses the attach.
 
-## Smart tools selection
+## Tools on demand and Keep ready
 
-Reduces token usage when an agent has many toolkits configured by binding only two meta-tools (`get_tool_schema`, `invoke_tool`) instead of every individual tool definition, loading real tool schemas on demand, and adding a compact index of the available toolkits and tools to the agent's instructions. Turn it on once a conversation or agent uses five or more toolkits — the more toolkits, the larger the savings. With fewer than 20 tools the module switches itself off for that message, since the meta-tools would cost more than they save.
+There is no switch for this: the platform does it by itself. When an agent has many tools, their long descriptions would fill the space the model can read before it sees your question. So the platform sends a short list of the tools instead (one line each) and the model asks for the full description of a tool only when it needs it. A tool that needs your confirmation or a sign-in to the service keeps working as before.
 
-<Note>
-A tool that needs your confirmation (a sensitive action) or a sign-in to the service stays directly available to the agent instead of going through `invoke_tool`, so approvals keep working exactly as without the module. The Planner, Attachments and this module apply to the agent you chat with; agents it calls as tools, and pipeline steps, do not get them.
-</Note>
+If the agent uses one toolkit or module in nearly every answer, you can turn on **Keep ready** next to it in the agent's **Tools** section. Its full descriptions are then always sent, so the agent can use it at once. It costs space: the page shows about how many tokens it adds to each request, and it warns you when that does not fit the model you chose. Everything you keep ready together can take at most a fifth of what the model can read. If the next one does not fit, it goes back to the short list and the run says so.
+
+An administrator can also set **Tools in requests** on a model: **Automatic** (the default) or **Send all**. See [AI Providers](/menus/settings/ai-providers). The older module called Smart tools selection is gone. An agent that still has it stored keeps running, and nothing needs to be changed.
 
 ## What the modules cost the model
 
-Every module that binds tools adds their descriptions and argument schemas to each request, before your text is read. With every module on, that was about 10,900 tokens, which is more than a small local model's whole context (a 2,048 or 8,192-token window) and a visible delay before the first word on a slow model. The wording of the Data analysis tools and of the sub-agent tools is now shorter (the Data analysis tools went from about 6,000 to about 4,400 tokens, and no tool or argument was removed), and the platform keeps a budget: the ten Data analysis tools fit about 4,500 tokens together, and the other modules about 4,000. A test fails when a change makes them heavier. If you run a small model, turn on only the modules the agent needs, and use [Smart tools selection](#smart-tools-selection) for many toolkits.
+Every module that binds tools adds their descriptions and argument schemas to each request, before your text is read. With every module on, that was about 10,900 tokens, which is more than a small local model's whole context (a 2,048 or 8,192-token window) and a visible delay before the first word on a slow model. The wording of the Data analysis tools and of the sub-agent tools is now shorter (the Data analysis tools went from about 6,000 to about 4,400 tokens, and no tool or argument was removed), and the platform keeps a budget: the ten Data analysis tools fit about 4,500 tokens together, and the other modules about 4,000. A test fails when a change makes them heavier. If you run a small model, turn on only the modules the agent needs, and see [Tools on demand and Keep ready](#tools-on-demand-and-keep-ready) for many toolkits.
 
 ## Troubleshooting
 

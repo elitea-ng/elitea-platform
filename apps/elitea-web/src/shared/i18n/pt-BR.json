@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "O que fica de fora?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} não podem ser restaurados: você não pode gravar esta credencial, ou o tipo dela não é permitido aqui.",
   "projectBackup.job.credentialsCleanupFailed": "A restauração não foi concluída. Algumas credenciais que ela havia adicionado não puderam ser removidas. Elas têm a marca desta restauração; exclua-as na página de credenciais.",
-  "projectBackup.partial.titleDone": "Concluído, mas estas partes falharam"
+  "projectBackup.partial.titleDone": "Concluído, mas estas partes falharam",
+  "features.agents.keepReady.doesNotFit": "Isto não cabe no modelo escolhido junto com o que já é mantido pronto antes. Será deixado de fora e enviado apenas quando o agente pedir.",
+  "features.agents.keepReady.help": "Ative para uma ferramenta que o agente usa em quase toda resposta. As instruções dela passam a ser sempre enviadas ao modelo, e o agente pode usá-la na hora. Isso ocupa parte do espaço que o modelo consegue ler, então mantenha pronto só o que você precisa.",
+  "features.agents.keepReady.label": "Manter pronto",
+  "features.agents.keepReady.tokens": "Adiciona cerca de {{tokens}} tokens a cada requisição.",
+  "shared.toolsInRequests.label": "Ferramentas nas requisições",
+  "shared.toolsInRequests.automatic": "Automático",
+  "shared.toolsInRequests.help": "Automático envia uma lista curta das ferramentas e a descrição completa só quando o agente precisa, o que mantém as requisições pequenas. Enviar tudo envia cada descrição em cada requisição a este modelo, para todo agente que o usa. Escolha para um modelo que não lida bem com a lista curta. Vale a partir da próxima execução.",
+  "shared.toolsInRequests.sendAll": "Enviar tudo",
+  "features.agents.compareVersions.keptReady": "Mantido pronto",
+  "features.agents.compareVersions.keptReadyModules": "Módulos mantidos prontos",
+  "features.agents.keepReady.fitUnknown": "Não se sabe se isto cabe no modelo, porque uma ferramenta anterior não tem tamanho.",
+  "features.agents.keepReady.sizeUnknown": "Tamanho desconhecido. O servidor não consegue dizer quantos tokens isto adiciona.",
+  "features.agents.keepReady.switchLabel": "Manter {{name}} pronto"
 }

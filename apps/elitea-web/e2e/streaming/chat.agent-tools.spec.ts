@@ -71,7 +71,6 @@ const INTERNAL_TOOL_NAMES = [
   'planner',
   'swarm',
   'subagents',
-  'lazy_tools_mode',
 ] as const;
 
 const testIdFor = (toolName: string): string => `internal-tool-${toolName}`;
@@ -89,7 +88,7 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
   // The grid folds to four rows behind "Show all"; the other three switches
   // do not exist in the DOM until it is expanded.
   await page.getByText('Show all', { exact: true }).click();
-  await expect(page.getByTestId(testIdFor('lazy_tools_mode'))).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId(testIdFor('subagents'))).toBeVisible({ timeout: 10_000 });
 
   // ── 2. Every internal tool the worker runs ON, then Save ───────────────
   //

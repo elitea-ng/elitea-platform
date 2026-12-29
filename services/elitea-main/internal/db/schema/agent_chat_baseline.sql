@@ -169,6 +169,7 @@ CREATE TABLE entity_tool_mapping (
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp,
     selected_tools jsonb,
+    keep_ready boolean NOT NULL DEFAULT false,
     CONSTRAINT entity_tool_mapping_version_tool_type_unique
         UNIQUE (entity_version_id, tool_id, entity_type)
 );

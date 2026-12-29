@@ -117,6 +117,7 @@ impl ModelRequestBudget for Budget {
                 context_window_fallback: false,
                 max_output_fallback: false,
                 max_input_tokens: None,
+                send_all_tools: false,
             }),
             &serde_json::Map::new(),
             Some(8_000),

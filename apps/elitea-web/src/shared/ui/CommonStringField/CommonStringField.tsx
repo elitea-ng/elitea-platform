@@ -27,6 +27,8 @@ export interface CommonStringFieldMeta extends FieldMeta {
   lines?: number;
   /** Renders a dropdown instead of a text input. `null`/`'null'`/`'None'` entries are filtered out — an explicit "None" option is added instead when the field is optional and has no schema default. */
   enumValues?: readonly string[];
+  /** The words of an enum value, by value, when they are not the value itself (a translated option). */
+  enumLabels?: Readonly<Record<string, string>>;
 }
 
 /** @public shared/ui component API — consumed once a features/widgets/pages caller exists (none does yet in this pass). */
@@ -60,7 +62,7 @@ function computeEnumOptions(meta: CommonStringFieldMeta, property: JsonSchemaPro
     options.push({ label: t('shared.ui.commonStringField.none', 'None'), value: '' });
   }
   for (const option of filtered) {
-    options.push({ label: option, value: option });
+    options.push({ label: meta.enumLabels?.[option] ?? option, value: option });
   }
   return options;
 }

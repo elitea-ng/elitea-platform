@@ -290,13 +290,14 @@ type releaseToolkitRow struct {
 	toolkitType   string
 	settings      []byte
 	selectedTools []byte
+	keepReady     bool
 }
 
 // readVersionToolkits reads the toolkit attachments of a version with the
 // projection's own join, filter and order (agent_chat.sql `tools`).
 func readVersionToolkits(ctx context.Context, tx sqlExecutor, schemaName string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) ([]releaseToolkitRow, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
-SELECT tool.id, tool.type, COALESCE(tool.settings::text, 'null'), COALESCE(mapping.selected_tools::text, 'null')
+SELECT tool.id, tool.type, COALESCE(tool.settings::text, 'null'), COALESCE(mapping.selected_tools::text, 'null'), mapping.keep_ready
 FROM %[1]s.entity_tool_mapping AS mapping
 JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 WHERE mapping.entity_version_id = $1 AND mapping.entity_id = $2 AND mapping.entity_type = 'agent'
@@ -311,7 +312,7 @@ ORDER BY mapping.id`, schemaName), versionID, applicationID)
 			row                     releaseToolkitRow
 			settings, selectedTools string
 		)
-		if err := rows.Scan(&row.toolkitID, &row.toolkitType, &settings, &selectedTools); err != nil {
+		if err := rows.Scan(&row.toolkitID, &row.toolkitType, &settings, &selectedTools, &row.keepReady); err != nil {
 			return nil, fmt.Errorf("agent releases: read a toolkit attachment: %w", err)
 		}
 		row.settings, row.selectedTools = []byte(settings), []byte(selectedTools)
@@ -376,6 +377,7 @@ func (s *AgentReleases) pinToolkits(ctx context.Context, tx sqlExecutor, project
 			SelectedTools:          selected,
 			Configurations:         []agentrelease.ConfigurationPin{},
 			CredentialReferenceIDs: []string{},
+			KeepReady:              toolkit.keepReady,
 		}
 		for _, reference := range references[index] {
 			configuration := agentrelease.ConfigurationPin{
@@ -929,7 +931,7 @@ func resolveRunRelease(ctx context.Context, tx sqlExecutor, publicProjectID func
 		if err != nil {
 			return nil, nil, err
 		}
-		run := &agentexecutionapp.ReleaseRun{ID: release.ID, ApplicationVersionID: release.ApplicationVersionID, DefinitionDigest: release.DefinitionDigest}
+		run := releaseRunOf(release)
 		if liveIsRelease(projectID, applicationID, versionID, liveProjection, release) {
 			if err := verifyReleasePins(ctx, tx, publicProjectID, projectID, release.ToolkitPins, nil); err != nil {
 				return nil, nil, withdrawnRefusal(release, err)
@@ -981,7 +983,7 @@ LIMIT 1`, projectID, applicationID, versionID).Scan(&ownID, &headID, &rolledBack
 		if err != nil {
 			return nil, nil, err
 		}
-		return &agentexecutionapp.ReleaseRun{ID: release.ID, ApplicationVersionID: release.ApplicationVersionID, DefinitionDigest: release.DefinitionDigest}, details, nil
+		return releaseRunOf(release), details, nil
 	}
 	release, err := readRelease(ctx, tx, projectID, applicationID, ownID, true)
 	if err != nil {
@@ -997,7 +999,7 @@ LIMIT 1`, projectID, applicationID, versionID).Scan(&ownID, &headID, &rolledBack
 		}
 		return nil, nil, err
 	}
-	return &agentexecutionapp.ReleaseRun{ID: release.ID, ApplicationVersionID: release.ApplicationVersionID, DefinitionDigest: release.DefinitionDigest}, nil, nil
+	return releaseRunOf(release), nil, nil
 }
 
 // withdrawnRefusal names the refusal of a withdrawn release whose missing
@@ -1191,4 +1193,19 @@ func containsText(values []string, value string) bool {
 		}
 	}
 	return false
+}
+
+// releaseRunOf is what a start keeps of the release it runs: the ids, and the
+// toolkits the release kept ready in the order of its pins (ADR-0073). The
+// start reads them from here, because the rows of the version can be edited
+// again after an unpublish, and a rolled back run executes another version's
+// release.
+func releaseRunOf(release agentrelease.Release) *agentexecutionapp.ReleaseRun {
+	run := &agentexecutionapp.ReleaseRun{ID: release.ID, ApplicationVersionID: release.ApplicationVersionID, DefinitionDigest: release.DefinitionDigest}
+	for _, pin := range release.ToolkitPins {
+		if pin.KeepReady && pin.Type != subAgentToolkitType {
+			run.KeepReadyToolkits = append(run.KeepReadyToolkits, pin.ToolkitID)
+		}
+	}
+	return run
 }

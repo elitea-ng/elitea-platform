@@ -11,7 +11,6 @@ import { McpIcon } from '@/shared/ui/icons/mcp-icon';
 import { PieChartIcon } from '@/shared/ui/icons/pie-chart-icon';
 import { PythonIcon } from '@/shared/ui/icons/python-icon';
 import { SwarmIcon } from '@/shared/ui/icons/swarm-icon';
-import { ToolsIcon } from '@/shared/ui/icons/tools-icon';
 import type { SvgIconComponent } from '@/shared/ui/icons/svg-icon.types';
 
 import { useIsMcpVisible } from '../api/useIsMcpVisible';
@@ -151,14 +150,6 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
       text: 'Let the agent hand independent investigations to read-only sub-agents that run in parallel, each with a fresh context, and report back.',
     },
   },
-  {
-    name: 'lazy_tools_mode',
-    title: 'Smart Tools Selection',
-    icon: 'ToolsIcon',
-    infoTooltip: {
-      text: 'Reduces token usage by using meta-tools instead of binding all tools directly. Recommended when using many toolkits.',
-    },
-  },
 ] as const;
 
 /** `AgentInternalToolSwitch.jsx`'s `iconMap`, re-keyed to this port's icon names (see the module doc comment). */
@@ -172,7 +163,6 @@ export const INTERNAL_TOOL_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   PieChartIcon,
   PythonIcon,
   SwarmIcon,
-  ToolsIcon,
 };
 
 /**

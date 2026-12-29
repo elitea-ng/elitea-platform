@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "Was wird weggelassen?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} können nicht wiederhergestellt werden: Sie dürfen diese Zugangsdaten nicht schreiben, oder ihr Typ ist hier nicht erlaubt.",
   "projectBackup.job.credentialsCleanupFailed": "Die Wiederherstellung wurde nicht abgeschlossen. Einige Zugangsdaten, die sie angelegt hatte, konnten nicht entfernt werden. Sie tragen die Markierung dieser Wiederherstellung; löschen Sie sie auf der Seite „Zugangsdaten“.",
-  "projectBackup.partial.titleDone": "Fertig, aber diese Teile sind fehlgeschlagen"
+  "projectBackup.partial.titleDone": "Fertig, aber diese Teile sind fehlgeschlagen",
+  "features.agents.keepReady.doesNotFit": "Das passt zusammen mit dem, was davor bereitgehalten wird, nicht in das gewählte Modell. Es wird weggelassen und nur gesendet, wenn der Agent danach fragt.",
+  "features.agents.keepReady.help": "Aktivieren Sie das für ein Tool, das der Agent in fast jeder Antwort nutzt. Seine Beschreibung wird dann immer an das Modell gesendet, sodass der Agent es sofort verwenden kann. Das belegt einen Teil des Platzes, den das Modell lesen kann. Halten Sie also nur bereit, was Sie brauchen.",
+  "features.agents.keepReady.label": "Bereithalten",
+  "features.agents.keepReady.tokens": "Fügt jeder Anfrage etwa {{tokens}} Token hinzu.",
+  "shared.toolsInRequests.label": "Tools in Anfragen",
+  "shared.toolsInRequests.automatic": "Automatisch",
+  "shared.toolsInRequests.help": "„Automatisch“ sendet eine kurze Liste der Tools und die vollständige Beschreibung nur, wenn der Agent sie braucht. So bleiben Anfragen klein. „Alle senden“ schickt jede Beschreibung mit jeder Anfrage an dieses Modell, für jeden Agent, der es nutzt. Wählen Sie das für ein Modell, das mit der kurzen Liste nicht gut zurechtkommt. Es gilt ab dem nächsten Lauf.",
+  "shared.toolsInRequests.sendAll": "Alle senden",
+  "features.agents.compareVersions.keptReady": "Bereitgehalten",
+  "features.agents.compareVersions.keptReadyModules": "Bereitgehaltene Module",
+  "features.agents.keepReady.fitUnknown": "Es ist nicht bekannt, ob das in das Modell passt, weil ein Werkzeug davor keine Größe hat.",
+  "features.agents.keepReady.sizeUnknown": "Größe unbekannt. Der Server kann nicht sagen, wie viele Token es hinzufügt.",
+  "features.agents.keepReady.switchLabel": "{{name}} bereithalten"
 }

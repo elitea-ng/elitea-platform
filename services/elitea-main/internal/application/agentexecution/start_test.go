@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -185,6 +186,52 @@ func TestCurrentApplicationStartBuildsAuthoritativeParityInputAndTurn(t *testing
 		application["id"] != objectids.ApplicationIDFromTestNumber(31).String() || application["version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() ||
 		application["version_details"].(map[string]any)["instructions"] != "Be concise" {
 		t.Fatalf("application=%+v error=%v", application, err)
+	}
+}
+
+// ADR-0073, issue 4812: what an agent keeps ready goes to the worker with the
+// run: the toolkits from the links of the version (in page order), the modules
+// from the version meta. A version that keeps nothing ready sends nothing.
+func TestCurrentApplicationStartSendsWhatTheVersionKeepsReady(t *testing.T) {
+	for name, tc := range map[string]struct {
+		meta     string
+		toolkits []string
+		modules  []string
+	}{
+		"kept":    {`{"keep_ready_modules":["planner","attachments","planner"]}`, []string{"second", "first"}, []string{"planner", "attachments"}},
+		"nothing": {`{}`, nil, nil},
+		// A stored value of another shape never reaches the worker.
+		"malformed": {`{"keep_ready_modules":"planner"}`, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
+				ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+				Variables:         json.RawMessage(`[]`),
+				VersionDetails:    json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":` + tc.meta + `,"tools":[]}`),
+				ChatHistory:       json.RawMessage(`[]`),
+				InternalTools:     json.RawMessage(`["lazy_tools_mode"]`),
+				KeepReadyToolkits: tc.toolkits,
+			}}
+			admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
+				ExecutionID: "execution-1", CommandID: "command-1", Created: true,
+				AdmittedAt: time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC), Deadline: time.Date(2026, 8, 2, 12, 1, 0, 0, time.UTC),
+			}}
+			service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, &currentApplicationVersionFreezerStub{}, admissions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.StartCurrentApplication(context.Background(), validCurrentApplicationStartRequest()); err != nil {
+				t.Fatalf("StartCurrentApplication() error = %v", err)
+			}
+			input := admissions.requests[0].Input
+			if !slices.Equal(input.GetKeepReadyToolkits(), tc.toolkits) || !slices.Equal(input.GetKeepReadyModules(), tc.modules) {
+				t.Fatalf("toolkits %v modules %v, want %v and %v", input.GetKeepReadyToolkits(), input.GetKeepReadyModules(), tc.toolkits, tc.modules)
+			}
+			// A stored lazy_tools_mode still starts the run (it is ignored by the worker).
+			if string(input.GetInternalTools()) != `["lazy_tools_mode"]` {
+				t.Fatalf("internal tools = %s", input.GetInternalTools())
+			}
+		})
 	}
 }
 

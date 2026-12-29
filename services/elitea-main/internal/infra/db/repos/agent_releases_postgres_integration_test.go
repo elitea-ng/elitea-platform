@@ -82,8 +82,8 @@ FROM %[1]s.application_versions WHERE id = $1`, schema), objectids.ApplicationVe
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
-INSERT INTO %[1]s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
-SELECT tool_id, entity_id, $2, entity_type, selected_tools, now() AT TIME ZONE 'UTC' FROM %[1]s.entity_tool_mapping
+INSERT INTO %[1]s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, keep_ready, created_at)
+SELECT tool_id, entity_id, $2, entity_type, selected_tools, keep_ready, now() AT TIME ZONE 'UTC' FROM %[1]s.entity_tool_mapping
 WHERE entity_version_id = $1 ORDER BY id`, schema), objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID))); err != nil {
 		t.Fatal(err)
 	}

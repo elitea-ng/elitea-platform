@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "Cosa viene escluso?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} non possono essere ripristinati: non hai il permesso di scrivere questa credenziale, oppure il suo tipo non è consentito qui.",
   "projectBackup.job.credentialsCleanupFailed": "Il ripristino non è stato completato. Alcune credenziali che aveva aggiunto non è stato possibile rimuoverle. Portano il contrassegno di questo ripristino; eliminale nella pagina delle credenziali.",
-  "projectBackup.partial.titleDone": "Completato, ma queste parti non sono riuscite"
+  "projectBackup.partial.titleDone": "Completato, ma queste parti non sono riuscite",
+  "features.agents.keepReady.doesNotFit": "Questo non entra nel modello scelto insieme a ciò che viene già tenuto pronto prima. Verrà lasciato fuori e inviato solo quando l’agente lo chiede.",
+  "features.agents.keepReady.help": "Attivalo per uno strumento che l’agente usa in quasi ogni risposta. Le sue istruzioni vengono allora sempre inviate al modello, così l’agente può usarlo subito. Occupa parte dello spazio che il modello può leggere, quindi tieni pronto solo ciò che serve.",
+  "features.agents.keepReady.label": "Tieni pronto",
+  "features.agents.keepReady.tokens": "Aggiunge circa {{tokens}} token a ogni richiesta.",
+  "shared.toolsInRequests.label": "Strumenti nelle richieste",
+  "shared.toolsInRequests.automatic": "Automatico",
+  "shared.toolsInRequests.help": "Automatico invia un breve elenco degli strumenti e la descrizione completa solo quando l’agente ne ha bisogno, così le richieste restano piccole. Invia tutto manda ogni descrizione con ogni richiesta a questo modello, per ogni agente che lo usa. Sceglilo per un modello che non gestisce bene l’elenco breve. Vale dall’esecuzione successiva.",
+  "shared.toolsInRequests.sendAll": "Invia tutto",
+  "features.agents.compareVersions.keptReady": "Tenuto pronto",
+  "features.agents.compareVersions.keptReadyModules": "Moduli tenuti pronti",
+  "features.agents.keepReady.fitUnknown": "Non si sa se questo entra nel modello, perché uno strumento precedente non ha una dimensione.",
+  "features.agents.keepReady.sizeUnknown": "Dimensione sconosciuta. Il server non può dire quanti token aggiunge.",
+  "features.agents.keepReady.switchLabel": "Tieni {{name}} pronto"
 }

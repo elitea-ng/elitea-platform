@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "哪些內容不包含？",
   "projectBackup.cannotRestore.credentialNotAllowed": "無法還原 {{count}} 項：你無權寫入此憑證，或其類型在此處不被允許。",
   "projectBackup.job.credentialsCleanupFailed": "還原未完成。它已新增的部分憑證無法移除。這些憑證帶有本次還原的標記，請在憑證頁面中刪除。",
-  "projectBackup.partial.titleDone": "已完成，但以下部分失敗"
+  "projectBackup.partial.titleDone": "已完成，但以下部分失敗",
+  "features.agents.keepReady.doesNotFit": "加上前面已常備的內容，所選模型放不下它。它會被略過，只在代理請求時才傳送。",
+  "features.agents.keepReady.help": "對代理幾乎每次回答都會用到的工具開啟此項。工具的說明會一律傳送給模型，代理可以立即使用。這會佔用模型可讀取空間的一部分，所以只常備你需要的。",
+  "features.agents.keepReady.label": "常備",
+  "features.agents.keepReady.tokens": "每個請求約增加 {{tokens}} 個權杖。",
+  "shared.toolsInRequests.label": "請求中的工具",
+  "shared.toolsInRequests.automatic": "自動",
+  "shared.toolsInRequests.help": "「自動」會傳送工具的簡短清單，只在代理需要時才傳送完整說明，讓請求保持較小。「全部傳送」會隨每個請求向該模型傳送全部說明，對使用該模型的每個代理都生效。適合處理不好簡短清單的模型。從下一次執行起生效。",
+  "shared.toolsInRequests.sendAll": "全部傳送",
+  "features.agents.compareVersions.keptReady": "已常備",
+  "features.agents.compareVersions.keptReadyModules": "已常備的模組",
+  "features.agents.keepReady.fitUnknown": "由於前面有工具沒有大小，無法確定這一項是否能放進模型。",
+  "features.agents.keepReady.sizeUnknown": "大小未知。伺服器無法說明它會增加多少詞元。",
+  "features.agents.keepReady.switchLabel": "常備 {{name}}"
 }

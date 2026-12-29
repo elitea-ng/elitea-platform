@@ -134,6 +134,7 @@ describe('toVersionWriteBody', () => {
       variables: [],
       stepLimit: 12,
       internalTools: ['internal_mcp', 'internal_web'],
+      keepReadyModules: [],
       tags: [],
     } as unknown as EditApplicationVersionFields);
 
@@ -168,6 +169,7 @@ describe('toVersionWriteBody', () => {
       variables: [],
       stepLimit: 7,
       internalTools: [],
+      keepReadyModules: [],
       tags: [],
     } as unknown as EditApplicationVersionFields);
 
@@ -211,6 +213,7 @@ describe('toVersionWriteBody', () => {
       variables: [],
       stepLimit: undefined,
       internalTools: [],
+      keepReadyModules: [],
       llmSettings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },
       tags: [],
       notes: '',
@@ -243,6 +246,7 @@ describe('toVersionWriteBody', () => {
       variables: [],
       stepLimit: undefined,
       internalTools: [],
+      keepReadyModules: [],
       llmSettings: toVersionDraft(version, []).llmSettings,
       tags: [],
       notes: '',
@@ -273,6 +277,7 @@ describe('toVersionWriteBody', () => {
       variables: [],
       stepLimit: undefined,
       internalTools: [],
+      keepReadyModules: [],
       llmSettings: undefined,
       tags: [],
       notes: '',
@@ -312,6 +317,7 @@ describe('toVersionSaveBody', () => {
       variables: [],
       stepLimit: 12,
       internalTools: ['internal_mcp', 'internal_web'],
+      keepReadyModules: [],
       llmSettings: undefined,
       tags: [
         { id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null },
@@ -355,6 +361,7 @@ describe('toVersionSaveBody', () => {
       variables: [],
       stepLimit: undefined,
       internalTools: [],
+      keepReadyModules: [],
       llmSettings: undefined,
       tags: [],
       notes: '',
@@ -375,6 +382,7 @@ describe('output contract on save (#1500)', () => {
     variables: [],
     stepLimit: undefined,
     internalTools: [],
+    keepReadyModules: [],
     llmSettings: undefined,
     tags: [],
     notes: '',
@@ -591,6 +599,7 @@ describe('soul on save (ADR-0050)', () => {
     variables: [],
     stepLimit: undefined,
     internalTools: [],
+    keepReadyModules: [],
     llmSettings: undefined,
     tags: [],
     notes: '',
@@ -649,6 +658,7 @@ describe('avatar_pack on save (ADR-0050 decision 6)', () => {
     variables: [],
     stepLimit: undefined,
     internalTools: [],
+    keepReadyModules: [],
     llmSettings: undefined,
     tags: [],
     notes: '',
@@ -678,5 +688,19 @@ describe('avatar_pack on save (ADR-0050 decision 6)', () => {
     });
     const parsed = VersionWriteRequest.parse(toVersionSaveBody(version, [], { ...edits, avatarPack: pack }));
     expect(parsed.avatar_pack?.slots.speaking).toEqual({ url: media('webm'), poster_url: media('png') });
+  });
+});
+
+// ADR-0073, story 4812: the modules kept ready travel in the version's meta on every save, so turning the last one off
+// reaches the server, and the stored keys around it survive the merge.
+describe('keep_ready_modules on save', () => {
+  it('sends the list the page holds, empty included, and keeps the other stored keys', () => {
+    const stored = { id: 'v', meta: { step_limit: 5, keep_ready_modules: ['planner'], other: 1 } } as never;
+    const base = { instructions: 'x', welcomeMessage: '', variables: [], stepLimit: undefined, internalTools: [], llmSettings: undefined, tags: [], notes: '', conversationStarters: [], outputContract: null, soul: EMPTY_SOUL_DRAFT, avatarPack: null } as never;
+    const kept = toVersionSaveBody(stored, [], { ...(base as object), keepReadyModules: ['planner', 'attachments'] } as never);
+    expect((kept.meta as Record<string, unknown>)['keep_ready_modules']).toEqual(['planner', 'attachments']);
+    expect((kept.meta as Record<string, unknown>)['other']).toBe(1);
+    const cleared = toVersionSaveBody(stored, [], { ...(base as object), keepReadyModules: [] } as never);
+    expect((cleared.meta as Record<string, unknown>)['keep_ready_modules']).toEqual([]);
   });
 });

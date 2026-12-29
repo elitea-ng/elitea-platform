@@ -54,24 +54,47 @@ func CheckVersionEditable(ctx context.Context, db DB, schema string, versionID a
 // Attach upserts the version's mapping to the toolkit. selected is the
 // JSON array of the agent's selected tools; nil leaves an existing
 // selection alone (an attach with nothing to say about it, #248).
-func Attach(ctx context.Context, db DB, schema string, versionID, entityID any, entityType string, toolID any, selected []byte) error {
+// keepReady is "Keep ready" of the link (ADR-0073): nil leaves an existing
+// value alone, and a new link starts with it off.
+func Attach(ctx context.Context, db DB, schema string, versionID, entityID any, entityType string, toolID any, selected []byte, keepReady *bool) error {
 	args := []any{versionID, entityID, entityType, toolID}
 	if selected != nil {
 		args = append(args, selected)
 	}
-	_, err := db.Exec(ctx, AttachSQL(schema, selected != nil), args...)
+	if keepReady != nil {
+		args = append(args, *keepReady)
+	}
+	_, err := db.Exec(ctx, AttachSQL(schema, selected != nil, keepReady != nil), args...)
 	return err
 }
 
 // AttachSQL builds the attach statement. `_entity_tool_unique
 // (entity_version_id, tool_id, entity_type)` is the upsert target, so a
 // selection edit on an ALREADY-attached toolkit updates the existing
-// mapping row instead of conflicting into a no-op.
-func AttachSQL(schema string, withSelectedTools bool) string {
-	if !withSelectedTools {
-		return fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at) VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC') ON CONFLICT (entity_version_id, tool_id, entity_type) DO NOTHING`, schema)
+// mapping row instead of conflicting into a no-op. A value the caller does not
+// state (the selection, "Keep ready") is not in the statement at all, so an
+// older client that sends none never changes the stored one.
+func AttachSQL(schema string, withSelectedTools, withKeepReady bool) string {
+	columns := "entity_version_id, entity_id, entity_type, tool_id"
+	values := "$1, $2, $3, $4"
+	updates := ""
+	next := 5
+	if withSelectedTools {
+		columns += ", selected_tools"
+		values += fmt.Sprintf(", $%d::jsonb", next)
+		updates += ", selected_tools = EXCLUDED.selected_tools"
+		next++
 	}
-	return fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC') ON CONFLICT (entity_version_id, tool_id, entity_type) DO UPDATE SET selected_tools = EXCLUDED.selected_tools, updated_at = (now() AT TIME ZONE 'UTC')`, schema)
+	if withKeepReady {
+		columns += ", keep_ready"
+		values += fmt.Sprintf(", $%d::boolean", next)
+		updates += ", keep_ready = EXCLUDED.keep_ready"
+	}
+	conflict := "DO NOTHING"
+	if updates != "" {
+		conflict = "DO UPDATE SET " + updates[2:] + ", updated_at = (now() AT TIME ZONE 'UTC')"
+	}
+	return fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping (%s, created_at) VALUES (%s, now() AT TIME ZONE 'UTC') ON CONFLICT (entity_version_id, tool_id, entity_type) %s`, schema, columns, values, conflict)
 }
 
 // Detach removes the version's mapping to the toolkit and reports how many

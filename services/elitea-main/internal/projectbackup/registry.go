@@ -42,7 +42,7 @@ var TenantTables = map[string]TableRule{
 		"created_at": "set on restore", "updated_at": "set on restore", "shared_owner_id": "a link to a shared project, not carried",
 		"shared_id": "a link to a shared project, not carried", "env_vars": "environment values of a toolkit can hold secrets; never carried",
 	}),
-	"entity_tool_mapping": rule("entity_type selected_tools", map[string]string{
+	"entity_tool_mapping": rule("entity_type selected_tools keep_ready", map[string]string{
 		"id": "a new id is made on restore", "entity_version_id": "a link, made again on restore", "tool_id": "a link, made again on restore",
 		"entity_id": "a link, made again on restore", "created_at": "set on restore", "updated_at": "set on restore", "seq": "an internal order number",
 	}),

@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "Co zostaje pominięte?",
   "projectBackup.cannotRestore.credentialNotAllowed": "Nie można przywrócić {{count}}: nie masz prawa zapisać tych danych uwierzytelniających albo ich typ nie jest tu dozwolony.",
   "projectBackup.job.credentialsCleanupFailed": "Przywracanie nie zostało ukończone. Nie udało się usunąć części dodanych przez nie danych uwierzytelniających. Mają one oznaczenie tego przywracania; usuń je na stronie danych uwierzytelniających.",
-  "projectBackup.partial.titleDone": "Ukończono, ale te części się nie powiodły"
+  "projectBackup.partial.titleDone": "Ukończono, ale te części się nie powiodły",
+  "features.agents.keepReady.doesNotFit": "To nie mieści się w wybranym modelu razem z tym, co jest wcześniej trzymane w gotowości. Zostanie pominięte i wysłane dopiero wtedy, gdy agent o to poprosi.",
+  "features.agents.keepReady.help": "Włącz to dla narzędzia, którego agent używa w prawie każdej odpowiedzi. Jego opis jest wtedy zawsze wysyłany do modelu, więc agent może od razu z niego korzystać. Zajmuje to część miejsca, które model może przeczytać, więc trzymaj w gotowości tylko to, czego potrzebujesz.",
+  "features.agents.keepReady.label": "Trzymaj w gotowości",
+  "features.agents.keepReady.tokens": "Dodaje około {{tokens}} tokenów do każdego żądania.",
+  "shared.toolsInRequests.label": "Narzędzia w żądaniach",
+  "shared.toolsInRequests.automatic": "Automatycznie",
+  "shared.toolsInRequests.help": "Automatycznie wysyła krótką listę narzędzi, a pełny opis tylko wtedy, gdy agent go potrzebuje, dzięki czemu żądania są małe. Wyślij wszystko wysyła każdy opis z każdym żądaniem do tego modelu, dla każdego agenta, który z niego korzysta. Wybierz to dla modelu, który słabo radzi sobie z krótką listą. Obowiązuje od następnego uruchomienia.",
+  "shared.toolsInRequests.sendAll": "Wyślij wszystko",
+  "features.agents.compareVersions.keptReady": "Trzymane w gotowości",
+  "features.agents.compareVersions.keptReadyModules": "Moduły trzymane w gotowości",
+  "features.agents.keepReady.fitUnknown": "Nie wiadomo, czy to zmieści się w modelu, bo narzędzie przed nim nie ma rozmiaru.",
+  "features.agents.keepReady.sizeUnknown": "Rozmiar nieznany. Serwer nie potrafi podać, ile tokenów to dodaje.",
+  "features.agents.keepReady.switchLabel": "Trzymaj {{name}} w gotowości"
 }

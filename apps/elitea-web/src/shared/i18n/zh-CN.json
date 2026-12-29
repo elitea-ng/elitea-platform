@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "哪些内容不包含？",
   "projectBackup.cannotRestore.credentialNotAllowed": "无法还原 {{count}} 项：你无权写入此凭据，或其类型在此处不被允许。",
   "projectBackup.job.credentialsCleanupFailed": "还原未完成。它已添加的部分凭据无法移除。这些凭据带有本次还原的标记，请在凭据页面中删除。",
-  "projectBackup.partial.titleDone": "已完成，但以下部分失败"
+  "projectBackup.partial.titleDone": "已完成，但以下部分失败",
+  "features.agents.keepReady.doesNotFit": "加上前面已常备的内容，所选模型放不下它。它会被略去，只在智能体请求时才发送。",
+  "features.agents.keepReady.help": "对智能体几乎每次回答都会用到的工具开启此项。工具的说明会始终发送给模型，智能体可以立即使用。这会占用模型可读取空间的一部分，所以只常备你需要的。",
+  "features.agents.keepReady.label": "常备",
+  "features.agents.keepReady.tokens": "每个请求约增加 {{tokens}} 个令牌。",
+  "shared.toolsInRequests.label": "请求中的工具",
+  "shared.toolsInRequests.automatic": "自动",
+  "shared.toolsInRequests.help": "“自动”会发送工具的简短列表，只在智能体需要时才发送完整说明，让请求保持较小。“全部发送”会随每个请求向该模型发送全部说明，对使用该模型的每个智能体都生效。适合处理不好简短列表的模型。从下一次运行起生效。",
+  "shared.toolsInRequests.sendAll": "全部发送",
+  "features.agents.compareVersions.keptReady": "已常备",
+  "features.agents.compareVersions.keptReadyModules": "已常备的模块",
+  "features.agents.keepReady.fitUnknown": "由于前面有工具没有大小，无法确定这一项是否能放进模型。",
+  "features.agents.keepReady.sizeUnknown": "大小未知。服务器无法说明它会增加多少词元。",
+  "features.agents.keepReady.switchLabel": "常备 {{name}}"
 }

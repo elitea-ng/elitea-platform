@@ -377,8 +377,15 @@ impl ToolSurfaceControl {
     /// The settings of the decision, with the operator's switch applied.
     #[must_use]
     pub fn settings(&self) -> DeferralSettings {
+        self.settings_with_operator(operator_send_all())
+    }
+
+    /// [`Self::settings`] with the operator's switch given, so a test does not
+    /// touch the installation-wide one.
+    #[must_use]
+    pub fn settings_with_operator(&self, operator_send_all: bool) -> DeferralSettings {
         let mut settings = self.settings.clone();
-        settings.send_all |= operator_send_all();
+        settings.send_all |= operator_send_all;
         settings
     }
 

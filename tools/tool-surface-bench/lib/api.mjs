@@ -81,7 +81,15 @@ export function createClient({ origin, token, fetchImpl = globalThis.fetch, retr
   return {
     base,
 
-    async createConversation(projectId, { name, agentId, requestId, signal }) {
+    /** The id of the version of an agent that a conversation should run: the one the agent page shows. */
+    async agentVersion(projectId, agentId, signal) {
+      const agent = await json('GET', `/elitea_core/application/prompt_lib/${projectId}/${agentId}`, { signal });
+      const id = agent.version_details?.id ?? agent.versions?.[0]?.id;
+      if (typeof id !== 'string') throw new ApiError(500, `the agent ${agentId} has no version to run`);
+      return id;
+    },
+
+    async createConversation(projectId, { name, agentId, versionId, requestId, signal }) {
       const created = await json('POST', `/elitea_core/conversations/prompt_lib/${projectId}`, {
         signal,
         repeat: true,
@@ -89,7 +97,7 @@ export function createClient({ origin, token, fetchImpl = globalThis.fetch, retr
           name: name.slice(0, 128),
           is_private: true,
           client_request_id: requestId,
-          participants: [{ entity_name: 'application', entity_meta: { id: agentId, project_id: projectId } }],
+          participants: [{ entity_name: 'application', entity_meta: { id: agentId, project_id: projectId }, ...(versionId === undefined ? {} : { entity_settings: { version_id: versionId } }) }],
         },
       });
       const participant = (created.participants ?? []).find((p) => p.entity_name === 'application' && p.entity_meta?.id === agentId);

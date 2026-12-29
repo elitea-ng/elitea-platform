@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "מה נשאר בחוץ?",
   "projectBackup.cannotRestore.credentialNotAllowed": "לא ניתן לשחזר {{count}}: אין לך הרשאה לכתוב פרטי גישה אלה, או שהסוג שלהם אינו מותר כאן.",
   "projectBackup.job.credentialsCleanupFailed": "השחזור לא הושלם. לא ניתן היה להסיר חלק מפרטי הגישה שהוא הוסיף. הם נושאים את הסימון של שחזור זה; מחקו אותם בעמוד פרטי הגישה.",
-  "projectBackup.partial.titleDone": "הושלם, אך החלקים האלה נכשלו"
+  "projectBackup.partial.titleDone": "הושלם, אך החלקים האלה נכשלו",
+  "features.agents.keepReady.doesNotFit": "זה לא נכנס למודל שנבחר יחד עם מה שכבר מוחזק מוכן לפניו. הוא ידלג ויישלח רק כשהסוכן יבקש אותו.",
+  "features.agents.keepReady.help": "הפעילו זאת לכלי שהסוכן משתמש בו כמעט בכל תשובה. התיאור שלו יישלח אז תמיד למודל, והסוכן יוכל להשתמש בו מיד. זה תופס חלק מהמקום שהמודל יכול לקרוא, ולכן החזיקו מוכן רק את מה שצריך.",
+  "features.agents.keepReady.label": "להחזיק מוכן",
+  "features.agents.keepReady.tokens": "מוסיף כ-{{tokens}} אסימונים לכל בקשה.",
+  "shared.toolsInRequests.label": "כלים בבקשות",
+  "shared.toolsInRequests.automatic": "אוטומטי",
+  "shared.toolsInRequests.help": "״אוטומטי״ שולח רשימה קצרה של הכלים, ואת התיאור המלא רק כשהסוכן צריך אותו, כך שהבקשות נשארות קטנות. ״שליחת הכול״ שולחת כל תיאור עם כל בקשה למודל הזה, לכל סוכן שמשתמש בו. בחרו בזה למודל שלא מתמודד היטב עם הרשימה הקצרה. התוקף מהריצה הבאה.",
+  "shared.toolsInRequests.sendAll": "שליחת הכול",
+  "features.agents.compareVersions.keptReady": "מוחזק מוכן",
+  "features.agents.compareVersions.keptReadyModules": "מודולים שמוחזקים מוכנים",
+  "features.agents.keepReady.fitUnknown": "לא ידוע אם זה נכנס במודל, כי לכלי שלפניו אין גודל.",
+  "features.agents.keepReady.sizeUnknown": "הגודל לא ידוע. השרת לא יכול לומר כמה אסימונים זה מוסיף.",
+  "features.agents.keepReady.switchLabel": "להחזיק את {{name}} מוכן"
 }

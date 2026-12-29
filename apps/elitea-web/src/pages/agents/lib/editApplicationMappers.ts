@@ -186,6 +186,8 @@ function toVersionMetaBody(
        * exactly that one edit silently unsaveable.
        */
       internal_tools: [...edits.internalTools],
+      // ADR-0073: always sent, so turning the last one off reaches the wire. A page that never read the key sends what it read.
+      keep_ready_modules: [...edits.keepReadyModules],
       /*
        * #898 — the Editor Notes field. Always sent, for the same reason
        * `internal_tools` is: clearing the box has to reach the wire, and an

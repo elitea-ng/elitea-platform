@@ -12284,5 +12284,18 @@
   "projectBackup.leftOut.link": "¿Qué queda fuera?",
   "projectBackup.cannotRestore.credentialNotAllowed": "No se pueden restaurar {{count}}: no tienes permiso para escribir esta credencial, o su tipo no está permitido aquí.",
   "projectBackup.job.credentialsCleanupFailed": "La restauración no terminó. No se pudieron eliminar algunas credenciales que había añadido. Llevan la marca de esta restauración; elimínalas en la página de credenciales.",
-  "projectBackup.partial.titleDone": "Listo, pero estas partes fallaron"
+  "projectBackup.partial.titleDone": "Listo, pero estas partes fallaron",
+  "features.agents.keepReady.doesNotFit": "Esto no cabe en el modelo elegido junto con lo que se mantiene preparado antes. Se omitirá y solo se enviará cuando el agente lo pida.",
+  "features.agents.keepReady.help": "Actívalo para una herramienta que el agente usa en casi todas las respuestas. Sus instrucciones se envían siempre al modelo, así que el agente puede usarla de inmediato. Ocupa parte del espacio que el modelo puede leer, por eso mantén preparado solo lo que necesites.",
+  "features.agents.keepReady.label": "Mantener preparado",
+  "features.agents.keepReady.tokens": "Añade unos {{tokens}} tokens a cada solicitud.",
+  "shared.toolsInRequests.label": "Herramientas en las solicitudes",
+  "shared.toolsInRequests.automatic": "Automático",
+  "shared.toolsInRequests.help": "Automático envía una lista corta de las herramientas y la descripción completa solo cuando el agente la necesita, lo que mantiene las solicitudes pequeñas. Enviar todo envía cada descripción con cada solicitud a este modelo, para todos los agentes que lo usan. Elígelo para un modelo que no maneja bien la lista corta. Se aplica desde la siguiente ejecución.",
+  "shared.toolsInRequests.sendAll": "Enviar todo",
+  "features.agents.compareVersions.keptReady": "Preparado",
+  "features.agents.compareVersions.keptReadyModules": "Módulos preparados",
+  "features.agents.keepReady.fitUnknown": "No se sabe si esto cabe en el modelo, porque una herramienta anterior no tiene tamaño.",
+  "features.agents.keepReady.sizeUnknown": "Tamaño desconocido. El servidor no puede decir cuántos tokens añade.",
+  "features.agents.keepReady.switchLabel": "Mantener {{name}} preparado"
 }
