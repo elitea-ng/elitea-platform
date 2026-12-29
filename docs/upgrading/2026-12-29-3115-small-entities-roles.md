@@ -1,7 +1,7 @@
 # The goal check under an answer reads colour roles (#3115, ADR-0062)
 
 **What changed.** The goal check under an answer, in **Chat** and in **Local work**, reads the colour roles in place of the previous ids.
-The default pack colours stay the same in both schemes, except the words and the icon of a goal check that is blocked (**Blocked on: …**): `role.danger` is `#B91C1C` in light and `#F87171` in dark, where `error.main` was `#DC2626`. On the dark page `error.main` has a contrast of about 4:1, which is not sufficient for small text.
+The default pack colours stay the same in both schemes, except the words and the icon of a blocked goal check (**Blocked on: …**). There, `role.danger` is `#B91C1C` in light and `#F87171` in dark. Before, `error.main` was `#DC2626` in both. On the dark page `error.main` has a contrast of about 4:1, which is not sufficient for small text.
 
 **Which ids read what.**
 
