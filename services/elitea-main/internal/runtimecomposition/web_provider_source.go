@@ -74,3 +74,14 @@ func (s *currentWebProviderSource) ToolkitTypeAllowed(ctx context.Context, proje
 	}
 	return filter.Allows(toolkitType), nil
 }
+
+// NewProjectWebSearch is the capabilities read of the Web search module: the
+// same provider source the web toolkits freeze from, asked whether a project
+// has a usable search provider.
+func (runtime *CurrentConfigurationsRuntime) NewProjectWebSearch(pool *pgxpool.Pool) (*configurationapp.ProjectWebSearch, error) {
+	source, err := newCurrentWebProviderSource(pool, runtime)
+	if err != nil {
+		return nil, err
+	}
+	return configurationapp.NewProjectWebSearch(source)
+}

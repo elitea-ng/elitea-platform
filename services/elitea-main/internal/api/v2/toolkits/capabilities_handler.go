@@ -55,6 +55,21 @@ func WithProjectImageModels(source ProjectImageModelSource) Option {
 	return func(h *Handler) { h.projectImageModels = source }
 }
 
+// ProjectWebSearchSource says whether one project can run a web search: a
+// search provider is enabled by the platform and has its key, from the
+// project's own configuration or a shared one. It answers yes or no, never
+// which provider or key. The zero project asks for the deployment's answer.
+type ProjectWebSearchSource interface {
+	ProjectWebSearchConnected(ctx context.Context, projectID objectids.ProjectID) (bool, error)
+}
+
+// WithProjectWebSearch supplies the Web search module's availability
+// (`web_search`). Without it the module reads unavailable: the web client
+// offers the switch only on a positive answer.
+func WithProjectWebSearch(source ProjectWebSearchSource) Option {
+	return func(h *Handler) { h.projectWebSearch = source }
+}
+
 // WithAllowProjectOwnLLMs states the deployment's project-own-LLM policy
 // (ELITEA_ALLOW_PROJECT_OWN_LLMS), which RuntimeCapabilities serves as
 // allow_project_own_llms. Without it the field is absent: a client then keeps
@@ -133,6 +148,11 @@ var platformInternalTools = []internalToolCapability{
 	{name: "project_context_builder", rustAvailable: true},
 	{name: "pyodide", rustAvailable: false},
 	{name: "subagents", rustAvailable: true},
+	// web_search (the Web search module) is Main's own: it becomes a `web`
+	// toolkit when a run starts (agentexecution freezeWebSearchModule), so no
+	// worker serves it by name; RuntimeCapabilities answers from the provider
+	// source below, whatever the worker.
+	{name: "web_search", rustAvailable: false},
 }
 
 // RuntimeCapabilitiesResponse is RuntimeCapabilities' wire shape.
@@ -190,9 +210,14 @@ type RuntimeCapabilitiesResponse struct {
 // so "" here means the composition root left this Option out.
 func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 	imageModel := h.imageGenerationModelFor(r)
+	webSearch := h.webSearchConnectedFor(r)
 	internalTools := make(map[string]bool, len(platformInternalTools))
 	for _, tool := range platformInternalTools {
 		available := true
+		if tool.name == "web_search" {
+			internalTools[tool.name] = webSearch
+			continue
+		}
 		if h.workerImplementation == "rust" {
 			available = tool.rustAvailable
 			switch tool.name {
@@ -258,4 +283,29 @@ func (h *Handler) imageGenerationModelFor(r *http.Request) string {
 		return ""
 	}
 	return model
+}
+
+// webSearchConnectedFor answers the Web search module for the request's
+// project (the one the route's gate admitted), or the deployment's when it
+// names none. It is false when no source is wired, when the project id does
+// not parse, and when the read fails: the module's switch needs a positive
+// answer, and the answer never names a provider.
+func (h *Handler) webSearchConnectedFor(r *http.Request) bool {
+	if h.projectWebSearch == nil {
+		return false
+	}
+	var projectID objectids.ProjectID
+	if raw := r.URL.Query().Get("project_id"); raw != "" {
+		parsed, ok := objectids.Param[objectids.ProjectID](raw)
+		if !ok {
+			return false
+		}
+		projectID = parsed
+	}
+	connected, err := h.projectWebSearch.ProjectWebSearchConnected(r.Context(), projectID)
+	if err != nil {
+		slog.WarnContext(r.Context(), "runtime capabilities: web search availability unavailable", "err", err)
+		return false
+	}
+	return connected
 }

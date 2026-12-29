@@ -951,6 +951,8 @@ var currentPlatformInternalTools = map[string]bool{
 	// The runtime's read-only sub-agents (#1226), served natively.
 	"subagents": true,
 	"swarm":     true,
+	// The Web search module: Main turns it into a `web` toolkit at run start (webSearchModule), so it never reaches the worker as a module.
+	"web_search": true,
 }
 
 func currentRuntimeInternalTools(raw json.RawMessage) ([]byte, error) {
@@ -967,6 +969,9 @@ func currentRuntimeInternalTools(raw json.RawMessage) ([]byte, error) {
 		switch {
 		case currentBuilderFlag(name):
 			// Internal MCP is materialized through the frozen tools projection.
+		case name == webSearchModuleName:
+			// Web search is materialized as a `web` toolkit in the frozen tools
+			// (freezeWebSearchModule); the worker never sees the name.
 		case currentPlatformInternalTools[name]:
 			if !seen[name] {
 				seen[name] = true

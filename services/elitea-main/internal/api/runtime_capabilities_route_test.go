@@ -2,10 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	v2toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -72,5 +75,55 @@ func TestRuntimeCapabilitiesRouteGatesTheProject(t *testing.T) {
 				t.Errorf("handler reached=%v, want %v", served, tc.served)
 			}
 		})
+	}
+}
+
+type webSearchByProject struct {
+	connected map[objectids.ProjectID]bool
+	asked     []objectids.ProjectID
+}
+
+func (s *webSearchByProject) ProjectWebSearchConnected(_ context.Context, project objectids.ProjectID) (bool, error) {
+	s.asked = append(s.asked, project)
+	return s.connected[project], nil
+}
+
+// The Web search module's answer is project data: a member of a project with a
+// search provider reads true, a member of one without reads false, and a
+// caller who is not a member gets a 403 with no body about the project and the
+// source is never asked.
+func TestRuntimeCapabilitiesRouteSaysNothingOfWebSearchToANonMember(t *testing.T) {
+	t.Parallel()
+
+	member, other := "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008"
+	source := &webSearchByProject{connected: map[objectids.ProjectID]bool{
+		objectids.ProjectIDFromTestNumber(7): true, objectids.ProjectIDFromTestNumber(8): true,
+	}}
+	handler := v2toolkits.NewHandlerWithRepo(nil, v2toolkits.WithProjectWebSearch(source))
+	route := runtimeCapabilitiesRoute(
+		&membershipResolver{projects: map[string]bool{member: true}}, handler.RuntimeCapabilities)
+
+	served := httptest.NewRecorder()
+	route.ServeHTTP(served, capabilitiesRequest("/runtime_capabilities?project_id="+member))
+	var body v2toolkits.RuntimeCapabilitiesResponse
+	if err := json.Unmarshal(served.Body.Bytes(), &body); err != nil || served.Code != http.StatusOK {
+		t.Fatalf("member: status=%d err=%v body=%s", served.Code, err, served.Body.String())
+	}
+	if !body.InternalTools["web_search"] {
+		t.Error("a member of a project with a search provider must read web_search=true")
+	}
+
+	refused := httptest.NewRecorder()
+	route.ServeHTTP(refused, capabilitiesRequest("/runtime_capabilities?project_id="+other))
+	if refused.Code != http.StatusForbidden {
+		t.Fatalf("non-member: status=%d, want 403", refused.Code)
+	}
+	if strings.Contains(refused.Body.String(), "internal_tools") {
+		t.Errorf("the refusal carries the capabilities: %s", refused.Body.String())
+	}
+	for _, asked := range source.asked {
+		if asked == objectids.ProjectIDFromTestNumber(8) {
+			t.Error("the provider source was asked about a project the caller does not belong to")
+		}
 	}
 }

@@ -413,3 +413,52 @@ func TestRuntimeCapabilitiesServesTheTokensOfEachModuleFromTheOneFormula(t *test
 		}
 	}
 }
+
+// fakeWebSearch says, per project, whether a search provider is usable; the
+// zero project is the deployment's own question.
+type fakeWebSearch struct {
+	connected map[objectids.ProjectID]bool
+	err       error
+}
+
+func (f *fakeWebSearch) ProjectWebSearchConnected(_ context.Context, project objectids.ProjectID) (bool, error) {
+	return f.connected[project], f.err
+}
+
+// The Web search module needs positive proof: no source, an unreadable source,
+// a project without a provider and a malformed project all read false, and
+// only a project (or the deployment) with a usable provider reads true. The
+// answer is the same whichever worker is stated, and it names no provider.
+func TestRuntimeCapabilitiesWebSearchFollowsTheProjectsProviders(t *testing.T) {
+	t.Parallel()
+
+	source := &fakeWebSearch{connected: map[objectids.ProjectID]bool{seven: true}}
+	for _, worker := range []string{"rust", ""} {
+		options := []toolkits.Option{toolkits.WithWorkerImplementation(worker), toolkits.WithProjectWebSearch(source)}
+		cases := map[string]bool{
+			capabilitiesOf(seven):                  true,
+			capabilitiesOf(eight):                  false,
+			"/runtime_capabilities":                false,
+			"/runtime_capabilities?project_id=7":   false,
+			"/runtime_capabilities?project_id=abc": false,
+		}
+		for target, want := range cases {
+			body := getProjectCapabilities(t, target, options...)
+			if got, found := body.InternalTools["web_search"]; !found || got != want {
+				t.Errorf("worker %q %s: internal_tools[web_search]=%v (present=%v), want %v", worker, target, got, found, want)
+			}
+		}
+	}
+	deployment := getProjectCapabilities(t, "/runtime_capabilities", toolkits.WithProjectWebSearch(
+		&fakeWebSearch{connected: map[objectids.ProjectID]bool{{}: true}}))
+	if !deployment.InternalTools["web_search"] {
+		t.Error("a deployment with a shared provider must read web_search=true without a project")
+	}
+	if getProjectCapabilities(t, capabilitiesOf(seven)).InternalTools["web_search"] {
+		t.Error("with no source wired the module must read unavailable")
+	}
+	failing := getProjectCapabilities(t, capabilitiesOf(seven), toolkits.WithProjectWebSearch(&fakeWebSearch{err: errors.New("down")}))
+	if failing.InternalTools["web_search"] {
+		t.Error("an unreadable provider source must not turn the module on")
+	}
+}

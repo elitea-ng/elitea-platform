@@ -525,6 +525,10 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 	if err := service.freezeIndexCatalogs(ctx, request.ProjectID, frozenTools, catalogToolkits); err != nil {
 		return nil, err
 	}
+	frozenTools, err = service.freezeWebSearchModule(ctx, request, version, frozenTools, policy, connectors)
+	if err != nil {
+		return nil, err
+	}
 	frozenTools, err = freezeCurrentInternalMCP(version, request.InternalTools, frozenTools, policy)
 	if err != nil {
 		return nil, err
