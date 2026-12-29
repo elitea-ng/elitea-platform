@@ -253,6 +253,7 @@ fn factory() -> (CompilerParallelBranches, ParallelNodeDefinition) {
             llm: None,
             code: None,
             code_recovery: false,
+            below_root: false,
             saved_code: std::collections::BTreeMap::new(),
             http_action: None,
             db_action: None,
@@ -265,6 +266,12 @@ fn factory() -> (CompilerParallelBranches, ParallelNodeDefinition) {
             execution_id: None,
             execution_deadline: None,
             run_budget: Arc::default(),
+            binding: ParallelCompilerBinding::for_tests(
+                Arc::new(TestAuthority::default()),
+                tokio::time::Instant::now() + std::time::Duration::from_secs(10),
+                None,
+            ),
+            composition_definitions: None,
             events: None,
             root_session: None,
         },
@@ -334,7 +341,7 @@ fn keyed_results_preserve_declared_names_and_refuse_missing_or_wrong_typed_outpu
 }
 
 #[derive(Default)]
-struct TestAuthority(MemoryCheckpointer);
+pub(super) struct TestAuthority(MemoryCheckpointer);
 #[async_trait]
 impl Checkpointer for TestAuthority {
     async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
@@ -522,16 +529,35 @@ fn a_saved_child_pipeline_with_a_parallel_is_refused_typed_by_path() {
     }
 }
 
-/// A branch whose saved pipeline holds another Parallel (nested fan-out) is
-/// refused with the same typed refusal, naming the branch's node.
+/// Wave C (PR 6a): a branch whose saved pipeline holds another Parallel
+/// (nested fan-out) compiles cleanly under a pipeline root up to depth 6, and
+/// fails closed at depth 7.
 #[test]
-fn a_branch_whose_saved_pipeline_holds_a_parallel_is_refused_typed() {
+fn a_branch_whose_saved_pipeline_holds_a_parallel_compiles_and_enforces_depth_limit() {
+    struct ProvedResolver;
+    impl PipelineApplicationResolver for ProvedResolver {
+        fn fixed_parallel_definition_digest(
+            &self,
+            _node: &str,
+        ) -> Result<[u8; 32], ApplicationExecutionError> {
+            Ok([9; 32])
+        }
+
+        fn resolve(
+            &self,
+            _: &PipelineApplicationSelection,
+            _: Arc<dyn Checkpointer>,
+        ) -> Result<ResolvedApplicationParticipant, ApplicationExecutionError> {
+            Err(ApplicationExecutionError::Unavailable)
+        }
+    }
+
     let definition = PipelineDefinition::from_yaml(YAML).unwrap();
     let authority: Arc<dyn ParallelCheckpointAuthority> = Arc::new(TestAuthority::default());
     let checkpointer: Arc<dyn Checkpointer> = authority.clone();
-    let runtimes = PipelineNodeRuntimes::new(None, None, Some(Arc::new(UnavailableResolver)))
+    let runtimes = PipelineNodeRuntimes::new(None, None, Some(Arc::new(ProvedResolver)))
         .with_parallel(ParallelCompilerBinding::for_tests(
-            authority,
+            Arc::clone(&authority),
             tokio::time::Instant::now() + std::time::Duration::from_secs(10),
             None,
         ))
@@ -539,13 +565,111 @@ fn a_branch_whose_saved_pipeline_holds_a_parallel_is_refused_typed() {
             "workerB".to_owned(),
             PipelineDefinition::from_yaml(YAML).unwrap(),
         )]));
-    match definition.compile_subgraph_with_runtime(checkpointer, &runtimes) {
-        Err(error @ PipelineConfigurationError::FanoutChildUnsupported { .. }) => {
-            assert_eq!(error.code(), "graph.fanout.parallel_in_child_pipeline");
-            assert!(error.to_string().contains("workerB"), "{error}");
+    definition
+        .compile_subgraph_with_runtime(Arc::clone(&checkpointer), &runtimes)
+        .expect("nested Parallel compiles under pipeline root");
+
+    // Five enclosing fan-out tiers + this Parallel = depth 6 (admitted).
+    let depth_5 = ParallelCompilerBinding::for_tests(
+        Arc::clone(&authority),
+        tokio::time::Instant::now() + std::time::Duration::from_secs(10),
+        None,
+    )
+    .for_fanout_child(5);
+    let at_6 = PipelineNodeRuntimes::new(None, None, Some(Arc::new(ProvedResolver)))
+        .with_parallel(depth_5)
+        .with_application_scope_path("a1".to_owned());
+    definition
+        .compile_subgraph_with_runtime(Arc::clone(&checkpointer), &at_6)
+        .expect("depth 6 (5 owned + 1) must be admitted without double-counting a1");
+
+    // Six enclosing fan-out tiers + this Parallel = depth 7 (refused).
+    let depth_6 = ParallelCompilerBinding::for_tests(
+        authority,
+        tokio::time::Instant::now() + std::time::Duration::from_secs(10),
+        None,
+    )
+    .for_fanout_child(6);
+    let at_7 = PipelineNodeRuntimes::new(None, None, Some(Arc::new(ProvedResolver)))
+        .with_parallel(depth_6)
+        .with_application_scope_path("a1".to_owned());
+    match definition.compile_subgraph_with_runtime(checkpointer, &at_7) {
+        Err(error @ PipelineConfigurationError::Invalid(_)) => {
+            assert!(
+                error.to_string().contains("maximum nesting depth"),
+                "{error}"
+            );
         }
-        Err(other) => panic!("expected a typed nested-Parallel refusal, got {other:?}"),
-        Ok(_) => panic!("a nested fan-out compiled"),
+        Err(other) => panic!("expected depth-limit refusal, got {other:?}"),
+        Ok(_) => panic!("depth 7 must be refused"),
+    }
+}
+
+#[test]
+fn composition_depth_accumulates_across_tool_pipeline_rebase() {
+    struct LocalProvedResolver;
+    impl PipelineApplicationResolver for LocalProvedResolver {
+        fn fixed_parallel_definition_digest(
+            &self,
+            _node: &str,
+        ) -> Result<[u8; 32], ApplicationExecutionError> {
+            Ok([9; 32])
+        }
+
+        fn resolve(
+            &self,
+            _: &PipelineApplicationSelection,
+            _: Arc<dyn Checkpointer>,
+        ) -> Result<ResolvedApplicationParticipant, ApplicationExecutionError> {
+            Err(ApplicationExecutionError::Unavailable)
+        }
+    }
+
+    let authority: Arc<dyn ParallelCheckpointAuthority> = Arc::new(TestAuthority::default());
+    let checkpointer: Arc<dyn Checkpointer> = authority.clone();
+    let definition = PipelineDefinition::from_yaml(YAML).unwrap();
+
+    // sub_1/sub_2/sub_3 -> par_0 (fanout=1, comp=3) -> ScopedAgent -> /pt1: (enclosing=4)
+    // -> s1 (local=1, comp=5) -> par_1 (fanout=2, total=7 -> refused).
+    let outer_at_3 = ParallelCompilerBinding::for_tests(
+        Arc::clone(&authority),
+        tokio::time::Instant::now() + std::time::Duration::from_secs(10),
+        None,
+    );
+    let outer_runtimes = PipelineNodeRuntimes::new(None, None, Some(Arc::new(LocalProvedResolver)))
+        .with_parallel(outer_at_3)
+        .with_application_scope_path("sub_1/sub_2/sub_3".to_owned());
+    let (_, bound_outer) = definition
+        .bind_parallel_authority(Arc::clone(&checkpointer), &outer_runtimes)
+        .expect("outer depth 4 (fanout=1, comp=3) admitted");
+    let pt1_binding = bound_outer
+        .parallel
+        .as_ref()
+        .unwrap()
+        .for_fanout_child(1)
+        .for_tool_pipeline(Arc::clone(&authority));
+
+    // At depth 6: fanout=1 (next=2) + enclosing=4 + local=0 -> 6 <= 6 (admitted).
+    let at_6 = PipelineNodeRuntimes::new(None, None, Some(Arc::new(LocalProvedResolver)))
+        .with_parallel(Arc::clone(&pt1_binding))
+        .with_application_scope_path(String::new());
+    definition
+        .compile_subgraph_with_runtime(Arc::clone(&checkpointer), &at_6)
+        .expect("depth 6 (fanout=2, enclosing=4, local=0) must be admitted");
+
+    // At depth 7: fanout=1 (next=2) + enclosing=4 + local=1 -> 7 > 6 (refused).
+    let at_7 = PipelineNodeRuntimes::new(None, None, Some(Arc::new(LocalProvedResolver)))
+        .with_parallel(pt1_binding)
+        .with_application_scope_path("s1".to_owned());
+    match definition.compile_subgraph_with_runtime(checkpointer, &at_7) {
+        Err(error @ PipelineConfigurationError::Invalid(_)) => {
+            assert!(
+                error.to_string().contains("maximum nesting depth"),
+                "{error}"
+            );
+        }
+        Err(other) => panic!("expected depth-limit refusal, got {other:?}"),
+        Ok(_) => panic!("effective depth 7 across /pt1: must be refused"),
     }
 }
 

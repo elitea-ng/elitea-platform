@@ -163,6 +163,204 @@ pub(crate) fn is_application_member_pause(pause: &ParallelBranchPause) -> bool {
     application_member_card(pause).is_some()
 }
 
+/// Inner fan-out cards carried by a nested `FANOUT_PARKED_SCHEMA` branch pause,
+/// preserving the inner runner's minted `interrupt_key` values verbatim.
+/// Recognizes both direct nested `Parallel`/`Map` pauses and `/pt1:` tool
+/// pipeline pauses relayed via `PIPELINE_APPLICATION_HITL_SCHEMA`.
+/// Returns `None` for any non-fan-out pause.
+pub(crate) fn nested_fanout_cards(
+    pause: &ParallelBranchPause,
+) -> Option<Vec<elitea_agent_runtime::graph::fanout::apply::CardIdentity>> {
+    let adk_rust::graph::interrupt::Interrupt::Dynamic {
+        data: Some(data), ..
+    } = &pause.interrupt
+    else {
+        return None;
+    };
+    let mut current = data;
+    while let Some(inner) = current
+        .get("subgraph")
+        .is_some()
+        .then(|| current.get("data"))
+        .flatten()
+    {
+        current = inner;
+    }
+    let items = if current.get("schema").and_then(serde_json::Value::as_str)
+        == Some(super::parallel::FANOUT_PARKED_SCHEMA)
+    {
+        current.get("pending")?.as_array()?
+    } else if current
+        .get("schema_revision")
+        .and_then(serde_json::Value::as_str)
+        == Some(crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA)
+    {
+        let fanout_cards = current.get("fanout_cards")?.as_array()?;
+        if fanout_cards.is_empty()
+            || !fanout_cards.iter().all(|entry| {
+                entry.get("schema").and_then(serde_json::Value::as_str)
+                    == Some(super::parallel::FANOUT_PARKED_SCHEMA)
+            })
+        {
+            return None;
+        }
+        fanout_cards
+    } else {
+        return None;
+    };
+    if items.is_empty()
+        || items.len() > elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+    {
+        return None;
+    }
+    let mut cards = Vec::with_capacity(items.len());
+    for entry in items {
+        let interrupt_key = entry.get("interrupt_key")?.as_str()?;
+        let interrupt_id = entry.get("interrupt_id")?.as_str()?;
+        if interrupt_key.is_empty() || interrupt_id.is_empty() {
+            return None;
+        }
+        cards.push(elitea_agent_runtime::graph::fanout::apply::CardIdentity {
+            interrupt_key: interrupt_key.to_owned(),
+            interrupt_id: interrupt_id.to_owned(),
+            child_paused_checkpoint_id: pause.checkpoint_id.clone(),
+        });
+    }
+    Some(cards)
+}
+
+/// Whether `pause` belongs to a nested `FANOUT_PARKED_SCHEMA` occurrence.
+pub(crate) fn is_nested_fanout_pause(pause: &ParallelBranchPause) -> bool {
+    nested_fanout_cards(pause).is_some()
+}
+
+/// Whether `pause` is a durable `/pt1:` tool pipeline fan-out pause relayed
+/// via `PIPELINE_APPLICATION_HITL_SCHEMA` (as opposed to a direct saved child
+/// `Pipeline` `FANOUT_PARKED_SCHEMA` pause).
+pub(crate) fn is_nested_fanout_tool_pause(pause: &ParallelBranchPause) -> bool {
+    let adk_rust::graph::interrupt::Interrupt::Dynamic {
+        data: Some(data), ..
+    } = &pause.interrupt
+    else {
+        return false;
+    };
+    let mut current = data;
+    while let Some(inner) = current
+        .get("subgraph")
+        .is_some()
+        .then(|| current.get("data"))
+        .flatten()
+    {
+        current = inner;
+    }
+    current
+        .get("schema_revision")
+        .and_then(serde_json::Value::as_str)
+        == Some(crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA)
+        && is_nested_fanout_pause(pause)
+}
+
+fn required_route_field<'a>(
+    entry: &'a serde_json::Value,
+    key: &str,
+) -> Result<&'a str, GraphError> {
+    entry
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| {
+            !value.is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
+        })
+        .ok_or_else(|| {
+            fanout_card_error(
+                "graph.parallel.pause_unproved",
+                "a nested fan-out tool route field is missing or invalid",
+            )
+        })
+}
+
+/// Extract and validate `(application_call_id, routes)` from a durable `/pt1:`
+/// tool pipeline pause relayed via `PIPELINE_APPLICATION_HITL_SCHEMA`.
+pub(crate) fn nested_fanout_tool_routes(
+    pause: &ParallelBranchPause,
+) -> Result<
+    (
+        String,
+        Vec<crate::agents::application_tools::NestedFanoutToolRoute>,
+    ),
+    GraphError,
+> {
+    let adk_rust::graph::interrupt::Interrupt::Dynamic {
+        data: Some(data), ..
+    } = &pause.interrupt
+    else {
+        return Err(fanout_card_error(
+            "graph.parallel.pause_unproved",
+            "the branch pause carries no nested fan-out payload",
+        ));
+    };
+    let mut current = data;
+    while let Some(inner) = current
+        .get("subgraph")
+        .is_some()
+        .then(|| current.get("data"))
+        .flatten()
+    {
+        current = inner;
+    }
+    if current
+        .get("schema_revision")
+        .and_then(serde_json::Value::as_str)
+        != Some(crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA)
+    {
+        return Err(fanout_card_error(
+            "graph.parallel.pause_unproved",
+            "the branch pause is not an application fan-out pause",
+        ));
+    }
+    let application_call_id = required_route_field(current, "application_call_id")?.to_owned();
+    let fanout_cards = current
+        .get("fanout_cards")
+        .and_then(serde_json::Value::as_array)
+        .filter(|cards| {
+            !cards.is_empty()
+                && cards.len() <= elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+        })
+        .ok_or_else(|| {
+            fanout_card_error(
+                "graph.parallel.pause_unproved",
+                "the nested fan-out pause carries no bounded cards",
+            )
+        })?;
+    let mut seen_ids = std::collections::BTreeSet::new();
+    let mut routes = Vec::with_capacity(fanout_cards.len());
+    for entry in fanout_cards {
+        if entry.get("schema").and_then(serde_json::Value::as_str)
+            != Some(super::parallel::FANOUT_PARKED_SCHEMA)
+        {
+            return Err(fanout_card_error(
+                "graph.parallel.pause_unproved",
+                "a nested fan-out card has an unexpected schema",
+            ));
+        }
+        let interrupt_id = required_route_field(entry, "interrupt_id")?.to_owned();
+        if !seen_ids.insert(interrupt_id.clone()) {
+            return Err(fanout_card_error(
+                "graph.parallel.pause_unproved",
+                "a nested fan-out pause contains duplicate interrupt ids",
+            ));
+        }
+        routes.push(crate::agents::application_tools::NestedFanoutToolRoute {
+            container_invocation_id: required_route_field(entry, "container_invocation_id")?
+                .to_owned(),
+            parent_call_id: required_route_field(entry, "parent_call_id")?.to_owned(),
+            branch: required_route_field(entry, "branch")?.to_owned(),
+            thread_id: required_route_field(entry, "thread_id")?.to_owned(),
+            interrupt_id,
+        });
+    }
+    Ok((application_call_id, routes))
+}
+
 /// The nested pipeline checkpoints (thread, checkpoint) a pipeline child's
 /// pause names, down to its paused node. Empty for any other pause.
 pub(crate) fn nested_pause_checkpoints(pause: &ParallelBranchPause) -> Vec<(String, String)> {

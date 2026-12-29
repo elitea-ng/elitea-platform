@@ -13,13 +13,14 @@ use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 
 use super::{
-    CHECKPOINT_FAMILY, CheckpointAppendCondition, LatestIdentity, MAX_IDENTITY_BYTES,
-    MAX_NODE_OR_KEY_BYTES, MAX_THREAD_BYTES, PostgresCheckpointError, PostgresCheckpointer,
-    SettledOccurrenceThreads, WriterLock, begin_transaction, bounded_identity, note_payload_bytes,
-    note_round_trip, storage_error, validate_budget_origin_execution_id, validate_json_values,
+    CHECKPOINT_FAMILY, CheckpointAppendCondition, JournalRootFence, LatestIdentity,
+    MAX_IDENTITY_BYTES, MAX_NODE_OR_KEY_BYTES, MAX_THREAD_BYTES, PostgresCheckpointError,
+    PostgresCheckpointer, SettledOccurrenceThreads, WriterLock, begin_transaction,
+    bounded_identity, note_payload_bytes, note_round_trip, storage_error,
+    validate_budget_origin_execution_id, validate_json_values,
 };
 use crate::agents::graph::OCCURRENCE_KEY;
-use crate::agents::graph::fanout_budget::MAX_FANOUT_CHILDREN;
+use crate::agents::graph::fanout_budget::{MAX_CHILD_THREADS, MAX_FANOUT_CHILDREN};
 use crate::agents::graph::{ParallelCheckpointAppender, ParentHead, ParentSaveProbe};
 use serde::Deserialize;
 
@@ -92,6 +93,67 @@ impl ParallelCheckpointAppender for PostgresCheckpointer {
                 },
             ));
             writer.save_checkpoint_inner(&candidate, condition).await
+        })
+        .await
+    }
+
+    async fn settle_stopped_occurrence(
+        &self,
+        parent_thread_id: &str,
+        origin: &crate::agents::graph::ParallelChildOrigin,
+        child_threads: &[String],
+    ) -> Result<(), GraphError> {
+        self.scope.require_thread(parent_thread_id)?;
+        let origin_execution_id = self.effective_budget_origin(origin)?.to_owned();
+        if child_threads.is_empty() {
+            return Ok(());
+        }
+        if child_threads.len() > MAX_CHILD_THREADS {
+            return Err(PostgresCheckpointError::ResourceExhausted(
+                "the stopped fan-out settlement exceeds the child thread limit",
+            )
+            .into());
+        }
+        for thread in child_threads {
+            if thread.is_empty()
+                || thread.len() > MAX_THREAD_BYTES
+                || thread.chars().any(char::is_control)
+                || thread == &self.run_root_thread_id
+                || thread == &self.scope.authority.thread_id
+            {
+                return Err(PostgresCheckpointError::InvalidScope(
+                    "a stopped fan-out settlement thread is invalid",
+                )
+                .into());
+            }
+        }
+        let settled = SettledOccurrenceThreads {
+            origin_execution_id,
+            child_threads: child_threads.to_vec(),
+        };
+        self.persist("parallel_settle_stopped", |writer| async move {
+            writer
+                .state_writer_lease
+                .ensure_current()
+                .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
+            let mut transaction = begin_transaction(&writer.pool).await?;
+            // Strict lock order: Level 0 (run root FOR SHARE) -> Level 1 (parent
+            // FOR UPDATE) -> Level 2 (child rows ORDER BY thread_id FOR UPDATE).
+            if writer.scope.authority.thread_id != writer.run_root_thread_id {
+                PostgresCheckpointer::verify_root_fence(
+                    &mut transaction,
+                    &writer.scope.authority,
+                    &JournalRootFence::CheckpointRoot(writer.run_root_thread_id.clone()),
+                )
+                .await?;
+            }
+            writer
+                .lock_current_writer(&mut transaction, WriterLock::Exclusive)
+                .await?;
+            writer
+                .settle_occurrence_writers(&mut transaction, &settled)
+                .await?;
+            writer.commit_current(transaction).await
         })
         .await
     }

@@ -118,9 +118,12 @@ pub(in crate::agents) struct ApplicationMaterializationPath {
     continuation: ApplicationContinuation,
     graph_agent_scopes: usize,
     native_graph_root: bool,
-    /// An ordinary saved Agent lies on this path: a pipeline below it runs as
-    /// that Agent's tool, not as a node of the root graph (FU-249).
-    under_agent: bool,
+    /// Whether an ordinary saved Agent or a fan-out member Agent lies on this
+    /// path: a pipeline below an ordinary Agent runs as that Agent's tool, not
+    /// as a node of the root graph (FU-249), while a durable `/pt1:` tool
+    /// pipeline below a fan-out member Agent carries `parallel_binding` and
+    /// `parallel_authority` (Wave C1).
+    agent_context: AgentContext,
     /// The caller's place in the run's delegation chain (ADR-0044 decision
     /// 3): its effective grants and its combined depth. A saved agent or
     /// pipeline built on this path is narrowed against it.
@@ -129,6 +132,15 @@ pub(in crate::agents) struct ApplicationMaterializationPath {
     /// saved pipeline on this path redeems its credentials through it.
     /// `None` on a legacy run.
     governed: Option<Arc<GovernedOperationClient>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum AgentContext {
+    #[default]
+    None,
+    Ordinary,
+    FanoutMemberPending,
+    FanoutMember,
 }
 
 impl Default for ApplicationMaterializationPath {
@@ -158,7 +170,7 @@ impl ApplicationMaterializationPath {
             continuation,
             graph_agent_scopes: 0,
             native_graph_root: false,
-            under_agent: false,
+            agent_context: AgentContext::None,
             delegation: DelegationScope::default(),
             governed: None,
         }
@@ -210,7 +222,25 @@ impl ApplicationMaterializationPath {
     /// this path runs as a subgraph of the root graph, so a Parallel in it
     /// binds through the run's binding (FU-249).
     pub(in crate::agents) const fn is_graph_path(&self) -> bool {
-        self.native_graph_root && !self.under_agent
+        self.native_graph_root && matches!(self.agent_context, AgentContext::None)
+    }
+
+    /// Whether this path sits beneath a fan-out-owned Agent node (which
+    /// forwards `MemberToolPipelines::parallel_binding` to durable `/pt1:`
+    /// tool pipelines).
+    pub(in crate::agents) const fn is_under_fanout_member(&self) -> bool {
+        matches!(self.agent_context, AgentContext::FanoutMember)
+    }
+
+    /// Distinguish `AgentContext` variants in assembly caches so distinct
+    /// parent contexts never share a compiled child entry.
+    pub(in crate::agents) const fn agent_context_cache_key(&self) -> u8 {
+        match self.agent_context {
+            AgentContext::None => 0,
+            AgentContext::Ordinary => 1,
+            AgentContext::FanoutMemberPending => 2,
+            AgentContext::FanoutMember => 3,
+        }
     }
 
     pub(in crate::agents) const fn is_scoped(&self) -> bool {
@@ -218,6 +248,13 @@ impl ApplicationMaterializationPath {
     }
 
     pub(in crate::agents) fn for_graph_agent(&self) -> Result<Self, NativeAgentAssemblyError> {
+        self.for_graph_agent_in_fanout(false)
+    }
+
+    pub(in crate::agents) fn for_graph_agent_in_fanout(
+        &self,
+        in_fanout: bool,
+    ) -> Result<Self, NativeAgentAssemblyError> {
         // Each ordinary graph scope needs one exact activation frame.
         if self.graph_agent_scopes
             >= crate::agents::pipeline::scoped_applications::MAX_ORDINARY_GRAPH_SCOPES
@@ -229,7 +266,11 @@ impl ApplicationMaterializationPath {
         }
         let mut path = self.clone();
         path.graph_agent_scopes += 1;
-        path.under_agent = true;
+        path.agent_context = if in_fanout {
+            AgentContext::FanoutMemberPending
+        } else {
+            AgentContext::Ordinary
+        };
         Ok(path)
     }
 
@@ -254,7 +295,12 @@ impl ApplicationMaterializationPath {
             .map_or(true, |mut seen| seen.insert(identity));
         let mut next = self.enter(identity, charge_hop && first_visit)?;
         next.agent_tier += 1;
-        next.under_agent = true;
+        next.agent_context = match self.agent_context {
+            AgentContext::FanoutMemberPending => AgentContext::FanoutMember,
+            AgentContext::None | AgentContext::Ordinary | AgentContext::FanoutMember => {
+                AgentContext::Ordinary
+            }
+        };
         Ok(next)
     }
 
@@ -474,5 +520,59 @@ impl ApplicationMaterializationPath {
             })
             .map_err(|_| composition_size())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fanout_member_context_does_not_leak_to_nested_or_unowned_agents() {
+        let root = ApplicationMaterializationPath::new(ApplicationContinuation::Scoped);
+        let fanout_pending = root
+            .for_graph_agent_in_fanout(true)
+            .expect("fanout pending");
+        assert!(!fanout_pending.is_under_fanout_member());
+        let fanout_agent = fanout_pending
+            .enter_agent_with_hop(
+                (
+                    ApplicationId::from_test_number(1),
+                    ApplicationVersionId::from_test_number(1),
+                ),
+                true,
+            )
+            .expect("fanout agent");
+        assert!(fanout_agent.is_under_fanout_member());
+
+        // Parallel -> ScopedAgent -> ordinary_sub_agent -> pipeline(Parallel).
+        let ordinary_sub = fanout_agent
+            .enter_agent_with_hop(
+                (
+                    ApplicationId::from_test_number(2),
+                    ApplicationVersionId::from_test_number(2),
+                ),
+                true,
+            )
+            .expect("ordinary nested agent");
+        assert!(
+            !ordinary_sub.is_under_fanout_member(),
+            "nested ordinary agent must not inherit FanoutMember"
+        );
+        assert!(!ordinary_sub.is_graph_path());
+
+        // Parallel -> ScopedAgent -> /pt1: -> unowned_agent -> pipeline(Parallel).
+        let unowned_agent = fanout_agent
+            .for_graph_agent_in_fanout(false)
+            .expect("unowned graph agent");
+        assert!(
+            !unowned_agent.is_under_fanout_member(),
+            "non-fan-out graph agent must not inherit FanoutMember"
+        );
+        assert!(!unowned_agent.is_graph_path());
+        assert_eq!(root.agent_context_cache_key(), 0);
+        assert_eq!(ordinary_sub.agent_context_cache_key(), 1);
+        assert_eq!(fanout_pending.agent_context_cache_key(), 2);
+        assert_eq!(fanout_agent.agent_context_cache_key(), 3);
     }
 }

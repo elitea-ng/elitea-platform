@@ -374,6 +374,11 @@ pub(crate) struct MemberToolPipelines {
     pub(crate) parent_scope: Option<
         Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
     >,
+    /// Wave C: enclosing run's fan-out compiler binding so durable `/pt1:`
+    /// tool pipelines share the run's `DecisionHub`, `RunFanoutBudget`,
+    /// cancellation latch, deadline, and depth accounting.
+    pub(crate) parallel_binding:
+        Option<Arc<crate::agents::graph::compiler::ParallelCompilerBinding>>,
 }
 
 tokio::task_local! {
@@ -606,6 +611,40 @@ impl ChildApplicationResume {
         Ok(Some(nested_interrupt_result(&interrupt_ids)))
     }
 
+    pub(super) fn is_fanout_wake(&self) -> bool {
+        matches!(
+            self.action,
+            ChildApplicationResumeAction::PipelineFanoutWake { .. }
+        )
+    }
+
+    /// Take the durable thread id carried by a [`ChildApplicationResumeAction::PipelineFanoutWake`],
+    /// proving first that it names the same tool and arguments the replay re-emitted.
+    pub(super) fn into_fanout_wake_thread(
+        self,
+        tool_name: &str,
+        arguments: &Value,
+    ) -> adk_rust::Result<String> {
+        if self.tool_name != tool_name || &self.arguments != arguments {
+            return Err(tool_input_error());
+        }
+        match self.action {
+            ChildApplicationResumeAction::PipelineFanoutWake {
+                thread_id,
+                interrupt_ids,
+            } if valid_fanout_wake_route_field(&thread_id)
+                && !interrupt_ids.is_empty()
+                && interrupt_ids.len() <= super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                && interrupt_ids
+                    .iter()
+                    .all(|id| valid_fanout_wake_route_field(id)) =>
+            {
+                Ok(thread_id)
+            }
+            _ => Err(tool_input_error()),
+        }
+    }
+
     pub(super) fn into_pipeline_with_static(
         self,
         tool_name: &str,
@@ -690,6 +729,12 @@ pub(super) enum ChildApplicationResumeAction {
     PipelineStatic(Box<PipelineStaticToolResume>),
     /// An ordinary child pause inside a saved graph crosses a checkpoint boundary.
     PipelineDescendants(Box<PreparedPipelineToolResume>),
+    /// Option C: wake a durable `/pt1:` tool pipeline parked on an inner
+    /// `FANOUT_PARKED_SCHEMA` occurrence without persisting pending blobs.
+    PipelineFanoutWake {
+        thread_id: String,
+        interrupt_ids: BTreeSet<String>,
+    },
 }
 
 impl ChildApplicationResumeAction {
@@ -705,7 +750,8 @@ impl ChildApplicationResumeAction {
             | Self::RetainedPipeline(_)
             | Self::Pipeline(_)
             | Self::PipelineStatic(_)
-            | Self::PipelineDescendants(_) => false,
+            | Self::PipelineDescendants(_)
+            | Self::PipelineFanoutWake { .. } => false,
         }
     }
 }
@@ -931,20 +977,59 @@ struct ChildApplicationResumeBuilder {
     pipeline: Option<Box<PipelineToolResume>>,
     pipeline_descendants: Option<Box<PreparedPipelineToolResume>>,
     pipeline_static: Option<Box<PipelineStaticToolResume>>,
+    pipeline_fanout_wake: Option<(String, BTreeSet<String>)>,
     pipeline_boundary_event_id: Option<String>,
     retained: Option<Box<RetainedApplicationPause>>,
     retained_pipeline: Option<Box<RetainedPipelinePause>>,
+}
+
+/// Routing identity of one inner `FANOUT_PARKED_SCHEMA` card raised by a
+/// durable `/pt1:` tool pipeline beneath a scoped Agent fan-out member.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct NestedFanoutToolRoute {
+    pub(crate) container_invocation_id: String,
+    pub(crate) parent_call_id: String,
+    pub(crate) branch: String,
+    pub(crate) thread_id: String,
+    pub(crate) interrupt_id: String,
+}
+
+fn valid_fanout_wake_route_field(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
+}
+
+fn confirm_held_for_sensitive_tools(
+    run_config: adk_rust::RunConfig,
+    held: &[super::turn_hold::HeldCall],
+    sensitive_tools: &SensitiveToolCatalog,
+) -> adk_rust::RunConfig {
+    let untrusted_act: HashSet<&str> = sensitive_tools.untrusted_act_tool_names().collect();
+    super::turn_hold::confirm_held_excluding(run_config, held, |tool_name| {
+        untrusted_act.contains(tool_name)
+    })
+}
+
+pub(crate) struct RootApplicationResumeTarget<'a> {
+    pub(crate) coordinator: &'a ApplicationResumeCoordinator,
+    pub(crate) delegate: Arc<dyn Llm>,
+    pub(crate) journal: &'a super::dispatch_journal::DispatchJournal,
+    pub(crate) parent_agent: &'a str,
+    pub(crate) sensitive_tools: &'a SensitiveToolCatalog,
 }
 
 pub(crate) async fn prepare_nested_application_resume(
     events: &[Event],
     decisions: Vec<ResolvedDirectHitlDecision>,
     applications: &ApplicationToolPresentationCatalog,
-    coordinator: &ApplicationResumeCoordinator,
-    delegate: Arc<dyn Llm>,
-    journal: &super::dispatch_journal::DispatchJournal,
-    parent_agent: &str,
+    target: RootApplicationResumeTarget<'_>,
 ) -> Result<PreparedNestedApplicationResume, NativeAgentAssemblyError> {
+    let RootApplicationResumeTarget {
+        coordinator,
+        delegate,
+        journal,
+        parent_agent,
+        sensitive_tools,
+    } = target;
     let owner = journal.owner();
     let submitted = decisions
         .iter()
@@ -1015,7 +1100,8 @@ pub(crate) async fn prepare_nested_application_resume(
             )),
         );
     }
-    let run_config = super::turn_hold::confirm_held(application_run_config(), &held);
+    let run_config =
+        confirm_held_for_sensitive_tools(application_run_config(), &held, sensitive_tools);
     coordinator
         .turn_hold()
         .install(parent_agent, held, Some(journal))
@@ -1336,6 +1422,151 @@ pub(crate) async fn install_nested_application_member_resume(
     coordinator.install_member(child_resumes).await
 }
 
+/// Install a `PipelineFanoutWake` resume for one fan-out member's durable
+/// `/pt1:` tool pipeline paused on inner `FANOUT_PARKED_SCHEMA` cards.
+pub(crate) async fn install_nested_fanout_member_wake(
+    events: &[Event],
+    application_call_id: &str,
+    routes: &[NestedFanoutToolRoute],
+    applications: &ApplicationToolPresentationCatalog,
+    coordinator: &ApplicationResumeCoordinator,
+) -> Result<(), NativeAgentAssemblyError> {
+    let (child_resumes, _) =
+        build_nested_fanout_member_wake(events, application_call_id, routes, applications)?;
+    coordinator.install_member(child_resumes).await
+}
+
+fn build_nested_fanout_member_wake(
+    events: &[Event],
+    application_call_id: &str,
+    routes: &[NestedFanoutToolRoute],
+    applications: &ApplicationToolPresentationCatalog,
+) -> Result<(HashMap<String, ChildApplicationResume>, HashSet<String>), NativeAgentAssemblyError> {
+    if !valid_fanout_wake_route_field(application_call_id)
+        || routes.is_empty()
+        || routes.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+    {
+        return Err(invalid_configuration());
+    }
+    let mut builders = HashMap::new();
+    let mut root_event_id = None;
+    let mut submitted = HashSet::with_capacity(routes.len());
+    for route in routes {
+        if !valid_fanout_wake_route_field(&route.container_invocation_id)
+            || !valid_fanout_wake_route_field(&route.parent_call_id)
+            || !valid_fanout_wake_route_field(&route.branch)
+            || !valid_fanout_wake_route_field(&route.thread_id)
+            || !valid_fanout_wake_route_field(&route.interrupt_id)
+            || !submitted.insert(route.interrupt_id.clone())
+        {
+            return Err(invalid_configuration());
+        }
+        let chain = application_call_chain_from(
+            events,
+            &format!("pipeline-child:{}", route.parent_call_id),
+            &route.container_invocation_id,
+            &route.parent_call_id,
+            &route.branch,
+        )?;
+        let root_call = chain.last().ok_or_else(invalid_configuration)?;
+        if root_call.call_id != application_call_id {
+            return Err(invalid_configuration());
+        }
+        bind_application_resume_batch(&mut root_event_id, &root_call.event_id)?;
+        insert_fanout_wake_route(&mut builders, &chain, events, applications, route)?;
+    }
+    let root_event_id = root_event_id.ok_or_else(invalid_configuration)?;
+    // Inner `FANOUT_PARKED_SCHEMA` cards emit no confirmation, static pause, or
+    // `PIPELINE_TOOL_PENDING_METADATA_KEY` event in the session, so retain any
+    // untouched sibling pauses without requiring wake ids in `pending`.
+    retain_pending_nested_decisions(
+        events,
+        &root_event_id,
+        &HashSet::new(),
+        &mut builders,
+        applications,
+    )?;
+    let mut child_resumes = finish_resume_builders(builders)?;
+    attach_held_parent_calls(
+        events,
+        events,
+        &mut child_resumes,
+        applications,
+        &submitted,
+        0,
+    )?;
+    Ok((child_resumes, submitted))
+}
+
+fn insert_fanout_wake_route(
+    builders: &mut HashMap<String, ChildApplicationResumeBuilder>,
+    chain: &[ApplicationCallHop],
+    events: &[Event],
+    applications: &ApplicationToolPresentationCatalog,
+    route: &NestedFanoutToolRoute,
+) -> Result<(), NativeAgentAssemblyError> {
+    let mut current = builders;
+    let mut catalog = applications.clone();
+    for (index, hop) in chain.iter().rev().enumerate() {
+        let child_catalog = catalog
+            .child_tools_for_call(&hop.tool_name, &hop.call_id)
+            .ok_or_else(invalid_configuration)?;
+        if completed_application_calls(events, &hop.event_id)?.contains_key(&hop.call_id) {
+            return Err(invalid_configuration());
+        }
+        let is_leaf = index + 1 == chain.len();
+        let history = if is_leaf {
+            Vec::new()
+        } else {
+            let task = application_hop_task(&hop.tool_name, &hop.arguments)?;
+            let mut value = vec![Content::new("user").with_text(task)];
+            value.extend(application_resume_history(
+                events,
+                &hop.owned_invocation_id,
+            )?);
+            value
+        };
+        let builder = pipeline_boundary_builder(current, hop, history)?;
+        if builder.decision.is_some()
+            || builder.pipeline.is_some()
+            || builder.pipeline_descendants.is_some()
+            || builder.pipeline_static.is_some()
+            || builder.retained.is_some()
+            || builder.retained_pipeline.is_some()
+        {
+            return Err(unsupported_capability());
+        }
+        if is_leaf {
+            if !builder.children.is_empty() {
+                return Err(unsupported_capability());
+            }
+            match &mut builder.pipeline_fanout_wake {
+                Some((existing_thread, existing_ids)) => {
+                    if existing_thread != &route.thread_id
+                        || !existing_ids.insert(route.interrupt_id.clone())
+                        || existing_ids.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                    {
+                        return Err(invalid_configuration());
+                    }
+                }
+                None => {
+                    builder.pipeline_fanout_wake = Some((
+                        route.thread_id.clone(),
+                        BTreeSet::from([route.interrupt_id.clone()]),
+                    ));
+                }
+            }
+            return Ok(());
+        }
+        if builder.pipeline_fanout_wake.is_some() {
+            return Err(unsupported_capability());
+        }
+        current = &mut builder.children;
+        catalog = child_catalog;
+    }
+    Err(invalid_configuration())
+}
+
 fn build_nested_application_resume(
     events: &[Event],
     journal_events: &[Event],
@@ -1546,6 +1777,7 @@ fn pipeline_boundary_builder<'a>(
                 pipeline: None,
                 pipeline_descendants: None,
                 pipeline_static: None,
+                pipeline_fanout_wake: None,
                 pipeline_boundary_event_id: None,
                 retained: None,
                 retained_pipeline: None,
@@ -1593,6 +1825,7 @@ fn insert_pipeline_descendant_decision(
         let builder = pipeline_boundary_builder(current, hop, history)?;
         if builder.decision.is_some()
             || builder.pipeline.is_some()
+            || builder.pipeline_fanout_wake.is_some()
             || builder.retained.is_some()
             || builder.retained_pipeline.is_some()
         {
@@ -1794,7 +2027,7 @@ fn persisted_parent_route(
 /// `event_belongs_to_branch`). Shared by the agent-child and pipeline-child
 /// contexts so the two cannot drift about what a child branch looks like, and
 /// so `valid_application_branch` keeps admitting both.
-fn nested_application_branch(parent_branch: &str) -> String {
+pub(super) fn nested_application_branch(parent_branch: &str) -> String {
     static NEXT_BRANCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let ordinal = NEXT_BRANCH.fetch_add(1, Ordering::Relaxed);
     let parent_branch = if parent_branch.is_empty() {
@@ -1889,6 +2122,7 @@ fn insert_resume_decision(
                 pipeline: None,
                 pipeline_descendants: None,
                 pipeline_static: None,
+                pipeline_fanout_wake: None,
                 pipeline_boundary_event_id: None,
                 retained: None,
                 retained_pipeline: None,
@@ -1914,6 +2148,7 @@ fn insert_resume_decision(
                 || builder.pipeline.is_some()
                 || builder.pipeline_descendants.is_some()
                 || builder.pipeline_static.is_some()
+                || builder.pipeline_fanout_wake.is_some()
                 || builder.retained.is_some()
                 || builder.retained_pipeline.is_some()
                 || builder.decision.replace(decision).is_some()
@@ -1927,6 +2162,7 @@ fn insert_resume_decision(
             || builder.pipeline.is_some()
             || builder.pipeline_descendants.is_some()
             || builder.pipeline_static.is_some()
+            || builder.pipeline_fanout_wake.is_some()
             || builder.retained.is_some()
             || builder.retained_pipeline.is_some()
         {
@@ -2028,6 +2264,7 @@ fn insert_pipeline_resume(
             pipeline: None,
             pipeline_descendants: None,
             pipeline_static: None,
+            pipeline_fanout_wake: None,
             pipeline_boundary_event_id: None,
             retained: None,
             retained_pipeline: None,
@@ -2036,6 +2273,7 @@ fn insert_pipeline_resume(
         || !builder.children.is_empty()
         || builder.pipeline_descendants.is_some()
         || builder.pipeline_static.is_some()
+        || builder.pipeline_fanout_wake.is_some()
         || builder.retained.is_some()
         || builder.retained_pipeline.is_some()
         || builder.pipeline.replace(pipeline).is_some()
@@ -2091,6 +2329,7 @@ fn insert_nested_pipeline_resume(
             || builder.pipeline.is_some()
             || builder.pipeline_descendants.is_some()
             || builder.pipeline_static.is_some()
+            || builder.pipeline_fanout_wake.is_some()
             || builder.retained.is_some()
             || builder.retained_pipeline.is_some()
         {
@@ -2260,29 +2499,45 @@ fn finish_resume_builders(
                 builder.pipeline_descendants,
                 builder.retained_pipeline,
                 builder.pipeline_static,
+                builder.pipeline_fanout_wake,
             ) {
-                (Some(decision), None, true, None, None, None, None) => {
+                (Some(decision), None, true, None, None, None, None, None) => {
                     ChildApplicationResumeAction::Direct(Box::new(decision))
                 }
-                (None, Some(pipeline), true, None, None, None, None) => {
+                (None, Some(pipeline), true, None, None, None, None, None) => {
                     ChildApplicationResumeAction::Pipeline(pipeline)
                 }
-                (None, None, false, None, None, None, None) => {
+                (None, None, false, None, None, None, None, None) => {
                     ChildApplicationResumeAction::Nested(finish_resume_builders(builder.children)?)
                 }
-                (None, None, true, Some(pause), None, None, None) => {
+                (None, None, true, Some(pause), None, None, None, None) => {
                     ChildApplicationResumeAction::Retained(pause)
                 }
-                (None, None, true, None, Some(resume), None, None) => {
+                (None, None, true, None, Some(resume), None, None, None) => {
                     pipeline_resume_scope_ids(&resume)?;
                     ChildApplicationResumeAction::PipelineDescendants(resume)
                 }
-                (None, None, true, None, None, Some(pause), None) => {
+                (None, None, true, None, None, Some(pause), None, None) => {
                     pause.validate()?;
                     ChildApplicationResumeAction::RetainedPipeline(pause)
                 }
-                (None, None, true, None, None, None, Some(request)) => {
+                (None, None, true, None, None, None, Some(request), None) => {
                     ChildApplicationResumeAction::PipelineStatic(request)
+                }
+                (None, None, true, None, None, None, None, Some((thread_id, interrupt_ids))) => {
+                    if !valid_fanout_wake_route_field(&thread_id)
+                        || interrupt_ids.is_empty()
+                        || interrupt_ids.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                        || !interrupt_ids
+                            .iter()
+                            .all(|id| valid_fanout_wake_route_field(id))
+                    {
+                        return Err(invalid_configuration());
+                    }
+                    ChildApplicationResumeAction::PipelineFanoutWake {
+                        thread_id,
+                        interrupt_ids,
+                    }
                 }
                 _ => return Err(unsupported_capability()),
             };
@@ -2386,6 +2641,21 @@ fn resume_interrupt_ids(
                 ChildApplicationResumeAction::PipelineDescendants(resume) => {
                     for interrupt_id in pipeline_resume_scope_ids(resume)? {
                         if !interrupt_ids.insert(interrupt_id) {
+                            return Err(invalid_configuration());
+                        }
+                    }
+                }
+                ChildApplicationResumeAction::PipelineFanoutWake {
+                    interrupt_ids: wake_ids,
+                    ..
+                } => {
+                    if wake_ids.is_empty()
+                        || wake_ids.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                    {
+                        return Err(invalid_configuration());
+                    }
+                    for interrupt_id in wake_ids {
+                        if !interrupt_ids.insert(interrupt_id.clone()) {
                             return Err(invalid_configuration());
                         }
                     }
@@ -2984,6 +3254,7 @@ fn insert_retained_pipeline_candidate(
             || builder.pipeline.is_some()
             || builder.pipeline_descendants.is_some()
             || builder.pipeline_static.is_some()
+            || builder.pipeline_fanout_wake.is_some()
             || builder.retained.is_some()
             || builder.retained_pipeline.is_some()
         {
@@ -3088,6 +3359,7 @@ fn insert_retained_pause(
                     pipeline: None,
                     pipeline_descendants: None,
                     pipeline_static: None,
+                    pipeline_fanout_wake: None,
                     pipeline_boundary_event_id: None,
                     retained: None,
                     retained_pipeline: None,
@@ -3105,6 +3377,7 @@ fn insert_retained_pause(
                 || builder.pipeline.is_some()
                 || builder.pipeline_descendants.is_some()
                 || builder.pipeline_static.is_some()
+                || builder.pipeline_fanout_wake.is_some()
                 || builder.retained_pipeline.is_some()
                 || !builder.children.is_empty()
                 || builder
@@ -3124,6 +3397,7 @@ fn insert_retained_pause(
             || builder.pipeline.is_some()
             || builder.pipeline_descendants.is_some()
             || builder.pipeline_static.is_some()
+            || builder.pipeline_fanout_wake.is_some()
             || builder.retained.is_some()
             || builder.retained_pipeline.is_some()
         {
@@ -4426,6 +4700,10 @@ async fn materialize_pipeline_children(
                 tool_journals: dependencies.pipeline_tool_journals.clone(),
                 under_graph_root: dependencies.materialization.has_native_graph_root(),
                 orchestrator_launch,
+                dispatch_abort: dependencies
+                    .model_scopes
+                    .as_ref()
+                    .map(|scopes| scopes.dispatch_abort().clone()),
             },
             effective_definition_sha256,
         ));
@@ -4588,10 +4866,10 @@ struct ApplicationAssemblyState<'a> {
     policy: Arc<ToolAdmissionPolicy>,
     mcp_connector: Arc<dyn McpConnector>,
     mcp_tokens: &'a Map<String, Value>,
-    /// Built children by identity, caller delegation scope, and caller
-    /// attachments ceiling (FU-353 D1(a)): one child called from two callers
-    /// with different grants or attachment ceilings is narrowed for each.
-    applications: HashMap<(ApplicationIdentity, String, bool), AssembledApplication>,
+    /// Built children by identity, caller delegation scope, caller
+    /// attachments ceiling (FU-353 D1(a)), and caller agent context: one child
+    /// called from distinct scopes or contexts is narrowed for each.
+    applications: HashMap<(ApplicationIdentity, String, bool, u8), AssembledApplication>,
     resolved_versions: HashMap<ApplicationIdentity, ResolvedVersionParts>,
     resolving: HashSet<ApplicationIdentity>,
     counted_hops: HashSet<ApplicationIdentity>,
@@ -4666,6 +4944,7 @@ impl ApplicationAssemblyState<'_> {
                     identity,
                     self.materialization.delegation().cache_key(),
                     self.caller_attachments_enabled,
+                    self.materialization.agent_context_cache_key(),
                 );
                 let cached = self.applications.get(&cache_key).cloned();
                 let next_path = self
@@ -6089,6 +6368,7 @@ impl LazyNestedAgent {
             ChildApplicationResumeAction::Pipeline(_)
             | ChildApplicationResumeAction::PipelineStatic(_)
             | ChildApplicationResumeAction::PipelineDescendants(_)
+            | ChildApplicationResumeAction::PipelineFanoutWake { .. }
             | ChildApplicationResumeAction::Retained(_)
             | ChildApplicationResumeAction::RetainedPipeline(_) => {
                 Err(application_event_channel_error())
@@ -6166,11 +6446,26 @@ impl LazyNestedAgent {
                         checkpoint,
                     )?,
                     user_content,
-                    run_config: super::turn_hold::confirm_held(application_run_config(), held),
+                    run_config: confirm_held_for_sensitive_tools(
+                        application_run_config(),
+                        held,
+                        sensitive_tools,
+                    ),
                     children: Some(children),
                 })
             }
         }
+    }
+}
+
+struct TurnHoldInvocationGuard {
+    hold: super::turn_hold::TurnHold,
+    invocation_id: String,
+}
+
+impl Drop for TurnHoldInvocationGuard {
+    fn drop(&mut self) {
+        self.hold.clear_invocation(&self.invocation_id);
     }
 }
 
@@ -6481,8 +6776,13 @@ impl ApplicationAgentTool {
     }
 
     /// C0 (#4112): this child is itself a mixed parent whose paused turn held
-    /// calls; they run once after its own children, journaled.
-    fn install_held_calls(&self, held: &[super::turn_hold::HeldCall]) -> adk_rust::Result<()> {
+    /// calls; they run once after its own children, journaled and isolated to
+    /// this invocation.
+    fn install_held_calls(
+        &self,
+        invocation_id: &str,
+        held: &[super::turn_hold::HeldCall],
+    ) -> adk_rust::Result<()> {
         if held.is_empty() {
             return Ok(());
         }
@@ -6496,12 +6796,26 @@ impl ApplicationAgentTool {
             .as_ref()
             .ok_or_else(application_event_channel_error)?
             .turn_hold()
-            .install(
+            .install_for_invocation(
+                invocation_id,
                 &self.application.agent.name,
                 held.to_vec(),
                 journal.as_ref(),
             )
             .map_err(|_| application_event_channel_error())
+    }
+
+    fn begin_child_turn_hold(&self) -> (String, Option<TurnHoldInvocationGuard>) {
+        let invocation_id = format!("elitea-child-{}", uuid::Uuid::new_v4());
+        let guard = self.resume.as_ref().map(|coordinator| {
+            let hold = coordinator.turn_hold().clone();
+            hold.register_scoped_invocation(&invocation_id);
+            TurnHoldInvocationGuard {
+                hold,
+                invocation_id: invocation_id.clone(),
+            }
+        });
+        (invocation_id, guard)
     }
 
     async fn invoke_child(
@@ -6537,9 +6851,10 @@ impl ApplicationAgentTool {
         {
             return Ok(result);
         }
+        let (child_invocation_id, _turn_hold_guard) = self.begin_child_turn_hold();
         let (agent, content, run_config, history, children) = match resume {
             Some(resume) if resume.tool_name == self.name() && resume.arguments == arguments => {
-                self.install_held_calls(&resume.held)?;
+                self.install_held_calls(&child_invocation_id, &resume.held)?;
                 let prepared = CHILD_TURN_STEERING.sync_scope(child_steering.clone(), || {
                     local_agent.prepare_resume(
                         resume.action,
@@ -6567,12 +6882,13 @@ impl ApplicationAgentTool {
                 None,
             ),
         };
-        let child_context = Arc::new(ApplicationToolInvocationContext::with_resume(
+        let child_context = Arc::new(ApplicationToolInvocationContext::with_resume_id(
             ctx.clone(),
             Arc::clone(&agent),
             content,
             run_config,
             history,
+            child_invocation_id,
         ));
         if let Some(children) = children {
             self.resume
@@ -6659,11 +6975,12 @@ impl ApplicationAgentTool {
                             ),
                         )
                     } else if error.code == super::dispatch_journal::DISPATCH_UNRECORDED_CODE
+                        || error.code == super::graph::fanout_control::WRITER_NOT_CURRENT_CODE
                         || crate::protocol::output::model_failure(Some(error.code))
                             != crate::protocol::output::RuntimeFailureKind::Internal
                     {
-                        // A failed dispatch record keeps its own code: it is never
-                        // returned to the parent model as data (`child_failure_report`).
+                        // A failed dispatch record or lost writer fence keeps its own code:
+                        // it is never returned to the parent model as data (`child_failure_report`).
                         ApplicationEventFailure::Model(error.code)
                     } else {
                         ApplicationEventFailure::ChildExecution
@@ -7764,8 +8081,26 @@ impl ApplicationToolInvocationContext {
         parent_ctx: Arc<dyn ToolContext>,
         agent: Arc<dyn Agent>,
         user_content: Content,
+        run_config: RunConfig,
+        history: Vec<Content>,
+    ) -> Self {
+        Self::with_resume_id(
+            parent_ctx,
+            agent,
+            user_content,
+            run_config,
+            history,
+            format!("elitea-child-{}", uuid::Uuid::new_v4()),
+        )
+    }
+
+    fn with_resume_id(
+        parent_ctx: Arc<dyn ToolContext>,
+        agent: Arc<dyn Agent>,
+        user_content: Content,
         mut run_config: RunConfig,
         mut history: Vec<Content>,
+        invocation_id: String,
     ) -> Self {
         // Match Runner's current-input history boundary. LlmAgent replaces the last
         // user entry with user_content; on resume that entry must be the private
@@ -7779,7 +8114,6 @@ impl ApplicationToolInvocationContext {
         // other activation in the session ever had. The persisted history joins a child's events
         // by this id across turns, and later turns may run in a replacement Worker process or on
         // another Worker, so a per-process counter would hand out ids already persisted.
-        let invocation_id = format!("elitea-child-{}", uuid::Uuid::new_v4());
         let branch = nested_application_branch(parent_ctx.branch());
         let instruction_session_id = child_instruction_session_id(
             parent_ctx.session_id(),
@@ -9373,6 +9707,7 @@ mod pipeline_call_lineage_transport_tests {
                         admission: None,
                         agent_thread: "t".to_owned(),
                         parent_scope: None,
+                        parallel_binding: None,
                     },
                     async {
                         assert!(in_pipeline_subtree());
@@ -9575,6 +9910,226 @@ nodes:
             insert_pipeline_resume(&mut builders, &[proved], &apps, &mut submitted, decision)
                 .unwrap(),
             "batch-1"
+        );
+    }
+
+    fn fanout_wake_fixture() -> (Vec<Event>, ApplicationToolPresentationCatalog, String) {
+        let mut root_call = Event::with_id("root-batch-1", "inv-root");
+        root_call.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        root_call.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "scoped_agent".to_owned(),
+                args: json!({"task": "delegate"}),
+                id: Some("call-agent".to_owned()),
+                thought_signature: None,
+            }],
+        });
+
+        let agent_branch = format!("{APPLICATION_BRANCH_ROOT}.application_1");
+        let mut tool_call = Event::with_id("agent-batch-1", "inv-agent");
+        tool_call.branch = agent_branch.clone();
+        tool_call.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "helper_pipeline".to_owned(),
+                args: json!({"task": "work"}),
+                id: Some("call-pt1".to_owned()),
+                thought_signature: None,
+            }],
+        });
+        tool_call.provider_metadata.insert(
+            DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+            "inv-root".to_owned(),
+        );
+        tool_call.provider_metadata.insert(
+            DESCENDANT_PARENT_CALL_KEY.to_owned(),
+            "call-agent".to_owned(),
+        );
+
+        let mut child_tools = ApplicationToolPresentationCatalog::default();
+        child_tools
+            .insert(
+                "helper_pipeline".to_owned(),
+                "Helper".to_owned(),
+                "pipeline".to_owned(),
+            )
+            .unwrap();
+        let mut apps = ApplicationToolPresentationCatalog::default();
+        apps.insert_runtime(
+            "scoped_agent".to_owned(),
+            "Agent".to_owned(),
+            "agent".to_owned(),
+            "nested-model".to_owned(),
+            child_tools,
+            super::super::events::ApplicationToolGuardCatalogs::default(),
+        )
+        .unwrap();
+        let pt1_branch = format!("{agent_branch}.application_2");
+        (vec![root_call, tool_call], apps, pt1_branch)
+    }
+
+    fn fanout_wake_resume_sample(template: &ChildApplicationResume) -> ChildApplicationResume {
+        ChildApplicationResume {
+            batch_event_id: template.batch_event_id.clone(),
+            tool_name: template.tool_name.clone(),
+            arguments: template.arguments.clone(),
+            ordinal: template.ordinal,
+            history: Vec::new(),
+            action: ChildApplicationResumeAction::PipelineFanoutWake {
+                thread_id: "p1:branch/pt1:abc".to_owned(),
+                interrupt_ids: BTreeSet::from(["int-1".to_owned()]),
+            },
+            held: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn fanout_wake_tool_binding_rejects_mismatched_tool_args_or_non_durable() {
+        let (events, apps, pt1_branch) = fanout_wake_fixture();
+        let route_one = NestedFanoutToolRoute {
+            container_invocation_id: "inv-agent".to_owned(),
+            parent_call_id: "call-pt1".to_owned(),
+            branch: pt1_branch,
+            thread_id: "p1:branch/pt1:abc".to_owned(),
+            interrupt_id: "int-1".to_owned(),
+        };
+        let (mut resumes, _) =
+            build_nested_fanout_member_wake(&events, "call-agent", &[route_one], &apps).unwrap();
+        let agent_resume = resumes.remove("call-agent").unwrap();
+        assert!(!agent_resume.action.approves_sensitive_call());
+        let ChildApplicationResumeAction::Nested(mut children) = agent_resume.action else {
+            panic!("expected nested agent resume");
+        };
+        let pt1_resume = children.remove("call-pt1").unwrap();
+        assert!(!pt1_resume.action.approves_sensitive_call());
+        assert_eq!(
+            fanout_wake_resume_sample(&pt1_resume)
+                .into_fanout_wake_thread("other_pipeline", &json!({"task": "work"}))
+                .unwrap_err()
+                .code,
+            tool_input_error().code
+        );
+        assert_eq!(
+            fanout_wake_resume_sample(&pt1_resume)
+                .into_fanout_wake_thread("helper_pipeline", &json!({"task": "tampered"}))
+                .unwrap_err()
+                .code,
+            tool_input_error().code
+        );
+        assert_eq!(
+            fanout_wake_resume_sample(&pt1_resume)
+                .into_pipeline("helper_pipeline", &json!({"task": "work"}))
+                .err()
+                .unwrap()
+                .code,
+            tool_input_error().code
+        );
+        assert_eq!(
+            pt1_resume
+                .into_fanout_wake_thread("helper_pipeline", &json!({"task": "work"}))
+                .unwrap(),
+            "p1:branch/pt1:abc"
+        );
+    }
+
+    #[test]
+    fn fanout_wake_validates_lineage_completion_and_duplicates() {
+        let (events, apps, pt1_branch) = fanout_wake_fixture();
+        let route_one = NestedFanoutToolRoute {
+            container_invocation_id: "inv-agent".to_owned(),
+            parent_call_id: "call-pt1".to_owned(),
+            branch: pt1_branch,
+            thread_id: "p1:branch/pt1:abc".to_owned(),
+            interrupt_id: "int-1".to_owned(),
+        };
+        let route_two = NestedFanoutToolRoute {
+            interrupt_id: "int-2".to_owned(),
+            ..route_one.clone()
+        };
+
+        let (mut resumes, submitted) = build_nested_fanout_member_wake(
+            &events,
+            "call-agent",
+            &[route_one.clone(), route_two.clone()],
+            &apps,
+        )
+        .unwrap();
+        assert_eq!(
+            submitted,
+            HashSet::from(["int-1".to_owned(), "int-2".to_owned()])
+        );
+        let ChildApplicationResumeAction::Nested(mut children) =
+            resumes.remove("call-agent").unwrap().action
+        else {
+            panic!("expected nested agent resume");
+        };
+        assert!(matches!(
+            &children.remove("call-pt1").unwrap().action,
+            ChildApplicationResumeAction::PipelineFanoutWake { thread_id, interrupt_ids }
+                if thread_id == "p1:branch/pt1:abc"
+                    && interrupt_ids == &BTreeSet::from(["int-1".to_owned(), "int-2".to_owned()])
+        ));
+
+        // Cross-branch application_call_id mismatch is refused.
+        let cross_branch = build_nested_fanout_member_wake(
+            &events,
+            "other-agent-call",
+            std::slice::from_ref(&route_one),
+            &apps,
+        );
+        assert_eq!(
+            cross_branch.err().unwrap().code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+
+        // Duplicate interrupt_id is refused.
+        let dup = build_nested_fanout_member_wake(
+            &events,
+            "call-agent",
+            &[route_one.clone(), route_one.clone()],
+            &apps,
+        );
+        assert_eq!(
+            dup.err().unwrap().code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+
+        // Conflicting thread_id on the same /pt1: call is refused.
+        let mut wrong_thread = route_two;
+        wrong_thread.thread_id = "p1:branch/pt1:other".to_owned();
+        let conflict = build_nested_fanout_member_wake(
+            &events,
+            "call-agent",
+            &[route_one.clone(), wrong_thread],
+            &apps,
+        );
+        assert_eq!(
+            conflict.err().unwrap().code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+
+        // Already-completed /pt1: call is refused.
+        let mut with_completed = events;
+        let mut done = Event::with_id("agent-done-1", "inv-agent");
+        done.branch = format!("{APPLICATION_BRANCH_ROOT}.application_1");
+        done.llm_response.content = Some(Content {
+            role: "tool".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(
+                    "helper_pipeline",
+                    json!({"response": "done"}),
+                ),
+                id: Some("call-pt1".to_owned()),
+                annotations: None,
+            }],
+        });
+        with_completed.push(done);
+        let completed_err =
+            build_nested_fanout_member_wake(&with_completed, "call-agent", &[route_one], &apps);
+        assert_eq!(
+            completed_err.err().unwrap().code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
         );
     }
 }

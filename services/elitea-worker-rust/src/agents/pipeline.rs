@@ -1655,8 +1655,10 @@ impl PipelineNativeAgentAssembler {
                     display_name: alias.to_owned(),
                 }
             } else {
+                let in_fanout = profile.definition().is_fanout_owned_node(node);
                 let (tool, projection, fingerprint, member) =
-                    bind_scoped_agent(snapshot, profile.shell(), &runtime, alias, node).await?;
+                    bind_scoped_agent(snapshot, profile.shell(), &runtime, alias, node, in_fanout)
+                        .await?;
                 if presented.insert(alias.to_owned()) {
                     presentations = merge_application_presentations(
                         presentations,
@@ -3022,7 +3024,9 @@ pub(super) async fn materialize_saved_pipeline_tool(
     // only runs as a subgraph, and its Parallel binds through the run's binding. A
     // pipeline run as an Agent's tool that holds one, or runs a child that does, is
     // refused typed before any model call instead of failing when the tool is called.
-    let parallel = if runtime.materialization.is_graph_path() {
+    let durable_member_fanout_tool = runtime.materialization.has_native_graph_root()
+        && runtime.materialization.is_under_fanout_member();
+    let parallel = if runtime.materialization.is_graph_path() || durable_member_fanout_tool {
         Ok(())
     } else {
         definition.first_fanout_node().map_or_else(
@@ -3062,6 +3066,13 @@ pub(super) async fn materialize_saved_pipeline_tool(
     // for the reason a static pause is (FU-244): the graph root owns the
     // checkpoint thread the gate would have to name. It is skipped and
     // named, so the Agent node still runs without that tool.
+    let fanout_only_ask_user = durable_member_fanout_tool
+        && definition.has_fanout_nodes()
+        && !definition.has_unowned_ask_user_selection()
+        && bound.runtimes.composition_definitions().is_none_or(|defs| {
+            defs.values()
+                .all(|child| !child.has_unowned_ask_user_selection())
+        });
     if let Some(kind) = bound
         .guarded_interrupt_kinds
         .iter()
@@ -3070,6 +3081,7 @@ pub(super) async fn materialize_saved_pipeline_tool(
             "static continuation" => false,
             "hitl gate" => graph_root,
             "ordinary child continuation" => !scoped_proof,
+            "clarifying questions" => !fanout_only_ask_user,
             _ => true,
         })
     {
@@ -3455,10 +3467,10 @@ fn bind_admitted_saved_pipeline<'a>(
             )
             .with_action_kinds(def.has_http_nodes(), def.has_db_nodes())
             .with_code_capabilities(
-                def.has_unowned_code_nodes(),
-                def.has_unowned_code_debug(),
-                def.has_unowned_code_workspace(),
-                def.has_unowned_platform_broker(),
+                def.has_code_nodes(),
+                def.has_code_debug(),
+                def.has_code_workspace(),
+                def.has_platform_broker(),
             )
         });
         for (node, selection) in admitted.profile.definition().application_nodes() {
@@ -3535,6 +3547,7 @@ fn bind_admitted_saved_pipeline<'a>(
                     runtime,
                     alias,
                     &node_path,
+                    admitted.profile.definition().is_fanout_owned_node(node),
                 )
                 .await?;
                 // SEC-5D3-05c: Main's catalogCapture descends into every `type: agent`
@@ -3704,6 +3717,7 @@ async fn bind_scoped_agent(
     runtime: &PipelineApplicationRuntime<'_>,
     alias: &str,
     graph_path: &str,
+    in_fanout: bool,
 ) -> Result<ScopedAgentBinding, NativeAgentAssemblyError> {
     let selected = BTreeSet::from([alias.to_owned()]);
     let (materialized, skipped) = materialize_application_runtime(
@@ -3715,7 +3729,9 @@ async fn bind_scoped_agent(
         runtime
             .application_dependencies(
                 Arc::clone(&runtime.connector),
-                runtime.materialization.for_graph_agent()?,
+                runtime
+                    .materialization
+                    .for_graph_agent_in_fanout(in_fanout)?,
             )
             .with_conversation_thread(runtime.conversation_thread_id.clone())
             .with_pipeline_tool_journals(runtime.pipeline_tool_journals.clone()),

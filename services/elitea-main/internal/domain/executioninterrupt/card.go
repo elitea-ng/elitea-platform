@@ -31,19 +31,22 @@ type Card struct {
 const MemberCallIDPrefix = "fo1_"
 
 type cardWire struct {
-	InterruptKey     string     `json:"interrupt_key"`
-	InterruptID      string     `json:"interrupt_id"`
-	Kind             Kind       `json:"kind"`
-	AvailableActions []Action   `json:"available_actions"`
-	PayloadSHA256    string     `json:"payload_sha256"`
-	ParentAgentPath  []tierWire `json:"parent_agent_path"`
-	FanoutV1         *struct {
+	InterruptKey      string     `json:"interrupt_key"`
+	InterruptID       string     `json:"interrupt_id"`
+	Kind              Kind       `json:"kind"`
+	AvailableActions  []Action   `json:"available_actions"`
+	PayloadSHA256     string     `json:"payload_sha256"`
+	ParentAgentName   string     `json:"parent_agent_name"`
+	ParentAgentCallID string     `json:"parent_agent_call_id"`
+	ParentAgentPath   []tierWire `json:"parent_agent_path"`
+	FanoutV1          *struct {
 		Node    string `json:"node"`
 		Ordinal int    `json:"ordinal"`
 	} `json:"fanout_v1"`
 }
 
 type tierWire struct {
+	Name           string `json:"name"`
 	CallID         string `json:"call_id"`
 	SiblingOrdinal *int   `json:"sibling_ordinal"`
 }
@@ -71,11 +74,15 @@ func ParseCard(raw []byte) (Card, []byte, error) {
 	if err := json.Unmarshal(canonical, &wire); err != nil {
 		return Card{}, nil, ErrInvalidCard
 	}
-	// Contract §3.3: the member tier's sibling_ordinal equals fanout_v1.ordinal.
-	if wire.FanoutV1 != nil && !slices.ContainsFunc(wire.ParentAgentPath, func(tier tierWire) bool {
-		return tier.SiblingOrdinal != nil && *tier.SiblingOrdinal == wire.FanoutV1.Ordinal
-	}) {
-		return Card{}, nil, ErrInvalidCard
+	if len(wire.ParentAgentPath) == 0 {
+		if wire.ParentAgentCallID != "" || wire.ParentAgentName != "" {
+			return Card{}, nil, ErrInvalidCard
+		}
+	} else {
+		last := wire.ParentAgentPath[len(wire.ParentAgentPath)-1]
+		if wire.ParentAgentCallID != last.CallID || wire.ParentAgentName != last.Name {
+			return Card{}, nil, ErrInvalidCard
+		}
 	}
 	card := Card{
 		InterruptKey:     wire.InterruptKey,
@@ -84,24 +91,44 @@ func ParseCard(raw []byte) (Card, []byte, error) {
 		AvailableActions: wire.AvailableActions,
 		PayloadSHA256:    wire.PayloadSHA256,
 	}
-	if wire.FanoutV1 != nil {
-		// v1.1 §4.1: exactly one member tier, carrying the member ordinal.
-		members := 0
-		for _, tier := range wire.ParentAgentPath {
-			if !strings.HasPrefix(tier.CallID, MemberCallIDPrefix) {
-				continue
-			}
-			members++
-			if tier.SiblingOrdinal == nil || *tier.SiblingOrdinal != wire.FanoutV1.Ordinal || !validMemberCallID(tier.CallID) {
-				return Card{}, nil, ErrInvalidCard
-			}
-			card.MemberCallID = tier.CallID
-		}
-		if members != 1 {
+	if wire.FanoutV1 == nil {
+		// Coordinator cards carry no fan-out member tier.
+		if slices.ContainsFunc(wire.ParentAgentPath, func(tier tierWire) bool {
+			return strings.HasPrefix(tier.CallID, MemberCallIDPrefix)
+		}) {
 			return Card{}, nil, ErrInvalidCard
 		}
-		card.FanoutNode, card.Ordinal = wire.FanoutV1.Node, int64(wire.FanoutV1.Ordinal)
+		return card, canonical, nil
 	}
+	if len(wire.ParentAgentPath) < 1 || len(wire.ParentAgentPath) > MaxHierarchyTiers {
+		return Card{}, nil, ErrInvalidCard
+	}
+	// Ordered multi-tier fan-out: 1..MaxHierarchyTiers unique fo1_ tiers; each
+	// carries a valid digest and ordinal in 1..MaxFanoutOrdinal; the leaf (last)
+	// fo1_ tier matches fanout_v1.ordinal and names card.MemberCallID.
+	members := 0
+	seen := make(map[string]struct{}, len(wire.ParentAgentPath))
+	var leaf tierWire
+	for _, tier := range wire.ParentAgentPath {
+		if !strings.HasPrefix(tier.CallID, MemberCallIDPrefix) {
+			continue
+		}
+		members++
+		if members > MaxHierarchyTiers || !validMemberCallID(tier.CallID) ||
+			tier.SiblingOrdinal == nil || *tier.SiblingOrdinal < 1 || *tier.SiblingOrdinal > MaxFanoutOrdinal {
+			return Card{}, nil, ErrInvalidCard
+		}
+		if _, dup := seen[tier.CallID]; dup {
+			return Card{}, nil, ErrInvalidCard
+		}
+		seen[tier.CallID] = struct{}{}
+		leaf = tier
+	}
+	if members < 1 || leaf.SiblingOrdinal == nil || *leaf.SiblingOrdinal != wire.FanoutV1.Ordinal {
+		return Card{}, nil, ErrInvalidCard
+	}
+	card.MemberCallID = leaf.CallID
+	card.FanoutNode, card.Ordinal = wire.FanoutV1.Node, int64(wire.FanoutV1.Ordinal)
 	return card, canonical, nil
 }
 

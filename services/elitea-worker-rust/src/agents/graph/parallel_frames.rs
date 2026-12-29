@@ -68,17 +68,9 @@ impl ParallelFrames {
         ))
         .map_err(|_| FanoutRunError::InvalidConfiguration)?;
         let label = activation_label(&identity);
-        let mut outer = Vec::new();
-        let mut scope = enclosing;
-        while let Some(current) = scope {
-            outer.push(AgentPathTier {
-                call_id: current.parent_call_id().to_owned(),
-                name: current.agent_name().to_owned(),
-                sibling_ordinal: None,
-            });
-            scope = current.parent();
-        }
-        outer.reverse();
+        let outer = sender
+            .enclosing_agent_path_tiers(enclosing)
+            .map_err(|()| FanoutRunError::InvalidConfiguration)?;
         let total = members.len();
         // Main bounds `parallel` members at 16 and `map` members at 64.
         let kind = if activation.map.is_some() {

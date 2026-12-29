@@ -432,6 +432,7 @@ pub(crate) struct DispatchAbort(Arc<AbortState>);
 #[derive(Default)]
 struct AbortState {
     failed: std::sync::OnceLock<()>,
+    writer_not_current: std::sync::atomic::AtomicBool,
     /// Orders the stop check and the `dispatched` append of every approved call
     /// of the invocation (concurrent siblings and parallel children alike):
     /// once one append failed, no other approved effect starts.
@@ -443,14 +444,32 @@ impl DispatchAbort {
         let _ = self.0.failed.set(());
     }
 
+    pub(crate) fn record_writer_not_current(&self) {
+        self.0
+            .writer_not_current
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
     /// Order one approved call's stop check and `dispatched` append against
     /// every other approved call of the invocation.
     async fn lock_dispatch(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.0.dispatch.lock().await
     }
 
-    /// The stop, once a dispatch record failed.
+    /// The stop, once a dispatch record failed or the writer fence was lost.
     pub(crate) fn error(&self) -> Option<adk_rust::AdkError> {
+        if self
+            .0
+            .writer_not_current
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return Some(adk_rust::AdkError::new(
+                adk_rust::ErrorComponent::Graph,
+                adk_rust::ErrorCategory::Internal,
+                super::graph::fanout_control::WRITER_NOT_CURRENT_CODE,
+                "the fan-out child writer is no longer current",
+            ));
+        }
         self.0.failed.get().map(|()| {
             adk_rust::AdkError::new(
                 adk_rust::ErrorComponent::Session,

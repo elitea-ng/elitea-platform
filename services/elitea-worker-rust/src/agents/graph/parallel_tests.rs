@@ -282,6 +282,7 @@ impl ParallelChildCheckpointerFactory for MemoryChildCheckpoints {
             admitted_threads: std::collections::BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer,
+            parallel_authority: None,
             node_recovery: None,
             tool_pipelines: None,
         })
@@ -3318,4 +3319,1131 @@ fn host_cause_log_child() {
         );
     }
     elitea_faults::logtest::child_ran();
+}
+
+struct SettleModeRuntime {
+    mode: std::sync::Mutex<Option<GraphError>>,
+    calls: std::sync::Mutex<Vec<Vec<String>>>,
+}
+
+#[async_trait]
+impl crate::agents::graph::ParallelBranchRuntime for SettleModeRuntime {
+    fn validate(&self, _: &ParallelNodeDefinition) -> Result<(), GraphError> {
+        Ok(())
+    }
+    async fn prepare(
+        &self,
+        _: &mut ParallelActivation,
+        _: &ParallelNodeDefinition,
+        _: &NodeContext,
+    ) -> Result<Vec<crate::agents::graph::PreparedParallelBranch>, GraphError> {
+        Ok(Vec::new())
+    }
+    async fn invoke(
+        &self,
+        _: &ParallelActivation,
+        _: crate::agents::graph::PreparedParallelBranch,
+        _: &NodeContext,
+    ) -> crate::agents::graph::ParallelBranchOutcome {
+        crate::agents::graph::ParallelBranchOutcome::Cancelled
+    }
+    fn pause_cards(
+        &self,
+        _: &ParallelBranchDefinition,
+        _: &ParallelBranchPause,
+    ) -> Result<Vec<ParallelPauseCard>, GraphError> {
+        Ok(Vec::new())
+    }
+    fn project_result(
+        &self,
+        _: &ParallelBranchDefinition,
+        _: &State,
+    ) -> Result<ParallelBranchTerminal, GraphError> {
+        unreachable!()
+    }
+    async fn resume_input(
+        &self,
+        _: &ParallelBranchDefinition,
+        _: &ParallelBranchPause,
+        _: &[ParallelDecision],
+    ) -> Result<State, GraphError> {
+        unreachable!()
+    }
+    async fn settle_stopped(
+        &self,
+        _activation: &ParallelActivation,
+        extra_descendant_roots: &[String],
+    ) -> Result<(), GraphError> {
+        self.calls
+            .lock()
+            .expect("calls")
+            .push(extra_descendant_roots.to_vec());
+        match self.mode.lock().expect("mode").take() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Shared fixture for `SEC-02` `settle_failed_occurrence` unit tests.
+fn settle_fixture(
+    mode: Option<GraphError>,
+) -> (
+    DurableParallelNode,
+    Arc<SettleModeRuntime>,
+    Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>,
+    ParallelActivation,
+    elitea_agent_runtime::graph::fanout::run_budget::ParkedOccurrenceKey,
+) {
+    let budget = Arc::new(elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget::new());
+    let rt = Arc::new(SettleModeRuntime {
+        mode: std::sync::Mutex::new(mode),
+        calls: std::sync::Mutex::new(Vec::new()),
+    });
+    let runtime: Arc<dyn crate::agents::graph::ParallelBranchRuntime> =
+        Arc::clone(&rt) as Arc<dyn crate::agents::graph::ParallelBranchRuntime>;
+    let node = DurableParallelNode::new(definition(&[("a", "a"), ("b", "b")], 1), runtime)
+        .with_run_budget(Arc::clone(&budget), 1, 0);
+    let activation = ParallelActivation {
+        root_thread_id: "root".to_owned(),
+        node_id: "gather".to_owned(),
+        step: 1,
+        config_digest: [0_u8; 32],
+        map: None,
+    };
+    let own_key = elitea_agent_runtime::graph::fanout::run_budget::ParkedOccurrenceKey {
+        owner_thread: "root".to_owned(),
+        node_id: "gather".to_owned(),
+        step: 1,
+    };
+    (node, rt, budget, activation, own_key)
+}
+
+/// SEC-02: clean drain settles and unretains descendants; unclean drain skips
+/// durable settle and retains live threads fail-closed.
+#[tokio::test]
+async fn settle_failed_occurrence_handles_ok_and_unclean_drain() {
+    use elitea_agent_runtime::graph::fanout::run_budget::ParkedOccurrenceKey;
+    let grandchild_key = ParkedOccurrenceKey {
+        owner_thread: "p1:a/agent".to_owned(),
+        node_id: "inner".to_owned(),
+        step: 2,
+    };
+    let branch_err = || GraphError::NodeExecutionFailed {
+        node: "gather".to_owned(),
+        message: "branch failed".to_owned(),
+    };
+    let roots = ["p1:a".to_owned()];
+
+    let (node, rt, budget, activation, own_key) = settle_fixture(None);
+    budget
+        .retain_parked_occurrence(grandchild_key, ["m1:gc".to_owned()], ["m1:gc".to_owned()])
+        .expect("park grandchild");
+    let err = node
+        .settle_failed_occurrence_for_test(
+            &activation,
+            &own_key,
+            &roots,
+            &roots,
+            true,
+            branch_err(),
+        )
+        .await;
+    assert_eq!(err.to_string(), branch_err().to_string());
+    assert_eq!(
+        *rt.calls.lock().expect("calls"),
+        vec![vec!["m1:gc".to_owned()]]
+    );
+    assert_eq!(budget.thread_count(), 0);
+
+    let (node, rt, budget, activation, own_key) = settle_fixture(None);
+    let err = node
+        .settle_failed_occurrence_for_test(
+            &activation,
+            &own_key,
+            &roots,
+            &roots,
+            false,
+            branch_err(),
+        )
+        .await;
+    assert_eq!(err.to_string(), branch_err().to_string());
+    assert!(rt.calls.lock().expect("calls").is_empty());
+    assert!(budget.contains_thread("p1:a"));
+}
+
+/// SEC-02: transient settle failures retain threads fail-closed; `WriterNotCurrent`
+/// outranks branch failure so outer `on_error: continue` cannot swallow takeover.
+#[tokio::test]
+async fn settle_failed_occurrence_handles_unavailable_and_takeover() {
+    use elitea_agent_runtime::graph::fanout::run_budget::ParkedOccurrenceKey;
+    let grandchild_key = ParkedOccurrenceKey {
+        owner_thread: "p1:a/agent".to_owned(),
+        node_id: "inner".to_owned(),
+        step: 2,
+    };
+    let branch_err = || GraphError::NodeExecutionFailed {
+        node: "gather".to_owned(),
+        message: "branch failed".to_owned(),
+    };
+    let roots = ["p1:a".to_owned()];
+
+    let (node, _rt, budget, activation, own_key) = settle_fixture(Some(
+        GraphError::CheckpointError("checkpoint.storage_unavailable: down".to_owned()),
+    ));
+    budget
+        .retain_parked_occurrence(grandchild_key, ["m1:gc".to_owned()], ["m1:gc".to_owned()])
+        .expect("park grandchild");
+    let err = node
+        .settle_failed_occurrence_for_test(
+            &activation,
+            &own_key,
+            &roots,
+            &roots,
+            true,
+            branch_err(),
+        )
+        .await;
+    assert_eq!(err.to_string(), branch_err().to_string());
+    assert!(budget.contains_thread("p1:a"));
+    assert!(budget.contains_thread("m1:gc"));
+
+    let (node, _rt, budget, activation, own_key) = settle_fixture(Some(
+        GraphError::CheckpointError("checkpoint.writer_not_current: superseded".to_owned()),
+    ));
+    let err = node
+        .settle_failed_occurrence_for_test(
+            &activation,
+            &own_key,
+            &roots,
+            &roots,
+            true,
+            branch_err(),
+        )
+        .await;
+    assert!(
+        err.to_string().contains("writer_not_current"),
+        "expected takeover error to outrank branch failure, got {err}"
+    );
+    assert!(budget.contains_thread("p1:a"));
+}
+
+struct WrappedLeaseLostGraph;
+
+#[async_trait]
+impl ParallelBranchGraphFactory for WrappedLeaseLostGraph {
+    fn owned_definition_digest(
+        &self,
+        _branch: &ParallelBranchDefinition,
+    ) -> Result<[u8; 32], GraphError> {
+        Ok([0x12; 32])
+    }
+
+    fn validate_branch(&self, _branch: &ParallelBranchDefinition) -> Result<(), GraphError> {
+        Ok(())
+    }
+
+    fn project_input(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        parent: &State,
+    ) -> Result<State, GraphError> {
+        Ok(parent.clone())
+    }
+
+    fn compile_branch(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        execution: ParallelBranchExecution,
+    ) -> Result<CompiledGraph, GraphError> {
+        StateGraph::with_channels(&["value"])
+            .add_node(
+                execution.wrap_node(FunctionNode::new("inner", move |_| async {
+                    Err(GraphError::NodeExecutionFailed {
+                        node: "inner_parallel".to_owned(),
+                        message: "Checkpoint error: checkpoint.writer_not_current: superseded"
+                            .to_owned(),
+                    })
+                })),
+            )
+            .add_edge(START, "inner")
+            .add_edge("inner", adk_rust::graph::END)
+            .compile()
+            .map(|graph| graph.with_checkpointer_arc(execution.checkpointer()))
+    }
+
+    fn pause_cards(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        _pause: &ParallelBranchPause,
+    ) -> Result<Vec<ParallelPauseCard>, GraphError> {
+        Ok(Vec::new())
+    }
+
+    fn project_result(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        _child: &State,
+    ) -> Result<ParallelBranchTerminal, GraphError> {
+        Ok(ParallelBranchTerminal::Completed(serde_json::Map::new()))
+    }
+
+    async fn resume_input(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        _pause: &ParallelBranchPause,
+        _decisions: &[ParallelDecision],
+    ) -> Result<State, GraphError> {
+        Ok(State::new())
+    }
+}
+
+/// Nested lease-loss wrapped in `NodeExecutionFailed` under `on_error: continue`
+/// must propagate as `LeaseLost` and never capture `BranchReceipt::Failed`.
+#[tokio::test]
+async fn nested_wrapped_writer_not_current_propagates_as_lease_loss_without_failed_receipt() {
+    use super::parallel::ParallelBranchOutcome;
+
+    let store: Arc<dyn Checkpointer> = Arc::new(MemoryCheckpointer::new());
+    let factory: Arc<dyn ParallelChildCheckpointerFactory> = Arc::new(MemoryChildCheckpoints {
+        parent: Arc::new(AtomicParentCheckpoints::default()),
+        ..Default::default()
+    });
+    let parent = Arc::new(ParallelOccurrenceCheckpointer::new(Arc::new(
+        AtomicParentCheckpoints::default(),
+    )));
+    let runtime = AdkParallelBranchRuntime::new(factory, Arc::new(WrappedLeaseLostGraph), parent);
+    let def = ParallelNodeDefinition::from_yaml(
+        r"
+id: outer
+type: parallel
+branches:
+  - id: left
+    node: left_node
+  - id: right
+    node: right_node
+max_concurrency: 1
+wait: all
+on_error: continue
+output: [joined]
+transition: END
+        ",
+    )
+    .expect("parallel def");
+    let activation = ParallelActivation {
+        root_thread_id: "root".to_owned(),
+        node_id: "outer".to_owned(),
+        step: 1,
+        config_digest: def.config_digest(),
+        map: None,
+    };
+    let outcome = runtime
+        .invoke_branch_for_test(
+            &activation,
+            def.branches()[0].clone(),
+            Arc::clone(&store),
+            "p1:left".to_owned(),
+        )
+        .await;
+    assert!(
+        matches!(outcome, ParallelBranchOutcome::LeaseLost(_)),
+        "expected LeaseLost outcome"
+    );
+    assert!(
+        store.load("p1:left").await.expect("load").is_none(),
+        "nested lease loss must never write BranchReceipt::Failed"
+    );
+}
+
+struct BudgetedFailingRestoreFactory {
+    budget: Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>,
+}
+
+#[async_trait]
+impl ParallelChildCheckpointerFactory for BudgetedFailingRestoreFactory {
+    fn child_run_fanout_budget(
+        &self,
+    ) -> Option<Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>> {
+        Some(Arc::clone(&self.budget))
+    }
+
+    fn child_origin(
+        &self,
+        _activation: &ParallelActivation,
+    ) -> Result<ParallelChildOrigin, GraphError> {
+        Ok(ParallelChildOrigin {
+            execution_id: "exec-restore".to_owned(),
+            generation: 1,
+        })
+    }
+
+    fn branch_thread_id(
+        &self,
+        _activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        _input_digest: &[u8; 32],
+        _origin: &ParallelChildOrigin,
+    ) -> Result<String, GraphError> {
+        Ok(format!("p1:{}-{ordinal}", branch.id()))
+    }
+
+    async fn for_branch(
+        &self,
+        activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        input_digest: &[u8; 32],
+        origin: &ParallelChildOrigin,
+    ) -> Result<ParallelChildCheckpoint, GraphError> {
+        let thread_id = self.branch_thread_id(activation, branch, ordinal, input_digest, origin)?;
+        Ok(ParallelChildCheckpoint {
+            admitted_threads: BTreeSet::from([thread_id.clone()]),
+            thread_id,
+            checkpointer: Arc::new(MemoryCheckpointer::new()),
+            node_recovery: None,
+            tool_pipelines: None,
+            parallel_authority: None,
+        })
+    }
+
+    async fn prepare_children(
+        &self,
+        _activation: &ParallelActivation,
+        children: &[super::parallel::ParallelChildRequest<'_>],
+        _origin: &ParallelChildOrigin,
+    ) -> Result<Vec<super::parallel::PreparedChildCheckpoint>, GraphError> {
+        Ok(children
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                let thread_id = if index == 0 {
+                    "p1:wrong-thread".to_owned()
+                } else {
+                    format!("p1:b-{index}")
+                };
+                super::parallel::PreparedChildCheckpoint {
+                    child: ParallelChildCheckpoint {
+                        admitted_threads: BTreeSet::from([thread_id.clone()]),
+                        thread_id,
+                        checkpointer: Arc::new(MemoryCheckpointer::new()),
+                        node_recovery: None,
+                        tool_pipelines: None,
+                        parallel_authority: None,
+                    },
+                    latest: None,
+                }
+            })
+            .collect())
+    }
+}
+
+struct FailingSettleParent;
+
+#[async_trait]
+impl ParallelCheckpointAppender for FailingSettleParent {
+    async fn append_after(
+        &self,
+        _expected_latest: Option<&Checkpoint>,
+        candidate: &Checkpoint,
+    ) -> Result<String, GraphError> {
+        Ok(candidate.checkpoint_id.clone())
+    }
+
+    async fn settle_stopped_occurrence(
+        &self,
+        _parent_thread_id: &str,
+        _origin: &ParallelChildOrigin,
+        _child_threads: &[String],
+    ) -> Result<(), GraphError> {
+        Err(GraphError::CheckpointError(
+            "checkpoint.storage_unavailable: transient outage".to_owned(),
+        ))
+    }
+}
+
+#[async_trait]
+impl Checkpointer for FailingSettleParent {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        Ok(checkpoint.checkpoint_id.clone())
+    }
+    async fn load(&self, _thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        Ok(None)
+    }
+    async fn load_by_id(&self, _checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        Ok(None)
+    }
+    async fn list(&self, _thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        Ok(Vec::new())
+    }
+    async fn delete(&self, _thread_id: &str) -> Result<(), GraphError> {
+        Ok(())
+    }
+    async fn prune(
+        &self,
+        _thread_id: &str,
+        _policy: &adk_rust::graph::checkpoint::RetentionPolicy,
+    ) -> Result<usize, GraphError> {
+        Ok(0)
+    }
+}
+
+/// Transient settle error in `restore_branches` pins prepared child threads
+/// fail-closed in `RunFanoutBudget`, and dropping `ActiveChildrenBudgetGuard`
+/// externally pins in-flight child threads.
+#[tokio::test]
+async fn restore_settle_failure_and_external_drop_pin_threads_fail_closed() {
+    use elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget;
+
+    let budget = Arc::new(RunFanoutBudget::new());
+    let factory: Arc<dyn ParallelChildCheckpointerFactory> =
+        Arc::new(BudgetedFailingRestoreFactory {
+            budget: Arc::clone(&budget),
+        });
+    let parent = Arc::new(ParallelOccurrenceCheckpointer::new(Arc::new(
+        FailingSettleParent,
+    )));
+    let runtime = Arc::new(AdkParallelBranchRuntime::new(
+        factory,
+        Arc::new(TestBranchGraphs {
+            behaviors: HashMap::new(),
+            rejected_target: None,
+        }),
+        parent,
+    ));
+    let def = definition(&[("a", "a"), ("b", "b")], 1);
+    let activation = ParallelActivation {
+        root_thread_id: "root".to_owned(),
+        node_id: "gather".to_owned(),
+        step: 1,
+        config_digest: def.config_digest(),
+        map: None,
+    };
+    let origin = ParallelChildOrigin {
+        execution_id: "exec-restore".to_owned(),
+        generation: 1,
+    };
+    let err = runtime
+        .restore_mismatched_branch_for_test(&activation, def.branches(), "p1:a-0", &origin)
+        .await
+        .expect_err("mismatched restored thread fails");
+    assert!(err.to_string().contains("corrupt_occurrence"), "{err}");
+    assert!(budget.contains_thread("p1:wrong-thread"));
+
+    // External drop of ActiveChildrenBudgetGuard pins in-flight threads fail-closed.
+    let drop_budget = Arc::new(RunFanoutBudget::new());
+    runtime.drop_active_guard_for_test(
+        Arc::clone(&drop_budget),
+        &activation,
+        def.branches()[0].clone(),
+        "p1:inflight".to_owned(),
+    );
+    assert!(drop_budget.contains_thread("p1:inflight"));
+}
+
+struct WriterLostCountingLlm {
+    calls: Arc<AtomicUsize>,
+    tool_name: String,
+}
+
+#[async_trait]
+impl adk_rust::Llm for WriterLostCountingLlm {
+    fn name(&self) -> &'static str {
+        "counting-llm"
+    }
+
+    async fn generate_content(
+        &self,
+        _request: adk_rust::LlmRequest,
+        _stream: bool,
+    ) -> adk_rust::Result<adk_rust::LlmResponseStream> {
+        let call = self.calls.fetch_add(1, Ordering::AcqRel);
+        let response = if call == 0 {
+            adk_rust::LlmResponse::new(adk_rust::Content {
+                role: "model".to_owned(),
+                parts: vec![adk_rust::Part::FunctionCall {
+                    name: self.tool_name.clone(),
+                    args: json!({"task": "run nested"}),
+                    id: Some("pt1-call-1".to_owned()),
+                    thought_signature: None,
+                }],
+            })
+        } else {
+            adk_rust::LlmResponse::new(
+                adk_rust::Content::new("model").with_text("unexpected follow-up turn"),
+            )
+        };
+        Ok(Box::pin(adk_rust::futures::stream::once(async move {
+            Ok(response)
+        })))
+    }
+}
+
+struct Pt1WriterLostTool {
+    name: String,
+    description: String,
+    pipeline_tool: Arc<super::super::application_pipeline::ApplicationPipelineTool>,
+    graph_agent: Arc<dyn adk_rust::Agent>,
+}
+
+#[async_trait]
+impl adk_rust::Tool for Pt1WriterLostTool {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn description(&self) -> &str {
+        &self.description
+    }
+
+    async fn execute(
+        &self,
+        ctx: Arc<dyn adk_rust::ToolContext>,
+        args: Value,
+    ) -> adk_rust::Result<Value> {
+        let child_context = Arc::new(
+            super::super::application_tools::ApplicationToolInvocationContext::for_pipeline(
+                Arc::clone(&ctx),
+                Arc::clone(&self.graph_agent),
+                adk_rust::Content::new("user").with_text("run nested"),
+                "pt1-child-inv".to_owned(),
+                "p1:left/child/pt1:lease-lost".to_owned(),
+            ),
+        );
+        let checkpointer = MemoryCheckpointer::new();
+        self.pipeline_tool
+            .drain_child_for_test(
+                ctx.as_ref(),
+                Arc::clone(&self.graph_agent),
+                child_context,
+                "pt1-child-inv",
+                "p1:left/child/pt1:lease-lost",
+                &checkpointer,
+                &args,
+            )
+            .await
+    }
+}
+
+struct ScopedAgentWriterLostTool {
+    name: String,
+    description: String,
+    agent: Arc<dyn adk_rust::Agent>,
+    event_sender:
+        tokio::sync::mpsc::Sender<super::super::application_tools::ApplicationEventSignal>,
+}
+
+#[async_trait]
+impl adk_rust::Tool for ScopedAgentWriterLostTool {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn description(&self) -> &str {
+        &self.description
+    }
+
+    async fn execute(
+        &self,
+        ctx: Arc<dyn adk_rust::ToolContext>,
+        _args: Value,
+    ) -> adk_rust::Result<Value> {
+        use super::super::application_tools::{ApplicationEventFailure, ApplicationEventSignal};
+        use adk_rust::futures::StreamExt as _;
+        let child_context = Arc::new(
+            super::super::application_tools::ApplicationToolInvocationContext::for_pipeline(
+                Arc::clone(&ctx),
+                Arc::clone(&self.agent),
+                adk_rust::Content::new("user").with_text("delegate"),
+                "scoped-agent-inv".to_owned(),
+                "p1:left/child".to_owned(),
+            ),
+        );
+        let mut stream = self.agent.run(child_context).await?;
+        while let Some(item) = stream.next().await {
+            if let Err(error) = item {
+                let failure = if error.code == super::fanout_control::WRITER_NOT_CURRENT_CODE {
+                    ApplicationEventFailure::Model(error.code)
+                } else {
+                    ApplicationEventFailure::ChildExecution
+                };
+                let _ = self
+                    .event_sender
+                    .send(ApplicationEventSignal::Fatal(failure))
+                    .await;
+                return Err(error);
+            }
+        }
+        Ok(json!({"response": "unexpected completion"}))
+    }
+}
+
+struct LeaseLostParentSession {
+    id: String,
+    app_name: String,
+    user_id: String,
+    state: LeaseLostParentState,
+}
+
+struct LeaseLostParentState;
+
+impl adk_rust::State for LeaseLostParentState {
+    fn get(&self, _: &str) -> Option<Value> {
+        None
+    }
+
+    fn set(&mut self, _: String, _: Value) {}
+
+    fn all(&self) -> HashMap<String, Value> {
+        HashMap::new()
+    }
+}
+
+impl adk_rust::Session for LeaseLostParentSession {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn app_name(&self) -> &str {
+        &self.app_name
+    }
+
+    fn user_id(&self) -> &str {
+        &self.user_id
+    }
+
+    fn state(&self) -> &dyn adk_rust::State {
+        &self.state
+    }
+
+    fn conversation_history(&self) -> Vec<adk_rust::Content> {
+        Vec::new()
+    }
+}
+
+struct LeaseLostParentCtx {
+    invocation_id: String,
+    agent_name: String,
+    user_id: String,
+    app_name: String,
+    session_id: String,
+    agent: Arc<dyn adk_rust::Agent>,
+    content: adk_rust::Content,
+    run_config: adk_rust::RunConfig,
+    session: LeaseLostParentSession,
+}
+
+impl adk_rust::ReadonlyContext for LeaseLostParentCtx {
+    fn invocation_id(&self) -> &str {
+        &self.invocation_id
+    }
+
+    fn agent_name(&self) -> &str {
+        &self.agent_name
+    }
+
+    fn user_id(&self) -> &str {
+        &self.user_id
+    }
+
+    fn app_name(&self) -> &str {
+        &self.app_name
+    }
+
+    fn session_id(&self) -> &str {
+        &self.session_id
+    }
+
+    fn branch(&self) -> &str {
+        crate::agents::events::APPLICATION_BRANCH_ROOT
+    }
+
+    fn user_content(&self) -> &adk_rust::Content {
+        &self.content
+    }
+}
+
+impl adk_rust::CallbackContext for LeaseLostParentCtx {
+    fn artifacts(&self) -> Option<Arc<dyn adk_rust::Artifacts>> {
+        None
+    }
+}
+
+impl adk_rust::InvocationContext for LeaseLostParentCtx {
+    fn agent(&self) -> Arc<dyn adk_rust::Agent> {
+        Arc::clone(&self.agent)
+    }
+
+    fn memory(&self) -> Option<Arc<dyn adk_rust::Memory>> {
+        None
+    }
+
+    fn session(&self) -> &dyn adk_rust::Session {
+        &self.session
+    }
+
+    fn run_config(&self) -> &adk_rust::RunConfig {
+        &self.run_config
+    }
+
+    fn end_invocation(&self) {}
+
+    fn ended(&self) -> bool {
+        false
+    }
+}
+
+struct ScopedPt1LeaseLostGraph {
+    llm_calls: Arc<AtomicUsize>,
+    node_events: super::PipelineNodeEventSender,
+}
+
+struct Pt1WriterLostHandle {
+    tool: Arc<dyn adk_rust::Tool>,
+    agent: Arc<dyn adk_rust::Agent>,
+}
+
+struct ScopedPt1Fixture {
+    runtime: Arc<crate::agents::pipeline::scoped_runtime::PipelineApplicationNodeRuntime>,
+    scoped_tool: Arc<dyn adk_rust::Tool>,
+    parent_ctx: Arc<dyn adk_rust::InvocationContext>,
+}
+
+fn build_pt1_writer_lost_tool(
+    child_tx: tokio::sync::mpsc::Sender<super::super::application_tools::ApplicationEventSignal>,
+    dispatch_abort: crate::agents::dispatch_journal::DispatchAbort,
+) -> Result<Pt1WriterLostHandle, GraphError> {
+    let pt1_def = super::compiler::PipelineDefinition::from_yaml(
+        "state: {input: str, answer: str}\nentry_point: worker\nnodes:\n  - id: worker\n    type: state_modifier\n    template: 'ok'\n    input: [input]\n    output: [answer]\n    transition: END\n",
+    )
+    .map_err(|_| GraphError::Other("pt1 def failed".to_owned()))?;
+    let inner_graph = Arc::new(
+        StateGraph::with_channels(&["answer"])
+            .add_node(FunctionNode::new("writer_fence", |_| async {
+                Err(GraphError::CheckpointError(
+                    "checkpoint.writer_not_current: superseded".to_owned(),
+                ))
+            }))
+            .add_edge(START, "writer_fence")
+            .add_edge("writer_fence", adk_rust::graph::END)
+            .compile()?,
+    );
+    let graph_agent: Arc<dyn adk_rust::Agent> =
+        Arc::new(super::agent::EliteaGraphAgent::from_direct(
+            "pt1_graph",
+            "nested pipeline",
+            super::agent::DirectRootGraph {
+                graph: inner_graph,
+                before_callback: None,
+                input_mapper: Arc::new(|_| State::new()),
+                output_mapper: Arc::new(|_| Vec::new()),
+            },
+        ));
+    let (_pt1_node_tx, pt1_node_rx) = super::pipeline_node_event_channel();
+    let pipeline_tool = Arc::new(
+        super::super::application_pipeline::ApplicationPipelineTool::new(
+            "pt1_pipeline".to_owned(),
+            "nested pipeline".to_owned(),
+            pt1_def,
+            super::compiler::PipelineNodeRuntimes::default(),
+            pt1_node_rx,
+            super::super::application_pipeline::PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: Some(child_tx),
+                resume: None,
+                tool_journals: None,
+                under_graph_root: true,
+                orchestrator_launch: None,
+                dispatch_abort: Some(dispatch_abort),
+            },
+            Some([0x11; 32]),
+        ),
+    );
+    let pt1_tool: Arc<dyn adk_rust::Tool> = Arc::new(Pt1WriterLostTool {
+        name: "pt1_pipeline".to_owned(),
+        description: "nested pipeline tool".to_owned(),
+        pipeline_tool,
+        graph_agent: Arc::clone(&graph_agent),
+    });
+    Ok(Pt1WriterLostHandle {
+        tool: pt1_tool,
+        agent: graph_agent,
+    })
+}
+
+fn build_scoped_pt1_lease_lost_fixture(
+    llm_calls: Arc<AtomicUsize>,
+    branch_events: super::PipelineNodeEventSender,
+) -> Result<ScopedPt1Fixture, GraphError> {
+    let app_def = super::compiler::PipelineDefinition::from_yaml(
+        "state: {answer: str}\nentry_point: child\nnodes:\n  - id: child\n    type: agent\n    tool: scoped_agent\n    input_mapping: {task: {type: fixed, value: work}}\n    output: [answer]\n    transition: END\n",
+    )
+    .map_err(|_| GraphError::Other("app def failed".to_owned()))?;
+    let (child_tx, child_rx) = tokio::sync::mpsc::channel(16);
+    let dispatch_abort = crate::agents::dispatch_journal::DispatchAbort::default();
+    let Pt1WriterLostHandle {
+        tool: pt1_tool,
+        agent: graph_agent,
+    } = build_pt1_writer_lost_tool(child_tx.clone(), dispatch_abort.clone())?;
+    let counting_llm: Arc<dyn adk_rust::Llm> = Arc::new(WriterLostCountingLlm {
+        calls: llm_calls,
+        tool_name: "pt1_pipeline".to_owned(),
+    });
+    let scoped_agent: Arc<dyn adk_rust::Agent> = Arc::new(
+        adk_rust::agent::LlmAgentBuilder::new("scoped_agent")
+            .model(dispatch_abort.guard(counting_llm))
+            .tool(pt1_tool)
+            .build()
+            .map_err(|_| GraphError::Other("llm agent build failed".to_owned()))?,
+    );
+    let scoped_tool: Arc<dyn adk_rust::Tool> = Arc::new(ScopedAgentWriterLostTool {
+        name: "scoped_agent".to_owned(),
+        description: "scoped agent tool".to_owned(),
+        agent: scoped_agent,
+        event_sender: child_tx,
+    });
+    let mut catalog = crate::agents::events::ApplicationToolPresentationCatalog::default();
+    catalog
+        .insert(
+            "scoped_agent".to_owned(),
+            "scoped_agent".to_owned(),
+            "agent".to_owned(),
+        )
+        .map_err(|_| GraphError::Other("catalog failed".to_owned()))?;
+    let projection = Arc::new(
+        crate::agents::session::ApplicationRuntimeProjection::streaming(
+            catalog,
+            crate::agents::application_tools::ApplicationEventReceiver::from_receiver(child_rx),
+            crate::agents::application_tools::ApplicationResumeCoordinator::default(),
+        ),
+    );
+    let scope = crate::agents::pipeline::scoped_applications::PipelineApplicationScope::new(
+        String::new(),
+        &app_def,
+        None,
+    )
+    .map_err(|_| GraphError::Other("scope failed".to_owned()))?;
+    let runtime = Arc::new(
+        crate::agents::pipeline::scoped_runtime::PipelineApplicationNodeRuntime::new(
+            scope,
+            "child".to_owned(),
+            projection,
+            branch_events,
+            Arc::new(Mutex::new(())),
+        ),
+    );
+    let parent_ctx: Arc<dyn adk_rust::InvocationContext> = Arc::new(LeaseLostParentCtx {
+        invocation_id: "outer-parent-inv".to_owned(),
+        agent_name: "outer-graph".to_owned(),
+        user_id: "user".to_owned(),
+        app_name: "elitea".to_owned(),
+        session_id: "sess-lease-lost".to_owned(),
+        agent: graph_agent,
+        content: adk_rust::Content::new("user").with_text("start"),
+        run_config: adk_rust::RunConfig::default(),
+        session: LeaseLostParentSession {
+            id: "sess-lease-lost".to_owned(),
+            app_name: "elitea".to_owned(),
+            user_id: "user".to_owned(),
+            state: LeaseLostParentState,
+        },
+    });
+    Ok(ScopedPt1Fixture {
+        runtime,
+        scoped_tool,
+        parent_ctx,
+    })
+}
+
+#[async_trait]
+impl ParallelBranchGraphFactory for ScopedPt1LeaseLostGraph {
+    fn owned_definition_digest(
+        &self,
+        _branch: &ParallelBranchDefinition,
+    ) -> Result<[u8; 32], GraphError> {
+        Ok([0x13; 32])
+    }
+
+    fn validate_branch(&self, _branch: &ParallelBranchDefinition) -> Result<(), GraphError> {
+        Ok(())
+    }
+
+    fn project_input(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        parent: &State,
+    ) -> Result<State, GraphError> {
+        Ok(parent.clone())
+    }
+
+    fn compile_branch(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        execution: ParallelBranchExecution,
+    ) -> Result<CompiledGraph, GraphError> {
+        let branch_events = self
+            .node_events
+            .for_parallel_branch(&execution, None)
+            .map_err(|_| GraphError::Other("parallel event scope failed".to_owned()))?;
+        let ScopedPt1Fixture {
+            runtime,
+            scoped_tool,
+            parent_ctx,
+        } = build_scoped_pt1_lease_lost_fixture(Arc::clone(&self.llm_calls), branch_events)?;
+        let checkpointer = execution.checkpointer();
+        StateGraph::with_channels(&["answer"])
+            .add_node(execution.wrap_node(FunctionNode::new("child", move |ctx| {
+                let runtime = Arc::clone(&runtime);
+                let checkpointer = Arc::clone(&checkpointer);
+                let scoped_tool = Arc::clone(&scoped_tool);
+                let parent_ctx = Arc::clone(&parent_ctx);
+                async move {
+                    let mut child_ctx = ctx;
+                    checkpointer
+                        .save(&Checkpoint::new(
+                            "p1:left",
+                            State::new(),
+                            child_ctx.step,
+                            vec!["child".to_owned()],
+                        ))
+                        .await?;
+                    child_ctx.config.parent_context = Some(parent_ctx);
+                    let (value, _) = runtime
+                        .execute(
+                            &child_ctx,
+                            checkpointer.as_ref(),
+                            &scoped_tool,
+                            json!({"task": "work"}),
+                            None,
+                        )
+                        .await?;
+                    Ok(NodeOutput::new().with_update("answer", value))
+                }
+            })))
+            .add_edge(START, "child")
+            .add_edge("child", adk_rust::graph::END)
+            .compile()
+            .map(|graph| graph.with_checkpointer_arc(execution.checkpointer()))
+    }
+
+    fn pause_cards(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        _pause: &ParallelBranchPause,
+    ) -> Result<Vec<ParallelPauseCard>, GraphError> {
+        Ok(Vec::new())
+    }
+
+    fn project_result(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        _child: &State,
+    ) -> Result<ParallelBranchTerminal, GraphError> {
+        Ok(ParallelBranchTerminal::Completed(serde_json::Map::new()))
+    }
+
+    async fn resume_input(
+        &self,
+        _branch: &ParallelBranchDefinition,
+        _pause: &ParallelBranchPause,
+        _decisions: &[ParallelDecision],
+    ) -> Result<State, GraphError> {
+        Ok(State::new())
+    }
+}
+
+#[tokio::test]
+async fn pt1_lease_loss_propagates_through_scoped_agent_and_parallel_on_error_continue() {
+    use super::parallel::ParallelBranchOutcome;
+
+    let llm_calls = Arc::new(AtomicUsize::new(0));
+    let (node_tx, node_rx) = super::pipeline_node_event_channel();
+    let store: Arc<dyn Checkpointer> = Arc::new(MemoryCheckpointer::new());
+    let factory: Arc<dyn ParallelChildCheckpointerFactory> = Arc::new(MemoryChildCheckpoints {
+        parent: Arc::new(AtomicParentCheckpoints::default()),
+        ..Default::default()
+    });
+    let parent = Arc::new(ParallelOccurrenceCheckpointer::new(Arc::new(
+        AtomicParentCheckpoints::default(),
+    )));
+    let runtime = AdkParallelBranchRuntime::new(
+        factory,
+        Arc::new(ScopedPt1LeaseLostGraph {
+            llm_calls: Arc::clone(&llm_calls),
+            node_events: node_tx,
+        }),
+        parent,
+    );
+    let def = ParallelNodeDefinition::from_yaml(
+        r"
+id: outer
+type: parallel
+branches:
+  - id: left
+    node: left_node
+  - id: right
+    node: right_node
+max_concurrency: 1
+wait: all
+on_error: continue
+output: [joined]
+transition: END
+        ",
+    )
+    .expect("parallel def");
+    let activation = ParallelActivation {
+        root_thread_id: "root".to_owned(),
+        node_id: "outer".to_owned(),
+        step: 1,
+        config_digest: def.config_digest(),
+        map: None,
+    };
+    let outcome = runtime
+        .invoke_branch_with_threads_for_test(
+            &activation,
+            def.branches()[0].clone(),
+            Arc::clone(&store),
+            "p1:left".to_owned(),
+            BTreeSet::from(["p1:left".to_owned(), "p1:left/left_node".to_owned()]),
+        )
+        .await;
+    match &outcome {
+        ParallelBranchOutcome::LeaseLost(_) => {}
+        ParallelBranchOutcome::Failed { failure, .. } => {
+            panic!("expected LeaseLost, got Failed: {failure:?}")
+        }
+        ParallelBranchOutcome::Completed { .. } => panic!("expected LeaseLost, got Completed"),
+        ParallelBranchOutcome::Paused { .. } => panic!("expected LeaseLost, got Paused"),
+        ParallelBranchOutcome::Cancelled => panic!("expected LeaseLost, got Cancelled"),
+    }
+    for saved in store.list("p1:left").await.expect("list checkpoints") {
+        assert!(
+            !saved
+                .metadata
+                .contains_key("elitea.graph.parallel.branch-receipt.v1"),
+            "nested pt1 lease loss must never write BranchReceipt::Failed: {:?}",
+            saved.metadata
+        );
+    }
+    assert_eq!(
+        llm_calls.load(Ordering::Acquire),
+        1,
+        "lease loss must prevent any follow-up LLM turn"
+    );
+    let mut drain = node_rx
+        .drain(
+            "outer-parent-inv",
+            "outer-graph",
+            crate::agents::events::APPLICATION_BRANCH_ROOT,
+        )
+        .await
+        .expect("drain");
+    while let Some(event) = drain.try_recv() {
+        let event = event.expect("node event");
+        let serialized = serde_json::to_string(&event).expect("serialize event");
+        assert!(
+            !serialized.contains("The task failed."),
+            "lease loss must never emit close_failed_call event: {serialized}"
+        );
+    }
 }

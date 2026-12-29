@@ -1220,13 +1220,29 @@ async fn a_multi_thread_family_stamped_but_not_activated_is_admitted_whole_on_th
     let thread = tool_pipeline_thread(&agent, &call).expect("derive the thread");
     let descendants = vec!["sub".to_owned(), "sub/agent".to_owned()];
 
-    let mut holder = database.pool.begin().await.expect("begin holder");
+    // Block child writer activation with a retryable lock_not_available error
+    // without blocking the root-fenced ledger stamp.
     sqlx::query(
-        "SELECT 1 FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'thread-1' FOR UPDATE",
+        r"
+CREATE FUNCTION elitea_runtime.fail_pt1_writer_insert_once_test()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.thread_id LIKE '%/pt1:%' THEN
+        RAISE EXCEPTION 'simulated lock contention' USING ERRCODE = '55P03';
+    END IF;
+    RETURN NEW;
+END;
+$$",
     )
-    .fetch_one(&mut *holder)
+    .execute(&database.pool)
     .await
-    .expect("hold the run root writer row");
+    .expect("create writer trigger function");
+    sqlx::query(
+        "CREATE TRIGGER fail_pt1_writer_insert_test BEFORE INSERT ON elitea_runtime.agent_graph_checkpoint_writers FOR EACH ROW EXECUTE FUNCTION elitea_runtime.fail_pt1_writer_insert_once_test()",
+    )
+    .execute(&database.pool)
+    .await
+    .expect("create writer trigger");
     let Err(blocked) = admission
         .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &descendants)
         .await
@@ -1251,7 +1267,16 @@ async fn a_multi_thread_family_stamped_but_not_activated_is_admitted_whole_on_th
         2,
         "the stamp was appended before the activation"
     );
-    holder.rollback().await.expect("release the holder");
+    sqlx::query(
+        "DROP TRIGGER fail_pt1_writer_insert_test ON elitea_runtime.agent_graph_checkpoint_writers",
+    )
+    .execute(&database.pool)
+    .await
+    .expect("drop writer trigger");
+    sqlx::query("DROP FUNCTION elitea_runtime.fail_pt1_writer_insert_once_test()")
+        .execute(&database.pool)
+        .await
+        .expect("drop writer trigger function");
 
     let admitted = admission
         .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &descendants)

@@ -203,6 +203,7 @@ impl ParallelChildCheckpointerFactory for BranchAuthority {
             admitted_threads: std::collections::BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer: store,
+            parallel_authority: None,
             node_recovery: None,
             tool_pipelines: None,
         })
@@ -362,27 +363,20 @@ async fn a_code_child_with_all_inputs_reads_its_item_or_roots() {
     }
 }
 
-/// R4: a Map or Parallel of Code inside a saved child pipeline (compiled
-/// below the run root) is refused at compile time with its registry code:
-/// fan-out Code below the root is W3-2b. At the root it compiles.
+/// Wave C (PR 6a): a Map or Parallel of Code inside a saved child pipeline
+/// (below the run root) is no longer refused with `CodeBelowRoot`; it compiles
+/// onto Main's `0152` direct fan-out scope registry (and fails closed at branch
+/// compile time when no registrar/root identity is bound).
 #[test]
-fn a_code_fanout_below_the_root_is_refused_at_compile_time() {
+fn a_code_fanout_below_the_root_compiles_without_code_below_root_refusal() {
     let authority = Arc::new(MemoryAuthority::default());
     let (checkpointer, runtimes) = bound(&authority);
     let code = Arc::new(FakeCode::default());
     let child = with_code(runtimes, &code).with_application_scope_path("parent_agent".to_owned());
     let map = PipelineDefinition::from_yaml(MAP_CODE).unwrap();
-    match map.compile_subgraph_with_runtime(checkpointer, &child) {
-        Err(error @ PipelineConfigurationError::FanoutChildUnsupported { .. }) => {
-            assert_eq!(
-                error.code(),
-                elitea_faults::codes::GRAPH_FANOUT_CODE_BELOW_ROOT.as_str()
-            );
-            assert!(error.to_string().contains("shout"), "{error}");
-        }
-        Err(other) => panic!("expected the below-root refusal, got {other:?}"),
-        Ok(_) => panic!("a Map of Code below the root compiled"),
-    }
+    map.compile_subgraph_with_runtime(checkpointer, &child)
+        .expect("Map of Code below root compiles in PR 6a");
+
     let parallel_authority: Arc<dyn ParallelCheckpointAuthority> =
         Arc::new(BranchAuthority::default());
     let parallel_checkpointer: Arc<dyn Checkpointer> = parallel_authority.clone();
@@ -395,13 +389,9 @@ fn a_code_fanout_below_the_root_is_refused_at_compile_time() {
     let code = Arc::new(FakeCode::default());
     let child = with_code(runtimes, &code).with_application_scope_path("parent_agent".to_owned());
     let parallel = PipelineDefinition::from_yaml(PARALLEL_CODE).unwrap();
-    match parallel.compile_subgraph_with_runtime(parallel_checkpointer, &child) {
-        Err(error) => assert_eq!(
-            error.code(),
-            elitea_faults::codes::GRAPH_FANOUT_CODE_BELOW_ROOT.as_str()
-        ),
-        Ok(_) => panic!("a Parallel of Code below the root compiled"),
-    }
+    parallel
+        .compile_subgraph_with_runtime(parallel_checkpointer, &child)
+        .expect("Parallel of Code below root compiles in PR 6a");
 }
 
 /// W3-2 D3: an activation whose Code items cannot fit the run's deadline is

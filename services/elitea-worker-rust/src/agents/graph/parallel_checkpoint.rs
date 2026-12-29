@@ -7,11 +7,13 @@ use adk_rust::graph::checkpoint::RetentionPolicy;
 use adk_rust::graph::interrupt::Interrupt;
 use adk_rust::graph::{Checkpoint, Checkpointer, GraphError, Node, NodeContext, NodeOutput, State};
 use async_trait::async_trait;
+use elitea_agent_runtime::graph::fanout::run_budget::{ParkedOccurrenceKey, RunFanoutBudget};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ParallelActivation, ParallelCheckpointAppender, ParallelChildOrigin, ParentHead,
-    business_state, is_lease_lost, parallel_error, validate_state, validate_values,
+    ParallelActivation, ParallelCheckpointAppender, ParallelCheckpointAuthority,
+    ParallelChildOrigin, ParentHead, business_state, is_lease_lost, parallel_error, validate_state,
+    validate_values,
 };
 
 /// V3 freezes children only: cards, decisions and denials live on the child
@@ -50,10 +52,69 @@ pub(super) struct FrozenOccurrence {
 
 pub(crate) use elitea_agent_runtime::graph::fanout_budget::MAX_PARENT_ROWS_PER_VISIT;
 
-/// One node visit's parent-write accounting, owned by the wrapper.
+/// Acyclic RAII carrier keeping branch in-memory `ThreadReservationGuard`
+/// leases alive until the join checkpoint transaction commits in Postgres.
+///
+/// Must NEVER retain `ParallelBranchRuntime` or `ParallelOccurrenceCheckpointer`
+/// so no strong `Arc` cycle can form when a join save fails.
+pub(crate) struct DeferredBranchLeases {
+    stores: Vec<Arc<dyn Checkpointer>>,
+    tool_pipelines:
+        Vec<Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>>,
+    run_budget: Option<Arc<RunFanoutBudget>>,
+    parked_key: Option<ParkedOccurrenceKey>,
+    live_threads: Vec<String>,
+    committed: bool,
+}
+
+impl DeferredBranchLeases {
+    pub(super) fn new(
+        stores: Vec<Arc<dyn Checkpointer>>,
+        tool_pipelines: Vec<
+            Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>,
+        >,
+        run_budget: Option<Arc<RunFanoutBudget>>,
+        parked_key: Option<ParkedOccurrenceKey>,
+        live_threads: Vec<String>,
+    ) -> Self {
+        Self {
+            stores,
+            tool_pipelines,
+            run_budget,
+            parked_key,
+            live_threads,
+            committed: false,
+        }
+    }
+
+    pub(crate) fn commit_and_release(mut self) {
+        self.committed = true;
+        if let (Some(budget), Some(key)) = (&self.run_budget, &self.parked_key) {
+            let _ = budget.unretain_parked_occurrence(key);
+        }
+        self.tool_pipelines.clear();
+        self.stores.clear();
+    }
+}
+
+impl Drop for DeferredBranchLeases {
+    fn drop(&mut self) {
+        if !self.committed
+            && let Some(budget) = &self.run_budget
+            && !self.live_threads.is_empty()
+        {
+            // Pin before fields drop so refcount goes 1 -> 2 -> 1 with zero dip to 0.
+            let _ = budget.retain_parked_threads(self.live_threads.iter().map(String::as_str));
+        }
+    }
+}
+
+/// One node visit's parent-write accounting and durable settlement metadata.
 struct ParentVisit {
     activation: ParallelActivation,
     rows: usize,
+    origin: ParallelChildOrigin,
+    child_threads: Vec<String>,
 }
 
 /// Give this wrapper to both the parent graph and the branch runtime.
@@ -61,6 +122,7 @@ struct ParentVisit {
 pub(crate) struct ParallelOccurrenceCheckpointer {
     inner: Arc<dyn ParallelCheckpointAppender>,
     visit: Mutex<Option<ParentVisit>>,
+    deferred_join_leases: Mutex<Vec<(ParallelActivation, DeferredBranchLeases)>>,
 }
 
 impl ParallelOccurrenceCheckpointer {
@@ -68,19 +130,39 @@ impl ParallelOccurrenceCheckpointer {
         Self {
             inner,
             visit: Mutex::new(None),
+            deferred_join_leases: Mutex::new(Vec::new()),
         }
     }
 
-    fn open_visit(&self, activation: &ParallelActivation, rows: usize) -> Result<(), GraphError> {
+    #[cfg(test)]
+    pub(super) fn open_visit_for_test(
+        &self,
+        activation: &ParallelActivation,
+        rows: usize,
+        origin: ParallelChildOrigin,
+        child_threads: Vec<String>,
+    ) -> Result<(), GraphError> {
+        self.open_visit(activation, rows, origin, child_threads)
+    }
+
+    fn open_visit(
+        &self,
+        activation: &ParallelActivation,
+        rows: usize,
+        origin: ParallelChildOrigin,
+        child_threads: Vec<String>,
+    ) -> Result<(), GraphError> {
         *self.visit.lock().map_err(|_| occurrence_error())? = Some(ParentVisit {
             activation: activation.clone(),
             rows,
+            origin,
+            child_threads,
         });
         Ok(())
     }
 
     /// Count one parent row against the open visit, refusing it past the budget.
-    fn charge_row(&self, activation: &ParallelActivation, closes: bool) -> Result<(), GraphError> {
+    fn charge_row(&self, activation: &ParallelActivation) -> Result<(), GraphError> {
         let mut visit = self.visit.lock().map_err(|_| occurrence_error())?;
         if let Some(open) = visit.as_mut().filter(|open| open.activation == *activation) {
             if open.rows >= MAX_PARENT_ROWS_PER_VISIT {
@@ -90,10 +172,91 @@ impl ParallelOccurrenceCheckpointer {
                 ));
             }
             open.rows += 1;
-            if closes {
-                *visit = None;
+        }
+        Ok(())
+    }
+
+    fn clear_visit(&self, activation: &ParallelActivation) {
+        if let Ok(mut visit) = self.visit.lock()
+            && visit
+                .as_ref()
+                .is_some_and(|open| open.activation == *activation)
+        {
+            *visit = None;
+        }
+    }
+
+    pub(super) fn defer_join_leases(
+        &self,
+        activation: ParallelActivation,
+        leases: DeferredBranchLeases,
+    ) {
+        let replaced = {
+            let Ok(mut pending) = self.deferred_join_leases.lock() else {
+                // Fail closed by dropping leases uncommitted outside the lock.
+                return;
+            };
+            if let Some(pos) = pending
+                .iter()
+                .position(|(existing, _)| *existing == activation)
+            {
+                let (_, previous) = pending.remove(pos);
+                pending.push((activation, leases));
+                Some(previous)
+            } else {
+                pending.push((activation, leases));
+                None
+            }
+        };
+        drop(replaced);
+    }
+
+    fn take_deferred_join_leases(
+        &self,
+        activation: &ParallelActivation,
+    ) -> Vec<DeferredBranchLeases> {
+        let Ok(mut pending) = self.deferred_join_leases.lock() else {
+            return Vec::new();
+        };
+        let mut matched = Vec::new();
+        let mut index = 0;
+        while index < pending.len() {
+            if pending[index].0 == *activation {
+                matched.push(pending.remove(index).1);
+            } else {
+                index += 1;
             }
         }
+        matched
+    }
+
+    /// Settle durable writer rows for an occurrence that stopped or failed
+    /// before joining. Clears `visit` only after durable settlement succeeds.
+    pub(super) async fn settle_stopped(
+        &self,
+        activation: &ParallelActivation,
+        extra_descendant_roots: &[String],
+    ) -> Result<(), GraphError> {
+        let snapshot = self
+            .visit
+            .lock()
+            .map_err(|_| occurrence_error())?
+            .as_ref()
+            .filter(|open| open.activation == *activation)
+            .map(|open| (open.origin.clone(), open.child_threads.clone()));
+        let Some((origin, mut combined)) = snapshot else {
+            return Ok(());
+        };
+        let mut seen: BTreeSet<String> = combined.iter().cloned().collect();
+        for root in extra_descendant_roots {
+            if seen.insert(root.clone()) {
+                combined.push(root.clone());
+            }
+        }
+        self.inner
+            .settle_stopped_occurrence(&activation.root_thread_id, &origin, &combined)
+            .await?;
+        self.clear_visit(activation);
         Ok(())
     }
 
@@ -131,7 +294,12 @@ impl ParallelOccurrenceCheckpointer {
                 {
                     return Err(occurrence_error());
                 }
-                self.open_visit(activation, 0)?;
+                self.open_visit(
+                    activation,
+                    0,
+                    frozen.origin.clone(),
+                    frozen.child_threads.clone(),
+                )?;
                 return Ok((frozen, None));
             }
         }
@@ -155,7 +323,12 @@ impl ParallelOccurrenceCheckpointer {
         self.inner
             .append_after(latest.as_ref(), &checkpoint)
             .await?;
-        self.open_visit(activation, 1)?;
+        self.open_visit(
+            activation,
+            1,
+            expected.origin.clone(),
+            expected.child_threads.clone(),
+        )?;
         Ok((expected, Some(admitted)))
     }
 
@@ -319,6 +492,7 @@ impl Checkpointer for ParallelOccurrenceCheckpointer {
         super::structure::validate_checkpoint(checkpoint)?;
         let mut candidate = checkpoint.clone();
         let latest = probe.latest;
+        let mut closing_activation = None;
         if let Some(previous) = latest.as_ref() {
             validate_values(previous.metadata.values())?;
             if previous.thread_id != checkpoint.thread_id || checkpoint.step < previous.step {
@@ -341,21 +515,31 @@ impl Checkpointer for ParallelOccurrenceCheckpointer {
                         return Err(occurrence_error());
                     }
                     // The pause row carries the frozen occurrence unchanged.
-                    self.charge_row(&occurrence.activation, false)?;
+                    self.charge_row(&occurrence.activation)?;
                     candidate
                         .metadata
                         .insert(OCCURRENCE_KEY.to_owned(), raw.clone());
                 } else {
-                    // The join row closes the visit.
-                    self.charge_row(&occurrence.activation, true)?;
+                    // The join row closes the visit strictly after commit.
+                    self.charge_row(&occurrence.activation)?;
+                    closing_activation = Some(occurrence.activation);
                     candidate.metadata.remove(OCCURRENCE_KEY);
                 }
             }
         }
         super::structure::validate_checkpoint(&candidate)?;
-        self.inner
+        let saved_id = self
+            .inner
             .append_after_head(latest.as_ref(), &candidate)
-            .await
+            .await?;
+        if let Some(activation) = closing_activation {
+            self.clear_visit(&activation);
+            let deferred = self.take_deferred_join_leases(&activation);
+            for leases in deferred {
+                leases.commit_and_release();
+            }
+        }
+        Ok(saved_id)
     }
 
     async fn load(&self, thread: &str) -> Result<Option<Checkpoint>, GraphError> {
@@ -528,6 +712,9 @@ pub(crate) struct ParallelBranchExecution {
     /// FU-291: the family's admission of its Agent's nested pipeline threads.
     tool_pipelines:
         Option<Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>>,
+    /// Unwrapped branch authority preserving `ParallelCheckpointAuthority` for
+    /// nested fan-outs inside this branch.
+    parallel_authority: Option<Arc<dyn ParallelCheckpointAuthority>>,
     /// How many children the frozen occurrence holds (W3-2: a Code child's
     /// owner scope names it); `0` when the caller did not set it.
     family_size: usize,
@@ -555,6 +742,7 @@ impl ParallelBranchExecution {
             static_after_checkpoints: std::collections::BTreeMap::new(),
             node_recovery: None,
             tool_pipelines: None,
+            parallel_authority: None,
             family_size: 0,
         }
     }
@@ -633,6 +821,18 @@ impl ParallelBranchExecution {
         &self,
     ) -> Option<Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>> {
         self.tool_pipelines.clone()
+    }
+
+    pub(super) fn with_parallel_authority(
+        mut self,
+        parallel_authority: Option<Arc<dyn ParallelCheckpointAuthority>>,
+    ) -> Self {
+        self.parallel_authority = parallel_authority;
+        self
+    }
+
+    pub(crate) fn parallel_authority(&self) -> Option<Arc<dyn ParallelCheckpointAuthority>> {
+        self.parallel_authority.clone()
     }
 
     pub(crate) fn static_after_checkpoints(&self) -> &std::collections::BTreeMap<String, String> {
@@ -823,5 +1023,87 @@ mod receipt_guard_tests {
             assert!(checkpoint.save(&candidate).await.is_err());
             assert!(store.list("branch").await.unwrap().is_empty());
         }
+    }
+
+    struct GuardedStore {
+        inner: MemoryCheckpointer,
+        _lease: elitea_agent_runtime::graph::fanout::run_budget::ThreadReservationGuard,
+    }
+
+    #[async_trait]
+    impl Checkpointer for GuardedStore {
+        async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+            self.inner.save(checkpoint).await
+        }
+        async fn load(&self, thread: &str) -> Result<Option<Checkpoint>, GraphError> {
+            self.inner.load(thread).await
+        }
+        async fn load_by_id(&self, id: &str) -> Result<Option<Checkpoint>, GraphError> {
+            self.inner.load_by_id(id).await
+        }
+        async fn list(&self, thread: &str) -> Result<Vec<Checkpoint>, GraphError> {
+            self.inner.list(thread).await
+        }
+        async fn delete(&self, thread: &str) -> Result<(), GraphError> {
+            self.inner.delete(thread).await
+        }
+        async fn prune(&self, thread: &str, policy: &RetentionPolicy) -> Result<usize, GraphError> {
+            self.inner.prune(thread, policy).await
+        }
+    }
+
+    #[test]
+    fn deferred_branch_leases_pin_without_dip_on_uncommitted_drop_and_release_on_commit() {
+        let budget = Arc::new(RunFanoutBudget::new());
+        let root_lease = budget.reserve_thread_guarded("root").expect("root");
+        let branch_lease = budget.reserve_thread_guarded("m1:b0").expect("branch");
+
+        // Uncommitted drop retains m1:b0 before releasing the guard (zero dip to 0).
+        let uncommitted = DeferredBranchLeases::new(
+            vec![Arc::new(GuardedStore {
+                inner: MemoryCheckpointer::new(),
+                _lease: branch_lease,
+            })],
+            Vec::new(),
+            Some(Arc::clone(&budget)),
+            None,
+            vec!["m1:b0".to_owned()],
+        );
+        assert_eq!(budget.thread_count(), 2);
+        drop(uncommitted);
+        assert_eq!(budget.thread_count(), 2);
+        assert!(budget.contains_thread("m1:b0"));
+        assert_eq!(budget.unretain_parked_threads(["m1:b0"]), 1);
+        assert_eq!(budget.thread_count(), 1);
+
+        // Committed release unretains parked occurrence and drops guard cleanly.
+        let parked_key = ParkedOccurrenceKey {
+            owner_thread: "root".to_owned(),
+            node_id: "map_1".to_owned(),
+            step: 1,
+        };
+        let branch_lease_2 = budget.reserve_thread_guarded("m1:b1").expect("branch 2");
+        budget
+            .retain_parked_occurrence(
+                parked_key.clone(),
+                ["m1:b1".to_owned()],
+                ["m1:b1".to_owned()],
+            )
+            .expect("park occurrence");
+        let committed = DeferredBranchLeases::new(
+            vec![Arc::new(GuardedStore {
+                inner: MemoryCheckpointer::new(),
+                _lease: branch_lease_2,
+            })],
+            Vec::new(),
+            Some(Arc::clone(&budget)),
+            Some(parked_key),
+            vec!["m1:b1".to_owned()],
+        );
+        committed.commit_and_release();
+        assert_eq!(budget.thread_count(), 1);
+        assert!(!budget.contains_thread("m1:b1"));
+        drop(root_lease);
+        assert_eq!(budget.thread_count(), 0);
     }
 }

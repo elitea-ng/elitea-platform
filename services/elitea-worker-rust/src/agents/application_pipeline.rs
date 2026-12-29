@@ -1254,6 +1254,40 @@ fn tool_thread_unavailable() -> adk_rust::AdkError {
     )
 }
 
+fn writer_not_current_error() -> adk_rust::AdkError {
+    adk_rust::AdkError::new(
+        adk_rust::ErrorComponent::Graph,
+        adk_rust::ErrorCategory::Internal,
+        super::graph::fanout_control::WRITER_NOT_CURRENT_CODE,
+        "the fan-out child writer is no longer current",
+    )
+}
+
+fn preserve_writer_not_current(error: adk_rust::AdkError) -> adk_rust::AdkError {
+    if error.code == super::graph::fanout_control::WRITER_NOT_CURRENT_CODE {
+        return error;
+    }
+    let candidate = match error.code {
+        "graph.checkpoint" => adk_rust::graph::GraphError::CheckpointError(
+            error
+                .message
+                .strip_prefix("Checkpoint error: ")
+                .unwrap_or(&error.message)
+                .to_owned(),
+        ),
+        "graph.node_execution_failed" => adk_rust::graph::GraphError::NodeExecutionFailed {
+            node: String::new(),
+            message: error.message.clone(),
+        },
+        _ => return error,
+    };
+    if super::graph::fanout_control::is_lease_lost(&candidate) {
+        writer_not_current_error()
+    } else {
+        error
+    }
+}
+
 /// FU-338: whether a nested thread stamped `stamp` may run the definition
 /// Main digests as `current`: the registered refusal code when it may not.
 fn definition_refusal(
@@ -1421,6 +1455,9 @@ pub(super) struct ApplicationPipelineTool {
     under_graph_root: bool,
     /// Set only for a saved pipeline executed directly via `launch_capability`.
     orchestrator_launch: Option<OrchestratorPipelineLaunchBinding>,
+    /// Shared invocation abort latch used to stop the enclosing `LlmAgent`
+    /// before it can start another turn after writer-fence loss.
+    dispatch_abort: Option<super::dispatch_journal::DispatchAbort>,
 }
 
 /// What one pipeline child needs from the parent that calls it.
@@ -1435,6 +1472,7 @@ pub(super) struct PipelineToolParentBinding {
     /// #3424: the parent is an Agent node beneath a pipeline root.
     pub(super) under_graph_root: bool,
     pub(super) orchestrator_launch: Option<OrchestratorPipelineLaunchBinding>,
+    pub(super) dispatch_abort: Option<super::dispatch_journal::DispatchAbort>,
 }
 
 impl ApplicationPipelineTool {
@@ -1460,7 +1498,24 @@ impl ApplicationPipelineTool {
             tool_journals: parent.tool_journals,
             under_graph_root: parent.under_graph_root,
             orchestrator_launch: parent.orchestrator_launch,
+            dispatch_abort: parent.dispatch_abort,
         }
+    }
+
+    async fn abort_for_lease_lost(&self) -> adk_rust::AdkError {
+        if let Some(abort) = &self.dispatch_abort {
+            abort.record_writer_not_current();
+        }
+        if let Some(sender) = super::application_tools::routed_sender(self.event_sender.as_ref()) {
+            let _ = sender
+                .send(ApplicationEventSignal::Fatal(
+                    super::application_tools::ApplicationEventFailure::Model(
+                        super::graph::fanout_control::WRITER_NOT_CURRENT_CODE,
+                    ),
+                ))
+                .await;
+        }
+        writer_not_current_error()
     }
 }
 
@@ -1620,7 +1675,7 @@ impl ApplicationPipelineTool {
     fn has_scoped_action_nodes_in_scope(&self) -> bool {
         self.definition.has_http_nodes()
             || self.definition.has_db_nodes()
-            || self.definition.has_unowned_code_nodes()
+            || self.definition.has_code_nodes()
             || self.runtimes.saved_http_owner().is_some_and(|owner| {
                 owner.has_http_nodes
                     || owner.has_db_nodes
@@ -1760,6 +1815,9 @@ impl ApplicationPipelineTool {
             .await;
             match read {
                 Ok(read) => return Ok(Ok(read)),
+                Err(error) if super::graph::fanout_control::is_lease_lost(&error) => {
+                    return Err(self.abort_for_lease_lost().await);
+                }
                 Err(error)
                     if super::graph::tool_pipeline_threads::is_tool_pipeline_limit(&error) =>
                 {
@@ -1911,6 +1969,21 @@ impl ApplicationPipelineTool {
     /// Validate a durable `/pt1:` continuation strictly against authoritative
     /// PostgreSQL checkpoints (never trusting serialized pending blobs over
     /// stored checkpoint IDs or frontiers).
+    async fn load_descendant_checkpoint(
+        &self,
+        checkpointer: &dyn Checkpointer,
+        thread_id: &str,
+    ) -> adk_rust::Result<Checkpoint> {
+        match checkpointer.load(thread_id).await {
+            Ok(Some(row)) => Ok(row),
+            Ok(None) => Err(tool_input_error()),
+            Err(error) if super::graph::fanout_control::is_lease_lost(&error) => {
+                Err(self.abort_for_lease_lost().await)
+            }
+            Err(_) => Err(child_execution_error()),
+        }
+    }
+
     async fn prepare_durable_resume(
         &self,
         resume: super::application_tools::ChildApplicationResume,
@@ -1945,11 +2018,9 @@ impl ApplicationPipelineTool {
             _ => return Err(tool_input_error()),
         }
         for descendant in &prepared.checkpoint.descendant_checkpoints {
-            let stored_desc = checkpointer
-                .load(&descendant.thread_id)
-                .await
-                .map_err(|_| child_execution_error())?
-                .ok_or_else(tool_input_error)?;
+            let stored_desc = self
+                .load_descendant_checkpoint(checkpointer, &descendant.thread_id)
+                .await?;
             if stored_desc.checkpoint_id != descendant.checkpoint_id
                 || stored_desc.pending_nodes != descendant.pending_nodes
             {
@@ -2074,11 +2145,22 @@ impl ApplicationPipelineTool {
             );
             return Ok(tool_definition_refusal_result(&self.name, code));
         }
-        let descendant_paths: Vec<String> = self
+        let mut descendant_set: BTreeSet<String> = self
             .runtimes
             .checkpoint_catalog()
             .map(|catalog| catalog.descendants.keys().cloned().collect())
             .unwrap_or_default();
+        // `checkpoint_catalog` omits `None`-revision inline LLM fan-out
+        // branches, so include them explicitly for `/pt1:` fan-out admission.
+        descendant_set.extend(self.definition.parallel_llm_branch_ids().map(str::to_owned));
+        if let Some(definitions) = self.runtimes.composition_definitions() {
+            for (path, definition) in definitions {
+                for llm_id in definition.parallel_llm_branch_ids() {
+                    descendant_set.insert(format!("{path}/{llm_id}"));
+                }
+            }
+        }
+        let descendant_paths: Vec<String> = descendant_set.into_iter().collect();
         let (admitted, latest) = match self
             .admit_durable(
                 ctx.as_ref(),
@@ -2125,6 +2207,30 @@ impl ApplicationPipelineTool {
         {
             return Ok(result);
         }
+        let (wake_thread, resume) = match resume {
+            Some(resume) if resume.is_fanout_wake() => (
+                Some(resume.into_fanout_wake_thread(&self.name, &arguments)?),
+                None,
+            ),
+            other => (None, other),
+        };
+        if let Some(expected_thread) = &wake_thread {
+            if admitted.thread_id != *expected_thread {
+                return Err(child_execution_error());
+            }
+            let Some(row) = latest.as_ref() else {
+                return Err(child_execution_error());
+            };
+            if row.pending_nodes.is_empty() {
+                if is_terminal_static_after_pause(&self.definition, row) {
+                    return Err(child_execution_error());
+                }
+                let text = self.definition.completed_text(&row.state);
+                return Ok(json!({
+                    "response": if text.is_empty() { "No response from pipeline".to_owned() } else { text }
+                }));
+            }
+        }
         if resume.is_none()
             && let Some(finished) = latest.as_ref().filter(|row| row.pending_nodes.is_empty())
         {
@@ -2155,7 +2261,7 @@ impl ApplicationPipelineTool {
             None => None,
         };
         let visit = super::graph::tool_pipeline_threads::tool_pipeline_visit(&admitted.thread_id);
-        let runtimes = self.bind_durable_http_scope(
+        let mut runtimes = self.bind_durable_http_scope(
             self.runtimes
                 .clone()
                 .with_tool_journals(admitted.writer.clone(), visit)
@@ -2167,6 +2273,13 @@ impl ApplicationPipelineTool {
             &lineage,
             parent_scope,
         );
+        if let (Some(binding), Some(authority)) = (
+            super::application_tools::current_member_tool_pipelines()
+                .and_then(|member| member.parallel_binding),
+            admitted.parallel_authority.clone(),
+        ) {
+            runtimes = runtimes.with_parallel(binding.for_tool_pipeline(authority));
+        }
         let root_agent = self
             .definition
             .compile_agent_with_runtime(
@@ -2233,11 +2346,13 @@ impl ApplicationPipelineTool {
         thread_id: &str,
         checkpointer: &dyn Checkpointer,
     ) -> adk_rust::Result<()> {
-        let Some(row) = checkpointer
-            .load(thread_id)
-            .await
-            .map_err(|_| child_execution_error())?
-        else {
+        let Some(row) = (match checkpointer.load(thread_id).await {
+            Ok(row) => row,
+            Err(error) if super::graph::fanout_control::is_lease_lost(&error) => {
+                return Err(self.abort_for_lease_lost().await);
+            }
+            Err(_) => return Err(child_execution_error()),
+        }) else {
             return Ok(());
         };
         if !row.pending_nodes.is_empty()
@@ -2258,10 +2373,12 @@ impl ApplicationPipelineTool {
         completed
             .metadata
             .insert(DURABLE_COMPLETED_METADATA_KEY.to_owned(), Value::Bool(true));
-        checkpointer
-            .save(&completed)
-            .await
-            .map_err(|_| child_execution_error())?;
+        if let Err(error) = checkpointer.save(&completed).await {
+            if super::graph::fanout_control::is_lease_lost(&error) {
+                return Err(self.abort_for_lease_lost().await);
+            }
+            return Err(child_execution_error());
+        }
         Ok(())
     }
 
@@ -2660,6 +2777,12 @@ impl ApplicationPipelineTool {
         }))
         .await;
         stream.cancel().await;
+        let outcome = outcome.map_err(preserve_writer_not_current);
+        if let Err(error) = &outcome
+            && error.code == super::graph::fanout_control::WRITER_NOT_CURRENT_CODE
+        {
+            return Err(self.abort_for_lease_lost().await);
+        }
         outcome
     }
 
@@ -2788,6 +2911,53 @@ impl ApplicationPipelineTool {
                 .unwrap_or("printer")
                 .to_owned();
             return Ok(self.printer_pause_unsupported(&node, PrinterPauseRefusal::NestedPipeline));
+        }
+        // Wave C: a durable `/pt1:` tool pipeline paused at an inner fan-out
+        // occurrence propagates its inner cards without re-emitting frames or
+        // embedding `PIPELINE_TOOL_PENDING_METADATA_KEY` (checkpoints are
+        // durable in Postgres). Non-durable roots remain refused until PR 6b.
+        if durable.is_some()
+            && let Some(data) = terminal.filter(|data| {
+                data.get("schema").and_then(Value::as_str)
+                    == Some(super::graph::FANOUT_PARKED_SCHEMA)
+            })
+        {
+            let pending = data
+                .get("pending")
+                .and_then(Value::as_array)
+                .filter(|items| {
+                    !items.is_empty()
+                        && items.len()
+                            <= elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+                })
+                .ok_or_else(child_execution_error)?;
+            let mut interrupt_ids = BTreeSet::new();
+            let mut fanout_cards = Vec::with_capacity(pending.len());
+            for entry in pending {
+                let interrupt_key = entry
+                    .get("interrupt_key")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(child_execution_error)?;
+                let interrupt_id = entry
+                    .get("interrupt_id")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(child_execution_error)?;
+                if !interrupt_ids.insert(interrupt_id.to_owned()) {
+                    return Err(child_execution_error());
+                }
+                fanout_cards.push(json!({
+                    "schema": super::graph::FANOUT_PARKED_SCHEMA,
+                    "interrupt_key": interrupt_key,
+                    "interrupt_id": interrupt_id,
+                    "container_invocation_id": ctx.invocation_id(),
+                    "parent_call_id": ctx.function_call_id(),
+                    "branch": super::application_tools::nested_application_branch(ctx.branch()),
+                    "thread_id": thread_id,
+                }));
+            }
+            return nested_interrupt_result_with_cards(&interrupt_ids, &fanout_cards);
         }
         let static_pause = event
             .provider_metadata
@@ -3830,6 +4000,7 @@ nodes:
                 tool_journals: None,
                 under_graph_root: false,
                 orchestrator_launch: None,
+                dispatch_abort: None,
             },
             Some([0x55; 32]),
         )
@@ -4114,6 +4285,33 @@ nodes:
         }
     }
 
+    fn test_orch_pipeline_tool(
+        definition: PipelineDefinition,
+        registrar: &Arc<RecordingRegistrar>,
+        binding: OrchestratorPipelineLaunchBinding,
+    ) -> ApplicationPipelineTool {
+        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
+        ApplicationPipelineTool::new(
+            "launch_capability".to_owned(),
+            "orch pipeline".to_owned(),
+            definition,
+            PipelineNodeRuntimes::default()
+                .with_saved_child_registrar(registrar.clone())
+                .with_saved_http_owner(code_only_owner(false, false, false)),
+            rx,
+            PipelineToolParentBinding {
+                conversation_thread_id: "e1:root".to_owned(),
+                event_sender: None,
+                resume: Some(ApplicationResumeCoordinator::default()),
+                tool_journals: None,
+                under_graph_root: false,
+                orchestrator_launch: Some(binding),
+                dispatch_abort: None,
+            },
+            Some([0x44; 32]),
+        )
+    }
+
     #[tokio::test]
     async fn direct_orchestrator_pipeline_binds_orchestrator_launch_and_rejects_digest_drift() {
         use super::super::pipeline::saved_child_scope_provider::{
@@ -4126,29 +4324,15 @@ nodes:
         let orch_thread =
             orchestrator_launch_child_thread("e1:root", &launch_id, &launch_digest).unwrap();
         let definition = PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).unwrap();
-        let (_tx, rx) = super::super::graph::pipeline_node_event_channel();
-        let tool = ApplicationPipelineTool::new(
-            "launch_capability".to_owned(),
-            "orch pipeline".to_owned(),
+        let tool = test_orch_pipeline_tool(
             definition.clone(),
-            PipelineNodeRuntimes::default()
-                .with_saved_child_registrar(registrar.clone())
-                .with_saved_http_owner(code_only_owner(false, false, false)),
-            rx,
-            PipelineToolParentBinding {
-                conversation_thread_id: "e1:root".to_owned(),
-                event_sender: None,
-                resume: Some(ApplicationResumeCoordinator::default()),
-                tool_journals: None,
-                under_graph_root: false,
-                orchestrator_launch: Some(OrchestratorPipelineLaunchBinding {
-                    launch_id: launch_id.clone(),
-                    launch_digest_sha256: launch_digest.clone(),
-                    definition_sha256: [0x44; 32],
-                    child_thread_id: orch_thread.clone(),
-                }),
+            &registrar,
+            OrchestratorPipelineLaunchBinding {
+                launch_id: launch_id.clone(),
+                launch_digest_sha256: launch_digest.clone(),
+                definition_sha256: [0x44; 32],
+                child_thread_id: orch_thread.clone(),
             },
-            Some([0x44; 32]),
         );
         let args =
             json!({"kind": "pipeline", "id": ApplicationId::from_test_number(10), "task": "run"});
@@ -4206,6 +4390,7 @@ nodes:
                     definition_sha256: [0x99; 32],
                     child_thread_id: orch_thread.clone(),
                 }),
+                dispatch_abort: None,
             },
             Some([0x99; 32]),
         );
@@ -4412,6 +4597,7 @@ nodes:
                     tool_journals: None,
                     under_graph_root: false,
                     orchestrator_launch: None,
+                    dispatch_abort: None,
                 },
                 Some([0x55; 32]),
             )
@@ -4602,6 +4788,7 @@ nodes:
                 tool_journals: None,
                 under_graph_root: false,
                 orchestrator_launch: None,
+                dispatch_abort: None,
             },
             Some([0x55; 32]),
         );
@@ -4609,5 +4796,43 @@ nodes:
         assert!(tool.binds_printer_pauses("c1/static-v1:abc"));
         assert!(tool.binds_printer_pauses("e1:root/orch-v1:abc"));
         assert!(!tool.binds_printer_pauses("c1/plain"));
+    }
+
+    #[test]
+    fn preserve_writer_not_current_keeps_typed_fence_loss_only() {
+        let wrapped = adk_rust::AdkError::new(
+            adk_rust::ErrorComponent::Graph,
+            adk_rust::ErrorCategory::Internal,
+            "graph.node_execution_failed",
+            "Node 'inner' execution failed: Checkpoint error: checkpoint.writer_not_current: superseded",
+        );
+        assert_eq!(
+            preserve_writer_not_current(wrapped).code,
+            super::super::graph::fanout_control::WRITER_NOT_CURRENT_CODE
+        );
+        let checkpoint = adk_rust::AdkError::new(
+            adk_rust::ErrorComponent::Graph,
+            adk_rust::ErrorCategory::Internal,
+            "graph.checkpoint",
+            "Checkpoint error: checkpoint.writer_not_current: superseded",
+        );
+        assert_eq!(
+            preserve_writer_not_current(checkpoint).code,
+            super::super::graph::fanout_control::WRITER_NOT_CURRENT_CODE
+        );
+        assert_eq!(
+            preserve_writer_not_current(writer_not_current_error()).code,
+            super::super::graph::fanout_control::WRITER_NOT_CURRENT_CODE
+        );
+        let other = adk_rust::AdkError::new(
+            adk_rust::ErrorComponent::Graph,
+            adk_rust::ErrorCategory::Internal,
+            "graph.node_execution_failed",
+            "Node 'inner' execution failed: unrelated error",
+        );
+        assert_eq!(
+            preserve_writer_not_current(other).code,
+            "graph.node_execution_failed"
+        );
     }
 }

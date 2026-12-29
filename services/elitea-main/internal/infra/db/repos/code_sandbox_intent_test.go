@@ -380,11 +380,11 @@ func TestOriginalCodeResourceCallbackFencesCurrentWriterBeforeCommit(t *testing.
 // own locked source-row/registered-family tests and never reads runtime decoration.
 type originalCodeSourceStub struct{ source scope.SourceDefinition }
 
-func (stub originalCodeSourceStub) readOriginalCodeSource(_ context.Context, _ sqlExecutor, execution string, generation uint64, access codeAccess, rawScope json.RawMessage, purpose, thread, node string) (scope.SourceDefinition, error) {
+func (stub originalCodeSourceStub) readOriginalCodeSource(_ context.Context, _ sqlExecutor, execution string, generation uint64, access codeAccess, rawScope json.RawMessage, purpose, thread, node string) (scope.SourceDefinition, string, string, error) {
 	if !originalCodePurpose(purpose) || execution == "" || generation == 0 || access.project != stub.source.ResourceProjectID || access.actorID != stub.source.ActorID || !bytes.Equal(bytes.TrimSpace(rawScope), []byte("null")) || node != "run" {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
-	return stub.source, nil
+	return stub.source, "", "", nil
 }
 func TestOriginalCodeVisitInputAdmissionUsesSavedGraphRatherThanSelectorCardinality(t *testing.T) {
 	f := newOriginalCodeFixture(t)

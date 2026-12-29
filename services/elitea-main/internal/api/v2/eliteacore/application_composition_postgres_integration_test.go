@@ -172,12 +172,12 @@ func TestAParallelInASavedChildPipelineIsCheckedAtAttachAndAtSave(t *testing.T) 
 	mustAttach(t, pool, fan, helper)
 	outer := seedComposed(t, pool, "Outer", "pipeline", agentNodePipeline("Fan", false))
 	mustAttach(t, pool, outer, fan)
-	// An agent's tool cannot run it.
+	// An agent's tool cannot run it until agent-root fan-out execution lands.
 	chat := seedComposed(t, pool, "Chat", "agent", "chat")
 	expectRefused(t, pool, chat, fan, `Pipeline "Fan" has Parallel node "gather"`)
-	// Nor can another Parallel's branch.
+	// A Parallel branch inside a pipeline root can run a nested Parallel pipeline.
 	branch := seedComposed(t, pool, "Branching", "pipeline", parallelPipeline("Fan"))
-	expectRefused(t, pool, branch, fan, `Pipeline "Fan" has Parallel node "gather"`, `"Branching" → "Fan"`)
+	mustAttach(t, pool, branch, fan)
 
 	repo := repos.NewApplicationsRepo(pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

@@ -26,9 +26,9 @@ func NewCodeDefinitionSourceAdapter(registry *ExecutionChildScopesRepository) (*
 	}
 	return &CodeDefinitionSourceAdapter{registry: registry}, nil
 }
-func (reader *CodeDefinitionSourceAdapter) readOriginalCodeSource(ctx context.Context, tx sqlExecutor, execution string, generation uint64, access codeAccess, rawScope json.RawMessage, purpose, thread, node string) (scope.SourceDefinition, error) {
+func (reader *CodeDefinitionSourceAdapter) readOriginalCodeSource(ctx context.Context, tx sqlExecutor, execution string, generation uint64, access codeAccess, rawScope json.RawMessage, purpose, thread, node string) (scope.SourceDefinition, string, string, error) {
 	if reader == nil || reader.registry == nil || tx == nil || !originalCodePurpose(purpose) || !scope.ValidNodeID(node) {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
 	// These facts come only from the Code owner's already locked actual access.
 	// A sealed Supervisor read therefore needs no fabricated Worker certificate.
@@ -36,48 +36,61 @@ func (reader *CodeDefinitionSourceAdapter) readOriginalCodeSource(ctx context.Co
 	if bytes.Equal(bytes.TrimSpace(rawScope), []byte("null")) {
 		var input runtimev1.AgentExecutionInputV1
 		if proto.Unmarshal(original.Payload, &input) != nil || thread != httpapp.RootGraphThread(access.tenant, access.project, access.projection, input.GetThreadId()) {
-			return scope.SourceDefinition{}, code.ErrRejected
+			return scope.SourceDefinition{}, "", "", code.ErrRejected
 		}
 		source, err := reader.registry.readOriginalRootSourceUnderOriginalAccess(ctx, tx, original)
 		if err != nil {
-			return scope.SourceDefinition{}, err
+			return scope.SourceDefinition{}, "", "", err
 		}
 		// Root membership excludes Map/Parallel-owned nodes via the one pure parser.
 		if _, err = storage.SavedCodeDocumentFor(ctx, source.Instructions).RootSavedCodePolicy(source.Reference.YAMLSHA256, node); err != nil {
-			return scope.SourceDefinition{}, err
+			return scope.SourceDefinition{}, "", "", err
 		}
-		return source, nil
+		return source, "", "", nil
 	}
 	if child, ok := decodeFanoutCodeChildScope(rawScope); ok {
-		return reader.readFanoutCodeChildSource(ctx, tx, original, access, child, thread, node)
+		source, err := reader.readFanoutCodeChildSource(ctx, tx, original, access, child, thread, node)
+		if err != nil {
+			return scope.SourceDefinition{}, "", "", err
+		}
+		return source, child.Kind, child.NodeID, nil
 	}
 	if child, ok := decodeSavedCodeChildScope(rawScope); ok {
-		return reader.readSavedCodeChildSource(ctx, tx, execution, generation, original, access, child, thread, node)
+		source, err := reader.readSavedCodeChildSource(ctx, tx, execution, generation, original, access, child, thread, node)
+		if err != nil {
+			return scope.SourceDefinition{}, "", "", err
+		}
+		return source, "", "", nil
 	}
 	var reference scope.Reference
 	if code.Decode(rawScope, &reference, 8192) != nil || reference.Validate() != nil {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
 	owner, err := reader.registry.readRegisteredSavedChildUnderOriginalAccess(ctx, tx, execution, generation, original, reference, scope.Purpose(purpose), thread)
 	if err != nil {
 		if errors.Is(err, scope.ErrDenied) {
-			return scope.SourceDefinition{}, code.ErrRejected
+			return scope.SourceDefinition{}, "", "", code.ErrRejected
 		}
-		return scope.SourceDefinition{}, err
+		return scope.SourceDefinition{}, "", "", err
 	}
 	if !owner.AllowsNode(node) || owner.ExecutionID != execution || owner.Generation != generation || owner.ThreadID != thread || owner.RootInputSHA256 != code.Digest(access.input) || owner.SourceReference == nil {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
 	if owner.OriginalSource == nil || owner.OriginalSource.Reference != *owner.SourceReference || owner.SourceReference.ApplicationID != owner.ApplicationID || owner.SourceReference.VersionID != owner.VersionID || owner.SourceReference.YAMLSHA256 != owner.YAMLSHA256 {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
 	source, err := scope.DecodeSourceWire(owner.OriginalSource.CanonicalWire, owner.OriginalSource.PreRedemptionVersion, owner.OriginalSource.Reference, access.project, access.actorID)
 	if err != nil || source.Instructions != owner.OriginalSource.Instructions || source.Instructions != owner.Instructions {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
+	}
+	directFanoutKind, directFanoutNodeID := "", ""
+	if isDirectFanoutKind(owner.Family.Kind) && owner.MemberPath == "" && owner.Family.OwnedNodeID == node {
+		directFanoutKind = owner.Family.Kind
+		directFanoutNodeID = owner.Family.NodeID
 	}
 	// The source full digest/bytes are intentionally distinct from the frozen
 	// runtime snapshot; Main-owned static/HTTP freeze may change that snapshot.
-	return source, nil
+	return source, directFanoutKind, directFanoutNodeID, nil
 }
 
 // fanoutCodeChildScope is the owner scope of a Code node run directly as a

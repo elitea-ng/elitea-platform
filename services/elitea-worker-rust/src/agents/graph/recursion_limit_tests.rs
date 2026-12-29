@@ -129,6 +129,7 @@ impl ParallelChildCheckpointerFactory for LoopFanoutAuthority {
             admitted_threads: BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer: store,
+            parallel_authority: None,
             node_recovery: None,
             tool_pipelines: None,
         })

@@ -170,7 +170,7 @@ describe('agent_fanout_member and agent_fanout_progress', () => {
   });
 
   it('labels the 64th Map member card "Summarizer (64)"', () => {
-    const callIds = Array.from({ length: 64 }, (_, index) => `fo1_${index.toString(16).padStart(64, '0')}`);
+    const callIds = Array.from({ length: 64 }, (_, index) => `fo1_${(index + 1).toString(16).padStart(64, '0')}`);
     callIds[63] = mapCard['parent_agent_call_id'] as string;
     const members = callIds.map((callId, index) => member({
       ...memberFor(callId, index + 1), fanout_v1: { activation: '0a1b2c3d4e5f6071', kind: 'map', member: String(index), node: 'per_ticket', ordinal: index + 1, total: 64 },
@@ -179,6 +179,195 @@ describe('agent_fanout_member and agent_fanout_progress', () => {
     const history = apply(seed(), ...members, pending(mapCard));
     const buckets = buildHitlBuckets(cards(history), history[0]?.toolActions ?? []);
     expect(buckets.subAgents.map((bucket) => bucket.label)).toEqual(['Summarizer (64)']);
+  });
+
+  it('keys nested multi-fo1_ frames on the innermost member and preserves the outer ToolAction', () => {
+    const outerCallId = `fo1_${'11'.repeat(32)}`;
+    const innerCallId = `fo1_${'22'.repeat(32)}`;
+    const outerStatus = {
+      ...memberFor(outerCallId, 1, 'start', 2),
+      parent_agent_name: 'Outer',
+      parent_agent_call_id: outerCallId,
+      parent_agent_path: [{ call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 }],
+    };
+    const innerStatus = {
+      ...memberFor(innerCallId, 2, 'start', 3),
+      parent_agent_name: 'Inner',
+      parent_agent_call_id: innerCallId,
+      parent_agent_path: [
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 },
+        { call_id: innerCallId, name: 'Inner', sibling_ordinal: 2 },
+      ],
+    };
+    const history = apply(seed(), member(outerStatus), member(innerStatus));
+    const actions = (history[0]?.toolActions ?? []) as readonly { id: string; name: string }[];
+    expect(actions.map((action) => [action.id, action.name])).toEqual([
+      [fanoutMemberActionId(outerCallId), 'Outer'],
+      [fanoutMemberActionId(innerCallId), 'Inner'],
+    ]);
+
+    const nestedCard = {
+      ...card,
+      fanout_v1: { ...(card['fanout_v1'] as object), ordinal: 2, total: 3 },
+      parent_agent_name: 'Inner',
+      parent_agent_call_id: innerCallId,
+      parent_agent_path: [
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 },
+        { call_id: innerCallId, name: 'Inner', sibling_ordinal: 2 },
+      ],
+    };
+    expect(cards(apply(history, pending(nestedCard)))).toHaveLength(1);
+
+    // Non-leaf ordinal matches fanout_v1.ordinal (1), while leaf ordinal is 2 -> rejected.
+    const mismatchedLeaf = {
+      ...nestedCard,
+      fanout_v1: { ...(card['fanout_v1'] as object), ordinal: 1, total: 3 },
+    };
+    expect(cards(apply(history, pending(mismatchedLeaf)))).toHaveLength(0);
+
+    // Trailing non-fo1_ agent tier preserves the leaf fo1_ sibling_ordinal.
+    const nestedWithTrailingAgent = {
+      ...nestedCard,
+      parent_agent_name: 'Helper',
+      parent_agent_call_id: 'call_helper_agent',
+      parent_agent_path: [
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 },
+        { call_id: innerCallId, name: 'Inner', sibling_ordinal: 2 },
+        { call_id: 'call_helper_agent', name: 'Helper' },
+      ],
+    };
+    const [trailingNormalized] = cards(apply(history, pending(nestedWithTrailingAgent)));
+    expect(trailingNormalized).toMatchObject({
+      parent_agent_call_id: 'call_helper_agent',
+      sibling_ordinal: 2,
+    });
+
+    // Coordinator card carrying an fo1_ tier is rejected.
+    const coordWithMemberTier = {
+      ...card,
+      fanout_v1: null,
+      parent_agent_name: 'Outer',
+      parent_agent_call_id: outerCallId,
+      parent_agent_path: [{ call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 }],
+    };
+    expect(cards(apply(history, pending(coordWithMemberTier)))).toHaveLength(0);
+
+    // Top-level parent_agent_call_id / parent_agent_name mismatch against leaf is rejected.
+    const spoofedCallId = {
+      ...nestedCard,
+      parent_agent_call_id: outerCallId,
+    };
+    expect(cards(apply(history, pending(spoofedCallId)))).toHaveLength(0);
+    const spoofedName = {
+      ...nestedCard,
+      parent_agent_name: 'TrustedReviewer',
+    };
+    expect(cards(apply(history, pending(spoofedName)))).toHaveLength(0);
+
+    // Empty path with non-empty top-level parent fields is rejected.
+    const emptyPathWithParent = {
+      ...card,
+      fanout_v1: null,
+      parent_agent_name: 'Outer',
+      parent_agent_call_id: outerCallId,
+      parent_agent_path: [],
+    };
+    expect(cards(apply(history, pending(emptyPathWithParent)))).toHaveLength(0);
+
+    // Malformed fo1_bad and all-zero fo1_ are rejected on member, coordinator, status, and progress frames.
+    const zeroCallId = `fo1_${'0'.repeat(64)}`;
+    const malformedMember = {
+      ...nestedCard,
+      parent_agent_name: 'Bad',
+      parent_agent_call_id: 'fo1_bad',
+      parent_agent_path: [
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 },
+        { call_id: 'fo1_bad', name: 'Bad', sibling_ordinal: 2 },
+      ],
+    };
+    expect(cards(apply(history, pending(malformedMember)))).toHaveLength(0);
+    const malformedNonLeaf = {
+      ...nestedCard,
+      parent_agent_path: [
+        { call_id: 'fo1_bad', name: 'Outer', sibling_ordinal: 1 },
+        { call_id: innerCallId, name: 'Inner', sibling_ordinal: 2 },
+      ],
+    };
+    expect(cards(apply(history, pending(malformedNonLeaf)))).toHaveLength(0);
+    const coordWithMalformedFo1 = {
+      ...card,
+      fanout_v1: null,
+      parent_agent_name: 'Bad',
+      parent_agent_call_id: 'fo1_bad',
+      parent_agent_path: [{ call_id: 'fo1_bad', name: 'Bad' }],
+    };
+    expect(cards(apply(history, pending(coordWithMalformedFo1)))).toHaveLength(0);
+    const zeroMember = {
+      ...card,
+      parent_agent_name: 'Zero',
+      parent_agent_call_id: zeroCallId,
+      parent_agent_path: [{ call_id: zeroCallId, name: 'Zero', sibling_ordinal: 1 }],
+    };
+    expect(cards(apply(history, pending(zeroMember)))).toHaveLength(0);
+    const zeroStatus = {
+      ...memberFor(zeroCallId, 1, 'start', 2),
+      parent_agent_name: 'Zero',
+      parent_agent_call_id: zeroCallId,
+      parent_agent_path: [{ call_id: zeroCallId, name: 'Zero', sibling_ordinal: 1 }],
+    };
+    expect(apply(history, member(zeroStatus))).toBe(history);
+    expect(apply(history, progress({ members: [{ ordinal: 1, call_id: zeroCallId, text: 'x' }] }))).toBe(history);
+
+    // Duplicate fo1_ call_id and out-of-range non-leaf ordinal are rejected.
+    const dupFo1 = {
+      ...nestedCard,
+      parent_agent_name: 'Inner',
+      parent_agent_call_id: outerCallId,
+      parent_agent_path: [
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 },
+        { call_id: outerCallId, name: 'Inner', sibling_ordinal: 2 },
+      ],
+    };
+    expect(cards(apply(history, pending(dupFo1)))).toHaveLength(0);
+    const badNonLeafOrd = {
+      ...nestedCard,
+      parent_agent_path: [
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 65 },
+        { call_id: innerCallId, name: 'Inner', sibling_ordinal: 2 },
+      ],
+    };
+    expect(cards(apply(history, pending(badNonLeafOrd)))).toHaveLength(0);
+
+    // More than 6 raw tiers are rejected even when empty filler tiers are present.
+    const tooManyRawTiers = {
+      ...nestedCard,
+      parent_agent_path: [
+        {},
+        {},
+        {},
+        {},
+        {},
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 },
+        { call_id: innerCallId, name: 'Inner', sibling_ordinal: 2 },
+      ],
+    };
+    expect(cards(apply(history, pending(tooManyRawTiers)))).toHaveLength(0);
+
+    // Member status with mismatched leaf sibling_ordinal vs fanout_v1.ordinal is rejected.
+    const mismatchedStatus = {
+      ...innerStatus,
+      fanout_v1: { ...(innerStatus['fanout_v1'] as object), ordinal: 1, total: 3 },
+    };
+    expect(apply(history, member(mismatchedStatus))).toBe(history);
+    const dupStatus = {
+      ...innerStatus,
+      parent_agent_call_id: outerCallId,
+      parent_agent_path: [
+        { call_id: outerCallId, name: 'Outer', sibling_ordinal: 1 },
+        { call_id: outerCallId, name: 'Inner', sibling_ordinal: 2 },
+      ],
+    };
+    expect(apply(history, member(dupStatus))).toBe(history);
   });
 });
 

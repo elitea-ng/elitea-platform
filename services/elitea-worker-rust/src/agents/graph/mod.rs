@@ -210,7 +210,7 @@ pub use yaml::{
 
 #[cfg(test)]
 pub(crate) use parallel::{
-    AdkParallelBranchRuntime, DurableParallelNode, MAX_PARENT_ROWS_PER_VISIT,
+    AdkParallelBranchRuntime, DeferredBranchLeases, DurableParallelNode, MAX_PARENT_ROWS_PER_VISIT,
     ParallelBranchGraphFactory, ParallelBranchOutcome, ParallelBranchPause, ParallelBranchRuntime,
     ParallelBranchTerminal, ParallelDecision, ParallelOccurrenceCheckpointer, ParallelPauseCard,
     PreparedParallelBranch,

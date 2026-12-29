@@ -26,10 +26,13 @@ const LEDGER_RESUME_STRATEGY = 'interrupt_ledger';
 type Raw = Readonly<Record<string, unknown>>;
 
 const INTERRUPT_KEY = /^[0-9a-f]{64}$/u;
-const MEMBER_CALL_ID = /^fo1_[0-9a-f]{64}$/u;
+const MEMBER_CALL_ID_PREFIX = 'fo1_';
+const MEMBER_CALL_ID = /^fo1_(?!0{64}$)[0-9a-f]{64}$/u;
 /** Contract §3.2: printable ASCII, 1–512 characters. */
 const INTERRUPT_ID = /^[\x20-\x7e]{1,512}$/u;
 const MEMBER_STATUSES = new Set(['start', 'end', 'paused', 'failed', 'cancelled']);
+/** §3.3: parent_agent_path holds at most 6 tiers. */
+const MAX_HIERARCHY_TIERS = 6;
 /** §1: the actions each interrupt kind admits. */
 const KIND_ACTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   tool_guard: new Set(['approve', 'reject', 'edit', 'block_with_comment']),
@@ -79,13 +82,46 @@ interface MemberHierarchy {
   readonly parent_agent_path: readonly AgentPathTier[];
 }
 
-function hierarchyOf(raw: Raw): MemberHierarchy | undefined {
-  const path = normalizeAgentPath(raw['parent_agent_path']);
-  const name = text(raw['parent_agent_name']);
-  const callId = text(raw['parent_agent_call_id']);
-  if (path.length === 0 && !name && !callId) return { parent_agent_name: '', parent_agent_call_id: '', parent_agent_path: [] };
-  if (path.length === 0 || path.length > 6 || !name || !callId) return undefined;
-  return { parent_agent_name: name, parent_agent_call_id: callId, parent_agent_path: path };
+function hierarchyOf(raw: Raw): (MemberHierarchy & { readonly rawPath: readonly unknown[] }) | undefined {
+  const rawPath = raw['parent_agent_path'];
+  if (!Array.isArray(rawPath) || rawPath.length > MAX_HIERARCHY_TIERS) return undefined;
+  const path = normalizeAgentPath(rawPath);
+  if (path.length !== rawPath.length) return undefined;
+  const rawName = raw['parent_agent_name'];
+  const rawCallId = raw['parent_agent_call_id'];
+  if (path.length === 0) {
+    const emptyName = rawName === null || rawName === undefined || rawName === '';
+    const emptyCallId = rawCallId === null || rawCallId === undefined || rawCallId === '';
+    return emptyName && emptyCallId
+      ? { parent_agent_name: '', parent_agent_call_id: '', parent_agent_path: [], rawPath }
+      : undefined;
+  }
+  const name = text(rawName);
+  const callId = text(rawCallId);
+  const last = path[path.length - 1];
+  if (!last || !name || !callId || callId !== last.call_id || name !== last.name) return undefined;
+  return { parent_agent_name: name, parent_agent_call_id: callId, parent_agent_path: path, rawPath };
+}
+
+function validateMemberTiers(
+  rawPath: readonly unknown[],
+  path: readonly AgentPathTier[],
+): { readonly ok: true; readonly leaf?: AgentPathTier } | { readonly ok: false } {
+  const seen = new Set<string>();
+  let leaf: AgentPathTier | undefined;
+  for (let index = 0; index < path.length; index += 1) {
+    const tier = path[index];
+    const rawTier = record(rawPath[index]);
+    if (!tier || !rawTier) return { ok: false };
+    if (!tier.call_id.startsWith(MEMBER_CALL_ID_PREFIX)) continue;
+    const rawOrd = ordinal(rawTier['sibling_ordinal']);
+    if (!MEMBER_CALL_ID.test(tier.call_id) || seen.has(tier.call_id) || rawOrd === undefined || tier.sibling_ordinal !== rawOrd) {
+      return { ok: false };
+    }
+    seen.add(tier.call_id);
+    leaf = tier;
+  }
+  return leaf ? { ok: true, leaf } : { ok: true };
 }
 
 /** `fanout_v1` (§3.4): grouping & Map/Reduce config metadata. */
@@ -144,6 +180,14 @@ function kindAdmitsActions(kind: string, actions: unknown): actions is readonly 
   return admitted ? actions.length >= 1 && actions.every((action: string) => admitted.has(action)) : UNKNOWN_KIND.test(kind);
 }
 
+function lastMemberTier(path: readonly AgentPathTier[]): AgentPathTier | undefined {
+  for (let index = path.length - 1; index >= 0; index -= 1) {
+    const tier = path[index];
+    if (tier && MEMBER_CALL_ID.test(tier.call_id)) return tier;
+  }
+  return undefined;
+}
+
 /** `interrupt_card_v1` of an `agent_interrupt_pending` frame, or a list entry's `card`. */
 export function readInterruptCard(value: unknown): FanoutInterruptCard | undefined {
   const raw = record(value);
@@ -154,13 +198,17 @@ export function readInterruptCard(value: unknown): FanoutInterruptCard | undefin
   if (!display || !kindAdmitsActions(kind, actions)) return undefined;
   const hierarchy = hierarchyOf(raw);
   if (!hierarchy) return undefined;
-  // §4 coherence: a member card names its member tier (with the ordinal); a
-  // coordinator card carries no fan-out metadata at all.
+  const memberTiers = validateMemberTiers(hierarchy.rawPath, hierarchy.parent_agent_path);
+  if (!memberTiers.ok) return undefined;
+  // §4 coherence: a member card's leaf (innermost) fo1_ tier carries its
+  // ordinal; a coordinator card carries no fan-out metadata or fo1_ tier.
   const fanout = memberV1(raw['fanout_v1']);
   if (raw['fanout_v1'] !== null && raw['fanout_v1'] !== undefined && !fanout) return undefined;
-  if (fanout && !hierarchy.parent_agent_path.some((tier) => tier.sibling_ordinal === fanout.ordinal)) return undefined;
+  if (fanout ? memberTiers.leaf?.sibling_ordinal !== fanout.ordinal : memberTiers.leaf !== undefined) return undefined;
   return {
-    ...hierarchy,
+    parent_agent_name: hierarchy.parent_agent_name,
+    parent_agent_call_id: hierarchy.parent_agent_call_id,
+    parent_agent_path: hierarchy.parent_agent_path,
     interrupt_key: raw['interrupt_key'],
     interrupt_id: raw['interrupt_id'],
     kind,
@@ -198,9 +246,18 @@ export function readMemberStatus(value: unknown): FanoutMemberStatus | undefined
   const status = text(raw?.['status']);
   if (!raw || !fanout || !MEMBER_STATUSES.has(status)) return undefined;
   const hierarchy = hierarchyOf(raw);
-  const memberTier = hierarchy?.parent_agent_path.find((tier) => MEMBER_CALL_ID.test(tier.call_id));
-  if (!hierarchy || !memberTier) return undefined;
-  return { ...hierarchy, status, fanout_v1: fanout, memberCallId: memberTier.call_id, memberName: memberTier.name };
+  if (!hierarchy) return undefined;
+  const memberTiers = validateMemberTiers(hierarchy.rawPath, hierarchy.parent_agent_path);
+  if (!memberTiers.ok || !memberTiers.leaf || memberTiers.leaf.sibling_ordinal !== fanout.ordinal) return undefined;
+  return {
+    parent_agent_name: hierarchy.parent_agent_name,
+    parent_agent_call_id: hierarchy.parent_agent_call_id,
+    parent_agent_path: hierarchy.parent_agent_path,
+    status,
+    fanout_v1: fanout,
+    memberCallId: memberTiers.leaf.call_id,
+    memberName: memberTiers.leaf.name,
+  };
 }
 
 /** One entry of `fanout_progress_v1.members` (§9.1). */
@@ -262,7 +319,7 @@ export interface LedgerState {
  */
 export function cardToInterrupt(card: FanoutInterruptCard, ledger: LedgerState = { state: 'PENDING', revision: 1 }): NormalizedHitlInterrupt {
   const display = card.display;
-  const memberTier = card.parent_agent_path[card.parent_agent_path.length - 1];
+  const memberTier = lastMemberTier(card.parent_agent_path);
   return {
     message: text(display['message']) || 'Please review and take action.',
     node_name: text(display['node_name']),

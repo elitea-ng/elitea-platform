@@ -173,10 +173,27 @@ impl ParallelCheckpointAppender for ChildParallelAuthority {
             .append_after_head(physical.as_ref(), &candidate)
             .await
     }
+
+    async fn settle_stopped_occurrence(
+        &self,
+        parent_thread_id: &str,
+        origin: &ParallelChildOrigin,
+        child_threads: &[String],
+    ) -> Result<(), GraphError> {
+        self.parent
+            .settle_stopped_occurrence(parent_thread_id, origin, child_threads)
+            .await
+    }
 }
 
 #[async_trait]
 impl ParallelChildCheckpointerFactory for ChildParallelAuthority {
+    fn child_run_fanout_budget(
+        &self,
+    ) -> Option<Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>> {
+        self.parent.child_run_fanout_budget()
+    }
+
     fn child_origin(
         &self,
         activation: &ParallelActivation,

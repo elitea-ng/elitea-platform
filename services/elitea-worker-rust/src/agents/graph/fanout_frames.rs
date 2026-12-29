@@ -420,6 +420,17 @@ struct MemberStatusV1<'a> {
     status: &'static str,
 }
 
+fn valid_member_call_id(call_id: &str) -> bool {
+    let Some(hex_part) = call_id.strip_prefix("fo1_") else {
+        return false;
+    };
+    hex_part.len() == 64
+        && hex_part
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        && hex_part.bytes().any(|byte| byte != b'0')
+}
+
 fn check_hierarchy(
     hierarchy: &MemberHierarchy,
     member: Option<&FanoutMemberV1>,
@@ -428,7 +439,7 @@ fn check_hierarchy(
         return Err(FanoutFrameError::InvalidMember);
     }
     match member {
-        // A coordinator (root) card has an empty hierarchy.
+        // A coordinator (root) card has an empty hierarchy (forbids any `fo1_` tier).
         None => {
             if hierarchy.path.is_empty() {
                 Ok(())
@@ -437,6 +448,9 @@ fn check_hierarchy(
             }
         }
         Some(member) => {
+            if hierarchy.path.is_empty() {
+                return Err(FanoutFrameError::InvalidMember);
+            }
             let ordinal_ok = (1..=member.total).contains(&member.ordinal)
                 && member.total
                     <= match member.kind {
@@ -446,10 +460,31 @@ fn check_hierarchy(
                         "map" => elitea_agent_runtime::graph::fanout_budget::MAX_FANOUT_ORDINAL,
                         _ => 0,
                     };
-            let tier_ok = hierarchy
-                .path
-                .iter()
-                .any(|tier| tier.sibling_ordinal == Some(member.ordinal));
+            let mut seen = std::collections::BTreeSet::new();
+            let mut member_tiers = 0_usize;
+            let mut leaf_ordinal = None;
+            for tier in &hierarchy.path {
+                if !tier.call_id.starts_with("fo1_") {
+                    continue;
+                }
+                member_tiers += 1;
+                if member_tiers > elitea_agent_runtime::graph::fanout_budget::MAX_AGENT_PATH_TIERS
+                    || !valid_member_call_id(&tier.call_id)
+                    || !seen.insert(tier.call_id.as_str())
+                {
+                    return Err(FanoutFrameError::InvalidMember);
+                }
+                let Some(ordinal) = tier.sibling_ordinal else {
+                    return Err(FanoutFrameError::InvalidMember);
+                };
+                if !(1..=elitea_agent_runtime::graph::fanout_budget::MAX_FANOUT_ORDINAL)
+                    .contains(&ordinal)
+                {
+                    return Err(FanoutFrameError::InvalidMember);
+                }
+                leaf_ordinal = Some(ordinal);
+            }
+            let tier_ok = member_tiers >= 1 && leaf_ordinal == Some(member.ordinal);
             if ordinal_ok && tier_ok && member.activation.len() == 16 {
                 Ok(())
             } else {
