@@ -6510,7 +6510,10 @@ impl ApplicationAgentTool {
     }
 
     /// The held call of this invocation, if the run is resuming one.
-    async fn take_resume(&self, ctx: &dyn ToolContext) -> adk_rust::Result<Option<ChildApplicationResume>> {
+    async fn take_resume(
+        &self,
+        ctx: &dyn ToolContext,
+    ) -> adk_rust::Result<Option<ChildApplicationResume>> {
         match &self.resume {
             Some(coordinator) => {
                 coordinator
