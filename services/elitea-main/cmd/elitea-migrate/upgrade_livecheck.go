@@ -44,10 +44,27 @@ func cannotRun(err error) bool {
 	if err == nil {
 		return false
 	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && noAnswerCode(pgErr.Code) {
+		return true
+	}
 	var netErr net.Error
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) ||
 		pgconn.Timeout(err) || errors.As(err, &netErr) || strings.Contains(err.Error(), "conn closed")
+}
+
+// noAnswerCode says that a PostgreSQL error code is no answer of the data: the query
+// was cancelled or hit a statement timeout (57014), the server stopped or restarted
+// (57P01, 57P02, 57P03), there were too many connections (53300), the server ran out
+// of shared memory or locks (53200), the connection failed (class 08), or a
+// transaction could not be serialised (40001).
+func noAnswerCode(code string) bool {
+	switch code {
+	case "57014", "57P01", "57P02", "57P03", "53300", "53200", "40001":
+		return true
+	}
+	return strings.HasPrefix(code, "08")
 }
 
 // notProvenReason words an error that is no answer, without the bare "context deadline

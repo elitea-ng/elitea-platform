@@ -119,6 +119,14 @@ func TestSplitOpenErrorsKeepsTimeoutsOutOfTheRefusals(t *testing.T) {
 	if got := notProvenReason(unproven[0], 2*time.Minute); !strings.Contains(got, "2m0s") || strings.Contains(got, "context deadline exceeded") {
 		t.Fatalf("the reason names the time: %q", got)
 	}
+	for _, code := range []string{"57014", "53200", "57P01", "08006", "40001"} {
+		if !cannotRun(fmt.Errorf("read: %w", &pgconn.PgError{Code: code})) {
+			t.Fatalf("the code %s is no answer of the data", code)
+		}
+	}
+	if cannotRun(&pgconn.PgError{Code: "23505"}) {
+		t.Fatal("a violated key is an answer of the data")
+	}
 	if cannotRun(doesNotOpen) || cannotRun(nil) {
 		t.Fatal("an answer of the data is not a check that could not run")
 	}
