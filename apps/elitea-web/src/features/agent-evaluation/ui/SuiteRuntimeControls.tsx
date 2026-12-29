@@ -52,7 +52,7 @@ export function SuiteRuntimeControls({ form, disabled, onChange }: SuiteRuntimeC
   const storeHelpId = useId();
   const runtime = form.executionMode === 'runtime_plane';
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} data-testid="suite-execution">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="suite-execution">
       <TextField
         select
         size="small"
@@ -71,7 +71,7 @@ export function SuiteRuntimeControls({ form, disabled, onChange }: SuiteRuntimeC
       </TextField>
       {runtime && (
         <>
-          <Typography variant="bodySmall" color="text.secondary" data-testid="suite-runtime-note">
+          <Typography variant="bodySmall" data-testid="suite-runtime-note">
             {t(
               'features.agentEvaluation.suites.runtimeNote',
               'Each case runs the pinned agent version on the worker with its tools, under the same controls as a chat. A run is unattended: a step that needs a person’s approval fails the case.',

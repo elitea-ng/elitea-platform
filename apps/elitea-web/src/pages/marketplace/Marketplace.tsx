@@ -223,6 +223,8 @@ const bodySx: SxProps<Theme> = {
   overflowY: 'auto',
   display: 'flex',
   flexDirection: 'column',
-  gap: '1.5rem',
-  padding: '0 1.5rem 1.5rem',
+  gap: 3,
+  pt: 0,
+  px: 3,
+  pb: 3,
 };

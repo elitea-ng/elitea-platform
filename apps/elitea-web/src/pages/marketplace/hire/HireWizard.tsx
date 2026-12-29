@@ -123,7 +123,7 @@ function Body({ state, detail, optionsFor }: BodyProps): ReactNode {
   }
   return (
     <>
-      <Typography variant="bodySmall" color="text.secondary" aria-live="polite" data-testid="hire-step-label">
+      <Typography variant="bodySmall" aria-live="polite" data-testid="hire-step-label">
         {t('marketplace.hire.stepOf', 'Step {{n}} of {{total}}: {{title}}', {
           n: state.index + 1,
           total: STEPS.length,

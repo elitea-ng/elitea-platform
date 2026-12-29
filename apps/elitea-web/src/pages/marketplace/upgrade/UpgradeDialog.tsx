@@ -90,7 +90,7 @@ function PlanBody({ plan }: { readonly plan: MarketplaceUpgradePlan }): ReactNod
           ? plan.target_version.release_notes
           : t('marketplace.versions.noNotes', 'No release notes.')}
       </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {ratingText(plan)}
       </Typography>
       <Widening plan={plan} />

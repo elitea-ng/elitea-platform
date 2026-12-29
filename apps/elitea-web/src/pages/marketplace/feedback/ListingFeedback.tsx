@@ -111,7 +111,7 @@ export function ListingFeedback({
   return (
     <Box sx={sectionSx} data-testid="marketplace-feedback">
       <FeedbackSummary feedback={first} versionId={filters.versionId} />
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('marketplace.feedback.saved', 'Saved by {{count}}', { count: detail.listing.likes })}
         {' · '}
         {t('marketplace.feedback.hires', 'Hired by {{count}} projects', { count: detail.listing.hires })}
@@ -130,7 +130,7 @@ export function ListingFeedback({
         <Alert severity="error">{t('marketplace.feedback.stepFailed', 'The change failed. Try again.')}</Alert>
       )}
       {data.items.length === 0 ? (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="marketplace-feedback-empty">
+        <Typography variant="bodySmall" data-testid="marketplace-feedback-empty">
           {emptyText(filters)}
         </Typography>
       ) : (
@@ -169,5 +169,5 @@ const listSx = {
   padding: 0,
   display: 'flex',
   flexDirection: 'column',
-  gap: '1rem',
+  gap: 2,
 } as const;

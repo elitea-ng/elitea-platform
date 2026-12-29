@@ -21,7 +21,7 @@ export function ListingSection({ id, title, cards }: ListingSectionProps): React
   const headingId = `marketplace-section-${id}`;
   return (
     <Box component="section" aria-labelledby={headingId} data-testid={`marketplace-section-${id}`} sx={sectionSx}>
-      <Typography id={headingId} component="h2" variant="headingMedium" color="text.secondary">
+      <Typography id={headingId} component="h2" variant="headingMedium">
         {title}
       </Typography>
       <Box sx={gridSx}>
@@ -33,12 +33,12 @@ export function ListingSection({ id, title, cards }: ListingSectionProps): React
   );
 }
 
-const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' };
+const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, width: '100%' };
 
 // Columns by the room the page has, not the window: the side panel takes a share of it.
 const gridSx: SxProps<Theme> = {
   display: 'grid',
   width: '100%',
-  gap: '1rem',
+  gap: 2,
   gridTemplateColumns: 'repeat(auto-fill, minmax(16rem, 1fr))',
 };

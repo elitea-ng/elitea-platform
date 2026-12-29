@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { MarketplaceListingDetail, MarketplaceTeamMember } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { server } from '../../../test/setup';
 import { MarketplaceListing } from '../MarketplaceListing';
@@ -243,5 +244,31 @@ describe('a team listing', () => {
     expect(within(dialog).getByRole('radio', { name: 'Fork' })).toBeChecked();
     await user.click(within(dialog).getByTestId('team-hire-confirm'));
     expect(await within(dialog).findByTestId('team-hire-error')).toHaveTextContent(/^Writer: This hire needs a second person/);
+  });
+});
+
+describe('a team listing on the scale (ADR-0062 stage 4)', () => {
+  beforeEach(() => configureGeneratedClient({ baseUrl: '/api/v2' }));
+  afterEach(() => resetGeneratedClient());
+
+  it('has the scale between its members and inside each', async () => {
+    mock(detailOf([member(1, 'Writer'), member(2, 'Reviewer')]), HIRE_PERMISSIONS);
+    mount('/marketplace/teams/9');
+    const members = await screen.findByTestId('marketplace-team-members');
+    expect(getComputedStyle(members).gap).toBe(spacingStep(1));
+    expect(getComputedStyle(screen.getByTestId('marketplace-team-member-1')).gap).toBe(spacingStep(1.5));
+  });
+
+  it('has the scale around the notice of a listing that is gone', async () => {
+    mock(detailOf([member(1, 'Writer')]), HIRE_PERMISSIONS);
+    server.use(
+      http.get('/api/v2/elitea_core/marketplace_listing/prompt_lib/:projectId/:listingId', () =>
+        HttpResponse.json({ error: 'not found' }, { status: 404 }),
+      ),
+    );
+    mount('/marketplace/teams/9');
+    const notFound = await screen.findByTestId('marketplace-listing-not-found');
+    expect(getComputedStyle(notFound).gap).toBe(spacingStep(2));
+    expect(rulesOf(notFound)).toContain(`padding: ${spacingStep(3)};`);
   });
 });

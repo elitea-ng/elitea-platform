@@ -14,7 +14,7 @@ export function ListingNotFound(): React.JSX.Element {
   return (
     <Box
       data-testid="marketplace-listing-not-found"
-      sx={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'flex-start' }}
+      sx={{ padding: 3, display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-start' }}
     >
       <Alert severity="warning">
         {t('marketplace.listing.notFound', 'This listing is not in the Marketplace any more.')}

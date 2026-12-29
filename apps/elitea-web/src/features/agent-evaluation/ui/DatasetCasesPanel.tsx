@@ -56,8 +56,8 @@ import type { AgentId } from '@elitea/client-core/ids';
 const panelSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  padding: '0.75rem',
+  gap: 1,
+  padding: 1.5,
   border: 1,
   borderColor: 'divider',
   borderRadius: 'var(--el-shape-radiusSm, 4px)',
@@ -69,7 +69,7 @@ const VIEW_DETAILS_CLASS = 'dataset-case-view-details';
 const caseRowSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'flex-start',
-  gap: '0.5rem',
+  gap: 1,
   [`& .${VIEW_DETAILS_CLASS}`]: { opacity: 0 },
   [`&:hover .${VIEW_DETAILS_CLASS}, &:focus-within .${VIEW_DETAILS_CLASS}`]: { opacity: 1 },
   '@media (hover: none)': { [`& .${VIEW_DETAILS_CLASS}`]: { opacity: 1 } },
@@ -77,14 +77,14 @@ const caseRowSx: SxProps<Theme> = {
 // The checkbox has no padding of its own, so its box lines up with the first
 // line of the case input and not with the space above it.
 const caseCheckboxSx: SxProps<Theme> = { padding: 0, marginTop: '0.125rem' };
-const headerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' };
-const titleSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const headerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 };
+const titleSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const caseTextSx: SxProps<Theme> = { flexGrow: 1, minWidth: 0 };
 // Legacy gray10 / light10: the primary line of a disabled item.
-const excludedInputSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.primary });
+const excludedInputSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.textMuted });
 // Legacy gray20 / light20: the secondary, dimmer line.
 const excludedExpectedSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.button.disabled });
-const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
 
 interface DatasetCaseRowProps {
   readonly datasetCase: EvalDatasetCase;
@@ -127,7 +127,6 @@ function DatasetCaseRow(props: DatasetCaseRowProps): ReactNode {
         <Typography
           component="p"
           variant="bodySmall"
-          color={isExcluded ? undefined : 'text.secondary'}
           sx={isExcluded ? excludedExpectedSx : undefined}
           data-testid={`dataset-case-expected-text-${datasetCase.id}`}
         >

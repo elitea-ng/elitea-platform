@@ -35,8 +35,8 @@ import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 const formSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  padding: '0.75rem',
+  gap: 1,
+  padding: 1.5,
   border: 1,
   borderColor: 'divider',
   borderRadius: 'var(--el-shape-radiusSm, 4px)',
@@ -197,7 +197,7 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
         <MenuItem value="runtime_plane">{t('features.agentEvaluation.runs.modeAgentRun', 'Agent run')}</MenuItem>
       </TextField>
 
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('features.agentEvaluation.runs.dimensionsLabel', 'Score against')}
       </Typography>
       {dimensions.map((dimension) => (
