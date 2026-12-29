@@ -61,34 +61,32 @@ describe('Home (docs/screens.md §2)', () => {
     expect(workspacePillLines('acme.elitea.ai', 'Acme Corp AI', null)).toEqual({ title: 'Acme Corp AI', caption: 'acme.elitea.ai' });
   });
 
-  it('offers New chat, Discover, Dictate and Attach as cards, each one button with a hint', async () => {
+  it('has one Message entry that opens New chat, and chips for dictate, photo, file and the Marketplace', async () => {
     const p = props();
     await render(<HomeView {...p} />);
-    for (const [id, handler] of [
-      ['new', p.onNewChat],
-      ['discover', p.onDiscover],
-      ['voice', p.onVoice],
-      ['attach', p.onAttachFile],
+    const message = screen.getByTestId('home-message');
+    expect(message.props.accessibilityHint).toBeTruthy();
+    await fireEvent.press(message);
+    expect(p.onNewChat).toHaveBeenCalledTimes(1);
+    for (const [name, handler] of [
+      ['Dictate', p.onVoice],
+      ['Ask about a photo', p.onAttachPhoto],
+      ['Ask about a file', p.onAttachFile],
+      ['Marketplace', p.onDiscover],
     ] as const) {
-      const card = screen.getByTestId(`home-card-${id}`);
-      expect(card.props.accessibilityHint).toBeTruthy();
-      await fireEvent.press(card);
-      expect(handler).toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole('button', { name }));
+      expect(handler).toHaveBeenCalledTimes(1);
     }
   });
 
-  it('leads the chips with "Choose an agent" as an action, not a selected filter (F3)', async () => {
-    const p = props();
-    await render(<HomeView {...p} />);
-    const chip = screen.getByRole('button', { name: 'Choose an agent' });
-    expect(chip.props.accessibilityState?.selected).toBe(false);
-    await fireEvent.press(chip);
-    expect(p.onNewChat).toHaveBeenCalled();
+  it('no longer repeats the actions as cards or a "Choose an agent" chip', async () => {
+    await render(<HomeView {...props()} />);
+    for (const id of ['new', 'discover', 'voice', 'attach']) expect(screen.queryByTestId(`home-card-${id}`)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choose an agent' })).toBeNull();
   });
 
   it('hides Dictate where the device cannot dictate on-device', async () => {
     await render(<HomeView {...props({ onVoice: null })} />);
-    expect(screen.queryByTestId('home-card-voice')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
   });
 
@@ -105,16 +103,15 @@ describe('Home (docs/screens.md §2)', () => {
   it('with no chats yet shows the Elitea mark empty state, without a second New chat under the tab bar (and no See all)', async () => {
     await render(<HomeView {...props({ recents: [] })} />);
     expect(screen.getByRole('header', { name: 'Ask me anything' })).toBeTruthy();
-    // Only the New chat card: the empty state has no button of its own (EH-4).
-    expect(screen.getAllByRole('button', { name: 'New chat' })).toHaveLength(1);
+    // Only the Message entry: the empty state has no button of its own (EH-4).
+    expect(screen.getAllByTestId('home-message')).toHaveLength(1);
     expect(screen.queryByTestId('home-see-all')).toBeNull();
   });
 
   it('with no active project explains why instead of offering cards that dead-end (F1)', async () => {
     await render(<HomeView {...props({ noProject: true, recents: [] })} />);
     expect(screen.getByRole('header', { name: 'No active project' })).toBeTruthy();
-    expect(screen.queryByTestId('home-card-new')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Choose an agent' })).toBeNull();
+    expect(screen.queryByTestId('home-message')).toBeNull();
     expect(screen.queryByRole('header', { name: 'Recent chats' })).toBeNull();
     // The workspace pill stays: it is the way to another project or workspace.
     expect(screen.getByText('acme.elitea.ai')).toBeTruthy();

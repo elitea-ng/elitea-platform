@@ -8,13 +8,13 @@ import { notificationBellAction } from '@/features/notifications/NotificationBel
 import type { ActiveWorkspace } from '@/features/workspaces/activeWorkspace';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
 import {
-  ActionCard,
   ArrowButton,
   Avatar,
   Chip,
   ChipRow,
   EmptyState,
   GlassSurface,
+  Icon,
   headerActionOptions,
   hitTarget,
   ripple,
@@ -156,9 +156,9 @@ export interface HomeViewProps {
 /**
  * Home (docs/screens.md §2, the reference board's assistant home): the workspace pill (host
  * always visible, the project by name), the greeting with the user's first name in the accent,
- * a chip row (chat, mic, photo, file), four action cards (New chat, Discover, Dictate, Attach)
- * and the five most recent chats. On the pastel gradient; at accessibility sizes the cards become
- * one column and the chips wrap. No composer: the cards and chips are the entry points.
+ * one "Message…" entry that opens New chat (keyboard ready), a chip row (dictate, photo, file,
+ * Marketplace) and the five most recent chats. On the pastel gradient; at accessibility sizes the
+ * chips wrap. No composer here: New chat has it.
  */
 export function HomeView({
   firstName,
@@ -184,23 +184,11 @@ export function HomeView({
   onScrollState,
 }: HomeViewProps) {
   const design = useDesign();
-  const { colors, accessibilityLayout } = design;
+  const { colors } = design;
   const margin = useLayoutMargin();
   const onScroll = onScrollState
     ? (event: NativeSyntheticEvent<NativeScrollEvent>) => onScrollState(homeScrollState(event.nativeEvent, scrollRestInset))
     : undefined;
-  const cards = [
-    { key: 'new', title: 'New chat', icon: 'newChat' as const, hint: 'Pick an agent and start a chat', onPress: onNewChat },
-    { key: 'discover', title: 'Marketplace', icon: 'discover' as const, hint: "Opens the Marketplace: your workspace's published agents", onPress: onDiscover },
-    onVoice
-      ? { key: 'voice', title: 'Dictate a message', icon: 'mic' as const, hint: 'Pick an agent, then speak; the words are typed on this device', onPress: onVoice }
-      : null,
-    { key: 'attach', title: 'Ask about a file', icon: 'attach' as const, hint: 'Pick an agent, then a file to send with your question', onPress: onAttachFile },
-  ].filter((card) => card !== null);
-  const rows: (typeof cards)[] = [];
-  const perRow = accessibilityLayout ? 1 : 2;
-  for (let i = 0; i < cards.length; i += perRow) rows.push(cards.slice(i, i + perRow));
-
   return (
     <ScrollView
       testID="home"
@@ -238,23 +226,28 @@ export function HomeView({
 
         {noProject ? null : (
           <>
+            <Pressable
+              testID="home-message"
+              accessibilityRole="button"
+              accessibilityLabel="Message"
+              accessibilityHint="Opens a new chat with the keyboard ready"
+              onPress={onNewChat}
+              android_ripple={ripple(design)}
+              style={({ pressed }) => (pressed && uiPlatform === 'ios' ? styles.pressed : null)}>
+              <GlassSurface radius={design.radius.composer} style={[styles.message, { minHeight: Math.max(56, hitTarget()) }]}>
+                <Icon name="newChat" size={20} tone="secondary" />
+                <Text variant="body" tone="secondary" style={styles.flex}>
+                  Message…
+                </Text>
+              </GlassSurface>
+            </Pressable>
+
             <ChipRow>
-              <Chip label="Choose an agent" icon="agent" filled menu onPress={onNewChat} />
               {onVoice ? <Chip label="Dictate" icon="mic" iconOnly onPress={onVoice} /> : null}
               <Chip label="Ask about a photo" icon="image" iconOnly onPress={onAttachPhoto} />
               <Chip label="Ask about a file" icon="attach" iconOnly onPress={onAttachFile} />
+              <Chip label="Marketplace" icon="discover" onPress={onDiscover} />
             </ChipRow>
-
-            <View style={styles.grid}>
-              {rows.map((row) => (
-                <View key={row.map((c) => c.key).join('-')} style={styles.gridRow}>
-                  {row.map((card) => (
-                    <ActionCard key={card.key} testID={`home-card-${card.key}`} title={card.title} icon={card.icon} accessibilityHint={card.hint} onPress={card.onPress} />
-                  ))}
-                  {row.length < perRow ? <View style={styles.flex} /> : null}
-                </View>
-              ))}
-            </View>
           </>
         )}
       </View>
@@ -290,9 +283,9 @@ export function HomeView({
           ) : recentsFailed && recents.length === 0 ? (
             <EmptyState mark="none" title="Couldn't load your chats" body="Check your connection and try again." action={{ title: 'Try again', onPress: onRetry }} />
           ) : recents.length === 0 ? (
-            // No action of its own (EH-4): the New chat card and the chips above already start one, and a
+            // No action of its own (EH-4): the Message entry and the chips above already start one, and a
             // button this low sat under the floating tab bar at rest.
-            <EmptyState mark="small" title="Ask me anything" body="Your chats show up here. Start one with New chat or your voice." />
+            <EmptyState mark="small" title="Ask me anything" body="Your chats show up here. Start one with Message or your voice." />
           ) : (
             <View style={styles.recents}>
               {recents.slice(0, HOME_RECENTS).map((chat) => (
@@ -346,8 +339,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { paddingBottom: 32, gap: 20 },
   section: { gap: 16 },
-  grid: { gap: 12 },
-  gridRow: { flexDirection: 'row', gap: 12 },
+  message: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   recentsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   recents: { gap: 10 },
   recent: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },

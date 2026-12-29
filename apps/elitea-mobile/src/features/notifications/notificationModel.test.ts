@@ -212,7 +212,7 @@ describe('security_signal rows (ADR-0058 E5.6b, E5.16)', () => {
 
   it('maps a signal to a row with its severity, the server sentence and the deep link', () => {
     const view = describeNotification({ event_type: 'security_signal', meta: meta() });
-    expect(view).toMatchObject({ title: 'High security signal', detail: 'A burst of prompt attacks in project 7.', icon: 'warning', conversationRef: null });
+    expect(view).toMatchObject({ title: 'Pattern signal', detail: 'High security signal. A burst of prompt attacks in project 7.', icon: 'warning', conversationRef: null });
     expect(view.target).toEqual({ kind: 'signal', link: { signalId: ID, scope: { kind: 'central' } } });
     if (view.target?.kind === 'signal') expect(signalRoute(view.target.link)).toBe(`/security-signals/${ID}?scope=central`);
   });

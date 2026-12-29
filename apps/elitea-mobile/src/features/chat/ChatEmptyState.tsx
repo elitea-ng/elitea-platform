@@ -22,7 +22,8 @@ export function ChatEmptyState({
   onSuggestion,
   bottomInset,
 }: {
-  agentName: string;
+  /** Null for a model chat: "Ask anything". */
+  agentName: string | null;
   /** The agent's own icon (checked `data:` URI); null shows the Elitea mark. */
   iconUri: string | null;
   welcome: string | null;
@@ -44,12 +45,12 @@ export function ChatEmptyState({
         contentContainerStyle={[styles.content, { padding: space.screenGutter, paddingBottom: bottomInset + space[4], gap: space[3] }]}>
         <View style={styles.hero}>
           {iconUri ? (
-            <Avatar name={agentName} kind="agent" imageUri={iconUri} size={design.size.avatar.lg} decorative />
+            <Avatar name={agentName ?? 'Elitea'} kind="agent" imageUri={iconUri} size={design.size.avatar.lg} decorative />
           ) : (
             <BrandMark size={design.accessibilityLayout ? 72 : 112} decorative />
           )}
           <Text variant="title2" heading style={styles.center}>
-            {`Ask ${agentName} anything`}
+            {agentName === null ? 'Ask anything' : `Ask ${agentName} anything`}
           </Text>
           <Text variant="callout" tone="secondary" style={styles.center} numberOfLines={clamp(6)}>
             {welcome ?? 'Type a message, attach a file or dictate. Pick a suggestion to start.'}

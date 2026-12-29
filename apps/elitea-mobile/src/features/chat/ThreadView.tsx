@@ -40,7 +40,6 @@ import type { ActiveTrigger, MentionCandidate, TriggerChar } from '@/features/ch
 import {
   chatTarget,
   agentOptions,
-  agentsCanJoin,
   conversationWebUrl,
   deletedToolkitsNotice,
   participantName,
@@ -90,6 +89,7 @@ import {
   type ToolkitOption,
 } from '@/features/chat/slashPicker';
 import { pauseFromGroup } from '@/features/chat/pauses/continueBodies';
+import { useFirstMessage } from '@/features/chat/newChat/useFirstMessage';
 import { markThenDone, readHandoff } from '@/features/intents/intentHandoff';
 import { MAX_PREFILL } from '@/features/intents/intentRouter';
 import { appActivity } from '@/lib/appActivity';
@@ -631,8 +631,7 @@ export function ThreadView({
   const conversationNumericId = conversationRef === null ? null : String(conversationRef);
   const canManage = contractAtLeast1_1 && online && conversationNumericId !== null && projectId !== null && !isOfflineCopy(detail);
   const [trigger, setTrigger] = useState<ActiveTrigger | null>(null);
-  // Not next to toolkits: the server refuses a turn that mixes them.
-  const canAddAgent = canManage && agentsCanJoin(detail);
+  const canAddAgent = canManage && detail !== undefined;
   const agentSearch = useAgents(trigger?.trigger === '#' && canAddAgent ? projectId : null, trigger?.query ?? '');
   const attached = target.ok && target.kind === 'agent' ? target.choices : [];
   // "~": the addressed agent's skills; "/": a model chat's toolkits, then their tools (text only).
@@ -824,6 +823,16 @@ export function ThreadView({
     );
   };
   const [draft, setDraft] = useState<{ text: string; key: number } | null>(null);
+  // New chat's first message: sent once, when the conversation can answer; a refusal returns the text to the composer.
+  useFirstMessage({
+    intent,
+    ready: target.ok && canAddress && conversationUuid !== null && !turn.busy && inFront,
+    send: (text) => sendWithFiles(text, null),
+    onRefused: (text, problem) => {
+      setDraft((current) => ({ text, key: (current?.key ?? 0) + 1 }));
+      setThreadNote(problem);
+    },
+  });
   const list = useRef<ComponentRef<typeof FlatList<Row>>>(null);
   const [scrolledAway, setScrolledAway] = useState(false);
 
@@ -890,9 +899,7 @@ export function ThreadView({
     : !target.ok
       ? target.reason === 'several'
         ? 'This conversation has several models. Continue it in the web app.'
-        : target.reason === 'toolkit_agent'
-          ? 'This conversation mixes toolkits and agents. Continue it in the web app.'
-          : 'This conversation has no agent or model you can message from mobile.'
+        : 'This conversation has no agent or model you can message from mobile.'
       : canAddress
         ? null
         : models.isLoading
@@ -950,7 +957,6 @@ export function ThreadView({
           toolkitIssues={toolkitIssues}
           selfUserId={me}
           offline={!online}
-          canAddAgent={agentsCanJoin(detail)}
           onChanged={() => void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(projectId, ref) })}
           onAgentAdded={(participantId) => chosenKey !== null && setTarget(chosenKey, participantId)}
           // The update replaces the whole meta: no lead control without the meta that was read.

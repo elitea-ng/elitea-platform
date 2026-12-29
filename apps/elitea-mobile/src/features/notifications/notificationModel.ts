@@ -1,5 +1,6 @@
 import { isConversationRef } from '@/api/queries/conversation';
 import { notificationTitle, type Notification } from '@/api/queries/notifications';
+import { signalTypeName } from '@/features/notifications/signalNames';
 import { parseSignalLink, type SignalLink } from '@/linking/securitySignalLink';
 import type { IconName } from '@/ui/icons';
 
@@ -52,7 +53,7 @@ export interface NotificationView {
   target: NotificationTarget | null;
 }
 
-const asRecord = (v: unknown): Record<string, unknown> | null =>
+export const asRecord = (v: unknown): Record<string, unknown> | null =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 function cleanName(value: unknown): string | null {
@@ -105,12 +106,21 @@ export function securitySignalTitle(meta: Record<string, unknown> | null): strin
   }
 }
 
+/** The severity, and the server's sentence when it says more than the raw type name. */
+function signalDetail(meta: Record<string, unknown> | null): string {
+  const message = cleanDetail(meta?.message);
+  const type = meta?.signal_type;
+  const repeats = message === null || (typeof type === 'string' && message.includes(type));
+  return repeats ? securitySignalTitle(meta) : `${securitySignalTitle(meta)}. ${message}`;
+}
+
 function describeSecuritySignal(meta: Record<string, unknown> | null, icon: IconName): NotificationView {
   // The list link ("more signals") has no screen on the phone: that row is text.
   const link = meta?.kind === 'more_signals' ? null : parseSignalLink(meta?.link);
   return {
-    title: securitySignalTitle(meta),
-    detail: cleanDetail(meta?.message) ?? cleanDetail(meta?.signal_type),
+    // What happened, in words; the server's sentence repeats the raw type name.
+    title: meta?.kind === 'more_signals' ? securitySignalTitle(meta) : signalTypeName(meta?.signal_type),
+    detail: meta?.kind === 'more_signals' ? cleanDetail(meta?.message) : signalDetail(meta),
     icon,
     conversationRef: null,
     target: link === null ? null : { kind: 'signal', link },
@@ -166,8 +176,8 @@ export function describeNotification(notification: Pick<Notification, 'event_typ
 }
 
 /** A row's spoken label (docs/screens.md §7): "{title}, {detail}, {time}, unread". */
-export function notificationLabel(view: Pick<NotificationView, 'title' | 'detail'>, age: string, unread: boolean): string {
-  return [view.title, view.detail, age, unread ? 'unread' : null].filter(Boolean).join(', ');
+export function notificationLabel(view: Pick<NotificationView, 'title' | 'detail'>, age: string, unread: boolean, count = 1): string {
+  return [view.title, count > 1 ? `${count} times` : null, view.detail, age, unread ? 'unread' : null].filter(Boolean).join(', ');
 }
 
 /** The inbox's type filter: everything, or one `event_type`. */

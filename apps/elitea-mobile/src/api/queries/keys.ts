@@ -24,6 +24,7 @@ export const queryKeys = {
     ['p', projectId, 'conversation', conversationId] as const,
   agents: (projectId: ObjectId | null) => ['p', projectId, 'agents'] as const,
   models: (projectId: ObjectId | null) => ['p', projectId, 'models'] as const,
+  toolkits: (projectId: ObjectId | null) => ['p', projectId, 'toolkits'] as const,
   notifications: (projectId: ObjectId | null) => ['p', projectId, 'notifications'] as const,
   /** Persisted tool calls of a project's conversations (listMessageTraces), keyed below by conversation and groups. */
   traces: (projectId: ObjectId | null) => ['p', projectId, 'traces'] as const,

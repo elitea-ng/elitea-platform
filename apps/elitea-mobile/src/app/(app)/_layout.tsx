@@ -7,6 +7,7 @@ import { useQuickActions } from '@/features/quickActions/useQuickActions';
 import { useWidgetSnapshot } from '@/features/surfaces/useWidgetSnapshot';
 import { useAppIntentHandler } from '@/features/intents/useAppIntentHandler';
 import { solidHeaderOptions, workspaceHeaderOptions, workspaceTitleBeside } from '@/features/workspaces/workspaceHeader';
+import { noteStack, stackRoutes } from '@/linking/openSheets';
 import { useSelfIdentityRefresh } from '@/state/selfIdentity';
 import { useTelemetryNotice } from '@/telemetry/useTelemetryNotice';
 
@@ -38,7 +39,7 @@ export default function AppLayout() {
   return (
     // Every signed-in screen names the active workspace's host in its header. The tabs carry
     // their own stacks (and headers); a thread, an agent page and the sheets sit above them.
-    <Stack screenOptions={workspaceHeaderOptions}>
+    <Stack screenOptions={workspaceHeaderOptions} screenListeners={{ state: (event) => noteStack(stackRoutes(event.data)) }}>
       {/* Its title is the back label of every screen above the tabs. */}
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
       {/* Its list is inverted: the system's blur at the edges of a scroll view would cover all of it. */}

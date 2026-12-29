@@ -12,8 +12,8 @@ import { hitSlopFor, Icon, ripple, Text, uiPlatform, useLayoutMargin } from '@/u
 /**
  * The active workspace under a large title (design-system §3.5): the logo mark (or a monogram
  * tile in the workspace's accent) and the host in the SYSTEM font, so the user always sees which
- * workspace a list belongs to while the large title is expanded (the collapsed inline title
- * carries the host itself, `WorkspaceTitle`). Tapping it opens the workspace switcher.
+ * workspace a list belongs to. The bar's own title is the plain screen name: a custom title view
+ * would stand beside the large title instead of taking its place on scroll. Tapping it opens the workspace switcher.
  */
 export function WorkspacePill({ project, onPress }: { project?: string | null; onPress?: () => void } = {}) {
   const workspace = useActiveWorkspace();

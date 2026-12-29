@@ -15,7 +15,7 @@ import { formatAge } from '@/lib/time';
 import { useSelfProfile } from '@/state/selfIdentity';
 import { GradientBackground, uiPlatform } from '@/ui';
 
-/** Opens the agent picker; the new conversation then dictates or picks a file, once. */
+/** Opens New chat; it then dictates, or makes the chat and opens the photo or file picker, once. */
 function newChatThen(then: ThenAction) {
   router.push({ pathname: '/new', params: { intent: handOff({ agent: null, prefill: null, then }) } });
 }

@@ -29,7 +29,6 @@ import { clearSelectedChat, selectChat, useSelectedChat } from '@/features/chats
 import { isTwoPane, listPaneWidth, useScreenWidth } from '@/features/chats/twoPane';
 import { HANDOFF_CONTRACT } from '@/features/localWork/model';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
-import { workspaceTitleBeside } from '@/features/workspaces/workspaceHeader';
 import { WorkspacePill } from '@/features/workspaces/WorkspacePill';
 import { log } from '@/lib/log';
 import { useCoarseClock } from '@/lib/useCoarseClock';
@@ -152,7 +151,7 @@ export default function ConversationsScreen() {
   // Two panes share one navigation bar: an inline title there, so the bar keeps one height and
   // the detail column (which starts under it) does not move while the list scrolls.
   const header = (
-    <Stack.Screen options={{ ...searchBarOptions(design, { placeholder: 'Search chats', onChange: setQuery }), headerLargeTitle: !twoPane, ...workspaceTitleBeside(BAR_BUTTONS_WIDTH) }} />
+    <Stack.Screen options={{ ...searchBarOptions(design, { placeholder: 'Search chats', onChange: setQuery }), headerLargeTitle: !twoPane }} />
   );
 
   if (selection.noProject) {
@@ -299,11 +298,6 @@ export default function ConversationsScreen() {
               </View>
             ) : null}
             <OfflineNotice visible={offline} />
-            {archivedListAvailable && !localWorkOnly && !searching ? (
-              <ListSection style={styles.archivedLink}>
-                <ListRow title="Archived chats" icon="archive" onPress={() => router.push('/archived')} testID="archived-chats-link" />
-              </ListSection>
-            ) : null}
           </>
         }
         onEndReached={() => {
@@ -327,7 +321,17 @@ export default function ConversationsScreen() {
             />
           )
         }
-        footer={conversations.isFetchingNextPage ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : undefined}
+        footer={
+          <>
+            {conversations.isFetchingNextPage ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : null}
+            {/* At the end: it is looked for rarely, and the newest chats come first. */}
+            {archivedListAvailable && !localWorkOnly && !searching && !conversations.hasNextPage ? (
+              <ListSection style={styles.archivedLink}>
+                <ListRow title="Archived chats" icon="archive" onPress={() => router.push('/archived')} testID="archived-chats-link" />
+              </ListSection>
+            ) : null}
+          </>
+        }
       />
       <UndoToast
         text={removal.pending ? 'Chat deleted' : null}
@@ -372,9 +376,6 @@ export default function ConversationsScreen() {
     </>
   );
 }
-
-/** The project button on one side, notifications and New chat on the other. */
-const BAR_BUTTONS_WIDTH = 290;
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },

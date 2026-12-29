@@ -456,9 +456,8 @@ export type ChatTarget =
     }
   /**
    * none: nothing mobile can address; several: several models;
-   * toolkit_agent: toolkits next to agents (the server refuses that turn).
    */
-  | { ok: false; reason: 'none' | 'several' | 'toolkit_agent' };
+  | { ok: false; reason: 'none' | 'several' };
 
 function savedModel(participant: Participant | undefined): { name: string; projectId: ObjectId | null } | null {
   const llm = asRecord(asRecord(participant?.entity_settings)?.llm_settings);
@@ -495,17 +494,6 @@ export function conversationWebUrl(origin: string, projectId: ObjectId | null, d
   return `${origin}/app${project}/chat/${encodeURIComponent(String(conversation))}`;
 }
 
-/**
- * Whether an agent may be added to the conversation from mobile. Not next to
- * toolkits: the server refuses a turn that mixes them, so adding one would
- * turn a working model chat into one that cannot be messaged.
- */
-export function agentsCanJoin(detail: Pick<ConversationDetail, 'participants'> | undefined): boolean {
-  if (!detail) return false;
-  const participants = Array.isArray(detail.participants) ? detail.participants : [];
-  return !participants.some((p) => p?.entity_name === 'toolkit' && !isDeletedToolkit(p));
-}
-
 export interface TargetChoice {
   /** The agent the user picked ("To:" chip or "#"), when still attached. */
   targetParticipantId?: ObjectId | null;
@@ -520,7 +508,7 @@ export interface TargetChoice {
  * - agents (applications, pipelines): the one picked, else the conversation's
  *   lead (floor `lead`), else the one that answered last, else the first (with
  *   several agents that first one is not sent to: `needsChoice`, issue #1624); several are fine (the "To:" chip
- *   switches). Toolkits next to agents stay read-only (the server refuses).
+ *   switches). The conversation's toolkits are given to the agent too.
  * - no agent: the conversation's model (a plain model chat, adhoc). Toolkit
  *   participants are fine there (they become the model's tools); more than
  *   one model, or a kind mobile does not know, is read-only.
@@ -529,9 +517,7 @@ export function chatTarget(detail: Pick<ConversationDetail, 'participants'> | un
   if (!detail) return { ok: false, reason: 'none' };
   const participants = (Array.isArray(detail.participants) ? detail.participants : []).filter((p) => p);
   const agents = agentOptions(detail);
-  const toolkits = participants.filter((p) => p.entity_name === 'toolkit' && !isDeletedToolkit(p));
   if (agents.length > 0) {
-    if (toolkits.length > 0) return { ok: false, reason: 'toolkit_agent' };
     const picked = agents.find((a) => a.participantId === choice.targetParticipantId);
     const lead = picked ? undefined : agents.find((a) => a.participantId === choice.leadParticipantId);
     const answered = picked || lead ? undefined : agents.find((a) => a.participantId === choice.lastAnsweredBy);

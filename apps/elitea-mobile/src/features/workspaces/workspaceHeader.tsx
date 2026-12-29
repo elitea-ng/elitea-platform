@@ -4,7 +4,7 @@ import type { Design } from '@/design/resolve';
 import { WorkspaceTitle } from '@/features/workspaces/WorkspaceTitle';
 
 /**
- * Header options every signed-in stack shares (the outer stack and each tab's stack):
+ * Header options of the screens above the tabs, and of Home:
  * the screen title over the ACTIVE workspace's host, so the host is always on screen.
  */
 export const workspaceHeaderOptions = {

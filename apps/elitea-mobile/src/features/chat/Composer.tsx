@@ -83,6 +83,8 @@ export interface ComposerProps {
   dictation?: boolean;
   /** Start dictating once, on open (Home's "Dictate a message"). */
   autoDictate?: boolean;
+  /** Focus the input (the keyboard opens) when the composer appears: New chat. */
+  autoFocus?: boolean;
   /** Text the input starts with (Siri "Ask <agent>"); never sent until the user taps Send. */
   initialText?: string | null;
   /** The input's placeholder ("Message Research…"). */
@@ -170,6 +172,7 @@ export function Composer({
   dictation = false,
   autoDictate = false,
   initialText = null,
+  autoFocus = false,
   placeholder = 'Message',
   draft = null,
   unsentKey = null,
@@ -490,6 +493,7 @@ export function Composer({
           {leading}
           <TextInput
             ref={input}
+            autoFocus={autoFocus}
             value={text}
             selection={forcedSelection}
             onChangeText={(value) => {

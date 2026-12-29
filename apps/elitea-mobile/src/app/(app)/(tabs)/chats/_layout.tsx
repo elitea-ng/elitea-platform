@@ -3,12 +3,11 @@ import { router, Stack } from 'expo-router';
 import { useDesign } from '@/design/DesignProvider';
 import { notificationBellAction, useNotificationCount } from '@/features/notifications/NotificationBell';
 import { projectSwitcherOptions, useProjectLabel } from '@/features/projects/ProjectChip';
-import { workspaceHeaderOptions } from '@/features/workspaces/workspaceHeader';
 import { headerActionOptions, largeTitleOptions } from '@/ui';
 
 /**
- * The Chats tab: a large title (collapsing into the inline title, which names the workspace
- * host), the project switcher in the leading slot, and two icon actions in one glass group:
+ * The Chats tab: a large title (collapsing into the inline title; the pill under it
+ * names the workspace host), the project switcher in the leading slot, and two icon actions in one glass group:
  * the bell with its badge and New chat (audit 2.8; X5/X6).
  */
 export default function ChatsTabLayout() {
@@ -16,7 +15,7 @@ export default function ChatsTabLayout() {
   const unseen = useNotificationCount();
   const project = useProjectLabel();
   return (
-    <Stack screenOptions={workspaceHeaderOptions}>
+    <Stack>
       <Stack.Screen
         name="index"
         options={{
