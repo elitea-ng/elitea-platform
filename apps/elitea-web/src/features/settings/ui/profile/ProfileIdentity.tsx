@@ -67,10 +67,11 @@ function getInitials(name: string): string {
  * The `color` prop of `Typography` emits no colour rule in this MUI setup,
  * so the value cell inherited the muted colour and every row rendered
  * label and value in the SAME muted grey. Measured against a live
- * deployment the two differ: the label is `rgb(169, 183, 193)`
- * (`role.textMuted`) and the value is `rgb(255, 255, 255)`
- * (`role.text`). The row is a label/value pair; drawing both halves
- * identically removed the only signal that says which is which.
+ * deployment the two differ: the label is `rgb(169, 183, 193)` and the
+ * value is `rgb(255, 255, 255)`. Here the label reads `role.textMuted`
+ * and the value reads `role.text`; the pack gives their colours. The row
+ * is a label/value pair; drawing both halves identically removed the only
+ * signal that says which is which.
  */
 function IdentityRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
   const handleCopy = useCallback(() => {
