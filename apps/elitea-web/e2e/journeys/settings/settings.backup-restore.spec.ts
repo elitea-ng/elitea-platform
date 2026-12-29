@@ -204,7 +204,7 @@ test('an ordinary member has no backup page: the tab is gone and the address lea
     await ensureProjectSelected(page, own.name);
     // The drawer hides the tab for someone without project.backup.create, and the layout moves the address away from it.
     await expect(page).not.toHaveURL(/\/settings\/backup/, { timeout: 30_000 });
-    await expect(page.getByText('Users', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Members', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Backup and restore', { exact: true })).toHaveCount(0);
     await expect(page.getByTestId('backup-create-button')).toHaveCount(0);
   } finally {
