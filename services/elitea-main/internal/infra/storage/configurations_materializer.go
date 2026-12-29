@@ -418,8 +418,8 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 		if cfgType, _ := sqlCfg["configuration_type"].(string); cfgType != "sql" {
 			return errInvalidCurrentFrozenConfiguration
 		}
-		rawPassword, ok := sqlCfg["password"].(string)
-		if !ok || !configurationapp.IsCurrentSecretReference(rawPassword) || len(rawPassword) > dbaction.MaxSQLPasswordBytes {
+		sealedReference, ok := sqlCfg["password"].(string)
+		if !ok || !configurationapp.IsCurrentSecretReference(sealedReference) || len(sealedReference) > dbaction.MaxSQLPasswordBytes {
 			return errInvalidCurrentFrozenConfiguration
 		}
 		if walker.configurations >= maxCurrentFrozenConfigurationScopes {
@@ -429,7 +429,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 			return err
 		}
 		walker.configurations++
-		unsecretedPasswordMap, err := m.unsecreter.Unsecret(secrethosts.ForSettings(ctx, "sql", sqlCfg), ownerProjectID, map[string]any{"password": rawPassword})
+		unsecretedPasswordMap, err := m.unsecreter.Unsecret(secrethosts.ForSettings(ctx, "sql", sqlCfg), ownerProjectID, map[string]any{"password": sealedReference})
 		if err != nil {
 			return err
 		}
@@ -643,7 +643,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkit(
 			return nil, ErrContentRejected
 		}
 		// The headers go to the address the expanded settings hold.
-		resolved, err := m.projectOnlyHeaders(secrethosts.ForSettings(settingsCtx, toolkitType, materializedSettings), projectID, headers)
+		resolved, err := m.projectOnlyHeaders(secrethosts.ForExpandedSettings(settingsCtx, toolkitType, settings, materializedSettings), projectID, headers)
 		if err != nil {
 			return nil, currentMaterializationError(ctx, err)
 		}

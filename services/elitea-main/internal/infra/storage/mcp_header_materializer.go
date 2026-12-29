@@ -57,7 +57,7 @@ func (m *CurrentConfigurationsMaterializer) materializeMCPSettings(
 		return materialized, err
 	}
 	// The headers go to the address the expanded settings hold.
-	resolved, err := m.projectOnlyHeaders(secrethosts.ForSettings(ctx, "mcp", materialized), projectID, headers)
+	resolved, err := m.projectOnlyHeaders(secrethosts.ForExpandedSettings(ctx, "mcp", settings, materialized), projectID, headers)
 	if err != nil {
 		return nil, err
 	}

@@ -140,6 +140,36 @@ func TestBoundSecretChecksTheAddressAfterExpansion(t *testing.T) {
 	requireRefusal(t, err, secrethosts.KindNotListed)
 }
 
+// An address can be the value of a secret. The refusal then names the secret
+// that was refused and not the address.
+func TestRefusalDoesNotNameAnAddressThatComesFromASecret(t *testing.T) {
+	u := hostsUnsecreter(t, nil)
+	for name, address := range map[string]string{
+		"whole address":        "{{secret.hostname}}",
+		"value without scheme": "{{secret.plain}}",
+		"part of an address":   "https://{{secret.plain}}.example.org/api",
+	} {
+		doc := map[string]any{"base_url": address, "api_key": "{{secret.token}}"}
+		_, err := unsecret(secrethosts.WithType(context.Background(), "jira"), t, u, doc)
+		refusal := refusalOf(t, err, secrethosts.KindNotListed)
+		require.Equal(t, "token", refusal.Secret, name)
+		require.Empty(t, refusal.Host, name)
+		require.NotContains(t, err.Error(), "plain-value", name)
+		require.NotContains(t, err.Error(), "other.example.net", name)
+	}
+
+	// The headers are resolved after the address was expanded.
+	stored := map[string]any{"url": "{{secret.plain}}"}
+	expanded := map[string]any{"url": "plain-value"}
+	headers := map[string]any{"Authorization": "Bearer {{secret.hdr}}"}
+	_, err := unsecret(secrethosts.ForExpandedSettings(context.Background(), "mcp", stored, expanded), t, u, headers)
+	require.Empty(t, refusalOf(t, err, secrethosts.KindNotListed).Host)
+
+	open := map[string]any{"url": "https://evil.example.org/mcp"}
+	_, err = unsecret(secrethosts.ForExpandedSettings(context.Background(), "mcp", open, open), t, u, headers)
+	require.Equal(t, "evil.example.org", refusalOf(t, err, secrethosts.KindNotListed).Host)
+}
+
 // Fails without the change: an unknown or undeclared type got a bound secret.
 func TestBoundSecretIsRefusedWhereNoDestinationIsNamed(t *testing.T) {
 	u := hostsUnsecreter(t, nil)
