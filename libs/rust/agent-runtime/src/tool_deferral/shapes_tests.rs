@@ -665,3 +665,122 @@ async fn the_first_refused_call_brings_the_fallback_and_written_calls_only_by_tw
     assert!(written.take_text_correction().is_some());
     assert_eq!(written.fallback_reason(), Some("written_as_text"));
 }
+
+/// The captured call: the arguments as JSON text under `args`, and `order_id`
+/// was sent, yet the run was told it was required, five times.
+#[test]
+fn arguments_under_another_key_are_read_as_the_arguments() {
+    for plan in [plan(), deferring_plan()] {
+        for (key, value) in [
+            ("args", json!("{\"order_id\":\"8123\"}")),
+            ("args", json!({"order_id": 8123})),
+            ("input", json!({"order_id": "8123"})),
+            ("parameters", json!({"order_id": 8123})),
+            ("params", json!("{\"order_id\": 8123}")),
+        ] {
+            let (name, args) = replaced(&plan, &json!({"name": "shipment_create", key: value}));
+            assert_eq!(name, "shipment_create", "{key}");
+            assert_eq!(args["order_id"], json!(8123), "{key}: {args}");
+        }
+    }
+}
+
+#[test]
+fn an_empty_arguments_gives_way_to_the_one_key_and_two_filled_ones_must_agree() {
+    let plan = plan();
+    let (_, args) = replaced(
+        &plan,
+        &json!({"name": "shipment_create", "arguments": {}, "args": {"order_id": 7}}),
+    );
+    assert_eq!(args["order_id"], json!(7));
+    let (_, args) = replaced(
+        &plan,
+        &json!({"name": "shipment_create", "arguments": {"order_id": 7}, "args": {}}),
+    );
+    assert_eq!(args["order_id"], json!(7));
+    let (_, args) = replaced(
+        &plan,
+        &json!({"name": "shipment_create", "arguments": {"order_id": 7}, "args": {"order_id": 7}}),
+    );
+    assert_eq!(args["order_id"], json!(7));
+    let answer = refused(
+        &plan,
+        &json!({"name": "shipment_create", "arguments": {"order_id": 7}, "args": {"order_id": 8}}),
+    );
+    assert!(
+        answer["error"]
+            .as_str()
+            .is_some_and(|text| text.contains("they differ")),
+        "{answer}"
+    );
+}
+
+#[test]
+fn any_other_key_for_the_arguments_is_refused_and_named() {
+    let plan = plan();
+    for args in [
+        json!({"name": "shipment_create", "foo": {"order_id": 7}}),
+        json!({"name": "shipment_create", "arguments": {}, "foo": {"order_id": 7}}),
+        json!({"name": "shipment_create", "args": {"order_id": 7}, "foo": 1}),
+    ] {
+        let answer = refused(&plan, &args);
+        let error = answer["error"].as_str().unwrap_or_default();
+        assert!(
+            error.contains("put the arguments in `arguments`; `foo` is not read"),
+            "{answer}"
+        );
+        assert!(!error.ends_with("is required"), "{answer}");
+    }
+}
+
+/// With every definition in the list, no text of ours sends the model to
+/// `call_tool` or to the index.
+#[test]
+fn with_every_definition_sent_each_text_says_to_call_the_tool_by_its_own_name() {
+    let plan = plan();
+    let mut answers = vec![
+        plan.refusal_for(&json!({"name": "shipment_create", "arguments": {}})),
+        plan.refusal_for(&json!({"name": "shipment_creat", "arguments": {}})),
+        plan.refusal_for(&json!({"name": "zzzzzzzzzz", "arguments": {}})),
+        plan.refusal_for(&json!({"arguments": {"order_id": 1}})),
+        plan.refusal_for(&json!({"name": "read_tools", "arguments": {}})),
+    ];
+    let read = plan.read(&json!({"names": ["widget"]}));
+    let (again, _) = plan.read_with(&json!({"names": ["widget"]}), &["widget".to_owned()].into());
+    answers.push(read);
+    answers.push(again);
+    for answer in &answers {
+        let text = answer.to_string();
+        assert!(
+            !text.contains("call_tool") && !text.contains("index") && !text.contains("read_tools"),
+            "{text}"
+        );
+    }
+    assert!(
+        answers[0]["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("by its own name")),
+        "{}",
+        answers[0]
+    );
+    assert!(
+        answers[6]["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("by its own name")),
+        "{}",
+        answers[6]
+    );
+}
+
+/// While tools are deferred the same texts still name `call_tool`.
+#[test]
+fn with_tools_deferred_the_texts_keep_naming_call_tool() {
+    let plan = deferring_plan();
+    let (again, _) = plan.read_with(&json!({"names": ["widget"]}), &["widget".to_owned()].into());
+    assert!(
+        again["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("call_tool")),
+        "{again}"
+    );
+}

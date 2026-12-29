@@ -2172,3 +2172,48 @@ async fn a_chat_of_9_0_with_invoke_tool_calls_goes_on_through_call_tool() {
     );
     assert!(!body["messages"].to_string().contains("\"invoke_tool\""));
 }
+
+/// The final answer of a captured run: a key twice and one brace too many. It
+/// is a call written as text, held back and corrected, on every route.
+const WRITTEN_TWICE: &str = r#"{"name":"call_tool","args":{"order_id":8123},"name":"tool_03"}}"#;
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_broken_written_call_with_a_key_twice_is_corrected_and_prose_around_it_is_shown() {
+    for provider in ["openai", "anthropic"] {
+        let responses = answer_of(
+            provider,
+            &[&WRITTEN_TWICE[..20], &WRITTEN_TWICE[20..]],
+            &control(),
+        )
+        .await;
+        assert_eq!(shown_text(&responses), "", "{provider}");
+        assert_eq!(
+            calls_of(&responses)[0].1,
+            json!({"written_as_text": true}),
+            "{provider}"
+        );
+        let with_prose = format!("The call is {WRITTEN_TWICE} and that is all.");
+        let responses = answer_of(provider, &[&with_prose], &control()).await;
+        assert_eq!(shown_text(&responses), with_prose, "{provider}");
+        assert!(calls_of(&responses).is_empty(), "{provider}");
+    }
+}
+
+/// The arguments under `args` (also as JSON text) are read as the arguments on
+/// the chat completions and the Anthropic routes.
+#[tokio::test(flavor = "current_thread")]
+async fn arguments_under_args_are_read_on_both_routes() {
+    let text = "{\"name\":\"tool_03\",\"args\":\"{\\\"path\\\":\\\"a\\\"}\"}";
+    let chat = run_chat(
+        chat_sse(&[("call_9", CALL_TOOL, text)]),
+        request("fixture-model", vec![user("hi")]),
+        &control(),
+    )
+    .await;
+    let anthropic = run_anthropic(anthropic_sse(CALL_TOOL, text), &control()).await;
+    for run in [chat, anthropic] {
+        let calls = calls_of(&run.responses.expect("an answer"));
+        assert_eq!(calls[0].0, "tool_03");
+        assert_eq!(calls[0].1, json!({"path": "a"}));
+    }
+}

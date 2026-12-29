@@ -775,13 +775,17 @@ impl ToolPlan {
             Refusal::NoName => self.missing_name_answer_for(args),
             Refusal::Unknown(raw) => self.unknown_name_answer(&raw),
             Refusal::NotDeferred(name) => json!({
-                "error": format!("{} is not a tool to run with call_tool", noted_name(&name)),
-                "hint": "Nothing ran.",
+                "error": if self.is_direct() {
+                    format!("{} is not a tool to call", noted_name(&name))
+                } else {
+                    format!("{} is not a tool to run with call_tool", noted_name(&name))
+                },
+                "hint": format!("Nothing ran. {}", self.call_again(None)).trim_end().to_owned(),
             }),
             Refusal::BadArguments(name, reason) => json!({
                 "error": format!("the arguments do not fit {}: {reason}", noted_name(&name)),
                 "definition": self.definition(&name),
-                "hint": "Nothing ran. Call it again with arguments that fit.",
+                "hint": format!("Nothing ran. {}", self.call_again(Some(name.as_str()))),
             }),
         }
     }
@@ -911,8 +915,11 @@ impl ToolPlan {
         }
         if !again.is_empty() {
             answer["already_read"] = json!(again);
-            answer["hint"] =
-                json!("Already read above: call it now with call_tool (name and arguments).");
+            answer["hint"] = json!(if self.is_direct() {
+                "Already read above: call it now, by its own name."
+            } else {
+                "Already read above: call it now with call_tool (name and arguments)."
+            });
         }
         answer
     }

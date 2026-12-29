@@ -150,15 +150,28 @@ fn without_run_identity(value: &mut Value) {
         Value::Object(map) => {
             map.retain(|key, _| {
                 !(key.ends_with("_at")
+                    || key.starts_with("timestamp")
                     || key.contains("generation")
                     || key == "interrupt_id"
-                    || key == "call_digest")
+                    || key == "call_digest"
+                    || key == "tool_run_id")
             });
             map.values_mut().for_each(without_run_identity);
         }
         Value::Array(items) => items.iter_mut().for_each(without_run_identity),
+        Value::String(text) if text.contains("inv-") => {
+            *text = "inv".to_owned();
+        }
         _ => {}
     }
+}
+
+/// The two outcomes are equal; the first event that differs is shown.
+fn assert_same(first: &Outcome, second: &Outcome, what: &str) {
+    for (index, (left, right)) in first.events.iter().zip(&second.events).enumerate() {
+        assert_eq!(left, right, "{what}: event {index} differs");
+    }
+    assert_eq!(first, second, "{what}");
 }
 
 async fn drain_public_events<C: NativeAgentCompletionSelector>(
@@ -249,7 +262,7 @@ async fn every_policy_case_gives_the_same_outcome_through_call_tool_as_by_name()
     for (index, name) in names.into_iter().enumerate() {
         let by_name = run_first_step(&cases()[index], Reach::ByName).await;
         let through = run_first_step(&cases()[index], Reach::ThroughCallTool).await;
-        assert_eq!(by_name, through, "case: {name}");
+        assert_same(&by_name, &through, name);
     }
 }
 
@@ -330,7 +343,8 @@ async fn pause_then_resume(reach: Reach, decision: Decision) -> (Outcome, Outcom
 async fn an_approval_resumed_by_a_second_worker_runs_the_tool_the_same_way() {
     let by_name = pause_then_resume(Reach::ByName, Decision::Approve).await;
     let through = pause_then_resume(Reach::ThroughCallTool, Decision::Approve).await;
-    assert_eq!(by_name, through);
+    assert_same(&by_name.0, &through.0, "the pause");
+    assert_same(&by_name.1, &through.1, "the resume");
     assert_eq!(
         by_name.1.tool_arguments.len(),
         1,
@@ -346,7 +360,8 @@ async fn an_approval_resumed_by_a_second_worker_runs_the_tool_the_same_way() {
 async fn a_refused_approval_runs_nothing_in_either_reach() {
     let by_name = pause_then_resume(Reach::ByName, Decision::Reject).await;
     let through = pause_then_resume(Reach::ThroughCallTool, Decision::Reject).await;
-    assert_eq!(by_name, through);
+    assert_same(&by_name.0, &through.0, "the pause");
+    assert_same(&by_name.1, &through.1, "the resume");
     assert!(
         by_name.1.tool_arguments.is_empty(),
         "the refused call did not run"

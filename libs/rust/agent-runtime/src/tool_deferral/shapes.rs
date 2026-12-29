@@ -118,9 +118,26 @@ impl ToolPlan {
         let Some(name) = self.resolve_name(raw) else {
             return Err(Refusal::Unknown(raw.to_owned()));
         };
-        let arguments = decode_arguments(args.get("arguments"))
-            .map_err(|reason| Refusal::BadArguments(name.clone(), reason))?;
+        let arguments = call_arguments(args, &name)?;
         Ok(Located { name, arguments })
+    }
+
+    /// Whether every tool of the request is in the list the model sees (no
+    /// index, no `call_tool`): then each text of ours sends the model to the
+    /// tool by its own name. This is the one place that decides the wording.
+    pub(super) fn is_direct(&self) -> bool {
+        self.deferred.is_empty()
+    }
+
+    /// What to do next after a call that did not run, for `tool` when there is
+    /// one: the same words everywhere, in the way the surface calls tools.
+    pub(super) fn call_again(&self, tool: Option<&str>) -> String {
+        match (self.is_direct(), tool) {
+            (true, Some(tool)) => format!("Call {} again, by its own name.", noted_name(tool)),
+            (true, None) => "Call the tool you mean by its own name.".to_owned(),
+            (false, Some(_)) => "Call it again with arguments that fit.".to_owned(),
+            (false, None) => String::new(),
+        }
     }
 
     /// No outer name: the call may sit inside the arguments. Only a name that
@@ -195,13 +212,21 @@ impl ToolPlan {
         if near.is_empty() {
             return json!({
                 "error": "there is no tool with this name",
-                "hint": "Nothing ran. Use a name from the index, alone, spelled exactly.",
+                "hint": if self.is_direct() {
+                    "Nothing ran. Call a tool of your tool list by its own name, spelled exactly."
+                } else {
+                    "Nothing ran. Use a name from the index, alone, spelled exactly."
+                },
             });
         }
         let mut answer = json!({
             "error": "there is no tool with this name",
             "did_you_mean": near.iter().map(|(_, name)| name).collect::<Vec<_>>(),
-            "hint": "Nothing ran. Call it again with one of these names, alone.",
+            "hint": if self.is_direct() {
+                "Nothing ran. Call one of these tools by its own name."
+            } else {
+                "Nothing ran. Call it again with one of these names, alone."
+            },
         });
         let clear = near[0].0 <= 2 && near.get(1).is_none_or(|next| next.0 >= near[0].0 + 2);
         if clear {
@@ -308,6 +333,68 @@ impl ToolPlan {
                 "Nothing ran. Call {CALL_TOOL} with name (the tool's name alone) and arguments (an object with its values) as two separate fields."
             ),
         })
+    }
+}
+
+/// The keys under which a model puts the arguments of `call_tool` that the
+/// definition calls `arguments`.
+const ARGUMENT_ALIASES: [&str; 4] = ["args", "input", "parameters", "params"];
+
+fn is_blank(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::Object(map) => map.is_empty(),
+        Value::String(text) => text.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// The arguments of one call of `call_tool` for `name`. They stand in
+/// `arguments`; when that is missing or empty and exactly one other key is
+/// beside `name`, called `args`, `input`, `parameters` or `params`, they are
+/// read from it. Any other key is refused and named, so that the model is
+/// never told only that a value it sent is missing.
+fn call_arguments(args: &Value, name: &str) -> Result<Value, Refusal> {
+    let bad = |reason: String| Refusal::BadArguments(name.to_owned(), reason);
+    let own = decode_arguments(args.get("arguments")).map_err(bad)?;
+    let others: Vec<(&String, &Value)> = args
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(key, _)| key.as_str() != "name" && key.as_str() != "arguments")
+        .collect();
+    let (aliases, strangers): (Vec<_>, Vec<_>) = others
+        .into_iter()
+        .partition(|(key, _)| ARGUMENT_ALIASES.contains(&key.as_str()));
+    if !is_blank(&own) {
+        for (key, value) in aliases {
+            let read = decode_arguments(Some(value)).map_err(bad)?;
+            if !is_blank(&read) && read != own {
+                return Err(bad(format!(
+                    "`arguments` and `{}` both hold values and they differ: put the arguments in `arguments` only",
+                    noted_name(key)
+                )));
+            }
+        }
+        return Ok(own);
+    }
+    match (aliases.as_slice(), strangers.as_slice()) {
+        ([], []) => Ok(own),
+        ([(_, value)], []) => decode_arguments(Some(value)).map_err(bad),
+        (_, []) => Err(bad(
+            "put the arguments in `arguments` only: they stand under more than one key".to_owned(),
+        )),
+        (_, strangers) => {
+            let keys: Vec<String> = strangers
+                .iter()
+                .map(|(key, _)| format!("`{}`", noted_name(key)))
+                .collect();
+            Err(bad(format!(
+                "put the arguments in `arguments`; {} {} not read",
+                keys.join(", "),
+                if keys.len() == 1 { "is" } else { "are" }
+            )))
+        }
     }
 }
 
