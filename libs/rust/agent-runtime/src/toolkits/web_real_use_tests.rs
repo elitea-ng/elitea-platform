@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::families::web::tavily_catalogue::tool_args_schema;
 use super::web_test_support::{
-    FakeMeter, FixtureTransport, TODAY, all_web_providers, call, fixture, fixture_credits,
+    FakeMeter, FixtureTransport, TODAY, all_web_providers, call, fixture, fixture_credits, origin,
     tavily_settings, tavily_toolset, tool, web_toolset,
 };
 
@@ -137,15 +137,22 @@ async fn empty_provider_and_format_fall_back_to_the_defaults_in_fetch_crawl_and_
     )
     .await;
     assert!(crawled.get("error").is_none(), "{crawled}");
-    let transport = FixtureTransport::answering(&[fixture("tavily", "web_fetch_ok")]);
-    let web = web_toolset(&settings, Some(&FakeMeter::new()), &transport, Vec::new());
+    // The default of a page read is the direct fetch, so an empty provider
+    // must reach the page itself.
+    let (port, _) = origin().await;
+    let web = web_toolset(
+        &json!({"allow_http": true}),
+        Some(&FakeMeter::new()),
+        &transport,
+        vec![port],
+    );
     let fetched = call(
         &web,
         "web_fetch",
-        json!({"url": "https://docs.rs/tokio/", "provider": "", "format": ""}),
+        json!({"url": format!("http://docs.example.com:{port}/page"), "provider": "", "format": ""}),
     )
     .await;
-    assert!(fetched.get("error").is_none(), "{fetched}");
+    assert_eq!(fetched["backend"], "direct", "{fetched}");
     let bad = call(
         &web,
         "web_fetch",
