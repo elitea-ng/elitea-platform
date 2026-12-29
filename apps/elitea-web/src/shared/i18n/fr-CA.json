@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "La liste des cibles autorisées s’est allongée : une nouvelle approbation est nécessaire.",
   "features.chatMessages.hitl.target": "Va vers : {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "Les dépôts ou projets que cette boîte à outils peut utiliser, séparés par des virgules. Laissez vide pour toute cible que l’identifiant atteint.",
+  "features.toolkits.toolBase.enumField.noChoice": "Valeur par défaut de la plateforme",
   "pages.admin.toolkitTargets.column.calls": "Appels sur {{days}} jours",
   "pages.admin.toolkitTargets.column.project": "Projet",
   "pages.admin.toolkitTargets.column.targets": "Cibles observées",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "Qu’est-ce qui est exclu?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} ne peuvent pas être restaurés : vous n’avez pas le droit d’écrire cet identifiant, ou son type n’est pas autorisé ici.",
   "projectBackup.job.credentialsCleanupFailed": "La restauration n’a pas été menée à terme. Certains identifiants qu’elle avait ajoutés n’ont pas pu être supprimés. Ils portent la marque de cette restauration; supprimez-les sur la page des identifiants.",
-  "projectBackup.partial.titleDone": "Terminé, mais ces parties ont échoué",
-  "features.toolkits.toolBase.enumField.noChoice": "Valeur par défaut de la plateforme"
+  "projectBackup.partial.titleDone": "Terminé, mais ces parties ont échoué"
 }

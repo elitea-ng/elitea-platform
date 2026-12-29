@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "نمت قائمة الأهداف المسموح بها: يلزم إعادة الموافقة.",
   "features.chatMessages.hitl.target": "يذهب إلى: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "المستودعات أو المشاريع التي يجوز لمجموعة الأدوات هذه استخدامها، مفصولة بفواصل. اتركه فارغًا لأي هدف تصل إليه بيانات الاعتماد.",
+  "features.toolkits.toolBase.enumField.noChoice": "الافتراضي للمنصة",
   "pages.admin.toolkitTargets.column.calls": "الاستدعاءات في {{days}} يومًا",
   "pages.admin.toolkitTargets.column.project": "المشروع",
   "pages.admin.toolkitTargets.column.targets": "الأهداف المرصودة",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "ما الذي يُترك خارج النسخة؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "تعذّرت استعادة {{count}}: لا يحق لك كتابة بيانات الاعتماد هذه، أو أن نوعها غير مسموح به هنا.",
   "projectBackup.job.credentialsCleanupFailed": "لم تكتمل الاستعادة. تعذّرت إزالة بعض بيانات الاعتماد التي أضافتها. تحمل علامة هذه الاستعادة؛ احذفها في صفحة بيانات الاعتماد.",
-  "projectBackup.partial.titleDone": "اكتملت، لكن فشلت هذه الأجزاء",
-  "features.toolkits.toolBase.enumField.noChoice": "الافتراضي للمنصة"
+  "projectBackup.partial.titleDone": "اكتملت، لكن فشلت هذه الأجزاء"
 }

@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "La lista de destinos permitidos ha crecido: hace falta aprobar de nuevo.",
   "features.chatMessages.hitl.target": "Va a: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "Los repositorios o proyectos que puede usar este kit de herramientas, separados por comas. Déjalo vacío para cualquier destino al que llegue la credencial.",
+  "features.toolkits.toolBase.enumField.noChoice": "Predeterminado de la plataforma",
   "pages.admin.toolkitTargets.column.calls": "Llamadas en {{days}} días",
   "pages.admin.toolkitTargets.column.project": "Proyecto",
   "pages.admin.toolkitTargets.column.targets": "Destinos vistos",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "¿Qué queda fuera?",
   "projectBackup.cannotRestore.credentialNotAllowed": "No se pueden restaurar {{count}}: no tienes permiso para escribir esta credencial, o su tipo no está permitido aquí.",
   "projectBackup.job.credentialsCleanupFailed": "La restauración no terminó. No se pudieron eliminar algunas credenciales que había añadido. Llevan la marca de esta restauración; elimínalas en la página de credenciales.",
-  "projectBackup.partial.titleDone": "Listo, pero estas partes fallaron",
-  "features.toolkits.toolBase.enumField.noChoice": "Predeterminado de la plataforma"
+  "projectBackup.partial.titleDone": "Listo, pero estas partes fallaron"
 }

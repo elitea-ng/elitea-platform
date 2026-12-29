@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "Список разрешённых целей расширился: нужно повторное одобрение.",
   "features.chatMessages.hitl.target": "Назначение: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "Репозитории или проекты, которые может использовать этот набор инструментов, через запятую. Оставьте пустым, чтобы разрешить любую цель, доступную учётным данным.",
+  "features.toolkits.toolBase.enumField.noChoice": "По умолчанию платформы",
   "pages.admin.toolkitTargets.column.calls": "Вызовов за {{days}} дн.",
   "pages.admin.toolkitTargets.column.project": "Проект",
   "pages.admin.toolkitTargets.column.targets": "Замеченные цели",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "Что не включается?",
   "projectBackup.cannotRestore.credentialNotAllowed": "Не удаётся восстановить {{count}}: у вас нет права записывать эти учётные данные, либо их тип здесь не разрешён.",
   "projectBackup.job.credentialsCleanupFailed": "Восстановление не завершено. Часть добавленных им учётных данных не удалось удалить. Они помечены этим восстановлением; удалите их на странице учётных данных.",
-  "projectBackup.partial.titleDone": "Готово, но эти части не выполнены",
-  "features.toolkits.toolBase.enumField.noChoice": "По умолчанию платформы"
+  "projectBackup.partial.titleDone": "Готово, но эти части не выполнены"
 }

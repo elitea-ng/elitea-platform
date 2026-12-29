@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "فهرست هدف‌های مجاز بزرگ‌تر شد: تأیید دوباره لازم است.",
   "features.chatMessages.hitl.target": "مقصد: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "مخزن‌ها یا پروژه‌هایی که این جعبه‌ابزار می‌تواند استفاده کند، با ویرگول جدا شوند. برای هر هدفی که اعتبارنامه به آن می‌رسد، خالی بگذارید.",
+  "features.toolkits.toolBase.enumField.noChoice": "پیش‌فرض پلتفرم",
   "pages.admin.toolkitTargets.column.calls": "فراخوانی‌ها در {{days}} روز",
   "pages.admin.toolkitTargets.column.project": "پروژه",
   "pages.admin.toolkitTargets.column.targets": "هدف‌های دیده‌شده",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "چه چیزی کنار گذاشته می‌شود؟",
   "projectBackup.cannotRestore.credentialNotAllowed": "بازیابی {{count}} مورد ممکن نیست: اجازهٔ نوشتن این اعتبارنامه را ندارید، یا نوع آن اینجا مجاز نیست.",
   "projectBackup.job.credentialsCleanupFailed": "بازیابی کامل نشد. حذف برخی از اعتبارنامه‌هایی که افزوده بود ممکن نشد. آن‌ها نشان این بازیابی را دارند؛ آن‌ها را در صفحهٔ اعتبارنامه‌ها حذف کنید.",
-  "projectBackup.partial.titleDone": "انجام شد، اما این بخش‌ها ناموفق بودند",
-  "features.toolkits.toolBase.enumField.noChoice": "پیش‌فرض پلتفرم"
+  "projectBackup.partial.titleDone": "انجام شد، اما این بخش‌ها ناموفق بودند"
 }

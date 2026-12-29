@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "A lista de destinos permitidos cresceu: é preciso aprovar de novo.",
   "features.chatMessages.hitl.target": "Vai para: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "Os repositórios ou projetos que este toolkit pode usar, separados por vírgulas. Deixe em branco para qualquer destino que a credencial alcance.",
+  "features.toolkits.toolBase.enumField.noChoice": "Padrão da plataforma",
   "pages.admin.toolkitTargets.column.calls": "Chamadas em {{days}} dias",
   "pages.admin.toolkitTargets.column.project": "Projeto",
   "pages.admin.toolkitTargets.column.targets": "Destinos vistos",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "O que fica de fora?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} não podem ser restaurados: você não pode gravar esta credencial, ou o tipo dela não é permitido aqui.",
   "projectBackup.job.credentialsCleanupFailed": "A restauração não foi concluída. Algumas credenciais que ela havia adicionado não puderam ser removidas. Elas têm a marca desta restauração; exclua-as na página de credenciais.",
-  "projectBackup.partial.titleDone": "Concluído, mas estas partes falharam",
-  "features.toolkits.toolBase.enumField.noChoice": "Padrão da plataforma"
+  "projectBackup.partial.titleDone": "Concluído, mas estas partes falharam"
 }

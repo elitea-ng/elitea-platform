@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "허용된 대상 목록이 늘어났습니다. 다시 승인해야 합니다.",
   "features.chatMessages.hitl.target": "전달 대상: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "이 툴킷이 사용할 수 있는 리포지토리 또는 프로젝트를 쉼표로 구분해 입력하세요. 비워 두면 자격 증명이 닿는 모든 대상이 허용됩니다.",
+  "features.toolkits.toolBase.enumField.noChoice": "플랫폼 기본값",
   "pages.admin.toolkitTargets.column.calls": "{{days}}일간 호출",
   "pages.admin.toolkitTargets.column.project": "프로젝트",
   "pages.admin.toolkitTargets.column.targets": "확인된 대상",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "무엇이 제외되나요?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}}개를 복원할 수 없습니다. 이 자격 증명을 쓸 권한이 없거나 이 유형은 여기서 허용되지 않습니다.",
   "projectBackup.job.credentialsCleanupFailed": "복원이 완료되지 않았습니다. 추가된 자격 증명 중 일부를 제거하지 못했습니다. 이 복원의 표시가 붙어 있으니 자격 증명 페이지에서 삭제하세요.",
-  "projectBackup.partial.titleDone": "완료됨, 다만 다음 부분은 실패했습니다",
-  "features.toolkits.toolBase.enumField.noChoice": "플랫폼 기본값"
+  "projectBackup.partial.titleDone": "완료됨, 다만 다음 부분은 실패했습니다"
 }

@@ -11371,6 +11371,7 @@
   "agents.delegation.targetsGrown": "The list of allowed targets grew: re-approval needed.",
   "features.chatMessages.hitl.target": "Goes to: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "The repositories or projects this toolkit may use, separated by commas. Leave empty for any target the credential reaches.",
+  "features.toolkits.toolBase.enumField.noChoice": "Platform default",
   "pages.admin.toolkitTargets.column.calls": "Calls in {{days}} days",
   "pages.admin.toolkitTargets.column.project": "Project",
   "pages.admin.toolkitTargets.column.targets": "Targets seen",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "What is left out?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} cannot be restored: you may not write this credential, or its type is not allowed here.",
   "projectBackup.job.credentialsCleanupFailed": "The restore did not finish. Some credentials it had added could not be removed. They carry the mark of this restore; delete them on the credentials page.",
-  "projectBackup.partial.titleDone": "Done, but these parts failed",
-  "features.toolkits.toolBase.enumField.noChoice": "Platform default"
+  "projectBackup.partial.titleDone": "Done, but these parts failed"
 }

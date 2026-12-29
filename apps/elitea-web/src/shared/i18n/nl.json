@@ -11370,6 +11370,7 @@
   "agents.delegation.targetsGrown": "De lijst met toegestane doelen is gegroeid: opnieuw goedkeuren is nodig.",
   "features.chatMessages.hitl.target": "Gaat naar: {{target}}",
   "features.toolkits.toolBase.arrayFieldInput.allowedTargetsHint": "De repositories of projecten die deze toolkit mag gebruiken, gescheiden door komma's. Laat leeg voor elk doel dat de credential bereikt.",
+  "features.toolkits.toolBase.enumField.noChoice": "Platformstandaard",
   "pages.admin.toolkitTargets.column.calls": "Aanroepen in {{days}} dagen",
   "pages.admin.toolkitTargets.column.project": "Project",
   "pages.admin.toolkitTargets.column.targets": "Waargenomen doelen",
@@ -12283,6 +12284,5 @@
   "projectBackup.leftOut.link": "Wat wordt weggelaten?",
   "projectBackup.cannotRestore.credentialNotAllowed": "{{count}} kunnen niet worden hersteld: je mag deze inloggegevens niet schrijven, of het type is hier niet toegestaan.",
   "projectBackup.job.credentialsCleanupFailed": "Het herstel is niet voltooid. Sommige inloggegevens die het had toegevoegd, konden niet worden verwijderd. Ze dragen de markering van dit herstel; verwijder ze op de pagina met inloggegevens.",
-  "projectBackup.partial.titleDone": "Klaar, maar deze onderdelen zijn mislukt",
-  "features.toolkits.toolBase.enumField.noChoice": "Platformstandaard"
+  "projectBackup.partial.titleDone": "Klaar, maar deze onderdelen zijn mislukt"
 }
