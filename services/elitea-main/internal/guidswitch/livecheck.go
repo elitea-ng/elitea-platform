@@ -102,6 +102,7 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 		}
 	}
 	var found []string
+	touched := 0
 	for i, tg := range targets {
 		if scanCtx.Err() != nil {
 			for _, rest := range targets[i:] {
@@ -110,6 +111,14 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 			break
 		}
 		for _, qualified := range tg.qualified {
+			// A transaction holds every lock it took: a new one for each batch of tables,
+			// or the scan of about 1,000 projects runs out of locks (see readTx in check.go).
+			if touched++; touched%checkBatch == 0 {
+				_ = tx.Rollback(context.WithoutCancel(ctx))
+				if tx, err = pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}); err != nil {
+					return result, err
+				}
+			}
 			if exists, err := tableExists(scanCtx, tx, qualified); err != nil {
 				if scanCtx.Err() != nil {
 					break
