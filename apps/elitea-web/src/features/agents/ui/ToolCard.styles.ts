@@ -177,7 +177,9 @@ export const attentionIconSx: SxProps<Theme> = (theme: Theme) => ({
  * has a fixed height, so the row cannot live in it: it would run out of the card.
  */
 export const keepReadyRowSx: SxProps<Theme> = (theme: Theme) => ({
-  padding: '0.25rem 1rem 0.75rem',
+  pt: 0.5,
+  px: 2,
+  pb: 1.5,
   minWidth: 0,
   borderTop: `0.0625rem solid ${theme.vars.palette.border.table}`,
 });
