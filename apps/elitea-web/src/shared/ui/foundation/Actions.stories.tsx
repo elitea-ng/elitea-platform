@@ -38,6 +38,7 @@ interface ButtonRow {
 /** Each variant of `shared/brand/mui-overrides/MuiButton.ts`; `elitea` takes four colours. */
 const BUTTONS: readonly ButtonRow[] = [
   { label: 'contained', props: { variant: 'contained' } },
+  { label: 'contained · ring in the centre', props: { variant: 'contained', loadingPosition: 'center' } },
   { label: 'secondary', props: { variant: 'secondary' } },
   { label: 'tertiary', props: { variant: 'tertiary' } },
   { label: 'special', props: { variant: 'special' } },
@@ -119,12 +120,22 @@ export const ButtonPage: Story = {
   ),
   // Hover, keyboard focus, press and disabled of the primary button are drawn: each has a look of its own.
   // The theme gives keyboard focus the fill of hover, not only the shadow that MUI adds.
+  // While it loads, a filled button keeps its fill, and its ring has the colour of its label.
+  // A ring in the centre replaces the label: the label is transparent.
   play: async ({ canvasElement }) => {
     await expectDrawn(canvasElement, 'contained', ['hover', 'keyboard focus', 'pressed', 'disabled']);
     const fillOf = (state: string) =>
       getComputedStyle(within(cellOf(canvasElement, 'contained', state)).getByRole('button')).backgroundColor;
     await expect(fillOf('keyboard focus')).toBe(fillOf('hover'));
     await expect(fillOf('keyboard focus')).not.toBe(fillOf('default'));
+    for (const row of ['contained', 'alarm', 'neutral', 'positive', 'maxi · circle for an icon', 'elitea · primary', 'elitea · alarm']) {
+      const buttonIn = (state: string) => within(cellOf(canvasElement, row, state)).getByRole('button');
+      const ready = getComputedStyle(buttonIn('default'));
+      await expect(getComputedStyle(buttonIn('loading')).backgroundColor, row).toBe(ready.backgroundColor);
+      await expect(getComputedStyle(within(buttonIn('loading')).getByRole('progressbar')).color, row).toBe(ready.color);
+    }
+    const centred = within(cellOf(canvasElement, 'contained · ring in the centre', 'loading')).getByRole('button');
+    await expect(getComputedStyle(centred).color).toMatch(/, 0\)$/);
   },
 };
 
