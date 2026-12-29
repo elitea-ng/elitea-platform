@@ -500,7 +500,7 @@ func (h *Handler) admitThread(
 	turn := handoffcontinue.ThreadTurn{
 		ProjectID: request.ProjectID, ConversationUUID: target.conversation(), ActorUserID: request.ActorUserID,
 		QuestionID: questionID, Prompt: text, Grant: storedGrant(target.Grant).request(),
-		TriggerOrigin: executionTriggerOrigin(request.Origin), Run: run,
+		TriggerOrigin: executionTriggerOrigin(request.Origin), Run: run, TimeZone: request.TimeZone,
 	}
 	if request.Authority != nil {
 		// A governed run: the mandate binds the version, so the thread's

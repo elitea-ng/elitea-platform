@@ -125,7 +125,9 @@ const READS: Record<string, string[]> = {
     'MuiButton | outlined error | borderColor',
     'MuiFormLabel | root | &.-error | color',
     'MuiFormLabel | asterisk | &.-error | color',
+    'MuiLink | error | textDecorationColor',
     'MuiTextField | standard | & .FormLabel-root.-error | color',
+    'MuiTypography | error | color',
   ],
   dangerFill: [
     'MuiAlert | filled error | backgroundColor',

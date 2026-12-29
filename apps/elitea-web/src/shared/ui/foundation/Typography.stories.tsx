@@ -120,6 +120,12 @@ export const TypographyPage: Story = {
             ))}
           </Box>
         </Example>
+        {/* The accessibility check of the page reads it in both schemes: the red of a fill fails on the dark one. */}
+        <Example label="Error message">
+          <Typography variant="bodyMedium" color="error">
+            The change was not saved. Try again.
+          </Typography>
+        </Example>
       </Schemes>
     </BrandPage>
   ),

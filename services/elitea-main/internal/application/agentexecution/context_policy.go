@@ -44,6 +44,9 @@ type FrozenContextPolicy struct {
 	TaskLLM      json.RawMessage
 	Settings     json.RawMessage
 	SummaryModel *runtimev1.SummaryModelSnapshotV1
+	// RunClock is the date the paused run started with (issue 4932); nil for a
+	// run admitted before runs had one.
+	RunClock json.RawMessage
 }
 
 // WithContextPolicy wires settings delivery before the service accepts requests.
@@ -109,15 +112,16 @@ func (service *CurrentApplicationStartService) loadContinuationContext(
 	return &policy, nil
 }
 
-func restoreContinuationContext(policy *FrozenContextPolicy, input *runtimev1.AgentExecutionInputV1) {
+func restoreContinuationContext(policy *FrozenContextPolicy, input *runtimev1.AgentExecutionInputV1) error {
 	if policy == nil {
-		return
+		return nil
 	}
 	input.ContextSettings = bytes.Clone(policy.Settings)
 	input.SummaryModel = nil
 	if policy.SummaryModel != nil {
 		input.SummaryModel = proto.Clone(policy.SummaryModel).(*runtimev1.SummaryModelSnapshotV1)
 	}
+	return restoreRunClock(input, policy.RunClock)
 }
 
 func (service *CurrentApplicationStartService) revalidateContinuationSummaryModel(

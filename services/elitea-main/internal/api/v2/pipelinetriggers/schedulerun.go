@@ -287,6 +287,7 @@ func (h *Handler) fireSchedule(
 		VersionID:   schedule.VersionID,
 		Input:       scheduledPipelineInput(schedule.UserInput),
 		Origin:      OriginSchedule,
+		TimeZone:    scheduleZoneOf(schedule.Timezone).String(),
 		ScheduleID:  schedule.ID,
 		Authority:   authority,
 		Resolution:  resolution,

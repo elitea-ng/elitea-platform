@@ -484,6 +484,43 @@ func TestAScheduleWithNoInputDispatches(t *testing.T) {
 	}
 }
 
+// TestAScheduledRunIsToldTheDateInTheScheduleZone: issue 4932. A schedule's
+// own zone is the zone of the date its agents are told, and a schedule with
+// none runs on UTC.
+func TestAScheduledRunIsToldTheDateInTheScheduleZone(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		timezone any
+		want     string
+	}{
+		{"a zone of its own", "Asia/Tokyo", "Asia/Tokyo"},
+		{"no zone", nil, "UTC"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
+			payload := map[string]any{"cron": "*/5 * * * *", "active": true, "input": "go"}
+			if tc.timezone != nil {
+				payload["timezone"] = tc.timezone
+			}
+			body, _ := json.Marshal(payload)
+			response := h.do(t, http.MethodPut,
+				fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), string(body), nil)
+			if response.Code != http.StatusOK {
+				t.Fatalf("save schedule: status = %d, body = %s", response.Code, response.Body.String())
+			}
+			now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
+			if result, err := h.handler.RunDueSchedules(context.Background(), now); err != nil || result.Dispatched != 1 {
+				t.Fatalf("tick: %+v, %v", result, err)
+			}
+			request, ok := h.start.last()
+			if !ok || request.TimeZone != tc.want {
+				t.Fatalf("time zone of the dispatch = %q (present=%v), want %q", request.TimeZone, ok, tc.want)
+			}
+		})
+	}
+}
+
 // TestMaintenanceSuppressesDispatchAndStampsNothing. This is the rule that
 // makes a maintenance window recoverable.
 func TestMaintenanceSuppressesDispatchAndStampsNothing(t *testing.T) {

@@ -7,6 +7,7 @@ import { StaticPipelineRootContinuation, StaticPipelineToolsContinuation, Static
 import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import { browserTimeZone } from '@/shared/ui/cron/timezone';
 
 import type { ChatParticipantWire } from '../lib/wire';
 import { type ChatId, type ProjectId } from '@elitea/client-core/ids';
@@ -199,7 +200,8 @@ export async function regenerate(params: RegenerateParams): Promise<AgentExecuti
   const query = executionContract ? `?execution_contract=${encodeURIComponent(executionContract)}` : '';
   return fetchData<AgentExecutionStart>(`/elitea_core/regenerate/prompt_lib/${String(projectId)}/${String(id)}${query}`, {
     method: 'POST',
-    body: JSON.stringify(body),
+    // The agents of the turn are told the date in the person's zone (issue 4932).
+    body: JSON.stringify({ time_zone: browserTimeZone(), ...body }),
     headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -262,7 +264,8 @@ export async function startAgentExecution(params: StartAgentExecutionParams): Pr
   const { projectId, conversationUuid, contract, body } = params;
   return fetchData<AgentExecutionStart>(
     `/elitea_core/messages/prompt_lib/${String(projectId)}/${conversationUuid}?execution_contract=${encodeURIComponent(contract)}`,
-    { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } },
+    // The agents of the turn are told the date in the person's zone (issue 4932).
+    { method: 'POST', body: JSON.stringify({ time_zone: browserTimeZone(), ...body }), headers: { 'Content-Type': 'application/json' } },
   );
 }
 

@@ -62,7 +62,7 @@ function ValidationReport({ state }: { readonly state: SkillPublishingState }): 
     return (
       <Box sx={{ mt: 2 }}>
         <LinearProgress />
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('skills.publish.validating', 'Running the pre-publish checks…')}
         </Typography>
       </Box>
@@ -87,7 +87,7 @@ function ValidationReport({ state }: { readonly state: SkillPublishingState }): 
       )}
       <IssueList title={t('skills.publish.warnings', 'Warnings')} issues={state.report.warnings} severity="warning" />
       {!state.report.ai_validation_available && (
-        <Typography variant="bodySmall" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+        <Typography variant="bodySmall" sx={{ display: 'block', mt: 1 }}>
           {t(
             'skills.publish.deterministicOnly',
             'Deterministic checks only — this deployment runs no AI review before publishing.',
@@ -152,7 +152,7 @@ export function PublishSkillModal({ state }: { readonly state: SkillPublishingSt
       actions={{ node: <PublishActions state={state} /> }}
       content={
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t(
               'skills.publish.explain',
               'Publishing snapshots this version under a new name and copies it into the public skill catalog.',

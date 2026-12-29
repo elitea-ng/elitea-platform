@@ -337,6 +337,9 @@ pub(crate) struct WorkerSubAgents {
     /// Claim-fenced lease used to open child-scoped steering queues (`SubAgentSteeringSource`).
     /// Only set by ordinary runs (`ordinary.rs`); pipelines never supply one.
     pub(crate) steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+    /// The run's date (issue 4932): each message a child receives carries
+    /// it, the same text on every message of the run.
+    pub(crate) run_clock: Option<elitea_agent_runtime::run_clock::RunClock>,
 }
 
 impl WorkerSubAgents {
@@ -481,6 +484,10 @@ impl SubAgentHost for WorkerSubAgents {
     }
     async fn toolsets(&self, _child: &ChildIdentity) -> Result<Vec<Arc<dyn Toolset>>, HostError> {
         Ok(self.toolsets.clone())
+    }
+
+    fn run_clock(&self) -> Option<elitea_agent_runtime::run_clock::RunClock> {
+        self.run_clock.clone()
     }
 
     fn toolset_lists_statically(&self, toolset: &str) -> bool {

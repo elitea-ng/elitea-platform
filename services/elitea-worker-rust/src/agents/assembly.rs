@@ -83,6 +83,9 @@ pub(crate) struct OrdinaryNoToolProfile {
     /// agent page: the toolkits, then the modules. Only the root agent of a
     /// run carries any; a nested agent's tools are deferred by its own model.
     keep_ready: Vec<String>,
+    /// The run's date (issue 4932), the same for the root and every nested
+    /// agent: what `{{current_date}}` renders.
+    run_clock: Option<elitea_agent_runtime::run_clock::RunClock>,
     instruction_plan: super::instruction_authority::InstructionPlan,
     /// The version's `meta.edit_format` (`auto`, `str_replace`, `patch`),
     /// when it names one: with the model it picks the workspace's edit
@@ -365,6 +368,7 @@ impl OrdinaryNoToolProfile {
             internal_tools,
             image_input: false,
             keep_ready: Vec::new(),
+            run_clock: request.payload.run_clock.clone(),
             instruction_plan: super::instruction_authority::InstructionPlan::admit(request)?,
             edit_format: application_edit_format(request),
             output_contract: None,
@@ -444,6 +448,7 @@ impl OrdinaryNoToolProfile {
             step_compaction: common.step_compaction,
             internal_tools,
             image_input: application_supports_vision(request),
+            run_clock: request.payload.run_clock.clone(),
             keep_ready: super::keep_ready::kept_groups(
                 &request.payload.keep_ready_toolkits,
                 &request.payload.keep_ready_modules,
@@ -493,16 +498,7 @@ impl OrdinaryNoToolProfile {
         fallback: &Self,
         expected_agent_type: &'static str,
     ) -> Result<Self, NativeAgentAssemblyError> {
-        match version.get("agent_type") {
-            None if expected_agent_type == "agent" => {}
-            Some(Value::String(value)) if value == expected_agent_type => {}
-            Some(Value::String(_)) => {
-                return Err(unsupported_profile_because(
-                    "nested version agent_type does not match expected type",
-                ));
-            }
-            Some(_) | None => return Err(invalid_profile()),
-        }
+        check_nested_agent_type(version, expected_agent_type)?;
         validate_feature_array(version.get("tools"), true)?;
         let internal_tools = internal_tools_from_version(version)?;
         validate_feature_array(version.get("skills"), false)?;
@@ -510,7 +506,8 @@ impl OrdinaryNoToolProfile {
         // Render stored defaults for the frozen base profile. ApplicationAgentTool
         // re-renders the original template with declared per-call overrides on a
         // local profile clone, including when rebuilding an interrupted child.
-        let variables = AgentVariables::admit(version, None)?;
+        let variables =
+            AgentVariables::admit(version, None)?.with_run_clock(fallback.run_clock.clone());
         let instructions = version
             .get("instructions")
             .and_then(Value::as_str)
@@ -527,29 +524,7 @@ impl OrdinaryNoToolProfile {
         Ok(Self {
             image_generation_model: fallback.image_generation_model.clone(),
             summary_model: fallback.summary_model.clone(),
-            context_budget: {
-                let limits = match version.get("model_context_limits") {
-                    Some(value) => {
-                        Some(serde_json::from_value(value.clone()).map_err(|_| invalid_profile())?)
-                    }
-                    None if model.model_name == fallback.model_name
-                        && model.model_project_id == fallback.model_project_id =>
-                    {
-                        fallback.context_budget.map(|budget| budget.limits)
-                    }
-                    None => None,
-                };
-                match (limits, fallback.context_budget) {
-                    (Some(limits), Some(budget)) => {
-                        Some(budget.for_model(limits, model.max_tokens)?)
-                    }
-                    _ => super::context_budget::RequestContextBudget::resolve(
-                        limits,
-                        &Map::new(),
-                        model.max_tokens,
-                    )?,
-                }
-            },
+            context_budget: nested_context_budget(version, fallback, &model)?,
             kind: AgentExecutionKind::Application,
             instructions: model.instructions,
             model_name: model.model_name,
@@ -567,6 +542,7 @@ impl OrdinaryNoToolProfile {
             step_compaction: None,
             internal_tools,
             image_input: false,
+            run_clock: fallback.run_clock.clone(),
             // The nested agent's OWN choice, from its own version (never the
             // parent's), kept ready against the input of ITS model: the
             // toolkits and modules its own version lists (ADR-0073). Main puts
@@ -1617,7 +1593,8 @@ fn application_model_for_agent_type(
         .map_err(internal_tool_profile_error)?;
     validate_feature_array(version.get("skills"), false)?;
     validate_application_meta(version.get("meta"))?;
-    let variables = AgentVariables::admit(version, Some(participant_variables))?;
+    let variables = AgentVariables::admit(version, Some(participant_variables))?
+        .with_run_clock(request.payload.run_clock.clone());
     let instructions = version
         .get("instructions")
         .and_then(Value::as_str)
@@ -1823,7 +1800,9 @@ fn adhoc_model(
     // `variables: []` (`clients/client.py:1270-1280`) and still runs the
     // react path — so the prompt IS rendered, with `current_date` as the only
     // defined name, and every other placeholder survives verbatim.
-    let rendered = AgentVariables::default().render(instructions);
+    let rendered = AgentVariables::default()
+        .with_run_clock(request.payload.run_clock.clone())
+        .render(instructions);
     let rendered = adhoc_persona_instructions(&request.payload.persona, rendered);
     let instructions = rendered.as_str();
     let kwargs = request
@@ -1973,6 +1952,47 @@ fn apply_skill_run_settings(
 
 /// A nested version's model: its own `llm_settings`, or the parent's model
 /// when it declares none (absent, null or an empty object).
+/// The nested agent's version must be the type its caller expects.
+fn check_nested_agent_type(
+    version: &Map<String, Value>,
+    expected_agent_type: &str,
+) -> Result<(), NativeAgentAssemblyError> {
+    match version.get("agent_type") {
+        None if expected_agent_type == "agent" => Ok(()),
+        Some(Value::String(value)) if value == expected_agent_type => Ok(()),
+        Some(Value::String(_)) => Err(unsupported_profile_because(
+            "nested version agent_type does not match expected type",
+        )),
+        Some(_) | None => Err(invalid_profile()),
+    }
+}
+
+/// The context budget of a nested agent: its own model's limits, or the
+/// parent's when it keeps the parent's model.
+fn nested_context_budget(
+    version: &Map<String, Value>,
+    fallback: &OrdinaryNoToolProfile,
+    model: &ValidatedModel,
+) -> Result<Option<super::context_budget::RequestContextBudget>, NativeAgentAssemblyError> {
+    let limits = match version.get("model_context_limits") {
+        Some(value) => Some(serde_json::from_value(value.clone()).map_err(|_| invalid_profile())?),
+        None if model.model_name == fallback.model_name
+            && model.model_project_id == fallback.model_project_id =>
+        {
+            fallback.context_budget.map(|budget| budget.limits)
+        }
+        None => None,
+    };
+    match (limits, fallback.context_budget) {
+        (Some(limits), Some(budget)) => Ok(Some(budget.for_model(limits, model.max_tokens)?)),
+        _ => super::context_budget::RequestContextBudget::resolve(
+            limits,
+            &Map::new(),
+            model.max_tokens,
+        ),
+    }
+}
+
 fn nested_model(
     version: &Map<String, Value>,
     fallback: &OrdinaryNoToolProfile,

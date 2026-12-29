@@ -45404,6 +45404,9 @@
                 "type": "string",
                 "format": "uuid"
               },
+              "time_zone": {
+                "type": "string"
+              },
               "unattended": {
                 "type": "object",
                 "properties": {
@@ -47819,6 +47822,9 @@
               "regeneration_id": {
                 "type": "string",
                 "format": "uuid"
+              },
+              "time_zone": {
+                "type": "string"
               },
               "updated_items": {
                 "type": "array",

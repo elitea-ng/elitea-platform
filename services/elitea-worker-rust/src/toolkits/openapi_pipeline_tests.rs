@@ -320,5 +320,6 @@ fn resume_payload(authorize: bool, resource: &str) -> AgentExecutionPayload {
         image_generation_model: None,
         keep_ready_toolkits: Vec::new(),
         keep_ready_modules: Vec::new(),
+        run_clock: None,
     }
 }

@@ -90,7 +90,6 @@ function SkillCard({
         <Typography variant="labelMedium">{skill.name}</Typography>
         <Typography
           variant="bodySmall"
-          color="text.secondary"
           sx={{ display: 'block', mt: 0.5 }}
         >
           {skill.description}
@@ -136,7 +135,6 @@ function CatalogStatus({
     return (
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
       >
         {t('skills.public.empty', 'No skills have been published to the catalog yet.')}
       </Typography>

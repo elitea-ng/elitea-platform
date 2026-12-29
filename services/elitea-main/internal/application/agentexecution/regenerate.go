@@ -80,6 +80,9 @@ type CurrentRegenerationRequest struct {
 	RequestedParticipantID objectids.ParticipantID
 	LLMSettings            json.RawMessage
 	MCPTokens              json.RawMessage
+	// TimeZone is the IANA zone of the person's device (issue 4932); see
+	// CurrentApplicationStartRequest.TimeZone.
+	TimeZone string
 	// EditedQuestion is the rewritten question this regeneration runs from
 	// (issue 980), or the zero value for the ordinary retry. Its presence is
 	// what makes a regeneration an EDIT: the turn runs from `Text` instead of
@@ -311,7 +314,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 	switch target.Kind {
 	case CurrentRegenerationApplication:
 		start := CurrentApplicationStartRequest{
-			MCPTokens: request.MCPTokens,
+			MCPTokens: request.MCPTokens, TimeZone: request.TimeZone,
 			ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 			ConversationUUID:    target.ConversationUUID,
 			TargetParticipantID: target.TargetParticipantID,
@@ -394,7 +397,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 			ConversationUUID:    target.ConversationUUID,
 			TargetParticipantID: target.TargetParticipantID,
 			QuestionID:          target.QuestionID, UserInput: userInput,
-			LLMSettings: request.LLMSettings,
+			LLMSettings: request.LLMSettings, TimeZone: request.TimeZone,
 		}
 		resolved, err := service.adhocResolver.ResolveCurrentAdhoc(ctx, start)
 		if err != nil {

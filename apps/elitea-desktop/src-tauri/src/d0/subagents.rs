@@ -148,6 +148,8 @@ pub struct DesktopSubAgents {
     checkouts: Option<Arc<dyn ChildCheckouts>>,
     /// What a brief may name besides the model's last request (#1827).
     view: BriefView,
+    /// The turn's date: a child's message carries it too (issue 4932).
+    clock: Option<elitea_agent_runtime::run_clock::RunClock>,
 }
 
 impl DesktopSubAgents {
@@ -168,7 +170,15 @@ impl DesktopSubAgents {
             lineages: std::sync::Mutex::new(Vec::new()),
             checkouts: None,
             view: BriefView::default(),
+            clock: None,
         }
+    }
+
+    /// Tell every child the turn's date.
+    #[must_use]
+    pub fn with_run_clock(mut self, clock: elitea_agent_runtime::run_clock::RunClock) -> Self {
+        self.clock = Some(clock);
+        self
     }
 
     /// Check briefs against `view` (the turn's images) too (#1827).
@@ -255,6 +265,10 @@ impl SubAgentHost for DesktopSubAgents {
 
     async fn toolsets(&self, child: &ChildIdentity) -> Result<Vec<Arc<dyn Toolset>>, HostError> {
         Ok(self.observed(child, &self.toolsets))
+    }
+
+    fn run_clock(&self) -> Option<elitea_agent_runtime::run_clock::RunClock> {
+        self.clock.clone()
     }
 
     fn supports_worktree_isolation(&self) -> bool {

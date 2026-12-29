@@ -206,3 +206,25 @@ func TestThreadHandedOffAndRunActive(t *testing.T) {
 		t.Fatalf("active = %v, %v", active, err)
 	}
 }
+
+// Issue 4932: a scheduled turn on a handed-off thread is told the date in the
+// schedule's zone, whether the thread's participant is an agent or not.
+func TestStartThreadTurnPassesTheSchedulesZoneOn(t *testing.T) {
+	for _, agent := range []bool{true, false} {
+		starter := &recordingStarter{}
+		turn := threadTurn()
+		turn.TimeZone = "Asia/Tokyo"
+		if _, err := threadService(&fakeThreads{target: idleThread(agent, 5)}, starter).StartThreadTurn(context.Background(), turn); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if agent {
+			got = starter.applications[0].TimeZone
+		} else {
+			got = starter.adhoc[0].TimeZone
+		}
+		if got != "Asia/Tokyo" {
+			t.Fatalf("agent=%v: time zone = %q, want Asia/Tokyo", agent, got)
+		}
+	}
+}
