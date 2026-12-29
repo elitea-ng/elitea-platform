@@ -16,8 +16,9 @@ type Rule = Record<string, unknown>;
 /** The entry of a variant: its ring, and the button while it works; the lint bans MUI's class names here. */
 function entryOf(name: string): { ring: Rule; busy: Rule | undefined; centre: Rule | undefined } {
   const entry = MuiButtonBusyVariants.find(({ props }) => Object.values(props).join(' ') === name);
-  if (typeof entry?.style !== 'function') throw new Error(`no entry for ${name}`);
-  const rules = Object.entries((entry.style as (arg: unknown) => Record<string, Rule>)({ theme }));
+  if (!entry) throw new Error(`no entry for ${name}`);
+  const style: unknown = typeof entry.style === 'function' ? (entry.style as (arg: unknown) => unknown)({ theme }) : entry.style;
+  const rules = Object.entries(style as Record<string, Rule>);
   const rule = (match: (key: string) => boolean): Rule | undefined => rules.find(([key]) => match(key))?.[1];
   const ring = rule((key) => key.startsWith('& ') && key.includes('CircularProgress'));
   if (!ring) throw new Error(`no ring for ${name}`);
@@ -27,6 +28,7 @@ function entryOf(name: string): { ring: Rule; busy: Rule | undefined; centre: Ru
 const FILLED = [
   ['contained', theme.vars.palette.background.button.primary.default, theme.vars.palette.role.onPrimary],
   ['elitea primary', theme.vars.palette.background.button.primary.default, theme.vars.palette.role.onPrimary],
+  ['special', theme.vars.palette.background.button.special.default, theme.vars.palette.text.button.specialDefault],
   ['maxi', theme.vars.palette.background.button.maxi.default, theme.vars.palette.role.onPrimary],
   ['neutral', theme.vars.palette.background.button.neutral.default, theme.vars.palette.role.onPrimary],
   ['positive', theme.vars.palette.background.button.positive.default, theme.vars.palette.role.onPrimary],
@@ -39,12 +41,19 @@ describe('the progress ring inside a button', () => {
     expect(entryOf('').ring).toEqual({ color: theme.vars.palette.role.primaryText });
   });
 
-  it('hides the label below a ring in the centre', () => {
-    expect(entryOf('').centre).toEqual({ color: 'transparent' });
+  it('hides the label and its icons below a ring in the centre', () => {
+    const { color, ...icons } = entryOf('').centre ?? {};
+    expect(color).toBe('transparent');
+    expect(Object.keys(icons).join()).toMatch(/startIcon.*endIcon/);
+    expect(Object.values(icons)).toEqual([{ visibility: 'hidden' }]);
+  });
+
+  it('keeps the colour of the alert that the button stands on', () => {
+    expect(entryOf('text inherit')).toMatchObject({ busy: { color: 'inherit' }, ring: { color: 'currentColor' } });
   });
 
   it('comes before the entries of the filled buttons, which win over it', () => {
-    expect(MuiButtonBusyVariants.map(({ props }) => Object.values(props).join(' '))).toEqual(['', ...FILLED.map(([name]) => name)]);
+    expect(MuiButtonBusyVariants.map(({ props }) => Object.values(props).join(' '))).toEqual(['', ...FILLED.map(([name]) => name), 'text inherit']);
   });
 
   it.each(FILLED)('%s keeps its fill and its label while it works, and the ring has the colour of the label', (name, fill, label) => {
@@ -57,11 +66,14 @@ describe('the progress ring inside a button', () => {
     const palette = theme.colorSchemes[scheme]?.palette;
     if (!palette) throw new Error(`no ${scheme} scheme`);
     const { button: fills, default: page, paper } = palette.background;
-    for (const [name, ground] of Object.entries({ page, paper, plain: washOver(fills.default, page), plainOnPaper: washOver(fills.default, paper) })) {
+    for (const [name, ground] of Object.entries({ page, paper, plain: washOver(fills.default, page), plainOnPaper: washOver(fills.default, paper), secondary: washOver(fills.secondary.default, page), secondaryOnPaper: washOver(fills.secondary.default, paper) })) {
       expect(contrastRatio(palette.role.primaryText, ground), name).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
     }
     for (const [name, ground] of Object.entries({ primary: fills.primary.default, maxi: fills.maxi.default, neutral: fills.neutral.default, positive: fills.positive.default })) {
       expect(contrastRatio(palette.role.onPrimary, ground), name).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
+    }
+    for (const ground of [page, paper]) {
+      expect(contrastRatio(palette.text.button.specialDefault, washOver(fills.special.default, ground)), 'special').toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
     }
     expect(contrastRatio(palette.text.button.primary, fills.alarm.default), 'alarm').toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
   });

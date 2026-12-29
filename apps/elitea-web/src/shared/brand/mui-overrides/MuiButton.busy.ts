@@ -18,8 +18,11 @@ const RING = '& .MuiCircularProgress-root';
  *   of the label. On the grey disabled fill a ring in the brand colour does
  *   not show (1.1:1 on dark). A disabled button with no ring stays grey.
  * - A ring in the centre (`loadingPosition="center"`, the default of MUI's
- *   `Button`) replaces the label. MUI hides that label, but the `:disabled`
- *   colour of each variant shows it again, below the ring.
+ *   `Button`) replaces the label and its icons. MUI hides that label, but the
+ *   `:disabled` colour of each variant shows it again, below the ring, and an
+ *   icon with a colour of its own stays.
+ * - `text` with `color="inherit"` stands on a filled alert, where the brand
+ *   colour cannot be read: its label and its ring keep the colour of the alert.
  *
  * The ring names the role of the label and not `currentColor`, because a
  * label below a ring in the centre is transparent.
@@ -34,7 +37,10 @@ export const MuiButtonBusyVariants: NonNullable<NonNullable<EliteaComponents['Mu
     props: {},
     style: ({ theme }) => ({
       [RING]: { color: theme.vars.palette.role.primaryText },
-      '&.Mui-disabled.MuiButton-loading.MuiButton-loadingPositionCenter': { color: 'transparent' },
+      '&.Mui-disabled.MuiButton-loading.MuiButton-loadingPositionCenter': {
+        color: 'transparent',
+        '& .MuiButton-startIcon, & .MuiButton-endIcon': { visibility: 'hidden' },
+      },
     }),
   },
   {
@@ -49,6 +55,13 @@ export const MuiButtonBusyVariants: NonNullable<NonNullable<EliteaComponents['Mu
     style: ({ theme }) => ({
       [BUSY]: { backgroundColor: theme.vars.palette.background.button.primary.default, color: theme.vars.palette.role.onPrimary },
       [RING]: { color: theme.vars.palette.role.onPrimary },
+    }),
+  },
+  {
+    props: { variant: 'special' },
+    style: ({ theme }) => ({
+      [BUSY]: { backgroundColor: theme.vars.palette.background.button.special.default, color: theme.vars.palette.text.button.specialDefault },
+      [RING]: { color: theme.vars.palette.text.button.specialDefault },
     }),
   },
   {
@@ -93,5 +106,9 @@ export const MuiButtonBusyVariants: NonNullable<NonNullable<EliteaComponents['Mu
       [BUSY]: { backgroundColor: theme.vars.palette.background.button.alarm.default, color: theme.vars.palette.text.button.primary },
       [RING]: { color: theme.vars.palette.text.button.primary },
     }),
+  },
+  {
+    props: { variant: 'text', color: 'inherit' },
+    style: { [BUSY]: { color: 'inherit' }, [RING]: { color: 'currentColor' } },
   },
 ];
