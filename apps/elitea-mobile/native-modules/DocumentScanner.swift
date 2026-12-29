@@ -118,12 +118,13 @@ extension DocumentScanner {
 #endif
 
 private final class ScanException: Exception, @unchecked Sendable {
-  private let message: String
-  init(_ message: String) {
-    self.message = message
+  /// Not `message`: Expo's `Exception` has a property of that name.
+  private let detail: String
+  init(_ detail: String) {
+    self.detail = detail
     super.init()
   }
-  override var reason: String { message }
+  override var reason: String { detail }
 }
 
 /// A file URL (or path) the module may touch: inside the app's Caches directory only.
