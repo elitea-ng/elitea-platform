@@ -299,7 +299,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
           backgroundColor: theme.vars.palette.background.button.alarm.hover,
         },
         '&:active': {
-          color: theme.vars.palette.role.textMuted,
+          color: theme.vars.palette.text.button.primary,
           backgroundColor: theme.vars.palette.background.button.alarm.pressed,
           border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         },
