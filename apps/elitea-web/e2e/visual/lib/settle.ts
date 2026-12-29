@@ -53,7 +53,8 @@ export function volatileRegions(page: Page): Locator[] {
     page.locator('[data-testid="account-menu-version"]'),
     // The project's GUID is new on every fresh stack: the first project is
     // created at seed time. Only the id text is masked, not its row. `settle`
-    // gives the text a fixed width, because the width of a GUID differs too.
+    // gives the text a fixed width, because the width of a GUID differs too,
+    // and cuts off what a wide one has beyond it.
     page.locator('[data-testid="project-general-project-id"]'),
     // The Connection block of General names the project's id and the address of this stack, in a row and in the
     // code sample; the profile names the person's id. All of them are new on every fresh stack.
@@ -252,6 +253,7 @@ export async function settle(page: Page): Promise<void> {
       width: 282px !important;
       box-sizing: border-box !important;
       white-space: nowrap !important;
+      overflow: hidden !important;
     }`,
   });
   // Every image has its intrinsic size, so nothing under it can still move.

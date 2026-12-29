@@ -214,6 +214,8 @@ function ModalHeader({ title, header, isSimple, onClose, titleId }: ModalHeaderP
           data-testid={header?.closeButtonDataTestId}
           disabled={header?.closeDisabled === true}
           startIcon={<CloseIcon />}
+          // Only an icon: with the side padding of a label it is an oval, not a circle.
+          sx={{ paddingX: 0.5 }}
           onClick={onClose}
         />
       </Box>

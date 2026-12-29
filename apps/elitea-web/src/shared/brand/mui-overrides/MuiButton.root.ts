@@ -32,7 +32,9 @@ import { typeScale } from '../typeScale';
  * Its own file purely for `MuiButton.ts`'s `max-lines` budget — R-T12 wants
  * one MUI key per file, and this is still that key.
  *
- * TWO DELIBERATE DEVIATIONS from the baseline text:
+ * THREE DELIBERATE DEVIATIONS from the baseline text:
+ *  - `padding` is a step of the spacing scale, 4px above and below in place
+ *    of 6px. The fixed height sets the size, so the button looks the same.
  *  - font is `theme.typography.labelSmall` rather than a literal
  *    `0.75rem/500/1rem`. Identical values at the default pack, but R-T11
  *    bans ad-hoc sizes, and going through the variant means a pack that
@@ -41,7 +43,8 @@ import { typeScale } from '../typeScale';
  *    1rem !important`, needed because CircularProgress writes its size to
  *    the `style` attribute. R-T5 bans `!important` without a waiver, and a
  *    rule that loses to an inline style is worse than no rule, so only the
- *    spinner's COLOUR is set here. Call sites needing 1rem pass `size` to
+ *    spinner's COLOUR is set here: the label's, or the strong text role in
+ *    a disabled button. Call sites needing 1rem pass `size` to
  *    CircularProgress themselves.
  */
 export const MuiButtonDefaultProps: NonNullable<EliteaComponents['MuiButton']>['defaultProps'] = {
@@ -58,7 +61,7 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     borderRadius: theme.vars.shape.radiusPill,
     gap: theme.spacing(1),
     height: '1.75rem',
-    padding: theme.spacing(0.75, 2),
+    padding: theme.spacing(0.5, 2),
     minWidth: '3rem',
     '& .MuiButton-startIcon': {
       margin: 0,
@@ -73,6 +76,11 @@ export const MuiButtonStyleOverrides: NonNullable<EliteaComponents['MuiButton']>
     '& .MuiButton-endIcon': {
       '& > svg': { display: 'block', maxWidth: '1rem', maxHeight: '1rem' },
     },
-    '& .MuiCircularProgress-root': { color: theme.vars.palette.role.primary },
+    // The ring takes the label's colour: `role.primary` is the fill of a primary
+    // button, so a ring in it vanished on that fill and read 2.2–2.7:1 on dark.
+    '& .MuiCircularProgress-root': { color: 'currentColor' },
+    // `loading` disables the button, and a disabled label is faint on purpose
+    // (2.1–2.5:1 on light). The ring says that work goes on: it stays strong.
+    '&.Mui-disabled .MuiCircularProgress-root': { color: theme.vars.palette.role.text },
   }),
 };

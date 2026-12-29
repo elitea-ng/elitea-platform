@@ -142,7 +142,7 @@ export const MuiDataGrid: EliteaComponents['MuiDataGrid'] = {
           backgroundColor: 'transparent',
         },
         '& .MuiDataGrid-editInputCell input': {
-          padding: `0 ${theme.spacing(1.25)}`,
+          padding: theme.spacing(0, 1),
         },
         '& .MuiDataGrid-row .MuiInput-root::after, & .MuiDataGrid-row .MuiInput-root::before': {
           display: 'none',

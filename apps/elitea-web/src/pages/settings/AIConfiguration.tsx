@@ -61,7 +61,7 @@ function NewProjectEmpty({ addReason, onConnect }: { readonly addReason: string 
 
 export const AIConfiguration = memo(function AIConfiguration({ projectId, revealConfigurationId }: AIConfigurationProps) {
   const data = useProviderPage(projectId);
-  const { page, isLoading, error, connections } = data;
+  const { page, isLoading, error, connections, rightsKnown } = data;
   const { actions, add, remove } = useAIProvidersActions({ projectId, saveDefault: data.defaults.handleDefaultChange, check: connections.revalidate });
   const addReason = addDisabledReasonOf(data.addDisabled, data.canEdit);
   const ready = !isLoading && error === null;
@@ -73,11 +73,12 @@ export const AIConfiguration = memo(function AIConfiguration({ projectId, reveal
         projectId={projectId}
         checking={connections.isChecking}
         canCheck={data.canEdit && data.configurationIds.length > 0}
+        rightsKnown={rightsKnown}
         addReason={addReason}
         onCheck={connections.checkAll}
         onAdd={() => add.open('provider')}
       />
-      <AIProvidersNotice error={error} onRetry={data.refetch} canEdit={data.canEdit} addDisabledReason={addReason} checkError={connections.checkError} />
+      <AIProvidersNotice error={error} onRetry={data.refetch} rightsKnown={rightsKnown} canEdit={data.canEdit} addDisabledReason={addReason} checkError={connections.checkError} />
       {isLoading ? (
         <Typography variant="bodyMedium" component="output" sx={{ color: 'role.textMuted' }}>
           {t('ai-configuration.section.loading', 'Loading...')}

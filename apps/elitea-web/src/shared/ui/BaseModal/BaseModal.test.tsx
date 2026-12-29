@@ -21,6 +21,13 @@ describe('BaseModal', () => {
     expect(queryByText('Hidden')).not.toBeInTheDocument();
   });
 
+  it('the close button has the narrow side padding of an icon, so it stays a circle', () => {
+    const { getByRole } = renderWithTheme(<BaseModal open title="T" content="c" onClose={vi.fn()} />);
+    const close = getComputedStyle(getByRole('button', { name: 'Close' }));
+    expect(close.paddingLeft).toMatch(/^calc\(0\.5 \* var\(--el-spacing\b/);
+    expect(close.paddingRight).toBe(close.paddingLeft);
+  });
+
   it('gives the content a tab stop and a name only when it scrolls', () => {
     const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get');
     const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
