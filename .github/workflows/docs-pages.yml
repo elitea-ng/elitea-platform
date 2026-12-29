@@ -1,12 +1,14 @@
-name: Docs and brand guide — GitHub Pages
+name: Docs, brand guide and Storybook — GitHub Pages
 
 # Publishes the docs site (apps/elitea-docs, Astro Starlight) to GitHub
-# Pages, and the brand guide
-# (brand/, `node brand/scripts/build.mjs`) beside it at /brand/. They are
-# separate sites with separate sources: the docs describe the product, the
-# brand guide its identity, and neither links into the other's build. They
+# Pages, with the brand guide
+# (brand/, `node brand/scripts/build.mjs`) beside it at /brand/ and the
+# Storybook of the web app (apps/elitea-web, `storybook build`) at /storybook/.
+# They are separate sites with separate sources: the docs describe the product,
+# the brand guide its identity, the Storybook its components, and none is part
+# of another's build. They
 # share one deployment only because a repository has one Pages site, and every
-# deployment replaces the whole site, so both must be in each artifact. This is a SEPARATE
+# deployment replaces the whole site, so all three must be in each artifact. This is a SEPARATE
 # deployment target from the `/docs/` nginx location ci-docs.yml's build
 # proves — Pages has no server, so this build sets DOCS_BASE to the repo's
 # Pages subpath instead of `/docs/`, and the two are never the same artifact.
@@ -65,10 +67,12 @@ jobs:
           # The npm cache is .github/actions/npm-cache below.
           package-manager-cache: false
       - name: Restore the npm cache (pull requests read, main writes)
+        # One use per job (main-write-cache fails on a second one), and this job
+        # installs two lockfiles. The key is the web app's, the larger one; the
+        # packages of the docs come from the registry.
         uses: ./.github/actions/npm-cache
         with:
-          cache-dependency-path: apps/elitea-docs/package-lock.json
-          prefix-fallback: "false"
+          cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
         run: npm ci --no-audit --no-fund
       - name: Build docs (DOCS_BASE=/elitea-platform/)
@@ -85,6 +89,15 @@ jobs:
         # relative, so the same build works under /elitea-platform/brand/.
         working-directory: .
         run: node brand/scripts/build.mjs --out apps/elitea-docs/dist/brand
+      - name: Install the web app (locked)
+        # Retries, and fails when npm left out a native package: see the script.
+        working-directory: apps/elitea-web
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
+      - name: Build the Storybook into /storybook/
+        # Every URL it emits is relative, as in the brand guide. The Storybook
+        # job of ci-web.yml runs the same build on each pull request.
+        working-directory: apps/elitea-web
+        run: npx storybook build --disable-telemetry --output-dir "$GITHUB_WORKSPACE/apps/elitea-docs/dist/storybook"
       - name: Configure Pages
         uses: actions/configure-pages@v6
       - name: Upload Pages artifact

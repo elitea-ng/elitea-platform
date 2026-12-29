@@ -33,6 +33,12 @@ const config: StorybookConfig = {
       },
     },
   },
+  // `vite.config.ts` leaves the console's texts out of the main app and stops the build when a module names one.
+  // Storybook has stories of both, so it takes the whole catalogue, as the story tests do (`vitest.config.ts`).
+  viteFinal: (config) => ({
+    ...config,
+    plugins: (config.plugins ?? []).flat().filter((plugin) => !(plugin && 'name' in plugin && plugin.name === 'elitea:compact-i18n-catalogue')),
+  }),
   core: {
     disableWhatsNewNotifications: true,
   },
