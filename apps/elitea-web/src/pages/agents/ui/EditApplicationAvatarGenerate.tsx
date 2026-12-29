@@ -126,7 +126,7 @@ export function EditApplicationAvatarGenerate(props: EditApplicationAvatarGenera
         </Box>
       )}
       {problem !== undefined && (
-        <Typography variant="bodySmall" color="error" data-testid="avatar-generate-problem">
+        <Typography variant="bodySmall" sx={{ color: 'role.danger' }} data-testid="avatar-generate-problem">
           {problem}
         </Typography>
       )}

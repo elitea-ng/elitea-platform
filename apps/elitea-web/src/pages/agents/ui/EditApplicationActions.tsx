@@ -203,4 +203,4 @@ function hasTwoVersions(detail: ApplicationDetail | undefined): boolean {
   return (detail?.versions.length ?? 0) >= 2;
 }
 
-const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem' };
+const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5 };
