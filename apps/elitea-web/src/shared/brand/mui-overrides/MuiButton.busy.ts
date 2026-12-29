@@ -7,6 +7,7 @@ import type { EliteaComponents } from '../theme-types';
  */
 const BUSY = '&.Mui-disabled:has(.MuiCircularProgress-root)';
 const RING = '& .MuiCircularProgress-root';
+const CENTRE = '&.Mui-disabled.MuiButton-loading.MuiButton-loadingPositionCenter';
 
 /**
  * `MuiButton` entries for the progress ring and for a button while it works.
@@ -37,7 +38,7 @@ export const MuiButtonBusyVariants: NonNullable<NonNullable<EliteaComponents['Mu
     props: {},
     style: ({ theme }) => ({
       [RING]: { color: theme.vars.palette.role.primaryText },
-      '&.Mui-disabled.MuiButton-loading.MuiButton-loadingPositionCenter': {
+      [CENTRE]: {
         color: 'transparent',
         '& .MuiButton-startIcon, & .MuiButton-endIcon': { visibility: 'hidden' },
       },
@@ -109,6 +110,11 @@ export const MuiButtonBusyVariants: NonNullable<NonNullable<EliteaComponents['Mu
   },
   {
     props: { variant: 'text', color: 'inherit' },
-    style: { [BUSY]: { color: 'inherit' }, [RING]: { color: 'currentColor' } },
+    style: {
+      [BUSY]: { color: 'inherit' },
+      [RING]: { color: 'currentColor' },
+      // No role names the colour of the alert, so here the text is transparent and not the colour that the ring takes.
+      [CENTRE]: { color: 'inherit', WebkitTextFillColor: 'transparent', '& .MuiButton-loadingIndicator': { color: 'inherit' } },
+    },
   },
 ];
