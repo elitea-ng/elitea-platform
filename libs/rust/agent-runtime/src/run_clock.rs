@@ -2,7 +2,7 @@
 //!
 //! An agent that is not told today's date guesses it from its training. A run
 //! has ONE date, fixed when Main admits it and carried unchanged through every
-//! resume (`AgentExecutionInputV1.run_clock`): the person's calendar date in
+//! resume (the `run_clock` member of `AgentExecutionInputV1.application`): the person's calendar date in
 //! the person's time zone, or UTC. Every agent of the run reads it from here:
 //! a turn's own message, a sub-agent, a nested agent, an orchestrator child, a
 //! pipeline model node, and `{{current_date}}` in instructions, so two of them

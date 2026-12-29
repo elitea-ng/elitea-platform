@@ -268,22 +268,6 @@ message AgentExecutionInputV1 {
   // `internal_tools`, from the version's meta.keep_ready_modules. Same rule
   // as `keep_ready_toolkits`; the modules come after the toolkits.
   repeated string keep_ready_modules = 84;
-  // Issue 4932: the date every agent of this run is told, fixed once when Main
-  // admits the run and carried unchanged through every resume, so a run has
-  // one date in its messages, sub-agents, nested agents, pipeline nodes and
-  // `{{current_date}}`. Absent: the worker uses its own clock, in UTC. Workers
-  // are upgraded before Main, because a worker from an earlier release refuses
-  // this tag.
-  RunClockV1 run_clock = 85;
-}
-
-// RunClockV1 is the date of one run in the person's time zone.
-message RunClockV1 {
-  // The calendar date, `YYYY-MM-DD`, in `time_zone`, on the instant Main
-  // admitted the run.
-  string local_date = 1;
-  // An IANA zone name (at most 64 bytes), or `UTC`.
-  string time_zone = 2;
 }
 
 // RunCapsCarriedV1 is the parked run's counters, carried across one wait.

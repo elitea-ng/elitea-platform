@@ -773,6 +773,7 @@ func currentApplicationInputWithView(
 		"version_id":      target.ApplicationVersionID,
 		"variables":       json.RawMessage(target.Variables),
 		"version_details": json.RawMessage(versionDetails),
+		runClockMember:    runClockInput(request.TimeZone),
 	}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {
@@ -866,7 +867,6 @@ func currentApplicationInputWithView(
 	// ADR-0073: what the author keeps ready, toolkits in the order of the page
 	// and then the modules.
 	input.KeepReadyToolkits = slices.Clone(target.KeepReadyToolkits)
-	input.RunClock = runClockInput(request.TimeZone)
 	if meta, isObject := version["meta"].(map[string]any); isObject {
 		input.KeepReadyModules = keepready.Modules(meta)
 	}

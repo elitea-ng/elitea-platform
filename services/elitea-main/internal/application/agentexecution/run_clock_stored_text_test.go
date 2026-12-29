@@ -57,7 +57,7 @@ func TestAStartWithATimeZoneStoresAndSendsOnlyWhatThePersonTyped(t *testing.T) {
 		}
 	}
 	// The zone travels as the run's clock, apart from every text.
-	if clock := submitted.Input.GetRunClock(); clock.GetTimeZone() != "America/New_York" {
-		t.Fatalf("run clock = %v", clock)
+	if clock := inputClock(t, submitted.Input); clock.TimeZone != "America/New_York" {
+		t.Fatalf("run clock = %+v", clock)
 	}
 }

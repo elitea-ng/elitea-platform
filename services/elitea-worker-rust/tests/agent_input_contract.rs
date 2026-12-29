@@ -71,6 +71,49 @@ fn authorized_model_limits_survive_canonical_wire_and_old_inputs_remain_absent()
     assert!(limits.max_output_fallback);
 }
 
+/// Issue 4932: the date of the run is a member of the application object. It is
+/// read once and taken out, so it is no part of the agent after this.
+#[test]
+fn the_date_of_the_run_is_read_from_the_application_and_taken_out_of_it() {
+    use elitea_agent_runtime::run_clock::RunClock;
+    use serde_json::{Value, json};
+    let request_with = |clock: Option<Value>| {
+        let mut message = application_message();
+        let mut application: Value = serde_json::from_slice(&message.application).unwrap();
+        if let Some(clock) = clock {
+            application["run_clock"] = clock;
+        }
+        message.application = serde_json::to_vec(&application).unwrap();
+        request_from(message, AgentExecutionKind::Application, binding()).unwrap()
+    };
+    let without = request_with(None);
+    let with = request_with(Some(
+        json!({"local_date": "2026-12-28", "time_zone": "America/New_York"}),
+    ));
+    assert_eq!(
+        with.payload.run_clock,
+        RunClock::from_wire("2026-12-28", "America/New_York")
+    );
+    assert_eq!(with.payload.application, without.payload.application);
+    // No clock, or one that cannot be read, is the worker's own UTC date.
+    for clock in [
+        None,
+        Some(json!(null)),
+        Some(json!("2026-12-28")),
+        Some(json!({"time_zone": "Asia/Tokyo"})),
+        Some(json!({"local_date": "28.12.2026", "time_zone": "Asia/Tokyo"})),
+        Some(json!({"local_date": 20_261_228, "time_zone": "Asia/Tokyo"})),
+    ] {
+        let request = request_with(clock.clone());
+        assert_eq!(
+            request.payload.run_clock.expect("a date").zone(),
+            "UTC",
+            "{clock:?}"
+        );
+        assert!(!request.payload.application.contains_key("run_clock"));
+    }
+}
+
 #[test]
 fn summary_model_requires_its_own_limits_and_preserves_its_selection() {
     use elitea_worker_rust::protocol::elitea::runtime::v1::{

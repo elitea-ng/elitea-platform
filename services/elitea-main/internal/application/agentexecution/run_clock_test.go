@@ -1,11 +1,13 @@
 package agentexecution
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // A zone this service does not know is not an error: the run uses UTC.
@@ -32,7 +34,22 @@ func TestRunZoneKeepsAKnownZoneAndAnswersUTCForAnythingElse(t *testing.T) {
 }
 
 func inputWithZone(zone string) *runtimev1.AgentExecutionInputV1 {
-	return &runtimev1.AgentExecutionInputV1{RunClock: runClockInput(zone)}
+	application, err := json.Marshal(map[string]any{
+		"instructions": "Be concise", runClockMember: runClockInput(zone),
+	})
+	if err != nil {
+		panic(err)
+	}
+	return &runtimev1.AgentExecutionInputV1{Application: application}
+}
+
+func inputClock(t *testing.T, input *runtimev1.AgentExecutionInputV1) runClock {
+	t.Helper()
+	var application map[string]json.RawMessage
+	if err := json.Unmarshal(input.GetApplication(), &application); err != nil {
+		t.Fatal(err)
+	}
+	return runClockOf(application)
 }
 
 // At 02:00 UTC on the 29th it is still the evening of the 28th in New York:
@@ -52,9 +69,15 @@ func TestStampRunClockIsTheDateInThePersonsZone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := stamped.GetRunClock()
-		if got.GetLocalDate() != tc.date || got.GetTimeZone() != tc.wantZone {
-			t.Fatalf("zone %q: %s %s, want %s %s", tc.zone, got.GetLocalDate(), got.GetTimeZone(), tc.date, tc.wantZone)
+		if got := inputClock(t, stamped); got.LocalDate != tc.date || got.TimeZone != tc.wantZone {
+			t.Fatalf("zone %q: %+v, want %s %s", tc.zone, got, tc.date, tc.wantZone)
+		}
+		// Nothing else of the application changes.
+		var application struct {
+			Instructions string `json:"instructions"`
+		}
+		if err := json.Unmarshal(stamped.GetApplication(), &application); err != nil || application.Instructions != "Be concise" {
+			t.Fatalf("application = %s, %v", stamped.GetApplication(), err)
 		}
 	}
 	// Both sides of midnight in one zone.
@@ -65,25 +88,51 @@ func TestStampRunClockIsTheDateInThePersonsZone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := stamped.GetRunClock().GetLocalDate(); got != want {
+		if got := inputClock(t, stamped).LocalDate; got != want {
 			t.Fatalf("%s in New York = %s, want %s", instant, got, want)
 		}
 	}
 }
 
-// A payload without the field (a start path that sets none) is stamped UTC.
+// An application without a clock (a start path that sets none), or with one that
+// is not readable, is stamped UTC.
 func TestStampRunClockWithoutAClockIsUTC(t *testing.T) {
-	stamped, err := stampRunClock(&runtimev1.AgentExecutionInputV1{}, time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC))
-	if err != nil {
-		t.Fatal(err)
+	for _, application := range []string{`{}`, `{"run_clock":null}`, `{"run_clock":"today"}`, `{"run_clock":{"time_zone":7}}`} {
+		stamped, err := stampRunClock(
+			&runtimev1.AgentExecutionInputV1{Application: []byte(application)},
+			time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := inputClock(t, stamped); got != (runClock{LocalDate: "2026-12-28", TimeZone: "UTC"}) {
+			t.Fatalf("%s: run clock = %+v", application, got)
+		}
 	}
-	if got := stamped.GetRunClock(); got.GetLocalDate() != "2026-12-28" || got.GetTimeZone() != "UTC" {
-		t.Fatalf("run clock = %v", got)
+	for _, application := range []string{``, `null`, `[]`} {
+		if _, err := stampRunClock(&runtimev1.AgentExecutionInputV1{Application: []byte(application)}, time.Now()); err == nil {
+			t.Fatalf("an application that is no object was stamped: %q", application)
+		}
 	}
 }
 
-// A run that continues keeps the date it started with: the input of a
-// continuation is a clone of the first one, and nothing fixes it twice.
+// The worker of an earlier release refuses an input with a field it does not
+// know, and reads the members of the application object by name. So the clock is
+// a member of that object, and the input message itself gets no new field.
+func TestStampRunClockChangesOnlyTheApplicationObject(t *testing.T) {
+	input := inputWithZone("Asia/Tokyo")
+	stamped, err := stampRunClock(input, time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamped.Application = input.GetApplication()
+	if !proto.Equal(stamped, input) {
+		t.Fatalf("the stamp changed another field: %v", stamped)
+	}
+}
+
+// A continuation whose input is a clone of the first one keeps the date:
+// nothing fixes it twice.
 func TestStampRunClockKeepsTheDateOfARunThatContinues(t *testing.T) {
 	first, err := stampRunClock(inputWithZone("Asia/Tokyo"), time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC))
 	if err != nil {
@@ -93,8 +142,8 @@ func TestStampRunClockKeepsTheDateOfARunThatContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again != first || again.GetRunClock().GetLocalDate() != "2026-12-29" {
-		t.Fatalf("a continuation changed the date: %v", again.GetRunClock())
+	if again != first || inputClock(t, again).LocalDate != "2026-12-29" {
+		t.Fatalf("a continuation changed the date: %+v", inputClock(t, again))
 	}
 }
 
@@ -105,7 +154,25 @@ func TestStampRunClockDoesNotChangeTheInputItWasGiven(t *testing.T) {
 	if _, err := stampRunClock(input, time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	if input.GetRunClock().GetLocalDate() != "" {
-		t.Fatalf("the caller's input was stamped: %v", input.GetRunClock())
+	if inputClock(t, input).LocalDate != "" {
+		t.Fatalf("the caller's input was stamped: %+v", inputClock(t, input))
+	}
+}
+
+// Only an input with a fixed date has a clock to restore.
+func TestFrozenRunClockIsTheAdmittedOne(t *testing.T) {
+	stamped, err := stampRunClock(inputWithZone("Asia/Tokyo"), time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(FrozenRunClock(stamped)); got != `{"local_date":"2026-12-29","time_zone":"Asia/Tokyo"}` {
+		t.Fatalf("frozen clock = %s", got)
+	}
+	for _, input := range []*runtimev1.AgentExecutionInputV1{
+		inputWithZone("Asia/Tokyo"), {}, {Application: []byte(`{}`)}, {Application: []byte(`null`)},
+	} {
+		if got := FrozenRunClock(input); got != nil {
+			t.Fatalf("an input without a date has the clock %s", got)
+		}
 	}
 }

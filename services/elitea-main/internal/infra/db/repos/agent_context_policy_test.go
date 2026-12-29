@@ -60,7 +60,7 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 
 func TestFrozenContextPolicyDecodeRejectsIdentityAndDigestDrift(t *testing.T) {
 	const conversation, generation = "conversation", "generation"
-	input := &runtimev1.AgentExecutionInputV1{SchemaRevision: "elitea.runtime.agent-execution-input.v1", ConversationId: proto.String(conversation), ExecutionGeneration: proto.String(generation), ContextSettings: []byte(`{}`)}
+	input := &runtimev1.AgentExecutionInputV1{SchemaRevision: "elitea.runtime.agent-execution-input.v1", ConversationId: proto.String(conversation), ExecutionGeneration: proto.String(generation), ContextSettings: []byte(`{}`), Application: []byte(`{"run_clock":{"local_date":"2026-12-24","time_zone":"Asia/Tokyo"}}`)}
 	encoded, err := proto.Marshal(input)
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +69,9 @@ func TestFrozenContextPolicyDecodeRejectsIdentityAndDigestDrift(t *testing.T) {
 	policy, err := decodeFrozenContextPolicy(encoded, digest[:], conversation, generation)
 	if err != nil || string(policy.Settings) != `{}` || policy.SummaryModel != nil {
 		t.Fatalf("legacy policy changed: %+v, %v", policy, err)
+	}
+	if string(policy.RunClock) != `{"local_date":"2026-12-24","time_zone":"Asia/Tokyo"}` {
+		t.Fatalf("the date of the run was not read: %s", policy.RunClock)
 	}
 	for _, tc := range []struct {
 		conversation, generation string

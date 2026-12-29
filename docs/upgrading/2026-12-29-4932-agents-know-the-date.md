@@ -4,4 +4,4 @@
 
 **Who is affected.** Authors of agents whose instructions use `{{current_date}}`, on a deployment whose workers do not run in UTC: they now get the date of the person's zone, or UTC. On the default images nothing changes for them. Messages that are already stored do not change and get no note.
 
-**What to do.** Nothing. The new field is optional: a worker from an earlier release ignores it, and a new worker with an earlier Main uses its own UTC date.
+**What to do.** Nothing. The main service and the workers can be updated in either order: while a worker of an earlier release still serves, its runs work as before and are not told the date, and a new worker with an earlier main service uses its own UTC date.

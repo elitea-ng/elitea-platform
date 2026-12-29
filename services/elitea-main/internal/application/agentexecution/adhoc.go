@@ -616,7 +616,10 @@ func currentAdhocInputWithView(
 	// #3745: with no builder module selected the model has no tool to create
 	// anything, so it is told so rather than left to invent a result.
 	instructions = appendCurrentInstructionsMemories(instructions, builderNoticeFor(target.ConversationMeta, tools))
-	applicationFields := map[string]any{"instructions": instructions}
+	applicationFields := map[string]any{
+		"instructions": instructions,
+		runClockMember: runClockInput(request.TimeZone),
+	}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {
 			return nil, ReaderView{}, UnsupportedStartRefused(RefusalSourceRefused)
@@ -694,7 +697,6 @@ func currentAdhocInputWithView(
 	if stepsLimit != nil {
 		input.StepsLimit = stepsLimit
 	}
-	input.RunClock = runClockInput(request.TimeZone)
 	input.ContextView = contextViewInput(view.Settings, target.ParticipantJoinedAt, modelContextLimits, input.ChatHistory, input.ChatHistoryRefs)
 	return input, view, nil
 }
