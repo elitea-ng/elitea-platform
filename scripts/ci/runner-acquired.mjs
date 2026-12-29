@@ -32,6 +32,9 @@
 //            one job was never acquired and its second attempt (same name +
 //            SECOND_SUFFIX) passed, and every other job passed or was skipped, `no-runner` when a job got no runner on
 //            its last try (nothing failed, nothing ran: the gate ends grey),
+//            `not-run` when every such job asked for a macOS or Windows
+//            machine (the gate passes with a warning; the nightly run on main
+//            tests what the pull request did not),
 //            `fail` otherwise. A job that ran and failed is always `fail`.
 
 import fs from "node:fs";
@@ -41,6 +44,11 @@ import { isEntrypoint } from "./py-compat.mjs";
 export const NOT_ACQUIRED = /was not acquired by Runner/i;
 /** A second attempt's `name:` is the first attempt's plus this (runner-acquired.test.mjs holds the workflows to it). */
 export const SECOND_SUFFIX = " — second attempt (the first got no runner)";
+
+/** A job that asks GitHub for a macOS or Windows machine: we have no such runners of our own. */
+export function wantsMacOrWindows(job) {
+  return (job.labels ?? []).some((label) => /^(macos|windows)-/.test(String(label)));
+}
 
 const passed = (conclusion) => conclusion === "success" || conclusion === "skipped";
 
@@ -67,9 +75,9 @@ export function findJob(jobs, name) {
 /**
  * The verdict on a called workflow from its jobs in this run.
  * @param {string} id the calling job's id in ci.yml (its jobs are named "<id> / <name>")
- * @param {{id:number, name:string, status:string, conclusion:string|null, runner_name?:string|null, steps?:unknown[]}[]} jobs this run's jobs
+ * @param {{id:number, name:string, status:string, conclusion:string|null, runner_name?:string|null, steps?:unknown[], labels?:string[]}[]} jobs this run's jobs
  * @param {Record<number, {message?:string}[]>} annotations check-run annotations by job id (for the jobs mightBeNeverAcquired names)
- * @returns {{verdict: "pass"|"fail"|"no-runner", why: string[]}}
+ * @returns {{verdict: "pass"|"fail"|"no-runner"|"not-run", why: string[]}}
  */
 export function judgeCalledWorkflow(id, jobs, annotations) {
   const mine = jobs.filter((j) => String(j.name).startsWith(`${id} / `));
@@ -78,12 +86,17 @@ export function judgeCalledWorkflow(id, jobs, annotations) {
   const fails = [];
   const noRunner = [];
   const retried = [];
+  let onlyMacOrWindows = true;
+  const noMachine = (job, why) => {
+    noRunner.push(`${job.name}: ${why}`);
+    if (!wantsMacOrWindows(job)) onlyMacOrWindows = false;
+  };
   for (const job of mine) {
     if (passed(job.conclusion)) continue;
     const never = neverAcquired(job, annotations[job.id]);
     if (job.name.endsWith(SECOND_SUFFIX)) {
       // Never acquired twice is capacity; a second attempt that ran and did not pass is a failure.
-      if (never) noRunner.push(`${job.name}: never acquired by a runner either`);
+      if (never) noMachine(job, "never acquired by a runner either");
       else fails.push(`${job.name}: ${job.conclusion}`);
       continue;
     }
@@ -92,13 +105,13 @@ export function judgeCalledWorkflow(id, jobs, annotations) {
       continue;
     }
     const second = byName.get(job.name + SECOND_SUFFIX);
-    if (!second) noRunner.push(`${job.name}: never acquired by a runner, and it has no second attempt`);
+    if (!second) noMachine(job, "never acquired by a runner, and it has no second attempt");
     else if (second.conclusion === "success") retried.push(`${job.name}: never acquired by a runner; the second attempt ran and passed`);
     else if (second.conclusion === "skipped") fails.push(`${job.name}: never acquired by a runner, and its second attempt was skipped (did the probe fail?)`);
     // Any other second-attempt result is judged on its own row above.
   }
   if (fails.length) return { verdict: "fail", why: [...fails, ...noRunner] };
-  if (noRunner.length) return { verdict: "no-runner", why: [...noRunner, ...retried] };
+  if (noRunner.length) return { verdict: onlyMacOrWindows ? "not-run" : "no-runner", why: [...noRunner, ...retried] };
   // `pass` needs positive evidence: a never-acquired job whose second attempt passed.
   // A workflow that did not pass while every job reads success or skipped is unexplained.
   if (retried.length === 0) return { verdict: "fail", why: [`${id}: it did not pass, but no job of it failed or was retried`] };
