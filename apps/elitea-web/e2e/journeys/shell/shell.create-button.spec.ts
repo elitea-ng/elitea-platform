@@ -113,7 +113,7 @@ test('CR05: collapsed rail — one New chat icon, no chat list', async ({ page }
 
 /* The split create button is gone for good. */
 test('CR06: there is no split create button', async ({ page }) => {
-  await gotoSettled(page, '/app/settings/personalization');
+  await gotoSettled(page, '/app/settings/preferences');
   await expect(page.getByRole('button', { name: 'Choose what to create' })).toHaveCount(0);
   await expect(page.getByTestId('sidebar-create-button')).toHaveCount(0);
 });

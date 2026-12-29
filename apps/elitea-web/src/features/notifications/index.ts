@@ -9,15 +9,16 @@ export type { FullNotificationMeta, NormalizedNotification } from './api/normali
 export type { NormalizedNotificationPage } from './api/useNotifications';
 export {
   NOTIFICATIONS_QUERY_ROOT,
-  useBulkDeleteNotifications,
   useBulkMarkSeenNotifications,
-  useDeleteNotification,
   useNotificationsInfiniteList,
   useNotificationsList,
   useReadNotification,
 } from './api/useNotifications';
 
 /* ── lib ───────────────────────────────────────────────────────────────── */
+export { groupNotifications } from './lib/group';
+export { notificationErrorMessage } from './lib/errorMessage';
+export { NOTIFICATIONS_PAGE_PATH } from './lib/paths';
 export type { NotificationMessageSegment } from './lib/routes';
 export { parseNotificationMessage, resolveNotificationHref } from './lib/routes';
 export { useNotificationsSSE } from './lib/useNotificationsSSE';
@@ -27,5 +28,4 @@ export type { UseSoundNotificationResult } from './lib/useSoundNotification';
 export { useSoundNotification } from './lib/useSoundNotification';
 
 /* ── ui ────────────────────────────────────────────────────────────────── */
-export type { NotificationListItemContext, NotificationListItemProps } from './ui/NotificationListItem';
-export { NotificationListItem } from './ui/NotificationListItem';
+export { NotificationRow } from './ui/NotificationRow';

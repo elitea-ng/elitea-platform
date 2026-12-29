@@ -201,7 +201,7 @@ func (h *Handler) CancelBackgroundJob(w http.ResponseWriter, r *http.Request) {
 		// scheduledOccurrencesLeg's comment. Disabling the SCHEDULE is the
 		// control that changes anything, and it lives on Admin › Schedules.
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "a scheduled occurrence cannot be cancelled; disable the schedule on Console › Schedules & Tasks instead",
+			"error": "a scheduled occurrence cannot be cancelled; disable the schedule on Console › Platform › Schedules and tasks instead",
 		})
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown job kind"})

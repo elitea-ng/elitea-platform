@@ -12,9 +12,7 @@ import { useSyncExternalStore } from 'react';
 import { createStorage } from '@/shared/lib/storage';
 
 import type { NormalizedNotification } from '../api/normalize';
-import { parseNotificationMessage } from './routes';
-import { runFinishedText } from './runFinished';
-import { securitySignalText } from './securitySignal';
+import { describeNotification, humanizeType } from './describe';
 
 const KEY = 'desktop.systemNotifications';
 
@@ -53,21 +51,9 @@ export function useSystemNoticesEnabled(): boolean {
 }
 
 /** `workspace_reclaim_requested` → "Workspace reclaim requested". */
-function kindTitle(eventType: string): string {
-  const words = eventType.replaceAll('_', ' ').trim();
-  return words === '' ? 'Notification' : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-}
-
-/**
- * A native notice's title (the kind) and body (the message, links as their
- * text). A `run_finished` row has no message (it is content-free): its text
- * is the fixed one for its outcome.
- */
 export function systemNoticeText(notification: NormalizedNotification): { readonly title: string; readonly body: string } {
-  if (notification.eventType === 'run_finished') return runFinishedText(notification.meta?.outcome);
-  if (notification.eventType === 'security_signal') return securitySignalText(notification.meta);
-  const body = parseNotificationMessage(notification.meta?.message)
-    .map((segment) => segment.text)
-    .join('');
-  return { title: kindTitle(String(notification.eventType)), body };
+  const { title, detail, titleIsMessage } = describeNotification(notification);
+  // A type this build cannot name keeps the kind as the title and its sentence as the body.
+  if (titleIsMessage === true) return { title: humanizeType(String(notification.eventType)), body: title };
+  return { title, body: detail ?? '' };
 }

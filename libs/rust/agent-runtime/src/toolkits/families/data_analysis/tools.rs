@@ -469,12 +469,25 @@ pub(crate) fn valid_bucket_name(bucket: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
+/// A text parameter. A list of exactly one text stands for that text; a list
+/// of several is refused before any tool reads it (see [`many_values`]).
 fn text_arg(args: &Value, key: &str) -> Option<String> {
-    args.get(key)
-        .and_then(Value::as_str)
+    let value = match args.get(key)? {
+        Value::Array(list) if list.len() == 1 => &list[0],
+        other => other,
+    };
+    value
+        .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
+}
+
+/// The refusal of a list of several values given where one text is needed:
+/// none is chosen for the caller.
+fn many_values(args: &Value, key: &str) -> Option<String> {
+    matches!(args.get(key), Some(Value::Array(list)) if list.len() > 1)
+        .then(|| format!("`{key}` takes one value, not a list: give one."))
 }
 
 fn required(args: &Value, key: &str) -> Result<String, Sentence> {
@@ -670,6 +683,18 @@ impl DataToolImpl {
     async fn run(&self, args: &Value, call_id: &str) -> Result<Value, Sentence> {
         if !args.is_object() {
             return Err("The arguments must be a JSON object.".to_owned());
+        }
+        // One place for every text parameter, required or not: a list of
+        // several values is refused, never read as none.
+        let schema = self.tool.parameters_schema();
+        if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+            for (key, property) in properties {
+                if property.get("type").and_then(Value::as_str) == Some("string")
+                    && let Some(reason) = many_values(args, key)
+                {
+                    return Err(reason);
+                }
+            }
         }
         let deadline = Deadline::after(self.limits.deadline);
         // The platform names the attachment bucket (project policy, else its
@@ -1318,7 +1343,16 @@ fn join(
 ) -> DataResult<Pending> {
     let names =
         |t: &Table, key: &str| -> DataResult<Vec<usize>> { ops::parse_columns(t, args, key) };
-    let (left_keys, right_keys, merge_keys) = if args.get("on").is_some_and(|v| !v.is_null()) {
+    let given = |key: &str| args.get(key).filter(|value| !value.is_null());
+    if let Some(on) = given("on")
+        && (given("left_on").is_some() || given("right_on").is_some())
+        && (given("left_on") != Some(on) || given("right_on") != Some(on))
+    {
+        return Err(argument(
+            "`on` and `left_on`/`right_on` name different columns: remove `on` and keep `left_on` and `right_on` when the two files call the key differently.",
+        ));
+    }
+    let (left_keys, right_keys, merge_keys) = if given("on").is_some() {
         (names(left, "on")?, names(right, "on")?, true)
     } else {
         (names(left, "left_on")?, names(right, "right_on")?, false)

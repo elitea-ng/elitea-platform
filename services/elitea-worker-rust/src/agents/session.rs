@@ -440,9 +440,6 @@ pub(crate) struct OrdinaryRuntimeBindings {
     toolkit_attribution: ToolkitAttributionCatalog,
     application_runtime: ApplicationRuntimeProjection,
     instruction_plan: super::instruction_authority::InstructionPlan,
-    /// The Smart Tools Selection index for the system prompt, when the mode
-    /// is on and has enough tools to be worth it.
-    lazy_tools_index: Option<String>,
     /// The cloud workspace's argument-aware confirmation (ADR-0034): a
     /// destructive or escaping `run_command` is a HITL interrupt.
     tool_call_confirmation: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
@@ -470,6 +467,9 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// offer `wait_for_ci`. Only a cloud chat root has one; an admitted wait
     /// ends the run paused (`external_wait::ExternalWaitPauseAgent`).
     external_waits: Option<Arc<elitea_agent_runtime::toolkits::ExternalWaitState>>,
+    /// What the agent's `read_tools` and `call_tool` share with its model
+    /// (ADR-0073): the plan of its latest request.
+    tool_surface: Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
 }
 
 impl OrdinaryRuntimeBindings {
@@ -491,7 +491,6 @@ impl OrdinaryRuntimeBindings {
             left_out_toolkits: Vec::new(),
             toolkit_attribution: ToolkitAttributionCatalog::default(),
             application_runtime,
-            lazy_tools_index: None,
             tool_call_confirmation: None,
             steering: None,
             egress: elitea_agent_runtime::egress::RunEgress::closed(),
@@ -501,6 +500,7 @@ impl OrdinaryRuntimeBindings {
             subagent_host: None,
             subagent_pause_rx: None,
             external_waits: None,
+            tool_surface: None,
         }
     }
 
@@ -665,22 +665,29 @@ impl OrdinaryRuntimeBindings {
     }
 
     #[must_use]
-    pub(crate) fn with_lazy_tools_index(mut self, index: Option<String>) -> Self {
-        self.lazy_tools_index = index;
+    pub(crate) fn with_tool_surface(
+        mut self,
+        control: Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
+    ) -> Self {
+        self.tool_surface = Some(control);
         self
+    }
+
+    /// What the agent's `read_tools` and `call_tool` share with its model.
+    #[must_use]
+    pub(crate) const fn tool_surface(
+        &self,
+    ) -> Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>> {
+        self.tool_surface.as_ref()
     }
 
     /// What the system prompt gets after the agent's own instructions, in the
     /// SDK's order and with its separators: the internal tools' guidance
-    /// joined by `\n\n---\n\n`, and then the Smart Tools Selection index
-    /// after a blank line (the SDK appends it per call, to the system message).
+    /// joined by `\n\n---\n\n`.
     #[must_use]
     pub(crate) fn instruction_suffix(&self, instructions: &str) -> String {
-        let mut text = compose_instructions(
-            instructions,
-            self.internal_tools.instruction_addendum(),
-            self.lazy_tools_index.as_deref(),
-        );
+        let mut text =
+            compose_instructions(instructions, self.internal_tools.instruction_addendum());
         if text.len() > elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES {
             // Instructions admitted at their own bound leave no room for the
             // guidance: serve the agent's own text rather than fail the turn.
@@ -5196,6 +5203,18 @@ fn root_agent_builder(
         .disallow_transfer_to_peers(true)
 }
 
+/// ADR-0073: a step that only read tool definitions does not use up the step
+/// limit.
+fn give_back_free_reads(
+    builder: LlmAgentBuilder,
+    surface: Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
+) -> LlmAgentBuilder {
+    match surface {
+        Some(surface) => builder.free_iteration(surface.free_iteration()),
+        None => builder,
+    }
+}
+
 fn build_runtime_agent(
     model: Arc<dyn Llm>,
     generation_config: GenerateContentConfig,
@@ -5218,7 +5237,7 @@ fn build_runtime_agent(
     let OrdinaryRuntimeBindings {
         toolsets,
         sensitive_tools,
-        delegated_authorization,
+        mut delegated_authorization,
         internal_tools,
         // Reported by the session seed, never by the agent graph (#973/#983).
         skipped_application_children: _,
@@ -5228,7 +5247,6 @@ fn build_runtime_agent(
         application_runtime,
         instruction_plan,
         // Already part of the bound model's system instruction (ordinary.rs).
-        lazy_tools_index: _,
         tool_call_confirmation,
         steering,
         egress,
@@ -5239,8 +5257,9 @@ fn build_runtime_agent(
         subagent_host: _,
         subagent_pause_rx,
         external_waits,
+        // Also held by the model facade; the loop gives back free reads.
+        tool_surface,
     } = runtime;
-    let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
         model,
         toolsets,
@@ -5255,6 +5274,7 @@ fn build_runtime_agent(
         .map_or_else(|| model.clone(), |c| c.delegation_model(model.clone()));
     let mut builder =
         instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
+    builder = give_back_free_reads(builder, tool_surface.as_ref());
     let context_events = if let Some(checkpoint) = checkpoint {
         // Persist the prepared request, including authoritative instructions.
         // Recovery substitutes that exact request after fresh tool binding.
@@ -5432,7 +5452,6 @@ async fn prepare_direct_resume(
         application_runtime,
         instruction_plan,
         // Already part of the bound model's system instruction (ordinary.rs).
-        lazy_tools_index: _,
         tool_call_confirmation,
         steering,
         egress,
@@ -5443,6 +5462,8 @@ async fn prepare_direct_resume(
         subagent_host,
         subagent_pause_rx,
         external_waits,
+        // The model facade holds it (ordinary.rs).
+        tool_surface: _,
     } = runtime;
     let events = stored.events().all();
     let resolved = match start {
@@ -5599,13 +5620,18 @@ async fn prepare_direct_resume(
                 sub.decision.into_direct_replay(&sensitive_tools)
             }
             .map_err(|error| direct_hitl_error(&error))?;
+            let child_surface =
+                elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl::pending(
+                    elitea_agent_runtime::tool_deferral::DeferralSettings::default(),
+                );
             let (child_model, child_config) = host
                 .bind_child_model_for_resume(
                     sub.retained.model_name.as_deref(),
                     &sub.retained.system_instruction,
+                    &child_surface,
                 )
                 .map_err(|_| invalid_configuration())?;
-            let (child_replay_model, child_run_input, child_replay_toolsets) = child_replay
+            let (child_replay_model, child_run_input, mut child_replay_toolsets) = child_replay
                 .bind(child_model)
                 .into_parts(
                     toolsets.clone(),
@@ -5614,6 +5640,16 @@ async fn prepare_direct_resume(
                     &sensitive_tools,
                 )
                 .map_err(|error| direct_hitl_error(&error))?;
+            // The child has its own `read_tools` and `call_tool`, not the
+            // parent's (ADR-0073).
+            child_replay_toolsets.retain(|toolset| {
+                toolset.name() != elitea_agent_runtime::tool_deferral::TOOLSET_NAME
+            });
+            let mut child_replay_toolsets: Vec<_> = child_replay_toolsets
+                .into_iter()
+                .map(|toolset| child_surface.record_groups(toolset))
+                .collect();
+            child_replay_toolsets.push(child_surface.toolset());
             let wait_response = match host
                 .resume_paused(
                     &sub.retained,
@@ -5621,6 +5657,7 @@ async fn prepare_direct_resume(
                     child_run_input,
                     child_replay_toolsets,
                     child_config,
+                    &child_surface,
                 )
                 .await
                 .map_err(|_| invalid_configuration())?
@@ -6906,15 +6943,9 @@ fn pipeline_configuration_error(error: &PipelineConfigurationError) -> NativeAge
 }
 
 /// The system instruction: the agent's own `instructions`, then the internal
-/// tools' guidance after the SDK's separator, then the Smart Tools Selection
-/// index after a blank line. The ONE function that builds it, and the one the
-/// fit check measures, so the check and the build cannot disagree.
+/// tools' guidance after the SDK's separator. The ONE function that builds it.
 #[must_use]
-pub(crate) fn compose_instructions(
-    instructions: &str,
-    guidance: Option<&str>,
-    index: Option<&str>,
-) -> String {
+pub(crate) fn compose_instructions(instructions: &str, guidance: Option<&str>) -> String {
     let mut text = instructions.to_owned();
     if let Some(guidance) = guidance {
         if text.is_empty() {
@@ -6924,32 +6955,7 @@ pub(crate) fn compose_instructions(
             text.push_str(guidance);
         }
     }
-    if let Some(index) = index {
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        text.push_str(index);
-    }
     text
-}
-
-/// Whether the Smart Tools Selection `index` fits in the system prompt beside
-/// the agent's `instructions` and the other internal tools' guidance: the
-/// length of the string [`compose_instructions`] would build, against the cap
-/// [`OrdinaryRuntimeBindings::instruction_suffix`] enforces.
-#[must_use]
-pub(crate) fn lazy_index_fits(
-    instructions: &str,
-    internal_tools: InternalToolCatalog,
-    index: &str,
-) -> bool {
-    compose_instructions(
-        instructions,
-        internal_tools.instruction_addendum(),
-        Some(index),
-    )
-    .len()
-        <= elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES
 }
 
 #[cfg(test)]

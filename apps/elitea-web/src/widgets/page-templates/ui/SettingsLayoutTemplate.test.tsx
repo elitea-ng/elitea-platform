@@ -8,7 +8,7 @@ import { StoryShell } from '@/test/StoryShell';
 import { SettingsLayoutTemplate, type SettingsLayoutTemplateProps } from '..';
 
 const SECTIONS: SettingsLayoutTemplateProps['sections'] = [
-  { section: 'PROJECT', tabs: [{ id: 'secrets', label: 'Secrets' }, { id: 'users', label: 'Users' }] },
+  { id: 'project', section: 'Project', tabs: [{ id: 'secrets', label: 'Secrets' }, { id: 'users', label: 'Users' }] },
 ];
 
 function renderLayout(props: Partial<SettingsLayoutTemplateProps> = {}) {

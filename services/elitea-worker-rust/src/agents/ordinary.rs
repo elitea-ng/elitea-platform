@@ -63,6 +63,8 @@ use crate::transport::platform_client::PlatformClient;
 use crate::transport::platform_writer::ClaimPlatformWriter;
 use crate::transport::runtime_context::ClaimScopedEliteaContext;
 use elitea_agent_runtime::host::PlatformWriter;
+use elitea_agent_runtime::tool_deferral::DeferralSettings;
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
 use elitea_agent_runtime::toolkits::governed::GovernedOperationClient;
 use elitea_agent_runtime::toolkits::{
     CodeSandboxAuthority, DataAnalysisAuthority, ImageGenerationAuthority,
@@ -400,6 +402,8 @@ impl OrdinaryNativeAgentAssembler {
                 context.as_ref(),
                 output_continuation,
                 &tool_policy,
+                // The console assistant's two tools are sent in full.
+                None,
             )?;
             tracing::Span::current().record("stage", "runner");
             return Ok(OrdinaryRunnerInputs {
@@ -553,7 +557,7 @@ impl OrdinaryNativeAgentAssembler {
             None => None,
         };
         // Built once per assembly (#1820): the sub-agent grant below and
-        // `materialize_runtime` (envelope, Smart Tools Selection) share it.
+        // `materialize_runtime` (envelope) share it.
         let toolkit_kinds = toolkit_kinds(&tool_snapshot);
         let pipeline_tool_journals = event_source
             .as_ref()
@@ -862,6 +866,7 @@ impl OrdinaryNativeAgentAssembler {
             context.as_ref(),
             output_continuation,
             &tool_policy,
+            runtime.tool_surface().cloned(),
         )?;
         tracing::Span::current().record("stage", "runner");
         Ok(OrdinaryRunnerInputs {
@@ -1120,12 +1125,6 @@ impl OrdinaryNativeAgentAssembler {
             governed_client(&self.platform, runtime_context).as_ref(),
         )
         .await?;
-        // The configured toolkits and MCP connections, by name: the only
-        // toolsets Smart Tools Selection may move behind its meta-tools.
-        let configured_toolsets: BTreeSet<String> = toolsets
-            .iter()
-            .map(|toolset| toolset.name().to_owned())
-            .collect();
         let unattended = profile.unattended_grant().is_some()
             || profile
                 .floor()
@@ -1468,7 +1467,7 @@ impl OrdinaryNativeAgentAssembler {
             super::attachment_tools::TOOLSET_NAME.to_owned(),
             super::skills_runtime::SKILL_RUNTIME_TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::planner::TOOLSET_NAME.to_owned(),
-            elitea_agent_runtime::lazy_tools::TOOLSET_NAME.to_owned(),
+            elitea_agent_runtime::tool_deferral::TOOLSET_NAME.to_owned(),
             ROOT_APPLICATIONS_TOOLSET.to_owned(),
             elitea_agent_runtime::subagents::TOOLSET_NAME.to_owned(),
             super::hand_floor_tool::TOOLSET_NAME.to_owned(),
@@ -1597,60 +1596,20 @@ impl OrdinaryNativeAgentAssembler {
                     .map_err(tool_binding_error)?,
             );
         }
-        // Smart Tools Selection: a tool that needs a confirmation or a
-        // delegated authorization stays bound directly, because both are
-        // properties of the call the model makes (see `lazy_tools`).
-        let (frozen, lazy_tools_index, lazy_directory) = if internal_tools.lazy_tools_enabled() {
-            let kinds = toolkit_kinds.clone();
-            let unpartitioned = frozen.clone();
-            let partition = elitea_agent_runtime::lazy_tools::partition(
-                frozen,
-                |toolset| configured_toolsets.contains(toolset),
-                |toolset, tool| {
-                    // A browser call is gated by its arguments: it stays
-                    // bound directly, as a confirmed tool does.
-                    browser_toolkits.contains(toolset)
-                        || sensitive_tools.policy_for_scoped(toolset, tool).is_some()
-                        || delegated_authorization
-                            .requirement_for_direct(toolset, tool)
-                            .is_some()
-                },
-                |toolset| kinds.get(toolset).cloned(),
-            );
-            match partition.index {
-                // The index goes into the system prompt. If it cannot fit
-                // beside the agent's own instructions, do not hide the tools:
-                // a model with meta-tools and no index cannot find anything.
-                Some(index)
-                    if !super::session::lazy_index_fits(
-                        profile.instructions(),
-                        internal_tools,
-                        &index,
-                    ) =>
-                {
-                    tracing::warn!(
-                        event = "agent_internal_tool_lazy_tools_skipped",
-                        reason_code = "instruction_budget",
-                        index_bytes = index.len(),
-                        "smart tools selection is off for this turn: its tool index does not fit beside the agent's instructions, so every tool stays bound"
-                    );
-                    (
-                        unpartitioned,
-                        None,
-                        elitea_agent_runtime::lazy_tools::Directory::default(),
-                    )
-                }
-                index => (partition.toolsets, index, partition.directory),
-            }
-        } else {
-            (
-                frozen,
-                None,
-                elitea_agent_runtime::lazy_tools::Directory::default(),
-            )
-        };
+        // ADR-0073: `read_tools` and `call_tool`, bound for the run so that a
+        // call of either is never answered "tool not found". The binder
+        // reserves the two names against the toolkits' tools.
+        let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
+        let mut frozen = frozen;
+        frozen.push(tool_surface.frozen());
         let binding =
             bind_frozen_toolsets(&frozen, &reserved_toolsets).map_err(tool_binding_error)?;
+        tool_surface.bind_groups(
+            binding
+                .bindings()
+                .map(|(toolset, _, exposed)| (exposed.to_owned(), toolset.to_owned()))
+                .collect(),
+        );
         // The model-visible name of each browser tool, for the gate and the
         // catalog (a binding may rename a tool).
         let browser_tools: Vec<(String, String)> = binding
@@ -1718,11 +1677,9 @@ impl OrdinaryNativeAgentAssembler {
                     )
                 })
         };
-        // Calls made through `invoke_tool` are recorded against the toolkit and
-        // tool they resolve to (`with_lazy_tools`).
         let toolkit_attribution =
             ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings())
-                .with_lazy_tools(lazy_directory, attributable());
+                .with_surface(Arc::clone(&tool_surface));
         let toolsets = binding.into_toolsets();
         // C0 (#4112): beside a child that can pause, every other tool of this
         // turn waits for the child's resume once the child paused.
@@ -1764,7 +1721,7 @@ impl OrdinaryNativeAgentAssembler {
             application_runtime,
         )
         .with_internal_tools(internal_tools)
-        .with_lazy_tools_index(lazy_tools_index)
+        .with_tool_surface(tool_surface)
         .with_instruction_plan(instruction_plan)
         .with_skipped_application_children(skipped_applications)
         .with_renamed_tools(renamed_tools)
@@ -1875,6 +1832,7 @@ impl OrdinaryNativeAgentAssembler {
         context: &crate::transport::runtime_context::ClaimScopedEliteaContext,
         output_continuation: bool,
         tool_policy: &crate::toolkits::ToolAdmissionPolicy,
+        tool_surface: Option<Arc<ToolSurfaceControl>>,
     ) -> Result<BoundModelFacade, NativeAgentAssemblyError> {
         // ADR-0043 decision 5: an agent that must cite gets the citation
         // rule after its instructions, outside the author's text.
@@ -1887,12 +1845,15 @@ impl OrdinaryNativeAgentAssembler {
         } else {
             system_instruction
         };
-        let invocation = model_invocation(
-            profile,
-            system_instruction,
-            output_continuation,
-            tool_policy,
-        );
+        let invocation = ModelInvocation {
+            tool_surface,
+            ..model_invocation(
+                profile,
+                system_instruction,
+                output_continuation,
+                tool_policy,
+            )
+        };
         let (adapter, adapter_name) = model_adapter(profile);
         tracing::Span::current().record("model_adapter", adapter_name);
         tracing::Span::current().record(
@@ -1962,6 +1923,7 @@ fn model_invocation(
         run_caps: Some(Arc::clone(tool_policy.run_caps())),
         // The platform preamble (ADR-0043), before the agent's instructions.
         preamble: Some(Arc::clone(tool_policy.content_controls().preamble())),
+        tool_surface: None,
     }
 }
 
@@ -2330,6 +2292,7 @@ pub(super) fn toolkit_model_binder(
             max_model_turns: 1,
             run_caps: None,
             preamble: None,
+            tool_surface: None,
         };
         let bound: Result<BoundModelFacade, ModelFacadeError> =
             facade.bind(adapter, context.as_ref(), model_project_id, invocation);

@@ -146,6 +146,11 @@ pub struct RuntimeDeployConfig {
     /// is told so (the Modules toggle reports it). Bounded text.
     #[serde(default)]
     pub image_generation_model: Option<String>,
+    /// How the worker sends tool definitions to a model (ADR-0073):
+    /// `automatic` (absent) defers the definitions of a large tool surface
+    /// and sends a short index; `full` always sends every definition.
+    #[serde(default)]
+    pub tool_surface: Option<String>,
     pub ca_path: PathBuf,
     pub certificate_path: PathBuf,
     pub private_key_path: PathBuf,
@@ -556,6 +561,11 @@ impl RuntimeDeployConfig {
         }
         if let Some(model) = &self.image_generation_model {
             require_bounded_text(model, 256)?;
+        }
+        if let Some(mode) = &self.tool_surface
+            && !matches!(mode.as_str(), "automatic" | "full")
+        {
+            return Err(invalid_config());
         }
         if let Some(model) = &self.memory_embedding_model {
             require_bounded_text(model, 256)?;

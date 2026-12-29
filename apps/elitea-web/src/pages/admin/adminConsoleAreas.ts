@@ -19,13 +19,13 @@
  *    providers and SCIM pages, never a page: Identity providers `standsFor`
  *    it, and the two pages read its level to lock the trust controls.
  *
- * Access (R3.6, R3.9) opens the role definitions; its tabs include the matrix
- * of `/roles`, so Access is active on `/roles` too.
+ * Access (R3.6, R3.9) opens the role definitions; its tabs include the matrix of `/roles`, so Access is active there too.
  */
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
+import TextSnippetOutlinedIcon from '@mui/icons-material/TextSnippetOutlined';
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
@@ -295,6 +295,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     }),
     item('branding', 'platform', '/branding', t('pages.admin.nav.branding', 'Branding'), PaletteOutlinedIcon),
     item('email', 'platform', '/email', t('pages.admin.nav.email', 'E-mail'), MailOutlineIcon),
+    item('ai-instructions', 'platform', '/ai-instructions', t('pages.admin.nav.aiInstructions', 'AI instructions'), TextSnippetOutlinedIcon),
     item(
       'schedules-tasks',
       'platform',

@@ -527,6 +527,26 @@ jobs:
           node --test tools/graph-search-test/check.test.mjs
           node tools/graph-search-test/check.mjs --fetch
 
+      # The benchmark of the tool surface (ADR-0073, story 1): the 40 tasks
+      # are well formed and their expected answers follow from the files, and
+      # the runner, the resume and the comparison work against a fake of the
+      # platform's API. No model and no deployment is called. The suite's count
+      # is pinned: a suite that collects nothing exits 0.
+      - name: Tool surface benchmark harness
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          expected="$(grep -c '^test(' tools/tool-surface-bench/bench.test.mjs)"
+          status=0
+          output="$(node --test --test-reporter=tap tools/tool-surface-bench/bench.test.mjs 2>&1)" || status=$?
+          printf '%s\n' "${output}"
+          ran="$(printf '%s\n' "${output}" | sed -n 's/^# pass \([0-9][0-9]*\)$/\1/p')"
+          if [ "${status}" -ne 0 ] || [ -z "${ran}" ] || [ "${ran}" -ne "${expected}" ]; then
+            echo "::error::bench.test.mjs holds ${expected} scenario(s); node --test passed ${ran:-none} (exit ${status})"
+            exit 1
+          fi
+          node tools/tool-surface-bench/bench.mjs check
+
       # The worker is linted and tested with exactly the feature sets its
       # images build (none, and `sandbox-supervisor`), never `--all-features`:
       # that hid the default build's dead code (docs/contributing/ci.md, Rust).

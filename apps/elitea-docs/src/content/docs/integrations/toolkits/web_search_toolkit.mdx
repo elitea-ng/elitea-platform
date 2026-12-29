@@ -9,7 +9,7 @@ Three toolkit types let an agent reach the public internet. All run on the Rust 
 - **Tavily** (`tavily`): the same four tool names, pinned to Tavily and credentialed by the project's own **tavily** credential. It has its own domain, page-size and call-cap settings. See [The Tavily toolkit](#the-tavily-toolkit).
 - **Host Intelligence** (`host_intel`): `internet_host_search` and `internet_host_lookup`, through Shodan. It is **off until a platform administrator grants it to a project** in **Console › Toolkits**.
 
-Every call is admitted by the same budget engine as model calls before the provider is called, and billed afterwards. Tool spend appears in **Settings › Usage** as rows such as "Web search · Tavily", next to the model rows, and in run analytics. When a project or member budget runs out, the tool is refused with the same message and Usage link as a refused model call, and the provider isn't called.
+Every call is admitted by the same budget engine as model calls before the provider is called, and billed afterwards. Tool spend appears in **Settings › Analytics › Spend** as rows such as "Web search · Tavily", next to the model rows, and in run analytics. When a project or member budget runs out, the tool is refused with the same message and Usage link as a refused model call, and the provider isn't called.
 
 ## Set up a provider
 
@@ -52,7 +52,7 @@ Elitea never stores results beyond the turn. Logs and audit record hashes, hosts
 
 A Tavily search or page read is billed the credits Tavily reports. Tavily counts page reads across calls (one credit per five) and reports the credit in the call that makes it due, so a single read can be reported as 0 and the reports add up exactly. A call that reports no usage is billed one credit.
 
-Crawls and maps are billed as page reads: the price row of `web_fetch` for the provider, in the unit the provider is priced in (credits for Tavily). They show in **Settings › Usage** as "Web fetch · Tavily".
+Crawls and maps are billed as page reads: the price row of `web_fetch` for the provider, in the unit the provider is priced in (credits for Tavily). They show in **Settings › Analytics › Spend** as "Web fetch · Tavily".
 
 ## The Tavily toolkit
 

@@ -1692,8 +1692,8 @@ fn validate_application_meta(value: Option<&Value>) -> Result<(), NativeAgentAss
         Some(Value::Bool(true)) => {
             // The BOOLEAN form of Smart Tools Selection is not a protocol
             // field: the form stores the toggle as the `lazy_tools_mode` entry
-            // of `internal_tools`, which this runtime serves
-            // (`libs/rust/agent-runtime/src/lazy_tools.rs`), and the SDK's
+            // of `internal_tools`, which this runtime accepts and ignores
+            // (ADR-0073), and the SDK's
             // `client.application()` ignores `meta.lazy_tools_mode` the same
             // way (it passes the entry's presence explicitly). Ignoring it
             // exposes every tool, which is the mode's SAFE side (lazy mode
@@ -1703,7 +1703,7 @@ fn validate_application_meta(value: Option<&Value>) -> Result<(), NativeAgentAss
                 event = "agent_internal_tool_skipped",
                 reason_code = "internal_tool_unsupported",
                 internal_tool = "lazy_tools_mode",
-                "meta.lazy_tools_mode is not read; smart tools selection is turned on by the lazy_tools_mode entry of internal_tools, so every attached tool stays exposed"
+                "meta.lazy_tools_mode is not read; the lazy_tools_mode entry of internal_tools is accepted and ignored, because every agent defers its tools by itself"
             );
         }
         Some(_) => return Err(invalid_profile()),

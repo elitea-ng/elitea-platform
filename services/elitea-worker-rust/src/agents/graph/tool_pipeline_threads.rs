@@ -344,7 +344,6 @@ impl ToolPipelineThreads {
 
     /// Thread IDs currently leased by this member's dynamic `/pt1:` calls,
     /// including admitted `<pt1>/<rel>` descendants.
-    #[allow(dead_code)] // Retained for occurrence settlement and test introspection.
     pub(crate) fn live_thread_ids(&self) -> Vec<String> {
         self.entries
             .read()

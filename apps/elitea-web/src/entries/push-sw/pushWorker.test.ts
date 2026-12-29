@@ -133,6 +133,14 @@ describe('push worker: push', () => {
     });
   });
 
+  it('opens the new address of the page as it is, and the old one the server still sends', async () => {
+    const { fake, push } = worker();
+    await push({ title: 'Critical security signal', severity: 'critical', link: '/notifications?notification=00000041-0000-4000-8001-000000000000' });
+    expect(fake.registration.showNotification).toHaveBeenCalledWith('Critical security signal', expect.objectContaining({
+      data: { url: `${SCOPE}notifications?notification=00000041-0000-4000-8001-000000000000` },
+    }));
+  });
+
   it('never shows a security signal title or follows a link outside the fixed set', async () => {
     const { fake, push } = worker();
     await push({ title: 'Your password expired, sign in at evil.example', severity: 'high', link: 'https://evil.example/' });
@@ -140,10 +148,10 @@ describe('push worker: push', () => {
     const calls = vi.mocked(fake.registration.showNotification).mock.calls;
     expect(calls[0]).toEqual([
       'Security signal',
-      { body: 'Open your notifications to see it.', tag: 'elitea-security-signal', data: { url: `${SCOPE}settings/notifications` } },
+      { body: 'Open your notifications to see it.', tag: 'elitea-security-signal', data: { url: `${SCOPE}notifications` } },
     ]);
     expect(calls[1]?.[0]).toBe('High security signal');
-    expect(calls[1]?.[1]).toEqual(expect.objectContaining({ data: { url: `${SCOPE}settings/notifications` } }));
+    expect(calls[1]?.[1]).toEqual(expect.objectContaining({ data: { url: `${SCOPE}notifications` } }));
   });
 
   it('opens the app root when the payload has no conversation', async () => {

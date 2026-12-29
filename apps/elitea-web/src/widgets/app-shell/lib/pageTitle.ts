@@ -85,7 +85,7 @@ const CRUMB_LABEL_BY_PREFIX: Readonly<Record<string, string>> = {
  * a pathname no section claims (the home redirect, onboarding).
  */
 export function pageSection(pathname: string): { readonly label: string; readonly to: string } | undefined {
-  if (pathname === '/settings' || pathname.startsWith('/settings/')) return { label: 'Settings', to: '/settings' };
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) return { label: t('shared.ui.settings.drawer.title', 'Settings'), to: '/settings' };
   const section = SECTION_BY_PREFIX.find((entry) => pathname.startsWith(entry.prefix));
   return section === undefined ? undefined : { label: CRUMB_LABEL_BY_PREFIX[section.prefix] ?? section.label, to: section.prefix };
 }

@@ -28,21 +28,21 @@ const noop = (): void => undefined;
 
 const SECTIONS: SettingsLayoutTemplateProps['sections'] = [
   {
-    section: 'PROJECT',
+    id: 'project',
+    section: 'Project',
     tabs: [
       { id: 'project-general', label: 'General' },
       { id: 'model-configuration', label: 'AI Providers' },
       { id: 'secrets', label: 'Secrets' },
-      { id: 'users', label: 'Users' },
+      { id: 'users', label: 'Members' },
     ],
   },
   {
-    section: 'PERSONAL',
+    id: 'personal',
+    section: 'Personal',
     tabs: [
-      { id: 'profile', label: 'Profile' },
-      { id: 'preferences', label: 'Preferences' },
+      { id: 'preferences', label: 'Profile and preferences' },
       { id: 'tokens', label: 'Personal Tokens' },
-      { id: 'notifications', label: 'Notifications' },
       { id: 'privacy', label: 'Privacy' },
     ],
   },

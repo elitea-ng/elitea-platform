@@ -12,14 +12,15 @@ import * as slice from './index';
  */
 const PUBLIC_SURFACE = [
   'NOTIFICATIONS_QUERY_ROOT',
-  'NotificationListItem',
+  'NOTIFICATIONS_PAGE_PATH',
+  'NotificationRow',
+  'groupNotifications',
+  'notificationErrorMessage',
   'parseNotificationMessage',
   'resolveNotificationHref',
   'systemNoticeText',
   'systemNoticesEnabled',
-  'useBulkDeleteNotifications',
   'useBulkMarkSeenNotifications',
-  'useDeleteNotification',
   'useNotificationsInfiniteList',
   'useNotificationsList',
   'useNotificationsSSE',
@@ -44,7 +45,7 @@ describe('features/notifications public surface', () => {
    */
   it('stays within the §3.5 20-symbol budget (type + value exports combined) plus the disclosed waiver slots', () => {
     // ./index.ts source-level export count, hand-counted against the file:
-    // 7 `export type` statements (9 type names) + 14 value exports = 23.
-    expect(PUBLIC_SURFACE.length + 9).toBeLessThanOrEqual(23);
+    // 7 `export type` statements (7 type names) + 15 value exports = 22.
+    expect(PUBLIC_SURFACE.length + 7).toBeLessThanOrEqual(23);
   });
 });

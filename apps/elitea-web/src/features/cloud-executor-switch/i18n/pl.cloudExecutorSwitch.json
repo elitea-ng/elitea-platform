@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "Domyślnie włączone",
   "features.cloudExecutorSwitch.option.off": "Wyłączone",
   "features.cloudExecutorSwitch.option.on": "Włączone",
-  "features.cloudExecutorSwitch.platformOff": "Wykonawca w chmurze jest wyłączony dla tego wdrożenia, więc funkcja Wyślij do chmury jest wyłączona w każdym projekcie. Administrator może go włączyć w sekcji Admin, Konfiguracja, Wykonawca w chmurze.",
+  "features.cloudExecutorSwitch.platformOff": "Wykonawca w chmurze jest wyłączony dla tego wdrożenia, więc funkcja Wyślij do chmury jest wyłączona w każdym projekcie. Administrator może go włączyć w Konsola › Platforma › Aplikacje klienckie › Ustawienia.",
   "features.cloudExecutorSwitch.project.section": "Wyślij do chmury (wykonawca w chmurze)",
   "features.cloudExecutorSwitch.readOnly.project": "Tylko administrator projektu może to zmienić.",
   "features.cloudExecutorSwitch.source.default": "Zgodnie z wartością domyślną dla projektów",

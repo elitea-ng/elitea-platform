@@ -233,7 +233,7 @@ function ImportDialogBody({ pending, isImporting, onImport, onClose, testIdPrefi
 }
 
 const actionsSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: theme.spacing(1.5), minWidth: 0 });
-const reasonSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary, marginRight: 'auto', minWidth: 0 });
+const reasonSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text, marginRight: 'auto', minWidth: 0 });
 
 const OPENINGS = new WeakMap<object, number>();
 let openings = 0;

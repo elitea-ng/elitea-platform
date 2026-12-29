@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderWithTheme } from '../lib/testTheme';
 import { PageChromeProvider, useShellCrumbs } from '../page-chrome';
 import { DrawerPageHeader } from './DrawerPageHeader';
+import { SettingsPageTitleProvider } from './SettingsPageTitle';
 
 function CrumbProbe(): ReactNode {
   return <div data-testid="crumbs">{useShellCrumbs().map((crumb) => crumb.label).join(' / ')}</div>;
@@ -23,6 +24,32 @@ describe('DrawerPageHeader', () => {
     expect(screen.getByTestId('crumbs')).toHaveTextContent('Profile');
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  });
+
+  it('names the menu entry, not its own title, on a page the Settings menu names', () => {
+    renderWithTheme(
+      <PageChromeProvider>
+        <SettingsPageTitleProvider title="Webhooks">
+          <DrawerPageHeader title="Inbound webhooks" />
+        </SettingsPageTitleProvider>
+        <CrumbProbe />
+      </PageChromeProvider>,
+    );
+
+    expect(screen.getByTestId('crumbs')).toHaveTextContent(/^Webhooks$/);
+  });
+
+  it('keeps its own title where the menu names no page (a create form)', () => {
+    renderWithTheme(
+      <PageChromeProvider>
+        <SettingsPageTitleProvider title="">
+          <DrawerPageHeader title="Create token" />
+        </SettingsPageTitleProvider>
+        <CrumbProbe />
+      </PageChromeProvider>,
+    );
+
+    expect(screen.getByTestId('crumbs')).toHaveTextContent(/^Create token$/);
   });
 
   it('draws the title as the page heading where no shell title row exists', () => {

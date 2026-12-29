@@ -9,8 +9,10 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	configurationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,7 +20,10 @@ import (
 
 func TestInternalConfigurationLifecyclePersistsWithActorAndPartialUpdate(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
-	executor := newHandlerInternalConfigurationExecutor(configurationsapi.NewHandler(pool), nil)
+	// The type of this row is an AI instruction, a platform text: the actor
+	// holds platform.texts.manage (see the refusal test below).
+	executor := newHandlerInternalConfigurationExecutor(configurationsapi.NewHandler(pool,
+		configurationsapi.WithPermissionResolver(platformTextsActor{adminaccess.PlatformTextsManage})), nil)
 	ctx := context.Background()
 
 	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalCreateConfiguration, map[string]any{
@@ -170,6 +175,88 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 	})
 	if err != nil || updated.status != http.StatusOK {
 		t.Fatalf("personal-project tracing update: status=%d error=%v body=%s", updated.status, err, updated.body)
+	}
+}
+
+// platformTextsActor answers the permissions it holds in every mode.
+type platformTextsActor []string
+
+func (a platformTextsActor) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(73), Permissions: []string(a)}, nil
+}
+
+// The internal tools post_configurations_configurations and
+// put_configurations_configuration (and the builder operations of the same
+// names, which call the same executor) write a platform text only for an actor
+// who holds platform.texts.manage; the project's own rights do not. Reads of
+// the row stay open to the actor.
+func TestInternalConfigurationToolsWritePlatformTextsOnlyWithThePermission(t *testing.T) {
+	pool := newInternalApplicationsPool(t)
+	ctx := context.Background()
+	project, actor := objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73)
+	projectRights := []string{
+		"configurations.configuration.create", "configurations.configuration.update",
+		"configurations.configuration.delete", "configurations.configurations.list",
+		"configurations.configuration.details", "models.project_settings.edit",
+	}
+	member := newHandlerInternalConfigurationExecutor(configurationsapi.NewHandler(pool,
+		configurationsapi.WithPermissionResolver(platformTextsActor(projectRights))), nil)
+	manager := newHandlerInternalConfigurationExecutor(configurationsapi.NewHandler(pool,
+		configurationsapi.WithPermissionResolver(platformTextsActor(append(
+			append([]string{}, projectRights...), adminaccess.PlatformTextsManage)))), nil)
+	prompt := map[string]any{
+		"elitea_title": "internal_prompt", "label": "Internal prompt", "type": "service_prompt",
+		"data": map[string]any{"key": "router_assistant", "prompt": "Route this request."},
+	}
+	display := map[string]any{
+		"elitea_title": "internal_display", "label": "Internal display", "type": "environment_settings",
+		"data": map[string]any{"system_sender_name": "Helper", "error_toast_duration": json.Number("8000")},
+	}
+
+	for _, arguments := range []map[string]any{prompt, display} {
+		refused, err := member.Execute(ctx, project, actor, internalCreateConfiguration, arguments)
+		if err != nil || refused.status != http.StatusForbidden {
+			t.Fatalf("create %v without the permission: status=%d error=%v body=%s", arguments["type"], refused.status, err, refused.body)
+		}
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.configuration
+		WHERE type IN ('service_prompt', 'environment_settings')`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("a refused create persisted rows=%d error=%v", rows, err)
+	}
+
+	var ids []string
+	for _, arguments := range []map[string]any{prompt, display} {
+		created, err := manager.Execute(ctx, project, actor, internalCreateConfiguration, arguments)
+		if err != nil || created.status != http.StatusCreated {
+			t.Fatalf("create %v with the permission: status=%d error=%v body=%s", arguments["type"], created.status, err, created.body)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(created.body, &body); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, scalarArgument(body["id"]))
+	}
+
+	for _, id := range ids {
+		updated, err := member.Execute(ctx, project, actor, internalUpdateConfiguration, map[string]any{"config_id": id, "label": "Not allowed"})
+		if err != nil || updated.status != http.StatusForbidden {
+			t.Fatalf("update %s without the permission: status=%d error=%v body=%s", id, updated.status, err, updated.body)
+		}
+		read, err := member.Execute(ctx, project, actor, internalGetConfiguration, map[string]any{"config_id": id})
+		if err != nil || read.status != http.StatusOK {
+			t.Fatalf("read %s without the permission: status=%d error=%v body=%s", id, read.status, err, read.body)
+		}
+		allowed, err := manager.Execute(ctx, project, actor, internalUpdateConfiguration, map[string]any{"config_id": id, "label": "Allowed"})
+		if err != nil || allowed.status != http.StatusOK {
+			t.Fatalf("update %s with the permission: status=%d error=%v body=%s", id, allowed.status, err, allowed.body)
+		}
+	}
+	listed, err := member.Execute(ctx, project, actor, internalListConfigurations, map[string]any{
+		"type": []any{"service_prompt", "environment_settings"}, "limit": json.Number("10"),
+	})
+	if err != nil || listed.status != http.StatusOK || !bytes.Contains(listed.body, []byte("internal_prompt")) {
+		t.Fatalf("list without the permission: status=%d error=%v body=%s", listed.status, err, listed.body)
 	}
 }
 

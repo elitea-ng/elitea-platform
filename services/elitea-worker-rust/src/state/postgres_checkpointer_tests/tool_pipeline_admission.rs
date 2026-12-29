@@ -1174,3 +1174,108 @@ async fn d2a_tier_7_descendant_refused_before_writer_activation() {
         0
     );
 }
+
+/// The ledger entries of a member, newest row.
+async fn ledger_entries_of(pool: &PgPool, member_thread: &str) -> Vec<serde_json::Value> {
+    let state: String = sqlx::query_scalar(
+        "SELECT state FROM elitea_runtime.agent_graph_checkpoints \
+         WHERE thread_id = $1 ORDER BY step DESC LIMIT 1",
+    )
+    .bind(format!("{member_thread}{TOOL_LEDGER_SEGMENT}"))
+    .fetch_one(pool)
+    .await
+    .expect("ledger row");
+    let state: serde_json::Value = serde_json::from_str(&state).expect("ledger json");
+    state["elitea.pipeline.tool-threads.v2"]
+        .as_array()
+        .cloned()
+        .expect("ledger entries")
+}
+
+/// A crash between the ledger stamp and the writers' activation (D2a): the
+/// ledger entry of a multi-thread call is its own earlier transaction, the
+/// family's writers are one later transaction. When the second one cannot run,
+/// no writer of the family exists, the entry stays once, and the same call
+/// admits the whole family when the lock is released. A widened family is
+/// refused against the stamp.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn a_multi_thread_family_stamped_but_not_activated_is_admitted_whole_on_the_retry() {
+    let database = database().await;
+    let family = root(database.pool.clone(), 1)
+        .await
+        .with_application_children(["fetch_short", "fetch_long"].into_iter())
+        .await
+        .expect("activate the root family");
+    let member = member(&family).await;
+    let admission = member.tool_pipelines.clone().unwrap();
+    let agent = format!("{}/fetch_short", member.thread_id);
+    // A first call opens the member's ledger thread, so the second call's
+    // stamp does not need the run root's writer row.
+    admission
+        .admit_tool_pipeline(&agent, &lineage("call-0"), Some(DEFINITION), &[])
+        .await
+        .expect("a single-thread call opens the ledger");
+    let call = lineage("call-1");
+    let thread = tool_pipeline_thread(&agent, &call).expect("derive the thread");
+    let descendants = vec!["sub".to_owned(), "sub/agent".to_owned()];
+
+    let mut holder = database.pool.begin().await.expect("begin holder");
+    sqlx::query(
+        "SELECT 1 FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'thread-1' FOR UPDATE",
+    )
+    .fetch_one(&mut *holder)
+    .await
+    .expect("hold the run root writer row");
+    let Err(blocked) = admission
+        .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &descendants)
+        .await
+    else {
+        panic!("the family was activated behind a held run root writer");
+    };
+    assert!(
+        blocked
+            .to_string()
+            .contains("checkpoint.storage_unavailable"),
+        "{blocked}"
+    );
+    assert_eq!(
+        writers(&database.pool, &format!("{thread}%")).await,
+        0,
+        "no writer of the family exists while its activation is blocked"
+    );
+    assert_eq!(
+        ledger_entries_of(&database.pool, &member.thread_id)
+            .await
+            .len(),
+        2,
+        "the stamp was appended before the activation"
+    );
+    holder.rollback().await.expect("release the holder");
+
+    let admitted = admission
+        .admit_tool_pipeline(&agent, &call, Some(DEFINITION), &descendants)
+        .await
+        .expect("the same call admits its whole family on the retry");
+    assert_eq!(admitted.thread_id, thread);
+    assert_eq!(writers(&database.pool, &format!("{thread}%")).await, 3);
+    let entries = ledger_entries_of(&database.pool, &member.thread_id).await;
+    assert_eq!(entries.len(), 2, "the retry appends no second entry");
+    assert_eq!(entries[1]["descendant_paths"], json!(["sub", "sub/agent"]));
+
+    let widened = admission
+        .admit_tool_pipeline(
+            &agent,
+            &call,
+            Some(DEFINITION),
+            &["sub".to_owned(), "sub/agent".to_owned(), "extra".to_owned()],
+        )
+        .await
+        .err()
+        .expect("a widened family is refused against its stamp");
+    assert!(
+        widened.to_string().contains("checkpoint.invalid_scope"),
+        "{widened}"
+    );
+    assert_eq!(writers(&database.pool, &format!("{thread}%")).await, 3);
+}

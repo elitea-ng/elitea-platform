@@ -92,7 +92,7 @@ export const CloudExecutorSwitchControl = memo(function CloudExecutorSwitchContr
         <Alert severity="info">
           {t(
             'features.cloudExecutorSwitch.platformOff',
-            'The cloud executor is turned off for this deployment, so Send to cloud is off in every project. An administrator can turn it on in Admin, Configuration, Cloud executor.',
+            'The cloud executor is turned off for this deployment, so Send to cloud is off in every project. An administrator can turn it on in Console › Platform › Client applications › Settings.',
           )}
         </Alert>
       ) : null}

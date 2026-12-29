@@ -7,7 +7,7 @@
       "domain": "notifications",
       "kind": "route",
       "priority": "must",
-      "title": "Route `/settings/notifications` renders NotificationCenter",
+      "title": "Route `/notifications` renders the notification centre (the old `/settings/notifications` redirects to it)",
       "source": [
         "apps/elitea-ui/src/[fsd]/app/routes/ProtectedRoutes.jsx:405",
         "apps/elitea-ui/src/[fsd]/app/routes/ProtectedRoutes.jsx:330"
@@ -26,7 +26,7 @@
       "unit": "R1",
       "status": "verified",
       "coverage": {
-        "file": "src/routes/_shell/settings/notifications.tsx",
+        "file": "src/routes/_shell/notifications.tsx",
         "min": 90
       },
       "waiver": null
@@ -281,13 +281,13 @@
       ],
       "verify": {
         "type": "vitest",
-        "command": "npm run test:unit -- src/routes/_shell/settings/notifications.test.tsx",
+        "command": "npm run test:unit -- src/routes/_shell/notifications.test.tsx",
         "testId": "notifications copy"
       },
       "unit": "V2",
       "status": "in-progress",
       "coverage": {
-        "file": "src/routes/_shell/settings/notifications.test.tsx",
+        "file": "src/routes/_shell/notifications.test.tsx",
         "min": 0
       },
       "waiver": null
@@ -310,13 +310,13 @@
       ],
       "verify": {
         "type": "vitest",
-        "command": "npm run test:unit -- src/routes/_shell/settings/notifications.test.tsx",
+        "command": "npm run test:unit -- src/routes/_shell/notifications.test.tsx",
         "testId": "notifications copy"
       },
       "unit": "V2",
       "status": "implemented",
       "coverage": {
-        "file": "src/routes/_shell/settings/notifications.test.tsx",
+        "file": "src/routes/_shell/notifications.test.tsx",
         "min": 0
       },
       "waiver": null

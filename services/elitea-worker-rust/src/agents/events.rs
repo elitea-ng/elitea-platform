@@ -459,14 +459,9 @@ pub(crate) struct ApplicationToolPresentationCatalog {
 #[derive(Clone, Default)]
 pub(crate) struct ToolkitAttributionCatalog {
     by_tool_name: BTreeMap<String, ToolkitAttribution>,
-    /// What Smart Tools Selection's `invoke_tool` can reach, by toolkit.
-    lazy: Option<LazyAttribution>,
-}
-
-#[derive(Clone)]
-struct LazyAttribution {
-    directory: elitea_agent_runtime::lazy_tools::Directory,
-    toolkits: BTreeMap<String, ToolkitAttribution>,
+    /// The tools of the agent's latest model request (ADR-0073), to tell a
+    /// refused `call_tool` that named one of them from one that did not.
+    surface: Option<std::sync::Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
 }
 
 #[derive(Clone)]
@@ -526,52 +521,26 @@ impl ToolkitAttributionCatalog {
         catalog
     }
 
-    fn get(&self, provider_tool_name: &str) -> Option<&ToolkitAttribution> {
-        self.by_tool_name.get(provider_tool_name)
-    }
-
-    /// Record the toolkits Smart Tools Selection hides behind `invoke_tool`:
-    /// `directory` is what the registry holds, `references` the frozen toolkit
-    /// rows (`toolkit_name`, toolkit row id, toolkit type) they came from.
-    pub(crate) fn with_lazy_tools<'a>(
+    /// Read the tools of each request from `control`.
+    #[must_use]
+    pub(crate) fn with_surface(
         mut self,
-        directory: elitea_agent_runtime::lazy_tools::Directory,
-        references: impl IntoIterator<Item = (&'a str, Option<ToolkitId>, &'a str)>,
+        control: std::sync::Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
     ) -> Self {
-        let mut toolkits = BTreeMap::new();
-        for (name, id, kind) in references {
-            if directory.toolkits.iter().any(|(held, _)| held == name) {
-                let mut one = Self::default();
-                one.insert("-", id, name, kind);
-                if let Some(attribution) = one.by_tool_name.remove("-") {
-                    toolkits.insert(name.to_owned(), attribution);
-                }
-            }
-        }
-        if !directory.toolkits.is_empty() {
-            self.lazy = Some(LazyAttribution {
-                directory,
-                toolkits,
-            });
-        }
+        self.surface = Some(control);
         self
     }
 
-    /// For an `invoke_tool` call: the toolkit and tool the call resolves to,
-    /// by the registry's own rules. `None` for any other call, or when the call
-    /// resolves to nothing (it will be refused and runs nothing).
-    fn inner_for_invoke(
-        &self,
-        provider_tool_name: &str,
-        arguments: &Value,
-    ) -> Option<(ToolkitAttribution, String)> {
-        if provider_tool_name != elitea_agent_runtime::lazy_tools::INVOKE_TOOL {
-            return None;
-        }
-        let lazy = self.lazy.as_ref()?;
-        let text = |key: &str| arguments.get(key).and_then(Value::as_str).unwrap_or("");
-        let (toolkit, tool) = lazy.directory.resolve(text("toolkit"), text("tool")).ok()?;
-        Some((lazy.toolkits.get(&toolkit)?.clone(), tool))
+    /// Whether `name` is a tool of the latest request. Without a control
+    /// (an assembly that has none) every well-formed name is taken as one.
+    fn request_has(&self, name: &str) -> bool {
+        self.surface
+            .as_ref()
+            .is_none_or(|control| control.current().is_some_and(|plan| plan.knows(name)))
+    }
+
+    fn get(&self, provider_tool_name: &str) -> Option<&ToolkitAttribution> {
+        self.by_tool_name.get(provider_tool_name)
     }
 }
 
@@ -1258,8 +1227,11 @@ struct ActiveToolCall {
     sibling_ordinal: Option<usize>,
     pipeline_node_name: Option<String>,
     toolkit: Option<ToolkitAttribution>,
-    /// The tool a Smart Tools Selection `invoke_tool` call will actually run,
-    /// shown in the tool-call record in place of the meta-tool's own name.
+    /// A `call_tool` or `read_tools` call: the carrier of ADR-0073, whose
+    /// card shows the tool asked for but which is no run of that tool.
+    carrier: bool,
+    /// The tool a `call_tool` or `read_tools` call is about (ADR-0073), shown
+    /// in the tool-call record in place of the carrier's own name.
     display_name: Option<String>,
     /// A fixed Parallel member's call: it may stay open beside its siblings.
     fanout_member: bool,
@@ -3922,12 +3894,14 @@ impl AgentEventProjector {
             };
             let replay_ordinal = super::application_tools::application_replay_ordinal(event, id)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?;
-            // A call made through `invoke_tool` is recorded against the toolkit
-            // and tool it resolves to, so the Analytics Tools tab shows
-            // `github.create_issue`, not a meta-tool row.
-            let inner = self
-                .toolkit_attribution
-                .inner_for_invoke(call.name, call.args);
+            // ADR-0073: a `call_tool` or `read_tools` call that was not read
+            // as the call of a tool (it was refused, nothing ran) shows the
+            // tool the model asked for, never the name of the carrier.
+            let asked = deferral_card_name(call.name, call.args, &|name| {
+                self.toolkit_attribution.request_has(name)
+            });
+            let carrier = is_deferral_carrier(call.name);
+            let public_arguments = deferral_card_arguments(call.name, public_arguments);
             let active = ActiveToolCall {
                 name: call.name.to_owned(),
                 arguments: call.args.clone(),
@@ -3943,11 +3917,15 @@ impl AgentEventProjector {
                         && call.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME))
                     .then(|| replay_ordinal.unwrap_or(index + 1)),
                 pipeline_node_name: pipeline_node_name.clone(),
-                toolkit: inner
-                    .as_ref()
-                    .map(|(toolkit, _)| toolkit.clone())
-                    .or_else(|| self.toolkit_attribution.get(call.name).cloned()),
-                display_name: inner.map(|(_, tool)| tool),
+                // A refused carrier call ran nothing: it belongs to no toolkit
+                // and does not count as a failure of the tool it named.
+                toolkit: if carrier {
+                    None
+                } else {
+                    self.toolkit_attribution.get(call.name).cloned()
+                },
+                carrier,
+                display_name: asked,
                 fanout_member: event.provider_metadata.contains_key(FANOUT_MEMBER_CALL_KEY),
                 member_tier: fanout_member_tier(event)?,
             };
@@ -4144,6 +4122,15 @@ impl AgentEventProjector {
             error.is_some()
                 || *kind == elitea_agent_runtime::tool_notice::ToolNoticeKind::ApprovalRejected
         });
+        if active.carrier
+            && let Some(text) = error.as_mut()
+        {
+            // A refused `call_tool`: the card says plainly that nothing ran.
+            *text = format!("Not run. {text}");
+            if let Some(object) = entry.as_object_mut() {
+                object.insert("error".to_owned(), json!(text));
+            }
+        }
         if notice.is_some() && error.is_none() {
             error = Some(REFUSED_TOOL_ERROR.to_owned());
             let object = entry
@@ -7971,6 +7958,50 @@ fn tool_entry(
     entry
 }
 
+/// The name a person reads on the card of a refused `call_tool` or of a
+/// `read_tools` call: the tool that was asked for when the call names one, and
+/// plain words otherwise.
+pub(super) fn deferral_card_name(
+    name: &str,
+    arguments: &Value,
+    in_request: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    use elitea_agent_runtime::tool_deferral::{CALL_TOOL, READ_TOOLS};
+    if name == READ_TOOLS {
+        return Some("Read tool definitions".to_owned());
+    }
+    if name != CALL_TOOL {
+        return None;
+    }
+    Some(match arguments.get("name").and_then(Value::as_str) {
+        Some(asked)
+            if valid_tool_identity(asked)
+                && asked.len() <= MAX_CONTEXT_TEXT_BYTES
+                && in_request(asked) =>
+        {
+            asked.to_owned()
+        }
+        _ => "A tool that does not exist".to_owned(),
+    })
+}
+
+/// Whether the call is one of the two tools of ADR-0073.
+fn is_deferral_carrier(name: &str) -> bool {
+    use elitea_agent_runtime::tool_deferral::{CALL_TOOL, READ_TOOLS};
+    name == CALL_TOOL || name == READ_TOOLS
+}
+
+/// The arguments a card shows for a `call_tool` call: the tool's own.
+pub(super) fn deferral_card_arguments(name: &str, shown: Value) -> Value {
+    if name != elitea_agent_runtime::tool_deferral::CALL_TOOL {
+        return shown;
+    }
+    match shown.get("arguments") {
+        Some(inner) if inner.is_object() => inner.clone(),
+        _ => shown,
+    }
+}
+
 fn valid_tool_identity(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= MAX_ADK_EVENT_ID_BYTES
@@ -9038,6 +9069,7 @@ mod scoped_static_inventory_tests {
                     sibling_ordinal: Some(1),
                     pipeline_node_name: None,
                     toolkit: None,
+                    carrier: false,
                     display_name: None,
                     fanout_member: false,
                     member_tier: None,

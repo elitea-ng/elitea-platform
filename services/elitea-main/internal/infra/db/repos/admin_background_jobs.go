@@ -162,7 +162,7 @@ LIMIT %d`
 // occurrence is one firing of a recurring schedule, so stopping it stops
 // nothing durable — the next occurrence is already computed from the same cron
 // row. What an operator wants is to DISABLE the schedule, which is the switch
-// on Admin › Schedules & Tasks. Offering a cancel here would be a control that
+// on Console › Platform › Schedules and tasks. Offering a cancel here would be a control that
 // appears to work and changes nothing by the next minute.
 const scheduledOccurrencesLeg = `
 SELECT occurrence.invocation_id AS task_id,

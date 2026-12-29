@@ -205,7 +205,7 @@ export function resolveNotificationHref(
  * — the two diverge on purpose in the baseline and this port preserves
  * that divergence rather than silently unifying them).
  */
-export function buildAgentVersionHref(
+function buildAgentVersionHref(
   base: string,
   projectId: string | undefined,
   appId: string,
@@ -220,7 +220,7 @@ export function buildAgentVersionHref(
   return `${base}${path}?viewMode=owner`;
 }
 
-/** @internal exposed only for {@link buildAgentVersionHref}'s external callers (`LegacyNotificationMessage.tsx`) that need the same absolute base `resolveNotificationHref` builds internally. */
+/** @internal exposed only for the callers that need the same absolute base `resolveNotificationHref` builds internally. */
 export function notificationBaseUrl(): string {
   return absoluteBase();
 }
