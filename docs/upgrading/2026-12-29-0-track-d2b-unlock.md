@@ -6,6 +6,8 @@ This change enables nested `Parallel` and `Map` nodes inside saved child pipelin
 
 Deploy `services/elitea-main` and `apps/elitea-web` before `services/elitea-worker-rust`.
 
+Until the worker is updated, Main already admits pipelines with nested `Parallel` or `Map` nodes and below-root `Code` branches that the previous worker cannot run: such a run is refused when it reaches the fan-out, so avoid saving or starting such pipelines until the worker rollout is complete.
+
 Main must accept ordered multi-`fo1_` interrupt cards and `0152` direct fan-out `Code` scopes before the new worker emits them. Web must read the innermost `fo1_` tier before the new worker emits nested member status frames.
 
 ## What changed
