@@ -138,7 +138,7 @@ export const ButtonPage: Story = {
       }
       const centred = buttonIn('contained · ring in the centre', 'loading');
       await expect(getComputedStyle(centred).color).toMatch(/^rgba\(.*, 0\)$/);
-      await expect(getComputedStyle(centred.querySelector('svg.MuiSvgIcon-root')!.parentElement!).visibility).toBe('hidden');
+      await expect(getComputedStyle(within(centred).getByTestId('AddIcon')).visibility).toBe('hidden');
     }
   },
 };

@@ -112,9 +112,14 @@ export const MuiButtonBusyVariants: NonNullable<NonNullable<EliteaComponents['Mu
     props: { variant: 'text', color: 'inherit' },
     style: {
       [BUSY]: { color: 'inherit' },
-      [RING]: { color: 'currentColor' },
+      [RING]: { color: 'inherit' },
       // No role names the colour of the alert, so here the text is transparent and not the colour that the ring takes.
-      [CENTRE]: { color: 'inherit', WebkitTextFillColor: 'transparent', '& .MuiButton-loadingIndicator': { color: 'inherit' } },
+      [CENTRE]: {
+        color: 'inherit',
+        WebkitTextFillColor: 'transparent',
+        '& > svg': { visibility: 'hidden' },
+        '& .MuiButton-loadingIndicator': { color: 'inherit' },
+      },
     },
   },
 ];

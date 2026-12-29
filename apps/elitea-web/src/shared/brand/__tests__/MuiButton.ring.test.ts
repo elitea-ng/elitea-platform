@@ -51,8 +51,8 @@ describe('the progress ring inside a button', () => {
   it('keeps the colour of the alert that the button stands on', () => {
     expect(entryOf('text inherit')).toMatchObject({
       busy: { color: 'inherit' },
-      ring: { color: 'currentColor' },
-      centre: { color: 'inherit', WebkitTextFillColor: 'transparent' },
+      ring: { color: 'inherit' },
+      centre: { color: 'inherit', WebkitTextFillColor: 'transparent', '& > svg': { visibility: 'hidden' } },
     });
   });
 
