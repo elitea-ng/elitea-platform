@@ -818,6 +818,8 @@ impl OrdinaryNativeAgentAssembler {
             let ledger = crate::protocol::ephemeral_agents::EphemeralAgentRegistry::global()
                 .ledger(binding.execution_id, binding.generation);
             let subagent_steering_lease = Arc::clone(&steering_lease);
+            // Issue 4932: a child's messages carry the run's date.
+            let subagent_run_clock = tool_policy.content_controls().run_clock().cloned();
             runtime.with_worker_subagents(
                 interactive,
                 move |toolsets,
@@ -846,6 +848,7 @@ impl OrdinaryNativeAgentAssembler {
                         grant: grant.clone(),
                         excluded: excluded.iter().cloned().collect(),
                         steering_lease: Some(subagent_steering_lease),
+                        run_clock: subagent_run_clock.clone(),
                     });
                     let toolset = super::subagents::toolset_from_arc(
                         Arc::clone(&host),

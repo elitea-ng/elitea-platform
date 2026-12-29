@@ -113,7 +113,10 @@ func decodeFrozenContextPolicy(encoded, storedDigest []byte, conversationID, gen
 		input.GetConversationId() != conversationID || input.GetExecutionGeneration() != generation {
 		return agentexecutionapp.FrozenContextPolicy{}, invalid
 	}
-	return agentexecutionapp.FrozenContextPolicy{Settings: input.ContextSettings, SummaryModel: input.SummaryModel, TaskLLM: bytes.Clone(input.Llm)}, nil
+	return agentexecutionapp.FrozenContextPolicy{
+		Settings: input.ContextSettings, SummaryModel: input.SummaryModel, TaskLLM: bytes.Clone(input.Llm),
+		RunClock: agentexecutionapp.FrozenRunClock(&input),
+	}, nil
 }
 
 func validContextPolicyIdentity(projectID objectids.ProjectID, actorID objectids.UserID, conversationID string) bool {

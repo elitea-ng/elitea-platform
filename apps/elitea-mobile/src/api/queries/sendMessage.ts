@@ -74,6 +74,8 @@ export interface TurnRequest {
    * absent: the floor decides, and the body carries no `addressed_to`.
    */
   addressedTo?: ObjectId[] | null;
+  /** The IANA zone of the device (issue 4932); absent: the body names none and the server uses UTC. */
+  timeZone?: string | null;
 }
 
 /**
@@ -144,6 +146,7 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
             stream: true,
           },
         }),
+    ...(request.timeZone ? { time_zone: request.timeZone } : {}),
   };
   const bodyJson = JSON.stringify(body);
   if (utf8Bytes(bodyJson) > MAX_TURN_BODY_BYTES) throw new TurnInputError('too_large');
@@ -502,6 +505,8 @@ export interface RegenerationRequest {
   model?: TurnModel | null;
   /** Client generated, lowercase: the idempotency key (a retry reuses it). */
   regenerationId: string;
+  /** The IANA zone of the device (issue 4932); absent: the body names none and the server uses UTC. */
+  timeZone?: string | null;
 }
 
 const UUID_ANY = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -533,6 +538,7 @@ export function prepareRegeneration(request: RegenerationRequest): { request: Re
     conversation_uuid: request.conversationUuid,
     question_id: request.questionUuid,
     regeneration_id: request.regenerationId,
+    ...(request.timeZone ? { time_zone: request.timeZone } : {}),
   };
   const bodyJson = JSON.stringify(body);
   if (utf8Bytes(bodyJson) > MAX_TURN_BODY_BYTES) throw new TurnInputError('too_large');

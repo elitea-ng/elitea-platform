@@ -17,6 +17,7 @@ import { stopErrorText } from '@/api/queries/stopTurn';
 import { answerRegenerated } from '@/features/chat/messageModel';
 import { sendPeopleMessage } from '@/features/chat/peopleMessage';
 import { log } from '@/lib/log';
+import { deviceTimeZone } from '@/lib/time';
 import { network } from '@/lib/network';
 import { handOffToOutbox, mustQueueBehindOutbox, queueSend, shouldQueue } from '@/sync/appOutbox';
 import { isOfflineCopy } from '@/sync/offlineReads';
@@ -313,7 +314,7 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
       if (forPeople) {
         let prepared: PreparedTurn;
         try {
-          prepared = prepareTurn({ projectId, conversationUuid, participantId, userInput: text, ...fields, questionId: extras.questionId ?? newQuestionId() });
+          prepared = prepareTurn({ projectId, conversationUuid, participantId, userInput: text, ...fields, questionId: extras.questionId ?? newQuestionId(), timeZone: deviceTimeZone() });
         } catch (error) {
           if (error instanceof TurnInputError) return inputErrorText(error);
           throw error;
@@ -352,6 +353,7 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
             userInput: text,
             ...fields,
             questionId: extras.questionId ?? newQuestionId(),
+            timeZone: deviceTimeZone(),
           });
         } catch (error) {
           if (error instanceof TurnInputError) return inputErrorText(error);
@@ -370,7 +372,7 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
       let next: TurnController;
       try {
         next = TurnController.create(
-          { projectId, conversationUuid, participantId, model, userInput: text, ...fields, questionId: extras.questionId },
+          { projectId, conversationUuid, participantId, model, userInput: text, ...fields, questionId: extras.questionId, timeZone: deviceTimeZone() },
           {
             onSettle: refetch,
             onRefreshNeeded: () => void refetch(),
@@ -434,7 +436,7 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
       let next: TurnController;
       try {
         next = TurnController.regeneration(
-          { projectId, conversationUuid, model, ...request },
+          { projectId, conversationUuid, model, timeZone: deviceTimeZone(), ...request },
           {
             onSettle: async () => {
               const since = Date.now();

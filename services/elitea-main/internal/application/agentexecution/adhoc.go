@@ -105,6 +105,9 @@ type CurrentAdhocStartRequest struct {
 	InteractionUUID     string
 	LLMSettings         json.RawMessage
 	MCPTokens           json.RawMessage
+	// TimeZone is the IANA zone of the person's device (issue 4932); see
+	// CurrentApplicationStartRequest.TimeZone.
+	TimeZone string
 	// ProjectSkillIDs are the project skills this message picked (`~name`,
 	// `/skill`, the conversation's pins): read and frozen by the service under
 	// the caller's visibility, applied to this turn through the worker's
@@ -613,7 +616,10 @@ func currentAdhocInputWithView(
 	// #3745: with no builder module selected the model has no tool to create
 	// anything, so it is told so rather than left to invent a result.
 	instructions = appendCurrentInstructionsMemories(instructions, builderNoticeFor(target.ConversationMeta, tools))
-	applicationFields := map[string]any{"instructions": instructions}
+	applicationFields := map[string]any{
+		"instructions": instructions,
+		runClockMember: runClockInput(request.TimeZone),
+	}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {
 			return nil, ReaderView{}, UnsupportedStartRefused(RefusalSourceRefused)

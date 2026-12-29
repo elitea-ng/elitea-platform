@@ -7,6 +7,7 @@ import (
 
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -105,7 +106,7 @@ func TestContextPolicyReachesStartAndRegenerateWithAuthorizedSummary(t *testing.
 
 func TestContinuationRestoresFrozenPolicyWithoutReadingChangedDefaults(t *testing.T) {
 	for _, kind := range []CurrentRegenerationKind{CurrentRegenerationApplication, CurrentRegenerationAdhoc} {
-		source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"enabled":false,"budget_mode":"full"}`), contextsettings.UserDefaults{}), frozen: FrozenContextPolicy{TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":8192}}`), Settings: json.RawMessage(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`), SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"claude-summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":4000}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}}}}
+		source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"enabled":false,"budget_mode":"full"}`), contextsettings.UserDefaults{}), frozen: FrozenContextPolicy{TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":8192}}`), Settings: json.RawMessage(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`), SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"claude-summary","model_project_id":"00000000-0000-0000-0000-000000000001","max_tokens":4000}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}}, RunClock: json.RawMessage(`{"local_date":"2026-12-24","time_zone":"Asia/Tokyo"}`)}}
 		service, admissions, resolver := contextDeliveryFixture(t, source)
 		resolver.continuationTarget.Kind = kind
 		request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
@@ -118,6 +119,15 @@ func TestContinuationRestoresFrozenPolicyWithoutReadingChangedDefaults(t *testin
 		input := admissions.requests[0].Input
 		if string(input.ContextSettings) != string(source.frozen.Settings) || !proto.Equal(input.SummaryModel, source.frozen.SummaryModel) {
 			t.Fatal("continuation changed frozen policy")
+		}
+		// Issue 4932: an approval answered days later continues the same run,
+		// so its agents are told the date the run started with.
+		stamped, err := stampRunClock(input, time.Date(2027, 1, 3, 9, 0, 0, 0, time.UTC))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := inputClock(t, stamped); got != (runClock{LocalDate: "2026-12-24", TimeZone: "Asia/Tokyo"}) {
+			t.Fatalf("%s: a continuation changed the date of its run: %+v", kind, got)
 		}
 	}
 }

@@ -581,6 +581,12 @@ pub trait SubAgentHost: Send + Sync {
     /// One of the child's adk events, in its stream's order.
     fn event(&self, _child: &ChildIdentity, _event: &Event) {}
 
+    /// The run's date (issue 4932): each message a child receives carries the
+    /// platform note ([`crate::run_clock::RunClock::note`]). `None`: none.
+    fn run_clock(&self) -> Option<crate::run_clock::RunClock> {
+        None
+    }
+
     /// The child settled (answered, failed, ran out, or was stopped). Once
     /// per run of the child: a `send_input` that continues it settles again.
     fn finished(&self, _child: &ChildIdentity, _report: &ChildReport) {}

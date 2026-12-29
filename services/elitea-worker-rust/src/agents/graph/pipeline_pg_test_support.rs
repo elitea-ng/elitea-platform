@@ -158,6 +158,7 @@ fn bound_resume_payload(session: &dyn Session) -> AgentExecutionPayload {
         image_generation_model: None,
         keep_ready_toolkits: Vec::new(),
         keep_ready_modules: Vec::new(),
+        run_clock: None,
     }
 }
 

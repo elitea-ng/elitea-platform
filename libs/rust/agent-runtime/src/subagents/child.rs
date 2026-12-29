@@ -941,14 +941,12 @@ async fn run(
     host: &dyn SubAgentHost,
 ) -> Outcome {
     let identity = child.identity();
-    let Ok(mut stream) = runner
-        .run_str(
-            USER_ID,
-            &identity.agent_id,
-            Content::new("user").with_text(message),
-        )
-        .await
-    else {
+    let content = Content::new("user").with_text(message);
+    let content = match host.run_clock() {
+        Some(clock) => clock.append_note(content),
+        None => content,
+    };
+    let Ok(mut stream) = runner.run_str(USER_ID, &identity.agent_id, content).await else {
         return Outcome::Failed(None);
     };
     let mut last: Option<String> = None;

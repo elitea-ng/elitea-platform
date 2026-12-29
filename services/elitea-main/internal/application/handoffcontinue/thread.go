@@ -89,6 +89,9 @@ type ThreadTurn struct {
 	// Run is what the admission records with the turn: the row that
 	// started it and the run's approval snapshot (agentexecution.ThreadRun).
 	Run *agentexecution.ThreadRun
+	// TimeZone is the zone of the date the turn's agents are told: a
+	// schedule's own zone. Empty is UTC.
+	TimeZone string
 }
 
 // ThreadTurnStarted is the turn an occurrence started.
@@ -167,13 +170,13 @@ func (s *Service) StartThreadTurn(ctx context.Context, turn ThreadTurn) (ThreadT
 		outcome, err = s.starter.StartCurrentApplication(ctx, agentexecution.CurrentApplicationStartRequest{
 			ProjectID: turn.ProjectID, ActorUserID: turn.ActorUserID, ConversationUUID: target.ConversationUUID,
 			TargetParticipantID: target.ParticipantID, QuestionID: turn.QuestionID, UserInput: turn.Prompt,
-			TriggerOrigin: turn.TriggerOrigin, Unattended: grant, ThreadRun: turn.Run,
+			TriggerOrigin: turn.TriggerOrigin, Unattended: grant, ThreadRun: turn.Run, TimeZone: turn.TimeZone,
 		})
 	} else {
 		outcome, err = s.starter.StartCurrentAdhoc(ctx, agentexecution.CurrentAdhocStartRequest{
 			ProjectID: turn.ProjectID, ActorUserID: turn.ActorUserID, ConversationUUID: target.ConversationUUID,
 			TargetParticipantID: target.ParticipantID, QuestionID: turn.QuestionID, UserInput: turn.Prompt,
-			LLMSettings: emptyLLMSettings, TriggerOrigin: turn.TriggerOrigin, Unattended: grant, ThreadRun: turn.Run,
+			LLMSettings: emptyLLMSettings, TriggerOrigin: turn.TriggerOrigin, Unattended: grant, ThreadRun: turn.Run, TimeZone: turn.TimeZone,
 		})
 	}
 	if err != nil {

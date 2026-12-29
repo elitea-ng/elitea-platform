@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use elitea_agent_runtime::run_clock::RunClock;
 use elitea_object_ids::{ApplicationId, ParticipantId};
 use prost::Message;
 use serde_json::{Map, Value};
@@ -574,8 +575,9 @@ pub fn request_from(
     };
     let tools = json_list(&message.tools, "the agent tools must be a list")
         .map_err(|error| error.in_input_field(InputLimitField::ToolConfiguration))?;
-    let application = application_object(&message.application)
+    let mut application = application_object(&message.application)
         .map_err(|error| error.in_input_field(InputLimitField::AgentSettings))?;
+    let run_clock = take_run_clock(&mut application);
     let internal_tools = string_list(
         &message.internal_tools,
         "the agent internal tools must contain only strings",
@@ -772,6 +774,7 @@ pub fn request_from(
                 .transpose()?,
             keep_ready_toolkits: message.keep_ready_toolkits,
             keep_ready_modules: message.keep_ready_modules,
+            run_clock: Some(run_clock),
             project_context: message.project_context.map(|context| {
                 super::request::ProjectContextSnapshot {
                     id: context.id,
@@ -1309,6 +1312,24 @@ fn string_list(raw: &[u8], shape_error: &'static str) -> Result<Vec<String>, Age
             _ => Err(AgentProtocolError::InvalidInput(shape_error)),
         })
         .collect()
+}
+
+/// The member of the application object that holds the run's date.
+const RUN_CLOCK_MEMBER: &str = "run_clock";
+
+/// Take the date Main fixed for the run (issue 4932) out of the application
+/// object, so that nothing after this reads or publishes it as a part of the
+/// agent. Main carries it there and not in a field of the input message,
+/// because a worker refuses an input with a field it does not know. A run
+/// without one, or with a value that is not a date and a zone, gets the
+/// worker's own UTC date, once here, so the run has one date.
+fn take_run_clock(application: &mut Map<String, Value>) -> RunClock {
+    let member = application.remove(RUN_CLOCK_MEMBER);
+    let text = |name: &str| member.as_ref()?.get(name)?.as_str();
+    text("local_date")
+        .zip(text("time_zone"))
+        .and_then(|(date, zone)| RunClock::from_wire(date, zone))
+        .unwrap_or_else(RunClock::utc_now)
 }
 
 fn validate_application_identity(
