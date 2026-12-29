@@ -63,7 +63,7 @@ export function ListingBlock({
   const headingId = `marketplace-block-${id}`;
   return (
     <Box component="section" id={id} aria-labelledby={headingId} sx={blockSx}>
-      <Typography id={headingId} component="h3" variant="headingSmall" color="text.secondary">
+      <Typography id={headingId} component="h3" variant="headingSmall">
         {title}
       </Typography>
       {children}
@@ -77,13 +77,13 @@ const pageSx: SxProps<Theme> = {
   boxSizing: 'border-box',
   display: 'flex',
   flexDirection: 'column',
-  gap: '1.5rem',
-  padding: '1.5rem',
+  gap: 3,
+  padding: 3,
   // A page of prose reads best in a column, not across a wide window.
   '& > *': { maxWidth: '56rem', width: '100%' },
 };
 
-const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' };
+const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' };
 
 const iconSx: SxProps<Theme> = (theme: Theme) => ({
   width: '3rem',
@@ -96,10 +96,10 @@ const titleSx: SxProps<Theme> = {
   minWidth: 0,
   display: 'flex',
   alignItems: 'center',
-  gap: '0.75rem',
+  gap: 1.5,
   flexWrap: 'wrap',
 };
 
-const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
+const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
 
-const blockSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
+const blockSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };

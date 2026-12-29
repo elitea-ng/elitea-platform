@@ -190,7 +190,7 @@ describe('dataset case exclusion', () => {
     const input = await screen.findByTestId('dataset-case-input-text-12');
     const expected = screen.getByTestId('dataset-case-expected-text-12');
     // gray10 / light10 for the primary line, gray20 / light20 for the secondary.
-    expect(getComputedStyle(input).color).toBe('var(--el-palette-text-primary)');
+    expect(getComputedStyle(input).color).toBe('var(--el-palette-role-textMuted)');
     expect(getComputedStyle(expected).color).toBe('var(--el-palette-text-button-disabled)');
   });
 

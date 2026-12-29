@@ -33,14 +33,14 @@ import {
 const columnSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '1rem',
+  gap: 2,
 };
-const rowSx: SxProps<Theme> = { display: 'flex', gap: '1rem' };
-const engineRowSx: SxProps<Theme> = { display: 'flex', gap: '1.5rem' };
+const rowSx: SxProps<Theme> = { display: 'flex', gap: 2 };
+const engineRowSx: SxProps<Theme> = { display: 'flex', gap: 3 };
 const fieldSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
+  gap: 1,
 };
 
 function engineOptions(): readonly {

@@ -28,10 +28,10 @@ function ItemHead({ item }: { readonly item: MarketplaceFeedbackItem }): ReactNo
           ? t('marketplace.feedback.reviewBy', 'Review by {{name}}', { name: item.author.name })
           : item.author.name}
       </Typography>
-      <Typography component="span" variant="bodySmall" color="text.secondary">
+      <Typography component="span" variant="bodySmall">
         {t('marketplace.feedback.onVersion', 'on {{version}}', { version: item.version_name })}
       </Typography>
-      <Typography component="span" variant="bodySmall" color="text.secondary">
+      <Typography component="span" variant="bodySmall">
         {new Date(item.created_at).toLocaleDateString()}
       </Typography>
       {isReview && (
@@ -65,7 +65,7 @@ function ReportFacts({ item }: { readonly item: MarketplaceFeedbackItem }): Reac
   const reason = item.reason_code ?? '';
   if (lines.length === 0 && stage === '' && reason === '') return null;
   return (
-    <Typography variant="bodySmall" color="text.secondary">
+    <Typography variant="bodySmall">
       {[
         stage === '' ? '' : t('marketplace.feedback.stage', 'Stage: {{stage}}', { stage }),
         reason === '' ? '' : t('marketplace.feedback.reason', 'Reason: {{reason}}', { reason }),
@@ -98,18 +98,18 @@ export function FeedbackItemCard({
         </Typography>
       )}
       {item.flag_reason !== undefined && item.flag_reason !== '' && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('marketplace.feedback.flagReason', 'Flag reason: {{reason}}', { reason: item.flag_reason })}
         </Typography>
       )}
       {item.hide_reason !== undefined && item.hide_reason !== '' && (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('marketplace.feedback.hideReason', 'Hidden because: {{reason}}', { reason: item.hide_reason })}
         </Typography>
       )}
       {item.reply !== null && (
         <Box sx={replySx} data-testid={`marketplace-feedback-reply-${item.id}`}>
-          <Typography variant="labelSmall" color="text.secondary">
+          <Typography variant="labelSmall">
             {t('marketplace.feedback.publisherReply', 'Reply from the publisher')}
           </Typography>
           <Typography variant="bodySmall" sx={{ whiteSpace: 'pre-wrap' }}>
@@ -125,17 +125,17 @@ export function FeedbackItemCard({
 const cardSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  paddingBottom: '1rem',
+  gap: 1,
+  paddingBottom: 2,
   borderBottom: 1,
   borderColor: 'divider',
 };
-const headSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem 0.75rem' };
+const headSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', rowGap: 1, columnGap: 1.5 };
 const replySx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
-  paddingLeft: '0.75rem',
+  gap: 0.5,
+  paddingLeft: 1.5,
   borderLeft: 2,
   borderColor: 'divider',
 };
