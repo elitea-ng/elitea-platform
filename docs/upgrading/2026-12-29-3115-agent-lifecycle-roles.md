@@ -11,7 +11,7 @@ The default pack colours stay the same in both schemes.
 | `role.textMuted` | `text.primary` | in the **Import** dialog: the name of the agent or the team and the value of a count |
 | `role.border` | `border.lines` | in the **Import** dialog: the border of a count |
 
-The previous ids still paint the screens that read them. In the **Import** dialog, the background of a count keeps `background.card.default`.
+The previous ids still paint the screens that read them.
 
 **Who is affected.** If a deployment states one of these roles with a different colour from the previous id, the places
 above now follow the role. A deployment that tunes only the previous id sees no change: when the role is not stated, it
