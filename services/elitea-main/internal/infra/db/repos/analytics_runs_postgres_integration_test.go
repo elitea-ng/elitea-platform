@@ -562,3 +562,55 @@ func TestCostEstimateReportsEvaluationSpend(t *testing.T) {
 	wantCostAttributionNumber(t, byAgent[0], "runs", "2")
 	wantCostAttributionNumber(t, byAgent[0], "calls", "3")
 }
+
+// TestHealthCountsOneRowPerMeteredOperation: a metered tool operation writes an
+// admission row and a settlement row. Health counts the settlement (it holds
+// the provider's time) and not a granted admission, and still counts a refused
+// admission, the only row an operation that never ran leaves.
+func TestHealthCountsOneRowPerMeteredOperation(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo := NewAnalyticsRepo(pool)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	plantRunCall(t, pool, 1, 7, "", now, "gpt-4o", 200, 10, 10)
+	rows := []struct {
+		route    string
+		status   int
+		duration int
+	}{
+		{"/llm/v1/metered/admit", 200, 2},     // granted: left out
+		{"/llm/v1/metered/settle", 200, 1800}, // the operation, with the provider's time
+		{"/llm/v1/metered/admit", 402, 3},     // refused: an error, and the whole operation
+		{"/llm/v1/metered/admit", 422, 1},     // unpriced: an error
+	}
+	for _, row := range rows {
+		errorCode := ""
+		if row.status >= 400 {
+			errorCode = "budget_exceeded"
+		}
+		_, err := pool.Exec(ctx, `
+INSERT INTO gateway.llm_request_logs
+    (occurred_at, project_id, user_id, route, method, status, duration_ms,
+     provider, model, prompt_tokens, completion_tokens, error_code)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', $2, 'POST', $3::smallint, $4,
+        'tavily', 'web_search', 0, 0, $5)`, now, row.route, row.status, row.duration, errorCode)
+		require.NoError(t, err, "plant metered row")
+	}
+
+	summary, err := repo.GetUsageSummary(ctx, analytics.QueryParams{
+		ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)})
+	require.NoError(t, err)
+	require.NotNil(t, summary.Health)
+	require.EqualValues(t, 4, summary.Health.Requests, "one model call, one settlement, two refused admissions")
+	require.EqualValues(t, 2, summary.Health.Errors, "the two refused admissions")
+	var tool *analytics.ModelHealth
+	for i := range summary.Health.ByModel {
+		if summary.Health.ByModel[i].Model == "web_search" {
+			tool = &summary.Health.ByModel[i]
+		}
+	}
+	require.NotNil(t, tool)
+	require.EqualValues(t, 3, tool.Requests)
+	require.EqualValues(t, 2, tool.Errors)
+}
