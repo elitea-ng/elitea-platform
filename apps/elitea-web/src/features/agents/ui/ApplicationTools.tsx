@@ -99,7 +99,6 @@ export interface ApplicationToolsProps {
   /** "Keep ready" of the built-in modules (ADR-0073). Absent: the switch is not offered. */
   readonly keepReady?: ModuleKeepReadyState | undefined;
   readonly disabled?: boolean | undefined;
-  readonly hidePythonSandbox?: boolean | undefined;
   readonly isPipeline?: boolean | undefined;
   /**
    * Replaces the attach menu and the tool cards (issue 3541). A pipeline's nodes pick its tools,
@@ -124,7 +123,6 @@ export function ApplicationTools({
   onToolsChanged,
   keepReady,
   disabled,
-  hidePythonSandbox = false,
   isPipeline = false,
   toolList,
   sx,
@@ -168,7 +166,7 @@ export function ApplicationTools({
 
   const shouldShowInternalTools = isPipeline
     ? pipelineVisibleTools.length > 0
-    : !hidePythonSandbox && sortedInternalTools.length > 0;
+    : sortedInternalTools.length > 0;
 
   const markedDuplicateTools = useMemo(
     () =>
