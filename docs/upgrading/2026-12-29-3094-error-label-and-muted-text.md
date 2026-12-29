@@ -1,7 +1,7 @@
 # Field error labels, the delete error and empty results read the brand roles (#3094, ADR-0062)
 
 **What changed.** Some texts of the web app take their colour from another id. Before, each of them had a contrast below 4.5 to 1
-in one of the two themes, except the label of a `standard` text field.
+in at least one of the two themes, except the label of a `standard` text field.
 
 **Which ids read what.**
 
