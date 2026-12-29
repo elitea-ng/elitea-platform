@@ -8,7 +8,9 @@ name: Docs, brand guide and Storybook — GitHub Pages
 # the brand guide its identity, the Storybook its components, and none is part
 # of another's build. They
 # share one deployment only because a repository has one Pages site, and every
-# deployment replaces the whole site, so all three must be in each artifact. This is a SEPARATE
+# deployment replaces the whole site, so all three must be in each artifact. A
+# build that fails stops the deployment of all three, and the site keeps its
+# last version. This is a SEPARATE
 # deployment target from the `/docs/` nginx location ci-docs.yml's build
 # proves — Pages has no server, so this build sets DOCS_BASE to the repo's
 # Pages subpath instead of `/docs/`, and the two are never the same artifact.
@@ -73,6 +75,7 @@ jobs:
         uses: ./.github/actions/npm-cache
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
+          prefix-fallback: "false"
       - name: Install (locked)
         run: npm ci --no-audit --no-fund
       - name: Build docs (DOCS_BASE=/elitea-platform/)
