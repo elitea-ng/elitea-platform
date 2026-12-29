@@ -50,6 +50,16 @@ describe('CanvasEditor', () => {
     expect(getContent(container)).toHaveTextContent('hello');
   });
 
+  it.each([
+    { state: 'creation runs', info: { ...BLOCK, isCreatingCanvas: true }, text: 'Loading the canvas...' },
+    { state: 'creation failed', info: { ...BLOCK, createCanvasError: 'no room' }, text: '"no room"' },
+  ])('puts the text on a surface of the theme while $state', ({ info, text }) => {
+    renderWithTheme(withSocket(<CanvasEditor selectedCodeBlockInfo={info} onCloseCanvasEditor={vi.fn()} />));
+    const panel = screen.getByText(text).parentElement;
+    if (panel === null) throw new Error('the text has no panel');
+    expect(getComputedStyle(panel).backgroundColor).toBe('var(--el-palette-role-surface)');
+  });
+
   it('carries edits out through onCloseCanvasEditor', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
