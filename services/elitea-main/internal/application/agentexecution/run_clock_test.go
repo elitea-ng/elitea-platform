@@ -19,7 +19,8 @@ func TestRunZoneKeepsAKnownZoneAndAnswersUTCForAnythingElse(t *testing.T) {
 		{"the machine's zone", "Local", "UTC"},
 		{"the machine's zone in lower case", "local", "UTC"},
 		{"too long", strings.Repeat("A", 65), "UTC"},
-		{"control character", "Europe/Berlin\n", "UTC"},
+		{"outer white space is trimmed", "\tEurope/Berlin\n", "Europe/Berlin"},
+		{"control character inside", "Europe/Ber\nlin", "UTC"},
 		{"not a name at all", "../../etc/passwd", "UTC"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

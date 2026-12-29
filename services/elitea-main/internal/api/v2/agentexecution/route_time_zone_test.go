@@ -1,12 +1,15 @@
 package agentexecution
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // Issue 4932: the zone of the person's device travels with every request that
@@ -55,7 +58,13 @@ func TestTheTimeZoneOfTheDeviceReachesTheServiceOnEveryTurnStart(t *testing.T) {
 				ExecutionID: "execution-1", CommandID: "command-1",
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Created: true,
 			}}
-			route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
+			permissions := currentStartPermissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
+				return auth.PermissionResolution{
+					UserID:      objectids.UserIDFromTestNumber(11),
+					Permissions: []string{CurrentApplicationStartPermission, CurrentRegenerationPermission},
+				}, nil
+			})
+			route := newCurrentStartRoute(t, useCase, permissions)
 			response := tc.run(useCase, route)
 			if response.Code != http.StatusOK {
 				t.Fatalf("status = %d body = %s", response.Code, response.Body.String())
