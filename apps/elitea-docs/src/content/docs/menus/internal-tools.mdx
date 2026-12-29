@@ -43,7 +43,7 @@ The assistant can set these parameters:
 Image generation is billed per image by the LLM gateway, to the project, like every other model call. A budget limit refuses the call, and the assistant tells you so.
 </Warning>
 
-**Enabling it.** The toggle is on when the deployment has an image model. An administrator sets `global.imageGenerationModel` in the Helm values to the registry name of an image model the gateway serves. When it is empty, the toggle shows disabled with the note "No image model is configured for this deployment". When the operator sets none, a project can use its own: add an image model to the project (or share one with it) and choose it as the project's default image model in **Settings › AI configuration**; the toggle is then on in that project, and a run there creates its images with that model. A model that only one project owns is not available in other projects. When the operator sets `global.imageGenerationModel`, that model is used everywhere and the project's choice does not apply.
+**Enabling it.** The toggle is on when the deployment has an image model. An administrator sets `global.imageGenerationModel` in the Helm values to the registry name of an image model the gateway serves. When it is empty, the toggle shows disabled with the note "No image model is configured for this deployment". When the operator sets none, a project can use its own: add an image model to the project (or share one with it) and choose it as the project's default image model in **Settings › AI Providers**; the toggle is then on in that project, and a run there creates its images with that model. A model that only one project owns is not available in other projects. When the operator sets `global.imageGenerationModel`, that model is used everywhere and the project's choice does not apply.
 
 <Note title="Desktop">
 The cloud agent worker runs this tool. The desktop app's local agent loop does not offer it yet.
@@ -105,7 +105,7 @@ There is no switch for this: the platform does it by itself. When an agent has m
 
 If the agent uses one toolkit or module in nearly every answer, you can turn on **Keep ready** next to it in the agent's **Tools** section. Its full descriptions are then always sent, so the agent can use it at once. It costs space: the page shows about how many tokens it adds to each request, and it warns you when that does not fit the model you chose. Everything you keep ready together can take at most a fifth of what the model can read. If the next one does not fit, it goes back to the short list and the run says so.
 
-An administrator can also set **Tools in requests** on a model: **Automatic** (the default) or **Send all**. See [Models](/menus/settings). The older module called Smart tools selection is gone. An agent that still has it stored keeps running, and nothing needs to be changed.
+An administrator can also set **Tools in requests** on a model: **Automatic** (the default) or **Send all**. See [AI Providers](/menus/settings/ai-providers). The older module called Smart tools selection is gone. An agent that still has it stored keeps running, and nothing needs to be changed.
 
 ## What the modules cost the model
 

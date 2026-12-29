@@ -27,7 +27,7 @@ Everything an agent keeps ready together may take at most a fifth of what the mo
 
 - **Swarm mode** and the **Agent & Pipeline Builder** switch bind no tool of their own in a run, so they have no switch.
 - A model can be set to **Send all** (see [Choose how a model gets tools](/how-tos/administration/tools-in-requests)). Then every description is sent anyway and Keep ready changes nothing.
-- If the model calls a tool wrongly, or reads tool descriptions again and again, the platform sends every description for the rest of that run, as long as they all fit half of the model's input. Then Keep ready changes nothing for that run. On a model that is reached through the Anthropic route the list of tools stays as the run started it, so a run there does not switch.
+- When the model calls a tool wrongly (the first refused call), or has read descriptions three times, the run sends every description from then on, as long as they all fit half of the model's input. Then Keep ready changes nothing for the rest of that run. On a model that is reached through the Anthropic route the list stays as the run started it, so a run there does not switch.
 - A tool that needs your confirmation or a sign-in to the service keeps asking for it, whatever Keep ready says.
 - Agents an agent calls as tools do not keep anything ready from this agent's choice. Each keeps ready what its own version says, measured against its own model.
 - A release runs with the Keep ready choice it was published with, also after the version is changed again or an older release is brought back.
