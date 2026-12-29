@@ -104,21 +104,23 @@ happened.
 
 ## Integrations on both sides
 
-Elitea AI is built to be integrated. The named integrations, grouped:
+Elitea AI is built to be integrated. The names that matter most, grouped.
+[See all integrations](https://elitea-ng.github.io/elitea-platform/reference/toolkit-catalogue)
+in the toolkit catalogue.
 
 | Group | Integrations |
 |---|---|
-| Engineering and delivery | GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Confluence, Sonar, Postman, Kubernetes, Keycloak |
-| Business and knowledge | Salesforce, ServiceNow, Slack, SharePoint, Figma, Aha!, Rally, Google Places, PowerPoint |
-| Testing and quality | Xray, Zephyr Scale, Zephyr Enterprise, TestRail, qTest, TestIO, Report Portal, Carrier |
-| Data and search | SQL databases, Elasticsearch, BigQuery, Azure AI Search, OpenAPI services, web search |
-| Security and operations | Splunk, Microsoft Sentinel, Datadog, Elastic, Google SecOps, MCP, Argo CD, Helm |
-| Models and gateways | OpenAI, Anthropic, Azure OpenAI, Amazon Bedrock, Google Vertex AI, EPAM AI DIAL, Ollama, vLLM, OpenAI-compatible gateways |
+| Engineering | GitHub, Jira, Confluence, GitLab |
+| Business | Salesforce, ServiceNow, Slack, SharePoint |
+| Testing | Xray, Zephyr Scale, TestRail, qTest |
+| Data | Elasticsearch, BigQuery, SQL databases, OpenAPI services |
+| Security and ops | Splunk, Datadog, Microsoft Sentinel, MCP |
+| Models | OpenAI, Anthropic, Azure OpenAI, Amazon Bedrock |
 
 - **In the workspace**, toolkits connect the systems above, from Jira and
   GitHub to Salesforce and ServiceNow. The
   [toolkit catalogue](https://elitea-ng.github.io/elitea-platform/reference/toolkit-catalogue)
-  lists every type. Toolkit credentials stay in the project vault.
+  lists every type, from Azure DevOps and Figma to Ollama and vLLM. Toolkit credentials stay in the project vault.
 - **Over MCP, both ways**: call your agents from Claude Code, Cursor or
   VS Code. Connect remote MCP servers as tools in Elitea AI. Nothing is
   exposed by default.

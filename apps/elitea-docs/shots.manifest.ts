@@ -676,6 +676,17 @@ export const shots: readonly Shot[] = [
     seed: "autotest_docs_bucket + 2 files",
   },
   {
+    id: "landing-workspace",
+    route: "/app/chat",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "member",
+    notes:
+      "Landing hero. Needs a seeded demo project with business data: a support " +
+      "agent conversation that summarises escalations, and team chats in the " +
+      "sidebar. No autotest or e2e names in frame. The committed file was " +
+      "captured from the real web UI with seeded demo data.",
+  },
+  {
     id: "catalog-agents",
     route: "/app/marketplace",
     viewport: DEFAULT_VIEWPORT,

@@ -1,43 +1,19 @@
 ---
 /**
- * The landing page integrations wall: the named integrations, grouped.
- * Every name here has a toolkit guide, a SIEM recipe, a provider type or a
- * deployment path in this repository. Wordmarks are styled text, not logo
- * files: nothing loads from another origin, and no third-party artwork is
- * copied. The monogram tile is the first letters of the name.
+ * The landing page integrations band: the few names that matter most in
+ * each group, as quiet text chips. The full list is the toolkit catalogue
+ * page, linked under the band. Every name here has a toolkit guide, a SIEM
+ * recipe, a provider type or a deployment path in this repository. Styled
+ * text only: no logo files, nothing from another origin.
  */
 const groups = [
-  {
-    label: 'Engineering and delivery',
-    names: ['GitHub', 'GitLab', 'Bitbucket', 'Azure DevOps', 'Jira', 'Confluence', 'Sonar', 'Postman', 'Kubernetes', 'Keycloak'],
-  },
-  {
-    label: 'Business and knowledge',
-    names: ['Salesforce', 'ServiceNow', 'Slack', 'SharePoint', 'Figma', 'Aha!', 'Rally', 'Google Places', 'PowerPoint'],
-  },
-  {
-    label: 'Testing and quality',
-    names: ['Xray', 'Zephyr Scale', 'Zephyr Enterprise', 'TestRail', 'qTest', 'TestIO', 'Report Portal', 'Carrier'],
-  },
-  {
-    label: 'Data and search',
-    names: ['SQL databases', 'Elasticsearch', 'BigQuery', 'Azure AI Search', 'OpenAPI services', 'Web search'],
-  },
-  {
-    label: 'Security and operations',
-    names: ['Splunk', 'Microsoft Sentinel', 'Datadog', 'Elastic', 'Google SecOps', 'MCP', 'Argo CD', 'Helm'],
-  },
-  {
-    label: 'Models and gateways',
-    names: ['OpenAI', 'Anthropic', 'Azure OpenAI', 'Amazon Bedrock', 'Google Vertex AI', 'EPAM AI DIAL', 'Ollama', 'vLLM', 'OpenAI-compatible gateways'],
-  },
+  { label: 'Engineering', names: ['GitHub', 'Jira', 'Confluence', 'GitLab'] },
+  { label: 'Business', names: ['Salesforce', 'ServiceNow', 'Slack', 'SharePoint'] },
+  { label: 'Testing', names: ['Xray', 'Zephyr Scale', 'TestRail', 'qTest'] },
+  { label: 'Data', names: ['Elasticsearch', 'BigQuery', 'SQL databases', 'OpenAPI services'] },
+  { label: 'Security and ops', names: ['Splunk', 'Datadog', 'Microsoft Sentinel', 'MCP'] },
+  { label: 'Models', names: ['OpenAI', 'Anthropic', 'Azure OpenAI', 'Amazon Bedrock'] },
 ];
-
-function monogram(name: string): string {
-  const words = name.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean);
-  if (words.length === 1) return words[0].slice(0, 2);
-  return words.slice(0, 2).map((word) => word[0]).join('');
-}
 ---
 
 <div class="docs-integrations-wall not-content">
@@ -47,10 +23,7 @@ function monogram(name: string): string {
         <h3 class="docs-integrations-wall__label">{group.label}</h3>
         <ul class="docs-integrations-wall__grid">
           {group.names.map((name) => (
-            <li class="docs-integrations-wall__tile">
-              <span class="docs-integrations-wall__mark" aria-hidden="true">{monogram(name)}</span>
-              <span class="docs-integrations-wall__name">{name}</span>
-            </li>
+            <li class="docs-integrations-wall__tile">{name}</li>
           ))}
         </ul>
       </section>
