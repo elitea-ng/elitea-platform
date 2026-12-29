@@ -56,7 +56,7 @@ export const integrationsTab: NavTab = {
         { kind: 'page', slug: 'integrations/toolkits/zephyr_scale_toolkit', title: 'Zephyr Scale' },
         { kind: 'page', slug: 'integrations/toolkits/artifact_toolkit', title: 'Artifact' },
         { kind: 'page', slug: 'integrations/toolkits/inventory_search_toolkit', title: 'Inventory search' },
-        { kind: 'page', slug: 'integrations/toolkits/memory_toolkit', title: 'Memory' },
+        { kind: 'page', slug: 'integrations/toolkits/memory_toolkit', title: 'Memory toolkit' },
         { kind: 'page', slug: 'integrations/toolkits/custom_toolkit', title: 'Custom' },
         { kind: 'page', slug: 'integrations/toolkits/other-toolkits', title: 'Other toolkit types' },
       ],

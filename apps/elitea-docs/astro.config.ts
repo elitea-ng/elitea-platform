@@ -21,6 +21,16 @@ import { remarkDocsComponents } from './src/plugins/remark-docs-components';
 import { remarkMermaid } from './src/plugins/remark-mermaid';
 
 const base = process.env['DOCS_BASE'] ?? '/docs/';
+const site = process.env['DOCS_SITE'];
+
+/**
+ * The social preview image, `public/og.png` (1280×640, committed by hand as
+ * a binary). Its meta tags need an absolute URL, so they are emitted only
+ * when DOCS_SITE gives the build a public origin (GitHub Pages). The web
+ * image build has no public origin and emits none.
+ */
+const ogImage =
+  site === undefined ? undefined : `${site.replace(/\/$/, '')}${base.endsWith('/') ? base : `${base}/`}og.png`;
 
 type SidebarItem = NonNullable<StarlightUserConfig['sidebar']>[number];
 
@@ -62,7 +72,7 @@ function topic(tab: NavTab) {
 
 export default defineConfig({
   base,
-  site: process.env['DOCS_SITE'],
+  site,
   trailingSlash: 'ignore',
   build: { format: 'directory' },  // Screenshots are committed as sized webp and the logos are SVG: nothing
   // to transform, so no native image toolchain in the build.
@@ -81,6 +91,18 @@ export default defineConfig({
         replacesTitle: true,
       },
       favicon: '/favicon.svg',
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/elitea-ng/elitea-platform' }],
+      head:
+        ogImage === undefined
+          ? []
+          : [
+              { tag: 'meta', attrs: { property: 'og:image', content: ogImage } },
+              { tag: 'meta', attrs: { property: 'og:image:width', content: '1280' } },
+              { tag: 'meta', attrs: { property: 'og:image:height', content: '640' } },
+              { tag: 'meta', attrs: { property: 'og:image:alt', content: 'Elitea AI' } },
+              { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+              { tag: 'meta', attrs: { name: 'twitter:image', content: ogImage } },
+            ],
       customCss: ['./src/styles/theme.css'],
       lastUpdated: false,
       pagination: true,

@@ -18,14 +18,14 @@ A grant lifts an approval that the approval policy asks for. By default the poli
 Two switches must allow it:
 
 - The platform setting **Webhook grants**, in the approvals section of the agent policies, is `allowed`. An administrator can set it to `forbidden`, which refuses every grant and ends the ones that exist. It is `allowed` on a new installation.
-- A project administrator turns it on for the project, on the Incoming tab of Settings > Webhooks.
+- A project administrator turns it on for the project, on the Incoming tab of Settings › Webhooks.
 
 The webhook itself must be active, belong to an agent, check a signature on each call, and run a released version. A version that is the draft cannot have a grant. If any of this is not so, the dialog says which and offers nothing to tick.
 
 ## Make a grant
 
 <Steps>
-1. Open **Settings > Webhooks > Incoming**, or the **Webhooks** section of the agent. Open the **Actions** menu of the webhook and choose **Run without asking**. Only the owner is offered it.
+1. Open **Settings › Webhooks › Incoming**, or the **Webhooks** section of the agent. Open the **Actions** menu of the webhook and choose **Run without asking**. Only the owner is offered it.
 2. Read the list of tools. It holds the tools of the version that would stop a run: the approval policy names them, they ask after the agent has read content from outside, or an administrator marked them as sensitive. Each tool says why a run would stop there.
 3. Tick the tools to name. A tool that cannot be named has no box, and says why in words, for example: the approval policy requires a person at the tier of this agent, the tool asks only after the agent has read content from outside, an administrator marked the tool as sensitive, or its toolkit has no list of allowed targets. When the list is empty, the dialog says why: at the tier of the agent the policy does not stop a run at a tool that writes or sends, or the agent is at the critical tier and everything sensitive asks.
 4. Look at the allowed targets of each tool. A tool with no list of allowed targets can reach every target its credential reaches. If you name such a tool, you confirm that in a second box. Under credential governance such a tool cannot be named.

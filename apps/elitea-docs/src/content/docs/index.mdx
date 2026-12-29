@@ -1,9 +1,108 @@
 ---
-title: "Elitea AI Docs"
-description: "Elitea is a platform for building, running, and sharing AI agents, pipelines, and toolkits inside your projects."
+title: "Elitea AI"
+description: "Elitea AI is a self-hosted, open-source platform for chat, agents, pipelines, toolkits and MCP servers. Install it and run it in your own organisation."
+template: splash
+hero:
+  title: "Build and run AI agents on your own infrastructure"
+  tagline: "Elitea AI brings chat, agents, pipelines, toolkits and MCP servers into one workspace. Your organisation runs the workspace itself. You keep the models, the credentials and the data."
 ---
 
-Elitea brings chat, agents, pipelines, toolkits, and platform administration into one workspace. These docs cover what the platform does today, how to set it up, and how to use each part of it.
+<HeroActions
+  primaryLabel="Install Elitea"
+  primaryHref="/getting-started/install"
+  secondaryLabel="Read the docs"
+  secondaryHref="/home/introduction"
+  tertiaryLabel="View on GitHub"
+  tertiaryHref="https://github.com/elitea-ng/elitea-platform"
+>
+  Self-hosted · Apache-2.0 · Web, desktop, mobile and command-line clients
+</HeroActions>
+
+<Screenshot
+  id="catalog-agents"
+  alt="The Marketplace page in a seeded demo project. One published agent card appears under Popular in your organisation and under All agents. Browse filters for kind, publisher and risk tier sit on the right."
+/>
+
+<p class="docs-landing-caption">The Marketplace in a seeded demo project. The project holds one published agent, so the lists are short.</p>
+
+## How it works
+
+<Steps>
+<Step title="Install Elitea">
+Run the Compose stack on one host, or install the Helm chart on Kubernetes. Start with [Install Elitea](/getting-started/install).
+</Step>
+<Step title="Configure a model provider">
+Add an AI provider and its credential. Then connect the toolkits your agents need. See [Configure an AI provider](/getting-started/configure-ai-provider) and [Connect toolkits quick start](/getting-started/connect-toolkits-quick-start).
+</Step>
+<Step title="Build, then chat">
+Create an agent or a pipeline. Then use it in chat, or publish it to the Marketplace for your organisation. Start with the [Chat quick start](/getting-started/chat-quick-start).
+</Step>
+</Steps>
+
+## What you get
+
+<CardGroup cols={3}>
+  <Card title="Chat" icon="messages-square" href="/menus/chat">
+    Talk to models, agents, pipelines and MCP servers in one conversation. Build and edit them without leaving the chat.
+  </Card>
+  <Card title="Agents and pipelines" icon="bot" href="/menus/agents">
+    Agents combine instructions, a model and toolkits. Pipelines chain agents and logic nodes into repeatable workflows.
+  </Card>
+  <Card title="Toolkits and MCP" icon="plug" href="/menus/toolkits">
+    Connect Jira, GitHub, Confluence and other services. Add remote MCP servers when you need more tools.
+  </Card>
+  <Card title="Indexing" icon="database" href="/how-tos/indexing/indexing-overview">
+    Index documents and connected sources into searchable vector indexes. Agents retrieve that content when they answer.
+  </Card>
+  <Card title="DeepWiki and Inventory" icon="book-open" href="/menus/deepwiki-and-inventory">
+    Turn a code repository into browsable documentation with DeepWiki. Query its components as a graph with Inventory.
+  </Card>
+  <Card title="Governance" icon="shield-check" href="/console/overview">
+    Set roles, budgets and guardrails in the Console. Sign in with OIDC or SAML, and read the audit trail.
+  </Card>
+</CardGroup>
+
+## Governance and control
+
+Administrators work in the Console, apart from the chat workspace. They manage users, roles, model providers and budgets. An audit trail records activity for later review.
+
+<Screenshot
+  id="admin-overview-nav"
+  alt="The Elitea Console home page. Work-view cards cover people and projects, models and spend, agents, security and platform. A sidebar lists users, projects, access and identity providers."
+/>
+
+<p class="docs-landing-caption">The Console home page in a seeded demo deployment.</p>
+
+## Clients
+
+<CardGroup cols={2}>
+  <Card title="Web" icon="globe">
+    Use Elitea in the browser. The Console for administrators runs beside the workspace.
+  </Card>
+  <Card title="Desktop" icon="monitor">
+    Desktop builds ship for macOS, Windows and Linux. The macOS build is signed and notarised. The Windows and Linux builds are unsigned.
+  </Card>
+  <Card title="Mobile" icon="smartphone">
+    Connect the mobile app to your deployment by address, or with a connect link.
+  </Card>
+  <Card title="Command line" icon="terminal" href="/integrations/apps/elitea-cli">
+    Install the beta command line with `npm install -g @elitea-ng/cli@beta`. It needs Node.js 22 or newer.
+  </Card>
+</CardGroup>
+
+## Run it yourself
+
+Elitea is self-hosted and open source under the Apache-2.0 licence. You run it on infrastructure you control.
+
+The Compose stack runs on one host, for evaluation and small teams. It bundles PostgreSQL, NATS, object storage (RustFS) and Qdrant.
+
+The Helm chart installs Elitea on Kubernetes. It bundles NATS and Qdrant. You bring PostgreSQL, object storage and an ingress controller.
+
+You also bring the model providers. Elitea calls the providers you configure, with credentials you store.
+
+Start with [Install Elitea](/getting-started/install). For Kubernetes, read the [deployment overview](/deployment/overview) and [Install with Helm](/deployment/helm-install).
+
+## Documentation
 
 <CardGroup cols={3}>
   <Card title="Home" icon="house" href="/home/introduction">
@@ -22,7 +121,7 @@ Elitea brings chat, agents, pipelines, toolkits, and platform administration int
     Toolkits, MCP servers, and third-party API access.
   </Card>
   <Card title="Deployment" icon="server" href="/deployment/overview">
-    Install and operate a production Kubernetes deployment with Helm and ArgoCD.
+    Install and operate Elitea on Kubernetes with Helm and ArgoCD.
   </Card>
   <Card title="Console" icon="shield-halved" href="/console/overview">
     Console for users, roles, authentication, budgets, and branding.
@@ -36,6 +135,6 @@ Elitea brings chat, agents, pipelines, toolkits, and platform administration int
 - **Ready to chat?** Go straight to [Chat quick start](/getting-started/chat-quick-start).
 - **Connecting an external tool?** See [Connect toolkits quick start](/getting-started/connect-toolkits-quick-start) or the [toolkit catalogue](/reference/toolkit-catalogue).
 - **Setting up a local development environment?** Start at [Set up a development environment](/development/overview).
-- **Deploying to production?** Start at [Production deployment overview](/deployment/overview), then [Install with Helm](/deployment/helm-install).
+- **Deploying on Kubernetes?** Start at [Deployment overview](/deployment/overview), then [Install with Helm](/deployment/helm-install).
 - **Administering a deployment?** Start at [Console overview](/console/overview).
 - **Something not working?** Check [Troubleshooting](/support/troubleshooting) or the [FAQs](/support/faqs).

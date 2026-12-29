@@ -22,7 +22,7 @@ It holds every administration permission except `admin.auth.users.super_admin`, 
 - **Change identity trust.** Creating, deleting, turning on or turning off an identity provider, changing its issuer, metadata, certificates, secret or identity attributes, re-binding accounts, creating, rotating or deleting a SCIM client and binding a group to an administration role belong to the [Global administrator](/console/roles/global-administrator). On the **Identity providers** and **SCIM** pages these controls are shown disabled.
 - **Change its own roles** (`role_self_assignment`), or edit the set of a role it holds. Another administrator makes the change.
 - **Edit a built-in set**, add a seeded-only permission to a role, or remove the [last administrator](/console/users-and-roles#the-last-administrator).
-- **Switch break-glass approval off**, shorten its delay, switch off **Refuse Form administration**, or acknowledge an elevation that ended with no reviewer. Those need a standing global administrator.
+- **Switch break-glass approval off**, shorten its delay, switch off **Refuse Form Administration**, or acknowledge an elevation that ended with no reviewer. Those need a standing global administrator.
 - **Read project content without a membership.** The role name `admin` does not pass the project access check, and its central permissions cannot add the holder to a project (`role_self_escalation`).
 
 ## How to assign it

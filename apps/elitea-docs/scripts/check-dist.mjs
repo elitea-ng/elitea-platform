@@ -5,6 +5,7 @@
  *  - every internal link resolves to a built page, and its #anchor to an id
  *    on that page; no link escapes the base (a root-relative link without
  *    it would 404 under /docs/ and on GitHub Pages);
+ *  - every internal image source resolves to a built file under the base;
  *  - no page has two elements with one id (an accordion titled like a
  *    heading would steal its anchor);
  *  - every docs link the web app hard-codes (`docsLink('…')`, `*_DOCS_PATH = '…'`
@@ -41,6 +42,7 @@ for (const file of walk(DIST)) {
   pages.set(relative(DIST, file).replace(/\\/g, '/'), {
     idList: [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]),
     hrefs: [...html.matchAll(/<a\s[^>]*href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&')),
+    images: [...html.matchAll(/<img\s[^>]*src="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&')),
     scripts: [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]),
   });
 }
@@ -116,6 +118,20 @@ for (const [page, { hrefs }] of pages) {
       }
     }
     checkAnchor(page, href, target, anchor);
+  }
+}
+
+for (const [page, { images }] of pages) {
+  for (const src of images) {
+    if (/^([a-z]+:|\/\/)/i.test(src)) continue;
+    if (!src.startsWith('/')) continue;
+    if (!src.startsWith(base)) {
+      problems.push(`${page}: image ${src} is outside the base ${base}`);
+      continue;
+    }
+    if (!existsSync(join(DIST, decodeURIComponent(src.slice(base.length))))) {
+      problems.push(`${page}: image ${src} matches no built file`);
+    }
   }
 }
 

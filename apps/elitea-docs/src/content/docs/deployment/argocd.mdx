@@ -83,7 +83,7 @@ argocd app set elitea \
 ```
 
 <Warning>
-No secret goes in a parameter. A Helm parameter renders into a ConfigMap, readable by anyone with `get` on the namespace — the database DSN and every other sensitive value are Kubernetes Secrets that `postgresql.existingSecret`, `runtime.material.secretName` and the rest only *name*. In production, let the chart's `externalSecrets` block fill those Secrets from your secret manager.
+No secret goes in a parameter. A Helm parameter renders into a ConfigMap, readable by anyone with `get` on the namespace — the database DSN and every other sensitive value are Kubernetes Secrets that `postgresql.existingSecret`, `main.runtime.material.secretName` and the rest only *name*. In production, let the chart's `externalSecrets` block fill those Secrets from your secret manager.
 </Warning>
 
 ## Overriding values per environment

@@ -1,22 +1,20 @@
 /**
- * Screenshot manifest (PREAMBLE decision 4). One entry per `<Screenshot id>`
- * used anywhere under `content/`; `docs-content.test.ts` asserts every
- * `Screenshot` usage has an entry here, and (once the writers/tour capture
- * pass runs `apps/elitea-web/scripts/docs-shots.ts`) that the matching
- * `content/img/<id>.webp` exists and is ≤250 KB.
+ * Screenshot manifest. One entry per `<Screenshot id>` used anywhere under
+ * `src/content/docs/`; `route` is the app's route for that screen.
  *
- * No images are committed yet — this unit only wires the manifest shape and
- * a few entries pointing at real app routes, so `docs-shots.ts` (a later
- * unit) has a real, typed target list to capture against instead of an
- * empty file. `route` is the NEW app's route (this repo's truth source per
- * the PREAMBLE's content rules), not a legacy Mintlify path.
+ * The committed image for an id is `src/screenshots/<id>.webp`.
+ * `scripts/content.test.mjs` checks the set: every `Screenshot` usage has an
+ * entry here, every committed image is referenced and at most 250 KB, no
+ * two live screenshots are the same image, and a referenced id with no file
+ * is on the pending register.
  *
- * The `shots` array below is hand-authored AND machine-regenerated: content
- * writers drop `shots.<batch>.json` files (arrays of the same shape, plus
- * `persona`/`notes`/`theme`) into a staging directory, and
- * `scripts/docs-shots-merge.mjs <dir>` folds them in here, deduping by `id`.
- * Editing an entry by hand is fine; running the merge again afterwards will
- * only complain if a staging file still disagrees with your edit.
+ * The pending register, `scripts/screenshot-pending.json`, names every
+ * screenshot that does not show its subject, or does not exist yet. Those
+ * ids render the pending placeholder. The list only shrinks: remove an id
+ * in the same change that commits its retaken file.
+ *
+ * Capture and retake run through `apps/elitea-web/scripts/docs-shots.ts`
+ * against a seeded stack; it writes the WebP files into `src/screenshots/`.
  */
 
 export interface ShotAction {

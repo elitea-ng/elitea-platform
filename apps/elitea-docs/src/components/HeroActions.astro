@@ -1,0 +1,52 @@
+---
+/**
+ * The landing page's call-to-action row. It lives in the page body, not in
+ * `hero.actions` front matter: Starlight renders front-matter action links
+ * as written, so a root-relative link there escapes the base path. Here
+ * internal hrefs go through `withBase`, the same way `Card` does it.
+ * The default slot is the short meta line under the buttons.
+ */
+import { withBase } from '../plugins/rehype-base-links';
+
+interface Props {
+  primaryLabel: string;
+  primaryHref: string;
+  secondaryLabel?: string;
+  secondaryHref?: string;
+  tertiaryLabel?: string;
+  tertiaryHref?: string;
+}
+
+const { primaryLabel, primaryHref, secondaryLabel, secondaryHref, tertiaryLabel, tertiaryHref } = Astro.props;
+
+const actions = [
+  { label: primaryLabel, href: primaryHref, variant: 'primary' },
+  { label: secondaryLabel, href: secondaryHref, variant: 'secondary' },
+  { label: tertiaryLabel, href: tertiaryHref, variant: 'tertiary' },
+]
+  .filter((action) => action.label !== undefined && action.href !== undefined)
+  .map((action) => ({
+    label: action.label as string,
+    variant: action.variant,
+    external: /^(https?:|mailto:)/.test(action.href as string),
+    target: withBase(action.href as string, import.meta.env.BASE_URL),
+  }));
+---
+
+<div class="docs-hero-actions not-content">
+  <div class="docs-hero-actions__row">
+    {
+      actions.map((action) => (
+        <a
+          class:list={['docs-hero-actions__button', `docs-hero-actions__button--${action.variant}`]}
+          href={action.target}
+          target={action.external ? '_blank' : undefined}
+          rel={action.external ? 'noopener' : undefined}
+        >
+          {action.label}
+        </a>
+      ))
+    }
+  </div>
+  {Astro.slots.has('default') && <p class="docs-hero-actions__meta"><slot /></p>}
+</div>

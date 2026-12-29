@@ -463,13 +463,13 @@ The administration permissions of a request come from the credential that sent i
 | Agent run token | None. |
 | Project system token | None. |
 
-A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. An console MCP token is not accepted on this header: the request is refused with `403` and the code `auth.mcp_token_not_accepted`. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. A console MCP token is not accepted on this header: the request is refused with `403` and the code `auth.mcp_token_not_accepted`. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
 
 ### Console MCP sessions
 
-The credential kind `mcp` is the sign-in of an agent client of the console MCP endpoint (ADR-0064). The kind is in the server and in the audit trail (`credential_kind` is `mcp`); issuing one, and the endpoint itself, arrive in later releases, so no deployment holds such a session yet.
+The credential kind `mcp` is the sign-in of an agent client of the console MCP endpoint (ADR-0064). The kind is in the server and in the audit trail (`credential_kind` is `mcp`). The endpoint is `POST /mcp/console`. See [Agentic administration](/console/agentic-administration) for the endpoint, its sign-in and its rules.
 
-An console MCP session acts as one person: the person's **standing** set, cut to the scopes granted to the client when the person signed it in. There are two scopes for each of the six console areas, and one for personal data:
+A console MCP session acts as one person: the person's **standing** set, cut to the scopes granted to the client when the person signed it in. There are two scopes for each of the six console areas, and one for personal data:
 
 | Scope | What it opens |
 |---|---|
@@ -479,7 +479,7 @@ An console MCP session acts as one person: the person's **standing** set, cut to
 
 The areas are `people_access`, `projects`, `models_spend`, `agents_governance`, `security` and `platform`. A scope admits only a permission a [token may hold](#administration-scopes-on-a-token): never `admin.auth.users.super_admin`, `identity.sso.trust.manage` or an `access.breakglass.*` permission, and never a legacy name. A person who holds an area only through a legacy name gets no scope for it: the consent page says so and names the narrow permission that would grant it. An elevation never counts, and a person under an active elevation is refused every call.
 
-An console MCP session is refused on every critical action, whatever the action's token rule, the identity trust repair actions that accept an `inherit` token included. The one way into a critical action is applying a plan whose approval was confirmed in the console. A call that needs a scope the client lacks is refused with `403` and the code `admin.scope_missing`.
+A console MCP session is refused on every critical action, whatever the action's token rule, the identity trust repair actions that accept an `inherit` token included. The one way into a critical action is applying a plan whose approval was confirmed in the console. A call that needs a scope the client lacks is refused with `403` and the code `admin.scope_missing`.
 
 ## Form or mixed authentication
 
@@ -488,7 +488,7 @@ Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) signs people in with the user na
 A deployment is mixed when Form sign-in is enabled and an identity provider is configured: OIDC from the environment (`OIDC_ISSUER_URL`), or an enabled provider on **Identity providers**. Main selects the sign-in plane when it starts. With a provider configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served: only Form sessions issued before that restart still authenticate. With Form only at start and a provider enabled later, Form keeps serving sign-ins until a restart. In a mixed deployment the Form password of an administrator gives administration with no reason, no expiry and no review:
 
 - Each Form sign-in of a person who holds an administration role, while a provider is configured, writes the security audit event `admin.elevation` with the action `local_admin_signin`. The event names the person and the session. The sign-in fails if the event cannot be written.
-- The break-glass setting **Refuse Form administration** (`break_glass.refuse_form_admin`, off by default) removes the administration permissions of every Form session while single sign-on serves sign-ins. The person keeps project access, and a `super_admin` keeps access to every project by the role name. Administration routes answer `403` to the Form session, the Form session cannot approve a desktop or mobile sign-in, and the same person signed in through the identity provider keeps the role. While Form is the sign-in plane, the setting has no effect.
+- The break-glass setting **Refuse Form Administration** (`break_glass.refuse_form_admin`, off by default) removes the administration permissions of every Form session while single sign-on serves sign-ins. The person keeps project access, and a `super_admin` keeps access to every project by the role name. Administration routes answer `403` to the Form session, the Form session cannot approve a desktop or mobile sign-in, and the same person signed in through the identity provider keeps the role. While Form is the sign-in plane, the setting has no effect.
 
 Switch the setting on once a sealed break-glass credential of the level `super_admin` exists, so that the sealed sign-in is the way to repair the identity provider when it is down. Switching it off needs a standing `admin.auth.users.super_admin`. See [Form sign-in beside single sign-on](/console/break-glass#form-sign-in-beside-single-sign-on).
 

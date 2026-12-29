@@ -2,15 +2,16 @@
 
 ## Scope and maturity
 
-This repository is the greenfield replatform prototype for Elitea. The target is
-one Go modular monolith for the legacy runtime's main and auth product
-domains, plus independently scalable Python workers for LangChain/LangGraph
-execution and indexing. The candidate architecture and approval state are
-indexed in `../elitea-docs/docs/internal/03-architecture/adrs/index.mdx`;
-implementation gates are in
-`../elitea-docs/docs/internal/03-architecture/cloud-native-migration/implementation-readiness.mdx`.
-Identity/tenant, trace projection and cutover behavior are specified in the
-three `spec-*.mdx` pages beside that readiness register.
+This repository is the greenfield replatform prototype for Elitea. Go services
+own the product domains and the product data. The Rust worker
+(`services/elitea-worker-rust`) runs agent and indexing execution. Rust engines
+serve DeepWiki, Inventory, vector search, code running and document extraction.
+Architecture decisions (ADRs) live in the separate `elitea-docs` repository.
+That repository is not in this tree, so do not open ADR paths as local files.
+ADRs are linked by URL, for example
+`https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/`.
+This repository carries its own documentation: the published site in
+`apps/elitea-docs/` and the notes in `docs/`.
 Only `Approved` ADRs are final. `In Review` records constrain prototype work but
 still require owner approval; code here is not evidence that a decision is final.
 
@@ -23,16 +24,31 @@ prototype shortcuts into new code merely to preserve current behavior.
 | Path | Ownership |
 | --- | --- |
 | `services/elitea-main/` | Go API, auth, control plane, persistence, and browser streaming |
-| `apps/elitea-web/` | The web UI (React SPA); also builds the console, maintenance page and embedded docs. Its style checks are in [Web style checks](#web-style-checks-appselitea-web) |
+| `services/elitea-scheduler/` | Go price-catalogue sync, budget write-back and retention sweeps. It does not dispatch product schedules; `services/elitea-scheduler/RETIREMENT.md` records the split |
+| `services/elitea-llm-gateway/` | Go LLM gateway: budgets, request logs, guardrails, and the provider call itself. It sits outside `go.work`; build and test it with `GOWORK=off` |
+| `services/elitea-subapp-host/` | Go host for the DeepWiki and Inventory sub-applications: provider SPI, admission, egress checks, and the engine sidecars |
+| `services/elitea-egress-proxy/` | Go egress boundary for sandbox runs whose project restricts the network to a host allowlist |
+| `services/elitea-worker-rust/` | The Rust agent and indexing worker. It consumes the NATS JetStream command bus |
+| `services/elitea-deepwiki-engine/` | Rust DeepWiki engine, a sidecar of the sub-application host |
+| `services/elitea-inventory-engine/` | Rust Inventory engine, a sidecar of the sub-application host |
+| `services/elitea-vector/` | Rust vector facade: the only Qdrant client, with project scope injection |
+| `services/elitea-code-runner/` | Rust sandbox code runner. Its own `AGENTS.md` states its ownership boundary |
+| `services/elitea-doc-extractor/` | Rust document extraction sidecar of the worker, over a Unix socket |
+| `apps/elitea-web/` | The web UI (React SPA); also builds the console and the maintenance page. The web image also builds `apps/elitea-docs` and serves it at `/docs/`. Its style checks are in [Web style checks](#web-style-checks-appselitea-web) |
+| `apps/elitea-docs/` | The documentation site (Astro and Starlight): user, deployment and development pages, plus one what's-new file per change in `src/content/whats-new/` |
+| `apps/elitea-desktop/` | Desktop client for macOS, Windows and Linux: a Tauri 2 host around the desktop build of `apps/elitea-web`, with a local agent |
 | `apps/elitea-mobile/` | Mobile app "Elitea AI" (Expo / React Native): a standalone npm project with its own `AGENTS.md`; its API client is generated from `services/elitea-main/api/openapi/v2.yaml`, and `ci-mobile.yml` fails when it is stale |
 | `brand/` | The Elitea AI brand guide (static site + `BRAND.md` for agents), published to GitHub Pages at `/brand/`; read `brand/BRAND.md` before any work that touches colour, type, the logo or UI copy. Its own `AGENTS.md` says how to edit it |
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |
 | `libs/ts/client-core/` | `@elitea/client-core`: pure TypeScript that the web, desktop and mobile clients compile from source (brand defaults, chat stream parsing). Its README records what is shared and what is not; `docs/client-feature-parity.md` tracks features across the three clients |
 | `libs/ts/elitea-client-core/` | `elitea-client-core`: the TypeScript core of the coding clients (sign-in, token store with a cross-process lock, API client, project resolver, event stream), no host imports. `extensions/pi-elitea` ships a copy of it (made by `prepack` into `src/core`, ignored by git); its README says how a client uses it |
-| `apps/elitea-cli/` | The `elitea` command line (`login`, `logout`, `whoami`, `token`, `ask`, `resume`): an npm package built on `libs/ts/elitea-client-core` (copied into `src/core` by `scripts/sync-core.mjs`, ignored by git), no runtime dependency. CI is `ci-elitea-cli.yml`; `publish-elitea-cli.yml` is prepared and publishes nothing while the package is private |
-| `libs/proto/` | Versioned cross-language contracts and generated-code inputs |
-| `deploy/` | Local compose and Kubernetes packaging |
-| `docs/` | Prototype-local implementation notes; architecture decisions belong in `elitea-docs` |
+| `apps/elitea-cli/` | The `elitea` command line (`login`, `logout`, `whoami`, `token`, `ask`, `resume`, `agents export\|validate\|diff\|apply`): the public npm package `@elitea-ng/cli`, built on `libs/ts/elitea-client-core` (copied into `src/core` by `scripts/sync-core.mjs`, ignored by git), no runtime dependency. CI is `ci-elitea-cli.yml`; `publish-elitea-cli.yml` publishes it to npmjs with provenance by trusted publishing |
+| `extensions/pi-elitea/` | Elitea support for the Pi agent harness, published as `pi-elitea-ng`. It ships a copy of `libs/ts/elitea-client-core` |
+| `libs/rust/` | Shared Rust crates (agent runtime, conversation, object ids, engine cores). Vendored code sits in `libs/rust/vendor/` |
+| `libs/jsonschema/`, `libs/provider/` | Versioned JSON schemas (audit, guardrail, runtime) and provider material |
+| `libs/proto/` | Versioned cross-language contracts and generated-code inputs. Buf configuration is present (`buf.yaml`, `buf.gen.yaml`); `Taskfile.yml` runs `buf lint` |
+| `deploy/` | Compose stacks, the two Helm charts (`deploy/helm/elitea`, `deploy/helm/elitea-sandbox-runtime`), Argo CD and kind recipes, and the standalone stack script |
+| `docs/` | Repository notes that bind work here: `ARCHITECTURE.md`, `UPGRADING.md` and `upgrading/`, `contributing/`, `runtime-command-bus.md`, `client-feature-parity.md`. Architecture decisions belong in the separate `elitea-docs` repository |
 
 ### Web style checks (`apps/elitea-web`)
 
@@ -109,12 +125,12 @@ prototype shortcuts into new code merely to preserve current behavior.
   reach durable inbox/claim idempotency.
 - PostgreSQL is the source of truth for execution state. The command bus is
   transport, not the workflow database. Consumers must be idempotent and generation-fenced.
-- Go owns product data and migrations. Python owns LangGraph checkpoints and
-  execution-local state only; vector stores and LiteLLM keep explicit separate
-  ownership.
-- `provider_worker` is split: Go owns provider descriptors, authorization,
-  policy, routing, health, and grants; Python owns the LangChain adapter and
-  provider invocation lifecycle.
+- Go owns product data and migrations. The Rust worker owns execution-local
+  state and checkpoints only. Vector data sits behind `elitea-vector`, the
+  only Qdrant client.
+- Provider access is split: Go owns provider descriptors, authorization,
+  policy, routing, health, and grants. The LLM gateway
+  (`services/elitea-llm-gateway`) makes the provider call itself.
 - Execution grants activate only after claim and bind to command, generation,
   claim attempt, lease epoch and workload identity. Provider egress is enforced
   outside the worker process; a Go package interface alone is not a security
@@ -123,13 +139,13 @@ prototype shortcuts into new code merely to preserve current behavior.
 ## Working agreements
 
 - Before editing, run `git rev-parse --show-toplevel` and `git status --short`.
-  Preserve unrelated changes and submodule state.
+  Preserve unrelated changes.
 - Prefer explicit constructor dependencies and domain interfaces. Do not add a
   new service locator, shared mutable registry, or package named after a retired
   framework abstraction.
 - Add or change a cross-language contract in `libs/proto/` before depending on
   an unversioned map or event name. Reserve removed protobuf field numbers and
-  run compatibility checks once Buf configuration is present.
+  run the Buf compatibility checks (`buf lint` on `libs/proto`).
 - Keep API errors typed and safe for callers. Log internal causes with trace and
   execution identifiers; never return raw `err.Error()` across a trust boundary.
 - Enforce authentication, project authorization, and tenant context before
@@ -143,8 +159,8 @@ prototype shortcuts into new code merely to preserve current behavior.
 - Do not add credentials, private URLs, local `.env` values, or development
   defaults that act as secrets. TLS verification is mandatory outside an
   explicitly isolated test.
-- Do not edit generated files, caches, the UI submodule, or tracked binaries.
-  Build outputs such as `services/elitea-main/elitea-main` and `cutover-ctl`
+- Do not edit generated files, caches, or tracked binaries.
+  Build outputs such as `services/elitea-main/elitea-main`
   should not be updated or newly committed.
 
 ## Unsafe Rust: two exceptions
@@ -261,9 +277,10 @@ credential-dependent contract suite is not a passing compatibility gate.
 
 ## Delivery
 
-Use Conventional Commits. Keep architecture-document changes in `elitea-docs`
-and implementation changes here linked by the relevant ADR/specification. Pull
-requests must state the compatibility surface changed, security assumptions,
+Use Conventional Commits. Keep architecture-document changes in the separate
+`elitea-docs` repository and implementation changes here, linked by the
+relevant ADR or specification URL.
+Pull requests must state the compatibility surface changed, security assumptions,
 failure modes exercised, and checks that were run or intentionally skipped.
 
 **No attribution footer.** Do not add a "Generated with Claude Code" (or similar

@@ -4,6 +4,7 @@
  * (scripts/check-dist.mjs), where every link a component renders exists too.
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
@@ -144,6 +145,53 @@ describe('docs content', () => {
       assert.ok(referenced.has(file.replace(/\.webp$/, '')), `${file} is referenced by no page`);
       const size = statSync(join(SCREENSHOTS, file)).size;
       assert.ok(size <= MAX_SCREENSHOT_BYTES, `${file} is ${size} bytes, over 250 KB`);
+    }
+  });
+
+  // The pending register (scripts/screenshot-pending.json) names every
+  // screenshot that does not show its subject, or does not exist yet.
+  // Those ids render the pending placeholder. The list only shrinks:
+  // retake the shot, commit the file, and remove the id in one change.
+  const register = JSON.parse(readFileSync(join(ROOT, 'scripts/screenshot-pending.json'), 'utf8'));
+  const pending = new Set(register.pending.map((entry) => entry.id));
+
+  it('every pending screenshot is in the manifest and used by a page', () => {
+    const referenced = new Set(pages.flatMap((p) => p.screenshots));
+    for (const id of pending) {
+      assert.ok(manifestIds.has(id), `${id} is pending but not in shots.manifest.ts`);
+      assert.ok(referenced.has(id), `${id} is pending but no page uses it; remove it from the register`);
+    }
+  });
+
+  it('a referenced screenshot with no file is on the pending register', () => {
+    const files = new Set(screenshotFiles.map((f) => f.replace(/\.webp$/, '')));
+    for (const page of pages) {
+      for (const id of page.screenshots) {
+        if (!files.has(id)) {
+          assert.ok(pending.has(id), `${page.slug}: ${id} has no file and is not on the pending register`);
+        }
+      }
+    }
+  });
+
+  // One image under two names means at least one caption is false.
+  // The 2026-12-29 audit found 38 such files. A shared image is allowed
+  // only where the register says both subjects are visible in it.
+  it('no two live screenshots are the same image', () => {
+    const shared = register.sharedImages.map((group) => new Set(group.ids));
+    const byHash = new Map();
+    for (const file of screenshotFiles) {
+      const id = file.replace(/\.webp$/, '');
+      if (pending.has(id)) continue;
+      const hash = createHash('sha256').update(readFileSync(join(SCREENSHOTS, file))).digest('hex');
+      byHash.set(hash, [...(byHash.get(hash) ?? []), id]);
+    }
+    for (const ids of byHash.values()) {
+      if (ids.length < 2) continue;
+      assert.ok(
+        shared.some((group) => ids.every((id) => group.has(id))),
+        `${ids.join(', ')} are the same image; retake all but one, or register why both subjects show`,
+      );
     }
   });
 });
