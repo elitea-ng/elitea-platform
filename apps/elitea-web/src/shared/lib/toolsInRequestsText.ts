@@ -14,14 +14,14 @@ export function toolsInRequestsText(): {
   readonly enumLabels: Readonly<Record<string, string>>;
 } {
   return {
-    label: t('pages.admin.platformModels.field.toolsInRequests', 'Tools in requests'),
+    label: t('shared.toolsInRequests.label', 'Tools in requests'),
     description: t(
-      'pages.admin.platformModels.field.toolsInRequestsHelp',
+      'shared.toolsInRequests.help',
       'Automatic sends a short list of the tools and the full description only when the agent needs it, which keeps requests small. Send all sends every description with every request to this model, for every agent that uses it. Choose it for a model that does not handle the short list well. It holds from the next run.',
     ),
     enumLabels: {
-      automatic: t('pages.admin.platformModels.field.toolsInRequestsAutomatic', 'Automatic'),
-      send_all: t('pages.admin.platformModels.field.toolsInRequestsSendAll', 'Send all'),
+      automatic: t('shared.toolsInRequests.automatic', 'Automatic'),
+      send_all: t('shared.toolsInRequests.sendAll', 'Send all'),
     },
   };
 }
