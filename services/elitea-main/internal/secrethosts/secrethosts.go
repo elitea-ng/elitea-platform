@@ -197,8 +197,10 @@ const (
 // secret and the host, never a value.
 type Refusal struct {
 	Secret string
-	Host   string
-	Kind   Kind
+	// Host is the refused host, "" when the address is not plain text in the
+	// stored settings (see NamePlainHostOnly).
+	Host string
+	Kind Kind
 	// Type is the toolkit or credential type that names no host, for
 	// KindNoDestination.
 	Type string
@@ -221,6 +223,9 @@ func (e *Refusal) Code() faults.Code {
 func (e *Refusal) Error() string {
 	switch e.Kind {
 	case KindNotListed:
+		if e.Host == "" {
+			return fmt.Sprintf("The secret %q is limited to other hosts, and the address it would be sent to is not one of them.", e.Secret)
+		}
 		return fmt.Sprintf("The secret %q is limited to other hosts. It cannot be sent to %s.", e.Secret, e.Host)
 	case KindNoDestination:
 		if e.Type != "" {

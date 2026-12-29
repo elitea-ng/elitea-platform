@@ -106,7 +106,7 @@ export function EditApplicationTestPane({
 
 const splitSx: SxProps<Theme> = {
   display: 'grid',
-  gap: '1.5rem',
+  gap: 3,
   gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' },
   alignItems: 'start',
 };

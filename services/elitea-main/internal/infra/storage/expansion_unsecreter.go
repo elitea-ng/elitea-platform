@@ -117,7 +117,7 @@ func (u *CurrentVaultUnsecreter) Unsecret(
 		return nil, err
 	}
 	result := value.(map[string]any)
-	if err := walker.enforceHosts(result, u.requireHosts); err != nil {
+	if err := walker.enforceHosts(data, result, u.requireHosts); err != nil {
 		return nil, err
 	}
 	encoded, err := json.Marshal(result)
@@ -499,8 +499,9 @@ var _ configurationapp.CurrentExpansionUnsecreter = (*CurrentVaultUnsecreter)(ni
 //     enclosing toolkit gave, and every address found in the document) and
 //     every one of them is on the list.
 //
-// Every refusal is a *secrethosts.Refusal that names the secret and the host.
-func (w *currentUnsecretWalker) enforceHosts(result map[string]any, requirement HostsRequirement) error {
+// Every refusal is a *secrethosts.Refusal that names the secret, and the host
+// when stored (the document before the expansion) holds it as plain text.
+func (w *currentUnsecretWalker) enforceHosts(stored, result map[string]any, requirement HostsRequirement) error {
 	var bound, unbound []string
 	for name, resolution := range w.resolved {
 		if !resolution.found || !resolution.fromProject {
@@ -581,7 +582,7 @@ func (w *currentUnsecretWalker) enforceHosts(result map[string]any, requirement 
 			destinations = append(destinations, list...)
 		}
 		if err := secrethosts.Check(name, w.resolved[name].hosts, destinations); err != nil {
-			return err
+			return secrethosts.NamePlainHostOnly(w.ctx, stored, err)
 		}
 	}
 	return nil

@@ -46,9 +46,9 @@ const ICONS: Record<GoalCheckOutcome, typeof TaskAltIcon> = {
 const toneOf = (theme: Theme, outcome: GoalCheckOutcome): string => {
   switch (outcome) {
     case 'met':
-      return theme.vars.palette.success.main;
+      return theme.vars.palette.role.success;
     case 'blocked':
-      return theme.vars.palette.error.main;
+      return theme.vars.palette.role.danger;
     case 'not_met':
     case 'not_checked':
       return theme.vars.palette.text.metrics;
@@ -61,7 +61,7 @@ export function GoalCheckNotice({ check }: { check: GoalCheckView | undefined })
   return (
     <Box data-testid="goal-check-notice" data-outcome={check.outcome} sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
       <Icon aria-hidden sx={(theme: Theme) => ({ color: toneOf(theme, check.outcome), width: '1rem', height: '1rem', flexShrink: 0, marginTop: 0.25 })} />
-      <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: check.outcome === 'blocked' ? theme.vars.palette.error.main : theme.vars.palette.text.secondary, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })}>
+      <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: check.outcome === 'blocked' ? theme.vars.palette.role.danger : theme.vars.palette.role.text, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })}>
         {goalCheckText(check)}
       </Typography>
     </Box>

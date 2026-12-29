@@ -38,7 +38,7 @@ const contentSx: SxProps<Theme> = {
   flex: 1,
   minHeight: 0,
   overflowY: 'auto',
-  padding: '1.5rem',
+  padding: 3,
 };
 
 /**

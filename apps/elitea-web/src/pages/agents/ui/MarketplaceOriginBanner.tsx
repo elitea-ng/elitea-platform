@@ -132,7 +132,7 @@ interface ActionProps {
 function InstalledActions({ origin, projectId, applicationId }: ActionProps): ReactNode {
   const [upgrading, setUpgrading] = useState(false);
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '0.75rem' }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1.5 }}>
       <Button variant="outlined" size="small" onClick={() => setUpgrading(true)} data-testid="marketplace-upgrade-to">
         {t('pages.agents.origin.upgradeTo', 'Upgrade to...')}
       </Button>
@@ -156,7 +156,7 @@ function InstalledActions({ origin, projectId, applicationId }: ActionProps): Re
 function ForkActions({ projectId, applicationId }: Omit<ActionProps, 'origin'>): ReactNode {
   const [reviewing, setReviewing] = useState(false);
   return (
-    <Box sx={{ display: 'flex', gap: '0.75rem' }}>
+    <Box sx={{ display: 'flex', gap: 1.5 }}>
       <Button
         variant="outlined"
         size="small"
@@ -212,7 +212,7 @@ export function MarketplaceOriginBanner({ origin, projectId, applicationId }: Ma
       component="section"
       aria-label={t('pages.agents.origin.groupLabel', 'Where this agent came from')}
       data-testid="marketplace-origin-banner"
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}
     >
       <OriginLine origin={origin}>{ids !== undefined && <EditBindings {...ids} />}</OriginLine>
       <StateNotices origin={origin} />

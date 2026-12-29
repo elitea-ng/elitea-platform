@@ -35,7 +35,7 @@ export function ThreadTargetLine({ projectId, target, testId = 'thread-target-li
   const body = unwrapBody(query.data);
   const title = (isRecord(body) ? nonBlankText(body['name']) : undefined) ?? t('threadTarget.unnamedThread', 'a handed-off thread');
   return (
-    <Typography variant="bodySmall" color="text.secondary" data-testid={testId}>
+    <Typography variant="bodySmall" data-testid={testId}>
       {t('threadTarget.runsOn', 'Runs on')}{' '}
       {projectId === undefined ? (
         title
