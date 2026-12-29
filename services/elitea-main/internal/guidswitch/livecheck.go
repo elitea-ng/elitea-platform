@@ -102,6 +102,10 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 		}
 	}
 	var found []string
+	touched := 0
+	unread := func(c *Column) {
+		result.NotProven = append(result.NotProven, c.Key()+": not read completely, the time limit of the scan ("+limit.String()+") was reached")
+	}
 	for i, tg := range targets {
 		if scanCtx.Err() != nil {
 			for _, rest := range targets[i:] {
@@ -110,8 +114,23 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 			break
 		}
 		for _, qualified := range tg.qualified {
+			// A transaction holds every lock it took: a new one for each batch of tables,
+			// or the scan of about 1,000 projects runs out of locks (see readTx in check.go).
+			if touched++; touched%checkBatch == 0 {
+				next, err := pool.BeginTx(scanCtx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+				if err != nil {
+					if scanCtx.Err() != nil {
+						unread(tg.c)
+						break
+					}
+					return result, err
+				}
+				_ = tx.Rollback(context.WithoutCancel(ctx))
+				tx = next
+			}
 			if exists, err := tableExists(scanCtx, tx, qualified); err != nil {
 				if scanCtx.Err() != nil {
+					unread(tg.c)
 					break
 				}
 				return result, err
@@ -124,6 +143,10 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 			// under a savepoint, because a failed statement aborts the transaction.
 			sub, err := tx.Begin(scanCtx)
 			if err != nil {
+				if scanCtx.Err() != nil {
+					unread(tg.c)
+					break
+				}
 				return result, err
 			}
 			switch tg.c.Class {
