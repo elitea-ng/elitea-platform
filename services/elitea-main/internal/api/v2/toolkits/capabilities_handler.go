@@ -189,6 +189,11 @@ type RuntimeCapabilitiesResponse struct {
 	// measured size is left out. The agent page shows the number beside "Keep
 	// ready"; the formula is keepready.TokensOfBytes and lives only there.
 	InternalToolTokens map[string]int `json:"internal_tool_tokens"`
+	// InternalToolReasons says why an internal tool is false when the reason
+	// is not the usual one (client contract 2.3). Today only web_search:
+	// "toolkit_type_not_allowed" when the platform or the project does not
+	// allow the `web` toolkit type. Absent otherwise.
+	InternalToolReasons map[string]string `json:"internal_tool_reasons,omitempty"`
 }
 
 // RuntimeCapabilities serves which worker this deployment runs and what it
@@ -240,9 +245,9 @@ func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var reasons *map[string]string
+	var reasons map[string]string
 	if webTypeBlocked {
-		reasons = &map[string]string{"web_search": "toolkit_type_not_allowed"}
+		reasons = map[string]string{"web_search": "toolkit_type_not_allowed"}
 	}
 	writeJSON(w, http.StatusOK, RuntimeCapabilitiesResponse{
 		InternalToolReasons:  reasons,
