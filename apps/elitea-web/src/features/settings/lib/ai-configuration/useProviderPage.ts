@@ -38,6 +38,8 @@ export interface ProviderPageData {
   readonly connections: UseStoredConnectionHealthResult;
   readonly configurationIds: readonly string[];
   readonly canEdit: boolean;
+  /** The server has answered what the caller may do. Until then `canEdit` is false and says nothing. */
+  readonly rightsKnown: boolean;
   /** Set when "Add model" must be off, with the reason to show. */
   readonly addDisabled: boolean;
   /** The platform's public project: where a platform-level model lives. */
@@ -46,12 +48,13 @@ export interface ProviderPageData {
 
 const SECTIONS_WITH_CATALOGUE = ['llm', 'embedding', 'image_generation', 'asr', 'tts'] as const;
 
-function useCanEdit(projectId: string): boolean {
+function useEditRight(projectId: string): { readonly canEdit: boolean; readonly rightsKnown: boolean } {
   const query = usePermissionList(projectId, { query: { enabled: projectId !== '' } });
-  return useMemo(() => {
+  const canEdit = useMemo(() => {
     const list = query.data?.data as Permission[] | undefined;
     return (list ?? []).some((entry) => entry.enabled && entry.name === PERMISSIONS.configuration.update);
   }, [query.data]);
+  return { canEdit, rightsKnown: projectId === '' || !query.isPending };
 }
 
 export function useProviderPage(projectId: string): ProviderPageData {
@@ -65,7 +68,7 @@ export function useProviderPage(projectId: string): ProviderPageData {
   );
   const models = useModelOptions({ projectId, includeShared });
   const defaults = useDefaultModelSaving(projectId);
-  const canEdit = useCanEdit(projectId);
+  const { canEdit, rightsKnown } = useEditRight(projectId);
 
   const configurationIds = useMemo(
     () => collectConfigurationIds((data ?? {}) as Record<string, Record<string, unknown>[]>),
@@ -101,7 +104,9 @@ export function useProviderPage(projectId: string): ProviderPageData {
   return {
     page,
     configurationsBySection: data,
-    isLoading,
+    // What the page offers depends on the caller's rights, so it is drawn once they are known: a person who may edit
+    // must not see for a moment that they may not. A failed list is shown at once.
+    isLoading: isLoading || (error === null && !rightsKnown),
     error,
     refetch,
     models,
@@ -109,6 +114,7 @@ export function useProviderPage(projectId: string): ProviderPageData {
     connections,
     configurationIds,
     canEdit,
+    rightsKnown,
     addDisabled: !canCreateConfiguration,
     publicProjectId,
   };
