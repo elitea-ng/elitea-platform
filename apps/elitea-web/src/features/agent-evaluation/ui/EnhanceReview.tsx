@@ -52,7 +52,7 @@ function AppliedRow({
   const failed = fix.error !== undefined;
   return (
     <Box data-testid={`enhance-applied-${fix.kind}-${fix.id}`}>
-      <Typography variant="bodyMedium" color={failed ? 'error' : 'text.primary'} role={failed ? 'alert' : undefined}>
+      <Typography variant="bodyMedium" sx={failed ? { color: 'role.danger' } : undefined} role={failed ? 'alert' : undefined}>
         <ShortIds text={failed
           ? t('features.agentEvaluation.enhance.fixFailed', '{{what}} was not saved: {{reason}}', {
               what: kindLabel(fix),
@@ -62,7 +62,7 @@ function AppliedRow({
       </Typography>
       {fix.version !== undefined && (
         <>
-          <Typography variant="bodySmall" color="text.secondary" data-testid="enhance-draft-created">
+          <Typography variant="bodySmall" data-testid="enhance-draft-created">
             {fix.inPlace === true
               ? t('features.agentEvaluation.enhance.versionUpdated', 'Version {{name}} updated in place. It is not published.', { name: fix.version.name })
               : t('features.agentEvaluation.enhance.draftCreated', 'Draft version {{name}} created. It is not published.', { name: fix.version.name })}
@@ -88,7 +88,7 @@ function AppliedRow({
 export function EnhanceReview({ counts, applied, applying, error, onRequestPublish }: EnhanceReviewProps): ReactNode {
   const total = counts.instructions + counts.dimensions + counts.cases;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} data-testid="enhance-review">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="enhance-review">
       {applied !== undefined &&
         applied.map((fix) => (
           <AppliedRow key={`${fix.kind}-${fix.id}`} fix={fix} onRequestPublish={onRequestPublish} />
@@ -108,7 +108,7 @@ export function EnhanceReview({ counts, applied, applying, error, onRequestPubli
         </Typography>
       )}
       {applying && (
-        <Typography component="output" variant="bodySmall" color="text.secondary">
+        <Typography component="output" variant="bodySmall">
           {t('features.agentEvaluation.enhance.applying', 'Saving…')}
         </Typography>
       )}

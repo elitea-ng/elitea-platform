@@ -29,8 +29,9 @@ import { casesMissing, type RunAnalysis } from '../lib/runAnalysis';
 const itemSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
-  padding: '0.5rem 0',
+  gap: 0.5,
+  py: 1,
+  px: 0,
   borderBottom: (theme) => `1px solid ${theme.vars.palette.divider}`,
 };
 
