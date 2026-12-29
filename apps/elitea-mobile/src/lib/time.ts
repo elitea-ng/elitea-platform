@@ -14,6 +14,19 @@ export function parseServerTime(value: unknown): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
+/**
+ * The IANA time zone of this device, or null when the runtime cannot say. A chat turn names it so the agents
+ * of the turn are told the date where the person is (issue 4932); the server uses UTC without it.
+ */
+export function deviceTimeZone(): string | null {
+  try {
+    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === 'string' && zone !== '' ? zone : null;
+  } catch {
+    return null;
+  }
+}
+
 /** How a date is written: the device's locale and time zone unless a test fixes them. */
 export interface DateStyle {
   locale?: string;

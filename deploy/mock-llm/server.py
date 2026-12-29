@@ -373,17 +373,55 @@ def _record_tool(entry: dict) -> None:
             del _TOOL_JOURNAL[:-MAX_TOOL_JOURNAL_ENTRIES]
 
 
+# The platform's note of the date (issue 4932): one text part after the new
+# message, or the same text at the end of a string the gateway joined. A model
+# answers the message, so the mock reads the message without the note, and the
+# journal records the notes apart (`platform_notes`), so a journey can assert
+# the date the agent was told without every echo carrying it.
+PLATFORM_NOTE_PREFIX = "[Platform note, not part of the message:"
+_PLATFORM_NOTE_TAIL = re.compile(r"\s*\[Platform note, not part of the message: [^\]]*\]\s*$")
+
+
+def _text_parts(message: dict) -> list[str]:
+    content = message.get("content")
+    if isinstance(content, str):
+        return [content]
+    if isinstance(content, list):
+        return [
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        ]
+    return []
+
+
+def _platform_notes(messages: list[dict]) -> list[str]:
+    """Every platform note the request carried, in order."""
+    notes: list[str] = []
+    for message in messages or []:
+        for text in _text_parts(message):
+            if text.startswith(PLATFORM_NOTE_PREFIX):
+                notes.append(text)
+            else:
+                tail = _PLATFORM_NOTE_TAIL.search(text)
+                if tail:
+                    notes.append(tail.group(0).strip())
+    return notes
+
+
 def _message_text(message: dict) -> str:
     """One message's text, whether it arrived as a string or as typed parts."""
     content = message.get("content")
     if isinstance(content, str):
-        return content
+        return _PLATFORM_NOTE_TAIL.sub("", content)
     # Multimodal content arrives as a list of typed parts.
     if isinstance(content, list):
         return " ".join(
-            part.get("text", "")
+            _PLATFORM_NOTE_TAIL.sub("", part.get("text", ""))
             for part in content
-            if isinstance(part, dict) and part.get("type") == "text"
+            if isinstance(part, dict)
+            and part.get("type") == "text"
+            and not part.get("text", "").startswith(PLATFORM_NOTE_PREFIX)
         ).strip()
     return ""
 
@@ -1555,6 +1593,7 @@ class Handler(BaseHTTPRequestHandler):
             # what the model was GIVEN, as opposed to what it was told to be.
             # Empty for /v1/embeddings, which has no messages.
             "history": _history_digest(request.get("messages") or []),
+            "platform_notes": _platform_notes(request.get("messages") or []),
             # THE IMAGES THIS REQUEST CARRIED, by content digest. It is how a
             # test proves the model was shown the picture at all, and — because
             # the digest is of the BYTES — how it proves a cached description

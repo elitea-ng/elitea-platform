@@ -772,6 +772,21 @@ pub fn request_from(
                 .transpose()?,
             keep_ready_toolkits: message.keep_ready_toolkits,
             keep_ready_modules: message.keep_ready_modules,
+            // Issue 4932: the date Main fixed for the run; a value that is not
+            // a date and a zone falls back to the worker's own UTC date, once
+            // here, so the run has one date.
+            run_clock: Some(
+                message
+                    .run_clock
+                    .as_ref()
+                    .and_then(|clock| {
+                        elitea_agent_runtime::run_clock::RunClock::from_wire(
+                            &clock.local_date,
+                            &clock.time_zone,
+                        )
+                    })
+                    .unwrap_or_else(elitea_agent_runtime::run_clock::RunClock::utc_now),
+            ),
             project_context: message.project_context.map(|context| {
                 super::request::ProjectContextSnapshot {
                     id: context.id,

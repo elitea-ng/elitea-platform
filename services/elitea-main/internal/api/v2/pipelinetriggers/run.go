@@ -297,6 +297,9 @@ type runRequest struct {
 	// pipeline started with no input runs its graph from its own entry node,
 	// which is what a webhook with no body means.
 	Input string
+	// TimeZone is the IANA zone the date of the run is in (issue 4932): a
+	// schedule's own zone. Empty is UTC, as for a webhook.
+	TimeZone string
 	// Origin names the entry point in the conversation name and meta, so a
 	// person opening the chat list can tell a webhook run from a cron run
 	// without opening either.
@@ -451,6 +454,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		TargetParticipantID: participantID,
 		QuestionID:          uuid.NewString(),
 		UserInput:           request.Input,
+		TimeZone:            request.TimeZone,
 		// Both origins this package serves are unattended. For a PIPELINE a
 		// webhook with no body and a schedule with no input are both
 		// ordinary, and both run the graph from its entry node (UI-PD-3). An

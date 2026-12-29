@@ -8058,6 +8058,7 @@ fn execution_request(
             // (ADR-0073, story 4815).
             keep_ready_toolkits: Vec::new(),
             keep_ready_modules: Vec::new(),
+            run_clock: None,
         },
     }
 }

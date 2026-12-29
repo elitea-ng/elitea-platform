@@ -83,6 +83,9 @@ pub(crate) struct OrdinaryNoToolProfile {
     /// agent page: the toolkits, then the modules. Only the root agent of a
     /// run carries any; a nested agent's tools are deferred by its own model.
     keep_ready: Vec<String>,
+    /// The run's date (issue 4932), the same for the root and every nested
+    /// agent: what `{{current_date}}` renders.
+    run_clock: Option<elitea_agent_runtime::run_clock::RunClock>,
     instruction_plan: super::instruction_authority::InstructionPlan,
     /// The version's `meta.edit_format` (`auto`, `str_replace`, `patch`),
     /// when it names one: with the model it picks the workspace's edit
@@ -365,6 +368,7 @@ impl OrdinaryNoToolProfile {
             internal_tools,
             image_input: false,
             keep_ready: Vec::new(),
+            run_clock: request.payload.run_clock.clone(),
             instruction_plan: super::instruction_authority::InstructionPlan::admit(request)?,
             edit_format: application_edit_format(request),
             output_contract: None,
@@ -444,6 +448,7 @@ impl OrdinaryNoToolProfile {
             step_compaction: common.step_compaction,
             internal_tools,
             image_input: application_supports_vision(request),
+            run_clock: request.payload.run_clock.clone(),
             keep_ready: super::keep_ready::kept_groups(
                 &request.payload.keep_ready_toolkits,
                 &request.payload.keep_ready_modules,
@@ -510,7 +515,8 @@ impl OrdinaryNoToolProfile {
         // Render stored defaults for the frozen base profile. ApplicationAgentTool
         // re-renders the original template with declared per-call overrides on a
         // local profile clone, including when rebuilding an interrupted child.
-        let variables = AgentVariables::admit(version, None)?;
+        let variables =
+            AgentVariables::admit(version, None)?.with_run_clock(fallback.run_clock.clone());
         let instructions = version
             .get("instructions")
             .and_then(Value::as_str)
@@ -567,6 +573,7 @@ impl OrdinaryNoToolProfile {
             step_compaction: None,
             internal_tools,
             image_input: false,
+            run_clock: fallback.run_clock.clone(),
             // The nested agent's OWN choice, from its own version (never the
             // parent's), kept ready against the input of ITS model: the
             // toolkits and modules its own version lists (ADR-0073). Main puts
@@ -1617,7 +1624,8 @@ fn application_model_for_agent_type(
         .map_err(internal_tool_profile_error)?;
     validate_feature_array(version.get("skills"), false)?;
     validate_application_meta(version.get("meta"))?;
-    let variables = AgentVariables::admit(version, Some(participant_variables))?;
+    let variables = AgentVariables::admit(version, Some(participant_variables))?
+        .with_run_clock(request.payload.run_clock.clone());
     let instructions = version
         .get("instructions")
         .and_then(Value::as_str)
@@ -1823,7 +1831,9 @@ fn adhoc_model(
     // `variables: []` (`clients/client.py:1270-1280`) and still runs the
     // react path — so the prompt IS rendered, with `current_date` as the only
     // defined name, and every other placeholder survives verbatim.
-    let rendered = AgentVariables::default().render(instructions);
+    let rendered = AgentVariables::default()
+        .with_run_clock(request.payload.run_clock.clone())
+        .render(instructions);
     let rendered = adhoc_persona_instructions(&request.payload.persona, rendered);
     let instructions = rendered.as_str();
     let kwargs = request

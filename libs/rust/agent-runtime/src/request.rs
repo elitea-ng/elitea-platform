@@ -180,6 +180,9 @@ pub struct AgentExecutionPayload {
     /// The built-in modules the author keeps ready (ADR-0073), by the names
     /// of `internal_tools`. Empty: none, or an input from before field 84.
     pub keep_ready_modules: Vec<String>,
+    /// The date of this run (issue 4932), fixed by Main when it admitted the
+    /// run. `None`: the worker resolves its own UTC clock once for the run.
+    pub run_clock: Option<crate::run_clock::RunClock>,
 }
 
 /// The per-run cap counters of the run a wait parked, carried across it.

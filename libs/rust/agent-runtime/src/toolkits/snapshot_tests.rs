@@ -89,6 +89,7 @@ fn request(kind: AgentExecutionKind, tools: Vec<Value>) -> AgentExecutionRequest
             image_generation_model: None,
             keep_ready_toolkits: Vec::new(),
             keep_ready_modules: Vec::new(),
+            run_clock: None,
         },
     }
 }

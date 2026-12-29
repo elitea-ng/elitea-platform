@@ -2621,6 +2621,14 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
         } else {
             input.system().to_owned()
         };
+        // Issue 4932: the run's date goes to the end of the node's SYSTEM text,
+        // never into the prompt people wrote for the node (a translation, a
+        // classification, an extraction). The same date for every node of the
+        // run, so a replay builds the same system text.
+        let system_instruction = match self.content.run_clock() {
+            Some(clock) => clock.append_to_system(&system_instruction),
+            None => system_instruction,
+        };
         let tool_surface = ToolSurfaceControl::pending(DeferralSettings::default());
         let invocation = ModelInvocation {
             response_schema: output_schema.clone(),

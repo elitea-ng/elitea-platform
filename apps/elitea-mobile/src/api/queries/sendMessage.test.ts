@@ -4,6 +4,7 @@ import {
   executionContractOf,
   isPeopleOnlyTurn,
   isPostedMessage,
+  prepareRegeneration,
   prepareTurn,
   startTurn,
   restorePreparedTurn,
@@ -74,6 +75,28 @@ describe('prepareTurn body bytes (ChatSendRequest)', () => {
       payload: { attachments: [{ filepath: `/b/${UUID}/x.md` }] },
     });
     expect(body).not.toHaveProperty('llm_settings');
+  });
+});
+
+describe('the zone of the device (issue 4932)', () => {
+  it('a send names the zone when the caller has one, after every other field, and otherwise names none', () => {
+    expect(prepareTurn(request({ timeZone: 'America/New_York' })).bodyJson).toBe(
+      `{"payload":{"user_input":"hello"},"participant_id":"${gid(3)}","question_id":"${Q}","time_zone":"America/New_York"}`,
+    );
+    expect(prepareTurn(request({ timeZone: null })).bodyJson).toBe(prepareTurn(request()).bodyJson);
+  });
+
+  it('a regeneration names the zone the same way, and the same request builds the same bytes', () => {
+    const regeneration = { projectId: gid(7), conversationUuid: UUID, participantId: gid(3), questionUuid: Q, answerUuid: UUID, questionText: 'again', regenerationId: UUID };
+    const named = prepareRegeneration({ ...regeneration, timeZone: 'Asia/Tokyo' }).bodyJson;
+    expect(JSON.parse(named)).toMatchObject({ time_zone: 'Asia/Tokyo', regeneration_id: UUID });
+    expect(named).toBe(prepareRegeneration({ ...regeneration, timeZone: 'Asia/Tokyo' }).bodyJson);
+    expect(JSON.parse(prepareRegeneration(regeneration).bodyJson)).not.toHaveProperty('time_zone');
+  });
+
+  it('a stored body is restored and sent as it was stored, zone included', () => {
+    const prepared = prepareTurn(request({ timeZone: 'Europe/Berlin' }));
+    expect(restorePreparedTurn(prepared.bodyJson, { projectId: gid(7), conversationUuid: UUID }).bodyJson).toBe(prepared.bodyJson);
   });
 });
 

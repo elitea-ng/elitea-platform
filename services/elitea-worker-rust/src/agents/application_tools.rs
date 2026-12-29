@@ -4081,6 +4081,9 @@ struct BuiltApplication {
     delegation: DelegationEvidence,
     /// SEC-5E4-01 + W7: action/Code capabilities of this agent's nested pipeline tools.
     action_caps: ChildActionCapabilities,
+    /// The run's date (issue 4932): the task this agent is called with carries
+    /// it, the same as every other agent of the run.
+    run_clock: Option<elitea_agent_runtime::run_clock::RunClock>,
 }
 
 /// One root toolset plus its frozen browser-presentation join.
@@ -4955,7 +4958,9 @@ impl ApplicationAssemblyState<'_> {
                 .get("soul")
                 .map(|soul| Map::from_iter([("soul".to_owned(), soul.clone())]))
                 .unwrap_or_default(),
-            variables: super::variables::AgentCallVariables::admit(&version)?,
+            variables: super::variables::AgentCallVariables::admit(&version)?
+                .with_run_clock(self.policy.content_controls().run_clock().cloned()),
+            run_clock: self.policy.content_controls().run_clock().cloned(),
             agent,
             model_name,
             child_tools,
@@ -6561,7 +6566,10 @@ impl ApplicationAgentTool {
             Some(_) => return Err(tool_input_error()),
             None => (
                 local_agent as Arc<dyn Agent>,
-                Content::new("user").with_text(task),
+                match &self.application.run_clock {
+                    Some(clock) => clock.append_note(Content::new("user").with_text(task)),
+                    None => Content::new("user").with_text(task),
+                },
                 application_run_config(),
                 Vec::new(),
                 None,

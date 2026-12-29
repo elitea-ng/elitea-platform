@@ -105,6 +105,9 @@ type CurrentAdhocStartRequest struct {
 	InteractionUUID     string
 	LLMSettings         json.RawMessage
 	MCPTokens           json.RawMessage
+	// TimeZone is the IANA zone of the person's device (issue 4932); see
+	// CurrentApplicationStartRequest.TimeZone.
+	TimeZone string
 	// ProjectSkillIDs are the project skills this message picked (`~name`,
 	// `/skill`, the conversation's pins): read and frozen by the service under
 	// the caller's visibility, applied to this turn through the worker's
@@ -691,6 +694,7 @@ func currentAdhocInputWithView(
 	if stepsLimit != nil {
 		input.StepsLimit = stepsLimit
 	}
+	input.RunClock = runClockInput(request.TimeZone)
 	input.ContextView = contextViewInput(view.Settings, target.ParticipantJoinedAt, modelContextLimits, input.ChatHistory, input.ChatHistoryRefs)
 	return input, view, nil
 }

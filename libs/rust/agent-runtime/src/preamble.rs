@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use crate::disclosure::DisclosurePolicy;
+use crate::run_clock::RunClock;
 use crate::untrusted::UntrustedReads;
 
 /// The built-in preamble. It is short on purpose: it is in every model
@@ -49,6 +50,7 @@ pub struct ContentControls {
     preamble_revision: u32,
     disclosure: Arc<DisclosurePolicy>,
     untrusted: Arc<UntrustedReads>,
+    run_clock: Option<RunClock>,
 }
 
 impl Default for ContentControls {
@@ -58,6 +60,7 @@ impl Default for ContentControls {
             preamble_revision: 0,
             disclosure: DisclosurePolicy::worker_default(),
             untrusted: UntrustedReads::off(),
+            run_clock: None,
         }
     }
 }
@@ -83,6 +86,7 @@ impl ContentControls {
             preamble_revision,
             disclosure: Arc::new(disclosure),
             untrusted,
+            run_clock: None,
         }
     }
 
@@ -102,6 +106,20 @@ impl ContentControls {
     #[must_use]
     pub const fn disclosure(&self) -> &Arc<DisclosurePolicy> {
         &self.disclosure
+    }
+
+    /// The same controls with the run's date (issue 4932). The worker always
+    /// sets one for a real run; without it no agent is told a date.
+    #[must_use]
+    pub fn with_run_clock(mut self, run_clock: Option<RunClock>) -> Self {
+        self.run_clock = run_clock;
+        self
+    }
+
+    /// The date of this run, the same for every agent in it.
+    #[must_use]
+    pub const fn run_clock(&self) -> Option<&RunClock> {
+        self.run_clock.as_ref()
     }
 
     /// The run's untrusted reads and the "read untrusted, then act" switch.

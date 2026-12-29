@@ -282,6 +282,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             image_generation_model: None,
             keep_ready_toolkits: Vec::new(),
             keep_ready_modules: Vec::new(),
+            run_clock: None,
         },
     }
 }

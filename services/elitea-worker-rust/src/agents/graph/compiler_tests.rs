@@ -758,6 +758,7 @@ fn resume_payload(interrupt_id: &str, action: &str, value: &str) -> AgentExecuti
         image_generation_model: None,
         keep_ready_toolkits: Vec::new(),
         keep_ready_modules: Vec::new(),
+        run_clock: None,
     }
 }
 
