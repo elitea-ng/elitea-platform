@@ -87,10 +87,10 @@ export function ApplicationConfigurationLayout({
 
 function layoutStyles(isChatView: boolean): Record<'tools' | 'conversationStarters' | 'advanceSettings' | 'editorNotes' | 'information', SxProps<Theme>> {
   return {
-    tools: { marginTop: !isChatView ? '1rem' : 0 },
-    conversationStarters: { marginTop: '1rem' },
-    advanceSettings: { marginTop: '1rem' },
-    editorNotes: { marginTop: '1rem' },
-    information: { marginTop: '1rem' },
+    tools: { marginTop: !isChatView ? 2 : 0 },
+    conversationStarters: { marginTop: 2 },
+    advanceSettings: { marginTop: 2 },
+    editorNotes: { marginTop: 2 },
+    information: { marginTop: 2 },
   };
 }
