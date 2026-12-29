@@ -2204,13 +2204,8 @@ const WRITTEN_TWICE: &str = r#"{"name":"call_tool","args":{"order_id":8123},"nam
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_broken_written_call_with_a_key_twice_is_corrected_and_prose_around_it_is_shown() {
-    for provider in ["openai", "anthropic"] {
-        let responses = answer_of(
-            provider,
-            &[&WRITTEN_TWICE[..20], &WRITTEN_TWICE[20..]],
-            &control(),
-        )
-        .await;
+    for provider in ["openai", "responses", "anthropic"] {
+        let responses = text_answer(provider, &[&WRITTEN_TWICE[..20], &WRITTEN_TWICE[20..]]).await;
         assert_eq!(shown_text(&responses), "", "{provider}");
         assert_eq!(
             calls_of(&responses)[0].1,
@@ -2218,28 +2213,24 @@ async fn a_broken_written_call_with_a_key_twice_is_corrected_and_prose_around_it
             "{provider}"
         );
         let with_prose = format!("The call is {WRITTEN_TWICE} and that is all.");
-        let responses = answer_of(provider, &[&with_prose], &control()).await;
+        let responses = text_answer(provider, &[&with_prose]).await;
         assert_eq!(shown_text(&responses), with_prose, "{provider}");
         assert!(calls_of(&responses).is_empty(), "{provider}");
     }
 }
 
-/// The arguments under `args` (also as JSON text) are read as the arguments on
-/// the chat completions and the Anthropic routes.
+/// The arguments under `args` (also as JSON text) are read as the arguments
+/// on every route.
 #[tokio::test(flavor = "current_thread")]
-async fn arguments_under_args_are_read_on_both_routes() {
+async fn arguments_under_args_are_read_on_every_route() {
     let text = "{\"name\":\"tool_03\",\"args\":\"{\\\"path\\\":\\\"a\\\"}\"}";
-    let chat = run_chat(
-        chat_sse(&[("call_9", CALL_TOOL, text)]),
-        request("fixture-model", vec![user("hi")]),
-        &control(),
-    )
-    .await;
-    let anthropic = run_anthropic(anthropic_sse(CALL_TOOL, text), &control()).await;
-    for run in [chat, anthropic] {
-        let calls = calls_of(&run.responses.expect("an answer"));
-        assert_eq!(calls[0].0, "tool_03");
-        assert_eq!(calls[0].1, json!({"path": "a"}));
+    for provider in ["openai", "responses", "anthropic"] {
+        let call = [("call_9", CALL_TOOL.to_owned(), text.to_owned())];
+        let responses =
+            responses_of(provider, true, answer_body(provider, "", &call), &control()).await;
+        let calls = calls_of(&responses);
+        assert_eq!(calls[0].0, "tool_03", "{provider}");
+        assert_eq!(calls[0].1, json!({"path": "a"}), "{provider}");
     }
 }
 
@@ -2248,12 +2239,87 @@ async fn arguments_under_args_are_read_on_both_routes() {
 /// One written call: the id, the name and the arguments text of the answer.
 type Written = (&'static str, String, String);
 
+/// The model of the Responses route in these tests.
+const RESPONSES_MODEL: &str = "global.openai.gpt-6-luna";
+
+fn responses_event(out: &mut String, name: &str, data: &Value) {
+    let _ = write!(out, "event: {name}\ndata: {data}\n\n");
+}
+
+fn responses_completed(out: &mut String) {
+    responses_event(
+        out,
+        "response.completed",
+        &json!({"type":"response.completed","response":{"status":"completed",
+            "usage":{"input_tokens":12,"output_tokens":9,"total_tokens":21}}}),
+    );
+}
+
+/// One answer of the Responses route: text, then a `function_call` item for
+/// each call.
+fn responses_answer_sse(prose: &str, calls: &[(&str, &str, &str)]) -> String {
+    let mut out = String::new();
+    if !prose.is_empty() {
+        let delta = json!({"type": "response.output_text.delta", "delta": prose});
+        responses_event(&mut out, "response.output_text.delta", &delta);
+    }
+    for (offset, (id, name, arguments)) in calls.iter().enumerate() {
+        let index = offset + usize::from(!prose.is_empty());
+        let item = json!({"type": "function_call", "call_id": id, "name": name});
+        let mut added = item.clone();
+        added["arguments"] = json!("");
+        let mut done = item;
+        done["arguments"] = json!(arguments);
+        responses_event(
+            &mut out,
+            "response.output_item.added",
+            &json!({"type": "response.output_item.added", "output_index": index, "item": added}),
+        );
+        responses_event(
+            &mut out,
+            "response.function_call_arguments.delta",
+            &json!({"type": "response.function_call_arguments.delta",
+                "output_index": index, "delta": arguments}),
+        );
+        responses_event(
+            &mut out,
+            "response.output_item.done",
+            &json!({"type": "response.output_item.done", "output_index": index, "item": done}),
+        );
+    }
+    responses_completed(&mut out);
+    out
+}
+
+/// An answer of the Responses route that is only text, in pieces.
+fn responses_text_sse(pieces: &[&str]) -> String {
+    let mut out = String::new();
+    for piece in pieces {
+        let delta = json!({"type": "response.output_text.delta", "delta": piece});
+        responses_event(&mut out, "response.output_text.delta", &delta);
+    }
+    responses_completed(&mut out);
+    out
+}
+
+/// A text answer in pieces, on any of the three routes.
+async fn text_answer(provider: &str, pieces: &[&str]) -> Vec<LlmResponse> {
+    if provider == "responses" {
+        responses_of(provider, true, responses_text_sse(pieces), &control()).await
+    } else {
+        answer_of(provider, pieces, &control()).await
+    }
+}
+
 /// Every answer of `provider` for the calls: streamed or as one body.
 fn answer_body(provider: &str, prose: &str, calls: &[Written]) -> String {
     let borrowed: Vec<(&str, &str, &str)> = calls
         .iter()
         .map(|(id, name, args)| (*id, name.as_str(), args.as_str()))
         .collect();
+    if provider == "responses" {
+        return responses_answer_sse(prose, &borrowed);
+    }
     if provider == "openai" {
         let mut out = String::new();
         if !prose.is_empty() {
@@ -2282,20 +2348,27 @@ async fn responses_of(
     .expect("a client");
     let scope = ClaimScopedEliteaContext::fixture(17, TOKEN);
     let project = ProjectId::from_test_number(17);
-    let (model, asked) = if provider == "openai" {
-        ("fixture-model", request("fixture-model", vec![user("hi")]))
-    } else {
-        (MODEL, request(MODEL, vec![user("hi")]))
+    let model = match provider {
+        "openai" => "fixture-model",
+        "responses" => RESPONSES_MODEL,
+        _ => MODEL,
     };
-    let stream_of = if provider == "openai" {
+    let asked = request(model, vec![user("hi")]);
+    let mut bound_invocation = invocation(model, control);
+    if provider == "responses" {
+        bound_invocation.reasoning_effort =
+            Some(super::openai_compatible_facade::ModelReasoningEffort::Auto);
+        bound_invocation.reasoning = crate::agents::request::ModelReasoning::parse("effort", false);
+    }
+    let stream_of = if provider == "anthropic" {
         client
-            .bind_ordinary(&scope, project, invocation(model, control))
+            .bind_anthropic_ordinary(&scope, project, bound_invocation)
             .expect("a bound model")
             .generate_for_test_with(asked, stream)
             .await
     } else {
         client
-            .bind_anthropic_ordinary(&scope, project, invocation(model, control))
+            .bind_ordinary(&scope, project, bound_invocation)
             .expect("a bound model")
             .generate_for_test_with(asked, stream)
             .await
@@ -2336,7 +2409,7 @@ async fn the_runtime_is_given_the_same_response_through_call_tool_as_by_name() {
             |tool, path| json!({"name": tool, "arguments": json!({"path": path}).to_string()}),
         ),
     ];
-    for provider in ["openai", "anthropic"] {
+    for provider in ["openai", "responses", "anthropic"] {
         for stream in [true, false] {
             for (label, form) in forms {
                 for (calls, prose) in [
