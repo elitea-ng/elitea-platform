@@ -1,53 +1,36 @@
 /**
- * ROUTE-060 `/settings/analytics` — analytics dashboard.
+ * ROUTE-060 `/settings/analytics` — Activity (the analytics dashboard) and
+ * Spend (the budget page that was `/settings/usage`), chosen by
+ * `?tab=activity|spend`.
  *
- * Wires up the fully implemented `AnalyticsContainer` (features/analytics)
- * to the settings route, supplying `projectId`/`projectName` from the
- * `useSelectedProjectStore` (widgets/app-shell).
+ * `user_id`, `date_from` and `date_to` open Activity on a person and a range
+ * (the admin User activity drawer links here, ADR-0058 E10.4b); `scope=user`
+ * opens Spend on the caller's own member budget (#6732).
  */
 import { createFileRoute } from '@tanstack/react-router';
 
-import { parseObjectId } from '@elitea/client-core/ids';
-import { pickParams } from '../../-search/params';
-
+import { AnalyticsPage } from '@/pages/settings/AnalyticsPage';
+import { pickParams } from '@/routes/-search/params';
 import { RouteError, RoutePending } from '@/routes/-ui/RouteStatus';
-import { AnalyticsContainer } from '@/features/analytics';
-import { useSelectedProjectStore } from '@/widgets/app-shell';
 
 export const Route = createFileRoute('/_shell/settings/analytics')({
-  // `user_id` opens Analytics › Users on that person (the admin User activity
-  // drawer links here, ADR-0058 E10.4b).
-  validateSearch: pickParams('user_id', 'date_from', 'date_to'),
+  validateSearch: pickParams('tab', 'scope', 'user_id', 'date_from', 'date_to'),
   pendingComponent: RoutePending,
   errorComponent: RouteError,
-  component: AnalyticsPage,
+  component: AnalyticsRoute,
 });
 
-/** Both bounds valid and in order, or no range at all. */
-function linkedRange(dateFrom: string, dateTo: string): { from: Date; to: Date } | undefined {
-  const from = new Date(dateFrom);
-  const to = new Date(dateTo);
-  if (dateFrom === '' || dateTo === '' || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return undefined;
-  return from <= to ? { from, to } : undefined;
-}
-
-function AnalyticsPage() {
-  const project = useSelectedProjectStore((s) => s.project);
-  const projectId = project?.id;
-  const { user_id: userId, date_from: dateFrom, date_to: dateTo } = Route.useSearch();
-  const initialUserId = parseObjectId(userId) ?? undefined;
-  const initialRange = linkedRange(dateFrom, dateTo);
-  // Keyed on the link, so following another link to this same route re-opens
-  // on that person and range instead of keeping the previous one.
-  const key = `${initialUserId ?? ''}|${dateFrom}|${dateTo}`;
-
+function AnalyticsRoute() {
+  const { tab, scope, user_id: userId, date_from: dateFrom, date_to: dateTo } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
-    <AnalyticsContainer
-      key={key}
-      projectId={projectId}
-      {...(project?.name ? { projectName: project.name } : {})}
-      initialUserId={initialUserId}
-      initialRange={initialRange}
+    <AnalyticsPage
+      tab={tab}
+      scope={scope}
+      userId={userId}
+      dateFrom={dateFrom}
+      dateTo={dateTo}
+      onSelect={(next) => void navigate({ search: (previous) => ({ ...previous, tab: next }) })}
     />
   );
 }

@@ -230,7 +230,7 @@ test('@visual chat-message-classes', async ({ page }) => {
  */
 test('@visual chat-message-classes-light', async ({ page }) => {
   await keepThemeOffTheServer(page);
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   const light = page.getByRole('button', { name: 'Light', exact: true });
   await expect(light).toBeVisible({ timeout: 20_000 });
   await light.click();

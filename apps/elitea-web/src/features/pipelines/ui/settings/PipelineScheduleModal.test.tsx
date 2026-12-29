@@ -223,6 +223,21 @@ describe('PipelineScheduleModal — Runs on a handed-off workspace thread (ADR-0
     expect(screen.queryByTestId('thread-target-section')).toBeNull();
   });
 
+  it('keeps the choice of Schedule type and of Runs, each its own, when one of them changes', async () => {
+    const { user } = renderTargeted();
+    const runs = await screen.findByLabelText('This pipeline');
+    expect(screen.getByLabelText('Default')).toBeChecked();
+    expect(runs).toBeChecked();
+
+    await user.click(screen.getByLabelText('Advanced'));
+    expect(screen.getByLabelText('Advanced')).toBeChecked();
+    expect(runs).toBeChecked();
+
+    await user.click(screen.getByLabelText('A handed-off workspace thread'));
+    expect(screen.getByLabelText('A handed-off workspace thread')).toBeChecked();
+    expect(screen.getByLabelText('Advanced')).toBeChecked();
+  });
+
   it('keeps the pipeline save as it was when the pipeline runs', async () => {
     const { onSubmit, onClose, user } = renderTargeted();
     expect(await screen.findByLabelText('This pipeline')).toBeChecked();

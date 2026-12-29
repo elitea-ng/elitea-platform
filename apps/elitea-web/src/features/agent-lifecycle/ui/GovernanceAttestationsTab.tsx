@@ -134,7 +134,6 @@ function AttestationRow({
         {row.note !== '' && (
           <Typography
             variant="bodySmall"
-            color="text.secondary"
             component="div"
           >
             {row.note}
@@ -170,4 +169,4 @@ function attestationStatus(row: AgentAttestation): string {
     : t('features.agentLifecycle.attestation.expired', 'Expired');
 }
 
-const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
+const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };

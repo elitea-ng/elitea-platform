@@ -48,6 +48,10 @@ export interface RadioButtonGroupProps {
  * pointing at nothing, and the group is left with no accessible name
  * either way. `'aria-label'` is a real (optional) prop instead, applied
  * directly to the `RadioGroup`.
+ *
+ * The group has no `name` of ours: `RadioGroup` makes one for each group. With
+ * one shared name the browser sees two groups on a page as one: a screen reader
+ * hears no choice in the first, Tab goes past it, and an arrow key leaves it.
  */
 export function RadioButtonGroup({
   value,
@@ -70,7 +74,6 @@ export function RadioButtonGroup({
     <RadioGroup
       aria-label={ariaLabel ?? t('shared.ui.radioButtonGroup.groupLabel', 'Options')}
       defaultValue={defaultValue}
-      name="radio-buttons-group"
       value={value}
       onChange={handleChange}
     >

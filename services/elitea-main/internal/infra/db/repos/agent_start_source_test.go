@@ -53,6 +53,8 @@ func TestOriginalRootSourceResolverRetainsRawBeforeNestedSkills(t *testing.T) {
 	// The start's composition check (FU-244) reads the root version and its
 	// attachments in the same project transaction: a plain agent, no rows.
 	scriptRootComposition(e, 1)
+	// Then the read of the toolkits the version keeps ready (none).
+	e.rowsResults = append(e.rowsResults, &scriptedRows{})
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
 	repo, err := newCurrentAgentStartRepository(store, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {

@@ -193,8 +193,8 @@ function dependencyKindLabel(entityType: string | undefined): string {
 }
 
 /** One matched dependency's cell — an empty slot keeps the two columns aligned. */
-function DependencyCell(props: { name: string | undefined; entityType: string | undefined; unique: boolean }): ReactNode {
-  const { name, entityType, unique } = props;
+function DependencyCell(props: { name: string | undefined; entityType: string | undefined; unique: boolean; keepReady: boolean }): ReactNode {
+  const { name, entityType, unique, keepReady } = props;
   if (name === undefined) return <Box sx={emptySlotSx} />;
   return (
     <Box sx={unique ? uniqueCardSx : cardSx}>
@@ -205,15 +205,32 @@ function DependencyCell(props: { name: string | undefined; entityType: string | 
       >
         {dependencyKindLabel(entityType)}
       </Typography>
+      {keepReady && (
+        <Typography variant="bodySmall" color="role.textMuted">
+          {t('features.agents.compareVersions.keptReady', 'Kept ready')}
+        </Typography>
+      )}
     </Box>
+  );
+}
+
+/** The built-in modules a version keeps ready, below its attachments. */
+function ModulesKeptReady({ modules }: { modules: readonly string[] }): ReactNode {
+  if (modules.length === 0) return null;
+  return (
+    <Typography variant="bodySmall" color="role.textMuted">
+      {t('features.agents.compareVersions.keptReadyModules', 'Modules kept ready')}: {modules.join(', ')}
+    </Typography>
   );
 }
 
 export function CompareToolsSkillsStep({ leftVersionName, rightVersionName, left, right }: CompareStepProps): ReactNode {
   const rows = useMemo(() => matchDependencies(left.tools, right.tools), [left.tools, right.tools]);
-  const noDiff = rows.length > 0 && rows.every((row) => row.left !== null && row.right !== null);
+  const keptReadyDiffers = (row: (typeof rows)[number]): boolean => row.left !== null && row.right !== null && row.left.keepReady !== row.right.keepReady;
+  const modulesDiffer = left.keepReadyModules.join(',') !== right.keepReadyModules.join(',');
+  const noDiff = rows.length > 0 && rows.every((row) => row.left !== null && row.right !== null && !keptReadyDiffers(row)) && !modulesDiffer;
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && !modulesDiffer) {
     return (
       <Box sx={stepSx}>
         <Typography
@@ -239,9 +256,11 @@ export function CompareToolsSkillsStep({ leftVersionName, rightVersionName, left
               key={row.key}
               name={row.left?.name}
               entityType={row.left?.entityType}
-              unique={row.right === null}
+              unique={row.right === null || keptReadyDiffers(row)}
+              keepReady={row.left?.keepReady === true}
             />
           ))}
+          <ModulesKeptReady modules={left.keepReadyModules} />
         </Box>
       }
       right={
@@ -251,9 +270,11 @@ export function CompareToolsSkillsStep({ leftVersionName, rightVersionName, left
               key={row.key}
               name={row.right?.name}
               entityType={row.right?.entityType}
-              unique={row.left === null}
+              unique={row.left === null || keptReadyDiffers(row)}
+              keepReady={row.right?.keepReady === true}
             />
           ))}
+          <ModulesKeptReady modules={right.keepReadyModules} />
         </Box>
       }
     />

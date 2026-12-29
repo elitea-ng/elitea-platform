@@ -1,0 +1,7 @@
+# GitHub asks these owners for a review when a pull request changes the file.
+# It holds the legal exceptions of theme-gate check 10: a new one needs the
+# approval of the decision owner (ADR-0062 Amendment 2, item 6).
+/apps/elitea-web/scripts/style-ratchet.oxlintrc.json @kharkevich
+/apps/elitea-web/tools/lint-rules/ @kharkevich
+/apps/elitea-web/scripts/theme-gate.mjs @kharkevich
+/apps/elitea-web/scripts/lib/style-ratchet-core.mjs @kharkevich

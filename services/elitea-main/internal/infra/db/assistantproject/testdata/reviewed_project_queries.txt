@@ -21,6 +21,9 @@ api/v2/admin/user_project_permissions.go :: SELECT id FROM centry.project WHERE 
 api/v2/budgets/project_budgets.go :: , $1::smallint) AS warning_pct, COALESCE(accrued.accumulated_cost, 0):
 api/v2/budgets/project_budgets.go :: SELECT COUNT(*) FROM centry.project p
 api/v2/budgets/write_path.go :: SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)
+api/project_backups_compose.go :: SELECT COALESCE(suspended, false) FROM centry.project WHERE id = $1
+api/v2/eliteacore/backup_sink.go :: SELECT suspended FROM centry.project WHERE id = $1
+projectbackup/store.go :: SELECT COALESCE(name, '') FROM centry.project WHERE id = $1::uuid
 api/v2/eliteacore/handler.go :: SELECT name, name = $2 || owner_id::text FROM centry.project WHERE id
 api/v2/eliteacore/users_write.go :: SELECT name FROM centry.project WHERE id = $1
 api/v2/pipelinetriggers/webhook_store.go :: INSERT INTO centry.notifications (id, is_seen, project_id, user_id, me

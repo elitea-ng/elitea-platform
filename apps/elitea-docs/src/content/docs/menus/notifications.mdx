@@ -1,0 +1,131 @@
+---
+title: "Notifications"
+description: "Read your latest alerts in the bell, browse your history on the Notifications page, and get system notifications in the desktop app or web push in a browser."
+---
+
+Elitea delivers real-time notifications over a live connection for events like publish decisions, mentions, budget thresholds, and expiring tokens.
+
+<Screenshot id="notifications-page" alt="The Notifications page with filters, date groups and rows" />
+
+## The bell
+
+Select the bell in the sidebar's header to open a panel with your latest notifications. A dot on the bell means something is unread. In the desktop app, the bell sits in the sidebar's title bar, beside **Hide sidebar**.
+
+<Screenshot id="notifications-bell" alt="The bell panel with a grouped security signal and an unread agent notice" />
+
+- **Unread** and **All** switch the list. The panel opens on **Unread**.
+- **Mark all as read** in the header covers every unread notification, also those you have not scrolled to.
+- **See all notifications** at the bottom opens the Notifications page.
+- Close the panel with the **X**, the Escape key or a click outside it.
+
+### How a row reads
+
+Every row has the same parts, and none of them moves or hides when you point at the row or tab to it:
+
+- A **dot and a bold title** mark an unread notification. A read one is plain. Screen readers say "Unread".
+- The **title** says what happened in plain words, for example **Audit chain check failed**. The line under it says where, or what it means.
+- An **icon and a word** give the severity: **Critical**, **High**, **Medium**, **Low**, **Needs attention**, **Info** or **Done**. The colour is never the only sign.
+- The **link** at the end of the row, for example **Open the conversation**, is the main action. The whole row opens it. A click opens the target in the app and marks the notification read. Use the middle button or Ctrl+click (Command+click on a Mac) to open it in a new tab.
+- The button on the right, **Mark as read** or **Mark as unread**, is always there.
+
+### Equal events become one row
+
+When the same thing happens again and again, you get one row, not many. It says how often and when last, for example **4 times · last 27 minutes ago**. **Mark as read** on that row covers every one of them, and opening the row marks all of them read.
+
+Events count as equal when they have the same type and the same subject (for example the same kind of security signal at the same severity, or a run with the same result in the same conversation), and the same read state. A new unread event never hides behind a row you have already read.
+
+## System notifications (desktop app)
+
+While the desktop app's window is in the background, a new notification also shows as a system notification: its kind as the title and its message as the text. Nothing shows while you are working in the app — the bell has it. The app's Dock icon badge counts unread notifications together with approvals waiting for you. Select a system notification to bring the app to the front.
+
+To stop system notifications, turn off **Show system notifications** at the top of the Notifications page (desktop app only). The bell and the Notifications page are not affected. Your operating system's own notification settings for Elitea also apply.
+
+## Web push
+
+Web push shows a notice from your browser when a run finishes or waits for you. The notice also shows when no Elitea tab is open.
+
+To turn on web push:
+
+1. Open the bell and select **See all notifications**.
+2. Turn on **Web push in this browser**.
+3. When the browser asks, allow notifications.
+
+The setting applies to this browser only. Turn it on in each browser where you want notices. To stop the notices, turn off the switch.
+
+You can turn on web push in at most 10 browsers. When you turn it on in an 11th browser, Elitea removes the browser that received a notice least recently.
+
+A notice contains no content from the run. It tells you only how the run ended. Select the notice to open the conversation.
+
+### Security alerts
+
+If you receive security signal notifications, and a notification route for security signals lists web push, the same switch also brings a browser notice for each of these signals. The notice says only that a security signal arrived and how severe it is (for example, **High security signal**). It does not say what happened, where, or who was involved. Select the notice to open the Notifications page. The row of that notification is marked and scrolled into view when it is on the page that loads first; if it is not on that page, nothing is marked. A notice of `high` or `critical` severity is sent as urgent, so the browser shows it sooner. Your administrator decides which routes use web push; see [Notification routes](/console/enterprise-controls/security-signals#notification-routes).
+
+Elitea does not show the switch in these cases:
+
+- Your administrator turned off web push.
+- Your browser cannot receive push notices. For example, Safari on iPhone and iPad can receive them only for an Elitea web app on the Home Screen.
+- You use the desktop app. The desktop app shows system notifications instead.
+
+If your browser blocks notifications from Elitea, the switch is off and you cannot change it. Allow notifications for this site in the site settings of your browser, then come back to the page.
+
+Administrators: see [Features and configuration](/console/features-and-configuration). The install sends to the push service of each browser. Your network must allow these hosts: `fcm.googleapis.com` (Chrome, Edge on Android), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari), and `*.notify.windows.com` (Edge on Windows).
+
+## The Notifications page
+
+**See all notifications** in the bell opens the page, at `/notifications`. It used to be in Settings; the old address `/settings/notifications` still works and leads here, also from a link in a browser notice.
+
+The page shows your notifications from every project and from the platform, whichever project is selected. Notifications of a project you have left stay until you delete them.
+
+- **All** and **Unread** switch the list. Choose a kind to narrow it: **Security**, **Agents and runs**, **Conversations**, **Account** or **Data and files**. The kind filter applies to the notifications that are loaded.
+- Search looks at the text of the notification message (at least 2 characters).
+- Rows are grouped by day: **Today**, **Yesterday**, **Earlier this week** and **Earlier**. The newest 50 load first; **Show more** loads the next 50.
+- Tick rows (or **Select all shown**) to **Mark selected as read**, **Mark selected as unread** or **Delete**. A deleted notification cannot be restored.
+- If a push opened the page for one notification, that row is marked and scrolled into view when it is among the loaded ones.
+
+## What triggers a notification
+
+| Event | What it means |
+|---|---|
+| Publish approved / rejected | Your published agent or skill version was reviewed. |
+| Mentioned in a conversation | A teammate `@mentioned` you in a conversation. |
+| Added to a conversation | A teammate added you to a conversation, from the **Participants** panel or when they created it with you in it. The text names the teammate, the conversation and the project, for example "Alice added you to **Release plan** in the QA TEAM project." Select the conversation name to open it. You are not notified when you add yourself, or when you were already a participant. |
+| Added to a project | A project admin invited you to a project, or an administrator added you to it with a bulk invite: "You have been added to **QA TEAM** project." Select the project name to switch to the project and open its Chats page. You are not notified when you were already a member and only got another role. |
+| Index created, reindexed, or failed | A toolkit index finished or failed. |
+| Bucket expiration warning | Files in an artifact bucket will be deleted within 24 hours under its retention policy. |
+| Personal access token expiring | A token will stop working within 24 hours. |
+| Project or member budget threshold / limit reached | Shared-model spend is near or at its monthly limit. |
+| Run finished | A run that you did not watch ended: it completed, failed, waits for you, or stopped at its limit. You get it when the run continued at least once, ran 2 minutes or more, did not complete, or came from a schedule, a webhook or a handed-off thread. You do not get it for a run that you cancelled. |
+| Security signal | A security notification route sent you a signal: its severity and a name for its type, for example **Audit chain check failed** or **Break-glass access started**, and whether it is about the platform or a project. You get these only if a route names you, for example because you hold the Security auditor role, and, unless you can read all signals, only for projects whose signals you may view. After the route's hourly limit, you get one "more security signals" notice for the rest of that hour. |
+
+Most notifications belong to a project. A few are about you rather than a project, such as an expiring personal access token: these platform notifications show in the bell whichever project you are working in, and you mark them read the same way.
+
+Several of these link straight to the relevant page — for example, an expiring-token notification opens Settings › Personal tokens, and a budget notification opens Settings › Usage.
+
+A mention notification names the teammate who mentioned you, for example **Alice Smith mentioned you**. A click on that text, or on **Open chat**, opens the conversation at the message with the mention. The notification does not show the name of the conversation.
+
+A run notification contains only the result of the run, not its content. **Open the conversation** opens the conversation of the run. In the desktop app, **Open the thread** opens a thread that ran on your computer. The desktop app shows a system notification for a run in the cloud. For a run on your computer, it shows its own system notification when the run ends, so it does not show a second one.
+
+A security signal notification holds no content. Once the console has its signals page, a notification for someone who can read all signals links to the signal there.
+
+### On the phone
+
+In the mobile app, tap an "added to a conversation" notification to open the conversation. An "added to a project" notification is text only on the phone.
+
+In the mobile app, tap a security signal notification to open the signal. The screen is read only: it shows the signal's type, severity, confidence, category and time, the project it belongs to (or "Platform"), and labels that say who the signal is about: whether the person was the source or only affected, whether the finding was in their own content, and whether a client app reported it. It never shows content, because a signal holds none. The app opens the signal with the access the notification was sent for: all signals for someone who can read all signals, the project's signals otherwise. If your role no longer lets you read the signal, or it no longer exists, the app says that it is not available. Review, triage and rules stay in the console on the web. The hour's "more security signals" notice is text only on the phone.
+
+## How long notifications are kept
+
+Unread notifications stay until you delete them. A notification you have read is deleted automatically after 90 days by default; your administrator can change the number of days or keep read notifications forever. When an administrator deletes your account, your notifications are deleted with it, and other people's mention notifications no longer name you as the sender. A legal hold can keep notifications longer than this (see [Notification retention](/console/enterprise-controls/audit-evidence-and-retention#notification-retention)).
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="The bell still shows unread after I opened everything">Opening the panel does not mark anything read. Opening a row does, for every notification in it. Use **Mark as read** or **Mark all as read** for the rest.</Accordion>
+  <Accordion title="No system notifications in the desktop app">Check that **Show system notifications** is on in the Notifications page and that your operating system allows notifications from Elitea. System notifications show only while the app's window is in the background.</Accordion>
+  <Accordion title="No web push notices in the browser">Make sure that **Web push in this browser** is on in the Notifications page and that your browser allows notifications from Elitea. A notice does not show while you look at the conversation of that run. Some browsers show notices only while the browser is open.</Accordion>
+  <Accordion title="A notification's link goes somewhere unexpected">Some links (for example, a mention) open the exact conversation and message. Some notifications have no link, for example a notice that a credential was not used: the row then has only **Mark as read**.</Accordion>
+</AccordionGroup>
+
+<Info title="Related">
+[Personal tokens](/menus/settings/personal-tokens) · [Analytics and usage](/menus/settings/analytics-and-usage) · [Artifacts](/menus/artifacts)
+</Info>

@@ -22,7 +22,7 @@ export const MuiDrawer: EliteaComponents['MuiDrawer'] = {
       props: { anchor: 'left' },
       style: ({ theme }) => ({
         '& .MuiDrawer-paper': {
-          borderRight: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
+          borderRight: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
       }),
     },
@@ -30,7 +30,7 @@ export const MuiDrawer: EliteaComponents['MuiDrawer'] = {
       props: { anchor: 'right' },
       style: ({ theme }) => ({
         '& .MuiDrawer-paper': {
-          borderLeft: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
+          borderLeft: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
       }),
     },

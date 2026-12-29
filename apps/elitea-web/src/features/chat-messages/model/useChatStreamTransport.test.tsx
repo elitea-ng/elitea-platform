@@ -1714,7 +1714,10 @@ describe("the regeneration path owns its replacement stream", () => {
     expect(new URL(requestUrl).searchParams.get("execution_contract")).toBe(
       "agent.regenerate.v1",
     );
-    expect(requestBody).toEqual({ message_id: RESPONSE_MESSAGE_ID });
+    expect(requestBody).toEqual({
+      message_id: RESPONSE_MESSAGE_ID,
+      time_zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
     expect(registry.getOpen()[0]?.url).toContain(EVENTS_URL);
   });
 

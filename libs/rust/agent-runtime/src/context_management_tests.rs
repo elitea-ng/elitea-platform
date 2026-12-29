@@ -31,6 +31,7 @@ fn budget(window: u32) -> Arc<JsonBudget> {
         context_window_fallback: false,
         max_output_fallback: false,
         max_input_tokens: None,
+        send_all_tools: false,
     };
     Arc::new(JsonBudget(
         RequestContextBudget::resolve(Some(limits), &Map::new(), Some(256))
@@ -934,6 +935,7 @@ fn pi_numbers_and_small_windows() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         };
         RequestContextBudget::resolve(Some(limits), &Map::new(), Some(output))
             .unwrap()
@@ -995,6 +997,7 @@ fn a_threshold_only_moves_the_trigger_earlier() {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         };
         RequestContextBudget::resolve(Some(limits), &Map::new(), Some(4_096))
             .unwrap()

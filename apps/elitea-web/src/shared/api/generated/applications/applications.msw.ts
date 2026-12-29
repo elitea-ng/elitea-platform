@@ -89,6 +89,7 @@ import type {
   ApplicationUpdatedResponse,
   ApplicationVersionDetail,
   ApplicationVersionDetailExpanded,
+  ApproveAgentMemory200,
   AuthorDetail,
   ClearAgentMemory200,
   ConfirmBuilderChangeset200,
@@ -3722,6 +3723,14 @@ export const getUpdateAgentMemoryEntryResponseMock = (
     })),
     undefined,
   ]),
+  ...overrideResponse,
+});
+
+export const getApproveAgentMemoryResponseMock = (
+  overrideResponse: Partial<Extract<ApproveAgentMemory200, object>> = {},
+): ApproveAgentMemory200 => ({
+  approved: faker.number.int(),
+  more: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -7626,6 +7635,13 @@ export const getCreateApplicationResponseMock = (
               faker.datatype.boolean(),
               undefined,
             ]),
+            keep_ready_modules: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 32 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+              undefined,
+            ]),
             internal_tools: faker.helpers.arrayElement([
               Array.from(
                 { length: faker.number.int({ min: 1, max: 10 }) },
@@ -7863,6 +7879,10 @@ export const getCreateApplicationResponseMock = (
             undefined,
           ]),
           selected_tools: faker.helpers.arrayElement([{}, undefined]),
+          keep_ready: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -8245,6 +8265,13 @@ export const getCreateApplicationResponseMock = (
               faker.datatype.boolean(),
               undefined,
             ]),
+            keep_ready_modules: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 32 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+              undefined,
+            ]),
             internal_tools: faker.helpers.arrayElement([
               Array.from(
                 { length: faker.number.int({ min: 1, max: 10 }) },
@@ -8482,6 +8509,10 @@ export const getCreateApplicationResponseMock = (
             undefined,
           ]),
           selected_tools: faker.helpers.arrayElement([{}, undefined]),
+          keep_ready: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -8630,6 +8661,13 @@ export const getListPublicApplicationsResponseMock = (
         ]),
         use_project_skills: faker.helpers.arrayElement([
           faker.datatype.boolean(),
+          undefined,
+        ]),
+        keep_ready_modules: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 32 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
           undefined,
         ]),
         internal_tools: faker.helpers.arrayElement([
@@ -8939,6 +8977,13 @@ export const getGetApplicationResponseMock = (
           ]),
           use_project_skills: faker.helpers.arrayElement([
             faker.datatype.boolean(),
+            undefined,
+          ]),
+          keep_ready_modules: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 32 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
             undefined,
           ]),
           internal_tools: faker.helpers.arrayElement([
@@ -9466,6 +9511,13 @@ export const getGetApplicationResponseMock = (
               faker.datatype.boolean(),
               undefined,
             ]),
+            keep_ready_modules: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 32 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+              undefined,
+            ]),
             internal_tools: faker.helpers.arrayElement([
               Array.from(
                 { length: faker.number.int({ min: 1, max: 10 }) },
@@ -9703,6 +9755,10 @@ export const getGetApplicationResponseMock = (
             undefined,
           ]),
           selected_tools: faker.helpers.arrayElement([{}, undefined]),
+          keep_ready: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -10094,6 +10150,13 @@ export const getEditApplicationResponseMock = (
               faker.datatype.boolean(),
               undefined,
             ]),
+            keep_ready_modules: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 32 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+              undefined,
+            ]),
             internal_tools: faker.helpers.arrayElement([
               Array.from(
                 { length: faker.number.int({ min: 1, max: 10 }) },
@@ -10331,6 +10394,10 @@ export const getEditApplicationResponseMock = (
             undefined,
           ]),
           selected_tools: faker.helpers.arrayElement([{}, undefined]),
+          keep_ready: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -10715,6 +10782,13 @@ export const getGetPublicApplicationResponseMock = (
             faker.datatype.boolean(),
             undefined,
           ]),
+          keep_ready_modules: faker.helpers.arrayElement([
+            Array.from(
+              { length: faker.number.int({ min: 1, max: 32 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+            undefined,
+          ]),
           internal_tools: faker.helpers.arrayElement([
             Array.from(
               { length: faker.number.int({ min: 1, max: 10 }) },
@@ -10952,6 +11026,10 @@ export const getGetPublicApplicationResponseMock = (
           undefined,
         ]),
         selected_tools: faker.helpers.arrayElement([{}, undefined]),
+        keep_ready: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
         name: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 10, max: 20 } }),
           undefined,
@@ -11550,6 +11628,13 @@ export const getGetApplicationVersionDetailResponseMock = (
           faker.datatype.boolean(),
           undefined,
         ]),
+        keep_ready_modules: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 32 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+          undefined,
+        ]),
         internal_tools: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
@@ -11787,6 +11872,10 @@ export const getGetApplicationVersionDetailResponseMock = (
         undefined,
       ]),
       selected_tools: faker.helpers.arrayElement([{}, undefined]),
+      keep_ready: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -12155,6 +12244,13 @@ export const getUpdateApplicationVersionResponseMock = (
           faker.datatype.boolean(),
           undefined,
         ]),
+        keep_ready_modules: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 32 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+          undefined,
+        ]),
         internal_tools: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
@@ -12392,6 +12488,10 @@ export const getUpdateApplicationVersionResponseMock = (
         undefined,
       ]),
       selected_tools: faker.helpers.arrayElement([{}, undefined]),
+      keep_ready: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -12763,6 +12863,13 @@ export const getGetApplicationVersionDetailExpandedResponseMock =
               faker.datatype.boolean(),
               undefined,
             ]),
+            keep_ready_modules: faker.helpers.arrayElement([
+              Array.from(
+                { length: faker.number.int({ min: 1, max: 32 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+              undefined,
+            ]),
             internal_tools: faker.helpers.arrayElement([
               Array.from(
                 { length: faker.number.int({ min: 1, max: 10 }) },
@@ -13000,6 +13107,10 @@ export const getGetApplicationVersionDetailExpandedResponseMock =
             undefined,
           ]),
           selected_tools: faker.helpers.arrayElement([{}, undefined]),
+          keep_ready: faker.helpers.arrayElement([
+            faker.datatype.boolean(),
+            undefined,
+          ]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -13396,6 +13507,13 @@ export const getSaveApplicationNewVersionResponseMock = (
           faker.datatype.boolean(),
           undefined,
         ]),
+        keep_ready_modules: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 32 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 1, max: 64 } })),
+          undefined,
+        ]),
         internal_tools: faker.helpers.arrayElement([
           Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
@@ -13633,6 +13751,10 @@ export const getSaveApplicationNewVersionResponseMock = (
         undefined,
       ]),
       selected_tools: faker.helpers.arrayElement([{}, undefined]),
+      keep_ready: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -14189,6 +14311,15 @@ export const getImportWizardResponseMock = (
                       faker.datatype.boolean(),
                       undefined,
                     ]),
+                    keep_ready_modules: faker.helpers.arrayElement([
+                      Array.from(
+                        { length: faker.number.int({ min: 1, max: 32 }) },
+                        (_, i) => i + 1,
+                      ).map(() =>
+                        faker.string.alpha({ length: { min: 1, max: 64 } }),
+                      ),
+                      undefined,
+                    ]),
                     internal_tools: faker.helpers.arrayElement([
                       Array.from(
                         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -14454,6 +14585,10 @@ export const getImportWizardResponseMock = (
                     undefined,
                   ]),
                   selected_tools: faker.helpers.arrayElement([{}, undefined]),
+                  keep_ready: faker.helpers.arrayElement([
+                    faker.datatype.boolean(),
+                    undefined,
+                  ]),
                   name: faker.helpers.arrayElement([
                     faker.string.alpha({ length: { min: 10, max: 20 } }),
                     undefined,
@@ -15003,6 +15138,15 @@ export const getImportWizardResponseMock = (
                       faker.datatype.boolean(),
                       undefined,
                     ]),
+                    keep_ready_modules: faker.helpers.arrayElement([
+                      Array.from(
+                        { length: faker.number.int({ min: 1, max: 32 }) },
+                        (_, i) => i + 1,
+                      ).map(() =>
+                        faker.string.alpha({ length: { min: 1, max: 64 } }),
+                      ),
+                      undefined,
+                    ]),
                     internal_tools: faker.helpers.arrayElement([
                       Array.from(
                         { length: faker.number.int({ min: 1, max: 10 }) },
@@ -15268,6 +15412,10 @@ export const getImportWizardResponseMock = (
                     undefined,
                   ]),
                   selected_tools: faker.helpers.arrayElement([{}, undefined]),
+                  keep_ready: faker.helpers.arrayElement([
+                    faker.datatype.boolean(),
+                    undefined,
+                  ]),
                   name: faker.helpers.arrayElement([
                     faker.string.alpha({ length: { min: 10, max: 20 } }),
                     undefined,
@@ -15837,6 +15985,15 @@ export const getImportTeamResponseMock = (): TeamImportResponse => ({
                     faker.datatype.boolean(),
                     undefined,
                   ]),
+                  keep_ready_modules: faker.helpers.arrayElement([
+                    Array.from(
+                      { length: faker.number.int({ min: 1, max: 32 }) },
+                      (_, i) => i + 1,
+                    ).map(() =>
+                      faker.string.alpha({ length: { min: 1, max: 64 } }),
+                    ),
+                    undefined,
+                  ]),
                   internal_tools: faker.helpers.arrayElement([
                     Array.from(
                       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -16091,6 +16248,10 @@ export const getImportTeamResponseMock = (): TeamImportResponse => ({
                   undefined,
                 ]),
                 selected_tools: faker.helpers.arrayElement([{}, undefined]),
+                keep_ready: faker.helpers.arrayElement([
+                  faker.datatype.boolean(),
+                  undefined,
+                ]),
                 name: faker.helpers.arrayElement([
                   faker.string.alpha({ length: { min: 10, max: 20 } }),
                   undefined,
@@ -16944,6 +17105,15 @@ export const getForkAgentResponseMock = (
                   faker.datatype.boolean(),
                   undefined,
                 ]),
+                keep_ready_modules: faker.helpers.arrayElement([
+                  Array.from(
+                    { length: faker.number.int({ min: 1, max: 32 }) },
+                    (_, i) => i + 1,
+                  ).map(() =>
+                    faker.string.alpha({ length: { min: 1, max: 64 } }),
+                  ),
+                  undefined,
+                ]),
                 internal_tools: faker.helpers.arrayElement([
                   Array.from(
                     { length: faker.number.int({ min: 1, max: 10 }) },
@@ -17192,6 +17362,10 @@ export const getForkAgentResponseMock = (
                 undefined,
               ]),
               selected_tools: faker.helpers.arrayElement([{}, undefined]),
+              keep_ready: faker.helpers.arrayElement([
+                faker.datatype.boolean(),
+                undefined,
+              ]),
               name: faker.helpers.arrayElement([
                 faker.string.alpha({ length: { min: 10, max: 20 } }),
                 undefined,
@@ -22706,6 +22880,32 @@ export const getDeleteAgentMemoryEntryMockHandler = (
   );
 };
 
+export const getApproveAgentMemoryMockHandler = (
+  overrideResponse?:
+    | ApproveAgentMemory200
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ApproveAgentMemory200> | ApproveAgentMemory200),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/agent_memory_approvals/prompt_lib/:projectId/:applicationId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApproveAgentMemoryResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getSetAgentMemoryOptOutMockHandler = (
   overrideResponse?:
     | SetAgentMemoryOptOut200
@@ -27162,6 +27362,7 @@ export const getApplicationsMock = () => [
   getGetAgentMemoryEntryMockHandler(),
   getUpdateAgentMemoryEntryMockHandler(),
   getDeleteAgentMemoryEntryMockHandler(),
+  getApproveAgentMemoryMockHandler(),
   getSetAgentMemoryOptOutMockHandler(),
   getGetAgentHeartbeatMockHandler(),
   getSaveAgentHeartbeatMockHandler(),

@@ -45,6 +45,8 @@ export interface ToolkitRelationParams {
   readonly hasRelation: boolean;
   /** The FULL resulting `selected_tools` list. Omit it (do not pass `[]`) when the request is not about the selection — see the module doc comment. Ignored when `hasRelation` is false. */
   readonly selectedTools?: readonly string[] | undefined;
+  /** "Keep ready" of the link (ADR-0073). Omit it when the request is not about it: a request that does not state it never changes the stored value. */
+  readonly keepReady?: boolean | undefined;
 }
 
 /** Rejects (does not resolve `false`) on failure — `eliteaFetch` throws `EliteaApiError`; callers that want a boolean wrap it themselves. */
@@ -55,6 +57,7 @@ export async function setToolkitRelation({
   toolkitId,
   hasRelation,
   selectedTools,
+  keepReady,
 }: ToolkitRelationParams): Promise<void> {
   await eliteaFetch(`/elitea_core/tool/prompt_lib/${projectId}/${toolkitId}`, {
     method: 'PATCH',
@@ -77,6 +80,7 @@ export async function setToolkitRelation({
       // sending `"selected_tools": null`, which the handler would also have
       // to treat as absent.
       ...(selectedTools === undefined ? {} : { selected_tools: selectedTools }),
+      ...(keepReady === undefined ? {} : { keep_ready: keepReady }),
     }),
   });
 }

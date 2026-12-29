@@ -129,8 +129,9 @@ impl NativePipelineApplicationResolver {
         }
     }
 
-    /// FU-291: the same participants, the member's own Agents running their
-    /// pipeline tools on nested threads this member family admits.
+    /// FU-291 / D2a: the same participants, with the member's durable `/pt1:`
+    /// admission bound recursively onto both `ScopedAgent` and nested
+    /// `Pipeline` participants.
     pub(super) fn rebind_tool_pipelines(
         &self,
         admission: &Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>,
@@ -147,7 +148,18 @@ impl NativePipelineApplicationResolver {
                 fingerprint: *fingerprint,
                 member: member.clone(),
             },
-            other => other.clone(),
+            NativePipelineApplicationParticipant::Pipeline {
+                definition,
+                runtimes,
+                events,
+                display_name,
+            } => NativePipelineApplicationParticipant::Pipeline {
+                definition: definition.clone(),
+                runtimes: runtimes.clone().with_tool_pipelines(Arc::clone(admission)),
+                events: events.clone(),
+                display_name: display_name.clone(),
+            },
+            other @ NativePipelineApplicationParticipant::Agent(_) => other.clone(),
         };
         Self {
             call_owners: self.call_owners.clone(),
@@ -291,13 +303,21 @@ impl NativePipelineApplicationResolver {
             return None;
         }
         let has_target = |participant: &NativePipelineApplicationParticipant| match participant {
-            NativePipelineApplicationParticipant::Pipeline { runtimes, .. } => {
-                runtimes.saved_http_owner().is_some()
-            }
+            NativePipelineApplicationParticipant::Pipeline { runtimes, .. } => runtimes
+                .saved_http_owner()
+                .is_some_and(|owner| owner.has_any_capability()),
             NativePipelineApplicationParticipant::ScopedAgent {
                 fingerprint: Some(_),
+                member: Some(member),
                 ..
-            } => true,
+            } => {
+                member.has_http_nodes()
+                    || member.has_db_nodes()
+                    || member.has_code_nodes()
+                    || member.has_code_debug()
+                    || member.has_code_workspace()
+                    || member.has_platform_broker()
+            }
             _ => false,
         };
         if !self
@@ -319,7 +339,13 @@ impl NativePipelineApplicationResolver {
                     events,
                     display_name,
                 } => {
-                    let Some(child_owner) = runtimes.saved_http_owner() else {
+                    // Only bind a saved-child scope when the pipeline closure
+                    // genuinely carries HTTP, DB, or Code capabilities; never
+                    // synthesize an empty owner that falls back to `NestedHttp`.
+                    let Some(child_owner) = runtimes
+                        .saved_http_owner()
+                        .filter(|owner| owner.has_any_capability())
+                    else {
                         return participant.clone();
                     };
                     let purposes = child_owner.requested_purposes();
@@ -385,6 +411,9 @@ impl NativePipelineApplicationResolver {
                         has_code_workspace,
                         has_platform_broker,
                     );
+                    if !agent_owner.has_any_capability() {
+                        return participant.clone();
+                    }
                     let purposes = agent_owner.requested_purposes();
                     let provider: Arc<
                         dyn super::saved_child_scope_provider::SavedChildScopeProvider,

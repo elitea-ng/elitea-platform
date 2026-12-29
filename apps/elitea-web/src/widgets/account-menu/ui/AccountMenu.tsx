@@ -251,7 +251,7 @@ export function AccountMenu({ items, go, platform, collapsed = false, selected =
         ];
         if (usageVisible) {
           rows.push(
-            <MenuRow key="usage" onClick={() => goTo('/settings/usage')}>
+            <MenuRow key="usage" onClick={() => goTo('/settings/analytics?tab=spend')}>
               <MenuRowIcon>
                 <DataUsageOutlinedIcon />
               </MenuRowIcon>

@@ -63,7 +63,7 @@ export default memo(function CodePreview({
         showCloseButton={showCloseButton}
       />
 
-      <Box sx={styles.contentContainer}>
+      <Box sx={styles.contentContainer} data-testid="connection-code">
         {!hasModelSelected ? (
           <CodePreviewEmpty />
         ) : (

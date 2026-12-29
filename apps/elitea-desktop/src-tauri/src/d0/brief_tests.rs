@@ -376,3 +376,49 @@ fn the_message_registry_forgets_its_oldest_short_id_first() {
     assert_eq!(known.by_short.get("m-c").map(String::as_str), Some("c"));
     assert_eq!(known.order.len(), 2);
 }
+
+// Issue 4932: the turn's date is the content's last text part, so the
+// request layout's anchor (the text parts, one per line) still names it.
+#[test]
+fn the_turns_date_is_the_last_text_part_and_the_last_line_of_the_anchor() {
+    use chrono::{NaiveDate, TimeZone, Utc};
+    let now = Utc.with_ymd_and_hms(2026, 12, 29, 3, 30, 0).unwrap();
+    let local = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+    let clock = crate::d0::run_clock::clock_of(now, local, Some("America/New_York"));
+    let note =
+        "[Platform note, not part of the message: sent on Monday, 2026-12-28 (America/New_York).]";
+    for images in [vec![], vec![image("a.png", b"a")]] {
+        let question = TurnQuestion::new(QUESTION, "hi", &images).with_run_clock(clock.clone());
+        let content = question.content();
+        let texts: Vec<&str> = content
+            .parts
+            .iter()
+            .filter_map(|part| match part {
+                Part::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts.last().copied(), Some(note));
+        assert_eq!(question.anchor(), texts.join("\n"));
+        // The note is not the message: its id line is the first part's.
+        assert!(texts[0].starts_with(&tag(&short_message_ref(QUESTION))));
+        // The same clock builds the same content.
+        assert_eq!(
+            format!("{content:?}"),
+            format!(
+                "{:?}",
+                TurnQuestion::new(QUESTION, "hi", &images)
+                    .with_run_clock(clock.clone())
+                    .content()
+            )
+        );
+    }
+    // The person's message is quotable, the note never is.
+    let question = TurnQuestion::new(QUESTION, "hi", &[]).with_run_clock(clock);
+    assert_eq!(quotable(&question.content()).unwrap().1, "hi");
+    // A turn without a clock (an older one) is unchanged.
+    assert_eq!(
+        TurnQuestion::new(QUESTION, "hi", &[]).content().parts.len(),
+        1
+    );
+}

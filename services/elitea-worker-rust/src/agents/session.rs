@@ -378,6 +378,21 @@ impl ApplicationRuntimeProjection {
         .await
     }
 
+    pub(crate) async fn install_scope_member_static_resume(
+        &self,
+        events: &[Event],
+        decisions: Vec<super::graph::static_tool_pause::StaticToolDecision>,
+    ) -> Result<(), NativeAgentAssemblyError> {
+        let coordinator = self.resume.as_ref().ok_or_else(invalid_configuration)?;
+        super::application_tools::install_static_application_member_resume(
+            events,
+            decisions,
+            &self.presentations,
+            coordinator,
+        )
+        .await
+    }
+
     pub(crate) fn insert_pipeline_presentation(
         &mut self,
         tool_name: String,
@@ -425,9 +440,6 @@ pub(crate) struct OrdinaryRuntimeBindings {
     toolkit_attribution: ToolkitAttributionCatalog,
     application_runtime: ApplicationRuntimeProjection,
     instruction_plan: super::instruction_authority::InstructionPlan,
-    /// The Smart Tools Selection index for the system prompt, when the mode
-    /// is on and has enough tools to be worth it.
-    lazy_tools_index: Option<String>,
     /// The cloud workspace's argument-aware confirmation (ADR-0034): a
     /// destructive or escaping `run_command` is a HITL interrupt.
     tool_call_confirmation: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
@@ -445,6 +457,9 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// Immutable Orchestrator Preamble + Stage 1 index prepended before
     /// any conversation/application instructions when Orchestrator mode is active.
     orchestrator_preamble: Option<String>,
+    /// Resume-time loader rebuilding dynamic `launch_capability` presentations
+    /// from replayed Main receipts before `prepare_direct_resume` walks chains.
+    launch_resume_preparer: Option<Arc<dyn super::orchestrator::LaunchResumePreparer>>,
     /// Cloud sub-agent host + interactive pause receiver when sub-agents are bound.
     subagent_host: Option<Arc<super::subagents::WorkerSubAgents>>,
     subagent_pause_rx: Option<Arc<super::subagents::SubAgentPauseReceiver>>,
@@ -452,6 +467,9 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// offer `wait_for_ci`. Only a cloud chat root has one; an admitted wait
     /// ends the run paused (`external_wait::ExternalWaitPauseAgent`).
     external_waits: Option<Arc<elitea_agent_runtime::toolkits::ExternalWaitState>>,
+    /// What the agent's `read_tools` and `call_tool` share with its model
+    /// (ADR-0073): the plan of its latest request.
+    tool_surface: Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
 }
 
 impl OrdinaryRuntimeBindings {
@@ -473,15 +491,16 @@ impl OrdinaryRuntimeBindings {
             left_out_toolkits: Vec::new(),
             toolkit_attribution: ToolkitAttributionCatalog::default(),
             application_runtime,
-            lazy_tools_index: None,
             tool_call_confirmation: None,
             steering: None,
             egress: elitea_agent_runtime::egress::RunEgress::closed(),
             event_source: None,
             orchestrator_preamble: None,
+            launch_resume_preparer: None,
             subagent_host: None,
             subagent_pause_rx: None,
             external_waits: None,
+            tool_surface: None,
         }
     }
 
@@ -646,22 +665,29 @@ impl OrdinaryRuntimeBindings {
     }
 
     #[must_use]
-    pub(crate) fn with_lazy_tools_index(mut self, index: Option<String>) -> Self {
-        self.lazy_tools_index = index;
+    pub(crate) fn with_tool_surface(
+        mut self,
+        control: Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>,
+    ) -> Self {
+        self.tool_surface = Some(control);
         self
+    }
+
+    /// What the agent's `read_tools` and `call_tool` share with its model.
+    #[must_use]
+    pub(crate) const fn tool_surface(
+        &self,
+    ) -> Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>> {
+        self.tool_surface.as_ref()
     }
 
     /// What the system prompt gets after the agent's own instructions, in the
     /// SDK's order and with its separators: the internal tools' guidance
-    /// joined by `\n\n---\n\n`, and then the Smart Tools Selection index
-    /// after a blank line (the SDK appends it per call, to the system message).
+    /// joined by `\n\n---\n\n`.
     #[must_use]
     pub(crate) fn instruction_suffix(&self, instructions: &str) -> String {
-        let mut text = compose_instructions(
-            instructions,
-            self.internal_tools.instruction_addendum(),
-            self.lazy_tools_index.as_deref(),
-        );
+        let mut text =
+            compose_instructions(instructions, self.internal_tools.instruction_addendum());
         if text.len() > elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES {
             // Instructions admitted at their own bound leave no room for the
             // guidance: serve the agent's own text rather than fail the turn.
@@ -708,6 +734,15 @@ impl OrdinaryRuntimeBindings {
     #[must_use]
     pub(crate) fn with_orchestrator_preamble(mut self, preamble: Option<String>) -> Self {
         self.orchestrator_preamble = preamble;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_launch_resume_preparer(
+        mut self,
+        preparer: Option<Arc<dyn super::orchestrator::LaunchResumePreparer>>,
+    ) -> Self {
+        self.launch_resume_preparer = preparer;
         self
     }
 
@@ -762,8 +797,19 @@ impl OrdinaryRuntimeBindings {
     /// configured toolkits.
     #[must_use]
     pub(crate) fn with_workspace_toolset(mut self, toolset: Arc<dyn Toolset>) -> Self {
+        let toolset = match self.application_runtime.resume.as_ref() {
+            Some(resume) if resume.turn_hold().is_mixed_root() => {
+                resume.turn_hold().hold_effects(toolset)
+            }
+            _ => toolset,
+        };
         self.toolsets.push(toolset);
         self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn toolsets_for_tests(&self) -> &[Arc<dyn Toolset>] {
+        &self.toolsets
     }
 
     /// Add the runtime's read-only sub-agents (#1226), last: `bind` gets the
@@ -835,6 +881,12 @@ impl OrdinaryRuntimeBindings {
             self.tool_call_confirmation.clone(),
             pause_tx,
         );
+        let toolset = match self.application_runtime.resume.as_ref() {
+            Some(resume) if resume.turn_hold().is_mixed_root() => {
+                resume.turn_hold().hold_effects(toolset)
+            }
+            _ => toolset,
+        };
         self.toolsets.push(toolset);
         self.subagent_host = Some(host);
         self.subagent_pause_rx = pause_rx;
@@ -955,67 +1007,6 @@ impl Agent for ClarifyingQuestionEventAgent {
                         yield Err(AdkError::agent("ask_user clarification metadata was duplicated"));
                         return;
                     }
-                }
-                yield Ok(event);
-            }
-        }))
-    }
-}
-
-pub(crate) fn orchestrator_pause_guard_agent(
-    agent: Arc<dyn Agent>,
-    orchestrator_enabled: bool,
-) -> Arc<dyn Agent> {
-    if orchestrator_enabled {
-        Arc::new(OrchestratorPauseGuardAgent { inner: agent })
-    } else {
-        agent
-    }
-}
-
-/// Fail-closed guard stopping the root `LlmAgent` whenever a dynamic
-/// `launch_capability` child enters an interactive pause, because `adk-agent`'s
-/// `ToolExecutor` wraps tool `Err`s back into data for follow-up LLM turns.
-pub(crate) struct OrchestratorPauseGuardAgent {
-    inner: Arc<dyn Agent>,
-}
-
-#[async_trait]
-impl Agent for OrchestratorPauseGuardAgent {
-    fn name(&self) -> &str {
-        self.inner.name()
-    }
-
-    fn description(&self) -> &str {
-        self.inner.description()
-    }
-
-    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
-        self.inner.sub_agents()
-    }
-
-    async fn run(&self, context: Arc<dyn InvocationContext>) -> adk_rust::Result<EventStream> {
-        let mut events = self.inner.run(context).await?;
-        Ok(Box::pin(async_stream::stream! {
-            while let Some(event) = adk_rust::futures::StreamExt::next(&mut events).await {
-                let event = match event {
-                    Ok(event) => event,
-                    Err(error) => {
-                        yield Err(error);
-                        return;
-                    }
-                };
-                if event.tool_results().into_iter().any(|result| {
-                    result.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
-                        && super::orchestrator::is_orchestrator_child_pause_unsupported(result.response)
-                }) {
-                    yield Err(AdkError::new(
-                        adk_rust::ErrorComponent::Agent,
-                        adk_rust::ErrorCategory::Unsupported,
-                        super::orchestrator::ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_CODE,
-                        "The launched agent or pipeline paused for interactive input or approval. Select it directly in chat to run interactive pauses.",
-                    ));
-                    return;
                 }
                 yield Ok(event);
             }
@@ -1491,6 +1482,12 @@ impl AuthorizedNativeCommandBinding {
             request.payload.platform_preamble.as_ref(),
         )
         .map_err(|_| invalid_input())?;
+        // Issue 4932: the run's date reaches every agent of the run through
+        // its content controls, like the platform preamble.
+        let content = std::sync::Arc::new(
+            elitea_agent_runtime::preamble::ContentControls::clone(&content)
+                .with_run_clock(request.payload.run_clock.clone()),
+        );
         Ok(Self::new(command, agent, approval, content)
             // A `condition_resume` continues the parked run's counters
             // (ADR-0045 Amendment 1, A1.2); every other run starts at zero.
@@ -2030,6 +2027,13 @@ impl OrdinaryNativeAgentPlan {
             attachments,
             byte_exact_input,
         );
+        // Issue 4932: a turn that asks a question of its own is stored with
+        // the date it was sent on, as a last text part (`run_clock.rs`). A
+        // resume, a continuation and a pipeline's byte-exact input carry none.
+        let user_content = match request.payload.run_clock.as_ref() {
+            Some(clock) if writes_question && !byte_exact_input => clock.append_note(user_content),
+            _ => user_content,
+        };
         Ok(Self {
             user_id,
             session_id,
@@ -5212,6 +5216,18 @@ fn root_agent_builder(
         .disallow_transfer_to_peers(true)
 }
 
+/// ADR-0073: a step that only read tool definitions does not use up the step
+/// limit.
+fn give_back_free_reads(
+    builder: LlmAgentBuilder,
+    surface: Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
+) -> LlmAgentBuilder {
+    match surface {
+        Some(surface) => builder.free_iteration(surface.free_iteration()),
+        None => builder,
+    }
+}
+
 fn build_runtime_agent(
     model: Arc<dyn Llm>,
     generation_config: GenerateContentConfig,
@@ -5234,7 +5250,7 @@ fn build_runtime_agent(
     let OrdinaryRuntimeBindings {
         toolsets,
         sensitive_tools,
-        delegated_authorization,
+        mut delegated_authorization,
         internal_tools,
         // Reported by the session seed, never by the agent graph (#973/#983).
         skipped_application_children: _,
@@ -5244,18 +5260,19 @@ fn build_runtime_agent(
         application_runtime,
         instruction_plan,
         // Already part of the bound model's system instruction (ordinary.rs).
-        lazy_tools_index: _,
         tool_call_confirmation,
         steering,
         egress,
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
-        orchestrator_preamble,
+        orchestrator_preamble: _,
+        launch_resume_preparer: _,
         subagent_host: _,
         subagent_pause_rx,
         external_waits,
+        // Also held by the model facade; the loop gives back free reads.
+        tool_surface,
     } = runtime;
-    let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
         model,
         toolsets,
@@ -5270,6 +5287,7 @@ fn build_runtime_agent(
         .map_or_else(|| model.clone(), |c| c.delegation_model(model.clone()));
     let mut builder =
         instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
+    builder = give_back_free_reads(builder, tool_surface.as_ref());
     let context_events = if let Some(checkpoint) = checkpoint {
         // Persist the prepared request, including authoritative instructions.
         // Recovery substitutes that exact request after fresh tool binding.
@@ -5306,10 +5324,7 @@ fn build_runtime_agent(
     // calls (ADR-0045 Amendment 1).
     let agent = super::external_wait::external_wait_pause_agent(agent, external_waits);
     let agent = delegated_authorization_agent(agent, delegated_authorization.clone(), egress);
-    let agent = orchestrator_pause_guard_agent(
-        clarifying_question_agent(agent, internal_tools),
-        orchestrator_preamble.is_some(),
-    );
+    let agent = clarifying_question_agent(agent, internal_tools);
     let agent = application_events.map_or(agent.clone(), |events| {
         application_event_agent(
             agent,
@@ -5450,16 +5465,18 @@ async fn prepare_direct_resume(
         application_runtime,
         instruction_plan,
         // Already part of the bound model's system instruction (ordinary.rs).
-        lazy_tools_index: _,
         tool_call_confirmation,
         steering,
         egress,
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
         orchestrator_preamble,
+        launch_resume_preparer,
         subagent_host,
         subagent_pause_rx,
         external_waits,
+        // The model facade holds it (ordinary.rs).
+        tool_surface: _,
     } = runtime;
     let events = stored.events().all();
     let resolved = match start {
@@ -5532,6 +5549,16 @@ async fn prepare_direct_resume(
             (replay_model, run_input, toolsets, false)
         }
         ResolvedDirectHitlStart::StaticTools(decisions) => {
+            if application_tools.allows_dynamic_calls()
+                && let Some(preparer) = launch_resume_preparer.as_ref()
+            {
+                let calls = collect_root_launch_capability_calls(&events)?;
+                if !calls.is_empty() {
+                    preparer
+                        .prepare_resume_calls(&events, &calls, &application_tools)
+                        .await?;
+                }
+            }
             let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
             let prepared = super::application_tools::prepare_static_application_resume(
                 &events,
@@ -5552,6 +5579,16 @@ async fn prepare_direct_resume(
             )
         }
         ResolvedDirectHitlStart::Nested(decisions) => {
+            if application_tools.allows_dynamic_calls()
+                && let Some(preparer) = launch_resume_preparer.as_ref()
+            {
+                let calls = collect_root_launch_capability_calls(&events)?;
+                if !calls.is_empty() {
+                    preparer
+                        .prepare_resume_calls(&events, &calls, &application_tools)
+                        .await?;
+                }
+            }
             let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
             let prepared = prepare_nested_application_resume(
                 &events,
@@ -5596,13 +5633,18 @@ async fn prepare_direct_resume(
                 sub.decision.into_direct_replay(&sensitive_tools)
             }
             .map_err(|error| direct_hitl_error(&error))?;
+            let child_surface =
+                elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl::pending(
+                    elitea_agent_runtime::tool_deferral::DeferralSettings::default(),
+                );
             let (child_model, child_config) = host
                 .bind_child_model_for_resume(
                     sub.retained.model_name.as_deref(),
                     &sub.retained.system_instruction,
+                    &child_surface,
                 )
                 .map_err(|_| invalid_configuration())?;
-            let (child_replay_model, child_run_input, child_replay_toolsets) = child_replay
+            let (child_replay_model, child_run_input, mut child_replay_toolsets) = child_replay
                 .bind(child_model)
                 .into_parts(
                     toolsets.clone(),
@@ -5611,6 +5653,16 @@ async fn prepare_direct_resume(
                     &sensitive_tools,
                 )
                 .map_err(|error| direct_hitl_error(&error))?;
+            // The child has its own `read_tools` and `call_tool`, not the
+            // parent's (ADR-0073).
+            child_replay_toolsets.retain(|toolset| {
+                toolset.name() != elitea_agent_runtime::tool_deferral::TOOLSET_NAME
+            });
+            let mut child_replay_toolsets: Vec<_> = child_replay_toolsets
+                .into_iter()
+                .map(|toolset| child_surface.record_groups(toolset))
+                .collect();
+            child_replay_toolsets.push(child_surface.toolset());
             let wait_response = match host
                 .resume_paused(
                     &sub.retained,
@@ -5618,6 +5670,7 @@ async fn prepare_direct_resume(
                     child_run_input,
                     child_replay_toolsets,
                     child_config,
+                    &child_surface,
                 )
                 .await
                 .map_err(|_| invalid_configuration())?
@@ -5689,6 +5742,7 @@ async fn prepare_direct_resume(
         .with_steering(steering)
         .with_egress(egress)
         .with_orchestrator_preamble(orchestrator_preamble)
+        .with_launch_resume_preparer(launch_resume_preparer)
         .with_existing_subagent_runtime(subagent_host, subagent_pause_rx)
         .with_external_waits(external_waits),
         parallel_applications,
@@ -5803,6 +5857,45 @@ where
             idle_compaction: false,
         },
     ))
+}
+
+pub(super) fn collect_root_launch_capability_calls(
+    events: &[Event],
+) -> Result<Vec<(String, Value)>, NativeAgentAssemblyError> {
+    let started = super::application_tools::started_root_application_call_ids(events);
+    let mut answered = std::collections::HashSet::new();
+    for event in events {
+        if event.branch == super::events::APPLICATION_BRANCH_ROOT || event.branch.is_empty() {
+            for result in event.tool_results() {
+                if result.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
+                    && let Some(call_id) = result.call_id
+                {
+                    answered.insert(call_id.to_owned());
+                }
+            }
+        }
+    }
+    let mut calls = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for event in events {
+        if event.branch != super::events::APPLICATION_BRANCH_ROOT && !event.branch.is_empty() {
+            continue;
+        }
+        for call in event.tool_calls() {
+            if call.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
+                && let Some(call_id) = call.call_id
+                && started.contains(call_id)
+                && !answered.contains(call_id)
+                && seen.insert(call_id.to_owned())
+            {
+                if calls.len() >= super::orchestrator::MAX_DYNAMIC_LAUNCH_CALLS {
+                    return Err(invalid_configuration());
+                }
+                calls.push((call_id.to_owned(), call.args.clone()));
+            }
+        }
+    }
+    Ok(calls)
 }
 
 fn direct_hitl_error(error: &DirectHitlError) -> NativeAgentAssemblyError {
@@ -6863,15 +6956,9 @@ fn pipeline_configuration_error(error: &PipelineConfigurationError) -> NativeAge
 }
 
 /// The system instruction: the agent's own `instructions`, then the internal
-/// tools' guidance after the SDK's separator, then the Smart Tools Selection
-/// index after a blank line. The ONE function that builds it, and the one the
-/// fit check measures, so the check and the build cannot disagree.
+/// tools' guidance after the SDK's separator. The ONE function that builds it.
 #[must_use]
-pub(crate) fn compose_instructions(
-    instructions: &str,
-    guidance: Option<&str>,
-    index: Option<&str>,
-) -> String {
+pub(crate) fn compose_instructions(instructions: &str, guidance: Option<&str>) -> String {
     let mut text = instructions.to_owned();
     if let Some(guidance) = guidance {
         if text.is_empty() {
@@ -6881,32 +6968,7 @@ pub(crate) fn compose_instructions(
             text.push_str(guidance);
         }
     }
-    if let Some(index) = index {
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        text.push_str(index);
-    }
     text
-}
-
-/// Whether the Smart Tools Selection `index` fits in the system prompt beside
-/// the agent's `instructions` and the other internal tools' guidance: the
-/// length of the string [`compose_instructions`] would build, against the cap
-/// [`OrdinaryRuntimeBindings::instruction_suffix`] enforces.
-#[must_use]
-pub(crate) fn lazy_index_fits(
-    instructions: &str,
-    internal_tools: InternalToolCatalog,
-    index: &str,
-) -> bool {
-    compose_instructions(
-        instructions,
-        internal_tools.instruction_addendum(),
-        Some(index),
-    )
-    .len()
-        <= elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES
 }
 
 #[cfg(test)]

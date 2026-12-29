@@ -50,6 +50,8 @@ mod model_scope_tests;
 mod effect_pg_tests;
 #[path = "image_turn_tests.rs"]
 mod image_turn_tests;
+#[path = "ordinary_launch_pause_tests.rs"]
+mod launch_pause_tests;
 #[path = "ordinary_mixed_parent_tests.rs"]
 mod mixed_parent_tests;
 #[path = "ordinary_nested_pause_tests.rs"]
@@ -5486,8 +5488,8 @@ fn the_index_tool_host_is_built_only_for_a_snapshot_carrying_a_catalog() {
     assert!(!carries(serde_json::json!([github(Some(&catalog), "aha")])));
 }
 
-/// Graph-level proofs for the `planner`, `lazy_tools_mode` (Smart Tools
-/// Selection) and `attachments` toggles: each is driven through the real
+/// Graph-level proofs for the `planner` and `attachments` toggles: each is
+/// driven through the real
 /// ordinary assembler, the ADK agent loop and the test model gateway, and read
 /// back from the requests the model actually received.
 mod internal_tools_graph {
@@ -5610,19 +5612,41 @@ mod internal_tools_graph {
         (assembler, captured)
     }
 
-    /// #2300: the internal tools an agent binds cost the model prompt tokens
-    /// on every turn, before the user's text. This is the stated budget for
-    /// the set this harness can bind (the builders, the planner, attachments,
-    /// the sub-agent tools and `ask_user`; the data tools and `run_code` need
-    /// a sandbox and a bucket, and have their own budget beside their schema in
-    /// `agent-runtime`). A JSON declaration costs about 4 bytes a token. When a
-    /// new tool or a longer description trips this, shorten the wording or bind
-    /// the tool lazily; raising the number is the last resort and needs the
-    /// measurement in the PR.
+    /// The most bytes of tool definitions the default orchestrator turn may
+    /// carry (#2300): its default tools cost the model prompt tokens before
+    /// the user's text. A JSON declaration costs about 4 bytes a token. The
+    /// size of the whole surface of the all-modules agent has its own test,
+    /// below.
     const INTERNAL_TOOL_BUDGET_BYTES: usize = 16_000;
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn the_default_internal_tool_surface_fits_its_token_budget() {
+    /// ADR-0073, story 2: what the definitions of the all-modules agent cost
+    /// on 2026-12-27. The data tools (18,252 bytes), the builder definitions
+    /// elitea-main serves (13,932) and the 15 tools of the worker's own
+    /// modules (10,295) are sent with every request. Until the deferral of
+    /// ADR-0073 exists the limit is this total plus 2 %; the number that
+    /// counts is the one of the ADR, 2,500 tokens.
+    const SURFACE_TODAY_BYTES: usize = 18_252 + 13_932 + 10_295;
+    const SURFACE_LIMIT_BYTES: usize = SURFACE_TODAY_BYTES + SURFACE_TODAY_BYTES / 50;
+    /// No single definition may be longer than this (the ADR's end state is
+    /// 700 tokens, about 2,800 bytes).
+    const SURFACE_DEFINITION_LIMIT_BYTES: usize = 2_900;
+
+    const SURFACE_GROUPS: [&str; 3] = ["worker modules", "data tools", "builder (elitea-main)"];
+
+    /// One definition of the all-modules agent and who sends it.
+    struct SurfaceTool {
+        group: &'static str,
+        name: String,
+        bytes: usize,
+        /// The declaration a request's `tools` holds: name, description and
+        /// parameters.
+        declaration: serde_json::Value,
+    }
+
+    /// The tools the worker's own modules bind (the builders of skills and
+    /// project context, the planner, attachments, sub-agents and `ask_user`),
+    /// as the model request carries them.
+    async fn worker_module_tools() -> Vec<SurfaceTool> {
         let (runtime_context, _) = runtime_context_client();
         let (assembler, captured) = assembler_with(
             vec![TestModelGatewayOutcome::Response(text_response("ok"))],
@@ -5648,24 +5672,467 @@ mod internal_tools_graph {
         )
         .await;
         let seen = requests(&captured);
-        let tools = seen[0]["tools"].as_array().expect("tools");
-        let mut sizes: Vec<(usize, String)> = tools
+        seen[0]["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .map(|tool| SurfaceTool {
+                group: "worker modules",
+                name: tool["function"]["name"].as_str().unwrap_or("?").to_owned(),
+                bytes: tool.to_string().len(),
+                declaration: tool["function"].clone(),
+            })
+            .collect()
+    }
+
+    /// The bytes of the definitions one module adds to a request, measured as
+    /// the deferral itself measures a definition (`declaration_bytes`), so the
+    /// page, the share of the model's input and the plan agree. The two tools
+    /// of the deferral are not counted.
+    async fn module_definition_bytes(module: &str) -> usize {
+        match module {
+            "data_analysis" => data_tools().await.iter().map(|tool| tool.bytes).sum(),
+            "pyodide" => code_sandbox_tools()
+                .await
+                .iter()
+                .map(|tool| tool.bytes)
+                .sum(),
+            "image_generation" => image_generation_tools()
+                .await
+                .iter()
+                .map(|tool| tool.bytes)
+                .sum(),
+            _ => {
+                let (runtime_context, _) = runtime_context_client();
+                let (assembler, captured) = assembler_with(
+                    vec![TestModelGatewayOutcome::Response(text_response("ok"))],
+                    runtime_context,
+                    Arc::new(InMemorySessionService::new()),
+                );
+                run(
+                    &assembler,
+                    &with_toggles(AgentExecutionKind::Adhoc, &[module]),
+                )
+                .await;
+                let seen = requests(&captured);
+                seen[0]["tools"].as_array().map_or(0, |tools| {
+                    tools
+                        .iter()
+                        .filter_map(|tool| {
+                            let name = tool["function"]["name"].as_str()?;
+                            (name != elitea_agent_runtime::tool_deferral::READ_TOOLS
+                                && name != elitea_agent_runtime::tool_deferral::CALL_TOOL)
+                                .then(|| {
+                                    crate::transport::tool_surface::declaration_bytes(
+                                        name,
+                                        &tool["function"],
+                                    )
+                                })
+                        })
+                        .sum()
+                })
+            }
+        }
+    }
+
+    /// The definition of the `run_code` tool the Code sandbox module binds,
+    /// with one sandbox lent.
+    async fn code_sandbox_tools() -> Vec<SurfaceTool> {
+        use async_trait::async_trait;
+        use elitea_agent_runtime::toolkits::{
+            AnalysisCodeError, AnalysisCodeRequest, AnalysisCodeRunner, CODE_SANDBOX_TOOL,
+            CodeSandboxAuthority, build_code_sandbox_toolset,
+        };
+
+        struct Runner;
+        #[async_trait]
+        impl AnalysisCodeRunner for Runner {
+            async fn run(
+                &self,
+                _: AnalysisCodeRequest,
+            ) -> Result<serde_json::Value, AnalysisCodeError> {
+                Ok(serde_json::json!({}))
+            }
+        }
+        let authority = CodeSandboxAuthority::new(Arc::new(Runner));
+        let toolset = build_code_sandbox_toolset(&authority, &empty_tool_policy())
+            .expect("the code tool")
+            .expect("the policy admits the code tool");
+        assert_eq!(toolset.name(), CODE_SANDBOX_TOOL);
+        surface_of("code sandbox", &toolset).await
+    }
+
+    /// The definition of the image tool the Image creation module binds.
+    async fn image_generation_tools() -> Vec<SurfaceTool> {
+        use async_trait::async_trait;
+        use elitea_agent_runtime::toolkits::{
+            IMAGE_GENERATION_TOOL, ImageArtifactBucket, ImageBucketError, ImageGenerationAuthority,
+            OfficeFailure, OfficeHostError, OfficeModelRequest, OfficeObjectWritten,
+            OfficeToolHost, build_image_generation_toolset,
+        };
+
+        struct Host;
+        #[async_trait]
+        impl OfficeToolHost for Host {
+            fn serves_images(&self) -> bool {
+                true
+            }
+            async fn read_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: u64,
+            ) -> Result<Vec<u8>, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NotFound, "none"))
+            }
+            async fn write_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+                _: Vec<u8>,
+                _: bool,
+            ) -> Result<OfficeObjectWritten, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::AccessRefused, "none"))
+            }
+            async fn complete(&self, _: OfficeModelRequest) -> Result<String, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NoModel, "none"))
+            }
+        }
+        struct Bucket;
+        #[async_trait]
+        impl ImageArtifactBucket for Bucket {
+            async fn artifact_bucket(&self) -> Result<String, ImageBucketError> {
+                Ok("conv".to_owned())
+            }
+        }
+        let authority =
+            ImageGenerationAuthority::new(Arc::new(Host), Some("img-1"), Arc::new(Bucket));
+        let toolset = build_image_generation_toolset(&authority, &empty_tool_policy())
+            .expect("the image tool")
+            .expect("the policy admits the image tool");
+        assert_eq!(toolset.name(), IMAGE_GENERATION_TOOL);
+        surface_of("image tool", &toolset).await
+    }
+
+    /// The definitions of a toolset, measured as the deferral measures them.
+    async fn surface_of(group: &'static str, toolset: &dyn Toolset) -> Vec<SurfaceTool> {
+        toolset
+            .tools(Arc::new(adk_rust::tool::SimpleToolContext::new(
+                "tool-surface-test",
+            )))
+            .await
+            .expect("tools")
+            .iter()
+            .map(|tool| SurfaceTool {
+                group,
+                name: tool.name().to_owned(),
+                bytes: crate::transport::tool_surface::declaration_bytes(
+                    tool.name(),
+                    &tool.declaration(),
+                ),
+                declaration: tool.declaration(),
+            })
+            .collect()
+    }
+
+    /// ADR-0073, story 4812: the agent page shows about how many tokens a
+    /// module adds when it is kept ready. The platform serves the number from a
+    /// checked-in table of the size of each module's definitions
+    /// (`module_definitions.json` of the keepready package of elitea-main); this
+    /// test measures the same modules here and fails, with the table to paste,
+    /// when a definition changed. It also fails when a module of the worker's
+    /// keep-ready table has no size, because the page would offer a switch with
+    /// no estimate.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_size_table_of_the_modules_kept_ready_matches_their_definitions() {
+        let mut measured = serde_json::Map::new();
+        for (module, _) in super::super::keep_ready::MODULE_TOOLSETS {
+            let bytes = module_definition_bytes(module).await;
+            assert!(bytes > 0, "{module} binds no definition in this test");
+            measured.insert(module.to_owned(), serde_json::json!({ "bytes": bytes }));
+        }
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../elitea-main/internal/domain/keepready/module_definitions.json"
+        );
+        let stored: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("the size table"))
+                .expect("the size table is JSON");
+        let table = serde_json::json!({
+            "formula": "tokens = bytes * 3 / 8, rounded up",
+            "modules": serde_json::Value::Object(measured),
+        });
+        assert_eq!(
+            stored,
+            table,
+            "module_definitions.json is stale; write exactly this:\n{}",
+            serde_json::to_string_pretty(&table).expect("json")
+        );
+    }
+
+    /// The ten data tools, as the data analysis toggle binds them with the
+    /// code sandbox lent.
+    async fn data_tools() -> Vec<SurfaceTool> {
+        use async_trait::async_trait;
+        use elitea_agent_runtime::toolkits::{
+            AnalysisCodeError, AnalysisCodeRequest, AnalysisCodeRunner, DataAnalysisAuthority,
+            OfficeFailure, OfficeHostError, OfficeModelRequest, OfficeObjectWritten,
+            OfficeToolHost, build_data_analysis_toolset,
+        };
+
+        struct NoObjects;
+        #[async_trait]
+        impl OfficeToolHost for NoObjects {
+            async fn read_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: u64,
+            ) -> Result<Vec<u8>, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NotFound, "none"))
+            }
+            async fn write_object(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+                _: Vec<u8>,
+                _: bool,
+            ) -> Result<OfficeObjectWritten, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::AccessRefused, "none"))
+            }
+            async fn complete(&self, _: OfficeModelRequest) -> Result<String, OfficeHostError> {
+                Err(OfficeHostError::new(OfficeFailure::NoModel, "none"))
+            }
+        }
+        struct NoRunner;
+        #[async_trait]
+        impl AnalysisCodeRunner for NoRunner {
+            async fn run(
+                &self,
+                _: AnalysisCodeRequest,
+            ) -> Result<serde_json::Value, AnalysisCodeError> {
+                Ok(serde_json::json!({}))
+            }
+        }
+
+        let authority =
+            DataAnalysisAuthority::new(Arc::new(NoObjects)).with_code_runner(Arc::new(NoRunner));
+        let toolset = build_data_analysis_toolset(&authority, &empty_tool_policy())
+            .expect("the data tools")
+            .expect("the policy admits the data tools");
+        toolset
+            .tools(Arc::new(adk_rust::tool::SimpleToolContext::new(
+                "tool-surface-test",
+            )))
+            .await
+            .expect("tools")
+            .iter()
+            .map(|tool| SurfaceTool {
+                group: "data tools",
+                name: tool.name().to_owned(),
+                bytes: crate::transport::tool_surface::declaration_bytes(
+                    tool.name(),
+                    &tool.declaration(),
+                ),
+                declaration: tool.declaration(),
+            })
+            .collect()
+    }
+
+    /// The builder definitions elitea-main lists, from the file its own test
+    /// keeps current (`libs/proto/contracts/builder-tool-definitions-v1.json`).
+    fn builder_tools() -> Vec<SurfaceTool> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../libs/proto/contracts/builder-tool-definitions-v1.json");
+        let text = std::fs::read_to_string(&path).expect("the builder definitions are readable");
+        let listing: serde_json::Value = serde_json::from_str(&text).expect("the file is JSON");
+        listing["tools"]
+            .as_array()
+            .expect("the file lists tools")
+            .iter()
+            .map(|tool| SurfaceTool {
+                group: "builder (elitea-main)",
+                name: tool["name"].as_str().expect("a name").to_owned(),
+                bytes: elitea_agent_runtime::tool_deferral::definition_bytes(
+                    tool["name"].as_str().expect("a name"),
+                    tool["description"].as_str(),
+                    &tool["inputSchema"],
+                ),
+                declaration: serde_json::json!({
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["inputSchema"],
+                }),
+            })
+            .collect()
+    }
+
+    /// ADR-0073, story 2: one size test over the whole tool surface. It adds
+    /// up the real definitions of the agent with every module: the data tools,
+    /// the builder file and the tools of the worker's own modules. It
+    /// replaces the two tests of #2300, which counted the data tools and the
+    /// worker's modules apart and not the builder at all. A longer definition
+    /// or a new tool should be shortened or deferred; raising a number is the
+    /// last resort and needs the measurement in the pull request.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_whole_tool_surface_of_the_all_modules_agent_fits_its_size_limit() {
+        let mut surface = worker_module_tools().await;
+        surface.extend(data_tools().await);
+        surface.extend(builder_tools());
+        for group in SURFACE_GROUPS {
+            assert!(
+                surface.iter().any(|tool| tool.group == group),
+                "no definition of {group}"
+            );
+        }
+        let mut names: Vec<&str> = surface.iter().map(|tool| tool.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), surface.len(), "a tool name is sent twice");
+        surface.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+        let total: usize = surface.iter().map(|tool| tool.bytes).sum();
+        let heaviest = |count: usize| {
+            surface
+                .iter()
+                .take(count)
+                .map(|tool| format!("{} ({}): {}", tool.name, tool.group, tool.bytes))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let groups = SURFACE_GROUPS
+            .iter()
+            .map(|group| {
+                let bytes: usize = surface
+                    .iter()
+                    .filter(|tool| tool.group == *group)
+                    .map(|tool| tool.bytes)
+                    .sum();
+                format!("{group}: {bytes}")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        assert!(
+            total <= SURFACE_LIMIT_BYTES,
+            "{} tool definitions cost {total} bytes (~{} tokens) with every request, over the {SURFACE_LIMIT_BYTES} byte limit ({groups}); heaviest first: {}",
+            surface.len(),
+            total / 4,
+            heaviest(surface.len()),
+        );
+        let too_long = surface
+            .iter()
+            .filter(|tool| tool.bytes > SURFACE_DEFINITION_LIMIT_BYTES)
+            .count();
+        assert!(
+            too_long == 0,
+            "{too_long} definitions are over {SURFACE_DEFINITION_LIMIT_BYTES} bytes; heaviest first: {}",
+            heaviest(too_long),
+        );
+    }
+
+    /// ADR-0073, story 6: the first request of the agent with every module
+    /// carries the index, the tools that stay direct and the two tools, and
+    /// no more than 2,500 tokens of it; no definition is longer than 700.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_first_request_of_the_all_modules_agent_fits_2500_tokens() {
+        use adk_rust::LlmRequest;
+        use elitea_agent_runtime::tool_deferral::{
+            CALL_TOOL, CALL_TOOL_DESCRIPTION, DeferralSettings, READ_TOOLS, READ_TOOLS_DESCRIPTION,
+            call_tool_parameters, declaration_bytes, defer_request, definition_tokens,
+            index_tokens, read_tools_parameters,
+        };
+
+        let mut surface = worker_module_tools().await;
+        surface.extend(data_tools().await);
+        surface.extend(builder_tools());
+        let mut tools: std::collections::HashMap<String, serde_json::Value> = surface
+            .iter()
+            .map(|tool| (tool.name.clone(), tool.declaration.clone()))
+            .collect();
+        for (name, description, parameters) in [
+            (READ_TOOLS, READ_TOOLS_DESCRIPTION, read_tools_parameters()),
+            (CALL_TOOL, CALL_TOOL_DESCRIPTION, call_tool_parameters()),
+        ] {
+            tools.insert(
+                name.to_owned(),
+                serde_json::json!({
+                    "name": name,
+                    "description": description,
+                    "parameters": parameters,
+                }),
+            );
+        }
+        let groups: BTreeMap<String, String> = surface
+            .iter()
+            .map(|tool| (tool.name.clone(), tool.group.to_owned()))
+            .collect();
+        let request = LlmRequest {
+            model: "fixture".to_owned(),
+            contents: Vec::new(),
+            config: None,
+            tools,
+            previous_response_id: None,
+        };
+        let deferred = defer_request(
+            request,
+            &groups,
+            Some(128_000),
+            &DeferralSettings::default(),
+        );
+        let plan = deferred.plan.expect("the whole surface is deferred");
+        let direct: u64 = deferred
+            .request
+            .tools
+            .iter()
+            .filter(|(name, _)| *name != READ_TOOLS && *name != CALL_TOOL)
+            .map(|(name, declaration)| definition_tokens(declaration_bytes(name, declaration)))
+            .sum();
+        let two: u64 = [READ_TOOLS, CALL_TOOL]
+            .iter()
+            .map(|name| definition_tokens(declaration_bytes(name, &deferred.request.tools[*name])))
+            .sum();
+        let index = index_tokens(plan.index().len());
+        let total = direct + two + index;
+        assert!(
+            total <= 2_500,
+            "the first request costs {total} tokens: index {index} ({} bytes, {:?}), direct {direct}, the two tools {two}",
+            plan.index().len(),
+            plan.index_level(),
+        );
+        let mut long: Vec<(u64, &String)> = surface
             .iter()
             .map(|tool| {
                 (
-                    tool.to_string().len(),
-                    tool["function"]["name"].as_str().unwrap_or("?").to_owned(),
+                    definition_tokens(declaration_bytes(&tool.name, &tool.declaration)),
+                    &tool.name,
                 )
             })
+            .filter(|(tokens, _)| *tokens > 700)
             .collect();
-        sizes.sort_by(|a, b| b.cmp(a));
-        let total: usize = sizes.iter().map(|(size, _)| size).sum();
-        assert!(!sizes.is_empty(), "the toggles bound no tool");
+        long.sort_unstable_by(|a, b| b.cmp(a));
+        // Measured on 2026-12-28, over the limit of the ADR and still to be
+        // shortened: the list may only shrink, and none may grow.
+        let known: [(&str, u64); 7] = [
+            ("spawn_agent", 1_092),
+            ("chart_data", 915),
+            ("join_data", 890),
+            ("aggregate_data", 884),
+            ("filter_data", 804),
+            ("pivot_data", 771),
+            ("builder_propose", 736),
+        ];
+        let unknown: Vec<_> = long
+            .iter()
+            .filter(|(tokens, name)| {
+                !known
+                    .iter()
+                    .any(|(known_name, ceiling)| *known_name == name.as_str() && tokens <= ceiling)
+            })
+            .collect();
         assert!(
-            total <= INTERNAL_TOOL_BUDGET_BYTES,
-            "{} internal tools cost {total} bytes (~{} tokens) per turn, over the {INTERNAL_TOOL_BUDGET_BYTES} byte budget; heaviest first: {sizes:?}",
-            sizes.len(),
-            total / 4,
+            unknown.is_empty(),
+            "definitions over 700 tokens, or longer than before: {unknown:?}"
         );
     }
 
@@ -5812,264 +6279,6 @@ mod internal_tools_graph {
             [
                 "Plan created:\n\n📋 Rename X\n   Progress: 0/2 completed, 1 in progress\n\n   ▶ 1. Find the callers (in progress)\n   ☐ 2. Rename it"
             ]
-        );
-    }
-
-    struct RecordedTool {
-        name: String,
-        calls: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
-    }
-
-    #[async_trait]
-    impl Tool for RecordedTool {
-        fn name(&self) -> &str {
-            &self.name
-        }
-
-        fn description(&self) -> &'static str {
-            "Read release evidence."
-        }
-
-        fn parameters_schema(&self) -> Option<serde_json::Value> {
-            Some(serde_json::json!({
-                "type": "object",
-                "properties": {"release": {"type": "string"}},
-                "required": ["release"]
-            }))
-        }
-
-        fn is_read_only(&self) -> bool {
-            true
-        }
-
-        fn is_concurrency_safe(&self) -> bool {
-            true
-        }
-
-        async fn execute(
-            &self,
-            _context: Arc<dyn ToolContext>,
-            arguments: serde_json::Value,
-        ) -> adk_rust::Result<serde_json::Value> {
-            self.calls
-                .lock()
-                .expect("calls")
-                .push((self.name.clone(), arguments.clone()));
-            Ok(serde_json::json!({"tool": self.name, "release": arguments["release"]}))
-        }
-    }
-
-    struct ManyToolsConnector {
-        names: Vec<String>,
-        calls: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
-    }
-
-    #[async_trait]
-    impl McpConnector for ManyToolsConnector {
-        async fn connect(
-            &self,
-            _config: &RemoteMcpConfig,
-        ) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
-            Ok(Arc::new(BasicToolset::new(
-                "many_fixture_mcp",
-                self.names
-                    .iter()
-                    .map(|name| {
-                        Arc::new(RecordedTool {
-                            name: name.clone(),
-                            calls: Arc::clone(&self.calls),
-                        }) as Arc<dyn Tool>
-                    })
-                    .collect(),
-            )))
-        }
-    }
-
-    fn many_tool_request(
-        kind: AgentExecutionKind,
-        toggles: &[&str],
-        names: &[String],
-    ) -> super::super::request::AgentExecutionRequest {
-        let mut request = with_toggles(kind, toggles);
-        let mut tool = remote_mcp_tool();
-        tool["settings"]["selected_tools"] = serde_json::json!(names);
-        match kind {
-            AgentExecutionKind::Application => {
-                request
-                    .payload
-                    .application
-                    .get_mut("version_details")
-                    .and_then(serde_json::Value::as_object_mut)
-                    .expect("application version")
-                    .insert("tools".to_owned(), serde_json::json!([tool]));
-            }
-            AgentExecutionKind::Adhoc => request.payload.tools.push(tool),
-        }
-        request
-    }
-
-    fn release_names(count: usize) -> Vec<String> {
-        (0..count).map(|n| format!("read_release_{n:02}")).collect()
-    }
-
-    /// Smart Tools Selection swaps a many-tool toolkit for the two meta-tools
-    /// and the index, the model's `invoke_tool` reaches the real tool with the
-    /// null stripped, and with the toggle off every tool is bound as before.
-    #[tokio::test(flavor = "current_thread")]
-    #[allow(clippy::too_many_lines)] // Three toggle states of one scenario read best together.
-    async fn the_lazy_tools_toggle_swaps_the_toolkit_for_two_meta_tools_and_an_index() {
-        for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {
-            let names = release_names(24);
-
-            // Toggle ON.
-            let calls = Arc::new(Mutex::new(Vec::new()));
-            let (runtime_context, _) = runtime_context_client();
-            let (assembler, captured) = assembler_with(
-                vec![
-                    TestModelGatewayOutcome::Response(call_response(
-                        "call_schema",
-                        "get_tool_schema",
-                        &serde_json::json!({"toolkit": "release intelligence", "tool": "read_release_07"}),
-                    )),
-                    TestModelGatewayOutcome::Response(call_response(
-                        "call_invoke",
-                        "invoke_tool",
-                        &serde_json::json!({"toolkit": "release intelligence", "tool": "read_release_07",
-                                            "arguments": {"release": "1.2", "extra": null}}),
-                    )),
-                    TestModelGatewayOutcome::Response(text_response("Done.")),
-                ],
-                runtime_context,
-                Arc::new(InMemorySessionService::new()),
-            );
-            let assembler = assembler.with_mcp_connector(Arc::new(ManyToolsConnector {
-                names: names.clone(),
-                calls: Arc::clone(&calls),
-            }));
-            run(
-                &assembler,
-                &many_tool_request(kind, &["lazy_tools_mode"], &names),
-            )
-            .await;
-            let seen = requests(&captured);
-            assert_eq!(seen.len(), 3);
-            let mut bound = tool_names(&seen[0]);
-            bound.sort();
-            assert_eq!(bound, ["get_tool_schema", "invoke_tool"]);
-            let system = system_text(&seen[0]);
-            assert!(system.contains("# Available Tools"), "{system}");
-            assert!(system.contains("Total: 1 toolkits, 24 tools"), "{system}");
-            assert!(system.contains("read_release_00") && system.contains("read_release_23"));
-            let schema = tool_results(&seen[1]);
-            let schema: serde_json::Value = serde_json::from_str(&schema[0]).expect("schema json");
-            assert_eq!(schema["name"], "read_release_07");
-            assert_eq!(
-                schema["parameters"]["required"],
-                serde_json::json!(["release"])
-            );
-            // The answer states which toolkit ran and wraps the tool's result.
-            let invoked: serde_json::Value =
-                serde_json::from_str(&tool_results(&seen[2])[1]).expect("invoke answer json");
-            assert_eq!(invoked["tool"], "read_release_07");
-            assert_eq!(invoked["toolkit"], "release intelligence");
-            assert_eq!(
-                invoked["result"],
-                serde_json::json!({"release": "1.2", "tool": "read_release_07"})
-            );
-            assert_eq!(
-                calls.lock().expect("calls").as_slice(),
-                [(
-                    "read_release_07".to_owned(),
-                    serde_json::json!({"release": "1.2"})
-                )],
-                "the tool ran once, without the null argument"
-            );
-
-            // Toggle OFF: all 24 bound directly, no meta-tool, no index.
-            let calls = Arc::new(Mutex::new(Vec::new()));
-            let (runtime_context, _) = runtime_context_client();
-            let (assembler, captured) = assembler_with(
-                vec![TestModelGatewayOutcome::Response(text_response("Plain."))],
-                runtime_context,
-                Arc::new(InMemorySessionService::new()),
-            );
-            let assembler = assembler.with_mcp_connector(Arc::new(ManyToolsConnector {
-                names: names.clone(),
-                calls,
-            }));
-            run(&assembler, &many_tool_request(kind, &[], &names)).await;
-            let seen = requests(&captured);
-            let mut bound = tool_names(&seen[0]);
-            bound.sort();
-            assert_eq!(bound, names);
-            assert!(!system_text(&seen[0]).contains("# Available Tools"));
-
-            // Toggle ON but too few tools to be worth it: bound directly.
-            let few = release_names(3);
-            let calls = Arc::new(Mutex::new(Vec::new()));
-            let (runtime_context, _) = runtime_context_client();
-            let (assembler, captured) = assembler_with(
-                vec![TestModelGatewayOutcome::Response(text_response("Plain."))],
-                runtime_context,
-                Arc::new(InMemorySessionService::new()),
-            );
-            let assembler = assembler.with_mcp_connector(Arc::new(ManyToolsConnector {
-                names: few.clone(),
-                calls,
-            }));
-            run(
-                &assembler,
-                &many_tool_request(kind, &["lazy_tools_mode"], &few),
-            )
-            .await;
-            let seen = requests(&captured);
-            let mut bound = tool_names(&seen[0]);
-            bound.sort();
-            assert_eq!(
-                bound, few,
-                "below the threshold the mode switches itself off"
-            );
-            assert!(!system_text(&seen[0]).contains("# Available Tools"));
-        }
-    }
-
-    /// A sensitive tool is never reachable through `invoke_tool`: it stays
-    /// bound directly (where ADK's confirmation applies) and is not advertised
-    /// in the index.
-    #[tokio::test(flavor = "current_thread")]
-    async fn the_lazy_tools_toggle_leaves_a_sensitive_tool_bound_directly() {
-        let mut names = release_names(24);
-        names.push("lookup_release".to_owned());
-        let (runtime_context, _) = runtime_context_client();
-        let (gateway, captured) = test_model_gateway_client(
-            vec![TestModelGatewayOutcome::Response(text_response("Plain."))],
-            test_model_gateway_config(),
-        )
-        .expect("gateway");
-        let assembler = OrdinaryNativeAgentAssembler::new(
-            platform_client(runtime_context),
-            Arc::new(ModelFacade::from_gateway(gateway)),
-            sensitive_mcp_policy(),
-        )
-        .with_sessions(Arc::new(InMemorySessionService::new()))
-        .with_mcp_connector(Arc::new(ManyToolsConnector {
-            names: names.clone(),
-            calls: Arc::default(),
-        }));
-        run(
-            &assembler,
-            &many_tool_request(AgentExecutionKind::Adhoc, &["lazy_tools_mode"], &names),
-        )
-        .await;
-        let seen = requests(&captured);
-        let mut bound = tool_names(&seen[0]);
-        bound.sort();
-        assert_eq!(bound, ["get_tool_schema", "invoke_tool", "lookup_release"]);
-        let system = system_text(&seen[0]);
-        assert!(system.contains("Total: 1 toolkits, 24 tools"), "{system}");
-        assert!(
-            !system.contains("lookup_release"),
-            "a guarded tool is not advertised"
         );
     }
 
@@ -6346,135 +6555,6 @@ mod internal_tools_graph {
             run(&assembler, &with_toggles(kind, &[])).await;
             assert_eq!(tool_names(&requests(&captured)[0]), [] as [String; 0]);
         }
-    }
-
-    /// Every public event of a turn, as the JSON Main receives it.
-    async fn run_collecting(
-        assembler: &OrdinaryNativeAgentAssembler,
-        request: &super::super::request::AgentExecutionRequest,
-    ) -> Vec<String> {
-        let mut invocation = assembler
-            .assemble(AuthorizedNativeAssembly::new(
-                request,
-                test_runtime_context_authority(),
-                AuthorizedNativeCommandBinding::fixture(),
-            ))
-            .await
-            .expect("assembly");
-        invocation.project_start(chrono::Utc::now()).expect("start");
-        let (mut native, mut projector, completion) = invocation.start().expect("native start");
-        let mut public = Vec::new();
-        while let Some(event) = native.next_event().await.expect("event") {
-            for projected in projector.project(&event).expect("projected event") {
-                public.push(
-                    String::from_utf8(encode_current_node_event_json(&projected).expect("encode"))
-                        .expect("utf8"),
-                );
-            }
-        }
-        let completed = completion.select().await.expect("completion");
-        for projected in projector
-            .finish_after_eos(completed, chrono::Utc::now())
-            .expect("finish")
-        {
-            public.push(
-                String::from_utf8(encode_current_node_event_json(&projected).expect("encode"))
-                    .expect("utf8"),
-            );
-        }
-        public
-    }
-
-    /// A call made through `invoke_tool` is recorded against the toolkit and the
-    /// tool it ran (so analytics show the real tool), never as a meta-tool row.
-    #[tokio::test(flavor = "current_thread")]
-    async fn an_invoke_tool_call_is_recorded_against_the_inner_toolkit_and_tool() {
-        let names = release_names(24);
-        let (runtime_context, _) = runtime_context_client();
-        let (assembler, _) = assembler_with(
-            vec![
-                TestModelGatewayOutcome::Response(call_response(
-                    "call_invoke",
-                    "invoke_tool",
-                    &serde_json::json!({"toolkit": "release intelligence",
-                                        "tool": "read_release_07",
-                                        "arguments": {"release": "1.2"}}),
-                )),
-                TestModelGatewayOutcome::Response(text_response("Done.")),
-            ],
-            runtime_context,
-            Arc::new(InMemorySessionService::new()),
-        );
-        let assembler = assembler.with_mcp_connector(Arc::new(ManyToolsConnector {
-            names: names.clone(),
-            calls: Arc::default(),
-        }));
-        let public = run_collecting(
-            &assembler,
-            &many_tool_request(AgentExecutionKind::Adhoc, &["lazy_tools_mode"], &names),
-        )
-        .await;
-        let starts: Vec<&String> = public
-            .iter()
-            .filter(|event| event.contains("agent_tool_start"))
-            .collect();
-        assert!(!starts.is_empty(), "{public:?}");
-        for event in starts {
-            assert!(
-                event.contains("\"tool_name\":\"read_release_07\""),
-                "{event}"
-            );
-            assert!(
-                event.contains("\"toolkit_name\":\"release intelligence\""),
-                "{event}"
-            );
-            assert!(event.contains("\"toolkit_type\":\"mcp\""), "{event}");
-            assert!(!event.contains("\"tool_name\":\"invoke_tool\""), "{event}");
-        }
-    }
-
-    /// The fit check and the string the model gets are built by one function, so
-    /// they agree exactly at the cap: the last byte that fits, and the first
-    /// that does not, with the planner's guidance and the index both in play.
-    #[test]
-    fn the_index_fit_check_and_the_built_instruction_agree_at_the_cap() {
-        use super::super::internal_tools::InternalToolCatalog;
-        use super::super::session::{
-            ApplicationRuntimeProjection, OrdinaryRuntimeBindings, lazy_index_fits,
-        };
-        use crate::agents::sensitive_tools::SensitiveToolCatalog;
-        use crate::toolkits::DelegatedAuthorizationCatalog;
-        let max = elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES;
-        let catalog =
-            InternalToolCatalog::from_names(&["planner".to_owned(), "lazy_tools_mode".to_owned()])
-                .expect("catalog");
-        let index = "i".repeat(1_000);
-        let guidance = elitea_agent_runtime::planner::PLAN_ADDON.len();
-        // "\n\n---\n\n" before the guidance (7), "\n\n" before the index (2).
-        let exact = max - (7 + guidance + 2 + index.len());
-        let bindings = || {
-            OrdinaryRuntimeBindings::new(
-                Vec::new(),
-                SensitiveToolCatalog::default(),
-                DelegatedAuthorizationCatalog::default(),
-                ApplicationRuntimeProjection::default(),
-            )
-            .with_internal_tools(catalog)
-            .with_lazy_tools_index(Some(index.clone()))
-        };
-        let fits = "x".repeat(exact);
-        assert!(lazy_index_fits(&fits, catalog, &index));
-        let built = bindings().instruction_suffix(&fits);
-        assert_eq!(built.len(), max, "built to exactly the cap");
-        assert!(built.ends_with(&index) && built.contains("## Planning"));
-
-        let over = "x".repeat(exact + 1);
-        assert!(!lazy_index_fits(&over, catalog, &index));
-        assert_eq!(
-            bindings().instruction_suffix(&over),
-            over,
-            "one byte over: the agent's own text, nothing appended"
-        );
     }
 
     /// A project that names its own attachment bucket: the listing asks for the

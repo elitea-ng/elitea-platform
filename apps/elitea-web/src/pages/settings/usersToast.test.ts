@@ -13,19 +13,19 @@ function summary(over: Partial<Parameters<typeof inviteSuccessMessage>[0]> = {})
 
 describe('inviteSuccessMessage', () => {
   it('is singular for one address', () => {
-    expect(inviteSuccessMessage(summary())).toBe('The user has been invited by e-mail');
+    expect(inviteSuccessMessage(summary())).toBe('The member has been invited by e-mail');
   });
 
   it('is plural for a batch — the form this port did not have', () => {
     expect(inviteSuccessMessage(summary({ invited: 4 }))).toBe(
-      'The users have been invited by e-mail',
+      'The members have been invited by e-mail',
     );
   });
 
   it('says "added" when no invitation e-mail went out, in both forms', () => {
     expect(inviteSuccessMessage(summary({ delivered: false }))).toContain('No invitation e-mail');
     expect(inviteSuccessMessage(summary({ invited: 3, delivered: false }))).toBe(
-      'The users have been added. No invitation e-mail was sent.',
+      'The members have been added. No invitation e-mail was sent.',
     );
   });
 });
@@ -39,7 +39,7 @@ describe('invitePartialMessage', () => {
 
   it('says nothing was added rather than "Added 0 of n"', () => {
     expect(invitePartialMessage(summary({ invited: 0, failed: 2 }))).toBe(
-      'No user was added. See the list below.',
+      'No member was added. See the list below.',
     );
   });
 });

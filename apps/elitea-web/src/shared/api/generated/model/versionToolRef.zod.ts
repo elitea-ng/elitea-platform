@@ -54,6 +54,12 @@ export const VersionToolRef = zod
     tool_id: zod.uuid().optional(),
     entity_type: zod.string().optional(),
     selected_tools: SelectedTools.optional(),
+    keep_ready: zod
+      .boolean()
+      .optional()
+      .describe(
+        "\"Keep ready\" of this link (ADR-0073). True: the definitions of this toolkit's tools are always sent to the model with the agent's requests, as long as they fit (at most 20% of the model's input, toolkits in the order of the agent page). Absent reads as false. It is part of the version: publish, fork, export, import, agent files and the Marketplace carry it. A request that does not state it never changes the stored value.\n",
+      ),
     name: zod.string().optional(),
     type: zod.string().optional(),
     config: ToolSettings.optional(),

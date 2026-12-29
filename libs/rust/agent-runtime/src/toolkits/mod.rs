@@ -219,6 +219,8 @@ mod testio_tests;
 #[cfg(test)]
 mod testrail_tests;
 #[cfg(test)]
+mod web_real_use_tests;
+#[cfg(test)]
 mod web_test_support;
 #[cfg(test)]
 mod web_tests;

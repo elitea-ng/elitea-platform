@@ -61,8 +61,11 @@ type CurrentModelCatalogItem struct {
 	ReasoningToolSteps    *bool   `json:"reasoning_tool_steps,omitempty"`
 	ReasoningOffWithTools *bool   `json:"reasoning_off_with_tools,omitempty"`
 	SupportsVision        *bool   `json:"supports_vision,omitempty"`
-	LowTier               *bool   `json:"low_tier,omitempty"`
-	HighTier              *bool   `json:"high_tier,omitempty"`
+	// ToolsInRequests is "Tools in requests" of the model (ADR-0073):
+	// automatic or send_all. Absent reads as automatic.
+	ToolsInRequests *string `json:"tools_in_requests,omitempty"`
+	LowTier         *bool   `json:"low_tier,omitempty"`
+	HighTier        *bool   `json:"high_tier,omitempty"`
 	// OpenAICompatible says the model is called over the OpenAI dialect. It
 	// is the row's own flag, or true when the provider the row links speaks
 	// only that dialect (model_protocol.go, issue #4114).
@@ -288,6 +291,7 @@ func normalizeCurrentModelItem(section CurrentModelSection, item CurrentModelCat
 	item.ReasoningToolSteps = nil
 	item.ReasoningOffWithTools = nil
 	item.SupportsVision = nil
+	item.ToolsInRequests = nil
 	item.LowTier = nil
 	item.HighTier = nil
 	item.OpenAICompatible = nil

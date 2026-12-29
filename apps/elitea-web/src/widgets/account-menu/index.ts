@@ -4,6 +4,8 @@
  */
 export { AccountMenu, type AccountMenuItem, type AccountMenuProps } from './ui/AccountMenu';
 export { AccountMenuFrame, type AccountIdentity, type AccountMenuFrameProps } from './ui/AccountMenuFrame';
+export { useAdminAccess } from './model/useAdminAccess';
+export { adminPortalUrl } from './lib/adminPortal';
 export { versionLine } from './lib/versionLine';
 export { useServerVersion } from './model/useServerVersion';
 export { hostSupportContact, useHostInfo, type HostInfo } from './model/useHostInfo';

@@ -882,6 +882,9 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// share_links: the share-link create route enforces it and the
 		// platform settings route publishes it (issue 3749).
 		"share_links": true,
+		// project_backups: the backup and restore services read both switches
+		// at job start (platformconfig.LoadProjectBackupPolicy, issue 3920).
+		"project_backups": true,
 		// agentic_administration: the switchboard of the admin endpoint and
 		// assistant of ADR-0064; every later story reads it on each call
 		// (agenticadmin.Settings, issue 3809).

@@ -312,3 +312,35 @@ func (source *currentAgentPrebuiltMCP) lookupRuntimePrebuilt(ctx context.Context
 	}
 	return source.store.Lookup(ctx, toolkitType)
 }
+
+// PrebuiltDestinations is the address a secret of a toolkit of this type is
+// sent to: the server address of its catalogue entry. An address whose host is
+// a template placeholder names no host, and neither does a type with no entry.
+func (source *currentAgentPrebuiltMCP) PrebuiltDestinations(ctx context.Context, toolkitType string, settings map[string]any) ([]string, error) {
+	if source == nil || source.store == nil {
+		return nil, nil
+	}
+	lookup := toolkitType
+	if toolkitType == "mcp_config" {
+		serverName, ok := settings["server_name"].(string)
+		if !ok || !validCurrentToolkitSchemaIdentifier(serverName) {
+			return nil, nil
+		}
+		lookup = serverName
+	} else if !mcpregistry.IsPrebuiltToolkitType(toolkitType) {
+		return nil, nil
+	}
+	entry, err := source.lookupRuntimePrebuilt(ctx, lookup)
+	if errors.Is(err, mcpregistry.ErrPrebuiltNotFound) || (err == nil && !entry.Enabled) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	parsed, parseErr := url.Parse(entry.ServerURL)
+	if parseErr != nil || parsed.Host == "" || strings.ContainsAny(parsed.Host, "{}") ||
+		(parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return nil, nil
+	}
+	return []string{parsed.Scheme + "://" + parsed.Host}, nil
+}

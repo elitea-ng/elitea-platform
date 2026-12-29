@@ -3836,6 +3836,8 @@ export interface components {
              * @description Client generated, lowercase canonical UUID: the idempotency key of this regeneration. A retry with the same id replays it.
              */
             regeneration_id: string;
+            /** @description The IANA time zone of the person's device (for example `America/New_York`), added in client contract 2.2. The agents of the turn are told the date in this zone, as a platform note beside the message that nobody sees in the chat: without it, or with a name the server does not know (or longer than 64 bytes), the date is UTC (never an error). The date of a run is fixed when the run starts and stays the same through every resume. */
+            time_zone?: string;
             /** @description Absent or empty for a plain retry. One `text_message` item to regenerate from an EDITED question. */
             updated_items?: {
                 content: string;
@@ -3884,6 +3886,8 @@ export interface components {
              * @description Runs one release of the participant's agent, published or withdrawn (listApplicationReleases). Absent runs the participant's version, which is the agent's published release when that version is published. Only for `agent.execute.application.v1`. A release that is not a release of the agent answers 404 `release_not_found`; a release whose pinned toolkits or configurations changed answers 409 `release_toolkit_drifted`; a withdrawn release of an agent with sub-agents answers 409 `release_withdrawn_dependencies_removed`, because the unpublish removed the sub-agent copies its publish made (ApplicationReleaseRefusal).
              */
             release_id?: string;
+            /** @description The IANA time zone of the person's device (for example `America/New_York`), added in client contract 2.2. The agents of the turn are told the date in this zone, as a platform note beside the message that nobody sees in the chat: without it, or with a name the server does not know (or longer than 64 bytes), the date is UTC (never an error). The date of a run is fixed when the run starts and stays the same through every resume. */
+            time_zone?: string;
             unattended?: components["schemas"]["ChatUnattendedRequest"];
             /** @description USER ids this message mentions (at most 64; `entity_meta.id` of a user participant, never a participant row id). `userIds` is accepted as an alias. Each project member named, except the sender, gets one `chat_user_mentioned` notification once the turn is admitted — on both execution contracts (an ad-hoc model chat notifies since client contract 1.1). An id that is not a project member is dropped silently; a replay of the same `question_id` notifies nobody again. With no `addressed_to` the message is for these people alone: it is stored and notifies them, and starts no turn (client contract 1.53). */
             user_ids?: string[];
@@ -4142,6 +4146,11 @@ export interface components {
             supports_reasoning?: boolean | null;
             /** @description `reviewed` only. */
             supports_vision?: boolean | null;
+            /**
+             * @description "Tools in requests" of the model (ADR-0073), `section=llm` only. `automatic`, the default and what an absent value means: the platform sends a short index of the tools when their definitions are large for the model. `send_all`: every definition is sent in each request to this model, for every agent that uses it, and "Keep ready" has no effect. It holds from the next run. It is written as `data.tools_in_requests` of the model's configuration row, by the routes that write a model.
+             * @enum {string}
+             */
+            tools_in_requests?: "automatic" | "send_all";
             /** @description `compat` only. One of llm_model, embedding_model, asr_model, tts_model, image_generation_model. */
             type?: string;
         };
@@ -6801,8 +6810,10 @@ export interface components {
             icon_meta?: {
                 [key: string]: unknown;
             };
-            /** @description Identifiers of the agent's enabled internal tools (e.g. "internal_mcp"). Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below. */
+            /** @description Identifiers of the agent's enabled internal tools (e.g. "internal_mcp"). `lazy_tools_mode` is deprecated (ADR-0073): the platform sends a short index of the tools by itself, so the entry is accepted, kept and ignored. Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below. */
             internal_tools?: string[];
+            /** @description "Keep ready" of the built-in modules (ADR-0073): the names, as in `internal_tools`, of the modules whose tool definitions are always sent to the model with the agent's requests, as long as they fit. A version without the key keeps none ready. Any other shape answers 400. */
+            keep_ready_modules?: string[];
             /** @description The agent's own memory (ADR-0050 decision 1b). Absent is memory off, which is every agent saved before memory existed; a new agent's first version gets enabled true, write auto_attended. A save with an invalid block is refused with 422 memory_block_invalid. */
             memory?: components["schemas"]["AgentMemorySettings"] | null;
             /** @description NOTE(#898): the editor's free-text "Editor Notes". It has no column of its own on `application_versions` and is not meant to: the legacy runtime stores it inside this same jsonb (elitea_issues issue 5410 chose the blob over a per-tenant schema migration), folding the top-level `notes` write field in (legacy/plugins/elitea_core/utils/application_utils.py:191-211) and lifting it back out on read (models/pd/version.py:297-307). This service does the same, and additionally leaves the key in place here — the agent editor round-trips `meta` wholesale, so deleting it from the read would make an ordinary save of any other field erase the notes. Documentation only: never sent to the model, to chat, or to execution. */
@@ -6860,6 +6871,8 @@ export interface components {
              * @description The toolkit that the version uses (the same id as tool_id), or the agent, for a sub-agent row of an old tenant.
              */
             id: string;
+            /** @description "Keep ready" of this link (ADR-0073). True: the definitions of this toolkit's tools are always sent to the model with the agent's requests, as long as they fit (at most 20% of the model's input, toolkits in the order of the agent page). Absent reads as false. It is part of the version: publish, fork, export, import, agent files and the Marketplace carry it. A request that does not state it never changes the stored value. */
+            keep_ready?: boolean;
             name?: string;
             /** Format: uuid */
             project_id?: string;

@@ -17,10 +17,9 @@ const RUST: RuntimeCapabilities = {
     data_analysis: true,
     internal_mcp: false,
     swarm: false,
-    // Served natively by the Rust worker (planner, Smart Tools Selection and
+    // Served natively by the Rust worker (planner and
     // attachments port), so not marked unavailable there.
     planner: true,
-    lazy_tools_mode: true,
     attachments: true,
     subagents: true,
   },
@@ -35,7 +34,6 @@ describe('isInternalToolAvailable', () => {
 
   it('reports true on a Rust deployment for the tools it serves natively', () => {
     expect(isInternalToolAvailable(RUST, 'planner')).toBe(true);
-    expect(isInternalToolAvailable(RUST, 'lazy_tools_mode')).toBe(true);
     expect(isInternalToolAvailable(RUST, 'attachments')).toBe(true);
     expect(isInternalToolAvailable(RUST, 'data_analysis')).toBe(true);
     expect(isInternalToolAvailable(RUST, 'subagents')).toBe(true);

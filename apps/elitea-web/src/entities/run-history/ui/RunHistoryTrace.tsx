@@ -102,7 +102,7 @@ function RunHistoryTraceBody({
   if (tracesQuery.isPending) {
     return (
       <Box
-        sx={{ display: "flex", justifyContent: "center", padding: "1rem" }}
+        sx={{ display: "flex", justifyContent: "center", padding: 2 }}
         data-testid="run-history-trace-loading"
       >
         <CircularProgress size={24} />

@@ -28,18 +28,18 @@ import { TrajectorySteps } from './TrajectorySteps';
 const cardSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  padding: '0.75rem',
+  gap: 1,
+  padding: 1.5,
   border: (theme) => `1px solid ${theme.vars.palette.divider}`,
   borderRadius: (theme) => theme.vars.shape.radiusMd,
 };
-const stripSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '1.5rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'baseline' };
+const stripSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 3 };
+const rowSx: SxProps<Theme> = { display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'baseline' };
 
 function Stat({ label, value, testId }: { readonly label: string; readonly value: string; readonly testId: string }): ReactNode {
   return (
     <Box data-testid={testId}>
-      <Typography variant="bodySmall" color="text.secondary" component="div">
+      <Typography variant="bodySmall" component="div">
         {label}
       </Typography>
       <Typography variant="labelMedium" component="div">
@@ -108,18 +108,18 @@ function UntrackedRow({ entry }: { readonly entry: UntrackedCase }): ReactNode {
       <Typography variant="bodyMedium" component="span" sx={{ maxWidth: '24rem' }} noWrap>
         {entry.input ?? entry.caseId}
       </Typography>
-      <Typography variant="bodySmall" component="span" color="text.secondary">
+      <Typography variant="bodySmall" component="span">
         {t('features.agentEvaluation.trajectory.untracked', 'No steps recorded; {{guardrail}} guardrail event(s)', {
           guardrail: formatCount(entry.guardrail?.events),
         })}
       </Typography>
       {entry.guardrail !== undefined && entry.guardrail.events > 0 && (
-        <Typography variant="bodySmall" component="span" color="text.secondary">
+        <Typography variant="bodySmall" component="span">
           {guardrailBreakdown(entry.guardrail)}
         </Typography>
       )}
       {entry.stepLimit && (
-        <Typography variant="bodySmall" color="error" component="span">
+        <Typography variant="bodySmall" component="span" sx={{ color: 'role.danger' }}>
           {t('features.agentEvaluation.trajectory.stepLimit', 'ended at the step limit')}
         </Typography>
       )}
@@ -136,7 +136,7 @@ function CaseRow({ entry, pathLines }: { readonly entry: CaseTrajectory; readonl
         <Typography variant="bodyMedium" component="span" sx={{ maxWidth: '24rem' }} noWrap>
           {entry.input ?? entry.caseId}
         </Typography>
-        <Typography variant="bodySmall" component="span" color="text.secondary" data-testid={`trajectory-extra-${entry.caseId}`}>
+        <Typography variant="bodySmall" component="span" data-testid={`trajectory-extra-${entry.caseId}`}>
           {t('features.agentEvaluation.trajectory.caseExtra', '{{distinct}} distinct tool(s), {{redundant}} redundant, {{guardrail}} guardrail event(s)', {
             distinct: formatCount(entry.distinctTools),
             redundant: formatCount(entry.redundantCalls),
@@ -155,18 +155,18 @@ function CaseRow({ entry, pathLines }: { readonly entry: CaseTrajectory; readonl
           {t('features.agentEvaluation.trajectory.finalAnswer', 'final answer: {{time}}', { time: formatAnswerTime(entry.finalAnswerMs) })}
         </Typography>
         {flag !== undefined && (
-          <Typography variant="bodySmall" color="error" component="span">
+          <Typography variant="bodySmall" component="span" sx={{ color: 'role.danger' }}>
             {flag}
           </Typography>
         )}
         {brokenRules > 0 && (
-          <Typography variant="bodySmall" color="error" component="span" data-testid={`trajectory-path-broken-${entry.caseId}`}>
+          <Typography variant="bodySmall" component="span" sx={{ color: 'role.danger' }} data-testid={`trajectory-path-broken-${entry.caseId}`}>
             {t('features.agentEvaluation.path.brokenCount', '{{count}} path rule(s) broken', { count: brokenRules })}
           </Typography>
         )}
       </Box>
       {entry.guardrail !== undefined && entry.guardrail.events > 0 && (
-        <Typography variant="bodySmall" color="text.secondary" component="div" data-testid={`trajectory-guardrail-${entry.caseId}`}>
+        <Typography variant="bodySmall" component="div" data-testid={`trajectory-guardrail-${entry.caseId}`}>
           {guardrailBreakdown(entry.guardrail)}
         </Typography>
       )}
@@ -188,7 +188,7 @@ export function TrajectoryCard({ summary, pathLines }: TrajectoryCardProps): Rea
     <Box sx={cardSx} data-testid="run-trajectory">
       <Typography variant="labelMedium">{t('features.agentEvaluation.trajectory.title', 'Trajectory')}</Typography>
       {summary === undefined ? (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-trajectory-none">
+        <Typography variant="bodySmall" data-testid="run-trajectory-none">
           {t('features.agentEvaluation.trajectory.none', 'No case recorded its steps.')}
         </Typography>
       ) : (
@@ -205,7 +205,7 @@ export function TrajectoryCard({ summary, pathLines }: TrajectoryCardProps): Rea
             <Stat label={t('features.agentEvaluation.trajectory.stepLimitHit', 'Step limit hit')} value={stepLimitValue(summary)} testId="run-trajectory-step-limit" />
           </Box>
           {summary.cases.length < summary.totalCases && (
-            <Typography variant="bodySmall" color="text.secondary" data-testid="run-trajectory-partial">
+            <Typography variant="bodySmall" data-testid="run-trajectory-partial">
               {t('features.agentEvaluation.trajectory.partial', 'Steps were recorded for {{measured}} of {{total}} case(s).', {
                 measured: summary.cases.length,
                 total: summary.totalCases,
@@ -213,7 +213,7 @@ export function TrajectoryCard({ summary, pathLines }: TrajectoryCardProps): Rea
             </Typography>
           )}
           {summary.guardrailEvents !== undefined && summary.guardrailCases < summary.totalCases && (
-            <Typography variant="bodySmall" color="text.secondary" data-testid="run-trajectory-guardrail-partial">
+            <Typography variant="bodySmall" data-testid="run-trajectory-guardrail-partial">
               {t('features.agentEvaluation.trajectory.guardrailPartial', 'Guardrail decisions were read for {{measured}} of {{total}} case(s).', {
                 measured: summary.guardrailCases,
                 total: summary.totalCases,
@@ -221,7 +221,7 @@ export function TrajectoryCard({ summary, pathLines }: TrajectoryCardProps): Rea
             </Typography>
           )}
           {summary.countersRecorded < summary.cases.length && (
-            <Typography variant="bodySmall" color="text.secondary" data-testid="run-trajectory-counters-partial">
+            <Typography variant="bodySmall" data-testid="run-trajectory-counters-partial">
               {t('features.agentEvaluation.trajectory.countersPartial', 'Distinct tools and redundant calls were recorded for {{measured}} of {{total}} measured case(s).', {
                 measured: summary.countersRecorded,
                 total: summary.cases.length,

@@ -1248,11 +1248,11 @@ func (r *ApplicationsRepo) copyVersionTools(ctx context.Context, tx pgx.Tx, sche
 	if err != nil {
 		return err
 	}
-	columns, values := "entity_version_id, entity_type, tool_id, selected_tools, created_at",
-		"target.id, mapping.entity_type, mapping.tool_id, mapping.selected_tools, now() AT TIME ZONE 'UTC'"
+	columns, values := "entity_version_id, entity_type, tool_id, selected_tools, keep_ready, created_at",
+		"target.id, mapping.entity_type, mapping.tool_id, mapping.selected_tools, mapping.keep_ready, now() AT TIME ZONE 'UTC'"
 	if hasEntityID {
-		columns, values = "entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at",
-			"target.id, mapping.entity_id, mapping.entity_type, mapping.tool_id, mapping.selected_tools, now() AT TIME ZONE 'UTC'"
+		columns, values = "entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at",
+			"target.id, mapping.entity_id, mapping.entity_type, mapping.tool_id, mapping.selected_tools, mapping.keep_ready, now() AT TIME ZONE 'UTC'"
 	}
 	_, err = tx.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.entity_tool_mapping (%s)

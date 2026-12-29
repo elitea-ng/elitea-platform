@@ -347,6 +347,11 @@ func (s *AdmissionService) Submit(
 		return executionapp.AdmissionOutcome{}, err
 	}
 	request.Input = stamped
+	stamped, err = stampRunClock(request.Input, s.now())
+	if err != nil {
+		return executionapp.AdmissionOutcome{}, err
+	}
+	request.Input = stamped
 	bundle, binding, err := s.factory.Build(
 		ctx, request.Input, request.ClientStreamID, request.ClientMessageID,
 		request.SIOEvent,

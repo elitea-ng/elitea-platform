@@ -65,6 +65,12 @@ export const RuntimeCapabilities = zod
       .describe(
         "The languages the deployment's code sandbox serves, the ones the agents' Code sandbox tool (internal tool pyodide) offers: any of python, javascript, typescript and rust. Empty when the deployment has no code sandbox, in which case internal_tools.pyodide is false.\n",
       ),
+    internal_tool_tokens: zod
+      .record(zod.string(), zod.int().min(1))
+      .optional()
+      .describe(
+        "About how many tokens the tool definitions of each built-in module add to a model request (ADR-0073), by the names of `internal_tools`. A module without a measured size is left out. The estimate is the size of the definitions in bytes times 3/8; the server is the only place that computes it.\n",
+      ),
     allow_project_own_llms: zod
       .boolean()
       .optional()

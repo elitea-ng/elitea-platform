@@ -29,7 +29,7 @@ const TRACE_ID = /^(?!0{32})[0-9a-f]{32}$/;
  * http.ts imports this module, so this one depends on nothing of http.ts (no
  * import cycle). It is structurally the same type.
  */
-type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string; traceId?: string; retryAfterSeconds?: number };
+type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string; traceId?: string; retryAfterSeconds?: number; previewId?: string };
 
 /** `Retry-After` of a 429, in whole seconds (the delta form only; a date is not read), or `undefined`. */
 function retryAfterSecondsOf(response: Response): number | undefined {
@@ -37,6 +37,12 @@ function retryAfterSecondsOf(response: Response): number | undefined {
   const raw = response.headers.get('retry-after')?.trim() ?? '';
   const seconds = /^\d{1,6}$/.test(raw) ? Number(raw) : Number.NaN;
   return Number.isSafeInteger(seconds) ? seconds : undefined;
+}
+
+/** `Elitea-Preview-Id` of a refused preview of an upload (issue 3920): the kept upload to ask again about, when the answer names one. */
+function previewIdOf(response: Response): string | undefined {
+  const raw = response.headers.get('elitea-preview-id')?.trim() ?? '';
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw) ? raw : undefined;
 }
 
 /** A value that can be shown and copied as a reference, or `undefined`. */
@@ -80,6 +86,7 @@ export function httpFailure(response: Response, body: unknown): HttpStatusFailur
   // A trace id is kept only beside a reference: it is never the id a person quotes alone.
   const traceId = supportRef !== undefined ? bodyTraceId(body) : undefined;
   const retryAfterSeconds = retryAfterSecondsOf(response);
+  const previewId = previewIdOf(response);
   if (supportRef !== undefined) {
     const ids: FailureIds = { ref: supportRef, traceId };
     last = { ...ids, at: Date.now() };
@@ -94,6 +101,7 @@ export function httpFailure(response: Response, body: unknown): HttpStatusFailur
     ...(supportRef !== undefined ? { supportRef } : {}),
     ...(traceId !== undefined ? { traceId } : {}),
     ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+    ...(previewId !== undefined ? { previewId } : {}),
   };
 }
 

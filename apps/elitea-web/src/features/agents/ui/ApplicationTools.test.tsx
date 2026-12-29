@@ -74,7 +74,6 @@ describe('ApplicationTools', () => {
         internalTools={[]}
         onInternalToolsChange={onInternalToolsChange}
         renderToolCard={() => null}
-        hidePythonSandbox={false}
       />,
       'proj-1',
     );

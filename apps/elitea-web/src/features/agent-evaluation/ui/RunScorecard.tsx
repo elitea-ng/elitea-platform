@@ -86,7 +86,7 @@ function ScorecardBody({ projectId, scorecard, liveRun }: ScorecardBodyProps): R
   const dimensionNames = dimensionNamesOf(scorecard.run);
   return (
     <>
-      <Typography variant="bodySmall" color="text.secondary" data-testid="scorecard-progress">
+      <Typography variant="bodySmall" data-testid="scorecard-progress">
         {t('features.agentEvaluation.runs.progress', '{{done}} of {{total}} case(s)', {
           done: liveRun?.progress.done ?? 0,
           total: liveRun?.progress.total ?? 0,
@@ -105,7 +105,7 @@ function ScorecardBody({ projectId, scorecard, liveRun }: ScorecardBodyProps): R
         — no tools, no toolkits, no memory — so a reader must not take these
         numbers for a measurement of the whole agent.
       */}
-      <Typography variant="bodySmall" color="text.secondary" data-testid="scorecard-execution-mode">
+      <Typography variant="bodySmall" data-testid="scorecard-execution-mode">
         {scorecard.run.execution_mode === 'predict_blocking'
           ? t(
               'features.agentEvaluation.scorecard.predictBlocking',
@@ -140,11 +140,11 @@ function ScorecardBody({ projectId, scorecard, liveRun }: ScorecardBodyProps): R
       */}
       {scorecard.unavailable.length > 0 && (
         <Box data-testid="scorecard-unavailable">
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t('features.agentEvaluation.scorecard.unavailableTitle', 'Not served by this release:')}
           </Typography>
           {scorecard.unavailable.map((gap) => (
-            <Typography key={gap.key} variant="bodySmall" color="text.secondary">
+            <Typography key={gap.key} variant="bodySmall">
               {gap.reason}
             </Typography>
           ))}

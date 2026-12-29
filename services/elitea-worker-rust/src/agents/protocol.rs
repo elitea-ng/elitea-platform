@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use elitea_agent_runtime::run_clock::RunClock;
 use elitea_object_ids::{ApplicationId, ParticipantId};
 use prost::Message;
 use serde_json::{Map, Value};
@@ -147,6 +148,22 @@ mod chat_history_ref_tests {
         assert!(refs[0].readers_own);
         assert!(chat_history_refs(&[reference(id)], 2).is_err());
         assert!(chat_history_refs(&[reference("not-a-uuid")], 1).is_err());
+    }
+
+    /// ADR-0073, story 4812: the model's "Tools in requests" travels with its
+    /// limits and reaches the worker's own limits, true or false.
+    #[test]
+    fn the_send_all_setting_of_the_model_is_mapped() {
+        use crate::protocol::elitea::runtime::v1::ModelContextLimitsV1;
+        for flag in [true, false] {
+            let limits = super::model_context_limits(ModelContextLimitsV1 {
+                context_window_tokens: 32000,
+                max_output_tokens: 1000,
+                send_all_tools: flag,
+                ..Default::default()
+            });
+            assert_eq!(limits.send_all_tools, flag);
+        }
     }
 
     /// Main's contextview test pins the same vector.
@@ -558,8 +575,9 @@ pub fn request_from(
     };
     let tools = json_list(&message.tools, "the agent tools must be a list")
         .map_err(|error| error.in_input_field(InputLimitField::ToolConfiguration))?;
-    let application = application_object(&message.application)
+    let mut application = application_object(&message.application)
         .map_err(|error| error.in_input_field(InputLimitField::AgentSettings))?;
+    let run_clock = take_run_clock(&mut application);
     let internal_tools = string_list(
         &message.internal_tools,
         "the agent internal tools must contain only strings",
@@ -754,6 +772,9 @@ pub fn request_from(
                 .as_deref()
                 .map(image_generation_model)
                 .transpose()?,
+            keep_ready_toolkits: message.keep_ready_toolkits,
+            keep_ready_modules: message.keep_ready_modules,
+            run_clock: Some(run_clock),
             project_context: message.project_context.map(|context| {
                 super::request::ProjectContextSnapshot {
                     id: context.id,
@@ -1116,6 +1137,7 @@ fn model_context_limits(
         context_window_fallback: limits.context_window_fallback,
         max_output_fallback: limits.max_output_fallback,
         max_input_tokens: limits.max_input_tokens,
+        send_all_tools: limits.send_all_tools,
     }
 }
 
@@ -1290,6 +1312,24 @@ fn string_list(raw: &[u8], shape_error: &'static str) -> Result<Vec<String>, Age
             _ => Err(AgentProtocolError::InvalidInput(shape_error)),
         })
         .collect()
+}
+
+/// The member of the application object that holds the run's date.
+const RUN_CLOCK_MEMBER: &str = "run_clock";
+
+/// Take the date Main fixed for the run (issue 4932) out of the application
+/// object, so that nothing after this reads or publishes it as a part of the
+/// agent. Main carries it there and not in a field of the input message,
+/// because a worker refuses an input with a field it does not know. A run
+/// without one, or with a value that is not a date and a zone, gets the
+/// worker's own UTC date, once here, so the run has one date.
+fn take_run_clock(application: &mut Map<String, Value>) -> RunClock {
+    let member = application.remove(RUN_CLOCK_MEMBER);
+    let text = |name: &str| member.as_ref()?.get(name)?.as_str();
+    text("local_date")
+        .zip(text("time_zone"))
+        .and_then(|(date, zone)| RunClock::from_wire(date, zone))
+        .unwrap_or_else(RunClock::utc_now)
 }
 
 fn validate_application_identity(

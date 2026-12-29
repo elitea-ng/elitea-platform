@@ -243,7 +243,6 @@ async fn the_plan_is_bounded_and_a_refusal_writes_nothing() {
         json!({"title": "T", "steps": [1]}),
         json!({"title": 7, "steps": ["a"]}),
         json!({"steps": [{"step": "a", "status": "done"}]}),
-        json!({"steps": [{"step": "a"}]}),
         json!({"steps": ["a"], "explanation": "e".repeat(MAX_EXPLANATION_CHARS + 1)}),
         json!({"steps": [
             {"step": "a", "status": "in_progress"},
@@ -776,4 +775,100 @@ fn a_delta_without_a_plan_entry_is_no_plan_update() {
     assert_eq!(plan_update(&deleted), Some(Value::Null));
     let unrelated = HashMap::from([("other".to_owned(), json!(1))]);
     assert!(plan_update(&unrelated).is_none());
+}
+
+/// The shapes a model writes for a step (4 of 5 runs of one task repeated the
+/// refused call to the step limit): the first step was valid, the second one
+/// had its text in `description`, a stray `type` and no status.
+#[tokio::test]
+async fn a_step_whose_text_stands_in_one_known_key_is_read() {
+    let tools = tools().await;
+    for (args, expected) in [
+        (
+            json!({"steps": [
+                {"status": "in_progress", "step": "x"},
+                {"description": "share", "type": "string"}
+            ]}),
+            ["x", "share"],
+        ),
+        (
+            json!({"steps": [{"title": "a", "type": "pending"}, {"text": "b"}]}),
+            ["a", "b"],
+        ),
+        (
+            json!({"steps": [{"content": "a", "extra": 1}, "b"]}),
+            ["a", "b"],
+        ),
+    ] {
+        let ctx = context();
+        let answer = call(&tools, &ctx, "update_plan", args.clone()).await;
+        assert!(answer.starts_with("Plan "), "{args}: {answer}");
+        for text in expected {
+            assert!(answer.contains(text), "{args}: {answer}");
+        }
+    }
+    let ctx = context();
+    let answer = call(
+        &tools,
+        &ctx,
+        "update_plan",
+        json!({"steps": [{"status": "in_progress", "step": "x"}, {"description": "y"}]}),
+    )
+    .await;
+    assert!(answer.contains("1 in progress"), "{answer}");
+}
+
+/// Captured: a 12B model wrote `description` and `title` in every step, was
+/// refused for it 24 times in a row and wrote the same plan each time.
+#[tokio::test]
+async fn a_step_with_its_text_in_two_keys_is_read_by_the_first() {
+    let tools = tools().await;
+    let ctx = context();
+    let answer = call(
+        &tools,
+        &ctx,
+        "update_plan",
+        json!({"steps": [
+            {"description": "Group by region", "status": "pending", "title": "Group"},
+            {"step": "Publish", "title": "Other"},
+            {"step": 3, "description": "Count", "title": ""}
+        ]}),
+    )
+    .await;
+    assert!(!answer.starts_with("Error updating plan"), "{answer}");
+    assert!(answer.contains("Group by region"), "{answer}");
+    assert!(answer.contains("Publish"), "{answer}");
+    assert!(answer.contains("Count"), "{answer}");
+}
+
+/// A refused step is named by its place, says what is wrong and shows one
+/// correct step; the status stays strict where it is written.
+#[tokio::test]
+async fn a_refused_step_is_named_with_the_reason_and_an_example() {
+    let tools = tools().await;
+    for (args, reason) in [
+        (
+            json!({"steps": ["a", {"type": "string"}]}),
+            "step 2 of 2 has no text",
+        ),
+        (
+            json!({"steps": [{"step": 3}]}),
+            "has \"step\" that is not a string",
+        ),
+        (
+            json!({"steps": ["a", {"step": "b", "status": "done"}]}),
+            "step 2 of 2 has status \"done\"",
+        ),
+        (json!({"steps": [7]}), "step 1 of 1 is a number"),
+    ] {
+        let ctx = context();
+        let answer = call(&tools, &ctx, "update_plan", args.clone()).await;
+        assert!(answer.starts_with("Error updating plan: "), "{answer}");
+        assert!(answer.contains(reason), "{args}: {answer}");
+        assert!(
+            answer.contains(r#"{"step": "Write the report", "status": "pending"}"#),
+            "{answer}"
+        );
+        assert!(delta(&ctx).is_empty(), "a refused plan writes nothing");
+    }
 }

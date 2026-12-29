@@ -62,6 +62,13 @@ export const getListSecretsResponseMock = (): SecretListItem[] =>
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     is_default: faker.datatype.boolean(),
+    allowed_hosts: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 32 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 261 } })),
+      undefined,
+    ]),
   }));
 
 export const getCreateSecretResponseMock = (
@@ -70,6 +77,13 @@ export const getCreateSecretResponseMock = (
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   is_default: faker.datatype.boolean(),
+  allowed_hosts: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 32 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 261 } })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -90,6 +104,13 @@ export const getShowSecretResponseMock = (
   is_default: faker.datatype.boolean(),
   is_hidden: faker.datatype.boolean(),
   value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  allowed_hosts: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 32 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 261 } })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -99,6 +120,13 @@ export const getUpdateSecretResponseMock = (
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   is_default: faker.datatype.boolean(),
+  allowed_hosts: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 32 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 261 } })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -141,6 +169,13 @@ export const getShowSecretWithoutModeResponseMock = (
   is_default: faker.datatype.boolean(),
   is_hidden: faker.datatype.boolean(),
   value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  allowed_hosts: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 32 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 261 } })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 

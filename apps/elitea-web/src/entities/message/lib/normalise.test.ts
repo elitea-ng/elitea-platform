@@ -72,6 +72,12 @@ describe('normaliseUserMessage', () => {
     });
   });
 
+  it('marks a writer a restore made from a name, shows no avatar, and marks the message as restored', () => {
+    const users: readonly MessageAuthorWire[] = [{ id: 'u1', meta: { user_name: 'Ada', restored_from_backup: true } }];
+    const result = normaliseUserMessage({ ...baseGroup, meta: { restored_from_backup: true } }, users, []);
+    expect(result).toMatchObject({ name: 'Ada', avatar: '', writerRestored: true, restoredFromBackup: true });
+  });
+
   it('resolves the author across the two id spellings on the wire', () => {
     // The Go transcript endpoint states author_participant_id as a NUMBER
     // and the Go participants payload serialises participant ids as numbers

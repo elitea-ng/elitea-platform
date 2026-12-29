@@ -1432,7 +1432,7 @@ nodes:
     transition: END
 "#;
     let saved_def = PipelineDefinition::from_yaml(saved_db_yaml).expect("saved DB pipeline");
-    assert_eq!(saved_def.durable_tool_refusal(), None);
+    assert_eq!(PipelineDefinition::durable_tool_refusal(), None);
     assert!(saved_def.db_node_ids().contains("q1"));
 }
 

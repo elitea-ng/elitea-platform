@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "ברירת המחדל היא מופעל",
   "features.cloudExecutorSwitch.option.off": "כבוי",
   "features.cloudExecutorSwitch.option.on": "מופעל",
-  "features.cloudExecutorSwitch.platformOff": "המבצע בענן כבוי בפריסה הזו, ולכן שליחה לענן כבויה בכל פרויקט. מנהל מערכת יכול להפעיל אותו תחת ניהול, הגדרות תצורה, מבצע בענן.",
+  "features.cloudExecutorSwitch.platformOff": "המבצע בענן כבוי בפריסה הזו, ולכן שליחה לענן כבויה בכל פרויקט. מנהל מערכת יכול להפעיל אותו בקונסולה › פלטפורמה › יישומי לקוח › הגדרות.",
   "features.cloudExecutorSwitch.project.section": "שליחה לענן (מבצע בענן)",
   "features.cloudExecutorSwitch.readOnly.project": "רק מנהל הפרויקט יכול לשנות זאת.",
   "features.cloudExecutorSwitch.source.default": "לפי ברירת המחדל של פרויקטים",

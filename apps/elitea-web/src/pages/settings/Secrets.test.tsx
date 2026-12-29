@@ -233,7 +233,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     // exactly one.
     await waitFor(() => {
       expect(screen.queryAllByTestId(SECRETS_SKELETON_TESTID)).toHaveLength(0);
-      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(2);
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(3); // name, value, allowed hosts
       expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     });
 
@@ -246,7 +246,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
       expect(created).toHaveLength(1);
     });
     expect(created[0]!.url).toContain('/api/v2/secrets/secrets/default/proj-1');
-    expect(created[0]!.body).toEqual({ name: 'API_KEY', value: 's3cret' });
+    expect(created[0]!.body).toEqual({ name: 'API_KEY', value: 's3cret', allowed_hosts: [] });
   }, testTimeout(20_000));
 
   /**
@@ -279,7 +279,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
       expect(listCalls).toBeGreaterThan(0);
     });
     await waitFor(() => {
-      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(2);
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(3); // name, value, allowed hosts
     });
     const [nameInput, valueInput] = within(screen.getByRole('grid')).getAllByRole('textbox');
     expect(nameInput).toHaveValue(expected);
@@ -512,7 +512,7 @@ describe('SecretsContent — a failed list shows an error state (UI-UX-1(b))', (
     await waitFor(() => {
       expect(screen.getAllByText('API_KEY').length).toBeGreaterThan(0);
       // Exactly ONE new row from the flag: a name and a value input.
-      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(2);
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(3); // name, value, allowed hosts
     });
     // The create control is back once the list has loaded.
     expect(screen.getByRole('button', { name: 'Create new secret' })).toBeInTheDocument();

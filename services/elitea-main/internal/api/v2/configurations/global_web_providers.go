@@ -152,8 +152,12 @@ type WebProvider struct {
 	// the vault rather than in the row; an unsealed key is a finding.
 	KeySet bool `json:"key_set"`
 	Sealed bool `json:"sealed"`
-	// StatusOK is the admission column of the row; false for a provider with
-	// no row.
+	// StatusOK reads "in order": a key is set and sealed in the vault. It is
+	// derived from the row's own data, not from the `status_ok` column: the
+	// column is the AI provider admission (provider_admission.go), which
+	// manages no web provider row, so it stays false for every one of them
+	// and nothing that reads a web key asks for it. False for a provider with
+	// no row or no key.
 	StatusOK  bool                      `json:"status_ok"`
 	ConfigID  objectids.ConfigurationID `json:"config_id,omitzero"`
 	UpdatedAt string                    `json:"updated_at,omitempty"`
@@ -180,7 +184,7 @@ func shodanWebProvider() WebProvider {
 }
 
 const listWebProviderRowsSQL = `
-	SELECT id, type, data, status_ok, created_at, updated_at
+	SELECT id, type, data, created_at, updated_at
 	  FROM %s.configuration
 	 WHERE type = ANY($1) AND shared = true
 	 ORDER BY seq`
@@ -213,10 +217,9 @@ func (h *Handler) readWebProviders(ctx context.Context) ([]WebProvider, error) {
 			id                   objectids.ConfigurationID
 			configurationType    string
 			data                 []byte
-			statusOK             bool
 			createdAt, updatedAt *time.Time
 		)
-		if err := rows.Scan(&id, &configurationType, &data, &statusOK, &createdAt, &updatedAt); err != nil {
+		if err := rows.Scan(&id, &configurationType, &data, &createdAt, &updatedAt); err != nil {
 			return nil, err
 		}
 		if _, taken := found[configurationType]; taken {
@@ -227,7 +230,6 @@ func (h *Handler) readWebProviders(ctx context.Context) ([]WebProvider, error) {
 			continue
 		}
 		item := webProviderReport(surface, data)
-		item.StatusOK = statusOK
 		item.ConfigID = id
 		if stamp := updatedAt; stamp != nil {
 			item.UpdatedAt = stamp.UTC().Format(time.RFC3339)
@@ -262,6 +264,7 @@ func webProviderReport(surface webProviderSurface, raw []byte) WebProvider {
 	key, _ := data["api_key"].(string)
 	item.KeySet = strings.TrimSpace(key) != ""
 	item.Sealed = item.KeySet && strings.HasPrefix(strings.TrimSpace(key), "{{secret.")
+	item.StatusOK = item.Sealed
 	return item
 }
 

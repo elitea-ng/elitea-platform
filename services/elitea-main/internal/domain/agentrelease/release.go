@@ -157,6 +157,12 @@ type ToolkitPin struct {
 	SelectedTools          json.RawMessage    `json:"selected_tools"`
 	Configurations         []ConfigurationPin `json:"configurations"`
 	CredentialReferenceIDs []string           `json:"credential_reference_ids"`
+	// KeepReady is "Keep ready" of the link when the release was recorded
+	// (ADR-0073). A run of the release reads it from here, not from the
+	// version row, which a rollback or an unpublish and an edit can change.
+	// Left out when off, so the pins of an earlier release are the bytes
+	// they were.
+	KeepReady bool `json:"keep_ready,omitempty"`
 }
 
 // CanonicalJSON decodes raw (numbers kept as written) and encodes it again

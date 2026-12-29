@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "Standard ist ein",
   "features.cloudExecutorSwitch.option.off": "Aus",
   "features.cloudExecutorSwitch.option.on": "Ein",
-  "features.cloudExecutorSwitch.platformOff": "Der Cloud-Executor ist für diese Bereitstellung deaktiviert, daher ist „An die Cloud senden“ in jedem Projekt aus. Ein Administrator kann ihn unter Admin, Konfiguration, Cloud-Executor aktivieren.",
+  "features.cloudExecutorSwitch.platformOff": "Der Cloud-Executor ist für diese Bereitstellung deaktiviert, daher ist „An die Cloud senden“ in jedem Projekt aus. Ein Administrator kann ihn unter Konsole › Plattform › Client-Anwendungen › Einstellungen aktivieren.",
   "features.cloudExecutorSwitch.project.section": "An die Cloud senden (Cloud-Executor)",
   "features.cloudExecutorSwitch.readOnly.project": "Nur ein Projektadministrator kann dies ändern.",
   "features.cloudExecutorSwitch.source.default": "Folgt dem Standard für Projekte",

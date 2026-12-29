@@ -431,10 +431,11 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
-			t.name, t.type, t.settings
+			t.name, t.type, t.settings, etm.keep_ready
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
-		WHERE etm.entity_version_id = $1`, s, s), versionID)
+		WHERE etm.entity_version_id = $1
+		ORDER BY etm.id`, s, s), versionID)
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
@@ -442,7 +443,8 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
-			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
+			var keepReady bool
+			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig, &keepReady); err != nil {
 				continue
 			}
 			var selectedTools any
@@ -464,6 +466,10 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 			}
 			if tType != nil {
 				tool["type"] = *tType
+			}
+			if keepReady {
+				// "Keep ready" (ADR-0073), only when on: absent reads as off.
+				tool["keep_ready"] = true
 			}
 			if config != nil {
 				tool["config"] = config
@@ -2405,10 +2411,11 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
-			t.name, t.type, t.settings
+			t.name, t.type, t.settings, etm.keep_ready
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
-		WHERE etm.entity_version_id = $1`, s, s), versionID)
+		WHERE etm.entity_version_id = $1
+		ORDER BY etm.id`, s, s), versionID)
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
@@ -2416,7 +2423,8 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
-			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
+			var keepReady bool
+			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig, &keepReady); err != nil {
 				continue
 			}
 			var selectedTools any
@@ -2447,6 +2455,10 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 			}
 			if tType != nil {
 				tool["type"] = *tType
+			}
+			if keepReady {
+				// "Keep ready" (ADR-0073), only when on: absent reads as off.
+				tool["keep_ready"] = true
 			}
 			tools = append(tools, tool)
 		}
@@ -2698,7 +2710,7 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 				continue
 			}
 			if strings.HasPrefix(sv, "{{secret.") {
-				resolved, err := secretsHandler.ResolveSecretValue(ctx, projectID, sv)
+				resolved, err := secretsHandler.ResolveSecretValueReturned(ctx, projectID, sv)
 				if err == nil {
 					data[dk] = resolved
 				}

@@ -30,6 +30,8 @@ struct ChildModel {
     offered: Mutex<Vec<Vec<String>>>,
     /// The first user text of each request: the task as the child got it.
     tasks: Mutex<Vec<String>>,
+    /// Every user text of each request, in order (the platform note too).
+    seen: Mutex<Vec<Vec<String>>>,
     calls: AtomicUsize,
     /// Set when a `hang` call is dropped (its child was stopped).
     dropped: Arc<AtomicBool>,
@@ -154,13 +156,29 @@ impl Llm for ChildModel {
         _stream: bool,
     ) -> adk_core::Result<LlmResponseStream> {
         let n = self.calls.fetch_add(1, Ordering::SeqCst);
-        let mut offered: Vec<String> = request.tools.keys().cloned().collect();
+        // The two tools of tools on demand (ADR-0073) are bound to every
+        // child; what a child may do is what is left.
+        let mut offered: Vec<String> = request
+            .tools
+            .keys()
+            .filter(|name| {
+                name.as_str() != crate::tool_deferral::READ_TOOLS
+                    && name.as_str() != crate::tool_deferral::CALL_TOOL
+            })
+            .cloned()
+            .collect();
         offered.sort();
         self.offered.lock().unwrap().push(offered);
         let texts = user_texts(&request);
         let task = texts.first().cloned().unwrap_or_default();
         self.tasks.lock().unwrap().push(task.clone());
-        let latest = texts.last().cloned().unwrap_or_default();
+        self.seen.lock().unwrap().push(texts.clone());
+        // A model reads the message, not the platform's note beside it.
+        let latest = texts
+            .iter()
+            .rfind(|text| !text.starts_with("[Platform note"))
+            .cloned()
+            .unwrap_or_default();
         let mut words = latest.split_whitespace();
         Ok(match words.next() {
             Some("answer") => {
@@ -276,6 +294,8 @@ struct TestHost {
     accepts_briefs: AtomicBool,
     /// The model each binding named (`None`: the parent's).
     models: Mutex<Vec<Option<String>>>,
+    /// The run's date (issue 4932), when a test sets one.
+    run_clock: Mutex<Option<crate::run_clock::RunClock>>,
 }
 
 /// The models [`TestHost`] admits for a child (#1825).
@@ -298,12 +318,17 @@ impl TestHost {
             checkouts: AtomicUsize::new(0),
             accepts_briefs: AtomicBool::new(false),
             models: Mutex::new(Vec::new()),
+            run_clock: Mutex::new(None),
         })
     }
 }
 
 #[async_trait]
 impl SubAgentHost for TestHost {
+    fn run_clock(&self) -> Option<crate::run_clock::RunClock> {
+        self.run_clock.lock().unwrap().clone()
+    }
+
     fn bind_model(
         &self,
         _child: &ChildIdentity,
@@ -660,6 +685,49 @@ async fn child_toolset_is_read_only_only() {
     assert_eq!(wait_results(&responses)[0]["status"], "completed");
     let offered = host.model.offered.lock().unwrap().clone();
     assert_eq!(offered, [vec!["look".to_owned()]]);
+}
+
+/// Issue 4932: every message a child receives carries the run's date, as a last
+/// part; the same bytes whatever the call.
+#[tokio::test]
+async fn a_childs_message_carries_the_date_of_the_run() {
+    let host = TestHost::new();
+    *host.run_clock.lock().unwrap() =
+        crate::run_clock::RunClock::from_wire("2026-12-28", "Asia/Tokyo");
+    let children = subagents(&host);
+    let responses = run_parent(
+        "parent",
+        &children,
+        spawn_then_wait(vec!["answer 1 fine".into()]),
+    )
+    .await;
+    assert_eq!(wait_results(&responses)[0]["status"], "completed");
+    let seen = host.model.seen.lock().unwrap().clone();
+    let first = seen.first().expect("the child was called");
+    assert_eq!(
+        first.last().map(String::as_str),
+        Some("[Platform note, not part of the message: sent on Monday, 2026-12-28 (Asia/Tokyo).]")
+    );
+    assert!(first.len() >= 2 && !first[0].starts_with("[Platform note"));
+}
+
+/// Without a clock the child's message is as it was.
+#[tokio::test]
+async fn a_childs_message_has_no_note_without_a_run_clock() {
+    let host = TestHost::new();
+    let children = subagents(&host);
+    run_parent(
+        "parent",
+        &children,
+        spawn_then_wait(vec!["answer 1 fine".into()]),
+    )
+    .await;
+    let seen = host.model.seen.lock().unwrap().clone();
+    assert!(
+        seen.iter()
+            .flatten()
+            .all(|text| !text.starts_with("[Platform note"))
+    );
 }
 
 /// The regression test: without the read-only filter the child would be

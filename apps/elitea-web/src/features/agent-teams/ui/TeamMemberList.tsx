@@ -110,7 +110,7 @@ function MemberActions({ draft, index, name, onChange }: { readonly draft: TeamD
 export function TeamMemberList({ draft, avatars, renderAvatar, onChange }: TeamMemberListProps): ReactNode {
   if (draft.members.length === 0) {
     return (
-      <Typography variant="bodySmall" color="text.secondary" data-testid="agent-team-edit-empty">
+      <Typography variant="bodySmall" data-testid="agent-team-edit-empty">
         {t('features.agentTeams.edit.noMembers', 'No agents yet. Add the agents this team starts with.')}
       </Typography>
     );

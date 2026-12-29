@@ -552,7 +552,13 @@ func actionRows() []Action {
 	// whatever the outcome (seeded_only names are never a token scope).
 	agentic := section("agentic_administration", AdminAuthUsersSuperAdmin).elevation(deny).tokenNever()
 	coding := section("coding_clients", AdminAuthUsersSuperAdmin).elevation(deny).tokenNever()
+	backups := section("project_backups", PlatformConfigManage)
+	// The default_secrets section: turning the host requirement off is
+	// dangerous (issue 4105), any other save is an ordinary one.
+	secretDefaults := section("default_secrets", PlatformConfigManage)
 	rows = append(rows,
+		backups.outcome(ClassifyProjectBackups, OutcomeWiden).dangerous(),
+		backups.outcome(ClassifyProjectBackups, OutcomeNarrow),
 		coding.outcome(ClassifyCodingClients, OutcomeWiden).dangerous(),
 		coding.outcome(ClassifyCodingClients, OutcomeNarrow),
 		section("agent_lifecycle", AgentsGovernanceManage),
@@ -580,7 +586,8 @@ func actionRows() []Action {
 		section("code_packages", AgentsGovernanceManage),
 		section("credential_review", AgentsGovernanceManage),
 		section("dedicated_banner", PlatformConfigManage),
-		section("default_secrets", PlatformConfigManage),
+		secretDefaults.outcome(ClassifySecretHostsRequirement, OutcomeOff).dangerous(),
+		secretDefaults.outcome(ClassifySecretHostsRequirement, OutcomeOther),
 		section("delegation", AgentsGovernanceManage),
 		section("email", PlatformEmailManage).elevation(deny),
 		section("entitlement_export", EntitlementsExportManage),

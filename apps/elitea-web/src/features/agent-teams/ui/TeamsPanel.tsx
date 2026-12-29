@@ -56,7 +56,7 @@ export function TeamsPanel(props: TeamsPanelProps): ReactNode {
   if (!abilities.canList) {
     return (
       <Box sx={panelSx}>
-        <Typography variant="bodyMedium" color="text.secondary" data-testid="agent-teams-forbidden">
+        <Typography variant="bodyMedium" data-testid="agent-teams-forbidden">
           {t('features.agentTeams.forbidden', 'You do not have access to this project\'s teams.')}
         </Typography>
       </Box>
@@ -113,7 +113,7 @@ type TeamsListProps = TeamsPanelProps & { readonly projectId: string; readonly a
 function TeamsHeader({ canCreate, onCreate, actions }: { readonly canCreate: boolean; readonly onCreate: () => void; readonly actions: ReactNode }): ReactNode {
   return (
     <Box sx={headerSx}>
-      <Typography variant="bodyMedium" color="text.secondary" sx={introSx}>
+      <Typography variant="bodyMedium" sx={introSx}>
         {t('features.agentTeams.intro', 'A team is a saved set of agents with its lead. Start a conversation with all of them at once.')}
       </Typography>
       <Box sx={headerActionsSx}>
@@ -200,7 +200,7 @@ function TeamsList({ projectId, abilities, onStarted, creating, onCreatingChange
       )}
       {list.hasMore && (
         <Box sx={moreSx}>
-          <Typography variant="bodySmall" color="text.secondary" data-testid="agent-teams-count">
+          <Typography variant="bodySmall" data-testid="agent-teams-count">
             {t('features.agentTeams.shownOf', 'Showing {{shown}} of {{total}} teams', { shown: teams.length, total: list.total })}
           </Typography>
           <BaseBtn variant="outlined" disabled={list.loadingMore} onClick={list.loadMore} data-testid="agent-teams-more">

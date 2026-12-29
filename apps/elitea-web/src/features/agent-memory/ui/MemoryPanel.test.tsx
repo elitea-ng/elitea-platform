@@ -62,6 +62,28 @@ describe('MemoryPanel', () => {
     await waitFor(() => expect(patched).toEqual({ status: 'active' }));
   });
 
+  it('approves every waiting entry with Approve all, calling again while the server says more', async () => {
+    const bodies: unknown[] = [];
+    mockList();
+    server.use(
+      http.post(`${BASE}/elitea_core/agent_memory_approvals/prompt_lib/:projectId/:applicationId`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(bodies.length < 2 ? { approved: 200, more: true } : { approved: 5, more: false });
+      }),
+    );
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    await userEvent.click(await screen.findByTestId('agent-memory-approve-all'));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(await screen.findByTestId('agent-memory-notice')).toHaveTextContent('205 memories approved.');
+  });
+
+  it('shows no Approve all to a person who may not approve', async () => {
+    mockList({ manager: false });
+    renderWithMemoryProviders(<MemoryPanel projectId={'00000001-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} />);
+    await screen.findByTestId('agent-memory-row-00000007-0000-4000-8001-000000000000');
+    expect(screen.queryByTestId('agent-memory-approve-all')).not.toBeInTheDocument();
+  });
+
   it('sends the search as the query', async () => {
     const queries: string[] = [];
     mockList({ onQuery: (params) => queries.push(params.get('query') ?? '') });

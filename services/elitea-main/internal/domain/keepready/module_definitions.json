@@ -1,0 +1,32 @@
+{
+  "formula": "tokens = bytes * 3 / 8, rounded up",
+  "modules": {
+    "ask_user": {
+      "bytes": 1168
+    },
+    "attachments": {
+      "bytes": 2195
+    },
+    "data_analysis": {
+      "bytes": 18252
+    },
+    "image_generation": {
+      "bytes": 1073
+    },
+    "planner": {
+      "bytes": 1677
+    },
+    "project_context_builder": {
+      "bytes": 640
+    },
+    "pyodide": {
+      "bytes": 1233
+    },
+    "skills_builder": {
+      "bytes": 723
+    },
+    "subagents": {
+      "bytes": 3892
+    }
+  }
+}

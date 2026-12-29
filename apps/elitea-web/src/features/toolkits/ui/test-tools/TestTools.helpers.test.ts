@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ToolkitChatMessage } from '../../lib/hooks/useToolkitChat.types';
 
-import { getMessageContentForCopy, resolveDefaultValue } from './TestTools.helpers';
+import { getMessageContentForCopy, resolveDefaultValue, toolParamsToSend } from './TestTools.helpers';
 
 function indexMessage(overrides: Partial<ToolkitChatMessage> = {}): ToolkitChatMessage {
   return {
@@ -149,5 +149,47 @@ describe('resolveDefaultValue', () => {
 
   it('ignores an anyOf array-branch entry with no default of its own (falls through to null-branch / type default)', () => {
     expect(resolveDefaultValue({ anyOf: [{ type: 'array' }], type: 'string' })).toBe('');
+  });
+});
+
+describe('toolParamsToSend', () => {
+  const schema = {
+    required: ['query'],
+    properties: {
+      query: { type: 'string' },
+      country: { type: 'string' },
+      freshness: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+      exclude_domains: { type: 'array' },
+      safe_search: { type: 'boolean' },
+      strict: { type: 'boolean', default: true },
+      max_results: { type: 'integer', default: 5 },
+      offset: { type: 'integer' },
+    },
+  };
+
+  it('does not send an optional field the person left empty', () => {
+    const untouched = { query: 'tokio', country: '', freshness: null, exclude_domains: [], safe_search: false, strict: true, max_results: 5, offset: null };
+    expect(toolParamsToSend(schema, untouched)).toEqual({ query: 'tokio', strict: true, max_results: 5 });
+  });
+
+  it('counts a value typed and cleared, or only blanks, as empty', () => {
+    expect(toolParamsToSend(schema, { query: 'x', country: '   ', freshness: '' })).toEqual({ query: 'x' });
+  });
+
+  it('sends what the person chose', () => {
+    const chosen = { query: 'x', country: 'DE', freshness: 'week', exclude_domains: ['a.com'], safe_search: true, strict: false, offset: 0 };
+    expect(toolParamsToSend(schema, chosen)).toEqual(chosen);
+  });
+
+  it('sends a box with a schema default that the person unticked, and drops one without a default', () => {
+    expect(toolParamsToSend(schema, { query: 'x', strict: false, safe_search: false })).toEqual({ query: 'x', strict: false });
+  });
+
+  it('always sends a required field, empty or not', () => {
+    expect(toolParamsToSend(schema, { query: '' })).toEqual({ query: '' });
+  });
+
+  it('sends everything it cannot judge when there is no schema', () => {
+    expect(toolParamsToSend(undefined, { a: 'b', c: '' })).toEqual({ a: 'b' });
   });
 });

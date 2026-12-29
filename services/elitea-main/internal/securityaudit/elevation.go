@@ -1,7 +1,9 @@
 package securityaudit
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -157,7 +159,7 @@ type elevationData struct {
 	Action       string           `json:"action"`
 	Source       string           `json:"source"`
 	ElevationID  string           `json:"elevation_id,omitempty"`
-	UserID       objectids.UserID `json:"user_id,omitzero"`
+	UserID       elevationUserRef `json:"user_id,omitzero"`
 	Level        string           `json:"level,omitempty"`
 	Path         string           `json:"path,omitempty"`
 	ReasonCode   string           `json:"reason_code,omitempty"`
@@ -168,6 +170,49 @@ type elevationData struct {
 	CredentialID string           `json:"credential_id,omitempty"`
 }
 
+// elevationUserRef is data.elevation.user_id as it is chained. An event of
+// the data schema v1 written before 9.0 holds a JSON number (the person's old
+// number); the events written since hold the person's GUID as a string. The
+// hash of a stored event covers its bytes, so the form that was written is kept
+// and written back unchanged: a number stays a number, a GUID stays a GUID. A
+// stored row is never converted.
+type elevationUserRef struct {
+	number int64
+	guid   objectids.UserID
+}
+
+// IsZero reports no person; omitzero then leaves the key out.
+func (r elevationUserRef) IsZero() bool { return r.number == 0 && r.guid.IsZero() }
+
+// MarshalJSON writes the form that was read or set: the number or the GUID.
+func (r elevationUserRef) MarshalJSON() ([]byte, error) {
+	if r.number != 0 {
+		return strconv.AppendInt(nil, r.number, 10), nil
+	}
+	return r.guid.MarshalJSON()
+}
+
+// UnmarshalJSON reads the GUID string of a new event or the canonical positive
+// integer of an old one. Anything else (a zero or negative number, a number
+// written another way, a fraction, another JSON type) is an error: a changed
+// row must not decode into the bytes it was chained with.
+func (r *elevationUserRef) UnmarshalJSON(data []byte) error {
+	text := string(data)
+	switch {
+	case text == "null":
+		return nil
+	case len(data) > 0 && data[0] == '"':
+		r.number = 0
+		return r.guid.UnmarshalJSON(data)
+	}
+	number, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || number <= 0 || strconv.FormatInt(number, 10) != text {
+		return errors.New("an elevation user is a GUID string or a positive whole number")
+	}
+	r.number, r.guid = number, objectids.UserID{}
+	return nil
+}
+
 func (c *ElevationChange) data() *elevationData {
 	if c == nil {
 		return nil
@@ -176,7 +221,7 @@ func (c *ElevationChange) data() *elevationData {
 		Action:       string(c.Action),
 		Source:       c.Source,
 		ElevationID:  c.ElevationID,
-		UserID:       c.UserID,
+		UserID:       elevationUserRef{guid: c.UserID},
 		Level:        c.Level,
 		Path:         c.Path,
 		ReasonCode:   c.ReasonCode,

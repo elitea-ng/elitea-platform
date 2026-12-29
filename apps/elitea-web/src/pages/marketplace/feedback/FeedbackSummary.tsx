@@ -36,7 +36,7 @@ function Distribution({ bucket }: { readonly bucket: MarketplaceRatingBucket }):
             {t('marketplace.feedback.starsLabel', '{{count}} stars', { count: row.stars })}
           </Typography>
           <Box aria-hidden="true" sx={trackSx}>
-            <Box sx={{ height: '100%', backgroundColor: 'primary.main', width: `${row.share}%` }} />
+            <Box sx={{ height: '100%', backgroundColor: 'role.primary', width: `${row.share}%` }} />
           </Box>
           <Typography component="span" variant="bodySmall" sx={countSx}>
             {row.count}
@@ -52,7 +52,7 @@ function Signals({ signals }: { readonly signals: MarketplaceSignals | undefined
     <Box component="dl" sx={signalsSx} data-testid="marketplace-feedback-signals">
       {signalFigures(signals).map((figure) => (
         <Box key={figure.key} sx={figureSx}>
-          <Typography component="dt" variant="bodySmall" color="text.secondary">
+          <Typography component="dt" variant="bodySmall">
             {figure.label}
           </Typography>
           <Typography component="dd" variant="labelMedium" sx={{ margin: 0 }}>
@@ -79,7 +79,7 @@ export function FeedbackSummary({
           {reviewRatingText(bucket)}
         </Typography>
         {bucket.report_count > 0 && (
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t('marketplace.feedback.reportCount', '{{count}} workforce reports', { count: bucket.report_count })}
           </Typography>
         )}
@@ -93,25 +93,26 @@ export function FeedbackSummary({
 const summarySx: SxProps<Theme> = {
   display: 'flex',
   flexWrap: 'wrap',
-  gap: '1.5rem 3rem',
+  rowGap: 3,
+  columnGap: 6,
   alignItems: 'flex-start',
 };
-const leftSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', minWidth: '16rem', flex: 1 };
+const leftSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1, minWidth: '16rem', flex: 1 };
 const listSx: SxProps<Theme> = {
   listStyle: 'none',
   margin: 0,
   padding: 0,
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
+  gap: 0.5,
 };
 const rowSx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: '4.5rem 1fr 2rem',
   alignItems: 'center',
-  gap: '0.5rem',
+  gap: 1,
 };
-const starsSx: SxProps<Theme> = { color: 'text.secondary' };
+const starsSx: SxProps<Theme> = { color: 'role.text' };
 const countSx: SxProps<Theme> = { textAlign: 'right' };
 const trackSx: SxProps<Theme> = {
   height: '0.5rem',
@@ -123,6 +124,7 @@ const signalsSx: SxProps<Theme> = {
   margin: 0,
   display: 'grid',
   gridTemplateColumns: 'repeat(2, minmax(8rem, 1fr))',
-  gap: '0.75rem 1.5rem',
+  rowGap: 1.5,
+  columnGap: 3,
 };
 const figureSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column' };

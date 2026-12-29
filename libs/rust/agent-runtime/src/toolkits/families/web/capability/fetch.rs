@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{CallEnd, DATA_NOTE, FetchFormat, FetchRequest, cut, frame_untrusted, metered};
+use super::{CallEnd, DATA_NOTE, FetchFormat, FetchRequest, cut, frame_untrusted, given, metered};
 use crate::toolkits::families::web::config::host_in_domain;
 use crate::toolkits::families::web::meter::{AuditTarget, MeteredOp, Units};
 use crate::toolkits::families::web::transport::ProviderError;
@@ -50,7 +50,7 @@ fn parse(arguments: &Map<String, Value>) -> Result<(FetchRequest, Option<String>
         .filter(|url| !url.is_empty() && url.len() <= MAX_URL_BYTES)
         .ok_or_else(|| invalid("`url` must be an absolute URL of at most 2048 bytes"))?;
     let url = reqwest::Url::parse(text).map_err(|_| invalid("`url` is not a valid URL"))?;
-    let format = match arguments.get("format").and_then(Value::as_str) {
+    let format = match given(arguments, "format").and_then(Value::as_str) {
         None | Some("markdown") => FetchFormat::Markdown,
         Some("text") => FetchFormat::Text,
         Some(_) => return Err(invalid("`format` must be markdown or text")),
@@ -63,7 +63,7 @@ fn parse(arguments: &Map<String, Value>) -> Result<(FetchRequest, Option<String>
             .filter(|value| (MIN_MAX_BYTES..=MAX_MAX_BYTES).contains(value))
             .ok_or_else(|| invalid("`max_bytes` must be 1000 to 500000"))?,
     };
-    let provider = match arguments.get("provider") {
+    let provider = match given(arguments, "provider") {
         None | Some(Value::Null) => None,
         Some(Value::String(value)) => Some(value.clone()),
         Some(_) => return Err(invalid("`provider` must be a string")),

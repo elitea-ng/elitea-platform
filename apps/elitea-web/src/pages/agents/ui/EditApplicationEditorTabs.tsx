@@ -88,7 +88,7 @@ type EditorTab = (typeof EDITOR_TABS)[keyof typeof EDITOR_TABS];
 const stripSx: SxProps<Theme> = {
   borderBottom: 1,
   borderColor: 'divider',
-  marginBottom: '1rem',
+  marginBottom: 2,
 };
 
 const historyPanelSx: SxProps<Theme> = { height: '35rem' };

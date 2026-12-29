@@ -46,6 +46,23 @@ function contrastOf(foreground: Rgba, background: Rgba): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+/**
+ * The first of `candidates` that reads `min`:1 on `fill`, else the one that
+ * reads best. A candidate or a fill this cannot parse is skipped; with no
+ * candidate left the first one comes back as it was.
+ */
+export function readableOn(fill: string, candidates: readonly string[], min: number): string {
+  const ground = parseColor(fill);
+  const parsed = candidates.flatMap((candidate) => {
+    const colour = parseColor(candidate);
+    return ground === null || colour === null ? [] : [{ candidate, ratio: contrastOf(colour, { ...ground, a: 1 }) }];
+  });
+  const passing = parsed.find(({ ratio }) => ratio >= min);
+  if (passing !== undefined) return passing.candidate;
+  const best = parsed.reduce<(typeof parsed)[number] | undefined>((a, b) => (a === undefined || b.ratio > a.ratio ? b : a), undefined);
+  return best?.candidate ?? candidates[0] ?? fill;
+}
+
 /** Which way a colour moves to gain contrast: toward white or toward black. */
 export type ContrastDirection = 'lighter' | 'darker';
 

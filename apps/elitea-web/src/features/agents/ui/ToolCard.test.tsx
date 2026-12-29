@@ -421,4 +421,18 @@ describe('ToolCard', () => {
     await user.click(getByTestId('agent-toolkit-open-button'));
     expect(window.open).toHaveBeenCalledWith(expect.stringContaining('/agents/all/00000007-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000?viewMode=owner&name=Sub Agent'), '_blank');
   });
+
+  it('puts the Keep ready row inside the card, under the fixed-height header, not in it', () => {
+    const { getByTestId } = renderWithTheme(<ToolCard {...baseProps({ keepReadySlot: <button type="button">switch</button> })} />);
+    const card = getByTestId('agent-toolkit-card');
+    const row = getByTestId('agent-toolkit-keep-ready-row');
+    expect(card).toContainElement(row);
+    expect(row.parentElement).toBe(card);
+    expect(row).toHaveTextContent('switch');
+  });
+
+  it('draws no Keep ready row when the card has no switch', () => {
+    const { queryByTestId } = renderWithTheme(<ToolCard {...baseProps()} />);
+    expect(queryByTestId('agent-toolkit-keep-ready-row')).toBeNull();
+  });
 });

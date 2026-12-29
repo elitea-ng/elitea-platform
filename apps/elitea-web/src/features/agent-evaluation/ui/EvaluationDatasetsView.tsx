@@ -27,7 +27,7 @@ import { EvaluationStatus } from './EvaluationStatus';
 import { ReleaseGateSuiteSection } from './ReleaseGateSuiteSection';
 import type { AgentId } from '@elitea/client-core/ids';
 
-const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
 const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' };
 /*
  * The WHOLE row is the hover area and the click target (legacy issue 6700).
@@ -40,9 +40,10 @@ const DATASET_NAME_CLASS = 'evaluation-dataset-name';
 const rowSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
   alignItems: 'center',
-  gap: '0.75rem',
+  gap: 1.5,
   width: '100%',
-  padding: '0.5rem 0.75rem',
+  py: 1,
+  px: 1.5,
   border: 0,
   background: 'none',
   color: 'inherit',
@@ -51,7 +52,7 @@ const rowSx: SxProps<Theme> = (theme: Theme) => ({
   borderRadius: 'var(--el-shape-radiusSm, 4px)',
   cursor: 'pointer',
   [`&:hover .${DATASET_NAME_CLASS}, &:focus-visible .${DATASET_NAME_CLASS}`]: {
-    color: theme.vars.palette.text.link,
+    color: theme.vars.palette.role.signal,
   },
 });
 const nameGroupSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.375rem', minWidth: 0 };
@@ -61,7 +62,7 @@ const sharedIconSx: SxProps<Theme> = (theme: Theme) => ({
   color: theme.vars.palette.icon.fill.default,
   '& svg': { width: '1rem', height: '1rem' },
 });
-const centeredSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: '2rem' };
+const centeredSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: 4 };
 
 export interface EvaluationDatasetsViewProps {
   readonly projectId: string | undefined;
@@ -165,7 +166,7 @@ export function EvaluationDatasetsView(props: EvaluationDatasetsViewProps): Reac
             detail read returns. A badge built from the page would report a
             large dataset as having exactly the page size.
           */}
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t('features.agentEvaluation.datasets.caseCount', '{{count}} case(s)', {
               count: dataset.case_count,
             })}

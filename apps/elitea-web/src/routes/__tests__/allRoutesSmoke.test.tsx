@@ -104,6 +104,7 @@ const PATHS: readonly string[] = [
   '/settings/users',
   '/settings/analytics',
   '/settings/personalization',
+  '/notifications',
   '/settings/notifications',
   '/settings/create-configuration',
   '/settings/create-configuration/oauth',

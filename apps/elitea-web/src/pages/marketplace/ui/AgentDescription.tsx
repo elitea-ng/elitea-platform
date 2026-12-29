@@ -64,7 +64,7 @@ const containerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
   flexShrink: 0,
 };
 

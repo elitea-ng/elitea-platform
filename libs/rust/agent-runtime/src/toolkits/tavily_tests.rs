@@ -117,13 +117,14 @@ async fn web_search_sends_the_sdk_request_and_wraps_the_result() {
             "max_results": 5,
             "include_answer": false,
             "include_raw_content": false,
+            "include_published_date": true,
             "auto_parameters": false,
             "include_usage": true,
             "timeout": 30,
         })
     );
     let text = text(&result);
-    assert!(text.starts_with(&format!("{OPEN}web_search\">\n{NOTE}\n\n[1] tokio 1.53.0 - Changelog\nURL: https://github.com/tokio-rs/tokio/releases/tag/tokio-1.53.0\nFixed a race")));
+    assert!(text.starts_with(&format!("{OPEN}web_search\">\n{NOTE}\n\nToday (UTC): 2026-12-29\n\n[1] tokio 1.53.0 - Changelog\nURL: https://github.com/tokio-rs/tokio/releases/tag/tokio-1.53.0\nPublished: 2026-09-30T00:00:00Z\nFixed a race")));
     assert!(text.contains("\n\n[2] tokio - docs.rs\nURL: https://docs.rs/tokio/latest/tokio/\n"));
     assert!(text.ends_with("\n</external_web_content>"));
     let settled = meter.settled();
@@ -152,7 +153,7 @@ async fn web_search_reports_no_results() {
     assert_eq!(
         text(&result),
         format!(
-            "{OPEN}web_search\">\n{NOTE}\n\nNo results found for: nothing here\n</external_web_content>"
+            "{OPEN}web_search\">\n{NOTE}\n\nToday (UTC): 2026-12-29\n\nNo results found for: nothing here\n</external_web_content>"
         )
     );
 }

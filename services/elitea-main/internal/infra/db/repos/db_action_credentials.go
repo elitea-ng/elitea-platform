@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secrethosts"
 	"strings"
 	"unicode"
 
@@ -145,16 +147,20 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 	if !ok || ownerProjectID != projectID {
 		return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
 	}
-	rawPassword, ok := frozenConfig["password"].(string)
-	if !ok || !configurationapp.IsCurrentSecretReference(rawPassword) || len(rawPassword) > dbaction.MaxSQLPasswordBytes {
+	sealedReference, ok := frozenConfig["password"].(string)
+	if !ok || !configurationapp.IsCurrentSecretReference(sealedReference) || len(sealedReference) > dbaction.MaxSQLPasswordBytes {
 		return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
 	}
 	// Unsecret strictly the sealed password field; never pass host, username,
 	// or nested structures through vault expansion.
-	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, ownerProjectID, map[string]any{"password": rawPassword})
+	unsecretedPasswordMap, err := c.unsecreter.Unsecret(secrethosts.ForSettings(ctx, "sql", frozenConfig), ownerProjectID, map[string]any{"password": sealedReference})
 	if err != nil {
 		if isContextErr(ctx, err) {
 			return dbaction.MaterializedSQLCredential{}, contextErr(ctx, err)
+		}
+		if secrethosts.LogRefusal(ctx, "sql action", err) {
+			refusal, _ := secrethosts.AsRefusal(err)
+			return dbaction.MaterializedSQLCredential{}, fmt.Errorf("%w: %s", dbaction.ErrPolicyDenied, refusal.Error())
 		}
 		if errors.Is(err, configurationapp.ErrInvalidCurrentExpansion) ||
 			errors.Is(err, configurationapp.ErrCurrentExpansionNotFound) ||

@@ -63,6 +63,8 @@ use crate::transport::platform_client::PlatformClient;
 use crate::transport::platform_writer::ClaimPlatformWriter;
 use crate::transport::runtime_context::ClaimScopedEliteaContext;
 use elitea_agent_runtime::host::PlatformWriter;
+use elitea_agent_runtime::tool_deferral::DeferralSettings;
+use elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl;
 use elitea_agent_runtime::toolkits::governed::GovernedOperationClient;
 use elitea_agent_runtime::toolkits::{
     CodeSandboxAuthority, DataAnalysisAuthority, ImageGenerationAuthority,
@@ -400,6 +402,8 @@ impl OrdinaryNativeAgentAssembler {
                 context.as_ref(),
                 output_continuation,
                 &tool_policy,
+                // The console assistant's two tools are sent in full.
+                None,
             )?;
             tracing::Span::current().record("stage", "runner");
             return Ok(OrdinaryRunnerInputs {
@@ -553,7 +557,7 @@ impl OrdinaryNativeAgentAssembler {
             None => None,
         };
         // Built once per assembly (#1820): the sub-agent grant below and
-        // `materialize_runtime` (envelope, Smart Tools Selection) share it.
+        // `materialize_runtime` (envelope) share it.
         let toolkit_kinds = toolkit_kinds(&tool_snapshot);
         let pipeline_tool_journals = event_source
             .as_ref()
@@ -725,8 +729,26 @@ impl OrdinaryNativeAgentAssembler {
                     "model_project_id": model_project_id,
                     "openai_compatible": adapter == ModelAdapterKind::OpenAiCompatible,
                 });
-                let launcher =
-                    Arc::new(super::orchestrator::RuntimeLaunchCapabilityRunner { deps });
+                let binding = runtime_context.redemption_binding();
+                let launcher = Arc::new(super::orchestrator::RuntimeLaunchCapabilityRunner {
+                    deps: Arc::clone(&deps),
+                });
+                let egress = Arc::new(tool_policy.egress().policy().clone());
+                let resume_preparer = Arc::new(super::orchestrator::RuntimeLaunchResumePreparer {
+                    deps: Arc::clone(&deps),
+                    client: elitea_platform_rpc::internal_tools::InternalToolClient::new(
+                        platform_channel.clone(),
+                    ),
+                    bearer_token: context.model_facade_token(),
+                    project_id: context.resource_project_id(),
+                    parent_execution_id: context.execution_id().to_owned(),
+                    parent_generation: binding.generation,
+                    claim_id: binding.claim_id.to_owned(),
+                    fence_token: zeroize::Zeroizing::new(binding.fence_token.to_vec()),
+                    delegation_scope: delegation_root.clone(),
+                    egress: Arc::clone(&egress),
+                    fallback_llm_settings: Some(fallback_llm.clone()),
+                });
                 let orch_runtime = Arc::new(super::orchestrator::OrchestratorRuntime {
                     client: elitea_platform_rpc::internal_tools::InternalToolClient::new(
                         platform_channel,
@@ -734,17 +756,25 @@ impl OrdinaryNativeAgentAssembler {
                     bearer_token: context.model_facade_token(),
                     project_id: context.resource_project_id(),
                     parent_execution_id: context.execution_id().to_owned(),
-                    parent_generation: runtime_context.redemption_binding().generation,
+                    parent_generation: binding.generation,
+                    claim_id: binding.claim_id.to_owned(),
+                    fence_token: zeroize::Zeroizing::new(binding.fence_token.to_vec()),
+                    resume: deps.resume.clone(),
                     fallback_llm_settings: Some(fallback_llm),
                     delegation_scope: delegation_root.clone(),
-                    egress: Arc::new(tool_policy.egress().policy().clone()),
+                    egress,
                     budget,
                     launcher,
                     active_ancestors: std::sync::Mutex::new(Vec::new()),
                 });
-                runtime = runtime.with_orchestrator_toolset(
-                    super::orchestrator::orchestrator_toolset(orch_runtime),
-                );
+                let orch_toolset = super::orchestrator::orchestrator_toolset(orch_runtime);
+                let orch_toolset = match deps.resume.as_ref() {
+                    Some(resume) => resume.turn_hold().hold_orchestrator(orch_toolset),
+                    None => orch_toolset,
+                };
+                runtime = runtime
+                    .with_launch_resume_preparer(Some(resume_preparer))
+                    .with_orchestrator_toolset(orch_toolset);
             }
             runtime
         } else {
@@ -788,6 +818,8 @@ impl OrdinaryNativeAgentAssembler {
             let ledger = crate::protocol::ephemeral_agents::EphemeralAgentRegistry::global()
                 .ledger(binding.execution_id, binding.generation);
             let subagent_steering_lease = Arc::clone(&steering_lease);
+            // Issue 4932: a child's messages carry the run's date.
+            let subagent_run_clock = tool_policy.content_controls().run_clock().cloned();
             runtime.with_worker_subagents(
                 interactive,
                 move |toolsets,
@@ -816,6 +848,7 @@ impl OrdinaryNativeAgentAssembler {
                         grant: grant.clone(),
                         excluded: excluded.iter().cloned().collect(),
                         steering_lease: Some(subagent_steering_lease),
+                        run_clock: subagent_run_clock.clone(),
                     });
                     let toolset = super::subagents::toolset_from_arc(
                         Arc::clone(&host),
@@ -836,6 +869,7 @@ impl OrdinaryNativeAgentAssembler {
             context.as_ref(),
             output_continuation,
             &tool_policy,
+            runtime.tool_surface().cloned(),
         )?;
         tracing::Span::current().record("stage", "runner");
         Ok(OrdinaryRunnerInputs {
@@ -1094,12 +1128,6 @@ impl OrdinaryNativeAgentAssembler {
             governed_client(&self.platform, runtime_context).as_ref(),
         )
         .await?;
-        // The configured toolkits and MCP connections, by name: the only
-        // toolsets Smart Tools Selection may move behind its meta-tools.
-        let configured_toolsets: BTreeSet<String> = toolsets
-            .iter()
-            .map(|toolset| toolset.name().to_owned())
-            .collect();
         let unattended = profile.unattended_grant().is_some()
             || profile
                 .floor()
@@ -1299,33 +1327,19 @@ impl OrdinaryNativeAgentAssembler {
             ),
         ));
         let governed = governed_client(&self.platform, runtime_context);
-        let launch_deps = orchestrator_enabled.then(|| {
-            Arc::new(super::orchestrator::LaunchMaterializationDeps {
-                platform: Arc::clone(&self.platform),
-                runtime_context: Arc::clone(runtime_context),
-                elitea_context: Arc::clone(&context),
-                fallback_profile: profile.clone(),
-                model_facade: Arc::clone(&self.model_facade),
-                policy: Arc::clone(tool_policy),
-                mcp_connector: Arc::clone(&mcp_connector),
-                mcp_tokens: mcp_tokens.clone(),
-                model_scopes: model_scopes.clone(),
-                conversation_thread_id: conversation_thread_id.clone(),
-                pipeline_tool_journals: pipeline_tool_journals.clone(),
-                code: code.clone(),
-                artifacts: Some(nested_artifact_authority.clone()),
-                index_tools: index_authority.clone(),
-                attachment_library: nested_attachment_library.clone(),
-                caller_attachments_enabled,
-                agent_memory: nested_agent_memory.clone(),
-                execution_deadline,
-                http_executor: http_executor.clone(),
-                saved_child_registrar: saved_child_registrar.clone(),
-                db_executor: shared_db_executor.clone(),
-                db_session_journal: db_session_journal.clone(),
-                governed: governed.clone(),
-            })
+        let orchestrator_stream = orchestrator_enabled.then(|| {
+            let (tx, rx) = tokio::sync::mpsc::channel(64);
+            (
+                tx,
+                super::application_tools::ApplicationEventReceiver::from_receiver(rx),
+                super::application_tools::ApplicationResumeCoordinator::default(),
+            )
         });
+        let (shared_event_sender, shared_event_receiver, shared_resume) = match orchestrator_stream
+        {
+            Some((tx, rx, resume)) => (Some(tx), Some(rx), Some(resume)),
+            None => (None, None, None),
+        };
         let super::application_tools::RootApplicationToolset {
             materialized,
             skipped: skipped_pipelines,
@@ -1334,7 +1348,7 @@ impl OrdinaryNativeAgentAssembler {
             tool_snapshot,
             self.platform.as_ref(),
             runtime_context.as_ref(),
-            context,
+            Arc::clone(&context),
             profile,
             ApplicationToolDependencies::new(
                 self.model_facade.clone(),
@@ -1342,17 +1356,20 @@ impl OrdinaryNativeAgentAssembler {
                 Arc::clone(&mcp_connector),
                 mcp_tokens,
             )
-            .with_model_scopes(model_scopes)
-            .with_conversation_thread(conversation_thread_id)
-            .with_pipeline_tool_journals(pipeline_tool_journals)
-            .with_code(code)
-            .with_artifacts(Some(nested_artifact_authority))
-            .with_index_tools(index_authority)
-            .with_attachments(nested_attachment_library, caller_attachments_enabled)
-            .with_agent_memory(nested_agent_memory)
+            .with_model_scopes(model_scopes.clone())
+            .with_conversation_thread(conversation_thread_id.clone())
+            .with_pipeline_tool_journals(pipeline_tool_journals.clone())
+            .with_code(code.clone())
+            .with_artifacts(Some(nested_artifact_authority.clone()))
+            .with_index_tools(index_authority.clone())
+            .with_attachments(
+                nested_attachment_library.clone(),
+                caller_attachments_enabled,
+            )
+            .with_agent_memory(nested_agent_memory.clone())
             .with_execution_deadline(execution_deadline)
-            .with_http_action_capabilities(http_executor, saved_child_registrar)
-            .with_db_action_capabilities(shared_db_executor, db_session_journal)
+            .with_http_action_capabilities(http_executor.clone(), saved_child_registrar.clone())
+            .with_db_action_capabilities(shared_db_executor.clone(), db_session_journal.clone())
             .with_delegation(super::application_tools::root_delegation_scope(
                 runtime_context,
                 profile.kind(),
@@ -1360,8 +1377,10 @@ impl OrdinaryNativeAgentAssembler {
             ))
             // A governed run (#1474): nested agents and saved pipelines
             // redeem through the same seam as this agent's own toolkits.
-            .with_governed(governed)
-            .with_steering_lease(steering_lease),
+            .with_governed(governed.clone())
+            .with_event_sender(shared_event_sender.clone())
+            .with_resume(shared_resume.clone())
+            .with_steering_lease(steering_lease.clone()),
         )
         .await?;
         // #990 review 4: named whether or not a single child survived — an
@@ -1380,24 +1399,78 @@ impl OrdinaryNativeAgentAssembler {
         // tools may call a nested agent that can pause. Its turn stops at the
         // child's pause (`turn_hold.rs`), so it is no longer refused here.
         let mut parent_hold = None;
-        if let Some(materialized) = materialized {
-            if materialized.presentations.has_pausing_descendant() {
-                parent_hold = Some(materialized.resume.turn_hold().clone());
+        let dynamic_presentations = if let Some(materialized) = materialized {
+            if materialized.presentations.has_pausing_descendant() || orchestrator_enabled {
+                parent_hold = Some(
+                    shared_resume
+                        .as_ref()
+                        .unwrap_or(&materialized.resume)
+                        .turn_hold()
+                        .clone(),
+                );
             }
             toolsets.push(materialized.toolset);
-            application_runtime = ApplicationRuntimeProjection::streaming(
-                materialized.presentations,
-                materialized.events,
-                materialized.resume,
-            );
-        }
+            let presentations = if orchestrator_enabled {
+                materialized.presentations.with_dynamic_calls()
+            } else {
+                materialized.presentations
+            };
+            let events = shared_event_receiver.unwrap_or(materialized.events);
+            let resume = shared_resume.clone().unwrap_or(materialized.resume);
+            application_runtime =
+                ApplicationRuntimeProjection::streaming(presentations.clone(), events, resume);
+            Some(presentations)
+        } else if let (Some(events), Some(resume)) = (shared_event_receiver, shared_resume.clone())
+        {
+            if orchestrator_enabled {
+                parent_hold = Some(resume.turn_hold().clone());
+            }
+            let presentations =
+                super::events::ApplicationToolPresentationCatalog::default().with_dynamic_calls();
+            application_runtime =
+                ApplicationRuntimeProjection::streaming(presentations.clone(), events, resume);
+            Some(presentations)
+        } else {
+            None
+        };
+        let launch_deps = orchestrator_enabled.then(|| {
+            Arc::new(super::orchestrator::LaunchMaterializationDeps {
+                platform: Arc::clone(&self.platform),
+                runtime_context: Arc::clone(runtime_context),
+                elitea_context: Arc::clone(&context),
+                fallback_profile: profile.clone(),
+                model_facade: Arc::clone(&self.model_facade),
+                policy: Arc::clone(tool_policy),
+                mcp_connector: Arc::clone(&mcp_connector),
+                mcp_tokens: mcp_tokens.clone(),
+                model_scopes,
+                conversation_thread_id,
+                pipeline_tool_journals,
+                code,
+                artifacts: Some(nested_artifact_authority),
+                index_tools: index_authority,
+                attachment_library: nested_attachment_library,
+                caller_attachments_enabled,
+                agent_memory: nested_agent_memory,
+                execution_deadline,
+                http_executor,
+                saved_child_registrar,
+                db_executor: shared_db_executor,
+                db_session_journal,
+                governed,
+                event_sender: shared_event_sender,
+                resume: shared_resume,
+                presentations: dynamic_presentations,
+                steering_lease,
+            })
+        });
         let reserved_toolsets = BTreeSet::from([
             ASK_USER_TOOLSET_NAME.to_owned(),
             super::instruction_authority::TOOLSET_NAME.to_owned(),
             super::attachment_tools::TOOLSET_NAME.to_owned(),
             super::skills_runtime::SKILL_RUNTIME_TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::planner::TOOLSET_NAME.to_owned(),
-            elitea_agent_runtime::lazy_tools::TOOLSET_NAME.to_owned(),
+            elitea_agent_runtime::tool_deferral::TOOLSET_NAME.to_owned(),
             ROOT_APPLICATIONS_TOOLSET.to_owned(),
             elitea_agent_runtime::subagents::TOOLSET_NAME.to_owned(),
             super::hand_floor_tool::TOOLSET_NAME.to_owned(),
@@ -1526,60 +1599,27 @@ impl OrdinaryNativeAgentAssembler {
                     .map_err(tool_binding_error)?,
             );
         }
-        // Smart Tools Selection: a tool that needs a confirmation or a
-        // delegated authorization stays bound directly, because both are
-        // properties of the call the model makes (see `lazy_tools`).
-        let (frozen, lazy_tools_index, lazy_directory) = if internal_tools.lazy_tools_enabled() {
-            let kinds = toolkit_kinds.clone();
-            let unpartitioned = frozen.clone();
-            let partition = elitea_agent_runtime::lazy_tools::partition(
-                frozen,
-                |toolset| configured_toolsets.contains(toolset),
-                |toolset, tool| {
-                    // A browser call is gated by its arguments: it stays
-                    // bound directly, as a confirmed tool does.
-                    browser_toolkits.contains(toolset)
-                        || sensitive_tools.policy_for_scoped(toolset, tool).is_some()
-                        || delegated_authorization
-                            .requirement_for_direct(toolset, tool)
-                            .is_some()
-                },
-                |toolset| kinds.get(toolset).cloned(),
-            );
-            match partition.index {
-                // The index goes into the system prompt. If it cannot fit
-                // beside the agent's own instructions, do not hide the tools:
-                // a model with meta-tools and no index cannot find anything.
-                Some(index)
-                    if !super::session::lazy_index_fits(
-                        profile.instructions(),
-                        internal_tools,
-                        &index,
-                    ) =>
-                {
-                    tracing::warn!(
-                        event = "agent_internal_tool_lazy_tools_skipped",
-                        reason_code = "instruction_budget",
-                        index_bytes = index.len(),
-                        "smart tools selection is off for this turn: its tool index does not fit beside the agent's instructions, so every tool stays bound"
-                    );
-                    (
-                        unpartitioned,
-                        None,
-                        elitea_agent_runtime::lazy_tools::Directory::default(),
-                    )
-                }
-                index => (partition.toolsets, index, partition.directory),
-            }
-        } else {
-            (
-                frozen,
-                None,
-                elitea_agent_runtime::lazy_tools::Directory::default(),
-            )
-        };
+        // ADR-0073: `read_tools` and `call_tool`, bound for the run so that a
+        // call of either is never answered "tool not found". The binder
+        // reserves the two names against the toolkits' tools.
+        // The order of ADR-0073: the operator's switch is applied inside the
+        // control; then the model's Send all; then what the author keeps
+        // ready; then the automatic split.
+        let tool_surface = ToolSurfaceControl::pending(DeferralSettings {
+            send_all: profile.send_all_tools(),
+            kept: profile.keep_ready().to_vec(),
+            ..DeferralSettings::default()
+        });
+        let mut frozen = frozen;
+        frozen.push(tool_surface.frozen());
         let binding =
             bind_frozen_toolsets(&frozen, &reserved_toolsets).map_err(tool_binding_error)?;
+        tool_surface.bind_groups(
+            binding
+                .bindings()
+                .map(|(toolset, _, exposed)| (exposed.to_owned(), toolset.to_owned()))
+                .collect(),
+        );
         // The model-visible name of each browser tool, for the gate and the
         // catalog (a binding may rename a tool).
         let browser_tools: Vec<(String, String)> = binding
@@ -1647,19 +1687,18 @@ impl OrdinaryNativeAgentAssembler {
                     )
                 })
         };
-        // Calls made through `invoke_tool` are recorded against the toolkit and
-        // tool they resolve to (`with_lazy_tools`).
         let toolkit_attribution =
             ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings())
-                .with_lazy_tools(lazy_directory, attributable());
+                .with_surface(Arc::clone(&tool_surface));
         let toolsets = binding.into_toolsets();
         // C0 (#4112): beside a child that can pause, every other tool of this
         // turn waits for the child's resume once the child paused.
         let toolsets = match parent_hold {
             Some(hold)
-                if toolsets
-                    .iter()
-                    .any(|toolset| toolset.name() != ROOT_APPLICATIONS_TOOLSET) =>
+                if orchestrator_enabled
+                    || toolsets
+                        .iter()
+                        .any(|toolset| toolset.name() != ROOT_APPLICATIONS_TOOLSET) =>
             {
                 hold.mark_mixed_root();
                 hold.wrap_parent(toolsets, ROOT_APPLICATIONS_TOOLSET)
@@ -1674,6 +1713,7 @@ impl OrdinaryNativeAgentAssembler {
         }
         tracing::Span::current().record("materialized_toolset_count", toolsets.len());
         let fresh_execution_mode = if application_only
+            && !orchestrator_enabled
             && sensitive_tools.is_empty()
             && delegated_authorization.is_empty()
             && internal_tools.is_empty()
@@ -1691,7 +1731,7 @@ impl OrdinaryNativeAgentAssembler {
             application_runtime,
         )
         .with_internal_tools(internal_tools)
-        .with_lazy_tools_index(lazy_tools_index)
+        .with_tool_surface(tool_surface)
         .with_instruction_plan(instruction_plan)
         .with_skipped_application_children(skipped_applications)
         .with_renamed_tools(renamed_tools)
@@ -1802,6 +1842,7 @@ impl OrdinaryNativeAgentAssembler {
         context: &crate::transport::runtime_context::ClaimScopedEliteaContext,
         output_continuation: bool,
         tool_policy: &crate::toolkits::ToolAdmissionPolicy,
+        tool_surface: Option<Arc<ToolSurfaceControl>>,
     ) -> Result<BoundModelFacade, NativeAgentAssemblyError> {
         // ADR-0043 decision 5: an agent that must cite gets the citation
         // rule after its instructions, outside the author's text.
@@ -1814,12 +1855,15 @@ impl OrdinaryNativeAgentAssembler {
         } else {
             system_instruction
         };
-        let invocation = model_invocation(
-            profile,
-            system_instruction,
-            output_continuation,
-            tool_policy,
-        );
+        let invocation = ModelInvocation {
+            tool_surface,
+            ..model_invocation(
+                profile,
+                system_instruction,
+                output_continuation,
+                tool_policy,
+            )
+        };
         let (adapter, adapter_name) = model_adapter(profile);
         tracing::Span::current().record("model_adapter", adapter_name);
         tracing::Span::current().record(
@@ -1889,6 +1933,7 @@ fn model_invocation(
         run_caps: Some(Arc::clone(tool_policy.run_caps())),
         // The platform preamble (ADR-0043), before the agent's instructions.
         preamble: Some(Arc::clone(tool_policy.content_controls().preamble())),
+        tool_surface: None,
     }
 }
 
@@ -2257,6 +2302,7 @@ pub(super) fn toolkit_model_binder(
             max_model_turns: 1,
             run_caps: None,
             preamble: None,
+            tool_surface: None,
         };
         let bound: Result<BoundModelFacade, ModelFacadeError> =
             facade.bind(adapter, context.as_ref(), model_project_id, invocation);

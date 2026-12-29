@@ -95,7 +95,7 @@ function RunSelection({
 }): ReactNode {
   if (run === undefined) {
     return (
-      <Typography data-testid="run-history-no-selection" color="text.secondary">
+      <Typography data-testid="run-history-no-selection">
         {t(
           "entities.runHistory.selectPrompt",
           "Select a run to see its trace.",
@@ -170,14 +170,18 @@ function ContextRuns({
   };
   return (
     <Box
+      data-testid="editor-test-run-history-body"
       sx={{
         display: "flex",
         flexDirection: "column",
-        gap: "0.75rem",
+        gap: 1.5,
         minHeight: 0,
       }}
     >
-      <Box sx={{ display: "flex", gap: "1.5rem", minHeight: 0 }}>
+      <Box
+        data-testid="editor-test-run-history-columns"
+        sx={{ display: "flex", gap: 3, minHeight: 0 }}
+      >
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <RunStateFilter runs={page.rows} value={stateFilter} onChange={setStateFilter} />
           <EditorTestRunTable
@@ -354,7 +358,7 @@ export function EditorTestRunHistoryPanel(
       sx={{
         display: "flex",
         flexDirection: "column",
-        gap: "0.75rem",
+        gap: 1.5,
         height: "100%",
         overflowY: "auto",
       }}

@@ -1,0 +1,44 @@
+---
+title: "Keep tools ready for an agent"
+description: "Turn on Keep ready for a toolkit or a module the agent uses in nearly every answer, see what it costs, and know what happens when it does not fit the model."
+---
+
+An agent can have many tools. Their long descriptions would fill the space the model can read before it sees your question, so the platform sends a short list of the tools (one line each) and the model asks for the full description of a tool only when it needs it. You do not set this up: it happens by itself when the descriptions are large for the model.
+
+**Keep ready** is for the opposite case. If the agent uses one toolkit or one module in nearly every answer, turn **Keep ready** on next to it. Its full descriptions are then always sent, so the agent can use it at once.
+
+## Turn it on
+
+1. Open the agent and go to its **Tools** section.
+2. For a toolkit, find the **Keep ready** switch on the toolkit's card. For a built-in module (**Planner**, **Attachments**, **Sub-agents**, **Ask User**, **Data Analysis**, **Python sandbox**, **Image creation**, **Skills builder** or **Project context builder**), turn the module on first. The switch appears under it.
+3. Turn **Keep ready** on. For a toolkit it is saved at once, like the choice of its tools. For a module it is saved with the version, when you press **Save**.
+
+<Screenshot id="agent-keep-ready-switch" alt="The Tools section of an agent with Keep ready switched on for a toolkit and the estimate of tokens beside it" />
+
+Keep ready is off by default. It belongs to a version of the agent: publishing, forking, exporting, importing, a Git file, a blueprint and installing from the Marketplace all keep it. A version made before this feature has it off.
+
+## What it costs
+
+Next to the switch you see about how many tokens the toolkit or module adds to every request. It is an estimate, worked out by the platform from the whole size of each tool's definition: its name, its description and its inputs. For a toolkit whose tools are only known when the agent runs, such as a remote MCP server, and for a tool the platform has not measured, the page says **size unknown** and does not count it as nothing. Keep ready only what you need: every token kept ready is a token the model cannot use to read your conversation.
+
+Everything an agent keeps ready together may take at most a fifth of what the model can read as input. That is the input the platform works out for the agent as you have it on the page: the model's window (at most what your context setting allows), less the space kept for the answer (the output you chose for the agent, or the automatic one) and a safety margin, and at most the model's own input limit. It follows your unsaved changes. The toolkits count in the order of the page, then the modules. When the next one does not fit, it and the ones after it go back to the short list. After a switch whose size is unknown the page cannot tell whether the later ones fit, and says so. The page shows a warning at the switch that does not fit the model you chose, and the run records which ones were left out.
+
+## Other rules
+
+- **Swarm mode** and the **Agent & Pipeline Builder** switch bind no tool of their own in a run, so they have no switch.
+- A model can be set to **Send all** (see [Choose how a model gets tools](/how-tos/administration/tools-in-requests)). Then every description is sent anyway and Keep ready changes nothing.
+- When the model calls a tool wrongly (the first refused call), or has read descriptions three times, the run sends every description from then on, as long as they all fit half of the model's input. Then Keep ready changes nothing for the rest of that run. On a model that is reached through the Anthropic route the list stays as the run started it, so a run there does not switch.
+- A tool that needs your confirmation or a sign-in to the service keeps asking for it, whatever Keep ready says.
+- Agents an agent calls as tools do not keep anything ready from this agent's choice. Each keeps ready what its own version says, measured against its own model.
+- A release runs with the Keep ready choice it was published with, also after the version is changed again or an older release is brought back.
+- In the desktop app, a chat that runs on your own computer sends every description whatever Keep ready says; the short list is not used there yet.
+- The older module **Smart tools selection** is gone. An agent that still has it stored runs, opens and saves as before.
+
+## Command line and files
+
+The agent file written by `elitea agents export` carries `keep_ready: true` on a toolkit, and `keep_ready_modules` in the front matter. `elitea agents apply` and `elitea agents diff` read both. A file without them leaves Keep ready off.
+
+## See also
+
+- [Limit an agent's tools](/how-tos/agents-pipelines/agent-tool-envelope)
+- [Internal tools](/menus/internal-tools#tools-on-demand-and-keep-ready)

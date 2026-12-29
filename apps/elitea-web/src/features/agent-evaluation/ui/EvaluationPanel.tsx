@@ -39,7 +39,7 @@ const EVALUATION_VIEWS = {
 } as const;
 type EvaluationView = (typeof EVALUATION_VIEWS)[keyof typeof EVALUATION_VIEWS];
 
-const stripSx: SxProps<Theme> = { marginBottom: '0.75rem' };
+const stripSx: SxProps<Theme> = { marginBottom: 1.5 };
 
 export interface EvaluationPanelProps {
   readonly projectId: string | undefined;

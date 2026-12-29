@@ -88,10 +88,10 @@ function VersionRow({
           label={t('marketplace.versions.state', 'State: {{state}}', { state: version.state })}
           data-testid={`marketplace-version-state-${version.id}`}
         />
-        <Typography component="span" variant="bodySmall" color="text.secondary">
+        <Typography component="span" variant="bodySmall">
           {new Date(version.published_at).toLocaleDateString()}
         </Typography>
-        <Typography component="span" variant="bodySmall" color="text.secondary" title={version.digest}>
+        <Typography component="span" variant="bodySmall" title={version.digest}>
           {t('marketplace.versions.digest', 'Digest {{digest}}', { digest: version.digest.slice(0, 8) })}
         </Typography>
         {actions.map((action) => (
@@ -122,7 +122,7 @@ function VersionRow({
           {version.release_notes}
         </Typography>
       ) : (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('marketplace.versions.noNotes', 'No release notes.')}
         </Typography>
       )}
@@ -231,14 +231,14 @@ const listSx: SxProps<Theme> = {
   padding: 0,
   display: 'flex',
   flexDirection: 'column',
-  gap: '1rem',
+  gap: 2,
 };
 const rowSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  paddingBottom: '1rem',
+  gap: 1,
+  paddingBottom: 2,
   borderBottom: 1,
   borderColor: 'divider',
 };
-const headRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' };
+const headRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 };

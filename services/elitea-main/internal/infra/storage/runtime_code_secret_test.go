@@ -56,6 +56,7 @@ type codeSecretVault struct {
 	value   string
 	shared  bool
 	missing bool
+	bound   bool
 	lookups int
 }
 
@@ -64,6 +65,9 @@ func (v *codeSecretVault) Lookup(string) (centrysecrets.Secret, error) {
 	v.lookups++
 	if v.missing {
 		return centrysecrets.Secret{}, centrysecrets.ErrSecretNotFound
+	}
+	if v.bound {
+		return centrysecrets.Secret{}, &centrysecrets.BoundError{Name: "name"}
 	}
 	return centrysecrets.Secret{Value: v.value}, nil
 }
@@ -177,5 +181,40 @@ func TestCodeCommittedSecretAuthorizationRechecksSharingWithoutLookup(t *testing
 	}
 	if vault.lookups != 1 || len(vaults.reads) != 3 || vaults.admin != 0 {
 		t.Fatal("authorization reread a secret or used a fallback")
+	}
+}
+
+// Issue 4105: code names no destination for a secret, so a secret with a list
+// of allowed hosts is refused there as a policy denial and no value comes out.
+// Fails without the change: the value was returned.
+func TestCodeSecretWithAListOfAllowedHostsIsDenied(t *testing.T) {
+	vault := &codeSecretVault{value: "bound-value", shared: true, bound: true}
+	vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): vault}}
+	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+	value, err := service.Read(t.Context(), ContentClaim{}, "personal", "name")
+	if !errors.Is(err, ErrCodeSecretPolicyDenied) || value != "" {
+		t.Fatalf("value=%q err=%v", value, err)
+	}
+}
+
+// Issue 4105: with the administrator setting on, code is handed no secret
+// that lacks a list of allowed hosts, because it sends the value anywhere.
+// Fails without the change: the value was returned.
+func TestCodeSecretWithoutAListIsDeniedWhenTheSettingIsOn(t *testing.T) {
+	vault := &codeSecretVault{value: "plain-value", shared: true}
+	vaults := &codeSecretVaults{projects: map[objectids.ProjectID]*codeSecretVault{objectids.ProjectIDFromTestNumber(101): vault}}
+	service, _ := NewRuntimeCodeSecretService(&codeSecretAuthorizer{1, objectids.ProjectIDFromTestNumber(9), nil}, codeSecretPermissions{}, codeSecretScope{}, vaults, codeSecretPolicy(true))
+	for name, requirement := range map[string]func(context.Context) (bool, error){
+		"on":         func(context.Context) (bool, error) { return true, nil },
+		"unreadable": func(context.Context) (bool, error) { return false, errors.New("down") },
+	} {
+		value, err := service.WithHostsRequirement(requirement).Read(t.Context(), ContentClaim{}, "personal", "name")
+		if !errors.Is(err, ErrCodeSecretPolicyDenied) || value != "" {
+			t.Fatalf("%s: value=%q err=%v", name, value, err)
+		}
+	}
+	off := service.WithHostsRequirement(func(context.Context) (bool, error) { return false, nil })
+	if value, err := off.Read(t.Context(), ContentClaim{}, "personal", "name"); err != nil || value != "plain-value" {
+		t.Fatalf("off: value=%q err=%v", value, err)
 	}
 }

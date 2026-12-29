@@ -161,9 +161,25 @@ pub(crate) struct ModelFacadeInvocation {
     /// the one system message. `None` for a call outside the agent loop
     /// (summaries, single-use steps).
     pub(crate) preamble: Option<Arc<str>>,
+    /// The agent's two tools of tools on demand and what they share with this
+    /// model (ADR-0073): with it, a request may defer tool definitions.
+    /// `None` for a call outside the agent loop (summaries, single-use
+    /// steps): nothing is deferred.
+    pub(crate) tool_surface:
+        Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
 }
 
 impl ModelFacadeInvocation {
+    /// The turns the binding may send: the approved ones, and the free reads
+    /// of definitions the loop gave back (ADR-0073 decision 5).
+    pub(crate) fn turn_limit(&self) -> u32 {
+        let granted = self
+            .tool_surface
+            .as_ref()
+            .map_or(0, |control| control.granted_reads());
+        self.max_model_turns.saturating_add(granted)
+    }
+
     /// Charges one model turn to the run's caps (ADR-0041 decision 3). A turn
     /// past the run's cap, or any turn after the run reached a cap, is never
     /// sent.
@@ -663,7 +679,9 @@ impl crate::agents::context_budget::ModelRequestBudget for EliteaOpenAiCompatibl
             .invocation
             .context_budget
             .ok_or_else(invalid_llm_request)?;
-        let encoded = encode_request_body(request, true, &self.invocation)?;
+        // ADR-0073: the size that is measured is the size that is sent.
+        let prepared = super::tool_surface::prepare(request, &self.invocation);
+        let encoded = encode_request_body(&prepared.request, true, &prepared.invocation)?;
         budget.measure_provider_request(&encoded, self.config.max_request_bytes)
     }
 }
@@ -687,7 +705,7 @@ impl Llm for EliteaOpenAiCompatibleModel {
         let turn = self
             .calls
             .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                (current < self.invocation.max_model_turns).then_some(current + 1)
+                (current < self.invocation.turn_limit()).then_some(current + 1)
             })
             .map(|current| current + 1)
             .map_err(|_| {
@@ -698,20 +716,31 @@ impl Llm for EliteaOpenAiCompatibleModel {
                 ))
             })?;
         self.invocation.charge_run_cap_turn()?;
+        let mut prepared = super::tool_surface::prepare(&request, &self.invocation);
+        prepared.admitted = prepared
+            .admitted
+            .clone()
+            .with_id_seed(&self.execution_id, prepared.request.contents.len());
+        prepared.record(&self.invocation);
+        let surface = prepared.surface();
+        surface.record();
         let span = tracing::info_span!(
             "agent.model.request",
             model_adapter = "openai_compatible",
             model_name = %self.invocation.model_name,
             billing_project_id = %self.billing_project_id,
             turn,
-            tool_count = request.tools.len(),
+            tool_count = surface.sent,
+            tools_bound = surface.bound,
+            tools_sent = surface.sent,
+            tool_definition_bytes = surface.bytes,
             streaming = stream,
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
             retryable = tracing::field::Empty,
         );
         let result: Result<LlmResponseStream, AdkError> = self
-            .dispatch_request(request, stream, turn)
+            .dispatch_request(&request, &prepared, stream, turn, surface)
             .instrument(span.clone())
             .await;
         record_model_request_outcome(&span, &result);
@@ -727,27 +756,24 @@ impl Llm for EliteaOpenAiCompatibleModel {
 impl EliteaOpenAiCompatibleModel {
     async fn dispatch_request(
         &self,
-        request: LlmRequest,
+        request: &LlmRequest,
+        prepared: &super::tool_surface::Prepared<'_>,
         stream: bool,
         turn: u32,
+        surface: super::tool_surface::ToolSurface,
     ) -> Result<LlmResponseStream, AdkError> {
-        log_model_request_started(
-            &self.invocation.model_name,
-            stream,
-            turn,
-            request.tools.len(),
-        );
-        let allowed_tools = request.tools.keys().cloned().collect();
-        let use_responses = should_use_responses_api(&self.invocation, &request);
+        log_model_request_started(&self.invocation.model_name, stream, turn, surface);
+        let allowed_tools = prepared.admitted.clone();
+        let use_responses = should_use_responses_api(&prepared.invocation, &prepared.request);
         let route = if use_responses {
             elitea_llm_wire::route::RESPONSES_ROUTE
         } else {
             MODEL_ROUTE
         };
         let body = build_request_body(
-            &request,
+            &prepared.request,
             stream,
-            &self.invocation,
+            &prepared.invocation,
             &self.config,
             use_responses,
         )
@@ -842,14 +868,22 @@ fn record_model_request_outcome(
     }
 }
 
-fn log_model_request_started(model: &str, stream: bool, turn: u32, tool_count: usize) {
+fn log_model_request_started(
+    model: &str,
+    stream: bool,
+    turn: u32,
+    surface: super::tool_surface::ToolSurface,
+) {
     tracing::info!(
         event = "agent_model_request_started",
         model,
         provider = "gateway",
         stream,
         turn,
-        tool_count,
+        tool_count = surface.sent,
+        tools_bound = surface.bound,
+        tools_sent = surface.sent,
+        tool_definition_bytes = surface.bytes,
         "Forwarding chat model completion request to gateway"
     );
 }
@@ -1732,12 +1766,27 @@ pub(super) async fn rejection_with_detail(
     response: Response<Body>,
     read_timeout: Duration,
 ) -> AdkError {
+    let (status, bytes) = read_rejection(response, read_timeout).await;
+    rejection_error(status, &bytes)
+}
+
+/// The status and the bounded body of a provider rejection.
+pub(super) async fn read_rejection(
+    response: Response<Body>,
+    read_timeout: Duration,
+) -> (u16, Bytes) {
     let status = response.status().as_u16();
     let body = http_body_util::Limited::new(response.into_body(), MAX_BUDGET_REFUSAL_BYTES);
     let bytes = match timeout(read_timeout, body.collect()).await {
         Ok(Ok(collected)) => collected.to_bytes(),
         _ => Bytes::new(),
     };
+    (status, bytes)
+}
+
+/// The error of a provider rejection already read ([`read_rejection`]).
+pub(super) fn rejection_error(status: u16, bytes: &Bytes) -> AdkError {
+    let bytes = bytes.clone();
     // A content guardrail's block (ADR-0043) is its own code: the chat tells
     // the person which control refused the message instead of a generic
     // rejection. Only the fact is kept; the body, which names the guardrail
@@ -1955,7 +2004,7 @@ fn model_response_stream(
     max_event_bytes: usize,
     max_stream_bytes: usize,
     max_events: usize,
-    allowed_tools: std::collections::HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     completion: Arc<Mutex<CompletionState>>,
 ) -> LlmResponseStream {
     Box::pin(try_stream! {
@@ -2194,9 +2243,11 @@ fn tool_call_error(error: &ToolCallError) -> AdkError {
 
 struct OpenAiStreamState {
     usage: Option<adk_rust::UsageMetadata>,
-    allowed_tools: std::collections::HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     tool_calls: ToolCallAssembler,
     accumulated_text: String,
+    /// Text held back while it can still be a call written as text.
+    hold: super::text_call::TextHold,
     semantic_bytes: usize,
     terminal: Option<LlmResponse>,
     completed_text: Option<String>,
@@ -2207,9 +2258,10 @@ struct OpenAiStreamState {
 }
 
 impl OpenAiStreamState {
-    fn new(allowed_tools: std::collections::HashSet<String>) -> Self {
+    fn new(allowed_tools: super::tool_surface::AdmittedTools) -> Self {
         Self {
             usage: None,
+            hold: super::text_call::TextHold::new(allowed_tools.offers_call_tool()),
             allowed_tools,
             tool_calls: ToolCallAssembler::new(ToolCallProfile::Strict, TOOL_CALL_LIMITS),
             accumulated_text: String::new(),
@@ -2240,7 +2292,9 @@ impl OpenAiStreamState {
         if let Some(content) = delta.content.filter(|value| !value.is_empty()) {
             self.add_semantic_bytes(content.len())?;
             self.accumulated_text.push_str(&content);
-            parts.push(Part::Text { text: content });
+            if let Some(text) = self.hold.push(&content) {
+                parts.push(Part::Text { text });
+            }
         }
         for call in delta.tool_calls {
             self.tool_calls
@@ -2259,6 +2313,7 @@ impl OpenAiStreamState {
             }));
         };
 
+        let written = self.end_hold(finish, &mut parts);
         let mut has_tool_calls = matches!(finish, OpenAiFinish::ToolCalls);
         if has_tool_calls {
             let (calls, rejected) = self.finish_tool_calls()?;
@@ -2278,6 +2333,10 @@ impl OpenAiStreamState {
             parts.extend(calls);
         } else if !self.tool_calls.is_empty() {
             return Err(invalid_sse());
+        }
+        if let Some(call) = written {
+            parts.push(call);
+            has_tool_calls = true;
         }
         let finish_reason = match finish {
             OpenAiFinish::Stop | OpenAiFinish::ToolCalls => FinishReason::Stop,
@@ -2302,6 +2361,25 @@ impl OpenAiStreamState {
             ..LlmResponse::default()
         });
         Ok(None)
+    }
+
+    /// The answer ends: text still held is shown, unless all of it is a call
+    /// written as text, which becomes a refused call (nothing in it runs).
+    fn end_hold(&mut self, finish: OpenAiFinish, parts: &mut Vec<Part>) -> Option<Part> {
+        if !self.hold.holding() {
+            return None;
+        }
+        let whole = matches!(finish, OpenAiFinish::Stop) && self.tool_calls.is_empty();
+        let call = whole
+            .then(|| self.allowed_tools.correction_for(self.hold.text()))
+            .flatten();
+        let held = self.hold.take();
+        if call.is_some() {
+            self.accumulated_text.clear();
+        } else {
+            parts.push(Part::Text { text: held });
+        }
+        call
     }
 
     fn record_usage(&mut self, usage: Option<Usage>) {
@@ -2340,7 +2418,8 @@ impl OpenAiStreamState {
         let mut calls = Vec::new();
         let mut rejected = None;
         for call in assembler.finish().map_err(|_| invalid_tool_call())? {
-            let call = call.map_err(|_| invalid_tool_call())?;
+            let mut call = call.map_err(|_| invalid_tool_call())?;
+            call.name = self.allowed_tools.salvage_name(call.name);
             if !self.allowed_tools.contains(&call.name) {
                 super::model_facade::signal_undeclared_call(&call.name);
                 if !self.emitted {
@@ -2368,8 +2447,10 @@ impl OpenAiStreamState {
             if !args.is_object() {
                 return Err(invalid_tool_call());
             }
+            // ADR-0073: a valid `call_tool` is the call of the tool it names.
+            let (name, args) = self.allowed_tools.read_call(&call.id, call.name, args);
             calls.push(Part::FunctionCall {
-                name: call.name,
+                name,
                 args,
                 id: Some(call.id),
                 thought_signature: None,
@@ -2690,11 +2771,13 @@ struct ResponsesToolCallBuf {
 }
 
 struct ResponsesStreamState {
-    allowed_tools: std::collections::HashSet<String>,
+    allowed_tools: super::tool_surface::AdmittedTools,
     /// The declared parameter types, to decode JSON-text arguments (#3927).
     argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     tool_calls: std::collections::BTreeMap<usize, ResponsesToolCallBuf>,
     accumulated_text: String,
+    /// Text held back while it can still be a call written as text.
+    hold: super::text_call::TextHold,
     saw_reasoning_delta: bool,
     emitted_reasoning: String,
     emitted_reasoning_parts: Vec<String>,
@@ -2707,10 +2790,11 @@ struct ResponsesStreamState {
 
 impl ResponsesStreamState {
     fn new(
-        allowed_tools: std::collections::HashSet<String>,
+        allowed_tools: super::tool_surface::AdmittedTools,
         argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     ) -> Self {
         Self {
+            hold: super::text_call::TextHold::new(allowed_tools.offers_call_tool()),
             allowed_tools,
             argument_types,
             tool_calls: std::collections::BTreeMap::new(),
@@ -2746,7 +2830,7 @@ impl ResponsesStreamState {
             ResponsesChunk::Done | ResponsesChunk::Ignore => Ok(None),
             ResponsesChunk::ReasoningDelta(delta) => self.apply_reasoning_delta(delta),
             ResponsesChunk::ReasoningDone(text) => self.apply_reasoning_done(text),
-            ResponsesChunk::TextDelta(delta) => self.apply_text_delta(delta),
+            ResponsesChunk::TextDelta(delta) => self.apply_text_delta(&delta),
             ResponsesChunk::FunctionCallAdded {
                 output_index,
                 call_id,
@@ -2845,17 +2929,20 @@ impl ResponsesStreamState {
         false
     }
 
-    fn apply_text_delta(&mut self, delta: String) -> Result<Option<LlmResponse>, AdkError> {
+    fn apply_text_delta(&mut self, delta: &str) -> Result<Option<LlmResponse>, AdkError> {
         if delta.is_empty() {
             return Ok(None);
         }
         self.add_semantic_bytes(delta.len())?;
-        self.accumulated_text.push_str(&delta);
+        self.accumulated_text.push_str(delta);
+        let Some(text) = self.hold.push(delta) else {
+            return Ok(None);
+        };
         self.emitted = true;
         Ok(Some(LlmResponse {
             content: Some(Content {
                 role: "model".to_owned(),
-                parts: vec![Part::Text { text: delta }],
+                parts: vec![Part::Text { text }],
             }),
             partial: true,
             turn_complete: false,
@@ -2982,7 +3069,23 @@ impl ResponsesStreamState {
             self.usage = Some(usage);
         }
         let (mut parts, rejected) = self.finish_tool_calls()?;
-        let has_tool_calls = !parts.is_empty();
+        let mut has_tool_calls = !parts.is_empty();
+        // Text still held is shown, unless all of it is a call written as
+        // text, which becomes a refused call (nothing in it runs).
+        if self.hold.holding() {
+            let whole = !incomplete && !has_tool_calls && rejected.is_none();
+            let call = whole
+                .then(|| self.allowed_tools.correction_for(self.hold.text()))
+                .flatten();
+            let held = self.hold.take();
+            if let Some(call) = call {
+                self.accumulated_text.clear();
+                parts.push(call);
+                has_tool_calls = true;
+            } else {
+                parts.insert(0, Part::Text { text: held });
+            }
+        }
         if let Some(rejected_name) = rejected
             && !has_tool_calls
         {
@@ -3019,10 +3122,11 @@ impl ResponsesStreamState {
         let mut seen_ids = std::collections::HashSet::with_capacity(map.len());
         let mut calls = Vec::new();
         let mut rejected = None;
-        for (_, buf) in map {
+        for (_, mut buf) in map {
             if !seen_ids.insert(buf.call_id.clone()) {
                 return Err(invalid_tool_call());
             }
+            buf.name = self.allowed_tools.salvage_name(buf.name);
             if !self.allowed_tools.contains(&buf.name) {
                 super::model_facade::signal_undeclared_call(&buf.name);
                 if !self.emitted {
@@ -3050,19 +3154,22 @@ impl ResponsesStreamState {
             } else {
                 buf.arguments.as_str()
             };
-            let mut args: serde_json::Value =
+            let args: serde_json::Value =
                 serde_json::from_str(raw_args).map_err(|_| invalid_tool_call())?;
             if !args.is_object() {
                 return Err(invalid_tool_call());
             }
+            // ADR-0073: a valid `call_tool` is the call of the tool it names,
+            // and its arguments are decoded against that tool's definition.
+            let (name, mut args) = self.allowed_tools.read_call(&buf.call_id, buf.name, args);
             // #3927: a server that returns every parameter as text (vLLM's
             // XML tool parsers on the Responses API) sent `ask_user`'s
             // questions as a string, and the turn failed as INTERNAL.
-            let outcome = self.argument_types.decode(&buf.name, &mut args);
+            let outcome = self.argument_types.decode(&name, &mut args);
             if outcome.decoded > 0 {
                 tracing::info!(
                     event = "model_tool_arguments_decoded",
-                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    tool_name = %super::model_facade::noted_tool_name(&name),
                     decoded = outcome.decoded,
                     "decoded tool arguments the model service returned as text"
                 );
@@ -3070,13 +3177,13 @@ impl ResponsesStreamState {
             if outcome.undecodable > 0 {
                 tracing::warn!(
                     event = "model_tool_arguments_undecodable",
-                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    tool_name = %super::model_facade::noted_tool_name(&name),
                     undecodable = outcome.undecodable,
                     "tool arguments arrived as text that is no value of the declared type"
                 );
             }
             calls.push(Part::FunctionCall {
-                name: buf.name,
+                name,
                 args,
                 id: Some(buf.call_id),
                 thought_signature: None,
@@ -3462,6 +3569,19 @@ pub(crate) fn test_model_gateway_client(
     Ok((client, captured))
 }
 
+/// [`test_model_gateway_client`] with a platform channel, as the production
+/// client has one: the internal tools (Orchestrator admission) are served on it.
+#[cfg(test)]
+pub(crate) fn test_model_gateway_client_with_platform(
+    outcomes: Vec<TestModelGatewayOutcome>,
+    config: ModelGatewayConfig,
+    platform: Channel,
+) -> Result<(ModelGatewayClient, CapturedModelRequests), ModelFacadeError> {
+    let (mut client, captured) = test_model_gateway_client(outcomes, config)?;
+    client.platform = Some(platform);
+    Ok((client, captured))
+}
+
 /// The production gRPC transport over an already open channel (the tests'
 /// plaintext loopback channel to a test `ModelService`).
 #[cfg(test)]
@@ -3494,6 +3614,7 @@ pub(super) fn test_model_facade_invocation() -> ModelFacadeInvocation {
         max_model_turns: 25,
         run_caps: None,
         preamble: None,
+        tool_surface: None,
     }
 }
 

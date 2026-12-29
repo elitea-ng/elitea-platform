@@ -31,7 +31,7 @@
  *    the same two mechanisms `e2e/visual/lib/settle.ts` uses for the @visual
  *    suite, applied here for the same reason.
  *  - Light theme through the app's OWN toggle
- *    (`/app/settings/personalization`, the `Light`/`Dark` buttons), not by
+ *    (`/app/settings/preferences`, the `Light`/`Dark` buttons), not by
  *    writing `localStorage['el-mode']` — `e2e/visual/routes.visual.spec.ts`'s
  *    `useLightScheme()` explains why: issue #61 is explicit that a
  *    light-scheme shot must exercise the real control, not fake the
@@ -383,7 +383,7 @@ async function waitForMedia(page: Page): Promise<void> {
 
 /**
  * Switches the app's OWN colour scheme through
- * `/app/settings/personalization`'s toggle, the same real control
+ * `/app/settings/preferences`'s toggle, the same real control
  * `e2e/visual/routes.visual.spec.ts`'s `useLightScheme()` drives, and
  * confirms `data-el-scheme` actually changed before returning.
  */
@@ -393,7 +393,7 @@ async function setColorScheme(
   theme: "light" | "dark",
 ): Promise<void> {
   const label = theme === "light" ? "Light" : "Dark";
-  await page.goto(`${baseUrl}/app/settings/personalization`, {
+  await page.goto(`${baseUrl}/app/settings/preferences`, {
     waitUntil: "domcontentloaded",
   });
   const button = page.getByRole("button", { name: label, exact: true });
@@ -443,7 +443,7 @@ async function runAction(page: Page, action: ShotAction): Promise<void> {
           (action.value as
             "visible" | "hidden" | "attached" | "detached" | undefined) ??
           "visible",
-        timeout: 20_000,
+        timeout: action.timeoutMs ?? 20_000,
       });
       return;
     case "select-text": {

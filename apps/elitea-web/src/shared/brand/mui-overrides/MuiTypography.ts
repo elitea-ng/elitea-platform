@@ -4,7 +4,7 @@ import type { EliteaComponents } from '../theme-types';
  * `MuiTypography` (R-T12, R-C2). Not one of the baseline's 30 keys (the
  * baseline never configures this key at all, per T2 §3 — which is exactly
  * how it ends up with "1 `<h1>` and 0 `<h2>`-`<h6>` in 950 files"). Added
- * here — colour-free, `defaultProps` only — purely to satisfy R-C2:
+ * here to satisfy R-C2:
  * `headingLarge`/`headingMedium`/`headingSmall` must render as real heading
  * elements, not `<span>`.
  *
@@ -17,6 +17,11 @@ import type { EliteaComponents } from '../theme-types';
  * on every tabbed page once `PageHeader` rendered its `<h1>`. A call site
  * nested deeper in the outline still overrides locally with
  * `component="h3"` — `variantMapping` only sets the default.
+ *
+ * One colour is set here. MUI paints `color="error"` in `error.main`, the red of
+ * a fill: as text it has 4.04:1 on the dark page. `role.danger` is the red of a
+ * text (MuiTypography.contrast.test.tsx; an alert's own background is not computed
+ * there). `Link` is built on `Typography`, so a link with `color="error"` follows it.
  */
 export const MuiTypography: EliteaComponents['MuiTypography'] = {
   defaultProps: {
@@ -26,4 +31,10 @@ export const MuiTypography: EliteaComponents['MuiTypography'] = {
       headingSmall: 'h2',
     },
   },
+  variants: [
+    {
+      props: { color: 'error' },
+      style: ({ theme }) => ({ color: theme.vars.palette.role.danger }),
+    },
+  ],
 };

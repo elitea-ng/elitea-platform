@@ -391,7 +391,7 @@ const nameRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 
 const previewSx: SxProps<Theme> = (theme: Theme) => ({
   minHeight: '12rem',
   padding: theme.spacing(2),
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusMd,
   backgroundColor: theme.vars.palette.background.secondary,
 });

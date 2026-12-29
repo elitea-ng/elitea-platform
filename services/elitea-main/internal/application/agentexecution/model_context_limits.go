@@ -45,6 +45,10 @@ func freezeCurrentModelContextLimits(version map[string]any, model configuration
 		}
 		limits.MaxInputTokens = &input
 	}
+	// "Tools in requests" of the model (ADR-0073): Send all is true, Automatic
+	// is the zero value. It is read here, when the run starts, so a change
+	// holds from the next run.
+	limits.SendAllTools = model.ToolsInRequests != nil && *model.ToolsInRequests == configurationapp.ToolsInRequestsSendAll
 	limits.ContextWindowFallback = model.ContextWindowFallback || model.ContextWindow == nil
 	limits.MaxOutputFallback = model.MaxOutputFallback || model.MaxOutputTokens == nil
 	if limits.MaxOutputTokens >= limits.ContextWindowTokens {

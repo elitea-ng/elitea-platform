@@ -244,7 +244,7 @@ interface WizardActionsProps {
 
 function WizardActions({ step, canSave, ready, onBack, onNext, onSave, onClose }: WizardActionsProps): ReactNode {
   return (
-    <Box sx={{ display: 'flex', gap: '0.5rem', width: '100%', justifyContent: 'flex-end' }}>
+    <Box sx={{ display: 'flex', gap: 1, width: '100%', justifyContent: 'flex-end' }}>
       <BaseBtn variant="secondary" onClick={onClose} data-testid="enhance-close">
         {t('features.agentEvaluation.enhance.close', 'Close')}
       </BaseBtn>
@@ -292,11 +292,11 @@ function WizardContent({
   review,
 }: WizardContentProps): ReactNode {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {pending && (
         <Box data-testid="enhance-loading">
           <CircularProgress aria-label={t('features.agentEvaluation.enhance.analysing', 'Analysing the run')} />
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {t(
               'features.agentEvaluation.enhance.analysingNote',
               'Reading the agent version and the cases that missed their targets…',

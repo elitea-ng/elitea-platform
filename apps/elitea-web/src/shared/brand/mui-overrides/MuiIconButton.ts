@@ -20,7 +20,7 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
       display: 'flex',
       height: sizeRem(28),
       width: sizeRem(28),
-      padding: theme.spacing(0.75),
+      padding: theme.spacing(0.5),
       alignItems: 'center',
       justifyContent: 'center',
       gap: theme.spacing(0.5),
@@ -48,14 +48,14 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
     {
       props: { color: 'secondary' },
       style: ({ theme }) => ({
-        color: theme.vars.palette.text.secondary,
+        color: theme.vars.palette.role.text,
         background: theme.vars.palette.background.button.secondary.default,
-        '& .MuiSvgIcon-root path': { fill: theme.vars.palette.text.secondary },
+        '& .MuiSvgIcon-root path': { fill: theme.vars.palette.role.text },
         '&:hover': { background: theme.vars.palette.background.button.secondary.hover },
         '&:active': {
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
           background: theme.vars.palette.background.button.secondary.pressed,
-          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
+          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           color: theme.vars.palette.text.button.disabled,
@@ -74,17 +74,17 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
         // Baseline `IconButton.jsx:66,122` is `16px` on a 28px-tall box — a
         // full pill. `radiusMd` (8px) rendered these as rounded rectangles.
         borderRadius: theme.vars.shape.radiusPill,
-        padding: theme.spacing(0.75),
+        padding: theme.spacing(0.5),
         '& .MuiSvgIcon-root path': { fill: theme.vars.palette.icon.fill.default },
         '&:hover': {
           background: theme.vars.palette.background.button.secondary.default,
-          color: theme.vars.palette.text.secondary,
+          color: theme.vars.palette.role.text,
           '& .MuiSvgIcon-root path': { fill: theme.vars.palette.icon.fill.secondary },
         },
         '&:active': {
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
           background: theme.vars.palette.background.button.secondary.pressed,
-          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
+          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           color: theme.vars.palette.text.button.disabled,
@@ -96,20 +96,20 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
     {
       props: { color: 'alarm' },
       style: ({ theme }) => ({
-        color: theme.vars.palette.text.secondary,
+        color: theme.vars.palette.role.text,
         background: theme.vars.palette.background.button.alarm.default,
         minWidth: sizeRem(28),
         height: sizeRem(28),
         // Baseline `IconButton.jsx:66,122` is `16px` on a 28px-tall box — a
         // full pill. `radiusMd` (8px) rendered these as rounded rectangles.
         borderRadius: theme.vars.shape.radiusPill,
-        padding: theme.spacing(0.75),
-        gap: theme.spacing(1.25),
+        padding: theme.spacing(0.5),
+        gap: theme.spacing(1),
         '&:hover': { background: theme.vars.palette.background.button.alarm.hover },
         '&:active': {
-          color: theme.vars.palette.text.primary,
+          color: theme.vars.palette.role.textMuted,
           background: theme.vars.palette.background.button.alarm.pressed,
-          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
+          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           color: theme.vars.palette.text.button.primary,

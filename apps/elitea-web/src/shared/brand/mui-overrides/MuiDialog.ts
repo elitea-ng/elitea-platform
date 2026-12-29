@@ -12,7 +12,7 @@ export const MuiDialog: EliteaComponents['MuiDialog'] = {
     paper: ({ theme }) => ({
       background: theme.vars.palette.background.secondary,
       borderRadius: theme.vars.shape.radiusLg,
-      border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.border.lines}`,
+      border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
       boxShadow: theme.vars.palette.boxShadow.default,
       minWidth: 400,
     }),

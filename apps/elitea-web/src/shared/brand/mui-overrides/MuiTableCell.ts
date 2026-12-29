@@ -5,10 +5,8 @@ import { typeScale } from '../typeScale';
  * `MuiTableCell` (R-T12; typography spec §2). One table type scale for the
  * app and the console:
  *
- *  - head: `labelMedium` in `text.primary`, the DIM text token (this app's
- *    text tokens are inverted: `text.primary` is the grey, `text.secondary`
- *    the strong one). Colour, not size or weight, separates the header row
- *    from the cells.
+ *  - head: `labelMedium` in `role.textMuted`. Colour, not size or weight,
+ *    separates the header row from the cells.
  *  - body: `bodyMedium`.
  *  - footer: `bodySmall`.
  *
@@ -20,7 +18,7 @@ export const MuiTableCell: EliteaComponents['MuiTableCell'] = {
   styleOverrides: {
     head: ({ theme }) => ({
       ...typeScale(theme.typography.labelMedium),
-      color: theme.vars.palette.text.primary,
+      color: theme.vars.palette.role.textMuted,
     }),
     body: ({ theme }) => typeScale(theme.typography.bodyMedium),
     footer: ({ theme }) => typeScale(theme.typography.bodySmall),

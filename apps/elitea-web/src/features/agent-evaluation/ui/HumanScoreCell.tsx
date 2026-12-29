@@ -52,20 +52,20 @@ function LatestHumanScore(props: {
   if (latest === undefined && scored) {
     // The caller may not read the score history: the result still says it was scored.
     return (
-      <Typography variant="bodySmall" color="text.secondary" data-testid="human-score-latest">
+      <Typography variant="bodySmall" data-testid="human-score-latest">
         {t('features.agentEvaluation.humanScore.scoredNoHistory', 'Scored by a reviewer.')}
       </Typography>
     );
   }
   if (latest === undefined) {
     return (
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('features.agentEvaluation.humanScore.waiting', 'Waiting for a human score.')}
       </Typography>
     );
   }
   return (
-    <Typography variant="bodySmall" color="text.secondary" title={latest.reviewer_id ?? undefined} data-testid="human-score-latest">
+    <Typography variant="bodySmall" title={latest.reviewer_id ?? undefined} data-testid="human-score-latest">
       {t('features.agentEvaluation.humanScore.latest', 'Scored {{score}} by reviewer {{reviewer}}{{note}}', {
         score: latest.native_score,
         reviewer: latest.reviewer_id ? shortId(latest.reviewer_id) : t('features.agentEvaluation.humanScore.unknownReviewer', 'unknown'),
@@ -108,7 +108,7 @@ function HumanScoreForm(props: HumanScoreFormProps): ReactNode {
 
   return (
     <>
-      <Box sx={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
         <TextField
           size="small"
           label={t('features.agentEvaluation.humanScore.scoreLabel', 'Score')}
@@ -165,7 +165,7 @@ export function HumanScoreCell(props: HumanScoreCellProps): ReactNode {
 
   return (
     <Box
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}
       data-testid={`human-score-${caseId}-${dimensionId}`}
     >
       <LatestHumanScore latest={latest} scored={isScored} />

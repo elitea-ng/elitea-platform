@@ -1772,7 +1772,12 @@ func (h *Handler) updateToolRelation(w http.ResponseWriter, r *http.Request, pro
 		if !hasSelectedTools {
 			selectedTools = nil
 		}
-		if err := toolrelation.Attach(ctx, h.pool, s, entityVersionID, entityID, entityType, toolID, selectedTools); err != nil {
+		keepReady, err := keepReadyPayload(body)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if err := toolrelation.Attach(ctx, h.pool, s, entityVersionID, entityID, entityType, toolID, selectedTools, keepReady); err != nil {
 			writeToolkitInternalError(w, r, "update_tool_relation", "failed to add the tool relation", err)
 			return
 		}
@@ -1783,6 +1788,22 @@ func (h *Handler) updateToolRelation(w http.ResponseWriter, r *http.Request, pro
 		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"message": "ok"})
+}
+
+// keepReadyPayload reads "Keep ready" of the link off the relation request body
+// (ADR-0073). Absent or null is nil: the stored value stays, which is what an
+// older client that does not know the key relies on. Anything but true or
+// false is refused.
+func keepReadyPayload(body map[string]any) (*bool, error) {
+	raw, present := body["keep_ready"]
+	if !present || raw == nil {
+		return nil, nil
+	}
+	on, ok := raw.(bool)
+	if !ok {
+		return nil, fmt.Errorf("keep_ready must be true or false")
+	}
+	return &on, nil
 }
 
 // selectedToolsPayload reads the per-mapping `selected_tools` list off the

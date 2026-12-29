@@ -43,8 +43,8 @@ export interface ThreadTargetSectionProps {
   readonly disabled?: boolean | undefined;
 }
 
-const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
-const fieldsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', paddingLeft: '1.75rem' };
+const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };
+const fieldsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, paddingLeft: '1.75rem' };
 
 type FieldsProps = Omit<ThreadTargetSectionProps, 'versionKind' | 'choice' | 'onChoiceChange'>;
 
@@ -70,7 +70,7 @@ function ThreadPicker({ projectId, draft, onDraftChange, errors, disabled = fals
         {...(threadError === undefined ? {} : { error: threadError })}
       />
       {capped && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="thread-target-capped">
+        <Typography variant="bodySmall" data-testid="thread-target-capped">
           {t('threadTarget.capped', 'You have more than 1000 Local work threads. The list shows the first 1000.')}
         </Typography>
       )}
@@ -104,7 +104,7 @@ function ThreadFields(props: FieldsProps): ReactNode {
       <ThreadPicker {...props} />
       <PromptField {...props} />
       {GrantField !== null && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           <Typography variant="labelMedium">{t('threadTarget.grant', 'Run to completion')}</Typography>
           <GrantField
             value={draft.grant}

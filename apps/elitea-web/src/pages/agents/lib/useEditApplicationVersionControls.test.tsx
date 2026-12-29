@@ -146,7 +146,7 @@ describe('useEditApplicationVersionControls', () => {
       // Save-As-Version resets `step_limit` and drops `internal_tools`.
       // #898 — `notes` travels in the same blob; "" is the value an editor
       // with an empty Notes box sends.
-      meta: { internal_tools: [], notes: '', output_contract: null, citations: null, context: null },
+      meta: { internal_tools: [], keep_ready_modules: [], notes: '', output_contract: null, citations: null, context: null },
     });
   });
 

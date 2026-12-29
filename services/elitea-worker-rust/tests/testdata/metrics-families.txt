@@ -10,5 +10,8 @@ elitea_worker_run_duration_seconds histogram outcome
 elitea_worker_tool_calls_total counter tool_class,outcome
 elitea_worker_sandbox_starts_total counter -
 elitea_worker_sandbox_failures_total counter reason
+elitea_worker_model_request_tool_definition_bytes histogram -
+elitea_worker_tool_surface_fallbacks_total counter reason
+elitea_worker_model_thinking_retries_total counter -
 db_pool_total_connections gauge pool
 db_pool_idle_connections gauge pool

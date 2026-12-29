@@ -91,6 +91,20 @@ pub(super) fn fixture(provider: &str, name: &str) -> Fixture {
     }
 }
 
+/// A fixture whose answer reports `credits` in its usage (`null`: no usage at all; Tavily
+/// reports 0 for a page read until its fifth).
+pub(super) fn fixture_credits(provider: &str, name: &str, credits: &Value) -> Fixture {
+    let mut answer = fixture(provider, name);
+    let mut body: Value = serde_json::from_slice(&answer.body).expect("fixture body");
+    if credits.is_null() {
+        body.as_object_mut().expect("object").remove("usage");
+    } else {
+        body["usage"] = json!({"credits": credits});
+    }
+    answer.body = serde_json::to_vec(&body).expect("body");
+    answer
+}
+
 /// A provider transport that answers fixtures in order (the last one
 /// repeats) and records every request it was asked to send.
 #[derive(Default)]
@@ -270,6 +284,14 @@ pub(super) fn host(meter: &Arc<FakeMeter>) -> WebToolHost {
     .with_lookup(FakeLookup::new())
 }
 
+/// The day every search test runs on.
+pub(super) const TODAY: &str = "2026-12-29";
+
+/// The clock the tests hand the search tools.
+pub(super) fn fixed_today() -> String {
+    TODAY.to_owned()
+}
+
 pub(super) fn settings(value: &Value) -> Map<String, Value> {
     value.as_object().expect("settings object").clone()
 }
@@ -305,6 +327,7 @@ pub(super) fn web_toolset_under(
             fetch_permits: Allowlist::parse_csv("127.0.0.1")
                 .expect("allowlist")
                 .private_permits(),
+            today: fixed_today,
         },
     )
     .expect("web toolset")
@@ -350,6 +373,7 @@ pub(super) fn tavily_toolset_over(
         &policy(),
         host.as_ref(),
         &factory,
+        fixed_today,
     )
     .expect("tavily toolset")
 }
@@ -370,6 +394,7 @@ pub(super) fn host_intel_toolset(
             transports: &factory,
             extra_fetch_ports: Vec::new(),
             fetch_permits: elitea_egress_guard::PermitSet::default(),
+            today: fixed_today,
         },
     )
     .expect("host_intel toolset")

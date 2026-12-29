@@ -51,7 +51,7 @@ const paneSx: SxProps<Theme> = (theme: Theme) => ({
   flexDirection: 'column',
   minHeight: 0,
   height: '100%',
-  border: `1px solid ${theme.vars.palette.border.lines}`,
+  border: `1px solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusLg,
   overflow: 'hidden',
 });
@@ -59,10 +59,11 @@ const headerSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '0.5rem',
-  padding: '0.5rem 0.75rem',
+  gap: 1,
+  py: 1,
+  px: 1.5,
 };
-const noticeSx: SxProps<Theme> = { paddingX: '0.75rem', paddingBottom: '0.5rem' };
+const noticeSx: SxProps<Theme> = { paddingX: 1.5, paddingBottom: 1 };
 const NO_STARTERS: readonly string[] = [];
 /**
  * The same flag the pipeline pane sets: the composer, stop, unattended-grant and transport paths treat this as an
@@ -144,7 +145,7 @@ export function AgentTestChat({
         </Button>
       </Box>
       {isDirty && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="agent-test-chat-dirty" sx={noticeSx}>
+        <Typography variant="bodySmall" data-testid="agent-test-chat-dirty" sx={noticeSx}>
           {t('pages.agents.testChat.unsaved', 'This chat runs the saved version. Save to try your latest changes.')}
         </Typography>
       )}

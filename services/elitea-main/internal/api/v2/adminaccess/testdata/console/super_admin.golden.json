@@ -180,6 +180,11 @@
           "level": "write"
         },
         {
+          "id": "ai-instructions",
+          "label_key": "pages.admin.console.item.ai-instructions",
+          "level": "write"
+        },
+        {
           "id": "email",
           "label_key": "pages.admin.console.item.email",
           "level": "write"

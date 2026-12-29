@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "預設為開啟",
   "features.cloudExecutorSwitch.option.off": "關閉",
   "features.cloudExecutorSwitch.option.on": "開啟",
-  "features.cloudExecutorSwitch.platformOff": "此部署已關閉雲執行器，因此所有專案中的「傳送到雲端」都是關閉的。管理員可以在管理中的「組態」，「雲執行器」下開啟它。",
+  "features.cloudExecutorSwitch.platformOff": "此部署已關閉雲執行器，因此所有專案中的「傳送到雲端」都是關閉的。管理員可在「主控台 › 平台 › 用戶端應用程式 › 設定」中開啟。",
   "features.cloudExecutorSwitch.project.section": "傳送到雲端（雲執行器）",
   "features.cloudExecutorSwitch.readOnly.project": "只有專案管理員才能更改此項。",
   "features.cloudExecutorSwitch.source.default": "遵循專案的預設設定",

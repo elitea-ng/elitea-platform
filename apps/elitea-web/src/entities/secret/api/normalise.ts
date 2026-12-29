@@ -14,6 +14,9 @@ export function normaliseSecrets(wire: ReadonlyArray<unknown>): Secret[] {
       name: String((obj.name as string) ?? ''),
       secretName: String((obj.secret_name as string) ?? (obj.name as string) ?? ''),
       isDefault: Boolean(obj.is_default),
+      allowedHosts: Array.isArray(obj.allowed_hosts)
+        ? obj.allowed_hosts.filter((host): host is string => typeof host === 'string')
+        : [],
     };
   });
 }

@@ -1,17 +1,13 @@
 /**
- * `/settings/http-actions` -> `HttpActionsContent` page (T-5D).
- *
- * Same shape as `webhooks.tsx`: the route owns only the `Route` definition,
- * so the router's lazy code splitter can move the screen out of the initial
- * bundle.
+ * `/settings/http-actions` is an old address, kept for good: stored links, the docs
+ * and the pushed notifications name it. It redirects to its new page (`routes/-lib/settingsRedirect.ts`) and carries the query and the hash along. No screen is loaded.
  */
 import { createFileRoute } from '@tanstack/react-router';
 
-import { HttpActionsContent } from '@/pages/settings/HttpActions';
-import { RouteError, RoutePending } from '@/routes/-ui/RouteStatus';
+import { settingsRedirect } from '@/routes/-lib/settingsRedirect';
+import { pickParams } from '@/routes/-search/params';
 
 export const Route = createFileRoute('/_shell/settings/http-actions')({
-  pendingComponent: RoutePending,
-  errorComponent: RouteError,
-  component: HttpActionsContent,
+  validateSearch: pickParams('tab'),
+  beforeLoad: ({ search, location }) => settingsRedirect('http-actions', search, location.hash),
 });
