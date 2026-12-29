@@ -49,7 +49,6 @@ func (verifyStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 const maxProblems = 25
 
 func verifyShared(ctx context.Context, tx pgx.Tx, env *Env) (map[string]any, error) {
-	var problems []string
 	rows, err := tx.Query(ctx, `SELECT kind || ' ' || schema_name || '.' || name || ': ' || COALESCE(error, 'not restored') FROM elitea_switch.saved WHERE restored_at IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -65,18 +64,9 @@ func verifyShared(ctx context.Context, tx pgx.Tx, env *Env) (map[string]any, err
 	if err != nil {
 		return nil, err
 	}
-	bySchema := map[string][]*Table{}
-	for _, t := range env.Plan.Shared {
-		bySchema[t.Schema] = append(bySchema[t.Schema], t)
-	}
-	for schema, tables := range bySchema {
-		catalog, err := readCatalog(ctx, tx, schema, tables)
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range tables {
-			problems = append(problems, verifyTable(ctx, tx, t, t.Schema, catalog)...)
-		}
+	problems, err := verifySharedTables(ctx, tx, env.Plan.Shared)
+	if err != nil {
+		return nil, err
 	}
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNumberLeft, strings.Join(first(problems), "; "))
@@ -97,6 +87,28 @@ func verifyProject(ctx context.Context, tx pgx.Tx, env *Env, schema string) erro
 		return fmt.Errorf("%w: %s", ErrNumberLeft, strings.Join(first(problems), "; "))
 	}
 	return nil
+}
+
+// verifySharedTables verifies tables that are not of a project, each in its own
+// schema, in the order of the list.
+func verifySharedTables(ctx context.Context, tx pgx.Tx, tables []*Table) ([]string, error) {
+	bySchema := map[string][]*Table{}
+	for _, t := range tables {
+		bySchema[t.Schema] = append(bySchema[t.Schema], t)
+	}
+	catalogs := map[string]tableCatalog{}
+	for schema, list := range bySchema {
+		catalog, err := readCatalog(ctx, tx, schema, list)
+		if err != nil {
+			return nil, err
+		}
+		catalogs[schema] = catalog
+	}
+	var problems []string
+	for _, t := range tables {
+		problems = append(problems, verifyTable(ctx, tx, t, t.Schema, catalogs[t.Schema])...)
+	}
+	return problems, nil
 }
 
 // tableCatalog is the tables of one schema that exist, and the type of each of
