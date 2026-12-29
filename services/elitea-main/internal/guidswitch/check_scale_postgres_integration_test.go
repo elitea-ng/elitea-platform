@@ -171,15 +171,15 @@ func TestScaleOfTheUpgrade(t *testing.T) {
 		require.NoError(t, failed)
 	})
 	timed("seed rows", func() {
-		exec(t, pool, `
-DO $$ DECLARE s text; BEGIN
-FOR s IN SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$' LOOP
-  EXECUTE format('INSERT INTO %I.applications (name, owner_id) SELECT ''a'' || g, 1 FROM generate_series(1, 20) AS g', s);
-  EXECUTE format('INSERT INTO %I.application_versions (application_id, name, author_id) SELECT g, ''v'' || g, 1 FROM generate_series(1, 20) AS g', s);
-  EXECUTE format('INSERT INTO %I.elitea_tools (name, type, owner_id, author_id) SELECT ''t'' || g, ''x'', 1, 1 FROM generate_series(1, 5) AS g', s);
-  EXECUTE format('INSERT INTO %I.chat_conversations (name, author_id) SELECT ''c'' || g, 1 FROM generate_series(1, 10) AS g', s);
-  EXECUTE format('INSERT INTO %I.social_pins (entity_name, entity_id, user_id) SELECT ''application'', g, 1 FROM generate_series(1, 10) AS g', s);
-END LOOP; END $$`)
+		// One transaction for each project: one over all of them runs out of locks.
+		for n := 1; n <= projects; n++ {
+			exec(t, pool, fmt.Sprintf(`
+INSERT INTO p_%[1]d.applications (name, owner_id) SELECT 'a' || g, 1 FROM generate_series(1, 20) AS g;
+INSERT INTO p_%[1]d.application_versions (application_id, name, author_id) SELECT g, 'v' || g, 1 FROM generate_series(1, 20) AS g;
+INSERT INTO p_%[1]d.elitea_tools (name, type, owner_id, author_id) SELECT 't' || g, 'x', 1, 1 FROM generate_series(1, 5) AS g;
+INSERT INTO p_%[1]d.chat_conversations (name, author_id) SELECT 'c' || g, 1 FROM generate_series(1, 10) AS g;
+INSERT INTO p_%[1]d.social_pins (entity_name, entity_id, user_id) SELECT 'application', g, 1 FROM generate_series(1, 10) AS g`, n))
+		}
 		seedRuns(t, pool, runs, projects, 20)
 		exec(t, pool, `ANALYZE`)
 	})
