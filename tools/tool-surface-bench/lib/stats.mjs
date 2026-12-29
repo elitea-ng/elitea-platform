@@ -37,6 +37,7 @@ export function summarize(results) {
     toolCalls: mean(withTools.map((r) => r.tools.calls)),
     wrongToolCalls: mean(withTools.map((r) => r.tools.wrong)),
     failedToolCalls: mean(withTools.map((r) => r.tools.failed)),
+    invalidToolCalls: mean(withTools.map((r) => r.tools.invalid ?? 0)),
     toolsKnown: withTools.length,
     missing: {
       usage: solved.length - withUsage.length,

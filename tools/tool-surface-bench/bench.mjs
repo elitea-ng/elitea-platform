@@ -32,6 +32,7 @@ const OPTIONS = {
   parallel: { type: 'string' },
   groups: { type: 'string' },
   tasks: { type: 'string' },
+  'tasks-file': { type: 'string' },
   note: { type: 'string' },
   project: { type: 'string' },
   'url-env': { type: 'string' },
@@ -47,7 +48,7 @@ const OPTIONS = {
 const USAGE = `usage: bench.mjs <check | run | report | compare> [options]
   check                              validate tasks.json and list the groups
   run --label NAME --agents FILE --out DIR [--repeats 5] [--parallel 4]
-      [--groups data,plain] [--tasks id,id] [--turn-timeout 300] [--note TEXT]
+      [--groups data,plain] [--tasks id,id] [--tasks-file tasks-twin.json] [--turn-timeout 300] [--note TEXT]
       [--retry-errors] [--keep-conversations]
   report --run DIR [--out FILE]
   compare --a DIR --b DIR [--out FILE] [--time-tolerance 0.05]
@@ -94,7 +95,7 @@ async function run(values) {
   const projectId = values.project ?? env('project-env', 'ELITEA_PROJECT_ID');
   if (!origin || !token || !projectId || !GUID.test(projectId)) fail('set ELITEA_URL, ELITEA_TOKEN and ELITEA_PROJECT_ID (a GUID), or name other variables with --url-env, --token-env and --project-env');
 
-  const { tasks: all, digest } = loadTasks(resolve(HERE, 'tasks.json'));
+  const { tasks: all, digest } = values['tasks-file'] ? loadTasks(resolve(values['tasks-file']), { partial: true }) : loadTasks(resolve(HERE, 'tasks.json'));
   const agentsFile = readAgents(values.agents);
   let tasks;
   try {
@@ -115,7 +116,7 @@ async function run(values) {
   });
   const client = createClient({ origin, token });
   const options = { label: values.label, fixtures: resolve(HERE, 'fixtures'), turnTimeoutMs: turnSeconds * 1000, usageWaitMs: 20_000, usagePollMs: 1000, pollMs: 2000, keepConversations: values['keep-conversations'] === true };
-  const ctx = { client, projectId, agents: agentsFile.agents, options, signal: abort.signal };
+  const ctx = { client, projectId, agents: agentsFile.agents, versions: new Map(), options, signal: abort.signal };
   let finished = planned - jobs.length;
   await runPool(jobs, parallel, async ({ task, repeat }) => {
     const result = await runJob(ctx, task, repeat);
