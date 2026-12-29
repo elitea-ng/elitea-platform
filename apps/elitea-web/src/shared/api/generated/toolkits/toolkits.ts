@@ -3878,11 +3878,11 @@ export const getGetRuntimeCapabilitiesUrl = (
  * (internal/runtimecomposition/worker_toolkit_capability.go) and cannot
  * disagree.
  *
- * `internal_tools` covers the six toggleable internal chat tools
+ * `internal_tools` covers the toggleable internal chat tools
  * (apps/elitea-web/src/features/agents/lib/internalTools.ts:
  * image_generation, data_analysis, internal_mcp, planner, swarm,
- * lazy_tools_mode), true when the CONFIGURED worker runs the tool for
- * real. `ask_user`, the Rust worker's one implemented internal tool, is
+ * lazy_tools_mode, web_search), true when the CONFIGURED worker runs the
+ * tool for real. `ask_user`, the Rust worker's one implemented internal tool, is
  * not a user-facing toggle and is not listed; `attachments` and
  * `pyodide` are tracked separately from #866's six and are not listed
  * either.
@@ -3894,6 +3894,17 @@ export const getGetRuntimeCapabilitiesUrl = (
  *
  * Client contract 1.152 adds `allow_project_own_llms`, a deployment-wide
  * fact like the rest of the answer, not a project's.
+ *
+ * Client contract 2.3 adds `web_search`, the Web search module. It is true
+ * only when a search provider is usable: the platform enables one and its
+ * key is held by the project (its own configuration) or shared by the
+ * public project. With `project_id` the answer is about that project, the
+ * same gate as the image model below; without it, about the deployment's
+ * shared providers. The answer is a yes or no: it never says which
+ * provider or which key. A client offers the module's switch only when
+ * this is true, and a missing entry is not a yes. A run whose provider
+ * went away between the switch and the send runs without the module and
+ * says so on the turn's notice; it is never refused.
  *
  * Client contract 1.147: the optional `project_id` makes the answer
  * about one project of the caller. The deployment's image model is one

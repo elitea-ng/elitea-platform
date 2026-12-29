@@ -469,6 +469,10 @@ Contract 2.0 is a new major version. It changes the type of an id, which is a br
 
 Contract 2.1 adds `getClientSecuritySignal`, `GET /security_signals/{signal_id}`: the same handler, permission (`security.signals.view` in the administration mode) and answer as `getSecuritySignal` (`GET /console/security_signals/{signal_id}`), at an address that names neither the console nor a mode, so the console can be renamed without moving it again. The mobile app reads the signal detail there. The old operation stays tagged `client` until the change that renames the console retires it (see `x-elitea-client-retired`).
 
+### Contract 2.3: the Web search module
+
+Contract 2.3 names a new internal tool, `web_search`, wherever the names are listed: the conversation's `meta.internal_tools` (`updateConversationInternalTools`), an agent version's `meta.internal_tools`, and a person's default modules (`personalization.default_web_search_enabled` and `default_agent_web_search_enabled`). Main turns the name into one `web` toolkit with the tools `web_search` and `web_fetch` when a run starts, so a worker never receives the name. `getRuntimeCapabilities` answers `internal_tools.web_search` (true only when a search provider is usable for the project of the request, and never which one). The text of `addConversationParticipants` no longer says that a conversation with a toolkit and an agent is refused: since #3591 the agent's turns get the toolkit. No operation, parameter or schema of the `client` subset changes, so the lock changes only in its version. Additive.
+
 ### The additive-only rule
 
 Within one major version, the `client` subset may only grow. `internal/api/clientcontract` enforces this in `go test` (`task test` and the ci-go Test job). It compares the spec with the committed lock of its major, `api/openapi/client-contract/v<major>.lock.json`.

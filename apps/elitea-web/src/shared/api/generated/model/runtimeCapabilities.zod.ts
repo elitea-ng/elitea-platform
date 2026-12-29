@@ -52,7 +52,7 @@ export const RuntimeCapabilities = zod
     internal_tools: zod
       .record(zod.string(), zod.boolean())
       .describe(
-        "The six toggleable internal chat tools (apps/elitea-web/src/features/agents/lib/internalTools.ts), true when the configured worker runs the tool for real rather than skipping it.\n",
+        "The toggleable internal chat tools (apps/elitea-web/src/features/agents/lib/internalTools.ts), true when the configured worker runs the tool for real rather than skipping it. `web_search` (client contract 2.3) is true when a search provider is usable for the project of the request.\n",
       ),
     hidden_toolkit_types: zod
       .array(zod.string())
