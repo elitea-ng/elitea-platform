@@ -399,7 +399,7 @@ test('@visual pipeline-editor-empty-light', async ({ page }) => {
   // worker shares (`fixtures/serverTheme.ts`). Only switching tests carry the
   // stub: an intercepted page rasterises its text differently.
   await keepThemeOffTheServer(page);
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
   const light = page.getByRole('button', { name: 'Light', exact: true });
   await expect(light).toBeVisible({ timeout: 20_000 });
   await light.click();
@@ -419,6 +419,8 @@ test('@visual pipeline-editor-empty-light', async ({ page }) => {
   // would otherwise produce a second dark baseline under a light name, and it
   // would look correct.
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-el-scheme'))).toBe('light');
+  // The click on `Light` left the pointer where that button was; on this page that is the Applications row, which would draw its hover.
+  await page.mouse.move(1, 1);
   await settle(page);
 
   await expect(page).toHaveScreenshot('pipeline-editor-empty-light.png', {

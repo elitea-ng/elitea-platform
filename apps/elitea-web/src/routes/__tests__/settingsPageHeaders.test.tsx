@@ -69,11 +69,9 @@ function pageTitleCount(title: string): number {
 }
 
 describe.each([
-  ['/settings/preferences', 'Preferences'],
-  ['/settings/ai-personality', 'AI Personality'],
+  ['/settings/preferences', 'Profile and preferences'],
+  ['/settings/ai-personality', 'AI personality'],
   ['/settings/memory', 'Memory'],
-  ['/settings/personalization', 'Personalization'],
-  ['/settings/profile', 'Profile'],
 ])('settings page headers — %s', (path, title) => {
   it(`renders "${title}" exactly once outside the drawer`, async () => {
     mountAt(path);

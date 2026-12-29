@@ -67,6 +67,13 @@ const MIN_ROUTES = 60;
  *                        rather than silently dropping rows.
  */
 const RESOLUTION = {
+  // ---- settings: old addresses of merged pages (they redirect, kept for good: routes/-lib/settingsRedirect.ts) ----
+  '_shell/settings/inbound-webhooks.tsx': ['pages/settings/WebhooksPage', 'WebhooksPage', [], 'wired', 'Old address; redirects to /settings/webhooks?tab=incoming.'],
+  '_shell/settings/http-actions.tsx': ['pages/settings/ActionRulesPage', 'ActionRulesPage', [], 'wired', 'Old address; redirects to /settings/action-rules?tab=http.'],
+  '_shell/settings/db-actions.tsx': ['pages/settings/ActionRulesPage', 'ActionRulesPage', [], 'wired', 'Old address; redirects to /settings/action-rules?tab=database.'],
+  '_shell/settings/usage.tsx': ['pages/settings/AnalyticsPage', 'AnalyticsPage', [], 'wired', 'Old address; redirects to /settings/analytics?tab=spend, scope kept.'],
+  '_shell/settings/profile.tsx': ['pages/settings/ProfileAndPreferences', 'ProfileAndPreferences', [], 'wired', 'Old address; redirects to /settings/preferences#account.'],
+  '_shell/settings/personalization.tsx': ['pages/settings/ProfileAndPreferences', 'ProfileAndPreferences', [], 'wired', 'Old dead page; redirects to /settings/preferences.'],
   // ---- agents (A1) ----
   '_shell/agents-hub.tsx': ['pages/marketplace/Marketplace', 'Marketplace', [], 'wired', 'Redirect source into the Marketplace (ADR-0051); redirectToMarketplace carries ?agentId= and ?tab=.'],
   '_shell/elitea-catalog.tsx': ['pages/marketplace/Marketplace', 'Marketplace', [], 'wired', 'Redirect source into the Marketplace (ADR-0051); redirectToMarketplace carries ?agentId= and ?tab=.'],

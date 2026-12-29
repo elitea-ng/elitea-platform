@@ -130,38 +130,6 @@ export function serializeProfileFormData(
 }
 
 /**
- * Builds the `PUT /social/author` body. Everything the form edits
- * (persona/instructions/context-management/summarization) is nested inside
- * `personalization` — see `SocialAuthorPersonalization`'s doc comment above
- * for why: the Go handler only reads `name`/`description`/`avatar`/
- * `personalization` from the body and silently drops any other top-level
- * key, so a flat `default_context_management`/`default_summarization`
- * payload (the legacy app's wire shape) would save nothing for those
- * fields against this backend.
- */
-export function deserializeProfileFormData(formValues: Record<string, unknown>): Record<string, unknown> {
-  const s = formValues.summary_llm_settings as Record<string, unknown> | undefined;
-  return {
-    personalization: {
-      persona: formValues.persona,
-      default_instructions: formValues.default_instructions,
-      default_context_management: {
-        enabled: formValues.context_enabled,
-        budget_mode: formValues.budget_mode,
-        preserve_recent_messages: formValues.preserve_recent_messages,
-      },
-      default_summarization: {
-        enable_summarization: formValues.enable_summarization,
-        summary_instructions: s?.instructions,
-        summary_model_name: s?.model_name,
-        summary_model_project_id: s?.model_project_id,
-        target_summary_tokens: s?.max_tokens,
-      },
-    },
-  };
-}
-
-/**
  * Reshape the flat Formik profile values into the nested `formData` prop
  * `ContextStrategySummarization` takes. Baseline:
  * `pages/UserSettings/profileUtils.js:97`.

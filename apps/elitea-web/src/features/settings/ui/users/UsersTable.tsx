@@ -270,7 +270,7 @@ export const UsersTable = memo(function UsersTable({
           variant="bodyMedium"
           sx={{ color: theme.vars.palette.text.secondary }}
         >
-          {t('shared.ui.settings.users.noUsers', 'No users')}
+          {t('shared.ui.settings.users.noUsers', 'No members')}
         </Typography>
       </Box>
     );

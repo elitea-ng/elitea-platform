@@ -38,6 +38,7 @@ export const homeTab: NavTab = {
         { kind: 'page', slug: 'menus/artifacts', title: 'Artifacts' },
         { kind: 'page', slug: 'menus/marketplace', title: 'Marketplace' },
         { kind: 'page', slug: 'menus/deepwiki-and-inventory', title: 'DeepWiki and Inventory' },
+        { kind: 'page', slug: 'menus/notifications', title: 'Notifications' },
       ],
     },
     {
@@ -59,7 +60,6 @@ export const homeTab: NavTab = {
         { kind: 'page', slug: 'menus/settings/personal-settings', title: 'Personal settings' },
         { kind: 'page', slug: 'menus/settings/memory', title: 'Memory' },
         { kind: 'page', slug: 'menus/settings/personal-tokens', title: 'Personal tokens' },
-        { kind: 'page', slug: 'menus/settings/notifications', title: 'Notifications' },
         { kind: 'page', slug: 'menus/settings/desktop-account-menu', title: 'Desktop account menu' },
       ],
     },

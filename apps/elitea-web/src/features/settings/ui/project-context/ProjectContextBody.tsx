@@ -105,7 +105,7 @@ export function ProjectContextBody({
           * 3.8rem and vertical centring, so this one page's title sat two
           * pixels high and its rule two pixels short of every sibling tab. */}
         <DrawerPageHeader
-          title={t('entities.projectContext.content.title', 'Project Context')}
+          title={t('entities.projectContext.content.title', 'Project context')}
           showBorder
         />
 

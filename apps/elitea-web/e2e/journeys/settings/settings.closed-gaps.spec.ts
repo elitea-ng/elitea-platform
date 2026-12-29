@@ -51,7 +51,7 @@ test('J-settings-gap: Project Context has no unsaved-changes warning on navigati
     await page.keyboard.type('AUTOTEST unsaved draft — should trigger a leave-page warning');
 
     // Navigate to a different Settings tab via the in-app drawer (client-side route change).
-    await page.getByRole('button', { name: 'Preferences' }).click();
+    await page.getByRole('button', { name: 'Profile and preferences' }).click();
 
     // The gap: no confirmation dialog appears — navigation proceeds immediately.
     await expect(page.getByRole('dialog').filter({ hasText: /unsaved changes/i })).toBeVisible({ timeout: 2_000 });

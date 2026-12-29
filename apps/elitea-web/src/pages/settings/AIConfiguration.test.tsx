@@ -1,32 +1,17 @@
 /**
- * Regression coverage for issue #80 — the settings page composed two of the
- * four levels the baseline composes.
- *
- * `apps/elitea-ui` renders `pages/settings/AIConfiguration.jsx` ->
- * `Configuration/ModelConfiguration.jsx` -> (project config, configurations
- * panel, MODEL CAPABILITIES, and a copy-the-whole-card button). This app
- * skipped the middle level, so `ModelCapabilitiesSection.tsx` sat in the tree
- * with no importer and the copy button did not exist. This file pins both back
- * onto the page.
- *
- * It also pins the page's OTHER composition-level affordance: "Request a model
- * connection". A component with no mount is the recurring failure on this
- * surface — `ModelCapabilitiesSection` was exactly that — and a dialog's own
- * unit tests cannot see it, because they render the dialog directly.
+ * AI Providers, mounted whole: providers with their models, the defaults, the
+ * reasons a row cannot be changed, the empty and failed states, and the
+ * dialogs that add and remove. A part with no mount is the recurring failure
+ * on this surface, and the parts' own tests cannot see it.
  */
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  RouterProvider,
-  createMemoryHistory,
-  createRootRoute,
-  createRouter,
-} from '@tanstack/react-router';
-import { render, screen, waitFor } from '@testing-library/react';
+import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
@@ -39,343 +24,193 @@ import { AIConfiguration } from './AIConfiguration';
 
 const BASE = '/api/v2';
 const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
-
+const PUBLIC_ID = '00000099-0000-4000-8001-000000000000';
 const globals = globalThis as unknown as Record<string, unknown>;
 
-/**
- * The catalogue answer of elitea-main: capability BOOLEANS at the top level of
- * the item, and no `capabilities` map
- * (`services/elitea-main/internal/application/configurations/models.go`).
- */
 const MODEL_CATALOGUE = {
   total: 1,
-  items: [
-    {
-      name: 'gpt-4o',
-      display_name: 'GPT-4o',
-      project_id: PROJECT_ID,
-      shared: false,
-      default: true,
-      supports_reasoning: true,
-      supports_vision: true,
-    },
-  ],
+  items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: PROJECT_ID, shared: false, default: true, supports_vision: true }],
   default_model_name: 'gpt-4o',
   default_model_project_id: PROJECT_ID,
 };
 
-const LLM_CONFIGURATION = {
-  id: '00000001-0000-4000-8001-000000000000',
+const PROVIDER = {
+  id: 'p-1',
   project_id: PROJECT_ID,
-  elitea_title: 'OpenAI GPT-4o',
-  label: 'openai',
-  type: 'openai',
-  section: 'llm',
+  elitea_title: 'main_openai',
+  label: 'main_openai',
+  type: 'open_ai',
+  section: 'ai_credentials',
   shared: false,
-  data: { name: 'gpt-4o' },
+  status_ok: true,
+  data: { api_base: 'https://api.example.test/v1' },
 };
 
-function setConfig(): void {
-  globals['elitea_ui_config'] = {
-    vite_server_url: 'https://elitea.example.test/api/v2',
-    vite_base_uri: '/',
-    vite_public_project_id: '00000099-0000-4000-8001-000000000000',
-  };
-  resetConfigForTests();
-}
+const MODEL = {
+  id: 'm-1',
+  project_id: PROJECT_ID,
+  elitea_title: 'gpt4o_row',
+  label: 'gpt-4o',
+  type: 'llm_model',
+  section: 'llm',
+  shared: false,
+  status_ok: true,
+  data: { name: 'gpt-4o', ai_credentials: { elitea_title: 'main_openai', private: false } },
+};
 
-function mockBackend(): void {
+function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown[]>; failList?: number } = {}): void {
+  const rows = options.rows ?? { ai_credentials: [PROVIDER], llm: [MODEL] };
   server.use(
-    http.get(`${BASE}/configurations/models/${PROJECT_ID}`, () => HttpResponse.json(MODEL_CATALOGUE)),
+    http.get(`${BASE}/configurations/models/${PROJECT_ID}`, ({ request }) =>
+      HttpResponse.json(new URL(request.url).searchParams.get('section') === 'llm' ? MODEL_CATALOGUE : { total: 0, items: [] }),
+    ),
     http.get(`${BASE}/configurations/configurations/${PROJECT_ID}`, ({ request }) => {
-      const section = new URL(request.url).searchParams.get('section');
-      return HttpResponse.json({
-        total: section === 'llm' ? 1 : 0,
-        items: section === 'llm' ? [LLM_CONFIGURATION] : [],
-      });
+      if (options.failList !== undefined) return HttpResponse.json({ message: 'down' }, { status: options.failList });
+      const section = new URL(request.url).searchParams.get('section') ?? '';
+      const items = rows[section] ?? [];
+      return HttpResponse.json({ total: items.length, items });
     }),
     http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT_ID}`, () =>
-      HttpResponse.json([{ name: PERMISSIONS.configuration.update, enabled: true }]),
+      HttpResponse.json(options.canEdit === false ? [] : [{ name: PERMISSIONS.configuration.update, enabled: true }]),
     ),
   );
 }
 
-/** `AddModelButton` and `ConfigurationCard` navigate, so a real router is needed. */
 function renderPage(): void {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
-  });
-  const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
+  globals['elitea_ui_config'] = {
+    vite_server_url: 'https://elitea.example.test/api/v2',
+    vite_base_uri: '/',
+    vite_public_project_id: PUBLIC_ID,
+  };
+  resetConfigForTests();
+  configureGeneratedClient({ baseUrl: BASE });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+        <ThemeProvider theme={buildEliteaTheme(DEFAULT_BRAND_PACK)} defaultMode={DEFAULT_COLOR_SCHEME}>
           <CssBaseline />
           <AIConfiguration projectId={PROJECT_ID} />
         </ThemeProvider>
       </QueryClientProvider>
     ),
   });
-  const router = createRouter({
-    routeTree: rootRoute,
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-  });
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider router={createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })} />);
 }
 
 afterEach(() => {
   delete globals['elitea_ui_config'];
   resetConfigForTests();
   resetGeneratedClient();
-  Reflect.deleteProperty(globalThis.navigator, 'clipboard');
 });
 
-describe('AIConfiguration — the ModelConfiguration layer', () => {
-  it('shows the capability chips of the project default model', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
+describe('AI Providers', () => {
+  it('lists a provider with its model under it, and the defaults above', async () => {
     mockBackend();
-
     renderPage();
 
-    expect(await screen.findByText('Model Capabilities')).toBeInTheDocument();
-    expect(await screen.findByText('Reasoning')).toBeInTheDocument();
-    expect(await screen.findByText('Vision')).toBeInTheDocument();
-
-    /* The row follows the configuration accordions, which title themselves at
-       level 2 (MuiAccordion heading slot). An <h6> here is a level jump and axe's `heading-order` rule
-       fails the whole screen for it — which is how the E2E a11y check on this
-       route went red once a model with capabilities was served. */
-    expect(await screen.findByRole('heading', { name: 'Model Capabilities', level: 2 })).toBeInTheDocument();
+    const provider = await screen.findByTestId('provider-p-1');
+    expect(within(provider).getByText('main_openai')).toBeInTheDocument();
+    expect(await screen.findByTestId('ai-providers-defaults')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ai-providers-read-only')).not.toBeInTheDocument();
+    // A person who can add does not see the request: the primary button is the way.
+    expect(screen.queryByRole('button', { name: 'Request a model connection' })).not.toBeInTheDocument();
   });
 
-  it('copies the whole card, capabilities included, as JSON', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
+  it('names the kinds with no model in one line instead of drawing empty fields', async () => {
     mockBackend();
-
-    const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
-    /* jsdom ships no `navigator.clipboard`, and the property is not writable —
-       define it, and take it away again in `afterEach`. */
-    Object.defineProperty(globalThis.navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
-
     renderPage();
 
-    const copyButton = await screen.findByRole('button', { name: 'Copy configuration' });
-    await userEvent.click(copyButton);
-
-    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-    const payload = JSON.parse(writeText.mock.calls[0]?.[0] ?? '{}') as Record<string, unknown>;
-    expect(payload['model_capabilities']).toEqual(['reasoning', 'vision']);
-    expect(payload['project_configuration']).toEqual({
-      server_url: 'https://elitea.example.test/api/v2',
-      base_url: 'https://elitea.example.test/llm/v1',
-      project_id: PROJECT_ID,
-    });
+    expect(await screen.findByTestId('default-llm')).toBeInTheDocument();
+    expect(screen.queryByTestId('default-embedding')).not.toBeInTheDocument();
+    expect(screen.getByTestId('defaults-missing')).toHaveTextContent(/Not set up yet:.*Embeddings.*Image generation/);
+    expect(screen.getByTestId('defaults-add-model')).toBeInTheDocument();
   });
 
-  it('shows no capability row for a model that declares no capability', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
+  it('does not call a provider ready that nobody has checked', async () => {
     mockBackend();
-    server.use(
-      http.get(`${BASE}/configurations/models/${PROJECT_ID}`, () =>
-        HttpResponse.json({
-          ...MODEL_CATALOGUE,
-          items: [{ name: 'gpt-4o', project_id: PROJECT_ID, shared: false, default: true }],
-        }),
-      ),
-    );
-
     renderPage();
 
-    /* Wait for the panel, so the absence below is a settled answer and not a
-       screen that has not rendered yet. */
-    expect(await screen.findByText('LLMs')).toBeInTheDocument();
-    expect(screen.queryByText('Model Capabilities')).not.toBeInTheDocument();
+    const provider = await screen.findByTestId('provider-p-1');
+    expect(within(screen.getByTestId('model-status-p-1')).getByText('Not checked yet')).toBeInTheDocument();
+    expect(within(provider).queryByText('Ready')).not.toBeInTheDocument();
   });
 
-  it('offers the model-connection request beside the copy and create affordances, for this page project', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
+  it('links to General for how to call the project, instead of hosting the samples', async () => {
     mockBackend();
-
-    let postedTo = '';
-    let postedBody: unknown;
-    server.use(
-      http.post('*/console/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
-        postedTo = `${String(params['projectId'])}/${String(params['entityId'])}`;
-        postedBody = await request.json();
-        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: 'pending' }, { status: 201 });
-      }),
-    );
-
     renderPage();
 
-    /* The three affordances of one decision, on one screen: copy what is
-       configured, add a configuration, or — for a member who cannot add one —
-       ask an operator for it. */
-    const requestButton = await screen.findByRole('button', { name: 'Request a model connection' });
-    expect(screen.getByRole('button', { name: 'Copy configuration' })).toBeInTheDocument();
-    /* Awaited: the panel's "+" only exists once the configuration list has
-       settled, while the two page-level buttons render immediately. */
-    expect(await screen.findByRole('button', { name: 'Create configuration' })).toBeInTheDocument();
-
-    await userEvent.click(requestButton);
-    await userEvent.type(await screen.findByLabelText('Provider type *'), 'anthropic');
-    await userEvent.type(screen.getByLabelText('Description *'), 'We need Claude here.');
-    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
-
-    /* The project the PAGE is rendering, not a separately-resolved one: a
-       request filed against the wrong project reaches an operator who cannot
-       act on it. */
-    await waitFor(() => expect(postedTo).toBe(`${PROJECT_ID}/provider:anthropic`));
-    expect(postedBody).toEqual({
-      issue_type: 'Model Connection Request',
-      description: 'We need Claude here.',
-    });
+    const link = await screen.findByTestId('how-to-call');
+    expect(link).toHaveAttribute('href', expect.stringContaining('/settings/project-general'));
+    expect(link.getAttribute('href')).toContain('#connection');
   });
 
-  it('keeps the model-connection request in the page header on both tabs', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
-    mockBackend();
-
+  it('says why nothing can be changed when the caller may not edit', async () => {
+    mockBackend({ canEdit: false });
     renderPage();
 
-    await screen.findByRole('button', { name: 'Request a model connection' });
-    await userEvent.click(screen.getByRole('tab', { name: 'OpenAI Template' }));
-
-    /* It used to be floated over the project-configuration card, so switching
-       tabs took it away with the card. It is now part of the page's own
-       `DrawerPageHeader` — the title row every other settings tab has and this
-       one was missing — which is chrome for the whole page, not for one tab.
-       Production keeps its equivalent (the rail's "+ AI Provider") visible the
-       same way. */
+    expect(await screen.findByTestId('ai-providers-read-only')).toHaveTextContent(/right to edit/i);
+    expect(screen.queryByTestId('add-open')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('check-connections')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Request a model connection' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'OpenAI Template' })).toHaveAttribute('aria-selected', 'true');
+    for (const prefix of ['model-edit-', 'model-remove-', 'model-default-', 'provider-edit-', 'provider-remove-', 'provider-add-model-', 'configuration-revalidate-']) {
+      expect(document.querySelector(`[data-testid^="${prefix}"]`), prefix).toBeNull();
+    }
   });
 
-  it('shows no capability section on the OpenAI-Template tab', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
-    mockBackend();
-
+  it('shows a first-run state with a way to connect a provider when the project has none', async () => {
+    mockBackend({ rows: {} });
     renderPage();
 
-    await screen.findByText('Model Capabilities');
-    await userEvent.click(screen.getByRole('tab', { name: 'OpenAI Template' }));
-
-    await waitFor(() => expect(screen.queryByText('Model Capabilities')).not.toBeInTheDocument());
-  });
-});
-
-/**
- * #80, item 4 — the chips describe the SELECTED model, not only the
- * auto-selected default.
- *
- * The chips were mounted against a model nothing could change, so
- * "`getModelCapabilities` works" and "the page shows this model's
- * capabilities" were the same statement. A second model with a DIFFERENT
- * capability set is what makes them two statements.
- */
-const TWO_MODEL_CATALOGUE = {
-  total: 2,
-  items: [
-    {
-      name: 'gpt-4o',
-      display_name: 'GPT-4o',
-      project_id: PROJECT_ID,
-      shared: false,
-      default: true,
-      supports_reasoning: true,
-      supports_vision: true,
-    },
-    {
-      name: 'text-embedding-3-small',
-      display_name: 'Embedding Small',
-      project_id: PROJECT_ID,
-      shared: false,
-      default: false,
-      supports_reasoning: false,
-      supports_vision: false,
-    },
-  ],
-  default_model_name: 'gpt-4o',
-  default_model_project_id: PROJECT_ID,
-};
-
-describe('AIConfiguration — the model picker', () => {
-  function mockTwoModels(): void {
-    server.use(
-      http.get(`${BASE}/configurations/models/${PROJECT_ID}`, () => HttpResponse.json(TWO_MODEL_CATALOGUE)),
-    );
-  }
-
-  it('starts on the project default model', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
-    mockBackend();
-    mockTwoModels();
-
-    renderPage();
-
-    const picker = await screen.findByLabelText('Model');
-    await waitFor(() => expect(picker).toHaveTextContent('GPT-4o'));
-    expect(await screen.findByText('Reasoning')).toBeInTheDocument();
+    expect(await screen.findByTestId('ai-providers-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('empty-add')).toBeEnabled();
+    expect(screen.queryByTestId('ai-providers-defaults')).not.toBeInTheDocument();
   });
 
-  it('changes the chips when a different model is picked', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
-    mockBackend();
-    mockTwoModels();
-
+  it('says the list could not be loaded, with a way to try again, and does not call it empty', async () => {
+    mockBackend({ failList: 500 });
     renderPage();
 
-    // The default's chips first, so the change below is a change and not the
-    // initial state.
-    expect(await screen.findByText('Reasoning')).toBeInTheDocument();
-    expect(await screen.findByText('Vision')).toBeInTheDocument();
-
-    await userEvent.click(await screen.findByLabelText('Model'));
-    await userEvent.click(await screen.findByRole('option', { name: 'Embedding Small' }));
-
-    // The second model declares neither flag, so the whole section goes.
-    await waitFor(() => expect(screen.queryByText('Reasoning')).not.toBeInTheDocument());
-    expect(screen.queryByText('Vision')).not.toBeInTheDocument();
-    expect(screen.queryByText('Model Capabilities')).not.toBeInTheDocument();
-    // …and the picker keeps the model the user chose, so the page is not
-    // silently back on the default.
-    expect(await screen.findByLabelText('Model')).toHaveTextContent('Embedding Small');
+    const alert = await screen.findByTestId('ai-providers-error');
+    expect(within(alert).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-providers-empty')).not.toBeInTheDocument();
   });
 
-  it('copies the SELECTED model, not the default, once the picker moves', async () => {
-    setConfig();
-    configureGeneratedClient({ baseUrl: BASE });
-    mockBackend();
-    mockTwoModels();
-
-    const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
-    Object.defineProperty(globalThis.navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
-
+  it('tells a person who may not read the configurations so, without a retry', async () => {
+    mockBackend({ failList: 403 });
     renderPage();
 
-    await userEvent.click(await screen.findByLabelText('Model'));
-    await userEvent.click(await screen.findByRole('option', { name: 'Embedding Small' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Copy configuration' }));
+    const alert = await screen.findByTestId('ai-providers-error');
+    expect(alert).toHaveTextContent(/permission/i);
+    expect(within(alert).queryByRole('button')).not.toBeInTheDocument();
+  });
 
-    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-    const payload = JSON.parse(writeText.mock.calls[0]?.[0] ?? '{}') as Record<string, unknown>;
-    expect((payload['configuration_options'] as Record<string, unknown>)['model_name']).toBe(
-      'text-embedding-3-small',
-    );
-    expect(payload['model_capabilities']).toEqual([]);
+  it('asks what to add', async () => {
+    mockBackend();
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByTestId('add-open'));
+    expect(await screen.findByTestId('add-dialog', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByTestId('add-choice-provider')).toBeInTheDocument();
+  });
+
+  it('asks what a removal takes with it before removing', async () => {
+    mockBackend();
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByTestId('provider-remove-p-1'));
+    expect(await screen.findByTestId('remove-impact', undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('finds nothing and says so when the search matches no provider or model', async () => {
+    mockBackend();
+    renderPage();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Search providers and models'), 'zzz-no-such');
+    expect(await screen.findByTestId('ai-providers-no-match')).toBeInTheDocument();
   });
 });

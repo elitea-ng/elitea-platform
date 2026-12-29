@@ -20,12 +20,12 @@ import type { InviteSummary } from '@/shared/ui/settings/inviteResults';
 export function inviteSuccessMessage(summary: InviteSummary): string {
   if (summary.invited > 1) {
     return summary.delivered
-      ? t('shared.ui.settings.users.multipleUsersInvited', 'The users have been invited by e-mail')
-      : t('shared.ui.settings.users.multipleUsersAdded', 'The users have been added. No invitation e-mail was sent.');
+      ? t('shared.ui.settings.users.multipleUsersInvited', 'The members have been invited by e-mail')
+      : t('shared.ui.settings.users.multipleUsersAdded', 'The members have been added. No invitation e-mail was sent.');
   }
   return summary.delivered
-    ? t('shared.ui.settings.users.userInvited', 'The user has been invited by e-mail')
-    : t('shared.ui.settings.users.userAdded', 'The user has been added. No invitation e-mail was sent.');
+    ? t('shared.ui.settings.users.userInvited', 'The member has been invited by e-mail')
+    : t('shared.ui.settings.users.userAdded', 'The member has been added. No invitation e-mail was sent.');
 }
 
 /**
@@ -38,7 +38,7 @@ export function inviteSuccessMessage(summary: InviteSummary): string {
 export function invitePartialMessage(summary: InviteSummary): string {
   const refused = summary.alreadyMember + summary.invalid + summary.failed;
   if (summary.invited === 0) {
-    return t('shared.ui.settings.users.inviteNoneAdded', 'No user was added. See the list below.');
+    return t('shared.ui.settings.users.inviteNoneAdded', 'No member was added. See the list below.');
   }
   return t('shared.ui.settings.users.invitePartial', 'Added {{added}} of {{total}}. See the list below.', {
     added: summary.invited,

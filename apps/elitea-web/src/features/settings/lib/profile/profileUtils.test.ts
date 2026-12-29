@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createContextStrategyFormData,
-  deserializeProfileFormData,
   parseModelValue,
   PROFILE_INITIAL_VALUES,
   ProfileValidationSchema,
@@ -57,30 +56,6 @@ describe('serializeProfileFormData', () => {
     const llm = result.summary_llm_settings as Record<string, unknown>;
     expect(llm.model_name).toBe('gpt-4');
     expect(llm.model_project_id).toBe('00000010-0000-4000-8001-000000000000');
-  });
-});
-
-describe('deserializeProfileFormData', () => {
-  it('nests form values under personalization', () => {
-    const result = deserializeProfileFormData({
-      persona: 'friendly',
-      default_instructions: 'hi',
-      context_enabled: true,
-      budget_mode: 'full',
-      preserve_recent_messages: 3,
-      enable_summarization: false,
-      summary_llm_settings: { instructions: 's', model_name: 'm', model_project_id: 'p', max_tokens: 1024 },
-    });
-    const p = result.personalization as Record<string, unknown>;
-    expect(p.persona).toBe('friendly');
-    expect(p.default_instructions).toBe('hi');
-    const cm = p.default_context_management as Record<string, unknown>;
-    expect(cm.enabled).toBe(true);
-    expect(cm.budget_mode).toBe('full');
-    const s = p.default_summarization as Record<string, unknown>;
-    expect(s.enable_summarization).toBe(false);
-    expect(s.summary_model_name).toBe('m');
-    expect(s.target_summary_tokens).toBe(1024);
   });
 });
 

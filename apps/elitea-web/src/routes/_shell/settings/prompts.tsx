@@ -1,29 +1,8 @@
-/** ROUTE-056 `/settings/prompts` — service prompts configuration. */
+/** `/settings/prompts` — moved to the console's Platform texts page. */
 import { createFileRoute } from '@tanstack/react-router';
 
-import Paper from '@mui/material/Paper';
-import type { SxProps, Theme } from '@mui/material/styles';
-
-import { ServicePrompts } from '@/pages/settings/ServicePrompts';
+import { PlatformTextsMoved } from './PlatformTextsMoved';
 
 export const Route = createFileRoute('/_shell/settings/prompts')({
-  component: ServicePromptsPage,
+  component: PlatformTextsMoved,
 });
-
-function ServicePromptsPage() {
-  return (
-    <Paper elevation={0} sx={styles.root}>
-      <ServicePrompts />
-    </Paper>
-  );
-}
-
-const styles: Record<string, SxProps<Theme>> = {
-  root: {
-    display: 'flex',
-    flexDirection: 'column',
-    height: '100%',
-    overflow: 'hidden',
-    borderRadius: 'var(--el-shape-radiusSm, 0px)',
-  },
-};

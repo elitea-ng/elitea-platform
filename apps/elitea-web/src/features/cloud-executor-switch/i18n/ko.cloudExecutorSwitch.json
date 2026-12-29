@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "기본값은 켜짐입니다",
   "features.cloudExecutorSwitch.option.off": "꺼짐",
   "features.cloudExecutorSwitch.option.on": "켜짐",
-  "features.cloudExecutorSwitch.platformOff": "이 배포에서는 클라우드 실행기가 꺼져 있으므로 모든 프로젝트에서 \"클라우드로 보내기\"가 꺼져 있습니다. 관리자가 관리자 페이지의 구성, 클라우드 실행기에서 켤 수 있습니다.",
+  "features.cloudExecutorSwitch.platformOff": "이 배포에서는 클라우드 실행기가 꺼져 있으므로 모든 프로젝트에서 \"클라우드로 보내기\"가 꺼져 있습니다. 관리자는 콘솔 › 플랫폼 › 클라이언트 애플리케이션 › 설정에서 켤 수 있습니다.",
   "features.cloudExecutorSwitch.project.section": "클라우드로 보내기 (클라우드 실행기)",
   "features.cloudExecutorSwitch.readOnly.project": "프로젝트 관리자만 변경할 수 있습니다.",
   "features.cloudExecutorSwitch.source.default": "프로젝트 기본값을 따르는 중",

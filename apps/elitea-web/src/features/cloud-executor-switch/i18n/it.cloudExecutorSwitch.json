@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "L’impostazione predefinita è attivata",
   "features.cloudExecutorSwitch.option.off": "Disattivato",
   "features.cloudExecutorSwitch.option.on": "Attivato",
-  "features.cloudExecutorSwitch.platformOff": "L’esecutore cloud è disattivato per questo deployment, quindi Invia al cloud è disattivato in ogni progetto. Un amministratore può attivarlo in Admin, Configurazione, Esecutore cloud.",
+  "features.cloudExecutorSwitch.platformOff": "L’esecutore cloud è disattivato per questo deployment, quindi Invia al cloud è disattivato in ogni progetto. Un amministratore può attivarlo in Console › Piattaforma › Applicazioni client › Impostazioni.",
   "features.cloudExecutorSwitch.project.section": "Invia al cloud (esecutore cloud)",
   "features.cloudExecutorSwitch.readOnly.project": "Solo un amministratore del progetto può modificarlo.",
   "features.cloudExecutorSwitch.source.default": "Segue l’impostazione predefinita dei progetti",

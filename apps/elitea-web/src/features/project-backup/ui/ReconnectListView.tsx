@@ -156,7 +156,7 @@ function laterGroups(reconnect: ReconnectListOutput): Group[] {
       hint: t('projectBackup.reconnect.membersNotFoundHint', 'Nobody is created or invited by a restore. Invite them to the project if they need access.'),
       lines: reconnect.members_not_found ?? [],
       path: '/settings/users',
-      linkText: t('projectBackup.reconnect.openUsers', 'Open the users'),
+      linkText: t('projectBackup.reconnect.openUsers', 'Open the members'),
     },
   ];
   return groups;

@@ -128,7 +128,7 @@ test('J40: crossing the soft-alert threshold raises the banner, and dismissing i
   // SPA and answered 404, the class of issue 3389).
   await expect(page.getByTestId('budget-warning-usage-link')).toHaveAttribute(
     'href',
-    '/app/settings/usage',
+    '/app/settings/analytics?tab=spend',
   );
 
   // Dismissal is per session and per billing period, so it survives a reload
@@ -149,7 +149,7 @@ test('J40: crossing the soft-alert threshold raises the banner, and dismissing i
   // can appear is a fresh request — the cache still holds the old one. The
   // PERCENTAGE is asserted, not the money: it survives the amount redaction a
   // non-admin of the project gets, so the claim does not hang on the persona.
-  await page.goto(BASE_URL + '/app/settings/usage', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/analytics?tab=spend', { waitUntil: 'domcontentloaded' });
   const usage = page.getByTestId('settings-usage');
   const percentText = (state: BudgetState): string => {
     expect(state.percent_used, 'a limited project has a percentage').not.toBeNull();

@@ -37,19 +37,19 @@ describe('BudgetUsageLink (#6732)', () => {
     const link = screen.getByTestId('budget-usage-link');
     expect(link).toHaveTextContent('View my usage');
     // The member view reads the caller's own budget, not the project's.
-    expect(link.getAttribute('href')).toMatch(/\/settings\/usage\?scope=user$/);
+    expect(link.getAttribute('href')).toMatch(/\/settings\/analytics\?tab=spend&scope=user$/);
   });
 
   it.each(['PROJECT_BUDGET_EXHAUSTED', 'MODEL_BUDGET_EXHAUSTED'])('names the project scope for %s', (code) => {
     render(<BudgetUsageLink code={code} />);
     const link = screen.getByTestId('budget-usage-link');
     expect(link).toHaveTextContent('View project usage');
-    expect(link.getAttribute('href')).toMatch(/\/settings\/usage$/);
+    expect(link.getAttribute('href')).toMatch(/\/settings\/analytics\?tab=spend$/);
   });
 
   it('builds the member view under the configured app base', () => {
-    expect(budgetUsageHref('/app/', 'MEMBER_BUDGET_EXHAUSTED')).toBe('/app/settings/usage?scope=user');
-    expect(budgetUsageHref('/app/', 'PROJECT_BUDGET_EXHAUSTED')).toBe('/app/settings/usage');
+    expect(budgetUsageHref('/app/', 'MEMBER_BUDGET_EXHAUSTED')).toBe('/app/settings/analytics?tab=spend&scope=user');
+    expect(budgetUsageHref('/app/', 'PROJECT_BUDGET_EXHAUSTED')).toBe('/app/settings/analytics?tab=spend');
   });
 
   it('renders nothing for another failure', () => {
@@ -59,8 +59,8 @@ describe('BudgetUsageLink (#6732)', () => {
   });
 
   it('joins the configured app base without a double slash', () => {
-    expect(usageSettingsHref('/app/')).toBe('/app/settings/usage');
-    expect(usageSettingsHref('')).toBe('/settings/usage');
+    expect(usageSettingsHref('/app/')).toBe('/app/settings/analytics?tab=spend');
+    expect(usageSettingsHref('')).toBe('/settings/analytics?tab=spend');
   });
 
   // #1238: a metered tool refused by the budget returns an error result with
@@ -76,7 +76,7 @@ describe('BudgetUsageLink (#6732)', () => {
     const code = toolResultBudgetCode(refused);
     expect(code).toBe('MEMBER_BUDGET_EXHAUSTED');
     render(<BudgetUsageLink code={code} />);
-    expect(screen.getByTestId('budget-usage-link').getAttribute('href')).toMatch(/\/settings\/usage\?scope=user$/);
+    expect(screen.getByTestId('budget-usage-link').getAttribute('href')).toMatch(/\/settings\/analytics\?tab=spend&scope=user$/);
   });
 
   it('reads no budget code from another tool error', () => {

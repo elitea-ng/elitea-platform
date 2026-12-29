@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "ڈیفالٹ آن ہے",
   "features.cloudExecutorSwitch.option.off": "بند",
   "features.cloudExecutorSwitch.option.on": "آن",
-  "features.cloudExecutorSwitch.platformOff": "اس ڈپلائمنٹ کے لیے کلاؤڈ ایگزیکیوٹر بند ہے، اس لیے ہر پروجیکٹ میں کلاؤڈ بھیجنا بند ہے۔ ایڈمنسٹریٹر اسے ایڈمن، کنفیگریشن، کلاؤڈ ایگزیکیوٹر میں آن کر سکتا ہے۔",
+  "features.cloudExecutorSwitch.platformOff": "اس ڈپلائمنٹ کے لیے کلاؤڈ ایگزیکیوٹر بند ہے، اس لیے ہر پروجیکٹ میں کلاؤڈ بھیجنا بند ہے۔ ایڈمنسٹریٹر اسے کنسول › پلیٹ فارم › کلائنٹ ایپلیکیشنز › ترتیبات میں آن کر سکتا ہے۔",
   "features.cloudExecutorSwitch.project.section": "کلاؤڈ بھیجیں (کلاؤڈ ایگزیکیوٹر)",
   "features.cloudExecutorSwitch.readOnly.project": "اسے صرف پروجیکٹ ایڈمن بدل سکتا ہے۔",
   "features.cloudExecutorSwitch.source.default": "پروجیکٹس کے ڈیفالٹ کی پیروی",

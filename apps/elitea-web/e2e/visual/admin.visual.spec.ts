@@ -517,6 +517,15 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('textbox', { name: 'SMTP host' }),
   },
   {
+    // @covers /console/ai-instructions
+    name: 'admin-ai-instructions',
+    path: '/console/ai-instructions',
+    // The instructions table: it renders its rows only once the type schema
+    // resolved (the keys come from it), so a row is not a loading state.
+    landmark: (page) => page.getByTestId('platform-texts-edit-code_assistant'),
+    light: true,
+  },
+  {
     // @covers /console/budgets
     name: 'admin-budgets',
     path: '/console/budgets',
@@ -1572,3 +1581,13 @@ for (const scheme of ['dark', 'light'] as const) {
     });
   });
 }
+
+/* The editor of one instruction: the text, the placeholders to keep and Reset to default. */
+test('@visual admin-ai-instructions-edit', async ({ page }) => {
+  // @covers /console/ai-instructions
+  await page.goto(BASE_URL + '/console/ai-instructions', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await page.getByTestId('platform-texts-edit-edit_application_draft').click({ timeout: 20_000 });
+  await expect(page.getByTestId('platform-texts-instruction-dialog')).toBeVisible({ timeout: 20_000 });
+  await shootAdmin(page, 'admin-ai-instructions-edit');
+});

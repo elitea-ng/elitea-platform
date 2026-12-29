@@ -1,17 +1,13 @@
 /**
- * `/settings/db-actions` -> `DbActionsContent` page (T-5E 5e-2).
- *
- * Same shape as `http-actions.tsx`: the route owns only the `Route` definition,
- * so the router's lazy code splitter can move the screen out of the initial
- * bundle.
+ * `/settings/db-actions` is an old address, kept for good: stored links, the docs
+ * and the pushed notifications name it. It redirects to its new page (`routes/-lib/settingsRedirect.ts`) and carries the query and the hash along. No screen is loaded.
  */
 import { createFileRoute } from '@tanstack/react-router';
 
-import { DbActionsContent } from '@/pages/settings/DbActions';
-import { RouteError, RoutePending } from '@/routes/-ui/RouteStatus';
+import { settingsRedirect } from '@/routes/-lib/settingsRedirect';
+import { pickParams } from '@/routes/-search/params';
 
 export const Route = createFileRoute('/_shell/settings/db-actions')({
-  pendingComponent: RoutePending,
-  errorComponent: RouteError,
-  component: DbActionsContent,
+  validateSearch: pickParams('tab'),
+  beforeLoad: ({ search, location }) => settingsRedirect('db-actions', search, location.hash),
 });

@@ -70,7 +70,7 @@ export function BudgetWarningBanner({ projectId, projectName }: BudgetWarningBan
   // after a dismissal, and this is not state worth synchronising.
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   // A raw href gets no router base path; under `/app` the bare path left the SPA (same class as issue 3389).
-  const usageHref = useInAppHref('/settings/usage');
+  const usageHref = useInAppHref('/settings/analytics?tab=spend');
 
   const budget = budgetQuery.data;
   if (projectId === undefined || projectId === '' || budget === undefined) return null;
