@@ -345,10 +345,9 @@ pub(crate) fn construct(config: &ProviderConfig, transport: Arc<dyn Transport>) 
     }
 }
 
-/// The credits a call is charged: what Tavily reports; when it reports none,
-/// or a zero for a call that cost something (it rounds per request: a page
-/// read is one credit per five pages, so one page can come back as 0), the
-/// estimate. Fractions are charged at their ceiling.
+/// The credits a crawl or a map is charged: what Tavily reports; when it
+/// reports none, or a zero for a call that cost something (it rounds per
+/// request), the estimate. Fractions are charged at their ceiling.
 pub(crate) fn charged_credits(answer: &Map<String, Value>, estimate: u64) -> u64 {
     let reported = answer
         .get("usage")
@@ -366,6 +365,22 @@ pub(crate) fn charged_credits(answer: &Map<String, Value>, estimate: u64) -> u64
         }
         _ => estimate,
     }
+}
+
+/// The credits a search or a page read is charged: what Tavily reports, else
+/// `fallback` when it reports no usage.
+///
+/// A reported 0 stays 0. Tavily counts page reads across calls (one credit per
+/// five successful extractions) and reports the credit in the call that makes
+/// it due, so the reported values add up exactly: twelve reads bill eleven
+/// credits. An estimate for every reported 0 would bill about five times the
+/// cost. (A crawl or a map is different: see [`charged_credits`].)
+pub(crate) fn reported_credits(answer: &Map<String, Value>, fallback: u64) -> u64 {
+    answer
+        .get("usage")
+        .and_then(|usage| usage.get("credits"))
+        .and_then(Value::as_u64)
+        .unwrap_or(fallback)
 }
 
 #[async_trait]
@@ -454,7 +469,7 @@ impl SearchProvider for Tavily {
         Ok(SearchResponse {
             results,
             notice: None,
-            units: Units::credits(charged_credits(answer, 1)),
+            units: Units::credits(reported_credits(answer, 1)),
         })
     }
 }
@@ -518,7 +533,7 @@ impl FetchProvider for Tavily {
                 FetchFormat::Text => "text",
             },
             truncated: false,
-            units: Units::credits(charged_credits(answer, 1)),
+            units: Units::credits(reported_credits(answer, 1)),
         })
     }
 }
@@ -649,6 +664,28 @@ mod tests {
         );
         assert_eq!(charged_credits(&usage(json!(0)), 0), 0);
         assert_eq!(charged_credits(&Map::new(), 4), 4, "no usage: the estimate");
+    }
+
+    #[test]
+    fn a_reported_zero_stays_zero_and_a_missing_usage_takes_the_fallback() {
+        let usage = |credits: Value| {
+            json!({"usage": {"credits": credits}})
+                .as_object()
+                .cloned()
+                .expect("object")
+        };
+        // Five reads, reported 0, 0, 0, 0, 1: one credit, as Tavily bills it.
+        let billed: u64 = [0, 0, 0, 0, 1]
+            .into_iter()
+            .map(|reported| reported_credits(&usage(json!(reported)), 1))
+            .sum();
+        assert_eq!(billed, 1);
+        assert_eq!(
+            reported_credits(&Map::new(), 1),
+            1,
+            "no usage: the fallback"
+        );
+        assert_eq!(reported_credits(&usage(json!(2)), 1), 2);
     }
 
     #[test]

@@ -50,7 +50,7 @@ Prices, limits and terms change, so check them with the provider before you rely
 
 Elitea never stores results beyond the turn. Logs and audit record hashes, hosts and looked-up addresses, never full URLs or queries.
 
-A Tavily call is billed the credits Tavily reports. Tavily rounds per request, so it can report 0 for a small page read; such a call is billed its estimate (one credit for up to five pages), never 0.
+A Tavily search or page read is billed the credits Tavily reports. Tavily counts page reads across calls (one credit per five) and reports the credit in the call that makes it due, so a single read can be reported as 0 and the reports add up exactly. A call that reports no usage is billed one credit.
 
 Crawls and maps are billed as page reads: the price row of `web_fetch` for the provider, in the unit the provider is priced in (credits for Tavily). They show in **Settings › Usage** as "Web fetch · Tavily".
 

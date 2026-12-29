@@ -211,15 +211,33 @@ async fn tavily_refuses_an_unknown_country_and_a_country_for_news_as_before() {
     assert!(sent_body(&transport).get("country").is_none());
 }
 
+/// A web toolset whose only fetch backend is Tavily, answering `answers` in order.
+fn tavily_fetcher(
+    meter: &std::sync::Arc<FakeMeter>,
+    answers: &[super::web_test_support::Fixture],
+) -> adk_tool::BasicToolset {
+    let mut settings = tavily_only();
+    settings["direct_fetch_enabled"] = json!(false);
+    settings["default_fetch_backend"] = json!("tavily");
+    web_toolset(
+        &settings,
+        Some(meter),
+        &FixtureTransport::answering(answers),
+        Vec::new(),
+    )
+}
+
 #[tokio::test]
-async fn a_page_read_that_tavily_reports_as_zero_credits_is_not_booked_as_zero() {
-    for (name, credits) in [("web_fetch_ok", json!(0)), ("web_fetch_ok", json!(0.2))] {
-        let meter = FakeMeter::new();
-        let transport = FixtureTransport::answering(&[fixture_credits("tavily", name, &credits)]);
-        let mut settings = tavily_only();
-        settings["direct_fetch_enabled"] = json!(false);
-        settings["default_fetch_backend"] = json!("tavily");
-        let web = web_toolset(&settings, Some(&meter), &transport, Vec::new());
+async fn page_reads_are_billed_as_tavily_reports_them_across_calls() {
+    // Tavily bills a read per five pages and reports the credit when it is due:
+    // five reads reported 0, 0, 0, 0, 1 bill one credit, not five.
+    let meter = FakeMeter::new();
+    let answers: Vec<_> = [0, 0, 0, 0, 1]
+        .iter()
+        .map(|credits| fixture_credits("tavily", "web_fetch_ok", &json!(credits)))
+        .collect();
+    let web = tavily_fetcher(&meter, &answers);
+    for _ in 0..5 {
         let result = call(
             &web,
             "web_fetch",
@@ -227,20 +245,35 @@ async fn a_page_read_that_tavily_reports_as_zero_credits_is_not_booked_as_zero()
         )
         .await;
         assert!(result.get("error").is_none(), "{result}");
-        assert_eq!(meter.settled()[0].units.credits, 1, "reported {credits}");
-        assert_eq!(result["usage"]["units"], 1);
     }
-    // A search too: one credit, whatever the rounded report says.
+    let billed: Vec<u64> = meter.settled().iter().map(|s| s.units.credits).collect();
+    assert_eq!(billed, [0, 0, 0, 0, 1]);
+}
+
+#[tokio::test]
+async fn a_read_or_search_without_usage_takes_the_fallback_credit() {
+    let meter = FakeMeter::new();
+    let web = tavily_fetcher(
+        &meter,
+        &[fixture_credits("tavily", "web_fetch_ok", &Value::Null)],
+    );
+    call(
+        &web,
+        "web_fetch",
+        json!({"url": "https://docs.rs/tokio/", "provider": "tavily"}),
+    )
+    .await;
+    assert_eq!(meter.settled()[0].units.credits, 1);
     let meter = FakeMeter::new();
     let transport =
-        FixtureTransport::answering(&[fixture_credits("tavily", "web_search_ok", &json!(0))]);
+        FixtureTransport::answering(&[fixture_credits("tavily", "web_search_ok", &Value::Null)]);
     let web = web_toolset(&tavily_only(), Some(&meter), &transport, Vec::new());
     call(&web, "web_search", json!({"query": "tokio"})).await;
     assert_eq!(meter.settled()[0].units.credits, 1);
 }
 
 #[tokio::test]
-async fn the_tavily_toolkit_books_a_one_page_extract_as_one_credit() {
+async fn the_tavily_toolkit_bills_an_extract_as_tavily_reports_it() {
     let meter = FakeMeter::new();
     let transport =
         FixtureTransport::answering(&[fixture_credits("tavily", "extract_ok", &json!(0))]);
@@ -249,11 +282,48 @@ async fn the_tavily_toolkit_books_a_one_page_extract_as_one_credit() {
         Some(&meter),
         &transport,
     );
-    call(
+    let urls = json!({"urls": ["https://docs.rs/tokio/latest/tokio/"]});
+    call(&toolset, "web_extract", urls.clone()).await;
+    assert_eq!(meter.settled()[0].units.credits, 0, "reported 0 stays 0");
+    let transport =
+        FixtureTransport::answering(&[fixture_credits("tavily", "extract_ok", &Value::Null)]);
+    let meter = FakeMeter::new();
+    let toolset = tavily_toolset(
+        &tavily_settings("tv-real-3", &json!({})),
+        Some(&meter),
+        &transport,
+    );
+    call(&toolset, "web_extract", urls).await;
+    assert_eq!(
+        meter.settled()[0].units.credits,
+        1,
+        "no usage: the estimate"
+    );
+}
+
+#[tokio::test]
+async fn the_tavily_toolkit_reads_empty_optional_strings_as_not_given() {
+    let transport = FixtureTransport::answering(&[fixture("tavily", "web_search_ok")]);
+    let toolset = tavily_toolset(
+        &tavily_settings("tv-real-4", &json!({})),
+        Some(&FakeMeter::new()),
+        &transport,
+    );
+    let result = call(
         &toolset,
-        "web_extract",
-        json!({"urls": ["https://docs.rs/tokio/latest/tokio/"]}),
+        "web_search",
+        json!({"query": "tokio", "search_depth": "", "topic": " ", "time_range": ""}),
     )
     .await;
-    assert_eq!(meter.settled()[0].units.credits, 1);
+    assert!(result.is_string(), "{result}");
+    let body = sent_body(&transport);
+    assert_eq!(body["search_depth"], "basic");
+    assert!(body.get("topic").is_none() && body.get("time_range").is_none());
+    let refused = call(
+        &toolset,
+        "web_search",
+        json!({"query": "tokio", "time_range": "decade"}),
+    )
+    .await;
+    assert_eq!(refused["error"]["code"], "invalid_arguments");
 }

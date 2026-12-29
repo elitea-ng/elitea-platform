@@ -29,7 +29,7 @@ use zeroize::Zeroizing;
 
 use super::adapters::tavily::{
     CRAWL_URL, HTTP_GRACE, MAP_URL, SITE_TIMEOUT_SECS, Tavily, charged_credits, crawl_credits,
-    map_credits, site_body,
+    map_credits, reported_credits, site_body,
 };
 use super::capability::{CallEnd, Clock, error_result, query_hash};
 use super::config::{WebConfigError, host_in_domain};
@@ -366,8 +366,8 @@ fn choice<'a>(
     key: &str,
     allowed: &[&str],
 ) -> Result<Option<&'a str>, CallEnd> {
-    match arguments.get(key) {
-        None | Some(Value::Null) => Ok(None),
+    match super::capability::given(arguments, key) {
+        None => Ok(None),
         Some(Value::String(value)) if allowed.contains(&value.as_str()) => Ok(Some(value)),
         Some(_) => Err(invalid(&format!(
             "`{key}` must be one of: {}",
@@ -684,7 +684,15 @@ impl State {
         let Some(object) = value.as_object() else {
             return Err(fail(ProviderError::InvalidResponse, Some(&answer)));
         };
-        let credits = charged_credits(object, estimate(object));
+        // A crawl or a map bills its estimate for a reported 0; a search or a
+        // page read bills what Tavily reports (it counts reads across calls and
+        // reports a credit when one is due), the estimate only without usage.
+        let fallback = estimate(object);
+        let credits = if matches!(spec.tool, CRAWL | MAP) {
+            charged_credits(object, fallback)
+        } else {
+            reported_credits(object, fallback)
+        };
         Ok(Answer {
             object: object.clone(),
             units: Units::credits(credits),

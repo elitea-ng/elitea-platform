@@ -181,6 +181,10 @@ describe('toolParamsToSend', () => {
     expect(toolParamsToSend(schema, chosen)).toEqual(chosen);
   });
 
+  it('sends a box with a schema default that the person unticked, and drops one without a default', () => {
+    expect(toolParamsToSend(schema, { query: 'x', strict: false, safe_search: false })).toEqual({ query: 'x', strict: false });
+  });
+
   it('always sends a required field, empty or not', () => {
     expect(toolParamsToSend(schema, { query: '' })).toEqual({ query: '' });
   });

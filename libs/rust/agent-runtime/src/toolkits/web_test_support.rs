@@ -91,12 +91,16 @@ pub(super) fn fixture(provider: &str, name: &str) -> Fixture {
     }
 }
 
-/// A fixture whose answer reports `credits` in its usage (what the provider
-/// bills is its own business: Tavily reports 0 for a small page read).
+/// A fixture whose answer reports `credits` in its usage (`null`: no usage at all; Tavily
+/// reports 0 for a page read until its fifth).
 pub(super) fn fixture_credits(provider: &str, name: &str, credits: &Value) -> Fixture {
     let mut answer = fixture(provider, name);
     let mut body: Value = serde_json::from_slice(&answer.body).expect("fixture body");
-    body["usage"] = json!({"credits": credits});
+    if credits.is_null() {
+        body.as_object_mut().expect("object").remove("usage");
+    } else {
+        body["usage"] = json!({"credits": credits});
+    }
     answer.body = serde_json::to_vec(&body).expect("body");
     answer
 }
