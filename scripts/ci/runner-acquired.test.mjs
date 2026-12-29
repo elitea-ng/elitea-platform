@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { loadYaml } from "./ci-compat.mjs";
-import { JOBS_PER_PAGE, RETRY_DELAYS_MS, SECOND_SUFFIX, findJob, listJobs, judgeCalledWorkflow, judgeCalledWorkflows, main, neverAcquired, probe } from "./runner-acquired.mjs";
+import { JOBS_PER_PAGE, RETRY_DELAYS_MS, SECOND_SUFFIX, findJob, listJobs, judgeCalledWorkflow, judgeCalledWorkflows, main, neverAcquired, probe, wantsMacOrWindows } from "./runner-acquired.mjs";
 
 const NAME = "Host (fmt, clippy, tests) + desktop web build";
 // The shape of job 138021821938 (PR #2980, run 45264812475), as the API returned it.
@@ -139,6 +139,20 @@ test("judge: never acquired twice is no-runner; a second attempt that ran and fa
   assert.equal(judgeCalledWorkflow("ci-desktop", twice, notes3979).verdict, "fail");
   const failed = replace(run3979, `ci-desktop / ${NAME}${SECOND_SUFFIX}`, { id: 9, conclusion: "failure", runner_name: "GitHub Actions 3", steps: [{}] });
   assert.equal(judgeCalledWorkflow("ci-desktop", failed, { ...notes3979, 9: notAcquiredNotes }).verdict, "fail");
+});
+
+test("judge: a macOS or Windows job with no machine is not-run; with any other such job it is no-runner", () => {
+  const on = (jobs, labels) => jobs.map((j) => ({ ...j, labels }));
+  const twice = replace(run3979, `ci-desktop / ${NAME}${SECOND_SUFFIX}`, { id: 9, conclusion: "cancelled" });
+  const notes = { ...notes3979, 9: notAcquiredNotes };
+  assert.equal(judgeCalledWorkflow("ci-desktop", on(twice, ["macos-latest"]), notes).verdict, "not-run");
+  assert.equal(judgeCalledWorkflow("ci-local-tools-macos", on(run3979, ["windows-latest"]), notes3979).verdict, "not-run");
+  assert.equal(judgeCalledWorkflow("ci-desktop", on(twice, ["ubuntu-latest"]), notes).verdict, "no-runner");
+  // A macOS job that ran and failed is a failure, whatever its labels.
+  const failed = replace(twice, `ci-desktop / ${NAME}${SECOND_SUFFIX}`, { conclusion: "failure", runner_name: "r", steps: [{}] });
+  assert.equal(judgeCalledWorkflow("ci-desktop", on(failed, ["macos-latest"]), notes).verdict, "fail");
+  assert.equal(wantsMacOrWindows({}), false);
+  assert.equal(wantsMacOrWindows({ labels: ["macos-latest"] }), true);
 });
 
 test("judge: a job that ran and failed stays a failure, whatever else was never acquired", () => {

@@ -117,7 +117,12 @@ Two changes address it:
 
    - **pass**: every job of it that did not pass was never acquired, and its second attempt ran and passed.
      The gate counts the workflow as passed and posts a notice.
-   - **no runner**: a job got no runner on its last try (a second attempt that was never acquired either, or
+   - **not run**: every job that got no runner on its last try asks for a macOS or Windows machine, and
+     nothing else of the workflow failed. The gate counts the workflow as passed and posts a warning that
+     names the jobs. The pull request can merge without that check. The nightly runs of `ci-desktop.yml` and
+     `ci-local-tools-macos.yml` on main test it, and a release builds the desktop app on both systems.
+     A macOS or Windows job that ran and failed is **fail**, as before.
+   - **no runner**: any other job got no runner on its last try (a second attempt that was never acquired either, or
      a never-acquired job with no second attempt). Nothing failed and nothing ran, so there is no verdict.
      The gate force-cancels its own run and ends grey, not red and not green, like a superseded run. A grey
      gate does not satisfy the required check, so the pull request cannot merge on it. Push again or re-run
@@ -129,12 +134,16 @@ Two changes address it:
    is `fail`. If the gate cannot read the jobs (no token, an API error), a workflow that did not pass fails
    the gate.
 
-   Grey is not limited to the two retried macOS jobs. Any hosted job GitHub never acquires with no second
-   attempt behind it ends the gate grey: `ci-desktop.yml` `windows-host` and `pane-drivers`,
-   `desktop-package.yml` (`macos`, `windows`) and `ci-desktop-control.yml`'s Windows leg, and any job routed
-   to `ubuntu-latest` (a fork's pull request). Nothing of the change ran there, so red would be a failure that
-   did not happen. To clear it, re-run the run's failed jobs (cancelled and never-acquired jobs re-run with
-   them) or push again; the jobs that passed do not need to.
+   Grey is left for a hosted Linux job that GitHub never acquired, for example a fork's pull request, whose
+   jobs run on `ubuntu-latest`. Nothing of the change ran there, so red would be a failure that did not
+   happen. To clear it, re-run the run's failed jobs (cancelled and never-acquired jobs re-run with them) or
+   push again; the jobs that passed do not need to.
+
+   macOS and Windows machines come only from GitHub, and we cannot add our own. In the last 60 `ci.yml` runs of
+   2026-12-29, 30 macOS jobs ended without a machine (this count includes runs that a newer push cancelled)
+   and 26 ran and passed. Waiting for them held pull requests that had nothing wrong. The trade-off: a break that only macOS or Windows can
+   show may reach main, and the nightly run finds it. Before you merge a change to the desktop app with this
+   warning, re-run the job if the change is specific to one of these systems.
 
 The trade-off: in the never-acquired case the first job still shows in the check list as cancelled. That
 mark is GitHub's, and `ci-gate` is the verdict.

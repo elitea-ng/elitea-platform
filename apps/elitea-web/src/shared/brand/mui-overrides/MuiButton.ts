@@ -1,5 +1,6 @@
 import type { EliteaComponents } from '../theme-types';
 import { MuiButtonBuiltInVariants } from './MuiButton.builtIn';
+import { MuiButtonBusyVariants } from './MuiButton.busy';
 import { MuiButtonDefaultProps, MuiButtonStyleOverrides } from './MuiButton.root';
 
 /**
@@ -221,7 +222,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       props: { variant: 'alarm' },
       style: ({ theme }) => ({
         borderRadius: theme.vars.shape.radiusLg,
-        gap: 0,
+        gap: theme.spacing(1),
         backgroundColor: theme.vars.palette.background.button.alarm.default,
         color: theme.vars.palette.text.button.primary,
         '& .MuiButton-startIcon': { color: theme.vars.palette.icon.fill.button },
@@ -359,7 +360,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       props: { variant: 'neutral' },
       style: ({ theme }) => ({
         borderRadius: theme.vars.shape.radiusLg,
-        gap: 0,
+        gap: theme.spacing(1),
         backgroundColor: theme.vars.palette.background.button.neutral.default,
         color: theme.vars.palette.role.onPrimary,
         '& .MuiButton-startIcon': { color: theme.vars.palette.role.onPrimary },
@@ -377,7 +378,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       props: { variant: 'positive' },
       style: ({ theme }) => ({
         borderRadius: theme.vars.shape.radiusLg,
-        gap: 0,
+        gap: theme.spacing(1),
         backgroundColor: theme.vars.palette.background.button.positive.default,
         color: theme.vars.palette.role.onPrimary,
         '& .MuiButton-startIcon': { color: theme.vars.palette.role.onPrimary },
@@ -391,5 +392,6 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       }),
     },
     ...MuiButtonBuiltInVariants,
+    ...MuiButtonBusyVariants,
   ],
 };
