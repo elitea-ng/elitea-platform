@@ -50,6 +50,11 @@ function parse(file) {
 }
 
 const pages = walk(CONTENT).map(parse);
+// The landing is a component, not a page: its screenshots count as referenced.
+const landing = readFileSync(join(ROOT, 'src/components/Landing.astro'), 'utf8');
+pages.find((p) => p.slug === '').screenshots.push(
+  ...[...landing.matchAll(/<Screenshot\s+[^>]*\bid=["']([^"']+)["']/g)].map((m) => m[1]),
+);
 const entries = walk(WHATS_NEW, '.md').map(parse);
 
 const navSlugs = readdirSync(join(ROOT, 'src/nav')).flatMap((file) =>

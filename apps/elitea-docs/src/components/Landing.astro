@@ -1,0 +1,187 @@
+---
+/**
+ * The public landing page. It renders only in the public build
+ * (DOCS_SITE set, GitHub Pages); an instance build serves DocsHome at
+ * the same route, so /docs/ inside a deployment opens as documentation.
+ * See HomePage.astro and astro.config.ts.
+ */
+import Card from './Card.astro';
+import CardGroup from './CardGroup.astro';
+import HeroActions from './HeroActions.astro';
+import IntegrationsWall from './IntegrationsWall.astro';
+import Screenshot from './Screenshot.astro';
+import Step from './Step.astro';
+import Steps from './Steps.astro';
+import { withBase } from '../plugins/rehype-base-links';
+
+const link = (href: string) => withBase(href, import.meta.env.BASE_URL);
+---
+
+<style is:global>
+  /* The landing carries its own H1 in the hero; hide the page title. */
+  body:has(.hero) h1#_top { display: none; }
+</style>
+
+<div class="hero">
+  <div class="copy">
+    <h1>The AI platform your company owns and controls</h1>
+    <p class="tagline">
+      Elitea AI is the workspace where your teams use AI every day, on web and desktop.
+      One AI gateway, SSO, roles, guardrails and audit keep that work under your control.
+      Your data stays in your deployment. Prompts go only to the model providers you choose.
+    </p>
+  </div>
+</div>
+
+<HeroActions
+  primaryLabel="Install Elitea"
+  primaryHref="/getting-started/install"
+  secondaryLabel="Read the docs"
+  secondaryHref="/home/introduction"
+  tertiaryLabel="View on GitHub"
+  tertiaryHref="https://github.com/elitea-ng/elitea-platform"
+>
+  Platform-agnostic · On-premises or cloud · Apache-2.0
+</HeroActions>
+
+<Screenshot
+  id="landing-workspace"
+  alt="The Elitea workspace in a seeded demo project. A support agent summarises the week of support escalations, grouped by cause. The sidebar lists team chats for support, sales and onboarding."
+/>
+
+<p class="docs-landing-caption">Elitea running on one machine, with a seeded demo project and a local model. One workspace for every team, on web and desktop.</p>
+
+<h2>What teams get done</h2>
+
+<CardGroup cols={2}>
+  <Card title="Support summaries" icon="messages-square" href="/menus/chat">
+    A support agent groups the week of escalations by cause, with ticket counts and owners, ready for the operations review.
+  </Card>
+  <Card title="Test cases from tickets" icon="bot" href="/menus/agents">
+    A testing agent turns Jira tickets and acceptance criteria into numbered test cases, including edge cases and failure modes.
+  </Card>
+  <Card title="Code documentation" icon="book-open" href="/menus/deepwiki-and-inventory">
+    DeepWiki turns a code repository into browsable documentation. Inventory answers what depends on what.
+  </Card>
+  <Card title="Release notes" icon="layout-dashboard" href="/menus/marketplace">
+    An agent turns merged pull requests into customer-ready release notes, grouped by customer impact.
+  </Card>
+</CardGroup>
+
+<h2>Connects to the stack you already run</h2>
+
+<p>
+  Toolkits bring your business systems into the workspace. Backend integrations send audit
+  and security records to your operators. Credentials stay in the project vault.
+</p>
+
+<IntegrationsWall />
+
+<p>
+  <a href={link('/reference/toolkit-catalogue')}>See all integrations</a> in the toolkit catalogue.
+  The <a href={link('/integrations/mcp/mcp-server')}>integrations documentation</a> covers MCP, SIEM export, webhooks and the REST API.
+</p>
+
+<h2>Agent governance</h2>
+
+<p>Agents are governed like any other change to how the company works.</p>
+
+<ul>
+  <li><strong>Every agent has a registry record.</strong> It holds the business owner, the technical owner and the risk level.</li>
+  <li><strong>Riskier agents need a second person's approval before publishing.</strong> A change request carries the review.</li>
+  <li><strong>Sensitive actions pause for a human.</strong> The run waits for approval before it goes on.</li>
+  <li><strong>Emergency stop, rollback, and a record of every step.</strong> Stop an agent at once, roll back to the last good release, and reconstruct what a run did.</li>
+</ul>
+
+<h2>Automation</h2>
+
+<p>
+  Agents and pipelines also run without a person in the chat. Pipelines run on a
+  schedule. Agents wake on a heartbeat. Both start from a signed webhook in GitHub,
+  GitLab or your own systems.
+  Every run leaves the same step record as a chat run.
+</p>
+
+<h2>Enterprise identity and security, built in</h2>
+
+<p>The controls a security team asks for first ship with the platform. They are not an add-on edition.</p>
+
+<ul>
+  <li><strong>SSO and provisioning.</strong> Sign in with OIDC or SAML 2.0. SCIM provisions users and groups. See <a href={link('/console/authentication')}>Authentication</a>.</li>
+  <li><strong>Narrow administrator roles.</strong> Six built-in roles split platform, project, model and security duties. See <a href={link('/console/users-and-roles')}>Users and roles</a>.</li>
+  <li><strong>Break-glass access.</strong> Emergency access is approved, time-boxed and reviewed. See <a href={link('/console/break-glass')}>Break-glass</a>.</li>
+  <li><strong>Audit you can check.</strong> The audit trail is hash-chained, with run step records. See <a href={link('/console/audit-trail')}>Audit trail</a>.</li>
+  <li><strong>SIEM export.</strong> Send audit evidence and security signals to Splunk, Microsoft Sentinel, Datadog, Elastic or Google SecOps.</li>
+</ul>
+
+<Screenshot
+  id="admin-overview-nav"
+  alt="The Elitea Console home page. Work-view cards cover people and projects, models and spend, agents, security and platform. A sidebar lists users, projects, access and identity providers."
+/>
+
+<p class="docs-landing-caption">The Console home page in a seeded demo deployment. Administrators work here, apart from the chat workspace.</p>
+
+<h2>One AI gateway between teams and models</h2>
+
+<p>Every model call from agents, DeepWiki and Inventory passes through one gateway. That gives the organisation one place to set policy, and one record of what happened.</p>
+
+<CardGroup cols={3}>
+  <Card title="Budgets" icon="wallet" href="/console/budgets-and-governance">
+    Set monthly ceilings per project and per member. The gateway refuses calls at the ceiling.
+  </Card>
+  <Card title="Guardrails" icon="shield-check" href="/console/enterprise-controls/content-controls">
+    Built-in detectors and external adapters check input and output.
+  </Card>
+  <Card title="Allowlists and routing" icon="network" href="/console/llm-proxy">
+    Allow the models and MCP servers each project may use. Limit provider egress to approved hosts.
+  </Card>
+  <Card title="Tracing and logs" icon="activity" href="/deployment/monitoring">
+    OpenTelemetry traces follow a request from browser to provider.
+  </Card>
+  <Card title="Credential vault" icon="lock" href="/console/secrets">
+    Provider keys and toolkit credentials stay in a vault. Projects use them without seeing them.
+  </Card>
+  <Card title="Your providers" icon="plug" href="/getting-started/configure-ai-provider">
+    Bring OpenAI, Anthropic, Azure OpenAI, Amazon Bedrock or Google Vertex AI. Or point Elitea AI at Ollama, vLLM, or any OpenAI-compatible gateway you already run.
+  </Card>
+</CardGroup>
+
+<h2>Runs where your business runs</h2>
+
+<p>
+  Elitea AI does not tie you to a vendor cloud, a model provider or a deployment shape.
+  You run it on infrastructure you control, under the Apache-2.0 licence.
+  Your data stays in your deployment. Prompts go only to the model providers you choose.
+</p>
+
+<CardGroup cols={3}>
+  <Card title="On-premises" icon="server" href="/deployment/overview">
+    Install the Helm chart on your own Kubernetes cluster. Manage it with Argo CD if you use GitOps.
+  </Card>
+  <Card title="In your cloud" icon="cloud" href="/deployment/gke-argocd">
+    The same chart runs on managed Kubernetes. A worked example deploys on Google Cloud with GKE and Argo CD.
+  </Card>
+  <Card title="On one machine" icon="monitor" href="/getting-started/install">
+    The Compose stack runs the whole platform on one host, for evaluation and small teams.
+  </Card>
+</CardGroup>
+
+<p>
+  The same workspace is on web, desktop and mobile. The desktop agent also works in local
+  folders, under your approval rules. Over MCP, call your agents from Claude Code, Cursor
+  or VS Code, and connect remote MCP servers as tools. Nothing is exposed by default.
+</p>
+
+<h2>How it works</h2>
+
+<Steps>
+  <Step title="Install Elitea">
+    Run the Compose stack on one host, or install the Helm chart on Kubernetes. Start with <a href={link('/getting-started/install')}>Install Elitea</a>.
+  </Step>
+  <Step title="Connect identity and models">
+    Turn on SSO and add a model provider. Set budgets, roles and guardrails in the Console.
+  </Step>
+  <Step title="Connect your tools, then work">
+    Connect the toolkits your teams need. Then chat, build agents and publish them to the Marketplace.
+  </Step>
+</Steps>

@@ -58,6 +58,17 @@ function pageFor(path) {
 }
 
 const problems = [];
+// The split: the public build (DOCS_SITE set) has the landing at the root;
+// the instance build has the documentation home and no landing copy.
+const rootHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
+const LANDING_HEADLINE = 'The AI platform your company owns and controls';
+if (process.env.DOCS_SITE) {
+  if (!rootHtml.includes(LANDING_HEADLINE)) problems.push('public build: landing headline missing at the root');
+} else {
+  if (rootHtml.includes(LANDING_HEADLINE)) problems.push('instance build: landing headline at the root; /docs/ must open as documentation');
+  if (rootHtml.includes('landing-workspace')) problems.push('instance build: landing screenshot referenced at the root');
+  if (!rootHtml.includes('Where to start')) problems.push('instance build: documentation home missing at the root');
+}
 for (const [page, { idList, ids }] of pages) {
   if (idList.length === ids.size) continue;
   const seen = new Set();

@@ -1,0 +1,15 @@
+---
+/**
+ * The root page switch. The public build (DOCS_SITE set, GitHub Pages)
+ * renders the landing. The instance build (no DOCS_SITE, the web image)
+ * renders the documentation home, so /docs/ in a deployment opens as
+ * documentation. DOCS_PUBLIC is defined in astro.config.ts from
+ * DOCS_SITE; the instance-safe default is documentation.
+ */
+import DocsHome from './DocsHome.astro';
+import Landing from './Landing.astro';
+
+const isPublic = import.meta.env.DOCS_PUBLIC === true;
+---
+
+{isPublic ? <Landing /> : <DocsHome />}
