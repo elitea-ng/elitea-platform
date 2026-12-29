@@ -13,8 +13,8 @@ import { sliderClasses } from '@mui/material/Slider';
  * the Tab key reaches in a cell. No other story has these attributes, so the
  * copies change nothing outside the foundation pages.
  *
- * A cell names its element with `data-drawn-target` when it is not the first
- * control. Rules inside `@media` are not copied: `@media (hover: none)` would
+ * A cell holds in `data-drawn-target` the selector of its element when that is
+ * not the first control. Rules inside `@media` are not copied: `@media (hover: none)` would
  * remove the hover look.
  */
 const HOVER = 'data-drawn-hover';
@@ -22,7 +22,8 @@ const ACTIVE = 'data-drawn-active';
 const FOCUS = 'data-drawn-focus';
 const FOCUS_VISIBLE = 'data-drawn-focus-visible';
 const FOCUS_WITHIN = 'data-drawn-focus-within';
-const NAMED = '[data-drawn-target]';
+/** On a cell: the selector of the element that the states are drawn on. */
+export const TARGET = 'data-drawn-target';
 
 const FOCUS_SELECTOR = new RegExp(
   `:focus-visible|\\.${buttonBaseClasses.focusVisible}|:focus-within|:focus(?![-\\w])`,
@@ -132,12 +133,16 @@ export function usePseudoStates(): void {
   }, []);
 }
 
+/** The element the cell names; none when it names no element, or when the element is not drawn yet. */
+function namedTarget(cell: Element): Element | null {
+  const selector = cell.getAttribute(TARGET);
+  return selector === null ? null : cell.querySelector(selector);
+}
+
 /** The element a pointer is on in a cell: the named one, the input of a field, the first control, or the first child. */
 function pointerTarget(cell: Element): Element | null {
   // A field is hovered on its input, also when its action buttons come first in the page.
-  return (
-    cell.querySelector(NAMED) ?? cell.querySelector(INPUT_BASE) ?? cell.querySelector(CONTROL) ?? cell.firstElementChild
-  );
+  return namedTarget(cell) ?? cell.querySelector(INPUT_BASE) ?? cell.querySelector(CONTROL) ?? cell.firstElementChild;
 }
 
 /** Sets the attribute on the element and on each element around it, up to the cell. */
@@ -154,12 +159,14 @@ function markUpTo(cell: Element, target: Element, attribute: string): void {
 
 function markPointer(cell: Element, attribute: string): void {
   const target = pointerTarget(cell);
+  // MUI takes the pointer away from a disabled control, so its cell shows it as it is.
+  if (target?.matches(DISABLED)) return;
   if (target && !target.hasAttribute(attribute)) markUpTo(cell, target, attribute);
 }
 
 function markFocus(cell: Element): void {
   // A field is focused on its text input, also when its action buttons come first in the page.
-  const first = cell.querySelector(NAMED) ?? cell.querySelector(TEXT_INPUT) ?? cell.querySelector(CONTROL);
+  const first = namedTarget(cell) ?? cell.querySelector(TEXT_INPUT) ?? cell.querySelector(CONTROL);
   // A disabled control takes no keyboard focus, so its cell shows it as it is.
   if (!first || first.matches(DISABLED)) return;
   // The browser focuses the hidden input of a switch, checkbox, radio or slider; MUI marks the visible part around it.

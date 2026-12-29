@@ -103,7 +103,6 @@ export function ForkEntityDialog({
           </Typography>
           <Typography
             variant="bodySmall"
-            color="text.secondary"
           >
             {t('features.agentLifecycle.fork.entityType', 'Type')}: {entityType}
           </Typography>
@@ -139,5 +138,5 @@ export function ForkEntityDialog({
   );
 }
 
-const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', minWidth: '22rem' };
+const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1, minWidth: '22rem' };
 const notesSx: SxProps<Theme> = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '10rem', overflowY: 'auto' };

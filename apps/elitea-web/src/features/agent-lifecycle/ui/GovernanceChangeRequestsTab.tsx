@@ -208,5 +208,5 @@ function StartRecertification({
   );
 }
 
-const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
-const actionsSx: SxProps<Theme> = { display: 'flex', gap: '0.5rem' };
+const stackSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };
+const actionsSx: SxProps<Theme> = { display: 'flex', gap: 1 };
