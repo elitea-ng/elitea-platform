@@ -165,6 +165,7 @@ impl ParallelChildCheckpointerFactory for Shared {
             admitted_threads: BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer: self.0.clone(),
+            parallel_authority: None,
             node_recovery: None,
             tool_pipelines: None,
         })
@@ -246,6 +247,7 @@ impl MapFixture {
                 _ => None,
             })
             .expect("the Map node");
+        let store = Arc::new(Store::default());
         let branches = Arc::new(CompilerParallelBranches {
             delegated_servers: Arc::new(servers.iter().map(|&url| url.to_owned()).collect()),
             owned: (0..map.max_items)
@@ -256,6 +258,7 @@ impl MapFixture {
             llm,
             code: None,
             code_recovery: false,
+            below_root: false,
             saved_code: std::collections::BTreeMap::new(),
             http_action: None,
             db_action: None,
@@ -268,6 +271,12 @@ impl MapFixture {
             execution_id: None,
             execution_deadline: None,
             run_budget: Arc::default(),
+            binding: ParallelCompilerBinding::for_tests(
+                Arc::new(super::tests::TestAuthority::default()),
+                tokio::time::Instant::now() + std::time::Duration::from_secs(10),
+                None,
+            ),
+            composition_definitions: None,
             events: None,
             root_session: None,
         });
@@ -278,7 +287,7 @@ impl MapFixture {
             ))
             .expect("the worker identity");
         Self {
-            store: Arc::new(Store::default()),
+            store,
             branches,
             source: FanoutSource::Map(MapSource::new(map, worker_digest).expect("Map source")),
             ledger: TestLedger::new(),

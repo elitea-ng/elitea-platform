@@ -9,6 +9,8 @@ use super::{
     valid_graph_id,
 };
 use crate::agents::graph::ParallelBranchExecution;
+#[cfg(test)]
+use crate::agents::graph::tool_pipeline_threads::is_dynamic_fanout_thread;
 use crate::agents::graph::tool_pipeline_threads::{
     MAX_TOOL_PIPELINE_DEPTH, ToolPipelineThreads, proved_durable_tool_thread_chain,
 };
@@ -29,6 +31,9 @@ pub(super) struct ParallelEventScope {
     owned_thread: String,
     threads: BTreeSet<String>,
     parent: Option<PipelineNodeEventScope>,
+    /// Enclosing fan-out scope when this branch is nested inside an outer
+    /// `Parallel` or `Map` activation (ordered outermost-to-innermost).
+    outer_parallel: Option<std::sync::Arc<PipelineMemberScope>>,
     /// A Parallel member's tier (`{"call": fo1_…, "ordinal": n}`), stamped on
     /// its own call so the projector keys the call and every descendant by the
     /// member tier the fan-out frames and cards use (contract §3.3). `None`
@@ -69,9 +74,16 @@ impl PipelineNodeEventSender {
         execution: &ParallelBranchExecution,
         parent: Option<PipelineNodeEventScope>,
     ) -> adk_rust::Result<Self> {
-        if self.member_scope.is_some() || execution.branch_ordinal() >= MAX_FANOUT_MEMBERS {
+        if execution.branch_ordinal() >= MAX_FANOUT_MEMBERS {
             return Err(pipeline_node_event_channel_error());
         }
+        let outer_parallel = match self.member_scope.as_deref() {
+            Some(PipelineMemberScope::Parallel(_)) => self.member_scope.clone(),
+            Some(PipelineMemberScope::DirectInline(_)) => {
+                return Err(pipeline_node_event_channel_error());
+            }
+            None => None,
+        };
         let captured = PipelineNodeEventScope::from_state(execution.parent_event_scope_value())?;
         if captured
             .as_ref()
@@ -91,6 +103,7 @@ impl PipelineNodeEventSender {
             execution.admitted_threads().clone(),
             parent,
         )?;
+        scope.outer_parallel = outer_parallel;
         scope.tool_threads = execution
             .tool_pipelines()
             .map(|admission| admission.tool_threads());
@@ -108,6 +121,86 @@ impl PipelineNodeEventSender {
             member_scope: Some(std::sync::Arc::new(PipelineMemberScope::Parallel(scope))),
             fanout_member: true,
         })
+    }
+
+    /// Build the ordered enclosing hierarchy tiers for a fan-out activation
+    /// running under this sender, preserving outer `fo1_` member tiers and
+    /// substituting them for matching `PipelineNodeEventScope` entries.
+    pub(crate) fn enclosing_agent_path_tiers(
+        &self,
+        enclosing: Option<&PipelineNodeEventScope>,
+    ) -> Result<Vec<crate::agents::graph::fanout_frames::AgentPathTier>, ()> {
+        let mut member_tiers: std::collections::BTreeMap<String, (String, usize, String)> =
+            std::collections::BTreeMap::new();
+        let mut ordered_members: Vec<String> = Vec::new();
+        let mut cursor = self.member_scope.as_deref();
+        while let Some(PipelineMemberScope::Parallel(parallel)) = cursor {
+            if let Some(raw) = parallel.member_tier.as_deref()
+                && let Ok(value) = serde_json::from_str::<serde_json::Value>(raw)
+                && let (Some(call), Some(ordinal)) = (
+                    value.get("call").and_then(serde_json::Value::as_str),
+                    value
+                        .get("ordinal")
+                        .and_then(serde_json::Value::as_u64)
+                        .and_then(|v| usize::try_from(v).ok()),
+                )
+            {
+                let name = parallel
+                    .owned_thread
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("branch")
+                    .to_owned();
+                member_tiers.insert(
+                    parallel.owned_thread.clone(),
+                    (call.to_owned(), ordinal, name),
+                );
+                ordered_members.push(parallel.owned_thread.clone());
+            }
+            cursor = parallel.outer_parallel.as_deref();
+        }
+        ordered_members.reverse();
+        let mut outer = Vec::new();
+        let mut scope = enclosing;
+        let mut used = std::collections::BTreeSet::new();
+        let mut scope_tiers = Vec::new();
+        while let Some(current) = scope {
+            let tier = if let Some((call_id, ordinal, _)) =
+                member_tiers.get(current.checkpoint_thread_id())
+            {
+                used.insert(current.checkpoint_thread_id().to_owned());
+                crate::agents::graph::fanout_frames::AgentPathTier {
+                    call_id: call_id.clone(),
+                    name: current.agent_name().to_owned(),
+                    sibling_ordinal: Some(*ordinal),
+                }
+            } else {
+                crate::agents::graph::fanout_frames::AgentPathTier {
+                    call_id: current.parent_call_id().to_owned(),
+                    name: current.agent_name().to_owned(),
+                    sibling_ordinal: None,
+                }
+            };
+            scope_tiers.push(tier);
+            scope = current.parent();
+        }
+        scope_tiers.reverse();
+        for owned_thread in ordered_members {
+            if !used.contains(&owned_thread)
+                && let Some((call_id, ordinal, name)) = member_tiers.get(&owned_thread)
+            {
+                outer.push(crate::agents::graph::fanout_frames::AgentPathTier {
+                    call_id: call_id.clone(),
+                    name: name.clone(),
+                    sibling_ordinal: Some(*ordinal),
+                });
+            }
+        }
+        outer.extend(scope_tiers);
+        if outer.len() >= elitea_agent_runtime::graph::fanout_budget::MAX_AGENT_PATH_TIERS {
+            return Err(());
+        }
+        Ok(outer)
     }
 
     /// Return inherited identity only after proving the exact branch context.
@@ -288,6 +381,7 @@ impl ParallelEventScope {
             owned_thread: format!("{root_thread}/{owned_node}"),
             threads,
             parent,
+            outer_parallel: None,
             member_tier: None,
             inline_llm: false,
             tool_threads: None,
@@ -331,7 +425,7 @@ impl ParallelEventScope {
             current = next;
         }
         if !current.allows_descendant(thread) {
-            return false;
+            return registered.allows_dynamic_fanout_descendant(&current, thread);
         }
         thread
             .strip_prefix(&self.branch_root_thread)
@@ -353,21 +447,29 @@ impl ParallelEventScope {
             }
             cursor = scope.parent();
         }
+        if let Some(PipelineMemberScope::Parallel(outer)) = self.outer_parallel.as_deref() {
+            return outer.contains_thread(thread);
+        }
         false
     }
 
     fn validate_local(&self, local: Option<&PipelineNodeEventScope>) -> adk_rust::Result<()> {
-        let mut depth = 0;
+        let mut counted: BTreeSet<&str> = BTreeSet::new();
         let mut cursor = self.parent.as_ref();
         while let Some(scope) = cursor {
-            depth += 1;
+            counted.insert(scope.checkpoint_thread_id());
             cursor = scope.parent();
+        }
+        let mut outer_cursor = self.outer_parallel.as_deref();
+        while let Some(PipelineMemberScope::Parallel(outer)) = outer_cursor {
+            counted.insert(outer.owned_thread.as_str());
+            outer_cursor = outer.outer_parallel.as_deref();
         }
         if let Some(local) = local {
             local.validate()?;
             let mut cursor = Some(local);
             while let Some(scope) = cursor {
-                depth += 1;
+                counted.insert(scope.checkpoint_thread_id());
                 if !self.threads.contains(scope.checkpoint_thread_id()) {
                     return Err(pipeline_node_event_channel_error());
                 }
@@ -381,7 +483,7 @@ impl ParallelEventScope {
                 return Err(pipeline_node_event_channel_error());
             }
         }
-        if depth > crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH {
+        if counted.len() > crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH {
             return Err(pipeline_node_event_channel_error());
         }
         Ok(())

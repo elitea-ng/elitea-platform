@@ -86,19 +86,27 @@ struct ChildRecordScope {
     calls: HashSet<CallKey>,
 }
 
-/// One call of one agent: the agent that makes it (its name) and the provider
-/// call id. Agents of one run can reuse a call id, so neither alone is unique.
-type CallKey = (String, String);
+/// One call of one invocation and agent: the optional child invocation id
+/// (`None` for root-agent callers whose invocation id is assigned after resume
+/// preparation), the agent name, and the provider call id.
+type CallKey = (Option<String>, String, String);
 
-fn call_key(agent: &str, call_id: &str) -> CallKey {
-    (agent.to_owned(), call_id.to_owned())
+fn call_key(invocation: Option<&str>, agent: &str, call_id: &str) -> CallKey {
+    (
+        invocation.map(str::to_owned),
+        agent.to_owned(),
+        call_id.to_owned(),
+    )
 }
 
 #[derive(Default)]
 struct TurnHoldState {
     /// Invocations whose current model turn reached a nested pause.
     held: HashSet<String>,
-    /// The held calls this continuation re-emits, by agent and call id.
+    /// Child invocations that use invocation-scoped keys and must never fall
+    /// back to root-scoped (`None`) entries.
+    scoped_invocations: HashSet<String>,
+    /// The held calls this continuation re-emits, by invocation, agent, and call id.
     plans: HashMap<CallKey, InstalledHeldCall>,
     /// Resumed nested agents an earlier attempt of this answer finished: their
     /// recorded result is served, the child does not run again.
@@ -145,8 +153,34 @@ impl TurnHold {
         self.mixed_root.load(std::sync::atomic::Ordering::Acquire)
     }
 
-    /// Install the held calls one continuation of `agent` (the parent that
-    /// makes them) re-emits.
+    /// Mark a child invocation as invocation-scoped so it never reads or
+    /// consumes root-scoped (`None`) entries.
+    pub(crate) fn register_scoped_invocation(&self, invocation_id: &str) {
+        self.lock()
+            .scoped_invocations
+            .insert(invocation_id.to_owned());
+    }
+
+    /// Remove all hold state and unexecuted plans belonging to one child
+    /// invocation when that invocation exits (normal return, pause, error, or drop).
+    pub(crate) fn clear_invocation(&self, invocation_id: &str) {
+        let mut state = self.lock();
+        state.held.remove(invocation_id);
+        state.scoped_invocations.remove(invocation_id);
+        state
+            .plans
+            .retain(|(inv, _, _), _| inv.as_deref() != Some(invocation_id));
+        state
+            .served
+            .retain(|(inv, _, _), _| inv.as_deref() != Some(invocation_id));
+        if let Some(scope) = &mut state.records {
+            scope
+                .calls
+                .retain(|(inv, _, _)| inv.as_deref() != Some(invocation_id));
+        }
+    }
+
+    /// Install the held calls one continuation of the root `agent` re-emits.
     ///
     /// # Errors
     ///
@@ -154,6 +188,33 @@ impl TurnHold {
     /// that must run has no journal to run under (it would not be exactly once).
     pub(crate) fn install(
         &self,
+        agent: &str,
+        calls: Vec<HeldCall>,
+        journal: Option<&DispatchJournal>,
+    ) -> Result<(), HeldCallError> {
+        self.install_scoped(None, agent, calls, journal)
+    }
+
+    /// Install the held calls one child invocation of `agent` re-emits,
+    /// isolating concurrent invocations of the same saved agent.
+    ///
+    /// # Errors
+    ///
+    /// A call is installed twice for this invocation and agent, the bound is
+    /// passed, or a call that must run has no journal to run under.
+    pub(crate) fn install_for_invocation(
+        &self,
+        invocation_id: &str,
+        agent: &str,
+        calls: Vec<HeldCall>,
+        journal: Option<&DispatchJournal>,
+    ) -> Result<(), HeldCallError> {
+        self.install_scoped(Some(invocation_id), agent, calls, journal)
+    }
+
+    fn install_scoped(
+        &self,
+        invocation_id: Option<&str>,
         agent: &str,
         calls: Vec<HeldCall>,
         journal: Option<&DispatchJournal>,
@@ -166,11 +227,14 @@ impl TurnHold {
             return Err(HeldCallError);
         }
         let mut state = self.lock();
+        if let Some(id) = invocation_id {
+            state.scoped_invocations.insert(id.to_owned());
+        }
         if state.plans.len() + calls.len() > MAX_HELD_CALLS {
             return Err(HeldCallError);
         }
         for call in calls {
-            let key = call_key(agent, &call.call_id);
+            let key = call_key(invocation_id, agent, &call.call_id);
             if state
                 .plans
                 .insert(
@@ -188,8 +252,16 @@ impl TurnHold {
         Ok(())
     }
 
-    fn take(&self, agent: &str, call_id: &str) -> Option<InstalledHeldCall> {
-        self.lock().plans.remove(&call_key(agent, call_id))
+    fn take(&self, invocation_id: &str, agent: &str, call_id: &str) -> Option<InstalledHeldCall> {
+        let mut state = self.lock();
+        let scoped = call_key(Some(invocation_id), agent, call_id);
+        if let Some(found) = state.plans.remove(&scoped) {
+            return Some(found);
+        }
+        if state.scoped_invocations.contains(invocation_id) {
+            return None;
+        }
+        state.plans.remove(&call_key(None, agent, call_id))
     }
 
     /// Serve these resumed nested agents' recorded results (an earlier attempt
@@ -204,7 +276,7 @@ impl TurnHold {
         let mut state = self.lock();
         state.served = served
             .into_iter()
-            .map(|(call_id, result)| (call_key(agent, &call_id), result))
+            .map(|(call_id, result)| (call_key(None, agent, &call_id), result))
             .collect();
         state.records = record.map(
             |(journal, decision_invocation_id, interrupt_id, call_ids)| ChildRecordScope {
@@ -213,27 +285,40 @@ impl TurnHold {
                 interrupt_id: interrupt_id.to_owned(),
                 calls: call_ids
                     .iter()
-                    .map(|call_id| call_key(agent, call_id))
+                    .map(|call_id| call_key(None, agent, call_id))
                     .collect(),
             },
         );
     }
 
-    fn take_served(&self, agent: &str, call_id: &str) -> Option<Value> {
-        self.lock().served.remove(&call_key(agent, call_id))
+    fn take_served(&self, invocation_id: &str, agent: &str, call_id: &str) -> Option<Value> {
+        let mut state = self.lock();
+        let scoped = call_key(Some(invocation_id), agent, call_id);
+        if let Some(found) = state.served.remove(&scoped) {
+            return Some(found);
+        }
+        if state.scoped_invocations.contains(invocation_id) {
+            return None;
+        }
+        state.served.remove(&call_key(None, agent, call_id))
     }
 
     fn record_scope(
         &self,
+        invocation_id: &str,
         agent: &str,
         call_id: &str,
     ) -> Option<(DispatchJournal, String, String)> {
         let state = self.lock();
-        let key = call_key(agent, call_id);
+        let scoped = call_key(Some(invocation_id), agent, call_id);
+        let root = call_key(None, agent, call_id);
+        let is_scoped = state.scoped_invocations.contains(invocation_id);
         state
             .records
             .as_ref()
-            .filter(|scope| scope.calls.contains(&key))
+            .filter(|scope| {
+                scope.calls.contains(&scoped) || (!is_scoped && scope.calls.contains(&root))
+            })
             .map(|scope| {
                 (
                     scope.journal.clone(),
@@ -299,19 +384,21 @@ impl TurnHold {
     }
 }
 
-/// The run config of a continuation that re-emits `held`: each held call is
-/// confirmed, so the runner does not ask for it a second time.
-///
-/// A call is held only after its model turn passed the runner's confirmation
-/// pre-check, which decides every guarded call of the turn before any of them
-/// runs: an approved call was then held by the child's pause, and a refused
-/// one answered its block and was never held. Re-emitting it must not raise a
-/// second card for the same call.
-pub(crate) fn confirm_held(
+/// Build the run config of a continuation that re-emits `held`, skipping any
+/// held tool for which `exclude` returns true so conditionally gated tools
+/// re-evaluate against live taint state.
+pub(crate) fn confirm_held_excluding<F>(
     mut run_config: adk_rust::RunConfig,
     held: &[HeldCall],
-) -> adk_rust::RunConfig {
+    exclude: F,
+) -> adk_rust::RunConfig
+where
+    F: Fn(&str) -> bool,
+{
     for call in held {
+        if exclude(&call.tool_name) {
+            continue;
+        }
         run_config.tool_confirmation_decisions.insert(
             call.call_id.clone(),
             adk_rust::ToolConfirmationDecision::Approve,
@@ -479,14 +566,14 @@ impl HoldTool {
         let call_id = context.function_call_id().to_owned();
         let agent = context.agent_name().to_owned();
         // An earlier attempt of this answer finished this child: serve it.
-        if let Some(result) = self.hold.take_served(&agent, &call_id) {
+        if let Some(result) = self.hold.take_served(&invocation_id, &agent, &call_id) {
             return Ok(result);
         }
         let result = self.inner.execute(context, arguments).await?;
         if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
             self.hold.hold(&invocation_id);
         } else if let Some((journal, decision_invocation_id, interrupt_id)) =
-            self.hold.record_scope(&agent, &call_id)
+            self.hold.record_scope(&invocation_id, &agent, &call_id)
         {
             let decision = JournalDecision {
                 invocation_id: &decision_invocation_id,
@@ -512,10 +599,10 @@ impl HoldTool {
         }
         let call_id = context.function_call_id().to_owned();
         let agent = context.agent_name().to_owned();
-        if let Some(result) = self.hold.take_served(&agent, &call_id) {
+        if let Some(result) = self.hold.take_served(&invocation_id, &agent, &call_id) {
             return Ok(result);
         }
-        if let Some(installed) = self.hold.take(&agent, &call_id) {
+        if let Some(installed) = self.hold.take(&invocation_id, &agent, &call_id) {
             if installed.call.tool_name != self.inner.name()
                 || installed.call.arguments != arguments
             {
@@ -557,7 +644,7 @@ impl HoldTool {
         if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
             self.hold.hold(&invocation_id);
         } else if let Some((journal, decision_invocation_id, interrupt_id)) =
-            self.hold.record_scope(&agent, &call_id)
+            self.hold.record_scope(&invocation_id, &agent, &call_id)
         {
             let decision = JournalDecision {
                 invocation_id: &decision_invocation_id,
@@ -584,7 +671,10 @@ impl HoldTool {
             return Ok(held_call_result());
         }
         let call_id = context.function_call_id().to_owned();
-        let Some(installed) = self.hold.take(context.agent_name(), &call_id) else {
+        let Some(installed) = self
+            .hold
+            .take(&invocation_id, context.agent_name(), &call_id)
+        else {
             return self.inner.execute(context, arguments).await;
         };
         if installed.call.tool_name != self.inner.name() || installed.call.arguments != arguments {
@@ -953,5 +1043,80 @@ mod tests {
         .expect("parse journal");
         assert!(recorded.dispatched.contains("call-b"));
         assert!(!recorded.completed.contains_key("call-b"));
+    }
+
+    #[test]
+    fn invocation_scoped_held_calls_isolate_concurrent_map_items_and_clear_on_exit() {
+        let hold = TurnHold::default();
+        let make = |id: &str| HeldCall {
+            call_id: id.to_owned(),
+            tool_name: "effect_tool".to_owned(),
+            arguments: json!({}),
+            ordinal: 2,
+            outcome: HeldCallOutcome::MayHaveStarted,
+            decision_invocation_id: "inv-orig".to_owned(),
+            interrupt_id: "int-1".to_owned(),
+        };
+
+        // Root caller installs under root scope (`None`).
+        hold.install("worker", vec![make("call-1")], None)
+            .expect("root install");
+        // Two concurrent Map items of the same saved agent share `call-1`.
+        hold.install_for_invocation("elitea-child-1", "worker", vec![make("call-1")], None)
+            .expect("item 1 install");
+        hold.install_for_invocation("elitea-child-2", "worker", vec![make("call-1")], None)
+            .expect("item 2 install");
+
+        // Item 1 exits on a re-park before consuming `call-1`; clearing removes
+        // its stranded plan so Wake 2 installs cleanly without HeldCallError.
+        hold.clear_invocation("elitea-child-1");
+        hold.install_for_invocation("elitea-child-1-wake2", "worker", vec![make("call-1")], None)
+            .expect("wake 2 install succeeds after clear");
+
+        // A scoped child with no own plan must never consume the root's plan.
+        hold.register_scoped_invocation("elitea-child-3");
+        assert!(hold.take("elitea-child-3", "worker", "call-1").is_none());
+        // Item 2 and root still have their own isolated plans.
+        assert!(hold.take("elitea-child-2", "worker", "call-1").is_some());
+        assert!(hold.take("root-inv", "worker", "call-1").is_some());
+        hold.clear_invocation("elitea-child-1-wake2");
+        hold.clear_invocation("elitea-child-3");
+    }
+
+    #[test]
+    fn confirm_held_excluding_skips_untrusted_act_gate_candidates() {
+        let held = vec![
+            HeldCall {
+                call_id: "c-approved".to_owned(),
+                tool_name: "safe_tool".to_owned(),
+                arguments: json!({"x": 1}),
+                ordinal: 2,
+                outcome: HeldCallOutcome::Run,
+                decision_invocation_id: "inv".to_owned(),
+                interrupt_id: "int-1".to_owned(),
+            },
+            HeldCall {
+                call_id: "c-gated".to_owned(),
+                tool_name: "send_email".to_owned(),
+                arguments: json!({"to": "ops@example.com"}),
+                ordinal: 3,
+                outcome: HeldCallOutcome::Run,
+                decision_invocation_id: "inv".to_owned(),
+                interrupt_id: "int-1".to_owned(),
+            },
+        ];
+        let config = confirm_held_excluding(adk_rust::RunConfig::default(), &held, |name| {
+            name == "send_email"
+        });
+        assert_eq!(
+            config.tool_confirmation_decisions.get("c-approved"),
+            Some(&adk_rust::ToolConfirmationDecision::Approve)
+        );
+        assert!(!config.tool_confirmation_decisions.contains_key("c-gated"));
+        assert!(
+            !config
+                .tool_confirmation_fingerprints
+                .contains_key("c-gated")
+        );
     }
 }

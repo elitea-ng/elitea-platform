@@ -309,12 +309,27 @@ pub(crate) fn typed_graph_code_in_message(message: &str) -> Option<&'static str>
     }
 }
 
+fn writer_not_current_adk_error() -> AdkError {
+    AdkError::new(
+        ErrorComponent::Graph,
+        ErrorCategory::Internal,
+        super::fanout_control::WRITER_NOT_CURRENT_CODE,
+        "the fan-out child writer is no longer current",
+    )
+}
+
 /// Restore a typed `AdkError` when `adk-graph` collapses a typed
 /// `model_gateway.*` / `anthropic_gateway.*` or pipeline/graph `GraphError`
 /// into `agent.legacy` / `ErrorCategory::Internal` (`FU-343`).
 pub(crate) fn restore_typed_graph_error(error: AdkError) -> AdkError {
     if error.code != "agent.legacy" {
         return error;
+    }
+    if super::fanout_control::is_lease_lost(&GraphError::NodeExecutionFailed {
+        node: String::new(),
+        message: error.message.clone(),
+    }) {
+        return writer_not_current_adk_error();
     }
     if let Some(code) = model_gateway_code_in_message(&error.message)
         && let Some((category, static_code, message)) = model_gateway_error_spec(code)
@@ -730,7 +745,11 @@ fn map_direct_recursion_limit(limit: usize) -> AdkError {
 
 fn map_direct_graph_error(error: &GraphError) -> AdkError {
     let kind = super::parallel::graph_error_code(error);
-    let restored = restore_typed_graph_error(AdkError::agent(error.to_string()));
+    let restored = if super::fanout_control::is_lease_lost(error) {
+        writer_not_current_adk_error()
+    } else {
+        restore_typed_graph_error(AdkError::agent(error.to_string()))
+    };
     elitea_faults::fault!(
         tracing::Level::ERROR,
         code = elitea_faults::codes::GRAPH_EXECUTION_FAILED,
@@ -1004,5 +1023,30 @@ mod fu343_tests {
             };
             assert_eq!(super::super::parallel::graph_error_code(&err), code);
         }
+    }
+
+    #[test]
+    fn direct_and_restored_graph_errors_preserve_writer_not_current() {
+        let direct =
+            GraphError::CheckpointError("checkpoint.writer_not_current: superseded".to_owned());
+        assert_eq!(
+            map_direct_graph_error(&direct).code,
+            super::super::fanout_control::WRITER_NOT_CURRENT_CODE
+        );
+        let nested = GraphError::NodeExecutionFailed {
+            node: "inner".to_owned(),
+            message: "Checkpoint error: checkpoint.writer_not_current: superseded".to_owned(),
+        };
+        assert_eq!(
+            map_direct_graph_error(&nested).code,
+            super::super::fanout_control::WRITER_NOT_CURRENT_CODE
+        );
+        let legacy = AdkError::agent(
+            "Node 'inner' execution failed: Checkpoint error: checkpoint.writer_not_current: superseded",
+        );
+        assert_eq!(
+            restore_typed_graph_error(legacy).code,
+            super::super::fanout_control::WRITER_NOT_CURRENT_CODE
+        );
     }
 }

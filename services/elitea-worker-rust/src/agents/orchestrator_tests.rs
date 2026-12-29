@@ -2632,14 +2632,18 @@ async fn orchestrator_pipeline_pause_then_resume_runs_report_without_repeating_t
         .await
         .expect("prepare resume");
     let journal = test_dispatch_journal().await;
+    let default_sensitive = super::sensitive_tools::SensitiveToolCatalog::default();
     let _prepared = prepare_static_application_resume(
         &events,
         decisions,
         &resume_presentations,
-        &resume_coord,
-        Arc::new(adk_rust::model::MockLlm::new("delegate")),
-        &journal,
-        "root-agent",
+        super::application_tools::RootApplicationResumeTarget {
+            coordinator: &resume_coord,
+            delegate: Arc::new(adk_rust::model::MockLlm::new("delegate")),
+            journal: &journal,
+            parent_agent: "root-agent",
+            sensitive_tools: &default_sensitive,
+        },
     )
     .await
     .expect("install static resume");
@@ -2764,14 +2768,18 @@ async fn multi_launch_capability_pause_holds_sibling_and_reemits_on_resume() {
     )
     .await
     .expect("prepare A only");
+    let default_sensitive = super::sensitive_tools::SensitiveToolCatalog::default();
     let _prepared = prepare_static_application_resume(
         &events,
         decisions,
         &presentations,
-        &coord,
-        Arc::new(adk_rust::model::MockLlm::new("delegate")),
-        &journal,
-        "root-agent",
+        super::application_tools::RootApplicationResumeTarget {
+            coordinator: &coord,
+            delegate: Arc::new(adk_rust::model::MockLlm::new("delegate")),
+            journal: &journal,
+            parent_agent: "root-agent",
+            sensitive_tools: &default_sensitive,
+        },
     )
     .await
     .expect("install resume");

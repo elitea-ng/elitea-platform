@@ -72,10 +72,10 @@ func TestCodeDefinitionSourceAdapterConsumesProtectedCapturedRoot(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			source, err := adapter.readOriginalCodeSource(t.Context(), tx, fixture.claim.ExecutionID, fixture.claim.Generation, access, rawScope, purpose, thread, node)
+			source, directKind, directNode, err := adapter.readOriginalCodeSource(t.Context(), tx, fixture.claim.ExecutionID, fixture.claim.Generation, access, rawScope, purpose, thread, node)
 			if name == "captured source" {
-				if err != nil || source.Reference != fixture.source.Reference || source.Instructions != fixture.source.Instructions || source.Reference.SourceDefinitionSHA256 == code.Digest([]byte(source.Instructions)) {
-					t.Fatal("capture identity was replaced by runtime/YAML hash", source, err)
+				if err != nil || directKind != "" || directNode != "" || source.Reference != fixture.source.Reference || source.Instructions != fixture.source.Instructions || source.Reference.SourceDefinitionSHA256 == code.Digest([]byte(source.Instructions)) {
+					t.Fatal("capture identity was replaced by runtime/YAML hash", source, directKind, directNode, err)
 				}
 				return
 			}
@@ -106,7 +106,7 @@ func TestReadOriginalCodeSourcePreservesTransientRegisteredScopeError(t *testing
 			{err: &pgconn.PgError{Code: "40P01", Message: "deadlock detected"}},
 		},
 	}
-	_, err = adapter.readOriginalCodeSource(t.Context(), txTransient, fixture.claim.ExecutionID, fixture.claim.Generation, fixture.access, rawScope, "code_recovery", fixture.visit.Thread, fixture.visit.Node)
+	_, _, _, err = adapter.readOriginalCodeSource(t.Context(), txTransient, fixture.claim.ExecutionID, fixture.claim.Generation, fixture.access, rawScope, "code_recovery", fixture.visit.Thread, fixture.visit.Node)
 	if !errors.Is(err, scope.ErrUnavailable) {
 		t.Fatalf("transient registered-scope DB error got %v, want scope.ErrUnavailable", err)
 	}
@@ -121,7 +121,7 @@ func TestReadOriginalCodeSourcePreservesTransientRegisteredScopeError(t *testing
 			{err: pgx.ErrNoRows},
 		},
 	}
-	_, err = adapter.readOriginalCodeSource(t.Context(), txDenied, fixture.claim.ExecutionID, fixture.claim.Generation, fixture.access, rawScope, "code_recovery", fixture.visit.Thread, fixture.visit.Node)
+	_, _, _, err = adapter.readOriginalCodeSource(t.Context(), txDenied, fixture.claim.ExecutionID, fixture.claim.Generation, fixture.access, rawScope, "code_recovery", fixture.visit.Thread, fixture.visit.Node)
 	if !errors.Is(err, code.ErrRejected) {
 		t.Fatalf("missing registered-scope row got %v, want code.ErrRejected", err)
 	}

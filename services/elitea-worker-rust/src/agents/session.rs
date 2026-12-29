@@ -393,6 +393,23 @@ impl ApplicationRuntimeProjection {
         .await
     }
 
+    pub(crate) async fn install_scope_member_fanout_wake(
+        &self,
+        events: &[Event],
+        application_call_id: &str,
+        routes: &[super::application_tools::NestedFanoutToolRoute],
+    ) -> Result<(), NativeAgentAssemblyError> {
+        let coordinator = self.resume.as_ref().ok_or_else(invalid_configuration)?;
+        super::application_tools::install_nested_fanout_member_wake(
+            events,
+            application_call_id,
+            routes,
+            &self.presentations,
+            coordinator,
+        )
+        .await
+    }
+
     pub(crate) fn insert_pipeline_presentation(
         &mut self,
         tool_name: String,
@@ -5564,10 +5581,13 @@ async fn prepare_direct_resume(
                 &events,
                 decisions,
                 &application_tools,
-                coordinator,
-                model,
-                journal,
-                ROOT_AGENT_NAME,
+                super::application_tools::RootApplicationResumeTarget {
+                    coordinator,
+                    delegate: model,
+                    journal,
+                    parent_agent: ROOT_AGENT_NAME,
+                    sensitive_tools: &sensitive_tools,
+                },
             )
             .await?;
             let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
@@ -5594,10 +5614,13 @@ async fn prepare_direct_resume(
                 &events,
                 decisions,
                 &application_tools,
-                coordinator,
-                model,
-                journal,
-                ROOT_AGENT_NAME,
+                super::application_tools::RootApplicationResumeTarget {
+                    coordinator,
+                    delegate: model,
+                    journal,
+                    parent_agent: ROOT_AGENT_NAME,
+                    sensitive_tools: &sensitive_tools,
+                },
             )
             .await?;
             // C0 (#4112): a mixed root resumes one call at a time, as its

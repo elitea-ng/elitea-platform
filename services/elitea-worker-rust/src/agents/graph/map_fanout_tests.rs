@@ -191,6 +191,7 @@ impl ParallelChildCheckpointerFactory for ItemChildren {
             admitted_threads: std::collections::BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer: store,
+            parallel_authority: None,
             node_recovery: None,
             tool_pipelines: None,
         })

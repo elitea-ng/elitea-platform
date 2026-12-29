@@ -1463,3 +1463,224 @@ nodes:
     assert_eq!(settled, 192);
     assert_eq!(budget.thread_count(), 1, "only root lease remains live");
 }
+
+/// SEC-02 (PG18): a stale claim that lost `run_root_thread_id` cannot settle a
+/// nested branch's stopped occurrence rows even if the nested branch row itself
+/// was never touched by the new claim.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn stale_claim_cannot_settle_nested_stopped_occurrence() {
+    use crate::agents::graph::{ParallelCheckpointAppender as _, ParallelChildOrigin};
+
+    let database = database().await;
+    let pool = &database.pool;
+    let root_1 = root(pool.clone(), 1).await;
+    let nested_1 = root_1
+        .activate_children_with_origin_for_test(
+            vec![
+                root_1
+                    .child_authority_for_test("p1:outer".to_owned())
+                    .unwrap(),
+            ],
+            Some("execution-1"),
+        )
+        .await
+        .expect("activate outer branch")
+        .into_iter()
+        .next()
+        .expect("outer writer");
+    nested_1
+        .activate_children_with_origin_for_test(
+            vec![
+                nested_1
+                    .child_authority_for_test("m1:inner-0".to_owned())
+                    .unwrap(),
+            ],
+            Some("execution-1"),
+        )
+        .await
+        .expect("activate inner child");
+
+    // Claim 2 supersedes the root writer without touching `p1:outer`.
+    let _root_2 = root(pool.clone(), 2).await;
+
+    let origin = ParallelChildOrigin {
+        execution_id: "execution-1".to_owned(),
+        generation: 1,
+    };
+    let err = nested_1
+        .settle_stopped_occurrence("p1:outer", &origin, &["m1:inner-0".to_owned()])
+        .await
+        .expect_err("stale claim must fail root fence check");
+    assert!(
+        err.to_string().contains("writer_not_current"),
+        "expected WriterNotCurrent, got {err}"
+    );
+    let settled_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+        "SELECT budget_settled_at FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'm1:inner-0'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("query inner row");
+    assert!(settled_at.is_none());
+}
+
+/// SEC-02 (PG18): `settle_stopped_occurrence` stamps `budget_settled_at` on the
+/// stopped inner fan-out's writer rows and descendants while keeping every
+/// writer row and `writer_claim_id` intact as the stale-writer fence.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn stopped_occurrence_settles_nested_writer_rows_keeping_fence() {
+    use crate::agents::graph::{ParallelCheckpointAppender as _, ParallelChildOrigin};
+
+    let database = database().await;
+    let pool = &database.pool;
+    let root_1 = root(pool.clone(), 1).await;
+    let nested = root_1
+        .activate_children_with_origin_for_test(
+            vec![
+                root_1
+                    .child_authority_for_test("p1:outer".to_owned())
+                    .unwrap(),
+            ],
+            Some("execution-1"),
+        )
+        .await
+        .expect("activate outer branch")
+        .into_iter()
+        .next()
+        .expect("outer writer");
+    nested
+        .activate_children_with_origin_for_test(
+            vec![
+                nested
+                    .child_authority_for_test("m1:stopped-0".to_owned())
+                    .unwrap(),
+                nested
+                    .child_authority_for_test("m1:stopped-0/agent/pt1:call".to_owned())
+                    .unwrap(),
+                nested
+                    .child_authority_for_test("m1:stopped-00".to_owned())
+                    .unwrap(),
+            ],
+            Some("execution-1"),
+        )
+        .await
+        .expect("activate inner rows");
+
+    let origin = ParallelChildOrigin {
+        execution_id: "execution-1".to_owned(),
+        generation: 1,
+    };
+    nested
+        .settle_stopped_occurrence("p1:outer", &origin, &["m1:stopped-0".to_owned()])
+        .await
+        .expect("current claim settles stopped occurrence");
+
+    for (thread, expect_settled) in [
+        ("m1:stopped-0", true),
+        ("m1:stopped-0/agent/pt1:call", true),
+        ("m1:stopped-00", false),
+    ] {
+        let (claim_id, settled_at): (String, Option<chrono::DateTime<chrono::Utc>>) =
+            sqlx::query_as(
+                "SELECT writer_claim_id, budget_settled_at FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = $1",
+            )
+            .bind(thread)
+            .fetch_one(pool)
+            .await
+            .expect("query writer row");
+        assert_eq!(claim_id, "claim-1", "fence row preserved for {thread}");
+        assert_eq!(settled_at.is_some(), expect_settled, "{thread}");
+    }
+}
+
+/// A stale claim that lost `run_root_thread_id` cannot save a nested join
+/// checkpoint on `p1:outer` or stamp `budget_settled_at` on `m1:inner-0` even
+/// when Claim 2 never touched `p1:outer`.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn stale_claim_cannot_save_nested_join_checkpoint_or_settle_children() {
+    use crate::agents::graph::{ParallelCheckpointAppender as _, ParallelChildOrigin};
+
+    let database = database().await;
+    let pool = &database.pool;
+    let root_1 = root(pool.clone(), 1).await;
+    let nested_1 = root_1
+        .activate_children_with_origin_for_test(
+            vec![
+                root_1
+                    .child_authority_for_test("p1:outer".to_owned())
+                    .unwrap(),
+            ],
+            Some("execution-1"),
+        )
+        .await
+        .expect("activate outer branch")
+        .into_iter()
+        .next()
+        .expect("outer writer");
+    nested_1
+        .activate_children_with_origin_for_test(
+            vec![
+                nested_1
+                    .child_authority_for_test("m1:inner-0".to_owned())
+                    .unwrap(),
+            ],
+            Some("execution-1"),
+        )
+        .await
+        .expect("activate inner child");
+
+    // Persist an initial occurrence checkpoint on `p1:outer` under Claim 1.
+    let mut occurrence_row = Checkpoint::new(
+        "p1:outer",
+        HashMap::new(),
+        1,
+        vec!["inner_parallel".to_owned()],
+    );
+    occurrence_row.metadata.insert(
+        crate::agents::graph::OCCURRENCE_KEY.to_owned(),
+        serde_json::json!({
+            "origin": ParallelChildOrigin {
+                execution_id: "execution-1".to_owned(),
+                generation: 1,
+            },
+            "children": ["m1:inner-0"],
+        }),
+    );
+    let head_id = nested_1
+        .append_after_head(None, &occurrence_row)
+        .await
+        .expect("save initial occurrence checkpoint under Claim 1");
+
+    // Claim 2 supersedes the root writer without touching `p1:outer`.
+    let _root_2 = root(pool.clone(), 2).await;
+
+    let join_row = Checkpoint::new("p1:outer", HashMap::new(), 2, Vec::new());
+    occurrence_row.checkpoint_id = head_id;
+    let expected_head = crate::agents::graph::ParentHead::of(occurrence_row);
+    let append_err = nested_1
+        .append_after_head(Some(&expected_head), &join_row)
+        .await
+        .expect_err("stale claim must fail root fence check on append_after_head");
+    assert!(
+        append_err.to_string().contains("writer_not_current"),
+        "expected WriterNotCurrent, got {append_err}"
+    );
+    let save_err = nested_1
+        .save(&join_row)
+        .await
+        .expect_err("stale claim must fail root fence check on save");
+    assert!(
+        save_err.to_string().contains("writer_not_current"),
+        "expected WriterNotCurrent, got {save_err}"
+    );
+    let settled_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+        "SELECT budget_settled_at FROM elitea_runtime.agent_graph_checkpoint_writers WHERE thread_id = 'm1:inner-0'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("query inner row");
+    assert!(settled_at.is_none());
+}

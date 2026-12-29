@@ -16,7 +16,7 @@ const SavedCodeChildScopeSchema = "elitea.runtime.saved-code-child-scope.v1"
 
 // maxSavedCodeChildThread bounds a saved child's graph thread (the Worker's
 // subgraph thread: its parent's thread, "/", the Agent node's id).
-const maxSavedCodeChildThread = 512
+const maxSavedCodeChildThread = 1024
 
 // SavedCodeChildEdge is a pure declaration check of the run root's frozen
 // source (its instructions, parsed as doc, and its pre-redemption version

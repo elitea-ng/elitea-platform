@@ -524,6 +524,7 @@ impl PipelineApplicationNodeRuntime {
                     receipt.activation().node_name()
                 ),
                 parent_scope: self.saved_child_scope.clone(),
+                parallel_binding: crate::agents::graph::compiler::current_member_parallel_binding(),
             }
         });
         let mut terminal = None;
@@ -572,7 +573,9 @@ impl PipelineApplicationNodeRuntime {
                 let error = self.child_failure(refusal).await;
                 // A fixed Parallel child's failure is data the join records
                 // (contract §8a); its visible call closes with that failure.
-                if fanout && visible {
+                // Lease loss is a control stop and never emits a failed call.
+                if fanout && visible && !crate::agents::graph::fanout_control::is_lease_lost(&error)
+                {
                     self.close_failed_call(
                         &receipt,
                         graph_scope.as_ref(),
@@ -801,7 +804,14 @@ impl PipelineApplicationNodeRuntime {
                 .drain(signal, receipt, graph_scope, root_container, terminal)
                 .await
             {
-                result = Err(error);
+                let keep_lease_lost = matches!(
+                    &result,
+                    Err(ChildFailure::Scope(existing))
+                        if crate::agents::graph::fanout_control::is_lease_lost(existing)
+                );
+                if !keep_lease_lost {
+                    result = Err(error);
+                }
                 break;
             }
         }
@@ -824,6 +834,11 @@ impl PipelineApplicationNodeRuntime {
                 match ChildFailure::from_child(error.code) {
                     stop @ (ChildFailure::ApprovedCallStop(_) | ChildFailure::ModelGateway(_)) => {
                         stop
+                    }
+                    ChildFailure::Scope(scope_error)
+                        if crate::agents::graph::fanout_control::is_lease_lost(&scope_error) =>
+                    {
+                        ChildFailure::Scope(scope_error)
                     }
                     _ => ChildFailure::Scope(failure()),
                 }
@@ -1030,7 +1045,9 @@ impl ChildFailure {
         use crate::agents::direct_hitl::DirectHitlErrorCode;
         use crate::agents::dispatch_journal::DISPATCH_UNRECORDED_CODE;
         use crate::protocol::output::RECOVERY_REFUSED_UPSTREAM_CODE;
-        if code == crate::agents::application_tools::FANOUT_AGENT_PAUSE_CODE {
+        if code == crate::agents::graph::fanout_control::WRITER_NOT_CURRENT_CODE {
+            Self::Scope(crate::agents::graph::fanout_control::lease_lost_error())
+        } else if code == crate::agents::application_tools::FANOUT_AGENT_PAUSE_CODE {
             Self::FanoutPause
         } else if code == RECOVERY_REFUSED_UPSTREAM_CODE {
             Self::ApprovedCallStop(RECOVERY_REFUSED_UPSTREAM_CODE)
@@ -1527,6 +1544,18 @@ mod tests {
     }
 
     #[test]
+    fn child_failure_preserves_writer_not_current_as_lease_loss() {
+        let failure =
+            ChildFailure::from_child(crate::agents::graph::fanout_control::WRITER_NOT_CURRENT_CODE);
+        match failure {
+            ChildFailure::Scope(error) => {
+                assert!(crate::agents::graph::fanout_control::is_lease_lost(&error));
+            }
+            other => panic!("expected lease-loss scope failure, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn graph_branch_uses_valid_full_digest_segments_and_distinct_parent_calls() {
         let left = PipelineNodeEventScope::new("left", "saved", "root/child").unwrap();
         let right = PipelineNodeEventScope::new("right", "saved", "root/child").unwrap();
@@ -1541,5 +1570,88 @@ mod tests {
             .is_some()
         );
         assert_eq!(numeric_call("left"), numeric_call("left"));
+    }
+
+    #[tokio::test]
+    async fn run_child_draining_preserves_lease_loss_over_trailing_child_failure() {
+        let definition = PipelineDefinition::from_yaml(
+            "state: {answer: str}\nentry_point: child\nnodes:\n  - id: child\n    type: agent\n    tool: assistant\n    input_mapping: {task: {type: fixed, value: work}}\n    output: [answer]\n    transition: END\n",
+        )
+        .unwrap();
+        let revision = PipelineCheckpointRevision {
+            application_id: ApplicationId::from_test_number(1),
+            version_id: ApplicationVersionId::from_test_number(7),
+            definition_digest: definition.definition_digest(),
+        };
+        let scope =
+            PipelineApplicationScope::new(String::new(), &definition, Some(revision)).unwrap();
+        let activation = scope.activate("saved-root", "child", 2).unwrap();
+        let checkpointer = MemoryCheckpointer::new();
+        checkpointer
+            .save(&Checkpoint::new(
+                "saved-root",
+                State::new(),
+                2,
+                vec!["child".to_owned()],
+            ))
+            .await
+            .unwrap();
+        let context = NodeContext::new(State::new(), ExecutionConfig::new("saved-root"), 2);
+        let branch = format!("{APPLICATION_BRANCH_ROOT}.application_2");
+        let (receipt, _) = prepare_graph_call(
+            &checkpointer,
+            &Mutex::new(()),
+            &context,
+            activation,
+            "assistant",
+            &json!({"task":"work"}),
+            "graph-runtime",
+            "assistant",
+            &branch,
+        )
+        .await
+        .unwrap();
+        let (events, _node_receiver) = pipeline_node_event_channel();
+        let runtime = PipelineApplicationNodeRuntime::new(
+            scope,
+            "child".to_owned(),
+            Arc::new(ApplicationRuntimeProjection::default()),
+            events,
+            Arc::new(Mutex::new(())),
+        );
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut terminal = None;
+        let outcome = runtime
+            .run_child_draining(
+                async move {
+                    // Enqueue a generic failure synchronously right before returning
+                    // WRITER_NOT_CURRENT_CODE so it lands in the post-cancel try_recv drain.
+                    tx.try_send(ApplicationEventSignal::Fatal(
+                        crate::agents::application_tools::ApplicationEventFailure::ChildExecution,
+                    ))
+                    .unwrap();
+                    Err(adk_rust::AdkError::new(
+                        adk_rust::ErrorComponent::Graph,
+                        adk_rust::ErrorCategory::Internal,
+                        crate::agents::graph::fanout_control::WRITER_NOT_CURRENT_CODE,
+                        "superseded",
+                    ))
+                },
+                &mut rx,
+                &receipt,
+                None,
+                "graph-runtime",
+                &mut terminal,
+            )
+            .await;
+        match outcome {
+            Err(ChildFailure::Scope(error)) => {
+                assert!(
+                    crate::agents::graph::fanout_control::is_lease_lost(&error),
+                    "expected lease loss to survive trailing ChildExecution, got {error}"
+                );
+            }
+            other => panic!("expected lease-loss scope failure, got {other:?}"),
+        }
     }
 }

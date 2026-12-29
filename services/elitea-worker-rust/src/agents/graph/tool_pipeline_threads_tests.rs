@@ -72,6 +72,7 @@ pub(crate) fn admitted_with_descendants(
         thread_id: tool_pipeline_thread(agent_thread, lineage).unwrap(),
         agent_thread: agent_thread.to_owned(),
         writer: Arc::new(StubWriter(MemoryCheckpointer::new())),
+        parallel_authority: None,
         definition_sha256: None,
         descendant_paths: descendant_paths.iter().map(|s| (*s).to_owned()).collect(),
     }

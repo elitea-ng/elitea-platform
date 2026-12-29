@@ -628,3 +628,254 @@ fn nested_pt1_descendant_and_agent_leaf_require_exact_chained_proof() {
     .unwrap();
     project(&mut agent_leaf).unwrap();
 }
+
+#[test]
+fn enclosing_agent_path_tiers_substitutes_outer_fo1_and_allows_valid_dynamic_fanout_threads() {
+    let mut outer_scope = binding(None);
+    let outer_call = crate::agents::graph::fanout_frames::member_call_id("hashed-branch");
+    outer_scope.member_tier = Some(
+        serde_json::json!({
+            "call": outer_call,
+            "ordinal": 2,
+        })
+        .to_string(),
+    );
+    let (outer_sender, _) = sender(outer_scope);
+    let owned_scope =
+        PipelineNodeEventScope::new("owned-call", "outer_agent", "hashed-branch/owned")
+            .expect("owned scope");
+    let tiers = outer_sender
+        .enclosing_agent_path_tiers(Some(&owned_scope))
+        .expect("enclosing tiers");
+    assert_eq!(tiers.len(), 1);
+    assert_eq!(tiers[0].call_id, outer_call);
+    assert_eq!(tiers[0].name, "outer_agent");
+    assert_eq!(tiers[0].sibling_ordinal, Some(2));
+
+    let valid_p1 = "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q";
+    let valid_m1_child = "m1:KRe5343ZNGVAvfuZ-MJ-RAfTgyFfIxbwR_9OVB4NU24/worker";
+    assert!(is_dynamic_fanout_thread(valid_p1));
+    assert!(is_dynamic_fanout_thread(valid_m1_child));
+    assert!(!is_dynamic_fanout_thread("p1:too-short"));
+    assert!(!is_dynamic_fanout_thread(
+        "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q/a/b/c/d/e/f/g"
+    ));
+    assert!(!is_dynamic_fanout_thread(
+        "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q/bad id"
+    ));
+    assert!(!is_dynamic_fanout_thread(
+        "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q/../../other"
+    ));
+    assert!(!is_dynamic_fanout_thread(
+        "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q/./worker"
+    ));
+    let overlong = format!(
+        "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q/{}",
+        "a".repeat(crate::agents::graph::tool_pipeline_threads::MAX_TOOL_PIPELINE_THREAD_BYTES)
+    );
+    assert!(!is_dynamic_fanout_thread(&overlong));
+}
+
+#[test]
+fn dynamic_fanout_event_requires_exact_registered_ownership() {
+    use crate::agents::graph::tool_pipeline_threads::tests::{admitted, lineage};
+    use crate::agents::graph::tool_pipeline_threads::{
+        ToolPipelineThreads, stamp_durable_tool_thread_with_descendants, tool_pipeline_thread,
+    };
+    let agent = "hashed-branch/owned";
+    let call_1 = lineage("call-1", "outer");
+    let pt1 = tool_pipeline_thread(agent, &call_1).unwrap();
+    let owned_p1 = "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q";
+    let owned_p1_agent = format!("{owned_p1}/inner");
+    let sibling_p1 = "p1:KRe5343ZNGVAvfuZ-MJ-RAfTgyFfIxbwR_9OVB4NU24";
+    let sibling_p1_agent = format!("{sibling_p1}/inner");
+
+    let registry = Arc::new(ToolPipelineThreads::new(2));
+    registry.register(admitted(agent, &call_1));
+    registry
+        .register_dynamic_fanout_children(&pt1, &[owned_p1.to_owned(), owned_p1_agent.clone()])
+        .unwrap();
+    assert!(
+        registry
+            .register_dynamic_fanout_children(
+                &pt1,
+                &["p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q/../../other".to_owned()],
+            )
+            .is_ok()
+    );
+    assert!(!registry.allows_dynamic_fanout_descendant(
+        &registry.admitted(&pt1, agent).unwrap(),
+        "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q/../../other"
+    ));
+
+    let mut scope = binding(Some(parent()));
+    scope.tool_threads = Some(Arc::clone(&registry));
+    let (member, _) = sender(scope);
+    let project = |event: &mut Event| {
+        member.project_parallel_application_event(event, None, "root-invocation", None)
+    };
+    let def = crate::agents::graph::compiler::PipelineDefinition::from_yaml(
+        "state: {input: str, out: str}\nentry_point: inner\nnodes:\n  - id: inner\n    type: agent\n    tool: helper\n    input_mapping: {task: {type: variable, value: input}}\n    output: [out]\n    transition: END\n",
+    )
+    .unwrap();
+    let scope_obj = crate::agents::pipeline::scoped_applications::PipelineApplicationScope::new(
+        String::new(),
+        &def,
+        None,
+    )
+    .unwrap();
+    let make_event = |fanout_root: &str| {
+        let activation = scope_obj.activate(fanout_root, "inner", 1).unwrap();
+        let mut event = Event::new("dynamic-fanout-leaf");
+        event.provider_metadata.insert(
+            DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+            "member-agent".to_owned(),
+        );
+        event
+            .provider_metadata
+            .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), "call-1".to_owned());
+        activation
+            .stamp_with_branch(
+                &mut event,
+                crate::agents::events::APPLICATION_BRANCH_ROOT.to_owned(),
+            )
+            .unwrap();
+        stamp_durable_tool_thread_with_descendants(&mut event, agent, &call_1, &[]).unwrap();
+        event
+    };
+
+    // Registered dynamic fan-out thread under the proved /pt1: family is admitted.
+    project(&mut make_event(owned_p1)).unwrap();
+    // Unregistered sibling p1: thread is refused despite valid syntax and receipt.
+    assert_eq!(
+        project(&mut make_event(sibling_p1)).unwrap_err().code,
+        "elitea_pipeline.node_event_channel_unavailable"
+    );
+    assert!(!registry.allows_dynamic_fanout_descendant(
+        &registry.admitted(&pt1, agent).unwrap(),
+        &sibling_p1_agent
+    ));
+}
+
+fn assert_invalid_nested_bridges_rejected(
+    t_b1: &crate::agents::graph::tool_pipeline_threads::ToolPipelineThreads,
+    p1_b2_a2: &str,
+    pt1_2: &str,
+    pt1_2_sibling: &str,
+) {
+    assert!(
+        t_b1.register_nested_tool_pipeline_children(p1_b2_a2, &[])
+            .is_err()
+    );
+    assert!(
+        t_b1.register_nested_tool_pipeline_children(
+            p1_b2_a2,
+            std::slice::from_ref(&pt1_2_sibling.to_owned())
+        )
+        .is_err()
+    );
+    let overlong = format!(
+        "{pt1_2}/{}",
+        "x".repeat(crate::agents::graph::tool_pipeline_threads::MAX_TOOL_PIPELINE_THREAD_BYTES)
+    );
+    for bad in [
+        format!("{pt1_2}/../escape"),
+        format!("{pt1_2}/./dot"),
+        format!("{pt1_2}/bad\nid"),
+        pt1_2_sibling.to_owned(),
+        overlong,
+    ] {
+        assert!(
+            t_b1.register_nested_tool_pipeline_children(p1_b2_a2, &[pt1_2.to_owned(), bad])
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn two_level_pt1_ancestor_bridge_routes_events_and_isolates_siblings() {
+    use crate::agents::graph::tool_pipeline_threads::tests::{admitted, lineage};
+    use crate::agents::graph::tool_pipeline_threads::{
+        ToolPipelineThreads, stamp_durable_tool_thread_with_descendants, tool_pipeline_thread,
+    };
+
+    let agent_1 = "hashed-branch/owned";
+    let call_1 = lineage("call-1", "outer");
+    let pt1_1 = tool_pipeline_thread(agent_1, &call_1).unwrap();
+    let p1_b2 = "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q";
+    let p1_b2_a2 = format!("{p1_b2}/a2");
+    let p1_b2_sibling_a2 = "p1:KRe5343ZNGVAvfuZ-MJ-RAfTgyFfIxbwR_9OVB4NU24/a2";
+    let call_2 = lineage("call-2", "inner");
+    let pt1_2 = tool_pipeline_thread(&p1_b2_a2, &call_2).unwrap();
+    let pt1_2_sub = format!("{pt1_2}/sub");
+    let pt1_2_sibling = tool_pipeline_thread(p1_b2_sibling_a2, &call_2).unwrap();
+    let p1_b3 = "p1:AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuV";
+    let p1_b3_sibling = "p1:WwXxYyZz0123456789-_AaBbCcDdEeFfGgHhIiJjKkL";
+
+    let t_b1 = Arc::new(ToolPipelineThreads::new(2));
+    t_b1.register(admitted(agent_1, &call_1));
+    t_b1.register_dynamic_fanout_children(&pt1_1, &[p1_b2.to_owned(), p1_b2_a2.clone()])
+        .unwrap();
+    assert_invalid_nested_bridges_rejected(&t_b1, &p1_b2_a2, &pt1_2, &pt1_2_sibling);
+
+    // Register the bridge edge p1:b2/a2 -> [pt1:2, pt1:2/sub] in T_b1, then Parallel_3 under pt1:2.
+    t_b1.register_nested_tool_pipeline_children(&p1_b2_a2, &[pt1_2.clone(), pt1_2_sub.clone()])
+        .unwrap();
+    t_b1.register_dynamic_fanout_children(&pt1_2, &[p1_b3.to_owned()])
+        .unwrap();
+
+    let admitted_pt1_1 = t_b1.admitted(&pt1_1, agent_1).unwrap();
+    assert!(t_b1.allows_dynamic_fanout_descendant(&admitted_pt1_1, &pt1_2));
+    assert!(t_b1.allows_dynamic_fanout_descendant(&admitted_pt1_1, &pt1_2_sub));
+    assert!(t_b1.allows_dynamic_fanout_descendant(&admitted_pt1_1, p1_b3));
+    assert!(!t_b1.allows_dynamic_fanout_descendant(&admitted_pt1_1, &pt1_2_sibling));
+    assert!(!t_b1.allows_dynamic_fanout_descendant(&admitted_pt1_1, p1_b3_sibling));
+
+    let mut scope = binding(Some(parent()));
+    scope.tool_threads = Some(Arc::clone(&t_b1));
+    let (member, _) = sender(scope);
+    let def = crate::agents::graph::compiler::PipelineDefinition::from_yaml(
+        "state: {input: str, out: str}\nentry_point: inner\nnodes:\n  - id: inner\n    type: agent\n    tool: helper\n    input_mapping: {task: {type: variable, value: input}}\n    output: [out]\n    transition: END\n",
+    )
+    .unwrap();
+    let scope_obj = crate::agents::pipeline::scoped_applications::PipelineApplicationScope::new(
+        String::new(),
+        &def,
+        None,
+    )
+    .unwrap();
+    let make_event = |fanout_root: &str| {
+        let activation = scope_obj.activate(fanout_root, "inner", 1).unwrap();
+        let mut event = Event::new("two-level-dynamic-fanout-leaf");
+        event.provider_metadata.insert(
+            DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+            "member-agent".to_owned(),
+        );
+        event
+            .provider_metadata
+            .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), "call-1".to_owned());
+        activation
+            .stamp_with_branch(
+                &mut event,
+                crate::agents::events::APPLICATION_BRANCH_ROOT.to_owned(),
+            )
+            .unwrap();
+        stamp_durable_tool_thread_with_descendants(&mut event, agent_1, &call_1, &[]).unwrap();
+        event
+    };
+    member
+        .project_parallel_application_event(&mut make_event(p1_b3), None, "root-invocation", None)
+        .unwrap();
+    assert_eq!(
+        member
+            .project_parallel_application_event(
+                &mut make_event(p1_b3_sibling),
+                None,
+                "root-invocation",
+                None,
+            )
+            .unwrap_err()
+            .code,
+        "elitea_pipeline.node_event_channel_unavailable"
+    );
+}

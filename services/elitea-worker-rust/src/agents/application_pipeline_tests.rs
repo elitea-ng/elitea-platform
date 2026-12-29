@@ -358,6 +358,7 @@ fn harness_with_parent(
             tool_journals: None,
             under_graph_root,
             orchestrator_launch: None,
+            dispatch_abort: None,
         },
         definition_sha256,
     );
@@ -2172,6 +2173,7 @@ mod durable_member_calls {
                 thread_id,
                 agent_thread: agent_thread.to_owned(),
                 writer: self.store.clone(),
+                parallel_authority: None,
                 definition_sha256: held.map_or(definition_sha256, |Held(stamp)| stamp),
                 descendant_paths: descendant_paths.iter().cloned().collect(),
             };
@@ -2187,6 +2189,7 @@ mod durable_member_calls {
                 admission: Some(admission.clone()),
                 agent_thread: AGENT_THREAD.to_owned(),
                 parent_scope: None,
+                parallel_binding: None,
             },
             harness.tool.execute(context(), json!({"task": "ship it"})),
         )
@@ -2534,6 +2537,7 @@ mod durable_member_calls {
                 admission: None,
                 agent_thread: AGENT_THREAD.to_owned(),
                 parent_scope: None,
+                parallel_binding: None,
             },
             harness.tool.execute(context(), json!({"task": "ship it"})),
         )
@@ -2691,6 +2695,7 @@ mod durable_member_calls {
                         admission: Some(admission),
                         agent_thread: AGENT_THREAD.to_owned(),
                         parent_scope: None,
+                        parallel_binding: None,
                     },
                     harness
                         .tool
@@ -2824,6 +2829,7 @@ nodes:
                 admission: Some(admission.clone()),
                 agent_thread: AGENT_THREAD.to_owned(),
                 parent_scope: None,
+                parallel_binding: None,
             },
             harness.tool.execute(
                 turn_context("resumed-terminal-turn"),
@@ -2945,6 +2951,7 @@ nodes:
                 admission: Some(admission.clone()),
                 agent_thread: AGENT_THREAD.to_owned(),
                 parent_scope: None,
+                parallel_binding: None,
             },
             harness.tool.execute(context(), json!({"task": big_task})),
         )
@@ -2975,6 +2982,7 @@ nodes:
                 admission: Some(admission),
                 agent_thread: AGENT_THREAD.to_owned(),
                 parent_scope: None,
+                parallel_binding: None,
             },
             harness.tool.execute(context(), json!({"task": big_task})),
         )
@@ -3292,6 +3300,7 @@ nodes:
                 tool_journals: authority,
                 under_graph_root: false,
                 orchestrator_launch: None,
+                dispatch_abort: None,
             },
             Some([7; 32]),
         )
@@ -3616,6 +3625,7 @@ nodes:
                 thread_id,
                 agent_thread: agent_thread.to_owned(),
                 writer: self.store.clone(),
+                parallel_authority: None,
                 definition_sha256,
                 descendant_paths: descendant_paths.iter().cloned().collect(),
             };
@@ -3683,6 +3693,7 @@ nodes:
                 tool_journals,
                 under_graph_root: false,
                 orchestrator_launch: None,
+                dispatch_abort: None,
             },
             Some([0x5d; 32]),
         );
@@ -3775,6 +3786,7 @@ nodes:
                 admission: Some(admission),
                 agent_thread: AGENT_THREAD.to_owned(),
                 parent_scope: Some(parent_scope),
+                parallel_binding: None,
             },
             tool.execute(context(), json!({"task": "run python"})),
         )

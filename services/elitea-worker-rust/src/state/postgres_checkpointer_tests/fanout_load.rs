@@ -279,6 +279,24 @@ impl ParallelBranchRuntime for TimedRuntime {
         self.child_durations.lock().await.push(started.elapsed());
         outcome
     }
+
+    fn defer_join_leases(
+        &self,
+        activation: &ParallelActivation,
+        leases: crate::agents::graph::DeferredBranchLeases,
+    ) {
+        self.inner.defer_join_leases(activation, leases);
+    }
+
+    async fn settle_stopped(
+        &self,
+        activation: &ParallelActivation,
+        extra_descendant_roots: &[String],
+    ) -> Result<(), GraphError> {
+        self.inner
+            .settle_stopped(activation, extra_descendant_roots)
+            .await
+    }
 }
 
 fn runtime(
