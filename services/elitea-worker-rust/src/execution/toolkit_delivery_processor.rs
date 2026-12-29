@@ -2125,6 +2125,23 @@ pub(crate) const POLICY_REFUSED_MESSAGE: &str =
 fn call_summary(
     result: Result<serde_json::Value, crate::toolkits::DirectToolkitRuntimeError>,
 ) -> Result<ToolkitCallToolSummaryV1, RuntimeFailureKind> {
+    // A tool that refused or failed (a web search the budget refused, a
+    // provider that answered an error) returns that as an ordinary result, so
+    // a model can read it and go on. A run of that tool is still a tool
+    // error: the status says so, and the result keeps the same body.
+    let result = match result {
+        Ok(value) => match tool_result_failure(&value) {
+            Some(reason) => {
+                return call_result_summary(
+                    ToolkitCallToolStatusV1::ToolError,
+                    Some(value),
+                    &one_line_sentence(&reason),
+                );
+            }
+            None => Ok(value),
+        },
+        failed => failed,
+    };
     let (status, value, error_message) = match result {
         Ok(value) => (ToolkitCallToolStatusV1::Ok, Some(value), ""),
         Err(error) => match error.code() {
@@ -2183,6 +2200,16 @@ fn call_summary(
             code => return Err(runtime_failure(code)),
         },
     };
+    call_result_summary(status, value, error_message)
+}
+
+/// The summary of a tool run: the result as JSON text, or marked truncated
+/// and empty when it is over the bound.
+fn call_result_summary(
+    status: ToolkitCallToolStatusV1,
+    value: Option<serde_json::Value>,
+    error_message: &str,
+) -> Result<ToolkitCallToolSummaryV1, RuntimeFailureKind> {
     let result_json = value
         .map(|value| serde_json::to_string(&value))
         .transpose()
@@ -2200,6 +2227,33 @@ fn call_summary(
         error_message: error_message.to_owned(),
         authorization_required: None,
     })
+}
+
+/// Why a tool's own result is a refusal or a failure, or `None` for a result
+/// that is an answer. The same two shapes the run's step reads
+/// (`extract_tool_error_summary`): a non-empty `error` (a string, or an object
+/// with a `message`), or a `status` of `error` or `failed`.
+fn tool_result_failure(result: &serde_json::Value) -> Option<String> {
+    const GENERAL: &str = "The tool reported an error.";
+    let object = result.as_object()?;
+    let text_of = |value: &serde_json::Value| -> Option<String> {
+        ["message", "detail", "reason"]
+            .iter()
+            .find_map(|key| value.get(*key).and_then(serde_json::Value::as_str))
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_owned)
+    };
+    match object.get("error") {
+        None | Some(serde_json::Value::Null) => {}
+        Some(serde_json::Value::String(text)) if !text.trim().is_empty() => {
+            return Some(text.clone());
+        }
+        Some(serde_json::Value::String(_)) => return None,
+        Some(other) => return Some(text_of(other).unwrap_or_else(|| GENERAL.to_owned())),
+    }
+    let status = object.get("status")?.as_str()?;
+    (status.eq_ignore_ascii_case("error") || status.eq_ignore_ascii_case("failed"))
+        .then(|| text_of(result).unwrap_or_else(|| GENERAL.to_owned()))
 }
 
 /// #3598: the answer when the toolkit's stored settings or credential cannot
@@ -2911,6 +2965,41 @@ mod shared_result_tests {
         );
         // A configuration failure with no stated reason stays a run failure.
         assert!(call_summary(Err(test_error(Code::InvalidConfiguration))).is_err());
+    }
+
+    /// A web tool that refuses or fails answers with an ordinary result. A run
+    /// of it is a tool error with the tool's own sentence, and the result
+    /// keeps its body; an answer that only mentions an error is still an answer.
+    #[test]
+    fn a_refusal_returned_as_a_result_is_a_tool_error() {
+        let refused = json!({"error": {
+            "code": "model_gateway.project_budget_exhausted",
+            "message": "web_search was refused: the project budget for this billing period is exhausted. The provider was not called.",
+        }});
+        let summary = call_summary(Ok(refused.clone())).expect("summary");
+        assert_eq!(summary.status, ToolkitCallToolStatusV1::ToolError as i32);
+        assert!(summary.error_message.starts_with("Web_search was refused"));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&summary.result_json).expect("JSON"),
+            refused
+        );
+        let browser =
+            call_summary(Ok(json!({"status": "error", "message": "no session"}))).expect("summary");
+        assert_eq!(browser.status, ToolkitCallToolStatusV1::ToolError as i32);
+        assert_eq!(browser.error_message, "No session.");
+        for answer in [
+            json!({"results": [], "error": null}),
+            json!({"error": ""}),
+            json!({"status": "ok", "message": "error budget"}),
+            json!({"results": [{"title": "error"}]}),
+        ] {
+            let summary = call_summary(Ok(answer)).expect("summary");
+            assert_eq!(summary.status, ToolkitCallToolStatusV1::Ok as i32);
+        }
+        // A failure with no sentence still names itself.
+        let bare = call_summary(Ok(json!({"error": {"code": "x"}}))).expect("summary");
+        assert_eq!(bare.status, ToolkitCallToolStatusV1::ToolError as i32);
+        assert_eq!(bare.error_message, "The tool reported an error.");
     }
 
     #[test]
