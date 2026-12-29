@@ -591,6 +591,14 @@ impl BoundOpenAiCompatibleFacade {
         self.model.generate_content(request, true).await
     }
 
+    pub(super) async fn generate_for_test_with(
+        &self,
+        request: LlmRequest,
+        stream: bool,
+    ) -> Result<LlmResponseStream, AdkError> {
+        self.model.generate_content(request, stream).await
+    }
+
     pub(super) fn take_completion_for_test(self) -> Result<String, ModelFacadeError> {
         self.completion.take()
     }

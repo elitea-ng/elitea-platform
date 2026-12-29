@@ -1700,6 +1700,12 @@ async fn a_guessed_argument_name_of_an_unread_tool_is_not_forwarded() {
 /// One Anthropic answer: signed thinking, then one `tool_use` for each call
 /// (id, name, input text).
 fn anthropic_calls_sse(calls: &[(&str, &str, &str)]) -> String {
+    anthropic_answer_sse("", calls)
+}
+
+/// As [`anthropic_calls_sse`], with a text block before the calls when `prose`
+/// is not empty.
+fn anthropic_answer_sse(prose: &str, calls: &[(&str, &str, &str)]) -> String {
     let mut out = String::new();
     let mut send = |name: &str, data: Value| {
         let _ = write!(out, "event: {name}\ndata: {data}\n\n");
@@ -1727,8 +1733,27 @@ fn anthropic_calls_sse(calls: &[(&str, &str, &str)]) -> String {
         "content_block_stop",
         json!({"type":"content_block_stop","index":0}),
     );
+    let first_call = if prose.is_empty() {
+        1
+    } else {
+        send(
+            "content_block_start",
+            json!({"type":"content_block_start","index":1,
+                "content_block":{"type":"text","text":""}}),
+        );
+        send(
+            "content_block_delta",
+            json!({"type":"content_block_delta","index":1,
+                "delta":{"type":"text_delta","text":prose}}),
+        );
+        send(
+            "content_block_stop",
+            json!({"type":"content_block_stop","index":1}),
+        );
+        2
+    };
     for (offset, (id, name, input)) in calls.iter().enumerate() {
-        let index = offset + 1;
+        let index = offset + first_call;
         send(
             "content_block_start",
             json!({"type":"content_block_start","index":index,
@@ -2215,5 +2240,146 @@ async fn arguments_under_args_are_read_on_both_routes() {
         let calls = calls_of(&run.responses.expect("an answer"));
         assert_eq!(calls[0].0, "tool_03");
         assert_eq!(calls[0].1, json!({"path": "a"}));
+    }
+}
+
+// ── the seam: what the runtime is given ──────────────────────────────────────
+
+/// One written call: the id, the name and the arguments text of the answer.
+type Written = (&'static str, String, String);
+
+/// Every answer of `provider` for the calls: streamed or as one body.
+fn answer_body(provider: &str, prose: &str, calls: &[Written]) -> String {
+    let borrowed: Vec<(&str, &str, &str)> = calls
+        .iter()
+        .map(|(id, name, args)| (*id, name.as_str(), args.as_str()))
+        .collect();
+    if provider == "openai" {
+        let mut out = String::new();
+        if !prose.is_empty() {
+            let chunk = json!({"choices": [{"delta": {"content": prose}, "finish_reason": null}]});
+            let _ = write!(out, "data: {chunk}\n\n");
+        }
+        out.push_str(&chat_sse(&borrowed));
+        out
+    } else {
+        anthropic_answer_sse(prose, &borrowed)
+    }
+}
+
+async fn responses_of(
+    provider: &str,
+    stream: bool,
+    body: String,
+    control: &Arc<ToolSurfaceControl>,
+) -> Vec<LlmResponse> {
+    let (client, _) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(body)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("a client");
+    let scope = ClaimScopedEliteaContext::fixture(17, TOKEN);
+    let project = ProjectId::from_test_number(17);
+    let (model, asked) = if provider == "openai" {
+        ("fixture-model", request("fixture-model", vec![user("hi")]))
+    } else {
+        (MODEL, request(MODEL, vec![user("hi")]))
+    };
+    let stream_of = if provider == "openai" {
+        client
+            .bind_ordinary(&scope, project, invocation(model, control))
+            .expect("a bound model")
+            .generate_for_test_with(asked, stream)
+            .await
+    } else {
+        client
+            .bind_anthropic_ordinary(&scope, project, invocation(model, control))
+            .expect("a bound model")
+            .generate_for_test_with(asked, stream)
+            .await
+    };
+    drain(stream_of.expect("a stream"))
+        .await
+        .expect("an answer")
+}
+
+/// What follows from this seam: the runtime is handed the same response for
+/// a call through `call_tool` as for the same call by the tool's own name
+/// (the parts, the name, the arguments, the call id, the finish reason, the
+/// flags and the usage), on every route, streamed or not, in every written
+/// form. So everything behind the facade gets the same input: the approval of
+/// each category of tool, sign-in, target lists, guardrails, the kill switch,
+/// the run limits, the audit row, the trace and the card of the chat. Any
+/// difference in what those do for a deferred call would have to come from a
+/// difference in this response.
+#[tokio::test(flavor = "current_thread")]
+async fn the_runtime_is_given_the_same_response_through_call_tool_as_by_name() {
+    let arguments = |path: &str| json!({"path": path});
+    // (label, how `call_tool` is written for `tool` and `path`)
+    let forms: [(&str, fn(&str, &str) -> Value); 4] = [
+        (
+            "plain",
+            |tool, path| json!({"name": tool, "arguments": {"path": path}}),
+        ),
+        (
+            "group:tool",
+            |tool, path| json!({"name": format!("files:{tool}"), "arguments": {"path": path}}),
+        ),
+        (
+            "args key",
+            |tool, path| json!({"name": tool, "args": {"path": path}}),
+        ),
+        (
+            "text arguments",
+            |tool, path| json!({"name": tool, "arguments": json!({"path": path}).to_string()}),
+        ),
+    ];
+    for provider in ["openai", "anthropic"] {
+        for stream in [true, false] {
+            for (label, form) in forms {
+                for (calls, prose) in [
+                    (1_usize, ""),
+                    (2, ""),
+                    (1, "Let me look. "),
+                    (2, "Two calls. "),
+                ] {
+                    let tools = [("c1", "tool_03", "a"), ("c2", "tool_04", "b")];
+                    let by_name: Vec<Written> = tools[..calls]
+                        .iter()
+                        .map(|(id, tool, path)| {
+                            (*id, (*tool).to_owned(), arguments(path).to_string())
+                        })
+                        .collect();
+                    let through: Vec<Written> = tools[..calls]
+                        .iter()
+                        .map(|(id, tool, path)| {
+                            (*id, CALL_TOOL.to_owned(), form(tool, path).to_string())
+                        })
+                        .collect();
+                    let direct = responses_of(
+                        provider,
+                        stream,
+                        answer_body(provider, prose, &by_name),
+                        &control(),
+                    )
+                    .await;
+                    let deferred = responses_of(
+                        provider,
+                        stream,
+                        answer_body(provider, prose, &through),
+                        &control(),
+                    )
+                    .await;
+                    assert_eq!(
+                        format!("{deferred:?}"),
+                        format!("{direct:?}"),
+                        "{provider}, stream {stream}, {label}, {calls} call(s), prose {prose:?}"
+                    );
+                    assert_eq!(calls_of(&deferred).len(), calls);
+                }
+            }
+        }
     }
 }

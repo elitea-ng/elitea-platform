@@ -7,6 +7,8 @@ pub mod control_grpc;
 pub(crate) mod credential_redeemer;
 #[cfg(test)]
 mod credential_redeemer_tests;
+#[cfg(test)]
+mod deferral_seam_tests;
 pub(crate) mod embeddings_facade;
 pub(crate) mod extractor_client;
 pub(crate) mod gateway_call;
