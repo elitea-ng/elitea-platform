@@ -40,7 +40,7 @@ export function SettingsToggleCard({
   return (
     <Box sx={cardSx}>
       <Box sx={textSx}>
-        <Typography variant="headingSmall" color="text.secondary">
+        <Typography variant="headingSmall">
           {title}
         </Typography>
         <Typography variant="bodySmall">{description}</Typography>
@@ -61,8 +61,9 @@ const cardSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '1rem',
-  padding: '0.75rem 1rem',
+  gap: 2,
+  py: 1.5,
+  px: 2,
   // oxlint-disable-next-line elitea/ad-hoc-radius -- 0.75rem is the baseline's own literal and the value the production card measures at; no `radius*` token holds 12px (they are 4/8/16/pill), so `radiusMd` rounded it to 8px.
   borderRadius: '0.75rem',
   backgroundColor: theme.vars.palette.background.userInputBackground,
@@ -71,5 +72,5 @@ const cardSx: SxProps<Theme> = (theme: Theme) => ({
 const textSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
+  gap: 0.5,
 };

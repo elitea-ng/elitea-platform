@@ -156,8 +156,8 @@ const wrapperSx: SxProps<Theme> = {
 const containerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '1.5rem',
-  padding: '1.5rem',
+  gap: 3,
+  padding: 3,
   maxWidth: '50rem',
   width: '100%',
 };
@@ -165,7 +165,7 @@ const containerSx: SxProps<Theme> = {
 const avatarSectionSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '1rem',
+  gap: 2,
 };
 
 const avatarImageSx: SxProps<Theme> = {
@@ -182,7 +182,7 @@ const avatarFallbackSx =
     width: '4rem',
     height: '4rem',
     borderRadius: 'var(--el-shape-radiusPill, 9999px)',
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -193,14 +193,15 @@ const avatarFallbackSx =
  * `text.secondary` (white), this app drew it in the inherited muted grey. */
 const nameSx: SxProps<Theme> = (theme) => ({
   fontWeight: 600,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
 });
 
 const fieldsSectionSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
   '& > *': {
-    padding: '0.75rem 0',
+    py: 1.5,
+    px: 0,
     borderBottom: `0.0625rem solid ${theme.vars.palette.border.table}`,
   },
 });
@@ -214,12 +215,13 @@ const rowSx: SxProps<Theme> = {
 const rowLabelSx: SxProps<Theme> = (theme) => ({
   width: '8.25rem',
   flexShrink: 0,
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
 });
 
 const rowValueSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
-  padding: '0 0.5rem',
+  color: theme.vars.palette.role.text,
+  py: 0,
+  px: 1,
   borderRadius: 'var(--el-shape-radiusPill, 9999px)',
   '&:hover': {
     cursor: 'pointer',

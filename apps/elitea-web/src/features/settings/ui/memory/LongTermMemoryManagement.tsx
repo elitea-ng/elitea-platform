@@ -66,7 +66,7 @@ export const LongTermMemoryManagement = memo(function LongTermMemoryManagement({
             title: t('settings.longTermMemory.title', 'Long-term Memory'),
             content: (
               <Box sx={styles.accordionContent}>
-                <Typography variant="bodyMedium" color="text.secondary">
+                <Typography variant="bodyMedium">
                   {t(
                     'settings.longTermMemory.description',
                     'Facts {{product}} remembers about you across every conversation in this project — not just the current one.',
@@ -180,26 +180,26 @@ const styles = {
   accordionContent: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
-    paddingRight: '1rem',
+    gap: 2,
+    paddingRight: 2,
   },
   controlsRow: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
-    gap: '0.75rem',
+    gap: 1.5,
   },
   controlsRowRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
+    gap: 1,
   },
   search: { width: '15rem' },
   bulkProgress: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
-    color: 'text.secondary',
+    gap: 1,
+    color: 'role.text',
   },
 };

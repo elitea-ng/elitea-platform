@@ -37,7 +37,7 @@ export interface DbActionRulesTableProps {
 }
 
 const tableRootSx: SxProps<Theme> = { width: '100%' };
-const emptyMessageSx: SxProps<Theme> = { padding: '1.5rem', textAlign: 'center', color: 'text.secondary' };
+const emptyMessageSx: SxProps<Theme> = { padding: 3, textAlign: 'center', color: 'role.text' };
 const monoCellSx: SxProps<Theme> = {
   fontFamily: monoFontFamily,
   maxWidth: '16rem',

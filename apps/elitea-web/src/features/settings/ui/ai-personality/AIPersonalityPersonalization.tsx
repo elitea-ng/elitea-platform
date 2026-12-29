@@ -121,7 +121,7 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '1.25rem',
-    paddingRight: '1rem',
+    paddingRight: 2,
     marginTop: '0.6rem',
   },
   section: {
@@ -129,10 +129,10 @@ const styles = {
     flexDirection: 'column',
   },
   inputSelect: {
-    marginTop: '0.25rem',
+    marginTop: 0.5,
   },
   inputContainer: {
-    padding: '0rem',
-    margin: '0rem',
+    padding: 0,
+    margin: 0,
   },
 };
