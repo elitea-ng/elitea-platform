@@ -1931,6 +1931,7 @@ dependencies = [
  "futures",
  "glob",
  "hmac",
+ "iana-time-zone",
  "keepawake",
  "log",
  "objc2-foundation",
