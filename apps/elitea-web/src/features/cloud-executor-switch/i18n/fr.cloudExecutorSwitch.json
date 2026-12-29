@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "Par défaut : activé",
   "features.cloudExecutorSwitch.option.off": "Désactivé",
   "features.cloudExecutorSwitch.option.on": "Activé",
-  "features.cloudExecutorSwitch.platformOff": "L’exécuteur cloud est désactivé pour ce déploiement ; « Envoyer dans le cloud » est donc désactivé dans tous les projets. Un administrateur peut l’activer dans Admin, Configuration, Exécuteur cloud.",
+  "features.cloudExecutorSwitch.platformOff": "L’exécuteur cloud est désactivé pour ce déploiement ; « Envoyer dans le cloud » est donc désactivé dans tous les projets. Un administrateur peut l’activer dans Console › Plateforme › Applications clientes › Paramètres.",
   "features.cloudExecutorSwitch.project.section": "Envoyer dans le cloud (exécuteur cloud)",
   "features.cloudExecutorSwitch.readOnly.project": "Seul un administrateur du projet peut modifier ceci.",
   "features.cloudExecutorSwitch.source.default": "Suit la valeur par défaut des projets",

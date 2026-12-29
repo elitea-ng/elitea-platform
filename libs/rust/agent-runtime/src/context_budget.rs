@@ -501,6 +501,7 @@ mod tests {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: None,
+            send_all_tools: false,
         }
     }
 
@@ -679,5 +680,55 @@ mod tests {
         let error = budget.check_provider_request(&over).unwrap_err();
         assert_eq!(error.code, "context_budget_exceeded");
         assert!(!error.is_retryable());
+    }
+
+    /// The agent page says whether what is kept ready fits the model from the
+    /// input limit it works out itself for the agent being edited (ADR-0073,
+    /// `resolveInputLimit`). This test reads the fixture its test reads, so
+    /// the page gives the number the worker's budget resolves for the same
+    /// model numbers, selected output and context settings.
+    #[test]
+    fn the_input_limit_the_page_works_out_is_the_one_the_worker_resolves() {
+        const FIXTURE: &str = include_str!("../testdata/input_limits.json");
+        let fixture: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture");
+        let number = |case: &serde_json::Value, key: &str| {
+            case[key]
+                .as_u64()
+                .map(|value| u32::try_from(value).expect("fits"))
+        };
+        let resolve = |case: &serde_json::Value| {
+            let limits = ModelContextLimits {
+                context_window_tokens: number(case, "context_window").expect("window"),
+                max_output_tokens: number(case, "max_output").expect("output"),
+                context_window_fallback: case["context_window_fallback"].as_bool().expect("flag"),
+                max_output_fallback: case["max_output_fallback"].as_bool().expect("flag"),
+                max_input_tokens: number(case, "max_input"),
+                send_all_tools: false,
+            };
+            let mut settings = serde_json::Map::new();
+            if let Some(mode) = case["budget_mode"].as_str() {
+                settings.insert("budget_mode".to_owned(), mode.into());
+            }
+            if let Some(tokens) = number(case, "max_context_tokens") {
+                settings.insert("max_context_tokens".to_owned(), tokens.into());
+            }
+            RequestContextBudget::resolve(Some(limits), &settings, number(case, "selected_output"))
+        };
+        let cases = fixture["cases"].as_array().expect("cases");
+        assert_ne!(cases.len(), 0);
+        for case in cases {
+            let budget = resolve(case).expect("a valid budget").expect("a budget");
+            assert_eq!(
+                u64::from(budget.input_limit),
+                case["input_limit"].as_u64().expect("expected"),
+                "{}",
+                case["name"]
+            );
+        }
+        let invalid = fixture["invalid"].as_array().expect("invalid");
+        assert_ne!(invalid.len(), 0);
+        for case in invalid {
+            assert!(resolve(case).is_err(), "{}", case["name"]);
+        }
     }
 }

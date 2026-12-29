@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "Standaard is aan",
   "features.cloudExecutorSwitch.option.off": "Uit",
   "features.cloudExecutorSwitch.option.on": "Aan",
-  "features.cloudExecutorSwitch.platformOff": "De cloud-executor is uitgeschakeld voor deze deployment, dus Naar de cloud sturen staat in elk project uit. Een beheerder kan hem inschakelen in Admin, Configuratie, Cloud-executor.",
+  "features.cloudExecutorSwitch.platformOff": "De cloud-executor is uitgeschakeld voor deze deployment, dus Naar de cloud sturen staat in elk project uit. Een beheerder kan hem inschakelen via Console › Platform › Clienttoepassingen › Instellingen.",
   "features.cloudExecutorSwitch.project.section": "Naar de cloud sturen (cloud-executor)",
   "features.cloudExecutorSwitch.readOnly.project": "Alleen een projectbeheerder kan dit wijzigen.",
   "features.cloudExecutorSwitch.source.default": "Volgt de standaard voor projecten",

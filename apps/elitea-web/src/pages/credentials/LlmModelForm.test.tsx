@@ -51,6 +51,12 @@ const LLM_MODEL_TYPE = {
             description: 'A few words on what the model is best for.',
           },
           name: { type: 'string', title: 'Model name' },
+          tools_in_requests: {
+            title: 'Tools in requests',
+            default: 'automatic',
+            description: 'Automatic lets the platform send a short index of the tools.',
+            enum: ['automatic', 'send_all'],
+          },
         },
         required: ['name', 'ai_credentials'],
       },
@@ -64,7 +70,7 @@ const STORED_MODEL = {
   type: 'llm_model',
   elitea_title: 'gpt5',
   label: 'GPT-5',
-  data: { name: 'gpt-5', ai_credentials: { elitea_title: 'openai_creds', private: false }, description: 'Fast' },
+  data: { name: 'gpt-5', ai_credentials: { elitea_title: 'openai_creds', private: false }, description: 'Fast', tools_in_requests: 'send_all' },
 };
 
 function renderForm(ui: ReactNode) {
@@ -194,5 +200,30 @@ describe('LLM model form — Test connection', () => {
     expect(button).toBeDisabled();
     fireEvent.mouseOver(button.parentElement as HTMLElement);
     expect(await screen.findByText('Set AI credentials and Model name to test the connection')).toBeInTheDocument();
+  });
+});
+
+// ADR-0073, story 4812: the model of a project has the same setting as the platform model, with the same words,
+// and what is chosen travels with the form.
+describe('LLM model form — Tools in requests', () => {
+  it('shows the stored choice in words, and sends the new one', async () => {
+    serveType();
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.post(`${BASE}/configurations/check_connection/00000007-0000-4000-8001-000000000000/llm_model`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ success: true, message: 'Connected', latency_ms: 10 });
+      }),
+    );
+    renderEdit();
+    const select = await screen.findByRole('combobox', { name: 'Tools in requests' });
+    await waitFor(() => expect(select).toHaveTextContent('Send all'));
+    fireEvent.mouseDown(select);
+    fireEvent.click(await screen.findByRole('option', { name: 'Automatic' }));
+    await waitFor(() => expect(select).toHaveTextContent('Automatic'));
+
+    fireEvent.click(screen.getByTestId('credential-test-connection'));
+    await screen.findByText(/^Connected in/);
+    expect(body?.['tools_in_requests']).toBe('automatic');
   });
 });

@@ -358,7 +358,7 @@ export function ProjectContext({
       <Box sx={s.root}>
         <DrawerPage>
           <DrawerPageHeader
-            title={t('entities.projectContext.content.title', 'Project Context')}
+            title={t('entities.projectContext.content.title', 'Project context')}
             showBorder
           />
           <ProjectContextEmptyState

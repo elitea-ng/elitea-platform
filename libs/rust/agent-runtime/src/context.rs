@@ -520,6 +520,7 @@ mod tests {
             context_window_fallback: false,
             max_output_fallback: false,
             max_input_tokens: input,
+            send_all_tools: false,
         };
         assert_eq!(
             ToolResultElision::for_limits(Some(limits(32_000, None))).threshold_tokens,

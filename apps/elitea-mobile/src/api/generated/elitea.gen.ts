@@ -4142,6 +4142,11 @@ export interface components {
             supports_reasoning?: boolean | null;
             /** @description `reviewed` only. */
             supports_vision?: boolean | null;
+            /**
+             * @description "Tools in requests" of the model (ADR-0073), `section=llm` only. `automatic`, the default and what an absent value means: the platform sends a short index of the tools when their definitions are large for the model. `send_all`: every definition is sent in each request to this model, for every agent that uses it, and "Keep ready" has no effect. It holds from the next run. It is written as `data.tools_in_requests` of the model's configuration row, by the routes that write a model.
+             * @enum {string}
+             */
+            tools_in_requests?: "automatic" | "send_all";
             /** @description `compat` only. One of llm_model, embedding_model, asr_model, tts_model, image_generation_model. */
             type?: string;
         };
@@ -6801,8 +6806,10 @@ export interface components {
             icon_meta?: {
                 [key: string]: unknown;
             };
-            /** @description Identifiers of the agent's enabled internal tools (e.g. "internal_mcp"). Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below. */
+            /** @description Identifiers of the agent's enabled internal tools (e.g. "internal_mcp"). `lazy_tools_mode` is deprecated (ADR-0073): the platform sends a short index of the tools by itself, so the entry is accepted, kept and ignored. Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below. */
             internal_tools?: string[];
+            /** @description "Keep ready" of the built-in modules (ADR-0073): the names, as in `internal_tools`, of the modules whose tool definitions are always sent to the model with the agent's requests, as long as they fit. A version without the key keeps none ready. Any other shape answers 400. */
+            keep_ready_modules?: string[];
             /** @description The agent's own memory (ADR-0050 decision 1b). Absent is memory off, which is every agent saved before memory existed; a new agent's first version gets enabled true, write auto_attended. A save with an invalid block is refused with 422 memory_block_invalid. */
             memory?: components["schemas"]["AgentMemorySettings"] | null;
             /** @description NOTE(#898): the editor's free-text "Editor Notes". It has no column of its own on `application_versions` and is not meant to: the legacy runtime stores it inside this same jsonb (elitea_issues issue 5410 chose the blob over a per-tenant schema migration), folding the top-level `notes` write field in (legacy/plugins/elitea_core/utils/application_utils.py:191-211) and lifting it back out on read (models/pd/version.py:297-307). This service does the same, and additionally leaves the key in place here — the agent editor round-trips `meta` wholesale, so deleting it from the read would make an ordinary save of any other field erase the notes. Documentation only: never sent to the model, to chat, or to execution. */
@@ -6860,6 +6867,8 @@ export interface components {
              * @description The toolkit that the version uses (the same id as tool_id), or the agent, for a sub-agent row of an old tenant.
              */
             id: string;
+            /** @description "Keep ready" of this link (ADR-0073). True: the definitions of this toolkit's tools are always sent to the model with the agent's requests, as long as they fit (at most 20% of the model's input, toolkits in the order of the agent page). Absent reads as false. It is part of the version: publish, fork, export, import, agent files and the Marketplace carry it. A request that does not state it never changes the stored value. */
+            keep_ready?: boolean;
             name?: string;
             /** Format: uuid */
             project_id?: string;

@@ -49,6 +49,10 @@ import { OutputContract } from "./outputContract.zod";
 import { VersionRunCaps } from "./versionRunCaps.zod";
 import { VersionVariable } from "./versionVariable.zod";
 
+export const versionMetaKeepReadyModulesItemMax = 64;
+
+export const versionMetaKeepReadyModulesMax = 32;
+
 export const VersionMeta = zod.object({
   step_limit: zod.int().nullish(),
   icon_meta: zod.record(zod.string(), zod.unknown()).optional(),
@@ -83,11 +87,18 @@ export const VersionMeta = zod.object({
     .describe(
       'Client contract 1.121 (ADR-0050 amendment 3, decision 3). "Use project skills": with it on, an agent chat turn of this version may get the skill catalogue, the project skills the person the turn runs for can read, which the model lists with list_skills and loads with load_skill. The conversation\'s "Let the model use project skills" must be on too. A new agent\'s first draft has it on; a version without the key has it off, and a new version made from one stays off. Part of the version, so a change request shows it. A change is audited. Only true or false; any other value answers 400. The MCP builder\'s version write keeps the stored value.\n',
     ),
+  keep_ready_modules: zod
+    .array(zod.string().min(1).max(versionMetaKeepReadyModulesItemMax))
+    .max(versionMetaKeepReadyModulesMax)
+    .optional()
+    .describe(
+      '"Keep ready" of the built-in modules (ADR-0073): the names, as in `internal_tools`, of the modules whose tool definitions are always sent to the model with the agent\'s requests, as long as they fit. A version without the key keeps none ready. Any other shape answers 400.\n',
+    ),
   internal_tools: zod
     .array(zod.string())
     .optional()
     .describe(
-      'Identifiers of the agent\'s enabled internal tools (e.g. "internal_mcp"). Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below.\n',
+      'Identifiers of the agent\'s enabled internal tools (e.g. "internal_mcp"). `lazy_tools_mode` is deprecated (ADR-0073): the platform sends a short index of the tools by itself, so the entry is accepted, kept and ignored. Client-owned: elitea-main never inspects the key — UpdateVersion assigns the whole meta map it receives (applications/handler.go:826-828) — but the legacy UI writes it here and the replatformed edit page both reads and writes it, so it is modelled rather than left to the passthrough marker below.\n',
     ),
   run_caps: zod
     .union([VersionRunCaps, zod.null()])

@@ -23,6 +23,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 )
 
 func getCapabilities(t *testing.T, opts ...toolkits.Option) toolkits.RuntimeCapabilitiesResponse {
@@ -389,6 +390,26 @@ func TestRuntimeCapabilitiesReportsTheProjectOwnLLMPolicy(t *testing.T) {
 	for _, allowed := range []bool{false, true} {
 		if got := rawBody(toolkits.WithAllowProjectOwnLLMs(allowed))["allow_project_own_llms"]; got != allowed {
 			t.Fatalf("allow_project_own_llms = %v, want %v", got, allowed)
+		}
+	}
+}
+
+// ADR-0073, issue 4812: the answer carries about how many tokens each module's
+// definitions cost, from the one formula of the keepready package.
+func TestRuntimeCapabilitiesServesTheTokensOfEachModuleFromTheOneFormula(t *testing.T) {
+	t.Parallel()
+	body := getCapabilities(t)
+	if body.InternalToolTokens == nil {
+		t.Fatal("internal_tool_tokens is absent")
+	}
+	for name, tokens := range body.InternalToolTokens {
+		if tokens <= 0 || tokens != keepready.TokensOfBytes(keepready.ModuleBytes()[name]) {
+			t.Errorf("%s: %d tokens", name, tokens)
+		}
+		// ask_user is a switch of the agent page that the capabilities do not
+		// list as a tool the worker may skip (see platformInternalTools).
+		if _, known := body.InternalTools[name]; !known && name != "ask_user" {
+			t.Errorf("%s has a size and is not an internal tool", name)
 		}
 	}
 }

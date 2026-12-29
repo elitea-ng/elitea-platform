@@ -56,6 +56,8 @@ type toolLink struct {
 	name     string
 	kind     string
 	selected any
+	// keepReady is "Keep ready" of the link (ADR-0073).
+	keepReady bool
 }
 
 // agentVariable is one authored variable.
@@ -715,7 +717,7 @@ func (h *Handler) resolveToolkits(ctx context.Context, q relationQuerier, in age
 			if wish.selected == nil {
 				selected = keptSelection(existingLinks, match.id)
 			}
-			ev.links = append(ev.links, toolLink{toolID: match.id, name: match.name, kind: match.toolkitType, selected: selected})
+			ev.links = append(ev.links, toolLink{toolID: match.id, name: match.name, kind: match.toolkitType, selected: selected, keepReady: wish.keepReady})
 			if differing := differingSettingKeys(wish.settings, match.settings); len(differing) > 0 && !wish.ref {
 				ev.plan.Warnings = append(ev.plan.Warnings, agentWarning{
 					Code: warnToolkitSettings, Path: wish.path("settings"), Names: differing,
@@ -777,7 +779,7 @@ func newToolkitNamed(wishes []toolkitWish, name string) (toolkitWish, bool) {
 
 // sameToolkitWish reports whether two blocks would make the same toolkit.
 func sameToolkitWish(left, right toolkitWish) bool {
-	return left.kind == right.kind &&
+	return left.kind == right.kind && left.keepReady == right.keepReady &&
 		jsonEqual(canonicalValue(left.settings), canonicalValue(right.settings)) &&
 		jsonEqual(canonicalValue(left.selected), canonicalValue(right.selected))
 }
@@ -801,7 +803,7 @@ func keptSelection(links []toolLink, id objectids.ToolkitID) any {
 // readToolLinks reads the toolkits attached to a version, not the agents.
 func readToolLinks(ctx context.Context, q relationQuerier, schema string, version objectids.ApplicationVersionID) ([]toolLink, error) {
 	rows, err := q.Query(ctx, fmt.Sprintf(`
-		SELECT etm.tool_id, t.name, t.type, COALESCE(etm.selected_tools::text, '[]')
+		SELECT etm.tool_id, t.name, t.type, COALESCE(etm.selected_tools::text, '[]'), etm.keep_ready
 		FROM %[1]s.entity_tool_mapping etm JOIN %[1]s.elitea_tools t ON t.id = etm.tool_id
 		WHERE etm.entity_version_id = $1 AND etm.entity_type = $2 AND t.type <> 'application' ORDER BY etm.id`, schema),
 		version, toolrelation.EntityType)
@@ -813,7 +815,7 @@ func readToolLinks(ctx context.Context, q relationQuerier, schema string, versio
 	for rows.Next() {
 		var link toolLink
 		var selected string
-		if err := rows.Scan(&link.toolID, &link.name, &link.kind, &selected); err != nil {
+		if err := rows.Scan(&link.toolID, &link.name, &link.kind, &selected, &link.keepReady); err != nil {
 			return nil, fmt.Errorf("read the toolkits of the version: %w", err)
 		}
 		if err := json.Unmarshal([]byte(selected), &link.selected); err != nil {

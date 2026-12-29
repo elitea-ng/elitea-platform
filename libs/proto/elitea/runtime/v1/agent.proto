@@ -255,6 +255,19 @@ message AgentExecutionInputV1 {
   // whatever the input carried. Workers are upgraded before Main, because a
   // worker from an earlier release refuses this tag.
   optional string image_generation_model = 82;
+  // ADR-0073 (issue 4812), "Keep ready": the names of the toolkits whose tool
+  // definitions the author always sends to the model, in the order of the agent
+  // page, as the frozen version names them (`toolkit_name`). Main reads them
+  // from the version's links. The worker keeps their definitions direct while
+  // all of them together take at most 20% of the model's input: in this order,
+  // until the next one does not fit. EMPTY: nothing is kept ready, as before.
+  // Workers are upgraded before Main, because a worker from an earlier release
+  // refuses this tag.
+  repeated string keep_ready_toolkits = 83;
+  // ADR-0073: the built-in modules kept ready, by the names of
+  // `internal_tools`, from the version's meta.keep_ready_modules. Same rule
+  // as `keep_ready_toolkits`; the modules come after the toolkits.
+  repeated string keep_ready_modules = 84;
 }
 
 // RunCapsCarriedV1 is the parked run's counters, carried across one wait.
@@ -590,6 +603,14 @@ message ModelContextLimitsV1 {
   // A provider can impose an input-only maximum within its combined window.
   optional uint32 max_input_tokens = 5;
   reserved 6 to 15;
+  // ADR-0073 (issue 4812), "Tools in requests" of the model: true is Send all.
+  // Every definition of every tool is sent in each request to this model, for
+  // every agent that uses it, and Keep ready has no effect. False, the
+  // default, is Automatic. Main reads it from the model's configuration when
+  // the run starts, so a change holds from the next run. A sub-agent with
+  // another model follows its own model's limits. Workers are upgraded before
+  // Main, because a worker from an earlier release refuses this tag.
+  bool send_all_tools = 16;
 }
 
 // ProjectContextSnapshotV1 remains in the immutable input data plane.

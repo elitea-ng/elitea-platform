@@ -83,7 +83,6 @@ Agents, pipelines, toolkits, and MCPs can also be created or edited directly fro
 - **Python Sandbox** — execute Python code securely with Pyodide
 - **Image Creation** — generate images when an image provider is available
 - **Planner** — create and track tasks inside the conversation
-- **Smart Tools Selection** — reduce token usage when many toolkits are attached
 - **Swarm Mode** — let multiple child agents collaborate and hand off tasks
 
 Turn on only the tools you need for this conversation.`,

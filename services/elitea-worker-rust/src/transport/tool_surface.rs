@@ -327,6 +327,15 @@ fn prepare_with<'a>(
     let input_limit = invocation
         .context_budget
         .map(|budget| u64::from(budget.input_limit));
+    // The model's own setting is read HERE, from the budget of the model this
+    // request is sent to, so it holds for every run that binds a control:
+    // the agent, a pipeline node, a nested agent, a sub-agent and a child
+    // resumed after a restart (ADR-0073, story 4812). The operator's switch
+    // is applied by `settings()` for all of them alike.
+    let mut settings = control.settings();
+    settings.send_all |= invocation
+        .context_budget
+        .is_some_and(|budget| budget.limits.send_all_tools);
     // A run whose first call of `call_tool` was refused sends every
     // definition from then on, when they all fit half of the input.
     if surface.may_switch() {
@@ -360,7 +369,7 @@ fn prepare_with<'a>(
             request.clone(),
             &control.groups(),
             input_limit,
-            &control.settings(),
+            &settings,
             Some(control.calls()),
         )
     } else {
@@ -378,6 +387,16 @@ fn prepare_with<'a>(
     }
     let (invocation, index_bytes) = match &deferred.plan {
         Some(plan) if !plan.index().is_empty() => {
+            if !plan.not_kept().is_empty() {
+                // ADR-0073: what the author keeps ready never goes past the
+                // share of the model's input. What did not fit is deferred
+                // and named here, so the trace of the request shows it.
+                tracing::warn!(
+                    event = "keep_ready_over_share",
+                    not_kept = %plan.not_kept().join(","),
+                    "tool groups kept ready did not fit the share of the model input and are deferred"
+                );
+            }
             let mut with_index = invocation.clone();
             if !with_index.system_instruction.is_empty() {
                 with_index.system_instruction.push_str("\n\n");

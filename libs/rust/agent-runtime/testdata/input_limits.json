@@ -1,0 +1,228 @@
+{
+ "comment": "The input a model can read under the budget a run resolves: the page of the agent (TypeScript, resolveInputLimit) and the worker (Rust, RequestContextBudget::resolve) must give the same number for the same model numbers, the output the agent selects and the context settings. A case with budget_mode null is balanced.",
+ "cases": [
+  {
+   "name": "a large window is cut to the balanced total",
+   "context_window": 1000000,
+   "max_output": 128000,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 268256
+  },
+  {
+   "name": "a window below the balanced total, automatic output",
+   "context_window": 128000,
+   "max_output": 16000,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 125696
+  },
+  {
+   "name": "the agent selects its output: it is the reserve",
+   "context_window": 128000,
+   "max_output": 16000,
+   "max_input": null,
+   "selected_output": 16000,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 110720
+  },
+  {
+   "name": "the input ceiling of the model is smaller",
+   "context_window": 200000,
+   "max_output": 8000,
+   "max_input": 100000,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 100000
+  },
+  {
+   "name": "the input ceiling is larger and does not count",
+   "context_window": 32000,
+   "max_output": 4000,
+   "max_input": 90000,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 29952
+  },
+  {
+   "name": "a small output limit is the output reserve",
+   "context_window": 8000,
+   "max_output": 512,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 6464
+  },
+  {
+   "name": "full budget uses the whole window",
+   "context_window": 1000000,
+   "max_output": 128000,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": "full",
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 990784
+  },
+  {
+   "name": "full budget on a window below the balanced total",
+   "context_window": 200000,
+   "max_output": 8000,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": "full",
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 196976
+  },
+  {
+   "name": "an explicit context limit of the author",
+   "context_window": 200000,
+   "max_output": 8000,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": 50000,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 47952
+  },
+  {
+   "name": "an explicit context limit above the window is cut to it",
+   "context_window": 200000,
+   "max_output": 8000,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": 300000,
+   "context_window_fallback": false,
+   "max_output_fallback": false,
+   "input_limit": 196976
+  },
+  {
+   "name": "an unknown window and output (catalogue defaults)",
+   "context_window": 128000,
+   "max_output": 4096,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": true,
+   "max_output_fallback": true,
+   "input_limit": 125696
+  },
+  {
+   "name": "an unknown output limit allows a larger selected output",
+   "context_window": 128000,
+   "max_output": 4096,
+   "max_input": null,
+   "selected_output": 16000,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": true,
+   "input_limit": 110720
+  }
+ ],
+ "invalid": [
+  {
+   "name": "output as large as the window",
+   "context_window": 8000,
+   "max_output": 8000,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false
+  },
+  {
+   "name": "no room left after the reserve and margin",
+   "context_window": 2000,
+   "max_output": 1500,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false
+  },
+  {
+   "name": "a selected output above the limit of the model",
+   "context_window": 128000,
+   "max_output": 4096,
+   "max_input": null,
+   "selected_output": 16000,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false
+  },
+  {
+   "name": "a selected output of zero",
+   "context_window": 128000,
+   "max_output": 4096,
+   "max_input": null,
+   "selected_output": 0,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false
+  },
+  {
+   "name": "a full budget on an unknown window",
+   "context_window": 128000,
+   "max_output": 4096,
+   "max_input": null,
+   "selected_output": null,
+   "budget_mode": "full",
+   "max_context_tokens": null,
+   "context_window_fallback": true,
+   "max_output_fallback": false
+  },
+  {
+   "name": "an input ceiling of zero",
+   "context_window": 128000,
+   "max_output": 4096,
+   "max_input": 0,
+   "selected_output": null,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false
+  },
+  {
+   "name": "a selected output that leaves no input",
+   "context_window": 8000,
+   "max_output": 7000,
+   "max_input": null,
+   "selected_output": 7000,
+   "budget_mode": null,
+   "max_context_tokens": null,
+   "context_window_fallback": false,
+   "max_output_fallback": false
+  }
+ ]
+}

@@ -108,7 +108,7 @@ async function mockNotifications(
 }
 
 async function gotoSettled(page: Page): Promise<void> {
-  await page.goto(BASE_URL + '/app/settings/notifications');
+  await page.goto(BASE_URL + '/app/notifications');
   await expect(page.getByTestId('sidebar-collapse-toggle')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -124,7 +124,7 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
   await mockNotifications(page, state);
   await gotoSettled(page);
 
-  await expect(page.getByTestId('notifications-table-row')).toHaveCount(2, { timeout: 20_000 });
+  await expect(page.getByTestId('notification-row')).toHaveCount(2, { timeout: 20_000 });
   await page.getByTestId(`notification-checkbox-${testGuid(9001)}`).click();
 
   const markRead = page.getByRole('button', { name: 'Mark selected as read' });
@@ -135,8 +135,8 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
   expect(state.writes).toEqual([{ ids: [testGuid(9001)], is_seen: true }]);
   expect(state.rows.find((r) => r.id === testGuid(9001))?.is_seen).toBe(true);
 
-  // The selection is cleared on success — both bulk actions disable again.
-  await expect(page.getByRole('button', { name: /^Mark selected as/ })).toBeDisabled();
+  // The selection is cleared on success — the bulk bar goes away with it.
+  await expect(page.getByRole('button', { name: /^Mark selected as/ })).toHaveCount(0);
 });
 
 /* ── ELITEA-0741: mark a READ row back to unread ─────────────────────────── */
@@ -148,7 +148,7 @@ test('ELITEA-0741: selecting an already-read row and marking it unread reverts i
   await mockNotifications(page, state);
   await gotoSettled(page);
 
-  await expect(page.getByTestId('notifications-table-row')).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.getByTestId('notification-row')).toHaveCount(1, { timeout: 20_000 });
   await page.getByTestId(`notification-checkbox-${testGuid(9101)}`).click();
 
   // The toggle reads the SELECTION, not a fixed label: a selection that is

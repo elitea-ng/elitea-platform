@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 	"github.com/google/uuid"
@@ -165,7 +166,11 @@ type CurrentApplicationTarget struct {
 	// binding, so an agent re-added later is re-seeded under since_joined.
 	ParticipantJoinedAt string
 	InternalTools       json.RawMessage
-	OriginalSource      *scope.SourceReference
+	// KeepReadyToolkits are the names of the toolkits the author keeps ready
+	// (ADR-0073), in the order of the agent page. The worker keeps their tool
+	// definitions in every model request, while they fit the model.
+	KeepReadyToolkits []string
+	OriginalSource    *scope.SourceReference
 	// Release is the agent release the run executes (release.go); nil for
 	// a run of a draft, of a version published before releases existed, or
 	// of the catalogue. When set, VersionDetails and SourceVersionDetails
@@ -853,6 +858,12 @@ func currentApplicationInputWithView(
 	}
 	if stepsLimit != nil {
 		input.StepsLimit = stepsLimit
+	}
+	// ADR-0073: what the author keeps ready, toolkits in the order of the page
+	// and then the modules.
+	input.KeepReadyToolkits = slices.Clone(target.KeepReadyToolkits)
+	if meta, isObject := version["meta"].(map[string]any); isObject {
+		input.KeepReadyModules = keepready.Modules(meta)
 	}
 	input.ContextView = contextViewInput(view.Settings, target.ParticipantJoinedAt, modelContextLimits, input.ChatHistory, input.ChatHistoryRefs)
 	return input, view, nil

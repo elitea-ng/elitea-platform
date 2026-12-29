@@ -17,6 +17,7 @@ export const consoleTab: NavTab = {
         { kind: 'page', slug: 'console/budgets-and-governance', title: 'Budgets and LLM governance' },
         { kind: 'page', slug: 'console/features-and-configuration', title: 'Features and configuration' },
         { kind: 'page', slug: 'console/branding', title: 'Branding' },
+        { kind: 'page', slug: 'console/ai-instructions', title: 'AI instructions' },
         { kind: 'page', slug: 'console/managed-devices', title: 'Managed devices (MDM)' },
         { kind: 'page', slug: 'console/brand-apps', title: "Allow a brand's apps" },
         { kind: 'page', slug: 'console/microsoft-apps', title: 'Microsoft apps (Default app)' },

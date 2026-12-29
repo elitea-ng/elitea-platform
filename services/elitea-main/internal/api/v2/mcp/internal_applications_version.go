@@ -19,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/citations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/outputcontract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/proactivity"
@@ -458,6 +459,11 @@ func parseInternalVersionUpdate(
 			problem, _ := internalApplicationBadRequest(err.Error())
 			return internalVersionUpdate{}, &problem
 		}
+		// ADR-0073: the modules kept ready are a list of module names.
+		if err := keepready.Check(meta); err != nil {
+			problem, _ := internalApplicationBadRequest(err.Error())
+			return internalVersionUpdate{}, &problem
+		}
 	}
 	if metaChanged || agentType != state.agentType {
 		if err := outputcontract.CheckMeta(agentType, meta); err != nil {
@@ -470,6 +476,9 @@ func parseInternalVersionUpdate(
 		// in the agent editor's audited save, so this write keeps the stored
 		// value whatever its meta says.
 		keepProjectSkillsSetting(meta, state.meta)
+		// ADR-0073: a meta without keep_ready_modules (an older builder or
+		// client) keeps the stored list; an explicit empty list clears it.
+		keepReadyModulesSetting(meta, state.meta)
 		// #3751: no Code sandbox switch where the deployment has no sandbox.
 		internaltools.DropUnavailable(meta)
 		if problem := appendJSON("meta", meta); problem != nil {
@@ -534,7 +543,7 @@ func applyInternalVersionUpdate(
 		}
 	}
 	for _, link := range update.toolLinks {
-		if err := toolrelation.Attach(ctx, tx, schema, state.id, state.applicationID, toolrelation.EntityType, link.toolkitID, link.selected); err != nil {
+		if err := toolrelation.Attach(ctx, tx, schema, state.id, state.applicationID, toolrelation.EntityType, link.toolkitID, link.selected, nil); err != nil {
 			return err
 		}
 	}
@@ -748,14 +757,14 @@ func cloneInternalVersion(
 		return internalVersionBackup{}, err
 	}
 	toolCopy := fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping
-		(entity_version_id, entity_type, tool_id, selected_tools, created_at)
-		SELECT $2, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
-		FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema)
+		(entity_version_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+		SELECT $2, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
+		FROM %s.entity_tool_mapping WHERE entity_version_id = $1 ORDER BY id`, schema, schema)
 	if toolMappingHasEntityID {
 		toolCopy = fmt.Sprintf(`INSERT INTO %s.entity_tool_mapping
-			(entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-			SELECT $2, entity_id, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
-			FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema, schema)
+			(entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+			SELECT $2, entity_id, entity_type, tool_id, selected_tools, keep_ready, now() AT TIME ZONE 'UTC'
+			FROM %s.entity_tool_mapping WHERE entity_version_id = $1 ORDER BY id`, schema, schema)
 	}
 	if _, err := tx.Exec(ctx, toolCopy, source.id, backup.id); err != nil {
 		return internalVersionBackup{}, err
@@ -1070,4 +1079,18 @@ func keepProjectSkillsSetting(meta, stored map[string]any) {
 		return
 	}
 	delete(meta, projectskills.MetaKey)
+}
+
+// keepReadyModulesSetting puts the stored modules kept ready back into a meta
+// this path writes whole, when the meta does not state them. A list the meta
+// states, an empty one included, is the author's choice and is kept.
+func keepReadyModulesSetting(meta, stored map[string]any) {
+	if raw, stated := meta[keepready.MetaKey]; stated && raw != nil {
+		return
+	}
+	if value, present := stored[keepready.MetaKey]; present {
+		meta[keepready.MetaKey] = value
+		return
+	}
+	delete(meta, keepready.MetaKey)
 }

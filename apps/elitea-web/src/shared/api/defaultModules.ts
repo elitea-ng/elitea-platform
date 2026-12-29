@@ -40,7 +40,6 @@ export const DEFAULT_MODULE_ORDER: readonly string[] = [
   'planner',
   'pyodide',
   'swarm',
-  'lazy_tools_mode',
 ];
 
 export type DefaultModuleSurface = 'chat' | 'agent';

@@ -31,7 +31,7 @@ export function UsersPageHeader({
   return (
     <Box sx={usersPageStyles.header}>
       <Typography variant="headingLarge" component="h1" sx={usersPageStyles.title}>
-        {t('shared.ui.settings.users.title', 'Users')}
+        {t('shared.ui.settings.users.title', 'Members')}
       </Typography>
       <Box sx={usersPageStyles.toolbar}>
         {permissions.canView && (
@@ -42,8 +42,8 @@ export function UsersPageHeader({
             value={searchText}
             onChange={(value) => onSearchChange({ target: { value } } as React.ChangeEvent<HTMLInputElement>)}
             debounceMs={0}
-            placeholder={t('shared.ui.settings.users.search', 'Search users…')}
-            aria-label={t('shared.ui.settings.users.search', 'Search users…')}
+            placeholder={t('shared.ui.settings.users.search', 'Search members…')}
+            aria-label={t('shared.ui.settings.users.search', 'Search members…')}
             sx={{ width: 260 }}
           />
         )}
@@ -68,7 +68,7 @@ export function UsersPageHeader({
             <Button
               variant="contained"
               onClick={() => onSetInviteOpen(true)}
-              title={t('shared.ui.settings.users.inviteTooltip', 'Invite users')}
+              title={t('shared.ui.settings.users.inviteTooltip', 'Invite members')}
             >
               {t('shared.ui.settings.users.invite', 'Invite')}
             </Button>

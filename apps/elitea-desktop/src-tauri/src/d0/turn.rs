@@ -8053,6 +8053,11 @@ fn execution_request(
             recalled_memory_tag: None,
             run_caps_carried: None,
             image_generation_model: None,
+            // The local loop sends every tool definition: "Keep ready" has
+            // nothing to decide until tools on demand reach the desktop
+            // (ADR-0073, story 4815).
+            keep_ready_toolkits: Vec::new(),
+            keep_ready_modules: Vec::new(),
         },
     }
 }

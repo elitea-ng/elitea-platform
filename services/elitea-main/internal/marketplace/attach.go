@@ -72,10 +72,10 @@ func AttachTools(ctx context.Context, db DB, schema string, applicationID object
 			return fmt.Errorf("marketplace: encode the selected tools: %w", err)
 		}
 		if _, err := db.Exec(ctx, fmt.Sprintf(`
-INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-VALUES ($1, $2, 'agent', $3, $4::jsonb, now() AT TIME ZONE 'UTC')
+INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+VALUES ($1, $2, 'agent', $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC')
 ON CONFLICT ON CONSTRAINT _entity_tool_unique DO NOTHING`, schema),
-			versionID, applicationID, binding.ToolkitID, string(selected)); err != nil {
+			versionID, applicationID, binding.ToolkitID, string(selected), tool.KeepReady); err != nil {
 			return fmt.Errorf("marketplace: attach the toolkit %s: %w", binding.ToolkitID, err)
 		}
 	}

@@ -21,6 +21,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 
 import { t } from '@/shared/i18n';
+import { TOOLS_IN_REQUESTS_FIELD, toolsInRequestsText } from '@/shared/lib/toolsInRequestsText';
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { CommonBooleanField } from '@/shared/ui/CommonBooleanField';
 import { CommonNumberField } from '@/shared/ui/CommonNumberField';
@@ -33,6 +34,7 @@ import type { ConfigSchemaNode } from '@/features/credentials';
 
 import { buildConfigurationReference, configurationReferenceTitle, toConfigurationReference } from './configurationReference';
 import { CheckboxListField, MicrosoftAppField } from './MicrosoftCredentialFields';
+
 
 export interface CredentialSchemaFieldProps {
   readonly fieldKey: string;
@@ -56,6 +58,10 @@ interface CommonMeta {
 }
 
 function metaFor(fieldKey: string, property: ConfigSchemaNode | undefined, required: boolean): CommonMeta {
+  if (fieldKey === TOOLS_IN_REQUESTS_FIELD) {
+    const { label, description } = toolsInRequestsText();
+    return { label, description, isRequired: required };
+  }
   const label = property?.title ?? fieldKey;
   return {
     label,
@@ -262,7 +268,12 @@ function renderStringField({ fieldKey, property, value, error, onChange }: Crede
       key={fieldKey}
       fieldKey={fieldKey}
       value={text}
-      meta={{ ...meta, ...(error !== undefined ? { error } : {}), ...(enumValues !== undefined ? { enumValues } : {}) }}
+      meta={{
+        ...meta,
+        ...(error !== undefined ? { error } : {}),
+        ...(enumValues !== undefined ? { enumValues } : {}),
+        ...(fieldKey === TOOLS_IN_REQUESTS_FIELD ? { enumLabels: toolsInRequestsText().enumLabels } : {}),
+      }}
       {...(maxLength !== undefined ? { property: { maxLength } } : {})}
       onChange={onChange}
     />

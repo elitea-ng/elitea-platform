@@ -4,10 +4,14 @@ import { useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { AgentToolsPanel } from '@/features/agents';
+import { useListModelsQuery } from '@/shared/api/configurationsApi';
+import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { getGetApplicationQueryKey } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { ViewMode } from '@/shared/lib/enums';
+import { readContextBlock, type AuthorContextProfile } from '@/widgets/context-budget';
 
+import { agentInputLimit } from '../lib/keepReadyInput';
 import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicationVersionFields';
 import { type AgentId } from '@elitea/client-core/ids';
 
@@ -67,6 +71,29 @@ export function EditApplicationToolsPanel({
     [versionFields],
   );
 
+  const onKeepReadyModulesChange = useCallback(
+    (next: readonly string[]) => {
+      versionFields.applyFieldChange('version_details.meta.keep_ready_modules', next);
+    },
+    [versionFields],
+  );
+
+  // The input the agent's model can read, for the "does not fit" warning of Keep ready (ADR-0073).
+  const models = useListModelsQuery({ projectId: projectId ?? '', include_shared: true }, { enabled: projectId !== undefined });
+  const { data: authorData } = useGetCurrentAuthor();
+  const llmSettings = versionFields.fields.llmSettings;
+  const contextBlock = readContextBlock(authorData?.data as AuthorContextProfile | undefined);
+  // The agent as it stands on the page: its model, the output it selects and the author's context settings.
+  const windowTokens = agentInputLimit(
+    models.data?.items.find((item) => item.name === llmSettings?.model_name),
+    llmSettings?.max_tokens,
+    contextBlock,
+  );
+  const keepReady = useMemo(
+    () => ({ modules: versionFields.fields.keepReadyModules, onModulesChange: onKeepReadyModulesChange, windowTokens }),
+    [versionFields.fields.keepReadyModules, onKeepReadyModulesChange, windowTokens],
+  );
+
   const meta: Record<string, unknown> = activeVersion?.meta ?? {};
   const attachmentToolkitId = meta['attachment_toolkit_id'];
 
@@ -88,6 +115,7 @@ export function EditApplicationToolsPanel({
       versionTools={activeVersion?.tools}
       dirty={isDirty}
       internalTools={{ value: versionFields.fields.internalTools, onChange: onInternalToolsChange }}
+      keepReady={keepReady}
       onToolsChanged={onToolsChanged}
       readOnly={isReadOnly}
       viewMode={isReadOnly ? ViewMode.Public : ViewMode.Owner}

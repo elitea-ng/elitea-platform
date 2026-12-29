@@ -231,6 +231,36 @@ export const shots: readonly Shot[] = [
       "fragile (MUI popper positioning); the static section reads the same fact.",
   },
   {
+    id: "agent-keep-ready-switch",
+    route: "/app/agents/latest/:agentId",
+    viewport: DEFAULT_VIEWPORT,
+    // The one toolkit card with its Keep ready row, so this picture is not the whole Tools section
+    // that agent-tools-menu-mcp-toggle shows.
+    selector: "[data-testid='agent-toolkit-card']:has([data-testid$='-tokens']) >> nth=0",
+    actions: [{ type: "wait-for", selector: "[data-testid$='-tokens']" }],
+    persona: "member",
+    seed: "autotest_docs_agent with its github toolkit attached and Keep ready on",
+    notes:
+      "ADR-0073: the Tools section of autotest_docs_agent, cropped to the agent-toolkits-section " +
+      "accordion. The github toolkit card shows its Keep ready switch ON with the estimate " +
+      "('Adds about N tokens to every request.') beside it. docs-seed attaches the toolkit with keep_ready.",
+  },
+  {
+    id: "model-tools-in-requests-field",
+    route: "/app/settings/create-configuration/llm_model",
+    viewport: DEFAULT_VIEWPORT,
+    // The capture waits for the field and crops to the field itself (the browser scrolls to it; it is
+    // the last field of the form, under Maximum Input Tokens): when the field is not on the page, the
+    // capture fails instead of showing another part of the form.
+    selector: ".index-config-field:has-text('Tools in requests') >> nth=-1",
+    actions: [{ type: "wait-for", selector: "text=Tools in requests" }],
+    persona: "member",
+    notes:
+      "ADR-0073: the project model form (create a model configuration), cropped to the Tools in requests " +
+      "field, set to Automatic, with its help text. The field is the last one of the form, after Maximum Input Tokens. Nothing to seed; the form is empty. The member " +
+      "persona creates configurations in the personal project (Settings > AI configuration).",
+  },
+  {
     id: "chat-add-participant-dialog",
     route: "/app/chat/:conversationId",
     viewport: DEFAULT_VIEWPORT,
@@ -748,7 +778,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "settings-usage",
-    route: "/app/settings/usage",
+    route: "/app/settings/analytics?tab=spend",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
@@ -758,7 +788,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "settings-profile",
-    route: "/app/settings/profile",
+    route: "/app/settings/preferences#account",
     viewport: DEFAULT_VIEWPORT,
     persona: "member",
   },
@@ -789,12 +819,21 @@ export const shots: readonly Shot[] = [
     seed: "one token created by the docs seed",
   },
   {
-    id: "settings-notifications",
-    route: "/app/settings/notifications",
+    id: "notifications-page",
+    route: "/app/notifications",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
-      "Trigger one app-request decision as admin first so the list is non-empty.",
+      "Trigger one app-request decision as admin first, and let one security signal repeat, so the page shows a grouped row and a single row.",
+  },
+  {
+    id: "notifications-bell",
+    route: "/app/chat",
+    viewport: DEFAULT_VIEWPORT,
+    persona: "admin",
+    actions: [{ type: "click", selector: "[data-testid='sidebar-notification-button']" }],
+    selector: "[data-testid='sidebar-notification-scroll-area']",
+    notes: "Same seed as notifications-page; the panel opens on Unread.",
   },
   {
     id: "internal-tools-menu",

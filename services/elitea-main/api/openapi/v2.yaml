@@ -11824,6 +11824,11 @@ components:
         credential_reference_ids:
           type: array
           items: { type: string }
+        keep_ready:
+          type: boolean
+          description: >
+            "Keep ready" of the link when the release was recorded (ADR-0073).
+            A run of the release reads it from here. Left out when off.
       example:
         index: 0
         toolkit_id: "f68a0eec-df38-4c0e-b654-a1063fdf815c"
@@ -19610,12 +19615,24 @@ components:
             shows it. A change is audited. Only true or false; any other
             value answers 400. The MCP builder's version write keeps the
             stored value.
+        keep_ready_modules:
+          type: array
+          maxItems: 32
+          items: { type: string, minLength: 1, maxLength: 64 }
+          description: >
+            "Keep ready" of the built-in modules (ADR-0073): the names, as in
+            `internal_tools`, of the modules whose tool definitions are always
+            sent to the model with the agent's requests, as long as they fit.
+            A version without the key keeps none ready. Any other shape
+            answers 400.
         internal_tools:
           type: array
           items: { type: string }
           description: >
             Identifiers of the agent's enabled internal tools (e.g.
-            "internal_mcp"). Client-owned: elitea-main never inspects the key
+            "internal_mcp"). `lazy_tools_mode` is deprecated (ADR-0073): the
+            platform sends a short index of the tools by itself, so the entry
+            is accepted, kept and ignored. Client-owned: elitea-main never inspects the key
             — UpdateVersion assigns the whole meta map it receives
             (applications/handler.go:826-828) — but the legacy UI writes it
             here and the replatformed edit page both reads and writes it, so
@@ -19994,6 +20011,16 @@ components:
         entity_type: { type: string }
         selected_tools:
           $ref: '#/components/schemas/SelectedTools'
+        keep_ready:
+          type: boolean
+          description: >
+            "Keep ready" of this link (ADR-0073). True: the definitions of this
+            toolkit's tools are always sent to the model with the agent's
+            requests, as long as they fit (at most 20% of the model's input,
+            toolkits in the order of the agent page). Absent reads as false.
+            It is part of the version: publish, fork, export, import, agent
+            files and the Marketplace carry it. A request that does not state
+            it never changes the stored value.
         name: { type: string }
         type: { type: string }
         config:
@@ -23428,7 +23455,7 @@ components:
             internal_mcp: true
             planner: true
             swarm: true
-            lazy_tools_mode: true
+            lazy_tools_mode: true  # deprecated (ADR-0073), accepted and ignored
         hidden_toolkit_types:
           type: array
           items: { type: string }
@@ -23445,6 +23472,15 @@ components:
             python, javascript, typescript and rust. Empty when the
             deployment has no code sandbox, in which case
             internal_tools.pyodide is false.
+        internal_tool_tokens:
+          type: object
+          additionalProperties: { type: integer, minimum: 1 }
+          description: >
+            About how many tokens the tool definitions of each built-in module
+            add to a model request (ADR-0073), by the names of `internal_tools`.
+            A module without a measured size is left out. The estimate is the
+            size of the definitions in bytes times 3/8; the server is the only
+            place that computes it.
         allow_project_own_llms:
           type: boolean
           description: >
@@ -23907,6 +23943,18 @@ components:
           nullable: true
           minimum: 1
           description: 'Optional provider input-only ceiling, inside the combined context window.'
+        tools_in_requests:
+          type: string
+          enum: [automatic, send_all]
+          description: >
+            "Tools in requests" of the model (ADR-0073), `section=llm` only.
+            `automatic`, the default and what an absent value means: the
+            platform sends a short index of the tools when their definitions
+            are large for the model. `send_all`: every definition is sent in
+            each request to this model, for every agent that uses it, and
+            "Keep ready" has no effect. It holds from the next run. It is
+            written as `data.tools_in_requests` of the model's configuration
+            row, by the routes that write a model.
         supports_reasoning:
           type: boolean
           nullable: true
@@ -48270,9 +48318,9 @@ paths:
         empty list clears it); repeated names are stored once. Every name
         must be in the internal-tools catalogue the agent turn admits:
         `ask_user`, `attachments`, `data_analysis`, `image_generation`,
-        `internal_mcp`, `lazy_tools_mode`, `planner`,
-        `project_context_builder`, `pyodide`, `skills_builder`, `subagents`,
-        `swarm`. A name outside it, a missing or non-array `internal_tools`, or any
+        `internal_mcp`, `lazy_tools_mode` (deprecated: accepted and ignored),
+        `planner`, `project_context_builder`, `pyodide`, `skills_builder`,
+        `subagents`, `swarm`. A name outside it, a missing or non-array `internal_tools`, or any
         other key answers 400 and writes nothing. Whether the configured
         worker runs a tool is a separate question (runtime capabilities).
 
@@ -62401,6 +62449,11 @@ paths:
         `entity_id` and `entity_type` (defaulting to "agent"). That shape is
         out of scope for this operation's schema — see issue #38. Callers of
         `updateToolkit` must not send `has_relation`.
+
+        The relation body may also carry `keep_ready` (ADR-0073), a boolean:
+        "Keep ready" of the link. A body without the key, or with `null`,
+        leaves the stored value as it is, so a client that does not know the
+        key never changes it; any other value answers 400.
       tags: [toolkits]
       requestBody:
         required: true

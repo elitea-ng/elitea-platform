@@ -114,7 +114,7 @@ export const EditUserRolesDialog = ({
         >
           {t(
             'shared.ui.settings.users.editRolesDescription',
-            'Select the roles to define user permissions for this project.',
+            'Select the roles to define member permissions for this project.',
           )}
         </Typography>
         <FormControl fullWidth>

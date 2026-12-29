@@ -895,6 +895,7 @@ type EntityToolMapping struct {
 	CreatedAt       pgtype.Timestamp               `db:"created_at" json:"created_at"`
 	UpdatedAt       pgtype.Timestamp               `db:"updated_at" json:"updated_at"`
 	SelectedTools   []byte                         `db:"selected_tools" json:"selected_tools"`
+	KeepReady       bool                           `db:"keep_ready" json:"keep_ready"`
 }
 
 type FolderAccessOverride struct {

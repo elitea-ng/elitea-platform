@@ -20,7 +20,7 @@ describe('Default Modules keys (#3716)', () => {
 
   it('lists v1’s modules in v1’s order, without the ones this platform has no module for', () => {
     expect(DEFAULT_MODULE_ORDER).toEqual([
-      'image_generation', 'data_analysis', 'internal_mcp', 'ask_user', 'planner', 'pyodide', 'swarm', 'lazy_tools_mode',
+      'image_generation', 'data_analysis', 'internal_mcp', 'ask_user', 'planner', 'pyodide', 'swarm',
     ]);
   });
 });

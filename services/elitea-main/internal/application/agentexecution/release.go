@@ -20,6 +20,10 @@ type ReleaseRun struct {
 	ID                   objectids.ReleaseID
 	ApplicationVersionID objectids.ApplicationVersionID
 	DefinitionDigest     [32]byte
+	// KeepReadyToolkits are the toolkits the release kept ready, in the order
+	// of the agent page (ADR-0073): what the release froze, not what the
+	// version row says today.
+	KeepReadyToolkits []objectids.ToolkitID
 }
 
 // bindingVersionID is the version whose agent binding a governed run binds:
@@ -45,6 +49,7 @@ func (run *ReleaseRun) Clone() *ReleaseRun {
 		return nil
 	}
 	clone := *run
+	clone.KeepReadyToolkits = append([]objectids.ToolkitID(nil), run.KeepReadyToolkits...)
 	return &clone
 }
 
@@ -54,5 +59,7 @@ func sameReleaseRun(a, b *ReleaseRun) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
-	return *a == *b
+	// What a release kept ready is derived from the release itself, so the
+	// release's own identity is what makes two runs the same.
+	return a.ID == b.ID && a.ApplicationVersionID == b.ApplicationVersionID && a.DefinitionDigest == b.DefinitionDigest
 }

@@ -67,7 +67,6 @@ Once configured, an agent can autonomously execute complex, multi-step tasks suc
 - **Image Creation** — generates images from text prompts
 - **Planner** — breaks complex tasks into structured step-by-step plans
 - **Swarm Mode** — enables multiple child agents to collaborate and hand off to each other
-- **Smart Tools Selection** — reduces token usage when many toolkits are attached
 
 **AI Model Configuration** lets you choose the language model powering the agent:
 

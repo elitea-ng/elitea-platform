@@ -12,6 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentsoul"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/keepready"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
@@ -271,8 +272,8 @@ func (h *Handler) exportedVersionTools(
 	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, toolkitMap map[objectids.ToolkitID]string,
 ) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT tool_id, COALESCE(selected_tools::text, '[]')
-		FROM %s.entity_tool_mapping WHERE entity_version_id = $1`, schema), versionID)
+		SELECT tool_id, COALESCE(selected_tools::text, '[]'), keep_ready
+		FROM %s.entity_tool_mapping WHERE entity_version_id = $1 ORDER BY id`, schema), versionID)
 	if err != nil {
 		return nil, fmt.Errorf("query the toolkit references of version %s in %q: %w", versionID, schema, err)
 	}
@@ -282,17 +283,24 @@ func (h *Handler) exportedVersionTools(
 	for rows.Next() {
 		var toolID objectids.ToolkitID
 		var selectedText string
-		if err := rows.Scan(&toolID, &selectedText); err != nil {
+		var keepReady bool
+		if err := rows.Scan(&toolID, &selectedText, &keepReady); err != nil {
 			return nil, fmt.Errorf("scan a toolkit reference of version %s in %q: %w", versionID, schema, err)
 		}
 		var selected any
 		if err := json.Unmarshal([]byte(selectedText), &selected); err != nil {
 			return nil, fmt.Errorf("decode selected_tools of version %s in %q: %w", versionID, schema, err)
 		}
-		tools = append(tools, map[string]any{
+		reference := map[string]any{
 			"import_uuid":    toolkitMap[toolID],
 			"selected_tools": selected,
-		})
+		}
+		if keepReady {
+			// Only when on: an export of an agent that keeps nothing ready is
+			// the bytes it was before ADR-0073.
+			reference["keep_ready"] = true
+		}
+		tools = append(tools, reference)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read the toolkit references of version %s in %q: %w", versionID, schema, err)
@@ -1055,6 +1063,15 @@ func importedJSONValue(source map[string]any, key, empty string) (string, error)
 	return importedJSONEncode(key, raw)
 }
 
+// importedKeepReady reads "Keep ready" (ADR-0073) of one toolkit entry of an
+// agent file or an export. A file without the key, or with a value that is not
+// true or false, leaves it off: the link is new, so there is no stored value to
+// keep.
+func importedKeepReady(toolRef map[string]any) bool {
+	on, _ := toolRef["keep_ready"].(bool)
+	return on
+}
+
 // importedJSONEncode is the one place the encode failure is reported from.
 //
 // A value that `encoding/json` decoded can always be encoded again, so no
@@ -1076,5 +1093,6 @@ func importedJSONEncode(key string, value any) (string, error) {
 func dropUnavailableImportedTools(version map[string]any) {
 	if meta, isObject := version["meta"].(map[string]any); isObject {
 		internaltools.DropUnavailable(meta)
+		keepready.Drop(meta)
 	}
 }

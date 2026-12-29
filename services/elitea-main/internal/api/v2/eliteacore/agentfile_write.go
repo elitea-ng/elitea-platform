@@ -129,7 +129,7 @@ func (h *Handler) writeAgentFile(ctx context.Context, tx pgx.Tx, in agentInput, 
 		if wish.selected != nil {
 			selected = wish.selected
 		}
-		links = append(links, toolLink{toolID: toolID, name: wish.name, kind: wish.kind, selected: selected})
+		links = append(links, toolLink{toolID: toolID, name: wish.name, kind: wish.kind, selected: selected, keepReady: wish.keepReady})
 	}
 	for _, link := range links {
 		selected, err := json.Marshal(link.selected)
@@ -137,9 +137,9 @@ func (h *Handler) writeAgentFile(ctx context.Context, tx pgx.Tx, in agentInput, 
 			return applied, fmt.Errorf("write a toolkit link: %w", err)
 		}
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-			VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC')`, s),
-			ev.versionID, ev.appID, toolrelation.EntityType, link.toolID, string(selected)); err != nil {
+			INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, keep_ready, created_at)
+			VALUES ($1, $2, $3, $4, $5::jsonb, $6, now() AT TIME ZONE 'UTC')`, s),
+			ev.versionID, ev.appID, toolrelation.EntityType, link.toolID, string(selected), link.keepReady); err != nil {
 			return applied, fmt.Errorf("write a toolkit link: %w", err)
 		}
 	}

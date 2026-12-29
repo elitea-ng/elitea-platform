@@ -30,6 +30,12 @@ export interface SidebarAccountProps {
   credentials?: boolean;
 }
 
+/** A path that may carry a query (`/settings/analytics?tab=spend`) as the router's `to` and `search`. */
+function toLocation(to: string): { to: string; search?: Record<string, string> } {
+  const [path = to, query] = to.split('?');
+  return query === undefined ? { to: path } : { to: path, search: Object.fromEntries(new URLSearchParams(query)) };
+}
+
 /** The account menu at the rail's foot, outside the scroll area. */
 export function SidebarAccount({ collapsed, credentials = false }: SidebarAccountProps): ReactNode {
   const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
@@ -41,7 +47,7 @@ export function SidebarAccount({ collapsed, credentials = false }: SidebarAccoun
   const selected = ['/settings', '/credentials', '/help-center'].some((path) => pathname.startsWith(path));
   return (
     <Box sx={accountSx(collapsed)}>
-      <AccountMenu items={items} go={(to) => void navigate({ to })} platform="web" collapsed={collapsed} selected={selected} />
+      <AccountMenu items={items} go={(to) => void navigate(toLocation(to))} platform="web" collapsed={collapsed} selected={selected} />
     </Box>
   );
 }

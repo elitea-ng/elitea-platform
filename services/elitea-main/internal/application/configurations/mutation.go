@@ -195,6 +195,11 @@ func (CurrentPoVDataNormalizer) Normalize(
 					return CurrentConfigurationNormalizationResult{},
 						currentLocalReasoningFieldError(request.Data)
 				}
+				// ADR-0073: "Tools in requests" is one of the two values or unset.
+				if err := ValidateLLMModelToolsInRequests(request.Data); err != nil {
+					return CurrentConfigurationNormalizationResult{},
+						currentLocalConfigurationFieldError("data." + ToolsInRequestsField)
+				}
 			}
 			return CurrentConfigurationNormalizationResult{
 				Data:     normalizeCurrentShallowUpdateData(request.Data),

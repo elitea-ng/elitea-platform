@@ -175,7 +175,7 @@ export const InviteUserDialog = ({
       }}
     >
       <DialogTitle>
-        {t('shared.ui.settings.users.inviteUsers', 'Invite users')}
+        {t('shared.ui.settings.users.inviteUsers', 'Invite members')}
       </DialogTitle>
       <DialogContent sx={contentSx}>
         <Typography
@@ -184,7 +184,7 @@ export const InviteUserDialog = ({
         >
           {t(
             'shared.ui.settings.users.inviteUsersDescription',
-            'Enter user emails (separated by comma) and select roles to define permissions for this project.',
+            'Enter member emails (separated by comma) and select roles to define permissions for this project.',
           )}
         </Typography>
         <InputBase

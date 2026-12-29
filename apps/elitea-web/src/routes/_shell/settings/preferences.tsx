@@ -1,9 +1,7 @@
 /**
- * Settings: Preferences route.
- *
- * Same shape as every other settings route here — read
- * `personalization.tsx` for the pattern. The page component itself is
- * `pages/settings/Preferences.tsx`.
+ * Settings: Profile and preferences route (slug `preferences`, which kept its
+ * name when Profile was merged in; `/settings/profile` redirects here).
+ * The page component is `pages/settings/ProfileAndPreferences.tsx`.
  */
 import { createFileRoute } from '@tanstack/react-router';
 
@@ -14,7 +12,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { t } from '@/shared/i18n';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
-import Preferences from '@/pages/settings/Preferences';
+import { ProfileAndPreferences } from '@/pages/settings/ProfileAndPreferences';
 
 export const Route = createFileRoute('/_shell/settings/preferences')({
   component: SettingsPreferencesPage,
@@ -26,11 +24,11 @@ function SettingsPreferencesPage() {
   return (
     <Paper elevation={0} sx={styles.root}>
       <DrawerPageHeader
-        title={t('routes.settings.preferences.title', 'Preferences')}
+        title={t('routes.settings.profileAndPreferences.title', 'Profile and preferences')}
         showBorder
       />
       <Box sx={styles.content}>
-        <Preferences projectId={projectId} />
+        <ProfileAndPreferences projectId={projectId} />
       </Box>
     </Paper>
   );

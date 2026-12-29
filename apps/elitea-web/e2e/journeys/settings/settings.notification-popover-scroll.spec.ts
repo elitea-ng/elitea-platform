@@ -6,7 +6,7 @@
  * anything past it — `settings.notification-center.spec.ts`'s own header
  * used to record the two cases below as not-applicable for exactly that
  * reason. The popover now pages through the same list route on scroll
- * (`useNotificationsInfiniteList`), 20 rows per group — the settings page's
+ * (`useNotificationsInfiniteList`), 100 rows per group — the settings page's
  * own page-based pagination (`NotificationsTablePagination`) is a separate,
  * untouched consumer of the same route.
  *
@@ -60,10 +60,10 @@ async function mockPagedNotifications(page: Page, allRows: readonly MockRow[]): 
     const source = onlyNew ? allRows.filter((r) => !r.is_seen) : allRows;
 
     // The bell's own unread-badge query asks `limit=1`; only the popover's
-    // own `limit=20` group requests are what this test is about.
-    if (limitParam === '20') offsetsRequested.push(Number(offsetParam ?? '0'));
+    // own `limit=100` group requests are what this test is about.
+    if (limitParam === '100') offsetsRequested.push(Number(offsetParam ?? '0'));
 
-    const limit = Number(limitParam ?? '20');
+    const limit = Number(limitParam ?? '100');
     const offset = Number(offsetParam ?? '0');
     const rows = source.slice(offset, offset + limit);
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ total: source.length, rows }) });
@@ -103,38 +103,38 @@ async function scrollToBottom(page: Page): Promise<void> {
 }
 
 /* onetest: ELITEA-0748 — infinite scroll appends new groups below the ones already loaded; the last,
- * partial group (< 20 items) is displayed correctly and does not auto-trigger another load. */
+ * partial group (< 100 items) is displayed correctly and does not auto-trigger another load. */
 test('ELITEA-0748: scrolling the popover appends the next group without replacing the first, and stops after the last partial group', async ({ page }) => {
   test.setTimeout(60_000);
-  // 45 rows: a full first group (20), a full second group (20), a partial
-  // third group (5) — the one that must stop the scroll loader for good.
-  const rows = makeRows(45, 5_000);
+  // 250 rows: a full first group (100), a full second group (100), a partial
+  // third group (50) — the one that must stop the scroll loader for good.
+  const rows = makeRows(250, 5_000);
   const { offsetsRequested } = await mockPagedNotifications(page, rows);
 
   await openChatWithBell(page);
   await openPopover(page);
 
   await expect(page.getByText('autotest_ scroll row 5000')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('autotest_ scroll row 5019')).toBeVisible();
+  await expect(page.getByText('autotest_ scroll row 5099')).toBeVisible();
   // Group 2 has not loaded yet — its first row must be absent.
-  await expect(page.getByText('autotest_ scroll row 5020')).toHaveCount(0);
+  await expect(page.getByText('autotest_ scroll row 5100')).toHaveCount(0);
 
   await scrollToBottom(page);
-  await expect(page.getByText('autotest_ scroll row 5020')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('autotest_ scroll row 5100')).toBeVisible({ timeout: 15_000 });
   // Group 1's rows are still on screen — appended, not replaced.
   await expect(page.getByText('autotest_ scroll row 5000')).toBeVisible();
 
   await scrollToBottom(page);
-  await expect(page.getByText('autotest_ scroll row 5044')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('autotest_ scroll row 5249')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('autotest_ scroll row 5000')).toBeVisible();
   await expect(page.getByText('No new notifications right now')).toHaveCount(0);
 
   // One more scroll past the fully-loaded list must not fire a fourth
   // request — `hasNextPage` is false once every row is accounted for.
-  expect(offsetsRequested).toEqual([0, 20, 40]);
+  expect(offsetsRequested).toEqual([0, 100, 200]);
   await scrollToBottom(page);
   await page.waitForTimeout(300);
-  expect(offsetsRequested, 'a scroll past the fully-loaded list must not fire another request').toEqual([0, 20, 40]);
+  expect(offsetsRequested, 'a scroll past the fully-loaded list must not fire another request').toEqual([0, 100, 200]);
 });
 
 /* onetest: ELITEA-0747 — closing and reopening the popover fully resets the scroll load state: it
@@ -142,7 +142,7 @@ test('ELITEA-0748: scrolling the popover appends the next group without replacin
  * than one close/reopen cycle. */
 test('ELITEA-0747: scroll load state resets on popup close and reopen, repeatedly', async ({ page }) => {
   test.setTimeout(60_000);
-  const rows = makeRows(45, 6_000);
+  const rows = makeRows(250, 6_000);
   await mockPagedNotifications(page, rows);
 
   await openChatWithBell(page);
@@ -150,7 +150,7 @@ test('ELITEA-0747: scroll load state resets on popup close and reopen, repeatedl
   await expect(page.getByText('autotest_ scroll row 6000')).toBeVisible({ timeout: 15_000 });
 
   await scrollToBottom(page);
-  await expect(page.getByText('autotest_ scroll row 6020')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('autotest_ scroll row 6100')).toBeVisible({ timeout: 15_000 });
 
   // Close: the popover unmounts (`NotificationButton.tsx` gates the
   // `Popover` on `anchorEl`, not a mere `open` toggle) and the infinite
@@ -162,16 +162,16 @@ test('ELITEA-0747: scroll load state resets on popup close and reopen, repeatedl
   // accumulated 45-row state from the previous session.
   await openPopover(page);
   await expect(page.getByText('autotest_ scroll row 6000')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('autotest_ scroll row 6020')).toHaveCount(0);
+  await expect(page.getByText('autotest_ scroll row 6100')).toHaveCount(0);
 
   // And scrolling still loads correctly post-reopen.
   await scrollToBottom(page);
-  await expect(page.getByText('autotest_ scroll row 6020')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('autotest_ scroll row 6100')).toBeVisible({ timeout: 15_000 });
 
   // A second close/reopen cycle behaves identically.
   await page.getByRole('button', { name: 'Close notifications' }).click();
   await expect(page.getByTestId('sidebar-notification-scroll-area')).toHaveCount(0, { timeout: 10_000 });
   await openPopover(page);
   await expect(page.getByText('autotest_ scroll row 6000')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('autotest_ scroll row 6020')).toHaveCount(0);
+  await expect(page.getByText('autotest_ scroll row 6100')).toHaveCount(0);
 });

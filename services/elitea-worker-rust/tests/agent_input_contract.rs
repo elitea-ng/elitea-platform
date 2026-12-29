@@ -59,6 +59,7 @@ fn authorized_model_limits_survive_canonical_wire_and_old_inputs_remain_absent()
         context_window_fallback: false,
         max_output_fallback: true,
         max_input_tokens: Some(872_000),
+        send_all_tools: false,
     });
     let decoded = parse_agent_execution_input(&message.encode_to_vec()).unwrap();
     let request = request_from(decoded, AgentExecutionKind::Application, binding()).unwrap();
@@ -83,6 +84,7 @@ fn summary_model_requires_its_own_limits_and_preserves_its_selection() {
         model_context_limits: Some(ModelContextLimitsV1 {
             context_window_tokens: 32_000, max_output_tokens: 4_000,
             context_window_fallback: false, max_output_fallback: false, max_input_tokens: Some(24_000),
+            send_all_tools: false,
         }),
         model_reasoning: None,
     });

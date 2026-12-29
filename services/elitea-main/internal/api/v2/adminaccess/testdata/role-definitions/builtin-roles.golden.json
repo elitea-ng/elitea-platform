@@ -6,7 +6,7 @@
       "built_in": true,
       "status": "built_in",
       "locked": true,
-      "permission_count": 87,
+      "permission_count": 89,
       "areas": [
         {
           "id": "people_access",
@@ -188,6 +188,11 @@
               "level": "write"
             },
             {
+              "id": "ai-instructions",
+              "label_key": "pages.admin.console.item.ai-instructions",
+              "level": "write"
+            },
+            {
               "id": "email",
               "label_key": "pages.admin.console.item.email",
               "level": "write"
@@ -226,7 +231,7 @@
       "built_in": true,
       "status": "built_in",
       "locked": true,
-      "permission_count": 85,
+      "permission_count": 87,
       "areas": [
         {
           "id": "people_access",
@@ -400,6 +405,11 @@
             {
               "id": "branding",
               "label_key": "pages.admin.console.item.branding",
+              "level": "write"
+            },
+            {
+              "id": "ai-instructions",
+              "label_key": "pages.admin.console.item.ai-instructions",
               "level": "write"
             },
             {

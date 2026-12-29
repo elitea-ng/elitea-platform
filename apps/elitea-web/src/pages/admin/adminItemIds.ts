@@ -85,6 +85,7 @@ export const ADMIN_ITEM = {
   configuration: 'configuration',
   branding: 'branding',
   email: 'email',
+  aiInstructions: 'ai-instructions',
   schedulesTasks: 'schedules-tasks',
   serviceDescriptors: 'service-descriptors',
   secrets: 'secrets',

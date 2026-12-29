@@ -43,7 +43,7 @@ test('J29: theme switch persists across reload', async ({ page }) => {
   // The theme control lives on the Personalization settings tab
   // (`features/settings/ui/profile/ProfilePersonalization.tsx:72` renders
   // `shared/ui/ThemeModeToggle`, a `TabGroupButton` = MUI ToggleButtonGroup).
-  await page.goto(BASE_URL + '/app/settings/personalization', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/app/settings/preferences', { waitUntil: 'domcontentloaded' });
 
   // The two real toggle buttons — NOT `getByRole('switch').or(getByTestId(
   // 'theme-toggle')).or(getByRole('checkbox'))`. That chain matched nothing

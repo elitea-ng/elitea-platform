@@ -192,6 +192,11 @@ func withoutBlockedTools(
 		rebuiltSelectedTools["tool_groups"] = withoutBlockedToolGroups(groups, kept)
 	}
 
+	// The same for the size of each definition (ADR-0073).
+	if sizes, ok := rebuiltSelectedTools[definitionTokensKey].(map[string]any); ok {
+		rebuiltSelectedTools[definitionTokensKey] = withoutBlockedToolGroups(sizes, kept)
+	}
+
 	rebuiltProperties := make(map[string]any, len(properties))
 	for key, value := range properties {
 		rebuiltProperties[key] = value
