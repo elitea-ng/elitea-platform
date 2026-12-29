@@ -25,8 +25,8 @@ export const usersTourSteps: TourStep[] = [
     id: 'what-is-users',
     target: USERS_TOUR_TARGETS.page,
     placement: 'center',
-    title: 'What is the Users Settings?',
-    content: `The Users section is where project administrators manage who has access to a project and what they can do. Each user is assigned one or more roles that control their permissions across agents, pipelines, credentials, and other project resources.
+    title: 'What are the Members settings?',
+    content: `The Members section is where project administrators manage who has access to a project and what they can do. Each user is assigned one or more roles that control their permissions across agents, pipelines, credentials, and other project resources.
 
 Only users with the **Admin** role can invite or manage other users.`,
   },
@@ -35,7 +35,7 @@ Only users with the **Admin** role can invite or manage other users.`,
     target: USERS_TOUR_TARGETS.inviteButton,
     placement: 'left',
     title: 'Inviting Users',
-    content: `Click **+ Invite users** to open the invitation dialog. Enter one or more email addresses (comma-separated), select the role(s) to assign, and send. All addresses in the batch receive the same role assignment. Invited users are added to the project immediately and can log in with their existing ${productName()} account.`,
+    content: `Click **+ Invite members** to open the invitation dialog. Enter one or more email addresses (comma-separated), select the role(s) to assign, and send. All addresses in the batch receive the same role assignment. Invited users are added to the project immediately and can log in with their existing ${productName()} account.`,
   },
   {
     id: 'user-table',

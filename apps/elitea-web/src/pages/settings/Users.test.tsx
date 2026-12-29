@@ -4,7 +4,7 @@
  * Both assertions below exist because of one shipped bug: `eliteaFetch`
  * resolves to `{ data, status, headers }`, so `resp.data` IS the response
  * body, and this page read `resp.data.data` — one level too deep — for BOTH
- * queries. Nothing failed loudly: the members table just said "No users"
+ * queries. Nothing failed loudly: the members table just said "No members"
  * forever, and the invite dialog's role select offered only its disabled
  * "No options" row, which (Invite being gated on a selected role) meant
  * nobody could complete an invite at all.
@@ -74,12 +74,12 @@ afterEach(() => {
 });
 
 describe('Users (settings)', () => {
-  it('renders one table row per member from a {rows,total} body, with no "No users" and a mounted pagination footer', async () => {
+  it('renders one table row per member from a {rows,total} body, with no "No members" and a mounted pagination footer', async () => {
     renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
 
     // One row per member, each carrying its own name/email/role. Reading
     // `resp.data.data.rows` leaves `rows` permanently [] — `UsersTable`
-    // then short-circuits to its "No users" placeholder and none of these
+    // then short-circuits to its "No members" placeholder and none of these
     // cells exist.
     expect(await screen.findByText('Alice Admin')).toBeInTheDocument();
     expect(screen.getByText('alice@example.com')).toBeInTheDocument();
@@ -93,7 +93,7 @@ describe('Users (settings)', () => {
 
     // The empty-state placeholder and the table are mutually exclusive
     // branches of `UsersTable`; assert the bug's visible symptom is gone.
-    expect(screen.queryByText('No users')).not.toBeInTheDocument();
+    expect(screen.queryByText('No members')).not.toBeInTheDocument();
 
     // The pagination footer is gated on `total > 0`, and `total` came from
     // the same mis-read body — so it never mounted either.
@@ -110,7 +110,7 @@ describe('Users (settings)', () => {
     // own `navigate({search:{}})` cleanup under this router fixture (see the
     // note in the test-router file), and this test is about the roles body,
     // not about PARAM-061.
-    await user.click(await screen.findByTitle('Invite users'));
+    await user.click(await screen.findByTitle('Invite members'));
 
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('combobox'));
@@ -155,7 +155,7 @@ describe('Users (settings)', () => {
     );
 
     renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
-    await user.click(await screen.findByTitle('Invite users'));
+    await user.click(await screen.findByTitle('Invite members'));
 
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /emails/i }), 'new@x.io, alice@example.com');
@@ -186,7 +186,7 @@ describe('Users (settings)', () => {
     );
 
     renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
-    await user.click(await screen.findByTitle('Invite users'));
+    await user.click(await screen.findByTitle('Invite members'));
 
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /emails/i }), 'a@x.io, b@x.io');
@@ -195,8 +195,8 @@ describe('Users (settings)', () => {
     await user.click(within(dialog).getByRole('button', { name: /^invite$/i }));
 
     // The port had only the singular string, so a two-address invite reported
-    // "The user has been invited by e-mail".
-    expect(await screen.findByText('The users have been invited by e-mail')).toBeInTheDocument();
+    // "The member has been invited by e-mail".
+    expect(await screen.findByText('The members have been invited by e-mail')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
   it('does not offer the internal system role in the invite dialog (#4368)', async () => {
@@ -205,7 +205,7 @@ describe('Users (settings)', () => {
     );
     const user = userEvent.setup();
     renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
-    await user.click(await screen.findByTitle('Invite users'));
+    await user.click(await screen.findByTitle('Invite members'));
 
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('combobox'));
@@ -233,7 +233,7 @@ describe('Users (settings)', () => {
     await screen.findByText('Alice Admin');
     expect(listGets).toBe(1);
 
-    await user.click(await screen.findByTitle('Invite users'));
+    await user.click(await screen.findByTitle('Invite members'));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /emails/i }), 'alice@example.com');
     await user.click(within(dialog).getByRole('combobox'));
@@ -275,7 +275,7 @@ describe('Users (settings)', () => {
     );
     const user = userEvent.setup();
     renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
-    await user.click(await screen.findByTitle('Invite users'));
+    await user.click(await screen.findByTitle('Invite members'));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: /emails/i }), 'alice@example.com');
     await user.click(within(dialog).getByRole('combobox'));
@@ -284,7 +284,7 @@ describe('Users (settings)', () => {
 
     // The invite dialog is still open, so the page behind it is aria-hidden.
     const alert = await screen.findByRole('alert', { hidden: true });
-    expect(alert).toHaveTextContent('No user was added. See the list below.');
+    expect(alert).toHaveTextContent('No member was added. See the list below.');
     // An MUI Alert carries its severity icon; the tinted box it replaces had none.
     expect(within(alert).getByTestId('ErrorOutlineIcon')).toBeInTheDocument();
   });
@@ -308,7 +308,7 @@ describe('Users (settings)', () => {
     renderSettingsRoute(<Users projectId={'00000001-0000-4000-8001-000000000000'} />, '/settings/users', { projectId: '00000001-0000-4000-8001-000000000000' });
     await screen.findByText('Alice Admin');
 
-    await user.type(screen.getByRole('textbox', { name: /search users/i }), 'zed');
+    await user.type(screen.getByRole('textbox', { name: /search members/i }), 'zed');
 
     // The member is on a page the browser never loaded: only the server knows it.
     expect(await screen.findByText('Zed Onpageseven')).toBeInTheDocument();

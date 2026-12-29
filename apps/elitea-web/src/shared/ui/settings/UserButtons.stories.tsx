@@ -42,19 +42,19 @@ export const DeletesByKeyboard: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
-    const button = canvas.getByRole('button', { name: 'Delete user' });
+    const button = canvas.getByRole('button', { name: 'Delete member' });
     await userEvent.tab();
     await expect(canvas.getByRole('button', { name: 'Edit role' })).toHaveFocus();
     await userEvent.tab();
     await expect(button).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    await body.findByRole('dialog', { name: 'Delete user' });
+    await body.findByRole('dialog', { name: 'Delete member' });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument());
     await expect(args.onDelete).not.toHaveBeenCalled();
     await expect(button).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    const dialog = await body.findByRole('dialog', { name: 'Delete user' });
+    const dialog = await body.findByRole('dialog', { name: 'Delete member' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await expect(args.onDelete).toHaveBeenCalledTimes(1);
   },
@@ -64,8 +64,8 @@ export const DeletesByKeyboard: Story = {
 export const SeveralUsers: Story = {
   args: { userIds: ['1', '2'] },
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete user' }));
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete user' });
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete member' }));
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete member' });
     await expect(dialog).toHaveTextContent('Are you sure you want to delete users?');
   },
 };
