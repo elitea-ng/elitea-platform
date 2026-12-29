@@ -9,7 +9,7 @@
 //! tools read it, so a name resolves against the tools of the latest request
 //! of this agent and never against everything the run has bound.
 //!
-//! A valid `call_tool` never reaches [`CallTool`]: the facade replaces it with
+//! A valid `call_tool` never reaches `CallTool`: the facade replaces it with
 //! the call of the real tool when the model's answer is read. What reaches it
 //! is a call that was refused, and it answers with the reason. Nothing runs.
 
