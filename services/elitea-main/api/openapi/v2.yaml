@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.2"
+  x-elitea-client-contract: "2.3"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -1630,7 +1630,7 @@ components:
         api_requests:
           type: integer
           format: int64
-          description: Billed requests in the period.
+          description: Billed requests in the period, model calls and metered tool operations together.
         daily:
           type: array
           description: |
@@ -1681,6 +1681,7 @@ components:
         api_requests:
           type: integer
           format: int64
+          description: Billed requests, model calls and metered tool operations together.
 
     UsageModelEntry:
       type: object
@@ -1732,6 +1733,7 @@ components:
         api_requests:
           type: integer
           format: int64
+          description: Billed requests, model calls and metered tool operations together.
 
     AnalyticsCostBreakdown:
       type: object
@@ -1859,6 +1861,12 @@ components:
         therefore an estimate. It is published under its own key so it cannot
         be confused with kpis.total_cost, which is what the billing path
         accounted.
+
+        Metered tool operations (web search, page reads, browser time) are in
+        the money too, at what the tool provider billed: tool_cost on the
+        totals, the daily, user and agent rows, and by_tool_operation per
+        provider and operation. A tool operation is not a model call and has
+        no tokens.
       required:
         [token_dimension_available, cost_dimension_available,
          cache_dimension_available, currency, priced_calls, unpriced_calls,
@@ -1919,6 +1927,25 @@ components:
         by_model_truncated:
           type: boolean
         by_user_truncated:
+          type: boolean
+        tool_cost_available:
+          type: boolean
+          description: >
+            True when the request log records metered tool operations at all
+            (shared migration 0174). It says nothing about whether the window
+            holds any: see totals.tool_calls. The totals, the daily rows, the
+            user rows and the agent rows include them; by_model does not,
+            because a tool operation is not a model.
+        by_tool_operation:
+          type: array
+          description: >
+            The tool spend per provider and operation, with the units each was
+            billed in, capped at 100 rows. Absent when tool_cost_available is
+            false. A refused call settles nothing and costs nothing; a search
+            that is retried can be charged twice.
+          items:
+            $ref: '#/components/schemas/AnalyticsEstimateToolOperation'
+        by_tool_operation_truncated:
           type: boolean
         agent_dimension_available:
           type: boolean
@@ -2681,6 +2708,18 @@ components:
           type: number
         total_cost:
           type: number
+          description: Model cost plus tool_cost.
+        tool_calls:
+          type: integer
+          format: int64
+          description: >
+            Metered tool operations the agent's runs settled. They are not
+            model calls and are not counted in calls.
+        tool_cost:
+          type: number
+          description: >
+            What the tool providers billed for tool_calls, an exact decimal,
+            already part of total_cost. Absent when there was none.
       description: >
         One agent's LLM spend in the window (issue #875), from
         gateway.llm_request_logs.execution_id resolved through
@@ -2756,7 +2795,22 @@ components:
           description: Completion tokens at the catalogue rate, an exact decimal.
         total_cost:
           type: number
-          description: input_cost plus output_cost, added in the database.
+          description: >
+            input_cost plus output_cost plus tool_cost, added in the database.
+            Present when a call is priced or a tool operation was billed.
+        tool_calls:
+          type: integer
+          format: int64
+          description: >
+            Metered tool operations (web search, page reads, browser time)
+            settled in this scope. They are not model calls, carry no
+            tokens, and are not counted in calls.
+        tool_cost:
+          type: number
+          description: >
+            What the tool providers billed for tool_calls, an exact decimal.
+            Billed, not estimated, and already part of total_cost. Absent when
+            there was no tool operation.
 
     AnalyticsEstimateModel:
       type: object
@@ -2828,6 +2882,20 @@ components:
           type: number
         total_cost:
           type: number
+          description: Model cost plus tool_cost.
+        tool_calls:
+          type: integer
+          format: int64
+          description: >
+            Metered tool operations (web search, page reads, browser time)
+            settled in this scope. They are not model calls, carry no
+            tokens, and are not counted in calls.
+        tool_cost:
+          type: number
+          description: >
+            What the tool providers billed for tool_calls, an exact decimal.
+            Billed, not estimated, and already part of total_cost. Absent when
+            there was no tool operation.
 
     AnalyticsEstimateDay:
       type: object
@@ -2854,6 +2922,50 @@ components:
           type: number
         total_cost:
           type: number
+          description: Model cost plus tool_cost.
+        tool_calls:
+          type: integer
+          format: int64
+          description: >
+            Metered tool operations (web search, page reads, browser time)
+            settled in this scope. They are not model calls, carry no
+            tokens, and are not counted in calls.
+        tool_cost:
+          type: number
+          description: >
+            What the tool providers billed for tool_calls, an exact decimal.
+            Billed, not estimated, and already part of total_cost. Absent when
+            there was no tool operation.
+
+    AnalyticsEstimateToolOperation:
+      type: object
+      description: >
+        The tool spend of one provider and operation in the window: what the
+        provider billed, and the units it billed them in.
+      required: [provider, operation, unit, operations, units, cost]
+      properties:
+        provider:
+          type: string
+          example: tavily
+        operation:
+          type: string
+          example: web_search
+          description: >
+            What was bought. Crawl and map are billed as page reads, so they
+            are part of the page-read operation.
+        unit:
+          type: string
+          description: What units counts (request, credit, page or second).
+        operations:
+          type: integer
+          format: int64
+          description: Settled operations. A refused call is not settled and costs nothing.
+        units:
+          type: integer
+          format: int64
+        cost:
+          type: number
+          description: What the provider billed, an exact decimal in USD.
 
     CredentialUseGrant:
       type: object

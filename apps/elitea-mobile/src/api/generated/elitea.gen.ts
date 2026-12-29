@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.2
+ * client contract:    2.3
  * operations sha256:  f40c983fcaba0eecf802b479e13018cd21511e1c03ff080af0329ed527b1c5c8
  */
 export interface paths {
@@ -6656,7 +6656,10 @@ export interface components {
             updated_at: string;
         };
         UsageDailyEntry: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Billed requests, model calls and metered tool operations together.
+             */
             api_requests: number;
             /** Format: int64 */
             completion_tokens: number;
@@ -6693,7 +6696,7 @@ export interface components {
         UsageDimensions: {
             /**
              * Format: int64
-             * @description Billed requests in the period.
+             * @description Billed requests in the period, model calls and metered tool operations together.
              */
             api_requests?: number;
             /** Format: int64 */
@@ -6729,7 +6732,10 @@ export interface components {
             usage_events_available: boolean;
         };
         UsageModelEntry: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Billed requests, model calls and metered tool operations together.
+             */
             api_requests: number;
             /** Format: int64 */
             completion_tokens: number;
