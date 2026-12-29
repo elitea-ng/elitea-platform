@@ -4313,6 +4313,33 @@ pub(crate) fn without_message_id(text: &str) -> &str {
     super::brief::without_tag(text)
 }
 
+/// Issue 4932: a message of the person's as the model reads it ends with one
+/// line, the platform's note of the date. Returns the text before that line
+/// and the line, after checking the line's form (the weekday is the date's, the
+/// zone is named), not its value: a run at midnight must not fail.
+pub(crate) fn split_date_note(text: &str) -> (&str, &str) {
+    let (person, note) = text
+        .rsplit_once('\n')
+        .unwrap_or_else(|| panic!("no note line in {text:?}"));
+    let inner = note
+        .strip_prefix("[Platform note, not part of the message: sent on ")
+        .and_then(|rest| rest.strip_suffix(").]"))
+        .unwrap_or_else(|| panic!("not a platform note: {note:?}"));
+    let (weekday, rest) = inner.split_once(", ").expect("weekday, date");
+    let (date, zone) = rest.split_once(" (").expect("date (zone");
+    let parsed = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").expect("a date");
+    assert_eq!(
+        chrono::Datelike::weekday(&parsed).to_string(),
+        weekday[..3].to_owned(),
+        "{note}"
+    );
+    assert!(
+        !zone.is_empty() && !zone.contains(['\n', '[', ']']),
+        "{note}"
+    );
+    (person, note)
+}
+
 fn last_message(body: &Value) -> &Value {
     body["messages"]
         .as_array()
@@ -8419,7 +8446,7 @@ async fn text_only_body_is_unchanged() {
     // A plain string, as before images existed: prompt caches key on it.
     // It opens with the message's id line (#1827), the same bytes each turn.
     assert_eq!(
-        without_message_id(user["content"].as_str().unwrap()),
+        without_message_id(split_date_note(user["content"].as_str().unwrap()).0),
         "Write notes and file a bug"
     );
     assert!(
@@ -8758,6 +8785,33 @@ async fn subagent_spend_uses_the_turn_execution_id() {
     // The sub-agent's prompt holds the environment, never the agent's own
     // instructions, and it is offered read-only tools only.
     let body: Value = serde_json::from_str(&child[0].body).unwrap();
+    // Issue 4932: the sub-agent's message carries the turn's date, the same
+    // note as the person's message of the parent.
+    let parent_body = llm
+        .iter()
+        .map(|req| serde_json::from_str::<Value>(&req.body).unwrap())
+        .find(|body| !is_child_request(body))
+        .unwrap();
+    let parent_note = split_date_note(
+        person_messages(&parent_body)[0]["content"]
+            .as_str()
+            .unwrap(),
+    )
+    .1;
+    let child_task = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| {
+            m["role"] == "user"
+                && m["content"]
+                    .as_str()
+                    .is_some_and(|t| t.contains("Summarise notes.txt"))
+        })
+        .expect("the child's task");
+    let (task, child_note) = split_date_note(child_task["content"].as_str().unwrap());
+    assert!(task.ends_with("Summarise notes.txt"), "{task}");
+    assert_eq!(child_note, parent_note);
     let system = body["messages"][0]["content"].as_str().unwrap();
     assert!(!system.contains("Be brief."), "{system}");
     assert!(system.contains("## Environment"), "{system}");
@@ -8956,7 +9010,7 @@ async fn recall_moves_to_the_tail_with_identical_text() {
             .position(|m| m["name"] == crate::d0::model::HOST_CONTEXT_NAME)
             .unwrap();
         assert_eq!(
-            without_message_id(messages[at + 1]["content"].as_str().unwrap()),
+            without_message_id(split_date_note(messages[at + 1]["content"].as_str().unwrap()).0),
             "Write notes and file a bug"
         );
     }
