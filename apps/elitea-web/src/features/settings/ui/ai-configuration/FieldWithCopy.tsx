@@ -16,9 +16,11 @@ import { t } from '@/shared/i18n';
 interface FieldWithCopyProps {
   label: string;
   value: string;
+  /** Names the value for a test that has to find it (or mask it: an id is new on every stack). */
+  valueTestId?: string;
 }
 
-export default memo(function FieldWithCopy({ label, value }: FieldWithCopyProps) {
+export default memo(function FieldWithCopy({ label, value, valueTestId }: FieldWithCopyProps) {
   const theme = useTheme();
   const handleCopy = useCallback(async () => {
     try {
@@ -40,6 +42,7 @@ export default memo(function FieldWithCopy({ label, value }: FieldWithCopyProps)
       <Typography
         variant="bodySmall"
         color="text.primary"
+        {...(valueTestId === undefined ? {} : { 'data-testid': valueTestId })}
         sx={{
           overflow: 'hidden',
           textOverflow: 'ellipsis',

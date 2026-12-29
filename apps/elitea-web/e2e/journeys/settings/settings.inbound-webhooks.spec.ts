@@ -26,9 +26,9 @@ import { createInboundTrigger, revokeInboundTrigger } from '../../fixtures/pipel
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-const PAGE = `${BASE_URL}/app/settings/inbound-webhooks`;
+const PAGE = `${BASE_URL}/app/settings/webhooks?tab=incoming`;
 
-test('Settings/inbound-webhooks lists a webhook and says in words why it cannot run without asking', async ({ page }, testInfo) => {
+test('Settings/webhooks (Incoming) lists a webhook and says in words why it cannot run without asking', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   const request = page.request;
   const agentName = `${AUTOTEST_PREFIX}inbound-hooks-${testInfo.project.name.replace(/[^a-z0-9]+/gi, '').toLowerCase()}-${String(Date.now())}`;

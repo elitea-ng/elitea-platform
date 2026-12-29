@@ -222,15 +222,15 @@ test.describe('personal access token expiry notices', () => {
       }
 
       /* ── PATX1's UI half (ELITEA-0751) ─────────────────────────────────
-       * The row renders on Settings › Notifications and its action link
+       * The row renders on the Notifications page and its action link
        * points at Settings › Tokens — the resolver `routes.ts` already had,
        * now with a producer feeding it.
        * ──────────────────────────────────────────────────────────────── */
-      await page.goto(`${BASE_URL}/app/settings/notifications`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE_URL}/app/notifications`, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('sidebar-collapse-toggle')).toBeVisible({ timeout: 30_000 });
       const row = page.getByText(eligibleName, { exact: false }).first();
       await expect(row).toBeVisible({ timeout: 20_000 });
-      const link = page.getByRole('link', { name: 'Manage Personal Access Tokens' }).first();
+      const link = page.getByRole('link', { name: 'Manage tokens' }).first();
       await expect(link).toBeVisible({ timeout: 10_000 });
       await expect(link).toHaveAttribute('href', /\/settings\/tokens$/);
     } finally {
@@ -253,18 +253,13 @@ test.describe('personal access token expiry notices', () => {
       await runExpiryPass('26h');
       expect(expiryNoticesFor(await readNotifications(request), name)).toHaveLength(1);
 
-      await page.goto(`${BASE_URL}/app/settings/notifications`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE_URL}/app/notifications`, { waitUntil: 'domcontentloaded' });
       await expect(page.getByText(name, { exact: false }).first()).toBeVisible({ timeout: 30_000 });
 
-      // The link opens in a new tab (`isNewTab: true`, LegacyNotificationMessage's
-      // own contract for this event type), so the destination is the popup's
-      // URL and not this page's.
-      const opened = page.context().waitForEvent('page');
-      await page.getByRole('link', { name: 'Manage Personal Access Tokens' }).first().click();
-      const tokensTab = await opened;
-      await tokensTab.waitForLoadState('domcontentloaded');
-      expect(tokensTab.url()).toContain('/settings/tokens');
-      await tokensTab.close();
+      // The row's link opens the tokens page in the same tab; a plain click
+      // is handled in the app (the whole row is the link).
+      await page.getByRole('link', { name: 'Manage tokens' }).first().click();
+      await expect(page).toHaveURL(/\/settings\/tokens/, { timeout: 15_000 });
     } finally {
       if (token !== undefined) await deleteToken(request, token.id);
     }

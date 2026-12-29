@@ -105,6 +105,7 @@ const AdminPermissionTrimming = lazyRouteComponent(() => import('./PermissionTri
 const AdminBudgets = lazyRouteComponent(() => import('./Budgets'), 'AdminBudgets');
 const AdminBranding = lazyRouteComponent(() => import('./Branding'), 'AdminBranding');
 const AdminEmail = lazyRouteComponent(() => import('./Email'), 'AdminEmail');
+const AdminAiInstructions = lazyRouteComponent(() => import('./AiInstructions'), 'AdminAiInstructions');
 // Break-glass, since R3.10a (issue 2541).
 const AdminBreakGlass = lazyRouteComponent(() => import('./BreakGlass'), 'AdminBreakGlass');
 const AdminBreakGlassRequest = lazyRouteComponent(() => import('./BreakGlass'), 'AdminBreakGlassRequest');
@@ -281,11 +282,7 @@ const budgetsRoute = pageRoute('/budgets', AdminBudgets);
  * row and points here instead of rendering the generic form over the same
  * keys.
  */
-const brandingRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/branding',
-  component: AdminBranding,
-});
+const brandingRoute = pageRoute('/branding', AdminBranding);
 
 /**
  * Console › E-mail (gap G7). The relay this deployment sends invitations and
@@ -330,6 +327,7 @@ const accessHistoryRoute = pageRoute('/security/access-history', AdminAccessHist
 const adminRouteTree = rootRoute.addChildren([
   brandingRoute,
   emailRoute,
+  pageRoute('/ai-instructions', AdminAiInstructions),
   indexRoute,
   usersRoute,
   auditTrailRoute,

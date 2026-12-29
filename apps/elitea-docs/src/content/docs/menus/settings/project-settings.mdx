@@ -1,13 +1,17 @@
 ---
 title: "Project settings"
-description: "General project info, project context, the project secret vault, and member management."
+description: "General project info and the connection block, project context, the project secret vault, webhooks, action rules, and member management."
 ---
 
-Project settings cover the parts of a project every member shares: its identity, its background context, its secrets, and who belongs to it.
+Project settings cover the parts of a project every member shares: its identity, its background context, its secrets, its webhooks and action rules, and who belongs to it. They sit in the **Project** and **Build and connect** groups of the Settings menu. Analytics, monitoring, the agent workforce and security are in **Insight and governance**; see the [Settings overview](/menus/settings/settings-overview).
 
 ## General
 
-Settings › General shows the project's icon, name, and teammate count (hidden for the Public project), plus connection details for OpenAI-compatible clients — an `OpenAI-BaseURL`, server URL, and project ID you can copy for external tooling.
+Settings › General shows the project's icon, name, and teammate count (hidden for the Public project), then the **Connection** section.
+
+### Connection
+
+**Connection** holds how to call the project from outside: the `OpenAI-BaseURL`, the server URL and the project ID, which you can copy, and ready-made code samples for the model you choose. It is the only place these details live. [AI Providers](/menus/settings/ai-providers) links to it, and the address `/settings/project-general#connection` opens General scrolled to it.
 
 {/* source: apps/elitea-web/src/pages/settings/DefaultModules.tsx, apps/elitea-web/src/shared/api/defaultModules.ts */}
 
@@ -82,24 +86,37 @@ The link names the project the secret belongs to. If another project is selected
 
 A call that still sends a `value` argument is refused with `CREDENTIALS_VIA_FORM`, the code the agent builder uses for raw credentials, and the value is not stored. The refusal includes the link but never repeats the value. If a value was sent this way, treat it as exposed: replace it here and rotate it where it was issued.
 
-## Users
+## Members
 
-Settings › Users lists project members with their role and last login; it is hidden for a personal project. Only Admin can invite, edit roles for, or remove members.
+Settings › **Members** (the address stays `/settings/users`) lists project members with their role and last login; it is hidden for a personal project. Only Admin can invite, edit roles for, or remove members.
 
 <Steps>
-  <Step title="Invite">Select **+ Invite users**, enter one or more email addresses (comma-separated), and pick one or more roles. Each person who becomes a member gets a notification that links to the project (see [Notifications](/menus/settings/notifications#what-triggers-a-notification)). The role list does not offer the internal `system` role. An address that is already a member is reported in the list under the form (**Already a member**) and in a message above the table. After an invite the member list is read once.</Step>
+  <Step title="Invite">Select **+ Invite members**, enter one or more email addresses (comma-separated), and pick one or more roles. Each person who becomes a member gets a notification that links to the project (see [Notifications](/menus/notifications#what-triggers-a-notification)). The role list does not offer the internal `system` role. An address that is already a member is reported in the list under the form (**Already a member**) and in a message above the table. After an invite the member list is read once.</Step>
   <Step title="Search">The search box asks the server, so it finds a member on any page of the list, by name or email address (not by role). The total and the pages follow the match.</Step>
-  <Step title="Adjust roles">Edit a single user's roles, or select several and batch-edit them together. A role change replaces the roles you can pick; the internal `system` role is never given or taken by it, so a member who holds it keeps it.</Step>
-  <Step title="Remove">Delete a user individually or in a batch, with confirmation.</Step>
+  <Step title="Adjust roles">Edit a single member's roles, or select several and batch-edit them together. A role change replaces the roles you can pick; the internal `system` role is never given or taken by it, so a member who holds it keeps it.</Step>
+  <Step title="Remove">Delete a member individually or in a batch, with confirmation.</Step>
 </Steps>
 
-Available roles are System, Admin, Editor, Viewer, and Monitor; a user can hold more than one.
+Available roles are System, Admin, Editor, Viewer, and Monitor; a member can hold more than one.
+
+## Webhooks
+
+Settings › **Webhooks** has two tabs, chosen by `?tab=outgoing` or `?tab=incoming` in the address:
+
+- **Outgoing** is the registry of webhooks the platform sends to your systems. Adding, editing, rotating the signing secret and deleting need webhook rights; the signing secret is shown once.
+- **Incoming** lists the webhooks others call to start a run. Every member sees their own; a project manager sees everyone's. See [The Inbound webhooks page](/how-tos/credentials-toolkits/inbound-webhooks-page).
+
+The old address `/settings/inbound-webhooks` opens the **Incoming** tab.
+
+## Action rules
+
+Settings › **Action rules** has two tabs, `?tab=http` and `?tab=database`: the allow-lists that a pipeline's HTTP node and database node are checked against. Each tab keeps its own rights: a person who may manage the rules can add, edit and switch them; a person who may only list them sees the names and whether each is on; a person with neither sees a notice. The old addresses `/settings/http-actions` and `/settings/db-actions` open the matching tab.
 
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="Project Context tab is missing">It only appears in the Public project, and requires view permission.</Accordion>
-  <Accordion title="Secrets or Users sections are missing">Your role does not include access — ask a project admin.</Accordion>
+  <Accordion title="Secrets or Members sections are missing">Your role does not include access — ask a project admin.</Accordion>
   <Accordion title="A deleted secret broke a credential">Recreate the secret under the same name, or update the credential to a new one.</Accordion>
 </AccordionGroup>
 

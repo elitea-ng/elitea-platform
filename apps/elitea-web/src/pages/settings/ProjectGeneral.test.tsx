@@ -13,7 +13,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
@@ -103,7 +103,7 @@ describe('Settings › General — project identity edit gate', () => {
   });
 });
 
-// #3716: the page has a Default Modules section after AI Configurations; Agent & Pipeline Builder is one of its rows,
+// #3716: the page has a Default Modules section after Connection; Agent & Pipeline Builder is one of its rows,
 // as in v1, not a section of its own.
 describe('Settings › General — Default Modules section (#3716)', () => {
   it('renders Default Modules in place of the Agent & Pipeline Builder section', async () => {
@@ -112,8 +112,34 @@ describe('Settings › General — Default Modules section (#3716)', () => {
     expect(await screen.findByTestId('default-modules-section')).toBeInTheDocument();
     expect(screen.getByText('Default Modules')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-pipeline-builder-section')).toBeNull();
-    const sections = [...document.querySelectorAll('[data-testid$="-section"], [data-testid="ai-configurations"]')]
+    const sections = [...document.querySelectorAll('[data-testid$="-section"]')]
       .map((node) => node.getAttribute('data-testid'));
-    expect(sections.indexOf('default-modules-section')).toBe(sections.indexOf('ai-configurations') + 1);
+    expect(sections.indexOf('default-modules-section')).toBe(sections.indexOf('connection-section') + 1);
+  });
+});
+
+// The connection details and call samples live ONLY here (anchor `connection`); AI Providers links to it.
+describe('Settings › General — Connection section', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('is open on arrival and holds the connection panel with the project id', async () => {
+    grant(['models.project_context.edit']);
+    mount('Team Alpha');
+    const panel = await screen.findByTestId('project-connection-panel');
+    expect(panel).toHaveAttribute('id', 'connection');
+    expect(panel).toHaveTextContent('00000007-0000-4000-8001-000000000000');
+  });
+
+  it('scrolls to the connection block when the address says #connection, and not otherwise', async () => {
+    const scroll = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scroll;
+    grant(['models.project_context.edit']);
+    mount('Team Alpha');
+    await screen.findByTestId('project-connection-panel');
+    expect(scroll).not.toHaveBeenCalled();
+    window.history.replaceState(null, '', '/#connection');
+    mount('Team Alpha');
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(scroll.mock.contexts.at(-1)).toHaveAttribute('id', 'connection');
   });
 });

@@ -59,7 +59,7 @@ export const removeDuplicateModels = <T extends { id?: string; name?: string; pr
  * platform sends. A model with no capability set keeps an all-false map, which
  * the filters below drop, so the section stays hidden.
  */
-function toCapabilityMap(model: CatalogueModel): Record<string, boolean> {
+export function toCapabilityMap(model: CatalogueModel): Record<string, boolean> {
   if (model.capabilities && typeof model.capabilities === 'object') {
     return model.capabilities;
   }

@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const HELP_CENTER_PAGE = `${BASE_URL}/app/help-center`;
-const PERSONALIZATION_PAGE = `${BASE_URL}/app/settings/personalization`;
+const PERSONALIZATION_PAGE = `${BASE_URL}/app/settings/preferences`;
 
 const CARD_TESTIDS = {
   documentation: 'resources-documentation-card',

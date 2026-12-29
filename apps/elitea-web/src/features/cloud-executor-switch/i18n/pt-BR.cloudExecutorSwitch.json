@@ -14,7 +14,7 @@
   "features.cloudExecutorSwitch.option.defaultOn": "O padrão é ativado",
   "features.cloudExecutorSwitch.option.off": "Desativado",
   "features.cloudExecutorSwitch.option.on": "Ativado",
-  "features.cloudExecutorSwitch.platformOff": "O executor na nuvem está desativado para este deployment, então Enviar para a nuvem fica desativado em todos os projetos. Um administrador pode ativá-lo em Admin, Configuração, Executor na nuvem.",
+  "features.cloudExecutorSwitch.platformOff": "O executor na nuvem está desativado para este deployment, então Enviar para a nuvem fica desativado em todos os projetos. Um administrador pode ativá-lo em Console › Plataforma › Aplicativos cliente › Configurações.",
   "features.cloudExecutorSwitch.project.section": "Enviar para a nuvem (executor na nuvem)",
   "features.cloudExecutorSwitch.readOnly.project": "Somente um administrador do projeto pode alterar isso.",
   "features.cloudExecutorSwitch.source.default": "Seguindo o padrão dos projetos",
