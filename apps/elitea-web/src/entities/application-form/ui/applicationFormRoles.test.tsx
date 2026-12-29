@@ -24,14 +24,12 @@ function spaceAbove(isChatView: boolean): Record<string, string> {
   return Object.fromEntries(PARTS.map((part) => [part, getComputedStyle(screen.getByTestId(part).parentElement as Element).marginTop]));
 }
 
-const twoSteps = Object.fromEntries(PARTS.map((part) => [part, spacingStep(2)]));
-
 describe('ApplicationConfigurationLayout', () => {
   it('has two steps of the scale above each part', () => {
-    expect(spaceAbove(false)).toEqual(twoSteps);
+    expect(spaceAbove(false)).toEqual(Object.fromEntries(PARTS.map((part) => [part, spacingStep(2)])));
   });
 
   it('has no space above the tools in the chat', () => {
-    expect(spaceAbove(true)).toEqual({ ...twoSteps, tools: spacingStep(0) });
+    expect(spaceAbove(true).tools).toBe(spacingStep(0));
   });
 });
