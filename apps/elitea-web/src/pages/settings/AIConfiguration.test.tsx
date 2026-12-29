@@ -58,7 +58,7 @@ const MODEL = {
   data: { name: 'gpt-4o', ai_credentials: { elitea_title: 'main_openai', private: false } },
 };
 
-function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown[]>; failList?: number; permissionsAfter?: Promise<void>; onList?: () => void } = {}): void {
+function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown[]>; failList?: number; permissionsAfter?: Promise<void>; onList?: () => void; ownModels?: boolean } = {}): void {
   const rows = options.rows ?? { ai_credentials: [PROVIDER], llm: [MODEL] };
   server.use(
     http.get(`${BASE}/configurations/models/${PROJECT_ID}`, ({ request }) =>
@@ -71,6 +71,8 @@ function mockBackend(options: { canEdit?: boolean; rows?: Record<string, unknown
       options.onList?.();
       return HttpResponse.json({ total: items.length, items });
     }),
+    // Stated here: the generated default answers this one at random, and the page offers "Add" by it.
+    http.get(`${BASE}/elitea_core/runtime_capabilities`, () => HttpResponse.json({ allow_project_own_llms: options.ownModels ?? true })),
     http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT_ID}`, async () => {
       await options.permissionsAfter;
       return HttpResponse.json(options.canEdit === false ? [] : [{ name: PERMISSIONS.configuration.update, enabled: true }]);
@@ -180,6 +182,16 @@ describe('AI Providers', () => {
     for (const prefix of ['model-edit-', 'model-remove-', 'model-default-', 'provider-edit-', 'provider-remove-', 'provider-add-model-', 'configuration-revalidate-']) {
       expect(document.querySelector(`[data-testid^="${prefix}"]`), prefix).toBeNull();
     }
+  });
+
+  it('offers the request instead of "Add" when the deployment keeps models at the platform level', async () => {
+    mockBackend({ ownModels: false });
+    renderPage();
+
+    expect(await screen.findByTestId('ai-providers-platform-level')).toHaveTextContent(/platform level/i);
+    expect(screen.getByRole('button', { name: 'Request a model connection' })).toBeInTheDocument();
+    expect(screen.queryByTestId('add-open')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ai-providers-read-only')).not.toBeInTheDocument();
   });
 
   it('shows a first-run state with a way to connect a provider when the project has none', async () => {
