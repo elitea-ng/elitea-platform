@@ -69,7 +69,14 @@ const EXTENSIONS = ['', '.tsx', '.ts', '.jsx', '.js', '/index.ts', '/index.tsx',
 
 // ── reading one file ────────────────────────────────────────────────────────
 
-const TYPE_KEYS = new Set(['typeAnnotation', 'typeParameters', 'typeArguments', 'returnType', 'superTypeArguments', 'implements']);
+const TYPE_KEYS = new Set([
+  'typeAnnotation',
+  'typeParameters',
+  'typeArguments',
+  'returnType',
+  'superTypeArguments',
+  'implements',
+]);
 
 /** Visits each node that is not a type. The visitor returns false to stay out of a node. */
 function walk(node, visit, parent = null, key = null) {
@@ -115,7 +122,8 @@ function drawnBy(node) {
 function wrapsOne(node, name, others) {
   let wraps = false;
   walk(node, (n) => {
-    if (n.type === 'JSXElement' && n.openingElement.name.name === name) wraps ||= drawnBy(n).some((inner) => inner !== name && others.has(inner));
+    if (n.type === 'JSXElement' && n.openingElement.name.name === name)
+      wraps ||= drawnBy(n).some((inner) => inner !== name && others.has(inner));
     return !wraps;
   });
   return wraps;
@@ -137,7 +145,8 @@ function lazyTarget(node) {
   let name = node.arguments[1]?.value ?? 'default';
   walk(node.arguments[0], (n) => {
     if (n.type === 'ImportExpression' && typeof n.source.value === 'string') from = n.source.value;
-    if (n.type === 'Property' && n.key.name === 'default' && n.value.type === 'MemberExpression') name = n.value.property.name;
+    if (n.type === 'Property' && n.key.name === 'default' && n.value.type === 'MemberExpression')
+      name = n.value.property.name;
   });
   return from && { from, name };
 }
@@ -179,7 +188,12 @@ function readModule(path, text) {
     if (node.importKind === 'type' || node.exportKind === 'type') continue;
     if (node.type === 'ImportDeclaration') {
       for (const spec of node.specifiers) {
-        const name = spec.type === 'ImportSpecifier' ? nameOf(spec.imported) : spec.type === 'ImportDefaultSpecifier' ? 'default' : '*';
+        const name =
+          spec.type === 'ImportSpecifier'
+            ? nameOf(spec.imported)
+            : spec.type === 'ImportDefaultSpecifier'
+              ? 'default'
+              : '*';
         if (spec.importKind !== 'type') file.imports.set(spec.local.name, { from: node.source.value, name });
       }
     } else if (node.type === 'ExportAllDeclaration') {
@@ -214,8 +228,10 @@ function routesIn(program, text, file) {
   const makers = new Map();
   const variables = new Map();
   const functions = [];
-  const add = (call, route) => routes.push({ variable: variables.get(call), line: call.loc.start.line, start: call.start, ...route });
-  const address = (node) => (node ? (typeof node.value === 'string' ? node.value : text.slice(node.start, node.end)) : 'no path');
+  const add = (call, route) =>
+    routes.push({ variable: variables.get(call), line: call.loc.start.line, start: call.start, ...route });
+  const address = (node) =>
+    node ? (typeof node.value === 'string' ? node.value : text.slice(node.start, node.end)) : 'no path';
   const optionsOf = (options) => {
     if (options?.type !== 'ObjectExpression') return { unread: true };
     const parentRoute = propertyOf(options, 'getParentRoute');
@@ -227,7 +243,11 @@ function routesIn(program, text, file) {
   };
   walk(program, (node, parent) => {
     if (node.type === 'VariableDeclarator' && node.init) variables.set(node.init, node.id.name);
-    if (isFunction(node)) functions.push({ node, name: node.id?.name ?? (parent.type === 'VariableDeclarator' ? parent.id.name : undefined) });
+    if (isFunction(node))
+      functions.push({
+        node,
+        name: node.id?.name ?? (parent.type === 'VariableDeclarator' ? parent.id.name : undefined),
+      });
     if (node.type !== 'CallExpression') return;
     const { callee } = node;
     if (callee.type === 'CallExpression' && FILE_ROUTES.has(callee.callee.name)) {
@@ -236,23 +256,43 @@ function routesIn(program, text, file) {
     if (callee.name !== 'createRoute') return;
     const options = optionsOf(node.arguments[0]);
     const maker = functions.findLast(
-      (f) => f.node.start < node.start && node.end <= f.node.end && f.node.params.some((p) => p.name === options.component?.name),
+      (f) =>
+        f.node.start < node.start &&
+        node.end <= f.node.end &&
+        f.node.params.some((p) => p.name === options.component?.name),
     );
     if (options.component?.type === 'Identifier' && maker?.name) {
       const index = (value) => maker.node.params.findIndex((p) => p.name === value?.name);
       const path = propertyOf(node.arguments[0], 'path');
-      makers.set(maker.name, { component: index(options.component), path: index(path), parent: options.parent, line: node.loc.start.line });
+      makers.set(maker.name, {
+        component: index(options.component),
+        path: index(path),
+        parent: options.parent,
+        line: node.loc.start.line,
+      });
     } else {
-      add(node, { at: address(node.arguments[0]?.properties && (propertyOf(node.arguments[0], 'path') ?? propertyOf(node.arguments[0], 'id'))), ...options });
+      add(node, {
+        at: address(
+          node.arguments[0]?.properties &&
+            (propertyOf(node.arguments[0], 'path') ?? propertyOf(node.arguments[0], 'id')),
+        ),
+        ...options,
+      });
     }
   });
   walk(program, (node) => {
     const maker = node.type === 'CallExpression' && makers.get(node.callee.name);
-    if (maker) add(node, { at: address(node.arguments[maker.path]), component: node.arguments[maker.component], parent: maker.parent });
+    if (maker)
+      add(node, {
+        at: address(node.arguments[maker.path]),
+        component: node.arguments[maker.component],
+        parent: maker.parent,
+      });
   });
   for (const [name, maker] of makers) {
     // Its calls in other files would not be seen.
-    if (file.exports.has(name)) routes.push({ at: `the routes of ${name}()`, line: maker.line, start: 0, unread: true });
+    if (file.exports.has(name))
+      routes.push({ at: `the routes of ${name}()`, line: maker.line, start: 0, unread: true });
   }
   return routes;
 }
@@ -332,7 +372,8 @@ function resultsOf(node) {
   const results = [];
   const add = (value) => {
     if (value?.type === 'ConditionalExpression') [value.consequent, value.alternate].forEach(add);
-    else if (value?.type === 'LogicalExpression') [...(value.operator === '&&' ? [] : [value.left]), value.right].forEach(add);
+    else if (value?.type === 'LogicalExpression')
+      [...(value.operator === '&&' ? [] : [value.left]), value.right].forEach(add);
     else results.push(value);
   };
   if (component.body.type !== 'BlockStatement') add(component.body);
@@ -402,7 +443,8 @@ function routeComponent(reader, path, route) {
     return reader.declared(path, node.name) ?? `${node.name} is not found`;
   }
   const lazy = lazyTarget(node);
-  if (lazy) return reader.exported(reader.fileOf(path, lazy.from), lazy.name) ?? `${lazy.name} of ${lazy.from} is not found`;
+  if (lazy)
+    return reader.exported(reader.fileOf(path, lazy.from), lazy.name) ?? `${lazy.name} of ${lazy.from} is not found`;
   // A component written in place, or a call around one: `memo(Page)`.
   if (isFunction(node) || node.type === 'CallExpression') return { path, name: `the component of ${route.at}`, node };
   return 'its component is not a name, a lazy import or a function';
@@ -448,7 +490,9 @@ export function findPages(tree) {
     const { routes } = reader.moduleOf(path);
     const drawsPage = new Map();
     for (const route of routes.toSorted((a, b) => a.start - b.start)) {
-      const parent = routes.findLast((r) => r.variable !== undefined && r.variable === route.parent && r.start < route.start);
+      const parent = routes.findLast(
+        (r) => r.variable !== undefined && r.variable === route.parent && r.start < route.start,
+      );
       // A child in the outlet of a page is a part of that page.
       const inPage = drawsPage.get(parent) === true;
       const found = inPage ? null : readRoute(reader, path, route);
@@ -456,7 +500,13 @@ export function findPages(tree) {
       if (found?.why) unresolved.push({ path, line: route.line, at: route.at, why: found.why });
       if (!found?.page) continue;
       const key = keyOf(found.page);
-      const page = pages.get(key) ?? { path: found.page.path, name: found.page.name, line: found.page.node.loc.start.line, at: [], on: false };
+      const page = pages.get(key) ?? {
+        path: found.page.path,
+        name: found.page.name,
+        line: found.page.node.loc.start.line,
+        at: [],
+        on: false,
+      };
       page.at.push(route.at);
       page.on ||= found.on;
       pages.set(key, page);

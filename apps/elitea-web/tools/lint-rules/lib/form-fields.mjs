@@ -30,7 +30,8 @@ export function muiNames(parts) {
       for (const spec of node.specifiers) {
         if (spec.type === 'ImportNamespaceSpecifier') namespaces.set(spec.local.name, own);
         const imported = importedName(spec);
-        if (own ? imported === 'default' || imported === own : parts.has(imported)) names.set(spec.local.name, own ?? imported);
+        if (own ? imported === 'default' || imported === own : parts.has(imported))
+          names.set(spec.local.name, own ?? imported);
       }
     },
     /** The MUI part that a JSX name draws, or null. */
@@ -68,7 +69,9 @@ function isSearch(value) {
   if (value.type === 'ConditionalExpression') return isSearch(value.consequent) || isSearch(value.alternate);
   if (value.type === 'LogicalExpression') return isSearch(value.left) || isSearch(value.right);
   if (value.type === 'Literal') return isSearchText(value.value);
-  return value.type === 'TemplateLiteral' && value.expressions.length === 0 && isSearchText(value.quasis[0]?.value.cooked);
+  return (
+    value.type === 'TemplateLiteral' && value.expressions.length === 0 && isSearchText(value.quasis[0]?.value.cooked)
+  );
 }
 
 /** Inspect only direct properties of object literals. */

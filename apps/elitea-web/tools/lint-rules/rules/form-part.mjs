@@ -16,25 +16,45 @@ import { INPUT_PARTS, carriesSearch, muiNames, unwrap } from '../lib/form-fields
 
 const EXTEND = 'in shared/ui';
 const MESSAGES = {
-  'mui-field':
-    `use InputBase from shared/ui/InputBase: shape="framed" draws the outlined field of the screens of today, shape="bare" a field with no border; if it is not enough, extend InputBase ${EXTEND}`,
-  'mui-select':
-    `use SingleSelect from shared/ui/SingleSelect, or MultiSelect from shared/ui/MultiSelect for several values: field={{ shape: 'framed' }} draws the outlined list of the screens of today; if it is not enough, extend it ${EXTEND}`,
-  'mui-radio':
-    `use RadioButtonGroup from shared/ui/RadioButtonGroup: direction="column" puts the options in a column; if it is not enough, extend RadioButtonGroup ${EXTEND}`,
-  'raw-field':
-    `an HTML field comes from shared/ui: InputBase for a text, with shape="bare" for no border, and SingleSelect for a list; if they are not enough, extend them ${EXTEND}`,
-  'form-section-copy':
-    `a form section with a heading is FormSection from shared/ui/form-section; if it is not enough, extend FormSection ${EXTEND}`,
+  'mui-field': `use InputBase from shared/ui/InputBase: shape="framed" draws the outlined field of the screens of today, shape="bare" a field with no border; if it is not enough, extend InputBase ${EXTEND}`,
+  'mui-select': `use SingleSelect from shared/ui/SingleSelect, or MultiSelect from shared/ui/MultiSelect for several values: field={{ shape: 'framed' }} draws the outlined list of the screens of today; if it is not enough, extend it ${EXTEND}`,
+  'mui-radio': `use RadioButtonGroup from shared/ui/RadioButtonGroup: direction="column" puts the options in a column; if it is not enough, extend RadioButtonGroup ${EXTEND}`,
+  'raw-field': `an HTML field comes from shared/ui: InputBase for a text, with shape="bare" for no border, and SingleSelect for a list; if they are not enough, extend them ${EXTEND}`,
+  'form-section-copy': `a form section with a heading is FormSection from shared/ui/form-section; if it is not enough, extend FormSection ${EXTEND}`,
 };
 
 const SELECT_PARTS = new Set(['Select', 'NativeSelect']);
 const BLOCK_PARTS = new Set(['Box', 'Stack', 'Paper']);
-const MUI_PARTS = new Set([...INPUT_PARTS, ...SELECT_PARTS, ...BLOCK_PARTS, 'RadioGroup', 'Typography', 'Autocomplete']);
+const MUI_PARTS = new Set([
+  ...INPUT_PARTS,
+  ...SELECT_PARTS,
+  ...BLOCK_PARTS,
+  'RadioGroup',
+  'Typography',
+  'Autocomplete',
+]);
 /** The field components of shared/ui: two of them under a heading are a form section too. */
-const SHARED_FIELDS = new Set(['InputBase', 'SingleSelect', 'MultiSelect', 'RadioButtonGroup', 'BaseSwitch', 'BaseCheckbox']);
+const SHARED_FIELDS = new Set([
+  'InputBase',
+  'SingleSelect',
+  'MultiSelect',
+  'RadioButtonGroup',
+  'BaseSwitch',
+  'BaseCheckbox',
+]);
 const SHARED_UI_RE = /(^|\/)shared\/ui(\/|$)/;
-const NOT_TEXT = new Set(['file', 'checkbox', 'radio', 'hidden', 'range', 'color', 'button', 'submit', 'reset', 'image']);
+const NOT_TEXT = new Set([
+  'file',
+  'checkbox',
+  'radio',
+  'hidden',
+  'range',
+  'color',
+  'button',
+  'submit',
+  'reset',
+  'image',
+]);
 const HEADING_RE = /^h[2-4]$/;
 
 const attributeOf = (element, name) =>
