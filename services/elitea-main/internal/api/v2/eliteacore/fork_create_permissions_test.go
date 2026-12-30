@@ -129,3 +129,8 @@ func TestForkAnswersAFailedPermissionReadWithARefusal(t *testing.T) {
 		t.Fatalf("status = %d, want 403", recorder.Code)
 	}
 }
+
+// allowForkCreates is the answer of a caller who holds every create permission.
+// The fork tests that are not about the check build their handler with it: a
+// handler built with no check refuses a body that carries skills or toolkits.
+func allowForkCreates(*http.Request, string) (bool, error) { return true, nil }

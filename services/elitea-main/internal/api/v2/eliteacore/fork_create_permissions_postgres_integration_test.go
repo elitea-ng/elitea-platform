@@ -61,7 +61,7 @@ func TestForkRefusalWritesNothingToTheTables(t *testing.T) {
 
 // A caller who holds every create permission forks the same bodies: the check
 // does not take away what the permissions give.
-func TestForkWithTheCreatePermissionsWritesTheSkillAndTheToolkit(t *testing.T) {
+func TestForkWithTheCreatePermissionsWritesTheToolkit(t *testing.T) {
 	pool := newImportLinkPool(t)
 	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(
 		func(*http.Request, string) (bool, error) { return true, nil }, true))
@@ -72,7 +72,9 @@ func TestForkWithTheCreatePermissionsWritesTheSkillAndTheToolkit(t *testing.T) {
 		t.Fatalf("status = 403 for a caller who holds the permissions; body=%s", recorder.Body.String())
 	}
 	after := forkRowCounts(t, pool)
-	if after["applications"] == 0 || after["elitea_tools"] == 0 {
-		t.Errorf("rows after the fork = %v, want an application and a toolkit", after)
+	// The application in the body has no version, so the fork writes no application.
+	// The toolkit is the row that only the create permission lets through.
+	if after["elitea_tools"] == 0 {
+		t.Errorf("rows after the fork = %v, want a toolkit", after)
 	}
 }
