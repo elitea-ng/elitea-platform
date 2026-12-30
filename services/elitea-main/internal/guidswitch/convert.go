@@ -420,18 +420,7 @@ SELECT format('%I.%I', n.nspname, s.relname)
 func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc sqlCtx, notNull bool) (map[string]int64, error) {
 	ident := pgx.Identifier{c.Column}.Sanitize()
 	counts := map[string]int64{}
-	var cond string
-	if c.Class == ClassArray {
-		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(%[1]s) AS element WHERE %[2]s IS NULL)`,
-			ident, c.guidSQL(sc, "element"))
-	} else {
-		// 0 is "no object" (the platform, all versions): it becomes NULL and is not
-		// a number without an object.
-		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND %[2]s IS NULL`, ident, c.guidSQL(sc, ident))
-		if c.namesPeopleForGood(notNull) {
-			cond += ` AND ` + deletedPersonSQL(ident) + ` IS NULL`
-		}
-	}
+	cond := c.orphanSQL(sc, notNull)
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
 		return nil, fmt.Errorf("count the numbers without an object in %s.%s: %w", qualified, c.Column, err)

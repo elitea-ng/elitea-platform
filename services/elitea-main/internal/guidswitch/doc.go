@@ -29,6 +29,9 @@
 //     tables are still converted. It is also the number-to-GUID record of
 //     decision 10.
 //  3. Plug-in steps in Options.Before (for example closing paused runs).
+//     After them the step "orphans" (orphans.go) removes the rows of shared tables
+//     whose rule is remove-row, with the rows of other shared tables that belong
+//     to them, while the foreign keys still tell which ones do.
 //  4. drop. Every foreign key and check constraint that touches a moving
 //     column, every trigger and index whose definition names one, and every
 //     view that depends on one is written to elitea_switch.saved and dropped.
