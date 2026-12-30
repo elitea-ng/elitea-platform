@@ -81,8 +81,10 @@ type idp struct {
 	metadata func(host, path string) (int, string)
 	token    url.Values
 	delay    time.Duration
-	slowHost string
-	slowPath string
+	// exchangeDelay, when set, replaces delay for the token POST only.
+	exchangeDelay time.Duration
+	slowHost      string
+	slowPath      string
 }
 
 func (p *idp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -90,8 +92,12 @@ func (p *idp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.hosts = append(p.hosts, r.Host)
 	p.paths = append(p.paths, r.URL.Path)
 	p.mu.Unlock()
-	if p.delay > 0 {
-		time.Sleep(p.delay)
+	delay := p.delay
+	if r.Method == http.MethodPost && p.exchangeDelay > 0 {
+		delay = p.exchangeDelay
+	}
+	if delay > 0 {
+		time.Sleep(delay)
 	}
 	if p.slowPath != "" && r.URL.Path == p.slowPath {
 		time.Sleep(600 * time.Millisecond)
@@ -307,12 +313,15 @@ func TestDiscoveryFetchesTimeOutIndividually(t *testing.T) {
 func TestDiscoveryCannotConsumeTheExchangeWindow(t *testing.T) {
 	f := newBindingFixture(t, "mcp",
 		map[string]any{"url": "https://own.example/mcp", "client_secret": "own-secret"}, nil)
-	// Discovery (two fetches) takes ~300ms of a 400ms window; the exchange then
-	// takes ~150ms of its OWN 400ms window. Under one shared 400ms budget the
-	// whole call (~450ms) could not finish.
-	f.handler.mcpDiscoveryBudget = 400 * time.Millisecond
-	f.handler.mcpExchangeBudget = 400 * time.Millisecond
+	// Discovery (two fetches of 150ms) uses ~300ms of an 800ms window; the
+	// exchange takes 600ms of its OWN 800ms window. Under one shared 800ms
+	// budget the whole call (~900ms) could not finish. Runner jitter only
+	// lengthens the sleeps: it cannot bring the passing side closer than
+	// about 200ms to its limit and only makes a shared budget fail harder.
+	f.handler.mcpDiscoveryBudget = 800 * time.Millisecond
+	f.handler.mcpExchangeBudget = 800 * time.Millisecond
 	f.provider.delay = 150 * time.Millisecond
+	f.provider.exchangeDelay = 600 * time.Millisecond
 	recorder := f.exchange(t, exchangeBody("https://own.example/token", ""))
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	require.Equal(t, "own-secret", f.provider.token.Get("client_secret"))
