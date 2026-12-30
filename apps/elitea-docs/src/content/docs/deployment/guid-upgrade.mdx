@@ -43,6 +43,7 @@ helm upgrade elitea oci://ghcr.io/elitea-ng/charts/elitea \
   --version "$VERSION" -n elitea -f values-prod.yaml --timeout 75m
 ```
 
+- With Helm the same two start steps run as post-upgrade hooks, one after the other, before the open step. They do nothing on a new install and on a database that is converted already.
 - Set `--timeout` to a value that fits the window. The log of the first step prints one (`helm_timeout`). If the client gives up earlier, the job goes on. Run the same `helm upgrade` again: the job continues from its record.
 - **Do not use** `--atomic` or `--rollback-on-failure` with this upgrade. An old image refuses to start on the converted database, so an automatic rollback leaves the platform down.
 - Kubernetes 1.29 or later (the chart sets `kubeVersion`). The job runs `elitea-vector` as a native sidecar.
@@ -56,6 +57,7 @@ helm upgrade elitea oci://ghcr.io/elitea-ng/charts/elitea \
 <Tab title="Argo CD">
 The Job is a `PreSync` hook, and the open step is a `PostSync` hook. The Applications of this repository set `retry.limit: 0` for the elitea chart: a failed upgrade is not tried again by Argo CD by itself, because a returned window never repeats by itself. Sync again when you have fixed the cause.
 
+- The servers start in the order of the sync, by two `Sync` hooks. The hook of wave 0 starts elitea-main and every other server that the chart applies in wave 0 or earlier, and lifts the KEDA pause of their ScaledObjects. The hook of wave 1 does the same for the worker. Each waits until its Deployments carry the image of the new release, scales them to what the manifest renders, lifts the pause and waits for ready. Argo CD waits for every object of a wave to be healthy, and it reports a ScaledObject that is paused as suspended, so the pause has to be lifted inside the sync and not after it. The `PostSync` open step stays the end of the upgrade.
 - Turn **off** automated rollback for this Application.
 - A `SyncFail` hook runs `elitea-migrate upgrade return`. It puts the old servers back when the sync stopped before the swap.
 - The same values as for Helm apply: the administrator Secret, the API egress, Kubernetes 1.29.
@@ -114,7 +116,8 @@ The names are the ones in the table of the window at the end of the log.
 | B7 swap of the names | Re-proves the fence, records the intent, renames each original to `<name>_pre_guid` and each copy to `<name>`, then opens `<name>`. | Returns while no name has moved. After that it holds (exit `7`). |
 | B8 command streams | Purges the command streams. Every pending command belonged to a run that B6 ended. | Holds (exit `7`). |
 | *new manifests* | Helm and Argo CD apply them, compose recreates the services, native starts its processes. | |
-| B10 open | Restores every writer to the replica count of the new manifest, lifts the KEDA pause, unsuspends CronJobs, waits for ready, checks that every writer runs and is ready, puts the maintenance value back, prints the table. | Holds in maintenance (exit `7`). Run the open step again. |
+| B9 start (Sync hooks) | One step for each wave of the sync (`elitea-migrate upgrade start 0`, then `start 1`). It waits until the Deployments of its wave carry the image of the new release, scales them to what the manifest renders, lifts the KEDA pause of their ScaledObjects and waits for ready. It starts nothing of another wave, and it does nothing when no run waits. | Fails with exit `1`; run it again. |
+| B10 open | Refuses to start a Deployment that does not carry the image of the new release yet, and names it (exit `3`, nothing changed). Restores every writer to the replica count of the new manifest, lifts the KEDA pause, unsuspends CronJobs, waits for ready, checks that every writer runs and is ready, puts the maintenance value back, prints the table. | Holds in maintenance (exit `7`). Run the open step again. |
 
 ## How to read the log
 
@@ -139,7 +142,8 @@ The lines that matter, in the order they come:
 
 | `msg` | Meaning |
 | --- | --- |
-| `estimate of the window` | The plan, before anything stops: `window`, `helm_timeout`, `disk_bytes_needed`, `copy_stops_at_bytes`, `fits_the_bound`. The rates behind it are plan values, not measurements. Compare them with the table at the end. |
+| `estimate of the window` | The plan, before anything stops: `window` (a range, for example `1h40m0s to 2h34m0s`), `window_low`, `window_high`, `helm_timeout`, `disk_bytes_needed`, `copy_stops_at_bytes`, `fits_the_bound`. The short end takes the measured time of the migrations and of the conversion for each project and no wait for open runs. The long end takes them one and a half times slower and waits the whole `upgrade.drain.runsSeconds` for open runs. The timeout and the refusal use the long end. Compare the range with the table at the end. |
+| `tenant migrations: progress`, `guidswitch: step progress` | One line a minute while the migrations of the projects and each step of the conversion run (`step` names it): `done` of `total`, and the time that has passed. A long pass is not silent. |
 | `start a run`, `resume a run` | A new run, or an instance that continues what a dead one left. A run has an id, an epoch and a phase. |
 | `step starts` | The step (`step`) and the run (`run`). |
 | `the copy is complete` | The copy exists and took `seconds`. |
@@ -274,6 +278,27 @@ From the first rename the upgrade only goes forward. If the open step fails:
 - **Do not roll back.** `helm rollback`, `--atomic`, Argo CD auto-rollback and an old image all put an old server on the converted database. It refuses to start (an unknown migration), which is a safe stop, but the platform is down until the upgrade runs again.
 - A hand restore of `<name>_pre_guid` loses everything written since the swap.
 
+## Where the upgrade pods run
+
+The upgrade runs for as long as the window, about two hours for an installation of about a thousand projects. A managed cluster can replace or drain a node in that time, and the pod of the job is then started again on another node. The run goes on from its record, so this costs time and not data, but the window gets longer. Give the job its own place with `upgrade.nodeSelector`, `upgrade.tolerations` and `upgrade.priorityClassName`: a node pool that is not scaled down, or a priority class that the cluster does not evict first. They do not depend on `main.nodeSelector`: the upgrade stops the servers on that pool, and it should not run on it only because the servers do. A value that you leave empty takes the value of elitea-main.
+
+## Argo CD with KEDA, up to version 10.1.0
+
+This is for an upgrade to version 10.1.0 or older, on a cluster where KEDA scales DeepWiki, Inventory or the worker, with Argo CD. Newer versions start the servers inside the sync by themselves, as the Argo CD tab above says.
+
+Argo CD shows `waiting for healthy state of keda.sh/ScaledObject/elitea-deepwiki`, and the platform stays closed. Do this when the job `<release>-main-upgrade` has completed:
+
+1. Remove the pause from the ScaledObjects that Argo CD waits for (DeepWiki and Inventory), one command for each:
+
+   ```bash
+   kubectl -n <namespace> annotate scaledobject <name> autoscaling.keda.sh/paused-replicas-
+   ```
+
+2. Wait until the Deployment of the worker carries the image of the new version, then remove the pause from the ScaledObject of the worker the same way. Read the image with `kubectl -n <namespace> get deployment <release>-worker -o jsonpath='{.spec.template.spec.containers[0].image}'`.
+3. Argo CD goes on and runs the open step.
+
+Do **not** start `upgrade-open-by-hand` before the Deployment of the worker has the new image: it would start the old worker on the converted database.
+
 ## New projects after the upgrade
 
 A project that is made after the upgrade has the same tables as a project that the upgrade converted: GUID keys, `gen_random_uuid()` defaults, the same keys, indexes, triggers and functions. The upgrade ends with one more step, `tenant-baseline`, which does two things in the converted copy.
@@ -322,6 +347,7 @@ Tell your people before the downtime. After the upgrade:
 | `upgrade.database.adminExistingSecret`, `upgrade.database.adminKey` | `ELITEA_UPGRADE_ADMIN_DATABASE_URL` (`PGURL` also works) | the `dbInit` Secret | The administrator DSN. Required when `dbInit` is off. |
 | `upgrade.kubernetesApi.egress`, `.ports`, `.cilium` | | none, ports 443 and 6443 | The API server, for the fence. Required with `upgrade.networkPolicy.enabled`. |
 | `upgrade.resources` | | 1 CPU, 1 GiB requested; 2 CPU, 2 GiB limit | The size of the upgrade pod. |
+| `upgrade.nodeSelector`, `upgrade.tolerations`, `upgrade.priorityClassName` | | empty: the values of elitea-main | Where the pods of the upgrade run. When one is empty the pod takes the value of elitea-main (`main.nodeSelector`, `main.tolerations`, `main.priorityClassName`). See below. |
 | `upgrade.window.maxSeconds` | `ELITEA_UPGRADE_WINDOW_MAX_SECONDS` | `14400` | The longest window. The job refuses to start when its estimate is longer, and returns the platform when the rest of the work cannot fit. At least 600. |
 | `upgrade.drain.runsSeconds` | `ELITEA_UPGRADE_DRAIN_RUNS_SECONDS` | `600` | How long to wait for open runs before the servers stop. |
 | `upgrade.keepDays` | `ELITEA_UPGRADE_KEEP_DAYS` | `14` | Before the clean-up. |
