@@ -316,6 +316,7 @@ function LabelledInput({
  * A text field in one of three forms. With no `shape` it is the field with an underline, or with the label above its
  * border (`outlined`), and the toolbar of actions. `shape="framed"` draws the MUI outlined field and `shape="bare"`
  * the MUI field with no frame; the type refuses `outlined`, `actions` and the other props that these two do not draw.
+ * A field keeps one `shape`: a change of it draws a new field, and the focus is lost.
  */
 export function InputBase(props: InputBaseProps | InputBaseShapeProps): ReactNode {
   if (props.shape === 'framed') return <FramedInput {...props} />;

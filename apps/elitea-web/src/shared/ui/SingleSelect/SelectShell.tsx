@@ -69,6 +69,11 @@ interface SelectShellProps<Value extends string | string[]> {
   readonly children: ReactNode;
 }
 
+/** Autofill writes the native input, and MUI hands over its text also when the list has several values. */
+function chosen<Value extends string | string[]>(value: unknown, multiple: boolean | undefined): Value {
+  return (multiple && typeof value === 'string' ? value.split(',') : value) as Value;
+}
+
 /** The closed field around the list of `SingleSelect` and `MultiSelect`, in its two forms. Only these two use it. */
 export function SelectShell<Value extends string | string[]>(props: SelectShellProps<Value>): ReactNode {
   return props.field?.shape === 'framed' ? <FramedSelect {...props} /> : <UnderlinedSelect {...props} />;
@@ -106,8 +111,7 @@ function FramedSelect<Value extends string | string[]>({
       fullWidth={field?.fullWidth}
       margin={field?.margin}
       sx={sx}
-      // The event of a text field types its value as a string; with `multiple` the list hands over an array.
-      onChange={(event) => onChange(event.target.value as Value)}
+      onChange={(event) => onChange(chosen<Value>(event.target.value, select.multiple))}
       slotProps={{
         select: { ...select, displayEmpty: showsEmpty, renderValue: (selected) => select.renderValue(selected as Value) },
         inputLabel: showsEmpty ? { shrink: true } : {},
@@ -161,7 +165,7 @@ function UnderlinedSelect<Value extends string | string[]>({
         aria-label={selectName({ field, frame })}
         aria-describedby={helperText ? helperId : undefined}
         inputProps={{ 'data-testid': field?.testId }}
-        onChange={(event: SelectChangeEvent<Value>) => onChange(event.target.value as Value)}
+        onChange={(event: SelectChangeEvent<Value>) => onChange(chosen<Value>(event.target.value, select.multiple))}
         IconComponent={ExpandMoreIcon}
       >
         {children}

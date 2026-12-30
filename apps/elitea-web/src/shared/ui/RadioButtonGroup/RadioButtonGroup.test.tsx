@@ -158,7 +158,7 @@ describe('RadioButtonGroup', () => {
         wrapRow
       />,
     );
-    expect(getByRole('radiogroup')).toBeInTheDocument();
+    expect(getByRole('radiogroup').firstElementChild).toHaveStyle({ flexWrap: 'wrap' });
   });
 
   it('gives the group an accessible name, falling back to a default', () => {

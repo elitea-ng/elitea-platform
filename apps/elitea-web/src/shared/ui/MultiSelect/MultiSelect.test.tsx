@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { within } from '@testing-library/react';
+import { fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -80,6 +80,28 @@ describe.each<[string, SelectFieldOptions]>([
     await user.keyboard('{Backspace}');
     expect(onChange).toHaveBeenCalledWith([]);
     expect(getByRole('combobox')).toHaveFocus();
+  });
+
+  it.each(['{Enter}', ' '])('the key «%s» on a chip leaves the list closed', async (key) => {
+    const user = userEvent.setup();
+    const { getByRole, queryByRole } = renderWithTheme(<Held field={field} value={['read']} />);
+    await user.tab();
+    await user.tab();
+    await user.keyboard(key);
+    expect(queryByRole('listbox')).toBeNull();
+    expect(within(getByRole('combobox')).getByRole('button', { name: 'Read' })).toHaveFocus();
+  });
+
+  it('hands over an array when the browser fills the native input', () => {
+    const onChange = vi.fn();
+    const { getByTestId } = renderWithTheme(<Held field={{ ...field, testId: 'tools' }} onChange={onChange} />);
+    fireEvent.change(getByTestId('tools'), { target: { value: 'write' } });
+    expect(onChange).toHaveBeenCalledWith(['write']);
+  });
+
+  it('draws one chip for a value that is there twice', () => {
+    const { getByRole } = renderWithTheme(<Held field={field} value={['read', 'read']} />);
+    expect(within(getByRole('combobox')).getAllByRole('button')).toHaveLength(1);
   });
 
   it('shows a value that no option has as itself', () => {

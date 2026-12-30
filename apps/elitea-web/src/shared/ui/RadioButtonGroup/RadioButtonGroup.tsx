@@ -18,7 +18,10 @@ export interface RadioButtonGroupItem {
   /** Rendered as an info-icon tooltip next to `label` (composes `InfoLabelWithTooltip`). */
   info?: ReactNode;
   disabled?: boolean;
-  /** What stands under this option, outside its label: a note, a warning, the fields that belong to it. */
+  /**
+   * What stands under this option, outside its label: a note, a warning, the fields that belong to it. Not a radio
+   * button: inside this group it would become one of its options.
+   */
   after?: ReactNode;
   /** The test id of the option, on its label with the radio button. */
   testId?: string;

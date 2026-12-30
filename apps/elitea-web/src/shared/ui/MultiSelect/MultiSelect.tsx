@@ -59,13 +59,15 @@ export function MultiSelect({
     if (display === 'text') return selected.map(labelOf).join(', ');
     return (
       <Box sx={chipsSx}>
-        {selected.map((item) => (
+        {[...new Set(selected)].map((item) => (
           <Chip
             key={item}
             size="small"
             label={labelOf(item)}
             // The field opens its list on a press; a press on a chip is for the chip.
             onMouseDown={(event) => event.stopPropagation()}
+            // So does a key: Enter or Space on a chip would open the list.
+            onKeyDown={(event) => event.stopPropagation()}
             {...(disabled
               ? {}
               : {
