@@ -145,20 +145,29 @@ const (
 	MaxAgeMargin = 2 * time.Hour
 )
 
-// Stream capacity bounds. MaxMsgs comes from the bootstrap's values and may
-// be lower than MaxStreamMessages; the byte budget is fixed.
+// Stream capacity bounds. MaxMsgs and MaxBytes come from the bootstrap's
+// values (natsBootstrap.runtime.<route>.maxMsgs and .maxBytes) and may be
+// anything inside these ranges; the bootstrap script holds the same ones
+// (TestBootstrapRangesMatchTheContract pins both). The defaults are
+// DefaultStreamMessages and DefaultStreamBytes.
 const (
-	MaxStreamMessages = 1024
-	MaxStreamBytes    = int64(64 << 20)
+	MaxStreamMessages = 1_000_000
+	MaxStreamBytes    = int64(1) << 40 // 1 TiB
+	MinStreamBytes    = int64(1) << 20 // 1 MiB
+
+	DefaultStreamMessages = 1024
+	DefaultStreamBytes    = int64(64 << 20)
 	// MaxMessageBytes is the stream's MaxMsgSize: payload plus headers. It is
 	// the conformance limits' max_transport_message_bytes.
 	MaxMessageBytes = 64 * 1024
 )
 
-// Consumer pull bounds.
+// Consumer pull bounds. MaxAckPending and MaxWaiting of the durable consumers
+// are the bootstrap's settings (natsBootstrap.runtime.<route>.maxPending, 1 to
+// 1000000, and .maxWaiting, 1 to 100000); these are the defaults it ships.
 const (
-	MaxAckPending     = MaxStreamMessages
-	MaxWaiting        = 512
+	DefaultAckPending = 1024
+	DefaultWaiting    = 512
 	MaxRequestBatch   = 64
 	MaxRequestExpires = 30 * time.Second
 )

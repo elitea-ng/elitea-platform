@@ -51,6 +51,44 @@ authorization error.
 {{- if and (not $b.tls.certificate.create) (ne (len ($b.tls.secretNames | default dict)) 4) -}}
 {{- fail "natsBootstrap.tls.certificate.create is false, so natsBootstrap.tls.secretNames must name an existing certificate Secret for each of main, gateway, runtime and worker." -}}
 {{- end -}}
+{{- /* The command streams' limits (ADR-0074 S4a). The script and elitea-main
+       hold the same ranges; a value outside them is refused here, with the
+       setting named, instead of by a Job that fails on every sync. */ -}}
+{{- $streamBytes := 0 -}}
+{{- range $route := list "validate" "agent" "index" -}}
+{{- $r := get $b.runtime $route | default dict -}}
+{{- $msgs := int (trimAll "\"" (include "nats-bootstrap.int" (list (printf "runtime.%s.maxMsgs" $route) (get $r "maxMsgs")))) -}}
+{{- if or (lt $msgs 1) (gt $msgs 1000000) -}}
+{{- fail (printf "natsBootstrap.runtime.%s.maxMsgs is %d: a command stream holds 1 to 1000000 live commands." $route $msgs) -}}
+{{- end -}}
+{{- $pending := int (trimAll "\"" (include "nats-bootstrap.int" (list (printf "runtime.%s.maxPending" $route) (get $r "maxPending")))) -}}
+{{- if or (lt $pending 1) (gt $pending 1000000) -}}
+{{- fail (printf "natsBootstrap.runtime.%s.maxPending is %d: MaxAckPending is 1 to 1000000." $route $pending) -}}
+{{- end -}}
+{{- $waiting := int (trimAll "\"" (include "nats-bootstrap.int" (list (printf "runtime.%s.maxWaiting" $route) (get $r "maxWaiting")))) -}}
+{{- if or (lt $waiting 1) (gt $waiting 100000) -}}
+{{- fail (printf "natsBootstrap.runtime.%s.maxWaiting is %d: MaxWaiting is 1 to 100000." $route $waiting) -}}
+{{- end -}}
+{{- $streamBytes = add $streamBytes (int64 (trimAll "\"" (include "nats-bootstrap.bytes" (list (printf "runtime.%s.maxBytes" $route) (get $r "maxBytes"))))) -}}
+{{- end -}}
+{{- /* The reservations against the bundled server's JetStream file store: the
+       three command streams, the gateway's write-behind and security-signal
+       streams, and the two fixed key-value buckets (platform MCP replay 512 MiB,
+       dead letters 64 MiB). The counter streams reserve nothing. With
+       nats.enabled=false the server is yours and so is this check. */ -}}
+{{- if .Values.nats.enabled -}}
+{{- $js := dig "config" "jetstream" "fileStore" dict .Values.nats -}}
+{{- $capText := toString (get $js "maxSize" | default (dig "pvc" "size" "" $js)) -}}
+{{- if $capText -}}
+{{- $capacity := int64 (include "nats-bootstrap.quantity" (list "(nats.config.jetstream.fileStore size)" $capText)) -}}
+{{- $fixed := add 536870912 67108864 -}}
+{{- $gateway := add (int64 (trimAll "\"" (include "nats-bootstrap.int" (list "deltas.maxBytes" $b.deltas.maxBytes)))) (int64 (trimAll "\"" (include "nats-bootstrap.int" (list "securitySignals.maxBytes" $b.securitySignals.maxBytes)))) (int64 (trimAll "\"" (include "nats-bootstrap.int" (list "securitySignalsVolume.maxBytes" $b.securitySignalsVolume.maxBytes)))) -}}
+{{- $reserved := add $streamBytes $gateway $fixed -}}
+{{- if gt $reserved $capacity -}}
+{{- fail (printf "the JetStream streams reserve %d bytes (command streams %d, gateway streams %d, key-value buckets %d) and the NATS file store (nats.config.jetstream.fileStore) holds %d bytes (%s). Raise the file store, or lower natsBootstrap.runtime.<route>.maxBytes, natsBootstrap.deltas.maxBytes, natsBootstrap.securitySignals.maxBytes or natsBootstrap.securitySignalsVolume.maxBytes." $reserved $streamBytes $gateway $fixed $capacity $capText) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if and .Values.nats.enabled (ne (int $b.replicas) (int (dig "config" "cluster" "replicas" 1 .Values.nats))) (dig "config" "cluster" "enabled" false .Values.nats) -}}
 {{- fail (printf "natsBootstrap.replicas is %v and the bundled NATS cluster runs %v nodes. Create the assets at the cluster's replica count, or they have no quorum (values-nats-ha.yaml sets both)." $b.replicas (dig "config" "cluster" "replicas" 1 .Values.nats)) -}}
 {{- end -}}

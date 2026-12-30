@@ -210,16 +210,34 @@ func admitPostgresAgentExecutionIn(
 		LimitsRevision:    "agent-limits-v1",
 		MaxOutstanding:    2,
 	}
-	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
-	if err != nil {
-		t.Fatal(err)
-	}
 	ids := []string{"bundle-agent", "content-agent", "execution-agent", "command-agent", "outbox-agent"}
 	idIndex := 0
 	newID := func() (string, error) {
 		value := ids[idIndex]
 		idIndex++
 		return value, nil
+	}
+	return admitPostgresAgentExecutionWith(ctx, t, pool, policy, newID, conversationID, responseID, clientGeneration, configure...)
+}
+
+// admitPostgresAgentExecutionWith admits one agent execution under the given
+// policy, drawing the bundle, content, execution, command and outbox
+// identities, in that order, from newID.
+func admitPostgresAgentExecutionWith(
+	ctx context.Context,
+	t *testing.T,
+	pool *pgxpool.Pool,
+	policy AgentExecutionDispatchPolicy,
+	newID func() (string, error),
+	conversationID,
+	responseID,
+	clientGeneration string,
+	configure ...func(*agentexecutionapp.SubmitRequest),
+) executionapp.AdmissionOutcome {
+	t.Helper()
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
+	if err != nil {
+		t.Fatal(err)
 	}
 	factory, err := agentexecutionapp.NewInputBundleFactory(
 		agentexecutionapp.InputProfile{

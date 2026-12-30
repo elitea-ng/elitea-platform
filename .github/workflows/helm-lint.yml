@@ -659,6 +659,12 @@ jobs:
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-nats-security.sh
 
+      # The command streams' limits are settings (ADR-0074 S4a): defaults,
+      # raised values, ranges and the file-store reservation.
+      - name: NATS command stream limits render, and a bad value is refused
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-nats-stream-limits.sh
+
       # The optional sandboxAutopilotWarmup Deployment: nothing renders by
       # default, the enabled renders pass kubeconform (a missing binary is a
       # failure here), and each refusal still fires.

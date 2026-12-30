@@ -64,6 +64,12 @@ type Querier interface {
 	// either waiting on the other. The row itself is kept, not deleted, so a late
 	// commit still sees the 409 rather than a 404.
 	ClaimExpiredArtifactTransferGrants(ctx context.Context, arg ClaimExpiredArtifactTransferGrantsParams) ([]ClaimExpiredArtifactTransferGrantsRow, error)
+	// The same selection as ListPendingAgentExecutionIDs, taking each row it
+	// returns for lease_millis so another replica's listing skips it (shared 0453).
+	// The locking step repeats the free test: a row another replica claimed and
+	// committed after this statement began is rechecked against its new version
+	// and left alone.
+	ClaimPendingAgentExecutionIDs(ctx context.Context, arg ClaimPendingAgentExecutionIDsParams) ([]string, error)
 	ClaimPendingIndexMetaInitializations(ctx context.Context, arg ClaimPendingIndexMetaInitializationsParams) ([]ClaimPendingIndexMetaInitializationsRow, error)
 	ClaimScheduledJobCursor(ctx context.Context, arg ClaimScheduledJobCursorParams) (int64, error)
 	ClaimScheduledOccurrence(ctx context.Context, arg ClaimScheduledOccurrenceParams) (int64, error)

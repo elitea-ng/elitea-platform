@@ -1343,7 +1343,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if err != nil {
 			return nil, err
 		}
-		agentPublisher, err = agentexecutionapp.NewOutboxPublisher(
+		agentOutbox, err := agentexecutionapp.NewOutboxPublisher(
 			agentJobs,
 			agentDispatcher,
 			executionapp.OutboxPublisherConfig{
@@ -1359,6 +1359,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if err != nil {
 			return nil, err
 		}
+		// An admission that commits a job wakes this process's publisher, so
+		// the command leaves at once; the 250 ms poll stays as the backstop
+		// (and the only path on another replica).
+		agentJobs.SetPublishWake(agentOutbox.Wake)
+		agentPublisher = agentOutbox
 
 		toolkitRows, toolkitErr := repos.NewCurrentToolkitsRepository(dependencies.AdmissionPool)
 		if toolkitErr != nil {

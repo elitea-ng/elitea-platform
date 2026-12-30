@@ -185,7 +185,21 @@ func (a pendingOutboxAdapter) RetireNoAuthorityValidation(ctx context.Context, l
 	return a.outbox.RetireNoAuthorityAgentExecution(ctx, limit)
 }
 
+// OutboxClaimLease is how long a replica's listing keeps the rows it took
+// from the others'. It is short on purpose: a publish that failed is tried
+// again at the next pass after the lease, not after the visibility timeout.
+const OutboxClaimLease = 5 * time.Second
+
+// ClaimingPendingOutbox is a PendingOutbox that can also lease what it lists.
+type ClaimingPendingOutbox interface {
+	ClaimPendingAgentExecutionIDs(context.Context, int, time.Duration, time.Duration) ([]string, error)
+}
+
 func (a pendingOutboxAdapter) ListPendingValidationIDs(ctx context.Context, limit int, visibilityTimeout time.Duration) ([]string, error) {
+	if claiming, ok := a.outbox.(ClaimingPendingOutbox); ok {
+		lease := min(OutboxClaimLease, visibilityTimeout)
+		return claiming.ClaimPendingAgentExecutionIDs(ctx, limit, visibilityTimeout, lease)
+	}
 	return a.outbox.ListPendingAgentExecutionIDs(ctx, limit, visibilityTimeout)
 }
 

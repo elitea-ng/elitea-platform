@@ -336,6 +336,41 @@ func (r *AgentExecutionJobsRepository) ListPendingAgentExecutionIDs(ctx context.
 	return ids, nil
 }
 
+// ClaimPendingAgentExecutionIDs is ListPendingAgentExecutionIDs for a publisher
+// that runs next to others: each id it returns is also leased to this caller
+// for the lease, so another replica's call takes different rows (shared 0453).
+// The lease is a hint, never an authority; the publication transaction
+// decides, as before.
+func (r *AgentExecutionJobsRepository) ClaimPendingAgentExecutionIDs(ctx context.Context, limit int, visibilityTimeout, lease time.Duration) ([]string, error) {
+	if limit <= 0 || limit > executionapp.MaxOutboxPublisherBatchSize ||
+		visibilityTimeout < executionapp.MinOutboxVisibilityTimeout ||
+		visibilityTimeout > executionapp.MaxOutboxVisibilityTimeout ||
+		lease < time.Millisecond || lease > visibilityTimeout {
+		return nil, executionapp.ErrInvalidPendingOutboxLimit
+	}
+	ids, err := sqlcgen.New(r.pool).ClaimPendingAgentExecutionIDs(
+		ctx,
+		sqlcgen.ClaimPendingAgentExecutionIDsParams{
+			StreamName:       r.policy.StreamName,
+			BatchLimit:       int32(limit),
+			VisibilityMillis: visibilityTimeout.Milliseconds(),
+			LeaseMillis:      lease.Milliseconds(),
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("claim pending agent execution outbox: %w", err)
+	}
+	if len(ids) > limit {
+		return nil, executionapp.ErrPendingOutboxBatchLimitExceeded
+	}
+	for _, id := range ids {
+		if id == "" {
+			return nil, errors.New("pending agent execution outbox contains empty identity")
+		}
+	}
+	return ids, nil
+}
+
 // RetireNoAuthorityAgentExecution handles only work that never obtained a
 // claim. The runtime replay is durable here; current chat terminal projection
 // remains a separate capability-owned gate before agent serve is enabled.

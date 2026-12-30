@@ -37,6 +37,17 @@ type AgentExecutionJobsRepository struct {
 	// preceded it: the two run in separate transactions, and this is the
 	// statement that writes the row.
 	catalogueProjectID objectids.ProjectID
+	// publishWake, when set, is called after an admission commits a new job,
+	// so the outbox publisher of this process publishes its command at once
+	// instead of at the next poll. It is a hint: it carries no data and the
+	// poll finds the row if a call is lost.
+	publishWake func()
+}
+
+// SetPublishWake installs the after-commit wake of the outbox publisher. Call
+// it during composition, before the repository serves.
+func (r *AgentExecutionJobsRepository) SetPublishWake(wake func()) {
+	r.publishWake = wake
 }
 
 func (r *AgentExecutionJobsRepository) ExpectedAgentExecution(
@@ -264,6 +275,9 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 		// After commit: open tabs drop the cards a regenerate or new turn
 		// superseded, and attach to an admitted wake's execution.
 		r.signals.resolved(ctx, notices...)
+		if outcome.Created && r.publishWake != nil {
+			r.publishWake()
+		}
 	}
 	if err != nil || !outcome.Created {
 		// The reserve committed but this call did not commit a new job: an

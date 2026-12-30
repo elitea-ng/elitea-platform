@@ -218,6 +218,15 @@ outputMaxStreams >= worker.runtime.limits.delivery_max_concurrency
 
 With the defaults, one worker runs 32 deliveries and all 32 stream at the same time. The chart refuses a delivery cap above the Output limit, and the worker refuses to start with one. The worker's security signals use a second connection of their own, so they never take a stream that a run needs. The three limits together may hold at most a quarter of `main.resources.requests.memory` (each stream can hold one request of up to 64 KiB); the chart refuses a combination above that. A connection that reaches its age of 30 minutes is not cut: elitea-main asks the worker to open a new one, and the runs on the old one finish.
 
+### The command queue and its limits
+
+A started agent run waits as a row in PostgreSQL until elitea-main publishes it to the NATS command stream, and the worker pulls it from there. Two things decide how fast a burst of runs gets through.
+
+- **Publishing.** Each elitea-main pod publishes in passes. A pass that fills a whole batch (64 commands) is followed by the next one at once, and a newly admitted run wakes the publisher on the same pod without waiting for the next poll. Only a pass that is not full waits for the poll interval (250 ms). With several pods, each pass leases the rows it takes for five seconds, so pods take different commands instead of offering the same ones.
+- **The stream.** A route's stream holds up to `natsBootstrap.runtime.<route>.maxMsgs` live commands (default 1024, at most 1,000,000) and `maxBytes` (default 64 MiB, a number of bytes or a number with KiB, MiB, GiB or TiB). A full stream refuses the publish and the command stays in PostgreSQL, so the limits shape the burst the broker holds, not what is lost. `maxPending` and `maxWaiting` set the same for the consumers. The default install needs no change. To raise `maxMsgs` for a large installation, raise `maxBytes` with it (a command is at most 64 KiB, so 16384 messages need 1 GiB at the limit) and make sure the NATS file store is big enough: the render adds up the reserved bytes of every stream and refuses a sum larger than the file store (`nats.config.jetstream.fileStore`, 10 Gi by default).
+
+`maxWaiting` is fixed when a consumer is created. `deploy/helm/elitea/NATS.md` lists the steps to raise it on a running install.
+
 ## High availability
 
 The defaults run NATS and Qdrant as single nodes. Two overlays make them highly available:

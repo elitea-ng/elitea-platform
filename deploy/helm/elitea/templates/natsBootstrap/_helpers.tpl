@@ -149,6 +149,52 @@ and refuse everything else, naming the value.
 {{- end -}}
 
 {{/*
+nats-bootstrap.quantity turns a byte quantity into a plain integer string, or
+FAILS the render naming the value. Called as (list "path.in.values" $v). It
+accepts a whole number (an int, a whole float, or an integer string), or an
+integer with one binary unit KiB, MiB, GiB or TiB, or a Kubernetes binary or
+decimal suffix (Ki Mi Gi Ti K M G T). The values are quantities of bytes that
+natscli takes as plain integers, so the unit is resolved here.
+*/}}
+{{- define "nats-bootstrap.quantity" -}}
+{{- $name := index . 0 -}}
+{{- $v := index . 1 -}}
+{{- $units := dict "KiB" 1024 "MiB" 1048576 "GiB" 1073741824 "TiB" 1099511627776 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "K" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 -}}
+{{- $text := "" -}}
+{{- if kindIs "float64" $v -}}
+{{- $text = printf "%.0f" $v -}}
+{{- if ne (float64 $text) $v -}}
+{{- fail (printf "natsBootstrap.%s must be a whole number of bytes, and it is %v" $name $v) -}}
+{{- end -}}
+{{- else -}}
+{{- $text = toString $v -}}
+{{- end -}}
+{{- if regexMatch "^[1-9][0-9]*$" $text -}}
+{{- $text -}}
+{{- else if regexMatch "^[1-9][0-9]*(KiB|MiB|GiB|TiB|Ki|Mi|Gi|Ti|K|M|G|T)$" $text -}}
+{{- $unit := regexFind "[A-Za-z]+$" $text -}}
+{{- $count := trimSuffix $unit $text | int64 -}}
+{{- mul $count (get $units $unit | int64) -}}
+{{- else -}}
+{{- fail (printf "natsBootstrap.%s must be a number of bytes or a number with KiB, MiB, GiB or TiB (\"64MiB\"), and it is %q" $name $text) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+nats-bootstrap.bytes is nats-bootstrap.quantity, quoted for an env value and
+held to the range of a command stream's MaxBytes: 1 MiB to 1 TiB (the
+script and elitea-main accept the same range).
+*/}}
+{{- define "nats-bootstrap.bytes" -}}
+{{- $name := index . 0 -}}
+{{- $n := include "nats-bootstrap.quantity" . | int64 -}}
+{{- if or (lt $n 1048576) (gt $n 1099511627776) -}}
+{{- fail (printf "natsBootstrap.%s is %d bytes: a command stream's byte limit is 1 MiB to 1 TiB" $name $n) -}}
+{{- end -}}
+{{- $n | toString | quote -}}
+{{- end -}}
+
+{{/*
 elitea.securitySignalStreamMaxAge is the effective max_age of the gateway's
 security-signal stream GATEWAY_SECURITY_SIGNALS, and so the reconcile window
 of ADR-0058 section 4 (#2343): min(7 days, natsBootstrap.securitySignals.

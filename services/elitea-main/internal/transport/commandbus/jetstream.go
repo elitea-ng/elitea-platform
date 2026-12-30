@@ -277,8 +277,8 @@ func BindStream(ctx context.Context, js jetstream.JetStream, want StreamRequirem
 	if c.MaxMsgs < 1 || c.MaxMsgs > MaxStreamMessages {
 		problems = append(problems, fmt.Sprintf("max_msgs %d is outside 1..%d", c.MaxMsgs, MaxStreamMessages))
 	}
-	if c.MaxBytes < 1 || c.MaxBytes > MaxStreamBytes {
-		problems = append(problems, fmt.Sprintf("max_bytes %d is outside 1..%d", c.MaxBytes, MaxStreamBytes))
+	if c.MaxBytes < MinStreamBytes || c.MaxBytes > MaxStreamBytes {
+		problems = append(problems, fmt.Sprintf("max_bytes %d is outside %d..%d", c.MaxBytes, MinStreamBytes, MaxStreamBytes))
 	}
 	if c.MaxMsgSize < int32(want.MaxMessageBytes) || c.MaxMsgSize > MaxMessageBytes {
 		problems = append(problems, fmt.Sprintf("max_msg_size %d does not admit %d-byte commands within the %d contract", c.MaxMsgSize, want.MaxMessageBytes, MaxMessageBytes))

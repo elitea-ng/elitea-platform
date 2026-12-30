@@ -74,6 +74,14 @@ type OutboxPublisher struct {
 	config     OutboxPublisherConfig
 	jitter     func(time.Duration) time.Duration
 	wait       func(context.Context, time.Duration) error
+	// wake carries one pending "a row was just committed" signal from the
+	// process that wrote the row (capacity 1: a second signal while one is
+	// pending adds nothing, the next pass reads every row).
+	wake chan struct{}
+	// interruptible is set by Run while the last pass succeeded: a wake then
+	// ends the wait. After a failed pass the wait is a backoff and a wake
+	// must not shorten it.
+	interruptible bool
 }
 
 func NewOutboxPublisher(outbox PendingValidationOutbox, dispatcher ValidationDispatchExecutor, config OutboxPublisherConfig) (*OutboxPublisher, error) {
@@ -83,20 +91,55 @@ func NewOutboxPublisher(outbox PendingValidationOutbox, dispatcher ValidationDis
 	if config.PollInterval <= 0 || config.VisibilityTimeout < MinOutboxVisibilityTimeout || config.VisibilityTimeout > MaxOutboxVisibilityTimeout || config.BatchSize <= 0 || config.BatchSize > MaxOutboxPublisherBatchSize || config.MaxConcurrent <= 0 || config.MaxConcurrent > MaxOutboxPublisherConcurrency || config.MaxConcurrent > config.BatchSize || config.ReportFailure == nil {
 		return nil, ErrInvalidOutboxPublisherConfig
 	}
-	return &OutboxPublisher{
+	publisher := &OutboxPublisher{
 		outbox:     outbox,
 		dispatcher: dispatcher,
 		config:     config,
 		jitter:     randomOutboxPublisherJitter,
-		wait:       waitOutboxPublisher,
-	}, nil
+		wake:       make(chan struct{}, 1),
+	}
+	publisher.wait = publisher.waitOrWake
+	return publisher, nil
 }
 
-// Run polls immediately. Successful cycles wait PollInterval; consecutive
+// Wake asks the publisher for a pass now instead of at the end of its poll
+// interval. It never blocks and never fails: the signal is a hint, and the
+// poll stays the backstop, so a lost or coalesced wake only delays a command.
+// Call it after the transaction that wrote the row has committed.
+func (p *OutboxPublisher) Wake() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+// waitOrWake waits for delay, and ends early on a wake while the last pass
+// succeeded.
+func (p *OutboxPublisher) waitOrWake(ctx context.Context, delay time.Duration) error {
+	if !p.interruptible {
+		return waitOutboxPublisher(ctx, delay)
+	}
+	timer := time.NewTimer(delay)
+	select {
+	case <-ctx.Done():
+		stopTimer(timer)
+		return ctx.Err()
+	case <-p.wake:
+		stopTimer(timer)
+		return nil
+	case <-timer.C:
+		return nil
+	}
+}
+
+// Run polls immediately. A successful cycle that filled its batch runs the
+// next one at once (more rows are probably waiting), so a backlog drains at the
+// speed of the dispatches, not at BatchSize per PollInterval. Any other
+// successful cycle waits PollInterval, or less when Wake is called; consecutive
 // failed cycles use bounded exponential backoff plus upward jitter, resetting
-// after success. Context cancellation is terminal and retains
-// context.Canceled/DeadlineExceeded identity after the active bounded worker
-// set exits.
+// after success, and a wake does not shorten it. Context cancellation is
+// terminal and retains context.Canceled/DeadlineExceeded identity after the
+// active bounded worker set exits.
 func (p *OutboxPublisher) Run(ctx context.Context) error {
 	if ctx == nil {
 		return errors.New("outbox publisher context is required")
@@ -104,7 +147,12 @@ func (p *OutboxPublisher) Run(ctx context.Context) error {
 	consecutiveFailures := 0
 	for {
 		delay := p.config.PollInterval
-		if err := p.RunOnce(ctx); err != nil {
+		more, err := p.runPass(ctx)
+		if err == nil && more {
+			consecutiveFailures = 0
+			continue
+		}
+		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return ctxErr
 			}
@@ -117,6 +165,7 @@ func (p *OutboxPublisher) Run(ctx context.Context) error {
 			consecutiveFailures = 0
 		}
 
+		p.interruptible = err == nil
 		if err := p.wait(ctx, delay); err != nil {
 			return err
 		}
@@ -129,35 +178,46 @@ func (p *OutboxPublisher) Run(ctx context.Context) error {
 // Every listed item is attempted even when a sibling fails. Returned item
 // errors are joined in deterministic input order.
 func (p *OutboxPublisher) RunOnce(ctx context.Context) error {
+	_, err := p.runPass(ctx)
+	return err
+}
+
+// runPass is one cycle. more reports a cycle that filled its batch (rows
+// retired or listed up to BatchSize), where another cycle is likely to find
+// more work. A batch with a refused command is not "more": the refused row
+// stays listed until the next retirement, and re-running at once would only
+// read it again.
+func (p *OutboxPublisher) runPass(ctx context.Context) (more bool, err error) {
 	if ctx == nil {
-		return errors.New("outbox publisher context is required")
+		return false, errors.New("outbox publisher context is required")
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return false, err
 	}
 	retired, err := p.outbox.RetireNoAuthorityValidation(ctx, p.config.BatchSize)
 	if err != nil {
-		return fmt.Errorf("retire terminal no-authority validation outbox: %w", err)
+		return false, fmt.Errorf("retire terminal no-authority validation outbox: %w", err)
 	}
 	if retired < 0 || retired > p.config.BatchSize {
-		return ErrPendingOutboxBatchLimitExceeded
+		return false, ErrPendingOutboxBatchLimitExceeded
 	}
 	if retired == p.config.BatchSize {
-		return nil
+		return true, nil
 	}
 	outboxIDs, err := p.outbox.ListPendingValidationIDs(ctx, p.config.BatchSize, p.config.VisibilityTimeout)
 	if err != nil {
-		return fmt.Errorf("list pending validation outbox: %w", err)
+		return false, fmt.Errorf("list pending validation outbox: %w", err)
 	}
 	if len(outboxIDs) > p.config.BatchSize {
-		return ErrPendingOutboxBatchLimitExceeded
+		return false, ErrPendingOutboxBatchLimitExceeded
 	}
-	return p.dispatchBatch(ctx, outboxIDs)
+	refused, err := p.dispatchBatch(ctx, outboxIDs)
+	return err == nil && !refused && len(outboxIDs) == p.config.BatchSize, err
 }
 
-func (p *OutboxPublisher) dispatchBatch(ctx context.Context, outboxIDs []string) error {
+func (p *OutboxPublisher) dispatchBatch(ctx context.Context, outboxIDs []string) (refused bool, err error) {
 	if len(outboxIDs) == 0 {
-		return nil
+		return false, nil
 	}
 
 	type batchItem struct {
@@ -194,18 +254,22 @@ sendBatch:
 	workers.Wait()
 
 	if err := ctx.Err(); err != nil {
-		return err
+		return false, err
 	}
 	itemErrors := make([]error, 0, len(results))
 	for index, err := range results {
 		// A refused command is settled, not failed: its refusal is durable
 		// and the next retirement pass fails the run with it. It is not a
 		// reason to back the whole publisher off.
-		if err != nil && !errors.Is(err, ErrDispatchRefused) {
+		if errors.Is(err, ErrDispatchRefused) {
+			refused = true
+			continue
+		}
+		if err != nil {
 			itemErrors = append(itemErrors, fmt.Errorf("dispatch pending validation outbox %q: %w", outboxIDs[index], err))
 		}
 	}
-	return errors.Join(itemErrors...)
+	return refused, errors.Join(itemErrors...)
 }
 
 func stopTimer(timer *time.Timer) {
