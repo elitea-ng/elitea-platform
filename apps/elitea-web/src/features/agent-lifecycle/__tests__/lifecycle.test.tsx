@@ -98,6 +98,36 @@ function grant(names: readonly string[]): void {
   server.use(getPermissionListMockHandler(names.map((name) => ({ name, enabled: true }))));
 }
 
+interface ForkDocumentParts {
+  readonly toolkits?: readonly unknown[];
+  readonly skills?: readonly unknown[];
+  readonly versionMeta?: Record<string, unknown>;
+  readonly versionSkills?: readonly unknown[];
+}
+
+/** The fork document that the source project answers, with the parts a test names. */
+function forkDocument(parts: ForkDocumentParts): void {
+  server.use(
+    http.get(`${BASE}/elitea_core/export_import/prompt_lib/:projectId/:entityId`, ({ request }) => {
+      record(request, null);
+      return HttpResponse.json({
+        ok: true,
+        applications: [
+          {
+            id: '00000007-0000-4000-8001-000000000000',
+            name: 'Audit Agent',
+            owner_id: '2',
+            original_exported: true,
+            versions: [{ name: 'base', meta: parts.versionMeta ?? {}, skills: parts.versionSkills ?? [] }],
+          },
+        ],
+        toolkits: parts.toolkits ?? [],
+        ...(parts.skills === undefined ? {} : { skills: parts.skills }),
+      });
+    }),
+  );
+}
+
 beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: BASE });
@@ -561,6 +591,7 @@ describe('fork', () => {
     renderWithProviders(controls());
     await openMenu(user);
     await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await waitFor(() => expect(screen.queryByTestId('fork-preview-loading')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Team' }));
@@ -577,50 +608,182 @@ describe('fork', () => {
     expect(write?.body).toMatchObject({ applications: [{ id: '00000007-0000-4000-8001-000000000000', name: 'Audit Agent' }] });
   });
 
-  // #3756: the old UI showed the version's Editor notes in the dialog.
-  it('shows the open version\'s Editor notes, read-only, and nothing when there are none', async () => {
+  // #3756 and #4956: the dialog shows the notes the server holds now, read from
+  // the fork document each time it opens, not the ones the page loaded before a Save.
+  it('shows the Editor notes that the fork document holds, and nothing when there are none', async () => {
+    forkDocument({ versionMeta: { notes: 'Owner: support team' } });
     const user = userEvent.setup();
-    const { unmount } = renderWithProviders(controls({ activeVersionNotes: 'Owner: support team' }));
+    const { unmount } = renderWithProviders(controls());
     await openMenu(user);
     await user.click(await screen.findByTestId('agent-fork-menuitem'));
     expect(await screen.findByTestId('fork-entity-notes')).toHaveTextContent('Owner: support team');
     unmount();
 
-    renderWithProviders(controls({ activeVersionNotes: '  ' }));
+    forkDocument({ versionMeta: { notes: '  ' } });
+    renderWithProviders(controls());
     await openMenu(user);
     await user.click(await screen.findByTestId('agent-fork-menuitem'));
-    await screen.findByTestId('fork-entity-dialog');
+    await waitFor(() => expect(screen.queryByTestId('fork-preview-loading')).not.toBeInTheDocument());
     expect(screen.queryByTestId('fork-entity-notes')).not.toBeInTheDocument();
   });
 
-  it('writes nothing until a target project is chosen', async () => {
-    const user = userEvent.setup();
-    // The source project stays set: Fork is offered only with the fork grant, which is read for that project
-    // (issue 3466). The target is cleared in the dialog instead, back to "Select project".
-    renderWithProviders(controls({ projects: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Team' }] }));
-    await openMenu(user);
-    await user.click(await screen.findByTestId('agent-fork-menuitem'));
-    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
-    await user.click(await screen.findByRole('option', { name: 'Select project' }));
-    await user.click(screen.getByRole('button', { name: 'Fork' }));
-    expect(recorded.some((call) => call.url.includes('/fork/'))).toBe(false);
-  });
-
-  // 207 means part of it forked. Reported as a plain success, the errors
-  // channel the server just sent is invisible.
-  it('reports a 207 as a partial copy, not a success', async () => {
-    server.use(
-      http.post(`${BASE}/elitea_core/fork/prompt_lib/:projectId`, () =>
-        HttpResponse.json({ result: {}, errors: { agents: [{ msg: 'nope' }] } }, { status: 207 }),
-      ),
-    );
+  it('shows the notes saved after the page loaded, on the second opening', async () => {
+    forkDocument({ versionMeta: { notes: 'FK8 editor notes original' } });
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
     await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    expect(await screen.findByTestId('fork-entity-notes')).toHaveTextContent('FK8 editor notes original');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // A Save changes the notes on the server. The page does not reload.
+    forkDocument({ versionMeta: { notes: 'FK8 editor notes MODIFIED IN B' } });
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await waitFor(() => expect(screen.getByTestId('fork-entity-notes')).toHaveTextContent('FK8 editor notes MODIFIED IN B'));
+  });
+
+  // #4950
+  it('keeps Fork off until a project is picked, and does not preselect the source project', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(controls({ projects: [{ id: PROJECT, name: 'Source' }, { id: '00000005-0000-4000-8001-000000000000', name: 'Team' }] }));
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await waitFor(() => expect(screen.queryByTestId('fork-preview-loading')).not.toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: 'Fork' })).toBeDisabled();
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    expect(screen.queryByRole('option', { name: 'Source' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: 'Team' }));
+    expect(screen.getByRole('button', { name: 'Fork' })).toBeEnabled();
+    expect(recorded.some((call) => call.url.includes('/fork/'))).toBe(false);
+  });
+
+  // #4976, #4953, #4954, #4977
+  it('lists the toolkits, the nested agents and the skills of the fork, with a count and the credentials note', async () => {
+    forkDocument({
+      toolkits: [
+        { name: 'tavily', type: 'tavily', import_uuid: 't1' },
+        { name: 'mcp', type: 'mcp', import_uuid: 't2' },
+        { name: 'Helper agent', type: 'application', import_uuid: 't3', settings: { application_id: '00000009-0000-4000-8001-000000000000' } },
+      ],
+      skills: [
+        { name: 'Skill A', import_uuid: 's1' },
+        { name: 'Skill B', import_uuid: 's2' },
+      ],
+    });
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+
+    const toolkits = await screen.findByTestId('fork-toolkits');
+    expect(toolkits).toHaveTextContent('tavily (tavily)');
+    expect(toolkits).toHaveTextContent('mcp (mcp)');
+    expect(toolkits).not.toHaveTextContent('Helper agent');
+    expect(screen.getByTestId('fork-nested')).toHaveTextContent('Helper agent');
+    expect(screen.getByTestId('fork-credentials-note')).toHaveTextContent('enter the credentials again');
+    expect(screen.getByTestId('fork-skills-count')).toHaveTextContent('2 of 2 skills selected');
+    expect(screen.getByTestId('fork-skills')).toHaveTextContent('Skill A');
+
+    await user.click(screen.getByRole('checkbox', { name: 'Skill B' }));
+    expect(screen.getByTestId('fork-skills-count')).toHaveTextContent('1 of 2 skills selected');
+  });
+
+  it('does not copy a skill that the user unticked: it leaves the skills and the version references', async () => {
+    forkDocument({
+      skills: [
+        { name: 'Skill A', import_uuid: 's1' },
+        { name: 'Skill B', import_uuid: 's2' },
+      ],
+      versionSkills: [{ import_uuid: 's1', version_name: 'base' }, { import_uuid: 's2', version_name: 'base' }],
+    });
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await screen.findByTestId('fork-skills');
+    await user.click(screen.getByRole('checkbox', { name: 'Skill B' }));
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Team' }));
     await user.click(screen.getByRole('button', { name: 'Fork' }));
 
-    expect(await screen.findByTestId('lifecycle-notice')).toHaveTextContent('part of it was not copied');
+    await waitFor(() => expect(recorded.some((call) => call.url.includes('/fork/'))).toBe(true));
+    const write = recorded.find((call) => call.url.includes('/fork/'));
+    const body = write?.body as { skills: { import_uuid: string }[]; applications: { versions: { skills: { import_uuid: string }[] }[] }[] };
+    expect(body.skills.map((skill) => skill.import_uuid)).toEqual(['s1']);
+    expect(body.applications[0]?.versions[0]?.skills.map((reference) => reference.import_uuid)).toEqual(['s1']);
+    // The document that the dialog showed is the one that was sent: one read, one write.
+    expect(recorded.filter((call) => call.url.includes('/export_import/'))).toHaveLength(1);
+  });
+
+  async function forkIntoTeam(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await waitFor(() => expect(screen.queryByTestId('fork-preview-loading')).not.toBeInTheDocument());
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Team' }));
+    await user.click(screen.getByRole('button', { name: 'Fork' }));
+  }
+
+  // #4951
+  it('shows Fork Complete with what was created, and Got it opens the copy in the target project', async () => {
+    server.use(
+      http.post(`${BASE}/elitea_core/fork/prompt_lib/:projectId`, () =>
+        HttpResponse.json(
+          {
+            result: {
+              agents: [{ id: '00000044-0000-4000-8001-000000000000', name: 'Audit Agent', version_details: { agent_type: 'openai' } }],
+              toolkits: [{ id: '1', name: 'tavily', needs_connection: true }],
+              skills: [{ id: '2', name: 'Skill A' }],
+            },
+            errors: {},
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+    {
+      const user = userEvent.setup();
+      const openCopy = vi.fn();
+      renderWithProviders(controls({ openCopy }));
+      await forkIntoTeam(user);
+
+      expect(await screen.findByTestId('fork-complete-dialog')).toBeInTheDocument();
+      expect(screen.getByTestId('fork-complete-entities')).toHaveTextContent('Audit Agent (agent)');
+      expect(screen.getByTestId('fork-complete-skills')).toHaveTextContent('Skill A');
+      expect(screen.getByTestId('fork-complete-toolkits')).toHaveTextContent('tavily');
+      expect(screen.getByTestId('fork-complete-setup')).toHaveTextContent('1 toolkits need their credentials');
+      expect(screen.queryByTestId('fork-complete-failures')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('fork-complete-got-it'));
+      expect(openCopy).toHaveBeenCalledOnce();
+      const target = String(openCopy.mock.calls[0]?.[0]);
+      expect(target).toContain('/00000005-0000-4000-8001-000000000000/agents/all/00000044-0000-4000-8001-000000000000');
+    }
+  });
+
+  // 207 means part of it forked. Reported as a plain success, the errors
+  // channel the server just sent is invisible.
+  it('lists what failed in Fork Complete when the route answers 207', async () => {
+    server.use(
+      http.post(`${BASE}/elitea_core/fork/prompt_lib/:projectId`, () =>
+        HttpResponse.json(
+          {
+            result: { agents: [{ id: '00000044-0000-4000-8001-000000000000', name: 'Audit Agent' }] },
+            errors: { skills: [{ index: 1, name: 'Skill B', msg: 'unable to link skill' }] },
+          },
+          { status: 207 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await forkIntoTeam(user);
+
+    const failures = await screen.findByTestId('fork-complete-failures');
+    expect(failures).toHaveTextContent('Skill B: unable to link skill');
+    expect(screen.getByTestId('fork-complete-entities')).toHaveTextContent('Audit Agent');
   });
 });
 
@@ -646,6 +809,7 @@ describe('the fork targets (#4975)', () => {
   async function openFork(user: ReturnType<typeof userEvent.setup>): Promise<void> {
     await openMenu(user);
     await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await waitFor(() => expect(screen.queryByTestId('fork-preview-loading')).not.toBeInTheDocument());
   }
 
   it('offers a project where the caller can create and not one where the caller is a Viewer', async () => {

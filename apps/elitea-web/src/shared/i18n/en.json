@@ -12305,5 +12305,18 @@
   "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project",
   "features.agentLifecycle.error.forkForbidden": "You cannot create in the chosen project. Ask a project admin for the permission to create, or choose another project.",
   "features.agentLifecycle.fork.checking": "Checking the projects where you can create.",
-  "features.agentLifecycle.fork.noProjects": "You cannot create in any other project, so there is nowhere to copy to."
+  "features.agentLifecycle.fork.noProjects": "You cannot create in any other project, so there is nowhere to copy to.",
+  "features.agentLifecycle.fork.completeTitle": "Fork Complete",
+  "features.agentLifecycle.fork.createdEntities": "AGENTS AND PIPELINES CREATED ({{count}})",
+  "features.agentLifecycle.fork.createdSkills": "SKILLS CREATED ({{count}})",
+  "features.agentLifecycle.fork.createdToolkits": "TOOLKITS CREATED ({{count}})",
+  "features.agentLifecycle.fork.credentials": "Credentials of toolkits are not copied. For each toolkit that needs authentication, enter the credentials again (API keys, user names, tokens, passwords).",
+  "features.agentLifecycle.fork.failed": "NOT COPIED ({{count}})",
+  "features.agentLifecycle.fork.gotIt": "Got it",
+  "features.agentLifecycle.fork.loading": "Reading what the fork carries.",
+  "features.agentLifecycle.fork.needsSetup": "{{count}} toolkits need their credentials entered again.",
+  "features.agentLifecycle.fork.nested": "NESTED AGENTS AND PIPELINES ({{count}})",
+  "features.agentLifecycle.fork.skillCount": "{{selected}} of {{total}} skills selected",
+  "features.agentLifecycle.fork.skills": "SKILLS",
+  "features.agentLifecycle.fork.toolkits": "TOOLKITS ({{count}})"
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -12,7 +12,11 @@ import { useAgentRegistry } from '../api/governanceApi';
 import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
 import { forkErrorMessage, lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
+import { navigateToCopy } from '../lib/navigateToCopy';
+import { buildForkReport, type ForkReport } from '../lib/forkReport';
+import { previewForkDocument, withoutSkills } from '../lib/forkPreview';
 import { useCreatableProjects } from '../model/useCreatableProjects';
+import { useForkDocument } from '../model/useForkDocument';
 import { useAgentPublishPolicy, useLifecycleGrants, type AgentPublishPolicy, type LifecycleGrants } from '../model/useLifecycleGates';
 import { EntityLifecycleMenu, type EntityMenuActions, type PublishMenuActions } from './EntityLifecycleMenu';
 import { ForkEntityDialog, type ForkTargetProject } from './ForkEntityDialog';
@@ -58,8 +62,6 @@ export interface EntityLifecycleControlsProps {
   readonly activeVersionId: string | undefined;
   /** `application_versions.status` of the open version. */
   readonly activeVersionStatus: string | undefined;
-  /** The open version's Editor notes (`meta.notes`); the Fork dialog shows them read-only. */
-  readonly activeVersionNotes?: string | undefined;
   /** #1997 — adds "Compare versions" to the menu's VERSION group. The caller owns the comparison modal. */
   readonly onCompareVersions?: () => void;
   /**
@@ -67,6 +69,8 @@ export interface EntityLifecycleControlsProps {
    * Delete (the caller owns the confirmation dialog) and Run history (#3894).
    */
   readonly entityActions?: EntityMenuActions;
+  /** Opens the link of the copy that a fork made. A full navigation by default; a test passes its own. */
+  readonly openCopy?: (link: string) => void;
 }
 
 export function EntityLifecycleControls({
@@ -78,14 +82,16 @@ export function EntityLifecycleControls({
   tab,
   activeVersionId,
   activeVersionStatus,
-  activeVersionNotes,
   entityActions,
   onCompareVersions,
+  openCopy = navigateToCopy,
 }: EntityLifecycleControlsProps): ReactNode {
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
   const [publishOpen, setPublishOpen] = useState(false);
   const [forkOpen, setForkOpen] = useState(false);
+  const [forkReport, setForkReport] = useState<ForkReport>();
+  const [forkTarget, setForkTarget] = useState<string>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [governanceOpen, setGovernanceOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
@@ -101,6 +107,12 @@ export function EntityLifecycleControls({
   const publishPolicy = useAgentPublishPolicy(projectId);
   // A fork creates in the target, so only projects where the caller can create are offered (#4975).
   const forkTargets = useCreatableProjects(projects, forkOpen);
+  // The document is read each time the dialog opens: the dialog shows it, and the fork sends it.
+  const forkDocument = useForkDocument(projectId, entityId, idOrNone(activeVersionId), forkOpen);
+  const forkPreview = useMemo(
+    () => (forkDocument.document === undefined ? undefined : previewForkDocument(forkDocument.document)),
+    [forkDocument.document],
+  );
 
   const share = useCallback(
     (versionId: VersionId | undefined) => {
@@ -146,6 +158,7 @@ export function EntityLifecycleControls({
         {...forkHandler(grants.fork, () => {
           setError(undefined);
           setNotice(undefined);
+          setForkReport(undefined);
           setForkOpen(true);
         })}
         {...(hasVersionActions
@@ -253,30 +266,45 @@ export function EntityLifecycleControls({
         open={forkOpen}
         entityName={entityName}
         entityType={entity === 'agents' ? 'agent' : 'pipeline'}
-        notes={activeVersionNotes}
+        sourceProjectId={projectId}
         projects={forkTargets.projects}
         projectsChecking={forkTargets.isChecking}
-        defaultProjectId={projectId}
+        preview={forkPreview}
+        previewLoading={forkDocument.isLoading}
         isForking={lifecycle.fork.isPending}
         error={lifecycle.fork.error === null ? undefined : forkErrorMessage(lifecycle.fork.error)}
+        report={forkReport}
         onClose={() => setForkOpen(false)}
-        onFork={(targetProjectId) => {
-          if (entityId === undefined) return;
+        onOpenCopy={() => {
+          setForkOpen(false);
+          if (forkReport?.copyId === undefined || forkTarget === undefined) return;
+          // The copy lives in another project: the project segment of the link selects it.
+          openCopy(
+            buildEntityShareLink({
+              origin: window.location.origin,
+              basename: getLifecycleBasename(),
+              projectId: forkTarget,
+              entity,
+              tab: 'all',
+              entityId: forkReport.copyId,
+            }),
+          );
+        }}
+        onFork={(targetProjectId, droppedSkills) => {
+          if (entityId === undefined || targetProjectId === projectId) return;
           lifecycle.fork.mutate(
-            { entityId: entityId, targetProjectId, versionId },
+            {
+              entityId: entityId,
+              targetProjectId,
+              versionId,
+              document: forkDocument.document === undefined ? undefined : withoutSkills(forkDocument.document, droppedSkills),
+            },
             {
               onSuccess: (outcome) => {
-                setForkOpen(false);
-                // 207 means SOME of it forked. Reporting that as a plain
-                // success hides the errors channel the server just sent.
-                setNotice(
-                  outcome.status === 207
-                    ? t(
-                        'features.agentLifecycle.notice.forkedPartly',
-                        'The copy was created, but part of it was not copied.',
-                      )
-                    : t('features.agentLifecycle.notice.forked', 'A copy was created in the chosen project.'),
-                );
+                // The dialog stays open and turns into "Fork Complete": it lists what was
+                // created and what failed. A 207 is the errors channel; it shows there.
+                setForkTarget(targetProjectId);
+                setForkReport(buildForkReport(outcome));
               },
               onError: (cause) => setError(forkErrorMessage(cause)),
             },
