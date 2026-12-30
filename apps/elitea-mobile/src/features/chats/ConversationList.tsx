@@ -28,6 +28,8 @@ export function ConversationList({
   actions,
   onDelete,
   results = false,
+  resultsTitle,
+  bottomInset = 0,
   header,
   empty,
   footer,
@@ -47,6 +49,10 @@ export function ConversationList({
   onDelete?: ((row: ChatListItem) => Promise<boolean>) | null;
   /** Search results: one flat section, in the given order. */
   results?: boolean;
+  /** The results section's title (default "Results"); the search tab says "Chats" over the chats it found. */
+  resultsTitle?: string;
+  /** Room at the end of the list for the bars over it (iOS 26's "Message…" accessory); see `bottomBarsClearance`. */
+  bottomInset?: number;
   header?: ReactElement;
   empty: ReactElement;
   footer?: ReactElement;
@@ -65,8 +71,8 @@ export function ConversationList({
   const { colors, space } = useDesign();
   const rowsActions: ChatRowActions | null = actions ?? (onDelete !== undefined ? { onDelete } : null);
   const sections = useMemo<ChatSection<ChatListItem>[]>(
-    () => (results ? (rows.length > 0 ? [{ key: 'results', title: CHAT_SECTION_TITLE.results, data: [...rows] }] : []) : groupChatsByDate(rows, now)),
-    [rows, now, results],
+    () => (results ? (rows.length > 0 ? [{ key: 'results', title: resultsTitle ?? CHAT_SECTION_TITLE.results, data: [...rows] }] : []) : groupChatsByDate(rows, now)),
+    [rows, now, results, resultsTitle],
   );
   const [menu, setMenu] = useState<ChatListItem | null>(null);
   // The section that shows only its chats that need the user (issue 3915).
@@ -89,7 +95,7 @@ export function ConversationList({
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={sections.length === 0 ? styles.grow : styles.list}
+        contentContainerStyle={[sections.length === 0 ? styles.grow : styles.list, bottomInset > 0 ? { paddingBottom: 24 + bottomInset } : null]}
         data={sections}
         extraData={needsYouOnly}
         keyExtractor={(section) => section.key}

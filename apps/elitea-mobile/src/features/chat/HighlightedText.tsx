@@ -2,7 +2,7 @@ import { StyleSheet, Text, type TextStyle } from 'react-native';
 
 import { highlightSpans } from '@/features/chat/mentions/mentions';
 import { MONOSPACE_FONT } from '@/features/markdown/Markdown';
-import { useShareOut } from '@/security/policy';
+import { useTextSelectable } from '@/security/textSelection';
 
 /**
  * A sent message with its tokens set off: `@Name` and `#Agent` in bold,
@@ -22,7 +22,7 @@ export function HighlightedText({
   style: TextStyle | TextStyle[];
 }) {
   const spans = highlightSpans(text, { people, agents });
-  const selectable = useShareOut();
+  const selectable = useTextSelectable();
   return (
     <Text selectable={selectable} style={style}>
       {spans.map((span, index) =>

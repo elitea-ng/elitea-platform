@@ -277,7 +277,7 @@ A report that fails to send is dropped. The app does not retry it, keeps no offl
 
 **Send report.** At any level, `off` included, the app keeps the latest error it caught (a screen that failed to draw, an uncaught error, an unhandled rejection) on the device, as one scrubbed report of at most 16 KiB. The report is never sent without the person's act, and it holds only what a sent report holds (see above). When a report is kept, **Send report** shows on the error screen and in **Settings**, under the error-reports control, for the latest error of the previous session. It opens a preview with the exact text that will be sent and the workspace it goes to. **Send** posts that text once to `POST /api/v2/telemetry/client`, whatever the level, because it is an explicit act, and the kept report is removed after it was sent. **Cancel** sends nothing and keeps the report. A failed send keeps the report, and the person can try again. Under a `forbidden` policy the button is hidden and the screen says why. The button is not shown before a workspace is signed in. The app has only JavaScript errors: it does not capture crashes of the iOS or Android runtime.
 
-**What a wipe removes.** The person's choice and the kept report are stored in the device's secure storage under the workspace. **Log out & wipe** deletes both, and so does removing the workspace from the app.
+**What a wipe removes.** The person's choice and the kept report are stored in the device's secure storage under the workspace. **Log out** deletes both, and so does removing the workspace from the app.
 
 ## Desktop outcome kinds
 

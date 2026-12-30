@@ -7,6 +7,7 @@
 import { AGENT_STATE } from '@elitea/client-core/stream';
 import { activityLabel, shownState, type AvatarStates, type ParticipantName } from '@elitea/client-core/conversation';
 
+import { toolWords } from '@/features/chat/toolActivity';
 import { TEAM_COPY } from '@/features/localWork/teamCopy';
 import type { ObjectId } from '@/api/ids';
 
@@ -17,5 +18,9 @@ export function liveActivityLabel(states: AvatarStates, participantId: ObjectId 
   if (entry === undefined) return null;
   const state = shownState(entry, now);
   if (state === AGENT_STATE.Idle) return null;
+  // The web tools in words, as in the status line and the tool list.
+  const tool = entry.activity?.program ?? entry.activity?.tool;
+  const words = state === AGENT_STATE.Working && tool !== undefined ? toolWords(tool) : null;
+  if (words) return words.busy;
   return activityLabel(state, entry.activity, names, TEAM_COPY.activity);
 }

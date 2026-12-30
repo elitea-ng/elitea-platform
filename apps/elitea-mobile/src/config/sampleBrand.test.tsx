@@ -67,8 +67,6 @@ describe('built for brand/sample', () => {
         screenshotsAllowed={false}
         securityFooter="Security settings: set by the workspace"
         onSwitchWorkspace={() => {}}
-        onPrivacy={() => {}}
-        onSupport={() => {}}
         onLogOut={() => {}}
         onAbout={() => {}}
         appVersion="1.0.0"
