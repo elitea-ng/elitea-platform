@@ -1,3 +1,5 @@
+import { readableErrorMessage } from '@/shared/api/serverErrorMessage';
+
 /**
  * Renders a TanStack Query `error` into a display string. Local duplicate of
  * `features/agents/lib/errorMessage.ts`'s `applicationErrorMessage` — see
@@ -10,5 +12,5 @@
  * established convention for this exact situation.
  */
 export function pipelineErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return readableErrorMessage(error);
 }

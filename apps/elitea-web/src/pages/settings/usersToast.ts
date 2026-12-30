@@ -7,6 +7,7 @@
  * only the SINGULAR strings, so inviting twelve people reported "The user has
  * been invited by e-mail". The reference had both forms.
  */
+import { readableErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import type { InviteSummary } from '@/shared/ui/settings/inviteResults';
 
@@ -53,5 +54,5 @@ export function invitePartialMessage(summary: InviteSummary): string {
  * network error or a 403 — where there is nothing better to say.
  */
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return readableErrorMessage(error);
 }

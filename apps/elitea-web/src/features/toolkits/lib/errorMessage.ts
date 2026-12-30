@@ -1,3 +1,5 @@
+import { readableErrorMessage } from '@/shared/api/serverErrorMessage';
+
 /**
  * Local duplicate of `features/agents/lib/errorMessage.ts` (byte-for-byte;
  * `no-sideways-features` forbids importing it) — same three-line rationale:
@@ -7,5 +9,5 @@
  * `.message`; no old-app RTK-Query-shaped dispatch table is needed.
  */
 export function toolkitFormErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return readableErrorMessage(error);
 }

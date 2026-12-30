@@ -1,5 +1,5 @@
 import { EliteaApiError } from '@/shared/api/generated/mutator';
-import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
+import { readableErrorMessage, serverErrorSentence } from '@/shared/api/serverErrorMessage';
 
 /**
  * Renders a TanStack Query `error` (an `EliteaApiError`, per
@@ -28,7 +28,7 @@ import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
  * feature's internals), rebuilt locally, three bytes of logic.
  */
 export function applicationErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return readableErrorMessage(error);
 }
 
 /**

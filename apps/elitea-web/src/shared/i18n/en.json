@@ -12302,5 +12302,9 @@
   "features.agents.internalTools.webSearchInfo": "Let the agent search the web and read pages. Each search costs money and sends its query to an outside company.",
   "features.agents.internalTools.webSearchTitle": "Web search",
   "features.chatMessages.skippedCapabilities.webSearch": "Web search",
-  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project"
+  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project",
+  "shared.apiError.aborted": "The request was cancelled.",
+  "shared.apiError.auth": "Your session has ended. Sign in again.",
+  "shared.apiError.network": "The server did not answer. Check your connection and try again.",
+  "shared.apiError.refused": "The server refused the request ({{status}}). Try again, or contact support if it keeps failing."
 }
