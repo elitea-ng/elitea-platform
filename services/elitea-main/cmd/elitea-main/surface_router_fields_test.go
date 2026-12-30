@@ -68,6 +68,8 @@ var surfaceRouterUnsetFields = map[string]string{
 		"against (ADR-0064 section 4); read after the panel's own admission, and no administration decision",
 	"ProjectImageModels": "the image model a project holds, read by the runtime capabilities answer after its default-mode " +
 		"project gate admitted the caller (issue 4233); a read of the catalogue, no administration decision",
+	"ProjectWebSearch": "whether a project has a usable search provider, read by the runtime capabilities answer after its " +
+		"default-mode project gate admitted the caller (the Web search module); a yes or no, no administration decision",
 	"AllowProjectOwnLLMs": "the deployment's project-own-LLM policy, a value the runtime capabilities answer states " +
 		"after its default-mode project gate admitted the caller (issues 4234, 4235); no administration decision",
 	"GovernedProviderToolkits": "the provider bridge's governed toolkit reads (#4015, ADR-0039 A1.6): bound, never " +

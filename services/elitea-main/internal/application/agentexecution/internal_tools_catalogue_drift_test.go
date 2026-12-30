@@ -141,9 +141,15 @@ func TestInternalToolsCatalogueAgreesAcrossWebGoRustAndSQL(t *testing.T) {
 	if len(implementedSet) != 7 {
 		t.Fatalf("parsed %d implemented internal-tool names from internal_tools.rs (%v) — the constant pattern stopped matching, so this half of the gate measured nothing", len(implementedSet), sortedNames(implementedSet))
 	}
+	// A module Main turns into a toolkit of the frozen tools never reaches the
+	// worker (freezeWebSearchModule), so the worker neither implements nor
+	// skips it, and a worker built before the module existed stays correct.
+	materializedByMain := map[string]bool{webSearchModuleName: true}
 	expectedRustSet := map[string]bool{}
 	for name := range webSet {
-		expectedRustSet[name] = true
+		if !materializedByMain[name] {
+			expectedRustSet[name] = true
+		}
 	}
 	for name := range legacyInternalToolAliases {
 		expectedRustSet[name] = true
@@ -170,6 +176,9 @@ func TestInternalToolsCatalogueAgreesAcrossWebGoRustAndSQL(t *testing.T) {
 	// Every SQL gate site = web ∪ legacyInternalToolAliases + ask_user.
 	wantSQL := map[string]bool{"ask_user": true}
 	for name := range expectedRustSet {
+		wantSQL[name] = true
+	}
+	for name := range materializedByMain {
 		wantSQL[name] = true
 	}
 	sqlSource := readCatalogueFile(t, root, "services", "elitea-main", "internal", "db", "queries", "agent_chat.sql")
@@ -210,8 +219,9 @@ func TestEveryModuleOfTheAgentPageCanBeKeptReadyOrSaysWhyNot(t *testing.T) {
 	root := repoRootForCatalogue(t)
 	webSource := readCatalogueFile(t, root, "apps", "elitea-web", "src", "features", "agents", "lib", "internalTools.ts")
 	noTools := map[string]string{
-		"swarm":        "the worker skips it with a notice and binds no tool",
-		"internal_mcp": "the worker skips it with a notice and binds no tool under that name",
+		"swarm":             "the worker skips it with a notice and binds no tool",
+		"internal_mcp":      "the worker skips it with a notice and binds no tool under that name",
+		webSearchModuleName: "Main turns it into a `web` toolkit when the run starts; the worker's module table does not know it, so it has no module size and no Keep ready switch",
 	}
 	sized := keepready.ModuleBytes()
 	seen := 0

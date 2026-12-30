@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "Модулі, що тримаються напоготові",
   "features.agents.keepReady.fitUnknown": "Невідомо, чи це поміститься в модель, бо в інструмента перед ним немає розміру.",
   "features.agents.keepReady.sizeUnknown": "Розмір невідомий. Сервер не може сказати, скільки токенів це додає.",
-  "features.agents.keepReady.switchLabel": "Тримати {{name}} напоготові"
+  "features.agents.keepReady.switchLabel": "Тримати {{name}} напоготові",
+  "features.agents.internalTools.webSearchTitle": "Вебпошук",
+  "features.agents.internalTools.noSearchProvider": "Не підключено жодного постачальника пошуку",
+  "features.agents.internalTools.webSearchInfo": "Дає агенту змогу шукати в інтернеті й читати сторінки. Кожен пошук коштує грошей і надсилає свій запит зовнішній компанії.",
+  "features.chatMessages.skippedCapabilities.webSearch": "Вебпошук",
+  "features.agents.internalTools.webSearchNotAllowed": "Вебпошук заборонено в цьому проєкті"
 }

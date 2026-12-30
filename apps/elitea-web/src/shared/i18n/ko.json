@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "상시 준비된 모듈",
   "features.agents.keepReady.fitUnknown": "앞에 있는 도구의 크기를 알 수 없어서 이것이 모델에 들어가는지 알 수 없습니다.",
   "features.agents.keepReady.sizeUnknown": "크기를 알 수 없습니다. 서버가 추가되는 토큰 수를 알려 줄 수 없습니다.",
-  "features.agents.keepReady.switchLabel": "{{name}} 상시 준비"
+  "features.agents.keepReady.switchLabel": "{{name}} 상시 준비",
+  "features.agents.internalTools.webSearchTitle": "웹 검색",
+  "features.agents.internalTools.noSearchProvider": "연결된 검색 제공업체가 없습니다",
+  "features.agents.internalTools.webSearchInfo": "에이전트가 웹을 검색하고 페이지를 읽을 수 있게 합니다. 검색할 때마다 비용이 발생하며, 검색어는 외부 회사로 전송됩니다.",
+  "features.chatMessages.skippedCapabilities.webSearch": "웹 검색",
+  "features.agents.internalTools.webSearchNotAllowed": "이 프로젝트에서는 웹 검색이 허용되지 않습니다"
 }

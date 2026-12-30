@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "Moduli tenuti pronti",
   "features.agents.keepReady.fitUnknown": "Non si sa se questo entra nel modello, perché uno strumento precedente non ha una dimensione.",
   "features.agents.keepReady.sizeUnknown": "Dimensione sconosciuta. Il server non può dire quanti token aggiunge.",
-  "features.agents.keepReady.switchLabel": "Tieni {{name}} pronto"
+  "features.agents.keepReady.switchLabel": "Tieni {{name}} pronto",
+  "features.agents.internalTools.webSearchTitle": "Ricerca web",
+  "features.agents.internalTools.noSearchProvider": "Nessun provider di ricerca è collegato",
+  "features.agents.internalTools.webSearchInfo": "Permette all’agente di cercare sul web e leggere le pagine. Ogni ricerca costa denaro e invia la propria query a un’azienda esterna.",
+  "features.chatMessages.skippedCapabilities.webSearch": "Ricerca web",
+  "features.agents.internalTools.webSearchNotAllowed": "La ricerca web non è consentita in questo progetto"
 }

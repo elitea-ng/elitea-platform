@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "Moduły trzymane w gotowości",
   "features.agents.keepReady.fitUnknown": "Nie wiadomo, czy to zmieści się w modelu, bo narzędzie przed nim nie ma rozmiaru.",
   "features.agents.keepReady.sizeUnknown": "Rozmiar nieznany. Serwer nie potrafi podać, ile tokenów to dodaje.",
-  "features.agents.keepReady.switchLabel": "Trzymaj {{name}} w gotowości"
+  "features.agents.keepReady.switchLabel": "Trzymaj {{name}} w gotowości",
+  "features.agents.internalTools.webSearchTitle": "Wyszukiwanie w sieci",
+  "features.agents.internalTools.noSearchProvider": "Nie połączono żadnego dostawcy wyszukiwania",
+  "features.agents.internalTools.webSearchInfo": "Pozwala agentowi przeszukiwać sieć i czytać strony. Każde wyszukiwanie kosztuje i wysyła swoje zapytanie do zewnętrznej firmy.",
+  "features.chatMessages.skippedCapabilities.webSearch": "Wyszukiwanie w sieci",
+  "features.agents.internalTools.webSearchNotAllowed": "Wyszukiwanie w sieci nie jest dozwolone w tym projekcie"
 }

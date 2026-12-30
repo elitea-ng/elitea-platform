@@ -1,12 +1,12 @@
 ---
 title: "Internal tools"
-description: "Built-in chat and agent capabilities — image creation, data analysis, the code sandbox, attachments, planner, swarm mode, and Keep ready."
+description: "Built-in chat and agent capabilities — image creation, web search, data analysis, the code sandbox, attachments, planner, swarm mode, and Keep ready."
 ---
 
 Internal tools are capabilities you turn on from **Modules** in chat or an agent's Tools section, without configuring an external toolkit. They come from a fixed platform catalogue (`features/agents/lib/internalTools.ts`) and are turned on per conversation or saved as an agent's default.
 
 <Note title="Which worker runs which module">
-**Planner**, **Attachments**, **Data analysis**, **Python sandbox** and **Image creation** run on the platform's agent worker (Image creation needs an image model, and Python sandbox needs the deployment's code sandbox, see below). **Agent & Pipeline Builder** (the platform's own MCP and builder tools) also runs on the worker: the platform hands the run its built-in builder MCP server. **Swarm mode** is not run by the platform's worker: it shows disabled with a "Not available on the Rust worker" note (agent Tools section) so you can see the gap before turning it on, and a run that still has it on gets a visible in-conversation notice rather than the capability silently doing nothing (tracked in #866).
+**Planner**, **Attachments**, **Data analysis**, **Python sandbox**, **Web search** and **Image creation** run on the platform's agent worker (Image creation needs an image model, and Python sandbox needs the deployment's code sandbox, see below). **Agent & Pipeline Builder** (the platform's own MCP and builder tools) also runs on the worker: the platform hands the run its built-in builder MCP server. **Swarm mode** is not run by the platform's worker: it shows disabled with a "Not available on the Rust worker" note (agent Tools section) so you can see the gap before turning it on, and a run that still has it on gets a visible in-conversation notice rather than the capability silently doing nothing (tracked in #866).
 
 {/* source: services/elitea-main/internal/application/agentexecution/internal_mcp.go (internal_mcp → mcp_elitea_internal_builder); services/elitea-main/internal/api/v2/toolkits/capabilities_handler.go (platformInternalTools); apps/elitea-web/e2e/journeys/api/api.runtime-capabilities.spec.ts */}
 </Note>
@@ -60,6 +60,32 @@ Runs pandas-style analysis over a file you upload to the conversation — summar
 <Tip>
 For datasets larger than about 100 MB, or analysis needing custom code, use a Python-based toolkit or a pipeline Code node instead.
 </Tip>
+
+## Web search
+
+Lets the assistant search the web and read pages, with two tools: `web_search` and `web_fetch`. It is the easy way to give a chat or an agent web access: one switch, no toolkit to create. For your own settings (a provider other than the platform's default, domain lists, crawling a whole site) attach a [Web search toolkit](/integrations/toolkits/web_search_toolkit) instead.
+
+<Warning title="Each search costs money and goes to an outside company">
+Every search is billed to the project, like a model call, and sends its query to a search company outside the platform. For that reason the module is **off for everyone** until someone switches it on, in a chat, on an agent, or as a default.
+</Warning>
+
+**When it can be switched on.** The module is available in a project when a search provider is usable there: an administrator has enabled a provider in **Console › Providers and models › Search and web providers** and it has the key it needs (the platform's key, or the project's own credential), or the provider needs no key. Otherwise the switch shows off and disabled with the note "No search provider is connected". A platform or project that does not allow the Web search toolkit type (see [Toolkits](/menus/toolkits)) does not offer the module either: the switch shows "Web search is not allowed in this project", and a run that still has it saved leaves it out and says so in the notice. The answer never names the provider or the key, and a person who is not a member of the project learns nothing about it.
+
+**What a run does.**
+
+- When a run starts, the platform adds one Web search toolkit named `web_search` with the two tools, using the platform's default search provider (or, when that one is not usable, another that is). It is the same toolkit a person can attach, so the guardrails apply as they do for it: a guardrail that blocks the Web search toolkit, or blocks both tools, leaves it out.
+- A **Web search toolkit that is already attached** (or a Tavily toolkit) wins: the module adds nothing, so the tools are never offered twice.
+- If the module is on but no provider is usable when the message is sent (an administrator switched the last one off, or its key was removed), the reply is still written, without the search tools, and says so in the notice "Some tools were not available in this reply" with "No search provider is connected". A message is never refused for this.
+- **Agents and model chats** behave the same: an agent starts from the modules saved on its version, a model chat from the modules of the conversation.
+- **Sub-agents and agents attached as tools** are started with their own modules, not the parent's: a child with the module off has no search.
+- **Pipelines** have no Modules list. A pipeline reaches web search through a Web search toolkit.
+- **Runs that act for a governed agent identity** do not get the module, because such a run may use only the toolkits its identity was granted by name. Give the identity a Web search toolkit.
+- The **Orchestrator** treats Web search like Planner and Image creation: opt-in, from the chat's **Modules**.
+- **The desktop app's local agent loop** does not gain web access from this module. Its web tools stay governed by the client policy `local_work.web`, which is off by default.
+
+**Defaults.** **Settings › General › Default Modules** has a Web search row with a **Chats** and an **Agents** switch. A person who has switched it on keeps it on for new chats and new agents as soon as a provider is connected, with no extra click; while none is connected it shows off. Existing chats and agents keep their own modules.
+
+The module is not offered under **Keep ready**: its tools are loaded on demand like the tools of any toolkit without a measured size.
 
 ## Python sandbox (code execution)
 
@@ -116,6 +142,7 @@ Every module that binds tools adds their descriptions and argument schemas to ea
 <AccordionGroup>
   <Accordion title="A module toggle has no effect">Check the worker note under [Internal tools](/menus/internal-tools): Swarm mode is not run by the platform's worker — the conversation shows a visible notice rather than running it.</Accordion>
   <Accordion title="Image creation is disabled">No image model is configured for this deployment. Ask an administrator to set `global.imageGenerationModel` (see above).</Accordion>
+  <Accordion title="Web search is disabled">No search provider is connected. Ask an administrator to enable a provider and set its key in **Console › Providers and models › Search and web providers**, or add the project's own credential for it.</Accordion>
   <Accordion title="Modules are missing from the chat toolbar entirely">No module is available for the project at all — ask your administrator to configure at least one provider or toolkit.</Accordion>
 </AccordionGroup>
 

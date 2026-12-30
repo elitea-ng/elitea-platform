@@ -3880,6 +3880,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// project with no deployment-wide image model reads it through
 	// GET /elitea_core/runtime_capabilities?project_id=.
 	var projectImageModels v2toolkits.ProjectImageModelSource
+	// The Web search module's availability (`web_search` of the same answer).
+	var projectWebSearch v2toolkits.ProjectWebSearchSource
 	// The project-own-LLM policy (issue 4234, 4235), stated only when
 	// Configurations is enabled: without it the setting does not exist.
 	var allowProjectOwnLLMs *bool
@@ -3895,6 +3897,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			}
 			projectImageModels = models
 		}
+		webSearch, webSearchErr := currentConfigurationsRoot.NewProjectWebSearch(pool)
+		if webSearchErr != nil {
+			return fmt.Errorf("compose the project web search answer: %w", webSearchErr)
+		}
+		projectWebSearch = webSearch
 	}
 	adminAssistant := adminmcp.NewAssistantSlot()
 	r := api.NewRouter(api.RouterConfig{
@@ -4020,6 +4027,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		WorkerImplementation:         workerImplementation,
 		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
 		ProjectImageModels:           projectImageModels,
+		ProjectWebSearch:             projectWebSearch,
 		AllowProjectOwnLLMs:          allowProjectOwnLLMs,
 		CodeSandboxLanguages:         codeSandboxLanguages,
 		// Readiness is the database (every pool), NATS and the runtime

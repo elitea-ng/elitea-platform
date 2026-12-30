@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "已常備的模組",
   "features.agents.keepReady.fitUnknown": "由於前面有工具沒有大小，無法確定這一項是否能放進模型。",
   "features.agents.keepReady.sizeUnknown": "大小未知。伺服器無法說明它會增加多少詞元。",
-  "features.agents.keepReady.switchLabel": "常備 {{name}}"
+  "features.agents.keepReady.switchLabel": "常備 {{name}}",
+  "features.agents.internalTools.webSearchTitle": "網頁搜尋",
+  "features.agents.internalTools.noSearchProvider": "尚未連接任何搜尋供應商",
+  "features.agents.internalTools.webSearchInfo": "讓代理可以搜尋網頁並閱讀頁面。每次搜尋都會產生費用，並將查詢內容傳送給外部公司。",
+  "features.chatMessages.skippedCapabilities.webSearch": "網頁搜尋",
+  "features.agents.internalTools.webSearchNotAllowed": "此專案不允許使用網頁搜尋"
 }

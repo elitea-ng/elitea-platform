@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "Модули, которые держатся наготове",
   "features.agents.keepReady.fitUnknown": "Неизвестно, поместится ли это в модель, потому что у инструмента перед ним нет размера.",
   "features.agents.keepReady.sizeUnknown": "Размер неизвестен. Сервер не может сказать, сколько токенов это добавляет.",
-  "features.agents.keepReady.switchLabel": "Держать {{name}} наготове"
+  "features.agents.keepReady.switchLabel": "Держать {{name}} наготове",
+  "features.agents.internalTools.webSearchTitle": "Веб-поиск",
+  "features.agents.internalTools.noSearchProvider": "Не подключён ни один поставщик поиска",
+  "features.agents.internalTools.webSearchInfo": "Позволяет агенту искать в интернете и читать страницы. Каждый поиск стоит денег и отправляет свой запрос внешней компании.",
+  "features.chatMessages.skippedCapabilities.webSearch": "Веб-поиск",
+  "features.agents.internalTools.webSearchNotAllowed": "Веб-поиск не разрешён в этом проекте"
 }

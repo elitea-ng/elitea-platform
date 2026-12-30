@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "ماژول‌های آماده نگه داشته شده",
   "features.agents.keepReady.fitUnknown": "معلوم نیست این مورد در مدل جا می‌شود یا نه، چون ابزاری پیش از آن اندازه‌ای ندارد.",
   "features.agents.keepReady.sizeUnknown": "اندازه نامشخص است. سرور نمی‌تواند بگوید چند توکن اضافه می‌کند.",
-  "features.agents.keepReady.switchLabel": "آماده نگه داشتن {{name}}"
+  "features.agents.keepReady.switchLabel": "آماده نگه داشتن {{name}}",
+  "features.agents.internalTools.webSearchTitle": "جستجوی وب",
+  "features.agents.internalTools.noSearchProvider": "هیچ ارائه‌دهندهٔ جستجویی متصل نیست",
+  "features.agents.internalTools.webSearchInfo": "به عامل اجازه می‌دهد در وب جستجو کند و صفحه‌ها را بخواند. هر جستجو هزینه دارد و پرسش آن را برای یک شرکت بیرونی ارسال می‌کند.",
+  "features.chatMessages.skippedCapabilities.webSearch": "جستجوی وب",
+  "features.agents.internalTools.webSearchNotAllowed": "جستجوی وب در این پروژه مجاز نیست"
 }

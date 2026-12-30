@@ -30,6 +30,10 @@ type WebProvider struct {
 	// serving every project (Shodan, terms 6.5 and 9.2): only a project's own
 	// configuration is used.
 	SharedAllowed bool
+	// Degraded marks a provider the worker never picks by itself (instant
+	// answers only): it serves a search when it is named, or set as the
+	// toolkit's default.
+	Degraded bool
 }
 
 // webSearchProviders are the providers of the `web` toolkit, in the order the
@@ -38,7 +42,7 @@ var webSearchProviders = []WebProvider{
 	{ID: "tavily", ConfigurationType: TavilyConfigurationType, SharedAllowed: true},
 	{ID: "firecrawl", ConfigurationType: FirecrawlConfigurationType, SharedAllowed: true},
 	{ID: "brave", ConfigurationType: BraveSearchConfigurationType, SharedAllowed: true},
-	{ID: "ddg_instant", ConfigurationType: DuckDuckGoInstantConfigurationType, Keyless: true, SharedAllowed: true},
+	{ID: "ddg_instant", ConfigurationType: DuckDuckGoInstantConfigurationType, Keyless: true, SharedAllowed: true, Degraded: true},
 }
 
 var hostIntelProviders = []WebProvider{

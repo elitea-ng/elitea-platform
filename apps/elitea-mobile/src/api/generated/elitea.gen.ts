@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.3
+ * client contract:    2.4
  * operations sha256:  f40c983fcaba0eecf802b479e13018cd21511e1c03ff080af0329ed527b1c5c8
  */
 export interface paths {
@@ -1838,9 +1838,12 @@ export interface paths {
          *       a chat send to an application participant runs that version, and a
          *       participant without one cannot be targeted by a send.
          *     - `toolkit`: `entity_meta.id` and `entity_meta.project_id`, as above.
-         *       A conversation that holds a toolkit AND an agent is refused at send
-         *       time with 422 (`agent_chat.sql`); a toolkit belongs in a model
-         *       (ad-hoc) conversation.
+         *       A conversation may hold a toolkit AND an agent (since #3591): each
+         *       turn of the agent then gets the conversation's toolkits on top of
+         *       the tools of its version, a toolkit the version already holds only
+         *       once. A toolkit that is deleted, of another project, or not a
+         *       toolkit refuses the send with 422 `toolkit_invalid`; that is the
+         *       only refusal for the pair.
          *     - `llm`: `entity_meta.model_name`.
          *     - `dummy`: no keys.
          *

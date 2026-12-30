@@ -12308,5 +12308,10 @@
   "features.agents.compareVersions.keptReadyModules": "已常备的模块",
   "features.agents.keepReady.fitUnknown": "由于前面有工具没有大小，无法确定这一项是否能放进模型。",
   "features.agents.keepReady.sizeUnknown": "大小未知。服务器无法说明它会增加多少词元。",
-  "features.agents.keepReady.switchLabel": "常备 {{name}}"
+  "features.agents.keepReady.switchLabel": "常备 {{name}}",
+  "features.agents.internalTools.webSearchTitle": "网页搜索",
+  "features.agents.internalTools.noSearchProvider": "未连接任何搜索提供商",
+  "features.agents.internalTools.webSearchInfo": "让智能体可以搜索网页并阅读页面。每次搜索都会产生费用，并将查询内容发送给外部公司。",
+  "features.chatMessages.skippedCapabilities.webSearch": "网页搜索",
+  "features.agents.internalTools.webSearchNotAllowed": "此项目不允许使用网页搜索"
 }
