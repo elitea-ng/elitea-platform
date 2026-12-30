@@ -35,7 +35,10 @@ for (const [part, kind] of Object.entries(PARTS)) {
   add(`${part}: renamed`, mui(`${part} as Part`, '<Part />'), [kind]);
   add(`${part}: default of its path`, draw(`import Part from '@mui/material/${part}';`, '<Part />'), [kind]);
   add(`${part}: namespace`, draw("import * as Mui from '@mui/material';", `<Mui.${part} />`), [kind]);
-  add(`${part}: type-only import`, draw(`import type { ${part} } from '@mui/material'; declare const ${part}: () => null;`, `<${part} />`));
+  add(
+    `${part}: type-only import`,
+    draw(`import type { ${part} } from '@mui/material'; declare const ${part}: () => null;`, `<${part} />`),
+  );
   add(`${part}: in shared/ui`, mui(part, `<${part} />`), [], 'src/shared/ui/part');
   add(`${part}: in a desktop folder`, mui(part, `<${part} />`), [kind], 'src/widgets/desktop-shell/ui');
 }
@@ -47,7 +50,11 @@ for (const props of ['select', 'select={true}', 'select={p.many}', 'select={p.ma
   add(`TextField ${props}`, mui('TextField', `<TextField ${props} />`), ['mui-select']);
 }
 add('TextField select={false}', mui('TextField', '<TextField select={false} />'), ['mui-field']);
-add('a field in renderInput', mui('Autocomplete, TextField', '<Autocomplete renderInput={(q) => <TextField {...q} />} />'), ['mui-field']);
+add(
+  'a field in renderInput',
+  mui('Autocomplete, TextField', '<Autocomplete renderInput={(q) => <TextField {...q} />} />'),
+  ['mui-field'],
+);
 add('a search field is counted by search-input', mui('TextField', '<TextField type="search" />'));
 add('a search field in slotProps', mui('TextField', "<TextField slotProps={{ htmlInput: { type: 'search' } }} />"));
 
@@ -63,9 +70,22 @@ for (const jsx of [
 ]) {
   add(`raw: ${jsx}`, draw('', jsx), ['raw-field']);
 }
-for (const tag of ['select', 'textarea', 'input']) add(`raw: component="${tag}"`, mui('Box', `<Box component="${tag}" />`), ['raw-field']);
+for (const tag of ['select', 'textarea', 'input'])
+  add(`raw: component="${tag}"`, mui('Box', `<Box component="${tag}" />`), ['raw-field']);
 add("raw: component={'select'}", mui('Box', "<Box component={'select' as const} />"), ['raw-field']);
-for (const type of ['file', 'checkbox', 'radio', 'hidden', 'range', 'color', 'button', 'submit', 'reset', 'image', 'search']) {
+for (const type of [
+  'file',
+  'checkbox',
+  'radio',
+  'hidden',
+  'range',
+  'color',
+  'button',
+  'submit',
+  'reset',
+  'image',
+  'search',
+]) {
   add(`not a text field: type="${type}"`, draw('', `<input type="${type}" />`));
 }
 add('not a text field on both sides', draw('', "<input type={p.many ? 'checkbox' : 'radio'} />"));
@@ -73,23 +93,39 @@ add('a component from a variable', mui('Box', '<Box component={p.tag} />'));
 add('a component from a condition', mui('Box', "<Box component={p.many ? 'select' : 'input'} />"));
 add('raw: in shared/ui', draw('', '<select />'), [], 'src/shared/ui/part');
 
-const SECTION = "import { Autocomplete, Box, Paper, Stack, Typography } from '@mui/material'; import { InputBase } from '@/shared/ui/InputBase'; import { MultiSelect as Many } from '@/shared/ui/MultiSelect';";
+const SECTION =
+  "import { Autocomplete, Box, Paper, Stack, Typography } from '@mui/material'; import { InputBase } from '@/shared/ui/InputBase'; import { MultiSelect as Many } from '@/shared/ui/MultiSelect';";
 const HEADING = '<Typography component="h3">Owner</Typography>';
 const section = (open, inside, close = open) => draw(SECTION, `<${open}>${inside}</${close}>`);
 const TWO = '<InputBase /><Many />';
-for (const block of ['Box', 'Stack', 'Paper', 'section']) add(`a section of ${block}`, section(block, HEADING + TWO), ['form-section-copy']);
+for (const block of ['Box', 'Stack', 'Paper', 'section'])
+  add(`a section of ${block}`, section(block, HEADING + TWO), ['form-section-copy']);
 for (const level of ['h2', 'h4']) {
   add(`a heading ${level}`, section('Box', HEADING.replace('h3', level) + TWO), ['form-section-copy']);
 }
-add('fields in a condition and a callback', section('Box', `${HEADING}{p.open && <InputBase />}{p.rows.map((row) => <Autocomplete key={row} />)}`), ['form-section-copy']);
-add('MUI fields count for themselves too', mui('Box, TextField, Typography', `<Box>${HEADING}<TextField /><TextField /></Box>`), ['mui-field', 'mui-field', 'form-section-copy']);
+add(
+  'fields in a condition and a callback',
+  section('Box', `${HEADING}{p.open && <InputBase />}{p.rows.map((row) => <Autocomplete key={row} />)}`),
+  ['form-section-copy'],
+);
+add(
+  'MUI fields count for themselves too',
+  mui('Box, TextField, Typography', `<Box>${HEADING}<TextField /><TextField /></Box>`),
+  ['mui-field', 'mui-field', 'form-section-copy'],
+);
 add('one field is not a section', section('Box', `${HEADING}<InputBase />`));
 add('a list item is not a section', section('Box component="li"', HEADING + TWO, 'Box'));
 add('a page title is not a section heading', section('Box', HEADING.replace('h3', 'h1') + TWO));
 add('a heading that is not first', section('Box', `<InputBase />${HEADING}<Many />`));
 add('a heading in a condition', section('Box', `{p.open && ${HEADING}}${TWO}`));
 add('no heading', section('Box', TWO));
-add('a type-only shared import', draw("import { Box, Typography } from '@mui/material'; import type { InputBase } from '@/shared/ui/InputBase';", `<Box>${HEADING}<InputBase /><InputBase /></Box>`));
+add(
+  'a type-only shared import',
+  draw(
+    "import { Box, Typography } from '@mui/material'; import type { InputBase } from '@/shared/ui/InputBase';",
+    `<Box>${HEADING}<InputBase /><InputBase /></Box>`,
+  ),
+);
 add('a section in shared/ui', section('Box', HEADING + TWO), [], 'src/shared/ui/form-section');
 
 let results;
@@ -101,7 +137,10 @@ beforeAll(() => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `${source}\n`);
   });
-  const run = spawnSync(OXLINT, ['-c', RATCHET_CONFIG, '-f', 'json', '--no-ignore', 'src'], { cwd: root, encoding: 'utf8' });
+  const run = spawnSync(OXLINT, ['-c', RATCHET_CONFIG, '-f', 'json', '--no-ignore', 'src'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
   rmSync(root, { recursive: true, force: true });
   if (run.error) throw run.error;
   if (run.status !== 0 && run.status !== 1) throw new Error(`oxlint exited ${run.status}: ${run.stderr}`);
