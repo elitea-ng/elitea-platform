@@ -48,14 +48,14 @@ export default function SettingsScreen() {
 
   const onLogOut = () => {
     Alert.alert(
-      'Log out & wipe',
-      `This signs you out of ${host ?? 'this workspace'} and deletes all data stored on this device for it.${
+      `Log out of ${host ?? 'this workspace'}?`,
+      `This deletes all data stored on this device for it.${
         workspaceCount > 1 ? ' Your other workspaces stay connected.' : ''
       }`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Log out & wipe',
+          text: 'Log out',
           style: 'destructive',
           // endSession for THIS workspace: abort in-flight work, server revoke,
           // its encrypted store and secure items; other workspaces are untouched.

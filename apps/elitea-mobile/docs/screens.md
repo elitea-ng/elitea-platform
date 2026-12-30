@@ -250,8 +250,8 @@ message goes.
 - Rows are grouped by Pinned, Today, Yesterday, This week and Older. The group headers
   use the footnote role, uppercase on iOS and sentence case on Android.
 - **Activity** (client contract 1.12): a trailing glyph shows a running turn (a spinner), a
-  chat that waits for the user (an amber ring with a dot), a recent unread answer (a filled
-  check; the title is bold) or a recent read one (a light check). A group header with rows
+  chat that waits for the user (an amber ring with a dot) or a recent unread answer (a filled
+  dot; the title is bold); a chat already read has none. A group header with rows
   that wait for the user says "N needs you" in the warning colour; a tap on it opens the one
   such chat, or, with several, shows only them (with a note under the group) until tapped
   again. Opening a chat marks it read.

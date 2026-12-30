@@ -59,7 +59,7 @@ const LABELS: Record<Exclude<MessageActionKey, 'copy_code' | 'like' | 'dislike'>
 
 const ICONS: Record<Exclude<MessageActionKey, 'like' | 'dislike'>, IconName> = {
   copy: 'copy',
-  copy_text: 'copy',
+  copy_text: 'copyText',
   copy_code: 'code',
   select_text: 'selectText',
   share: 'share',
@@ -168,6 +168,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
         if (onReadAloud) {
           rows.push({
             key: 'read_aloud',
+            startsGroup: rows.length > 0,
             label: LABELS.read_aloud,
             icon: ICONS.read_aloud,
             onPress: () => {
@@ -181,6 +182,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
         if (onRegenerate) {
           rows.push({
             key: 'regenerate',
+            startsGroup: rows.length > 0,
             label: LABELS.regenerate,
             icon: ICONS.regenerate,
             onPress: () => {
@@ -194,6 +196,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
         if (onFork) {
           rows.push({
             key: 'fork',
+            startsGroup: rows.length > 0 && !plan.actions.includes('regenerate'),
             label: LABELS.fork,
             icon: ICONS.fork,
             onPress: () => {
@@ -210,7 +213,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
 
   if (selecting) {
     return (
-      <ActionMenu visible title="Select text" items={[]} onClose={onClose}>
+      <ActionMenu visible title="Select text" items={[]} closeTitle="Done" onClose={onClose}>
         <SelectableText text={message.role === 'assistant' ? markdownToPlainText(message.text) : message.text} />
       </ActionMenu>
     );

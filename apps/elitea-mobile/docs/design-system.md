@@ -1068,10 +1068,10 @@ Landed on `feat/redesign-secondary`:
   unread. At accessibility sizes a row stacks (symbol, age and chevron on top, then the full-width
   title and detail). Ages older than a week are the local calendar date in the user's locale
   ("Sep 25"), never a UTC ISO date. Empty: the mark and "You're all caught up". Error: no Elitea mark, Try again.
-- **Settings** (`SettingsList`): an account row (initials avatar, name, "Signed in to {host}"), the
+- **Settings** (`SettingsList`): an account row (initials avatar, name), the
   workspace row with its name over the host (never the name alone), Appearance, Security (device
   lock, screenshots, **Signed-in devices**), Usage, Memory, one About row ("About Elitea AI" with the
-  version; the privacy policy, Support and IT support are on that screen only), and Log out & wipe as its own destructive row.
+  version; the privacy policy, Support and IT support are on that screen only), and Log out as its own destructive row (its question says that this device's data is deleted).
 - **Signed-in devices** (`DevicesView`, `/devices`; `listNativeDevices` / `revokeNativeDevice`): this
   device apart with no sign-out of its own, the other devices with platform, app version and last
   activity; each has a visible **Sign out** button (its own accessibility element), with the swipe

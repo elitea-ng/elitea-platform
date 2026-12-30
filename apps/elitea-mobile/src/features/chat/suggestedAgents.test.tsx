@@ -17,7 +17,7 @@ let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `00000000-0000-4000-8000-${String(++mockUuid).padStart(12, '0')}` }));
 
 const mockReplace = jest.fn();
-jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: (...args: unknown[]) => mockReplace(...args) }, useLocalSearchParams: () => ({}) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: (...args: unknown[]) => mockReplace(...args) }, useLocalSearchParams: () => ({}), Stack: { Screen: () => null } }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 

@@ -95,7 +95,7 @@ export default function AppLayout() {
       <Stack.Screen name="about" options={{ title: 'About' }} />
       {/* An agent from Discover opens as a sheet over the catalogue (docs/screens.md §6), at full
           height: its one action, Start chat, follows a description of any length (S5). */}
-      <Stack.Screen name="discover/[id]" options={{ title: 'Agent', ...switcher, ...sheetOptions(design, 'detail') }} />
+      <Stack.Screen name="discover/[id]" options={{ title: '', ...switcher, ...sheetOptions(design, 'detail') }} />
     </Stack>
   );
 }

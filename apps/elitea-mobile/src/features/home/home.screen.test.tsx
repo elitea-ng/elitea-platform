@@ -139,7 +139,9 @@ describe('Home navigation bar (§4.1)', () => {
       expect(options.headerTitleAlign).toBe('center');
       const title = options.headerTitle as (props: object) => ReactElement;
       const view = await render(title({}));
-      expect(screen.getByText('Acme · My project')).toBeTruthy();
+      // Two short lines, so neither the project nor the host is cut off.
+      expect(screen.getByText('My project')).toBeTruthy();
+      expect(screen.getByText('acme.elitea.ai')).toBeTruthy();
       await fireEvent.press(screen.getByTestId('workspace-pill'));
       await view.unmount();
     }

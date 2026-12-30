@@ -5,7 +5,7 @@ import type { PublicAgent } from '@/api/queries/discover';
 import { useDesign } from '@/design/DesignProvider';
 import { AgentIcon } from '@/features/discover/AgentIcon';
 import { TagList } from '@/features/discover/TagList';
-import { ArrowButton, Chip, EmptyState, ListRow, pressedOverlay, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
+import { Chip, EmptyState, ListRow, pressedOverlay, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
 import type { ObjectId } from '@/api/ids';
 
 export type DiscoverLayout = 'grid' | 'list';
@@ -164,8 +164,7 @@ export function DiscoverView({
 }
 
 /**
- * The reference's card (§4.2 language): the agent's icon tile top-start, the circular arrow
- * top-end (visual only), the name (headline, two lines), two lines of description and the
+ * The reference's card (§4.2 language): the agent's icon tile, the name (headline, two lines), two lines of description and the
  * category. `surface` with e1 on the flat ground; the whole card is one 44 pt+ button.
  */
 export function AgentCard({ agent, projectId, onPress }: { agent: PublicAgent; projectId: ObjectId | null; onPress: () => void }) {
@@ -197,7 +196,6 @@ export function AgentCard({ agent, projectId, onPress }: { agent: PublicAgent; p
           ) : null}
           <View style={styles.cardTop}>
             <AgentIcon name={agent.name} iconPath={agent.iconPath} projectId={projectId} size={44} />
-            <ArrowButton size={36} />
           </View>
           <Text variant="headline" numberOfLines={accessibilityLayout ? undefined : 2}>
             {agent.name}

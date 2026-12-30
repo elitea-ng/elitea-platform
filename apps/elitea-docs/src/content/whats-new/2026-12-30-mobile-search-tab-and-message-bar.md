@@ -10,3 +10,5 @@ The card of a running answer on the iPhone lock screen is readable again: its te
 An answer now appears smoothly while it is written; before, the text could stand still and then jump by a whole block. In the list of tools, a web search reads **Web search** and an opened page **Read a web page**. A chat that you leave before its first answer is complete is named after your message, not "New Chat". Chats with a model show the product's name as it is written everywhere else.
 
 **Chats** and **Marketplace** have no title any more, because the tab bar names them, and the project switcher is in the middle of the **Chats** bar. A long press on a message opens one menu; **Select text** in it lets you copy a part of the message. The privacy policy, support and IT support are in **Settings › About** only.
+
+**Settings** no longer repeats the server's address, keeps **Memory**, **Wikis** and **Workforce proposals** together, and its last row is **Log out**, which asks first and says that this workspace's data is deleted from the device. In **Chats** a dot marks an unread answer, and a chat you have read has no mark.

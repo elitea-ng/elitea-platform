@@ -183,8 +183,7 @@ export default function ConversationsScreen() {
           ) : (
             <EmptyState
               title="Ask me anything"
-              body="Your conversations with workspace agents will appear here."
-              action={{ title: 'New chat', onPress: () => router.push('/new') }}
+              body="Write in the Message bar below. Your chats appear here."
             />
           )
         }

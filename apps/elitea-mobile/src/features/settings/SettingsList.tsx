@@ -109,7 +109,6 @@ export function SettingsList({
         <ListSection>
           <ListRow
             title={userName}
-            subtitle={serverOrigin ? `Signed in to ${workspaceAddressTitle(serverOrigin)}` : null}
             leading={<Avatar name={userName} size={44} decorative />}
             accessibilityLabel={`Signed in as ${userName}${serverOrigin ? ` to ${workspaceAddressTitle(serverOrigin)}` : ''}`}
           />
@@ -141,7 +140,9 @@ export function SettingsList({
         ) : null}
         <ListRow
           icon="switchWorkspace"
-          title={workspaceCount > 1 ? `Switch workspace (${workspaceCount})` : 'Add or switch workspace'}
+          title="Workspaces"
+          value={workspaceCount > 1 ? String(workspaceCount) : null}
+          accessibilityHint="Add or switch workspace"
           onPress={onSwitchWorkspace}
         />
       </ListSection>
@@ -173,36 +174,28 @@ export function SettingsList({
 
       {usage ?? null}
 
-      {onMemory ? (
+      {onMemory || onWikis || onWorkforce ? (
         <ListSection>
-          <ListRow icon="memory" title="Memory" accessibilityHint="What the workspace remembers about you in this project" onPress={onMemory} />
+          {onMemory ? <ListRow icon="memory" title="Memory" accessibilityHint="What the workspace remembers about you in this project" onPress={onMemory} /> : null}
+          {onWikis ? <ListRow icon="document" title="Wikis" accessibilityHint="Read the project's DeepWikis" onPress={onWikis} /> : null}
+          {onWorkforce ? (
+            <ListRow
+              icon="people"
+              title="Workforce proposals"
+              accessibilityHint="Hire proposals and drafted reports from the project's workforce managers"
+              onPress={onWorkforce}
+            />
+          ) : null}
         </ListSection>
       ) : null}
 
-      {onWikis ? (
-        <ListSection>
-          <ListRow icon="document" title="Wikis" accessibilityHint="Read the project's DeepWikis" onPress={onWikis} />
-        </ListSection>
-      ) : null}
-
-      {onWorkforce ? (
-        <ListSection>
-          <ListRow
-            icon="people"
-            title="Workforce proposals"
-            accessibilityHint="Hire proposals and drafted reports from the project's workforce managers"
-            onPress={onWorkforce}
-          />
-        </ListSection>
-      ) : null}
-
-      <ListSection title="About">
+      <ListSection>
         <ListRow icon="info" title={`About ${identity.displayName}`} value={appVersion ?? null} onPress={onAbout} />
         {onDesignGallery ? <ListRow icon="palette" title="Design gallery" subtitle="Development builds only" onPress={onDesignGallery} /> : null}
       </ListSection>
 
       <ListSection>
-        <ListRow title="Log out & wipe" destructive onPress={onLogOut} />
+        <ListRow title="Log out" accessibilityHint="Asks first, then deletes this workspace's data on this device" destructive onPress={onLogOut} />
       </ListSection>
     </>
   );

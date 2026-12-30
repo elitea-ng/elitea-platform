@@ -13,11 +13,11 @@ import type { ActiveWorkspace } from '@/features/workspaces/activeWorkspace';
 import { HeaderAvatar } from '@/features/home/HeaderAvatar';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
 import {
-  ArrowButton,
   EmptyState,
   GlassSurface,
   headerActionOptions,
   hitTarget,
+  Icon,
   ripple,
   Text,
   uiPlatform,
@@ -316,7 +316,7 @@ function RecentRow({ chat, actions, onPress, onMenu }: { chat: ChatListItem; act
             {chat.age}
           </Text>
         </View>
-        <ArrowButton size={36} />
+        {uiPlatform === 'ios' ? <Icon name="chevronRight" size={14} tone="tertiary" weight="semibold" /> : null}
       </GlassSurface>
     </Pressable>
       )}
