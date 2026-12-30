@@ -96,8 +96,11 @@ const isComponentName = (name) => /^[A-Z].*[a-z]/.test(name);
 const propertyOf = (object, name) => object.properties.find((p) => p.type === 'Property' && p.key.name === name)?.value;
 
 /** Each name a node reads: not a member after a dot, not a key, not the name of a prop. */
+const namesOf = new WeakMap();
 function namesIn(node) {
+  if (namesOf.has(node)) return namesOf.get(node);
   const names = new Set();
+  namesOf.set(node, names);
   walk(node, (n, parent, key) => {
     if (parent?.type === 'JSXAttribute' && key === 'name') return false;
     if (parent?.type === 'MemberExpression' && key === 'property' && !parent.computed) return false;
@@ -299,9 +302,8 @@ function routesIn(program, text, file) {
 
 // ── following names through the tree ────────────────────────────────────────
 
-function createReader({ paths, read }) {
+function createReader({ paths, read, modules }) {
   const known = new Set(paths);
-  const modules = new Map();
   const moduleOf = (path) => {
     if (!modules.has(path)) modules.set(path, readModule(path, read(path)));
     return modules.get(path);
@@ -479,10 +481,11 @@ function readRoute(reader, path, route) {
 /**
  * Every page of a tree and the routes whose page is not found.
  * `paths` are the files as the routes import them (`src/...`); `read` gives the text of one.
+ * `modules` keeps the parsed files by path; the replay hands in one that lasts over many trees.
  */
 export function findPages(tree) {
   const paths = tree.paths.filter((path) => isCounted(path) && /\.[jt]sx?$/.test(path));
-  const reader = createReader({ paths, read: tree.read });
+  const reader = createReader({ paths, read: tree.read, modules: tree.modules ?? new Map() });
   const pages = new Map();
   const unresolved = [];
   for (const path of paths) {

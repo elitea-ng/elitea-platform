@@ -70,6 +70,15 @@ describe('findPages, the page of a route', () => {
     expect(found).toEqual([`${PAGE}#${name}`]);
   });
 
+  it('parses a file once for many trees, when it is given the parsed files', () => {
+    const modules = new Map();
+    const files = web('Page');
+    const first = findPages({ ...treeOf(files), modules });
+    const parsed = modules.get(PAGE);
+    expect(findPages({ ...treeOf(files), modules })).toEqual(first);
+    expect(modules.get(PAGE)).toBe(parsed);
+  });
+
   it('counts two addresses of one component once, and two pages of one file twice', () => {
     const files = web('Page', `${PLAIN} export const Second = () => <main />;`, {
       'src/routes/_shell/y.tsx': fileRoute('Page'),
