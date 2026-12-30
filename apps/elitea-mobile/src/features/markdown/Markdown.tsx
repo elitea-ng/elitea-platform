@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useMarkdown } from 'react-native-marked';
 
@@ -6,15 +6,15 @@ import { useDesign } from '@/design/DesignProvider';
 import { withCaretMark } from '@/features/markdown/InlineCaret';
 import { MONOSPACE_FONT } from '@/features/markdown/monospace';
 import { SafeRenderer, type SafeRendererOptions } from '@/features/markdown/SafeRenderer';
+import { useSmoothText } from '@/features/markdown/useSmoothText';
 import { useShareOut } from '@/security/policy';
 import type { LinkOpener } from '@/features/markdown/links';
 import { ramp } from '@/ui';
 
 export interface MarkdownProps {
   value: string;
-  /** While streaming, re-render at most every `throttleMs`. */
+  /** The answer still grows: new text appears in small steps (`useSmoothText`), not in blocks. */
   streaming?: boolean;
-  throttleMs?: number;
   openLink?: LinkOpener;
   /** Draw the pulsing streaming caret right after the last character (on its last line). */
   caret?: boolean;
@@ -26,21 +26,10 @@ export interface MarkdownProps {
 
 export { MONOSPACE_FONT };
 
-/** Re-render a fast-changing string at most every `ms` (latest value wins). */
-export function useThrottled(value: string, ms: number, enabled: boolean): string {
-  const [shown, setShown] = useState(value);
-  useEffect(() => {
-    if (!enabled) return;
-    const timer = setTimeout(() => setShown(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms, enabled]);
-  return enabled ? shown : value;
-}
-
 /** Agent output as markdown, through the SafeRenderer (no remote images, guarded links). */
-export function Markdown({ value, streaming = false, throttleMs = 50, openLink, caret = false, internalLink, renderDiagram }: MarkdownProps) {
-  const { colors, scheme } = useDesign();
-  const shown = useThrottled(value, throttleMs, streaming);
+export function Markdown({ value, streaming = false, openLink, caret = false, internalLink, renderDiagram }: MarkdownProps) {
+  const { colors, scheme, reduceMotion } = useDesign();
+  const shown = useSmoothText(value, { enabled: streaming, gradual: !reduceMotion });
   const selectable = useShareOut();
   const renderer = useMemo(
     () => new SafeRenderer({ openLink, chipStyle: { ...ramp.subheadline, color: colors.accent }, selectable, internalLink, renderDiagram }),
