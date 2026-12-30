@@ -1,5 +1,5 @@
 ---
-date: 2026-12-30
+date: 2026-12-31
 ---
 ## Tables, dialogs, lists and statuses are easier to read
 
