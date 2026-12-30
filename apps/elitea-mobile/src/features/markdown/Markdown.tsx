@@ -6,6 +6,7 @@ import { useDesign } from '@/design/DesignProvider';
 import { withCaretMark } from '@/features/markdown/InlineCaret';
 import { MONOSPACE_FONT } from '@/features/markdown/monospace';
 import { SafeRenderer, type SafeRendererOptions } from '@/features/markdown/SafeRenderer';
+import { withStableKeys } from '@/features/markdown/stableKeys';
 import { useSmoothText } from '@/features/markdown/useSmoothText';
 import { useShareOut } from '@/security/policy';
 import type { LinkOpener } from '@/features/markdown/links';
@@ -67,7 +68,8 @@ export function Markdown({ value, streaming = false, openLink, caret = false, in
       colors: { text: colors.bubbleAgentText, link: colors.accent, border: colors.separator, code: colors.surfaceSunken },
     },
   });
-  return <View style={styles.container}>{nodes}</View>;
+  const stable = useMemo(() => withStableKeys(nodes), [nodes]);
+  return <View style={styles.container}>{stable}</View>;
 }
 
 const styles = StyleSheet.create({
