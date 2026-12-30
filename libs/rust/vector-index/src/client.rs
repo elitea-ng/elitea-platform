@@ -75,11 +75,20 @@ pub struct ClientConfig {
     /// Allows a plaintext `http://` endpoint, for tests against an
     /// in-process server. Off by default; never set it in a deployment.
     pub allow_insecure: bool,
+    /// How often an HTTP/2 PING is sent on the connection, also while no call
+    /// is running, so a vector pod that disappeared without closing its
+    /// sockets is noticed in `keepalive_interval + keepalive_timeout` and not
+    /// when the kernel gives up.
+    pub keepalive_interval: Duration,
+    /// How long to wait for the answer of a PING before the connection is
+    /// dropped and the calls on it fail.
+    pub keepalive_timeout: Duration,
 }
 
 impl ClientConfig {
     /// A config for `endpoint` with the platform's default timeouts (5 s to
-    /// connect, 60 s per call).
+    /// connect, 60 s per call, a keepalive ping every 10 s that must be
+    /// answered within 5 s).
     #[must_use]
     pub fn new(endpoint: impl Into<String>) -> Self {
         Self {
@@ -90,6 +99,8 @@ impl ClientConfig {
             connect_timeout: Duration::from_secs(5),
             request_timeout: Duration::from_mins(1),
             allow_insecure: false,
+            keepalive_interval: Duration::from_secs(10),
+            keepalive_timeout: Duration::from_secs(5),
         }
     }
 }
@@ -231,7 +242,11 @@ impl VectorClient {
             .map_err(|error| Error::Transport(format!("invalid endpoint: {error}")))?
             .connect_timeout(config.connect_timeout)
             .timeout(config.request_timeout)
-            .tcp_nodelay(true);
+            .tcp_nodelay(true)
+            .http2_keep_alive_interval(config.keepalive_interval)
+            .keep_alive_timeout(config.keepalive_timeout)
+            .keep_alive_while_idle(true)
+            .tcp_keepalive(Some(config.keepalive_interval));
         if scheme == "https" {
             let mut tls = ClientTlsConfig::new();
             if let Some(ca) = &config.ca_pem {

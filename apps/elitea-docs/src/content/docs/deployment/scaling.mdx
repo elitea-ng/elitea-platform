@@ -91,6 +91,12 @@ A gRPC client keeps one HTTP/2 connection and sends every call on it. Behind a C
 
 At its maximum age a connection closes gracefully: the calls on it finish, and the next call opens a new connection. The worker and the engines are Rust clients that dial the ClusterIP Service of elitea-vector: each new connection goes to a replica that kube-proxy selects, so their load spreads over the replicas within a few connection ages. The certificates do not change: elitea-main still checks the ClusterIP Service name (`ELITEA_DEEPWIKI_SERVER_NAME`, `ELITEA_INVENTORY_SERVER_NAME`, `ELITEA_VECTOR_GRPC_SERVER_NAME`).
 
+### A vector pod that stops answering, and how long a withdrawn right still works
+
+The Rust clients of elitea-vector (the worker and the engines) send an HTTP/2 ping every 10 seconds on their connection, also while no call is running, and drop the connection when the ping is not answered within 5 seconds. A pod that disappears without closing its sockets (a lost node, a dropped route) is therefore noticed in about 15 seconds, and the next call opens a new connection. Without the ping a client could wait for the operating system's own timeout, which is many minutes.
+
+elitea-vector asks elitea-main about every token and keeps the answer for a short time. The answer of a token that carries a right that can be withdrawn is kept for **5 seconds at most**: a worker claim token, and a callback token that was minted for a person. The answer of the platform's own callback token (it has no person) is kept for `ELITEA_VECTOR_INTROSPECTION_CACHE_MAX_SECONDS` (60 s by default, 300 s at most). A refusal is kept for 5 seconds. When elitea-main cannot answer, the call fails with `UNAVAILABLE`.
+
 ## Preconditions: KEDA and a custom metrics adapter
 
 KEDA and a custom metrics adapter are **cluster-wide**: CRDs, plus an `APIService` each (`external.metrics.k8s.io` for KEDA, `custom.metrics.k8s.io` for the adapter). A cluster runs **one of each**. Two of them fight over the same cluster-scoped objects, and the scalers of whichever loses read nothing.

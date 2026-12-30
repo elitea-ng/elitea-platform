@@ -64,7 +64,7 @@ elitea-object-ids = { path = "../object-ids", features = ["fixtures"] }
 # The crate's own `test-server` and `sdk-key-order` features, so a plain
 # `cargo test -p` has the fake and the SDK's key order the goldens assume.
 elitea-vector-index = { path = ".", features = ["test-server", "sdk-key-order"] }
-tokio = { version = "1.54.1", features = ["macros", "rt", "rt-multi-thread", "time"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true
