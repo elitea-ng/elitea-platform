@@ -13,7 +13,8 @@ import type { ReactElement } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import JSZip from 'jszip';
-import { HttpResponse, http } from 'msw';
+import { focusManager, onlineManager } from '@tanstack/react-query';
+import { HttpResponse, delay, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getGetPlatformSettingsMockHandler, getGetPlatformSettingsResponseMock } from '@/shared/api/generated/admin/admin.msw';
@@ -725,6 +726,128 @@ describe('fork', () => {
     await user.click(await screen.findByRole('option', { name: 'Team' }));
     await user.click(screen.getByRole('button', { name: 'Fork' }));
   }
+
+  // #4956 again: the component stays mounted, so the second opening must not show or send the first one.
+  it('shows and sends the document of the second opening, and keeps Fork off while it is read', async () => {
+    forkDocument({ versionMeta: { notes: 'first notes' }, skills: [{ name: 'Old skill', import_uuid: 'old' }], versionSkills: [{ import_uuid: 'old' }] });
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    expect(await screen.findByTestId('fork-entity-notes')).toHaveTextContent('first notes');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // The notes and the skills change on the server, and the answer is slow.
+    server.use(
+      http.get(`${BASE}/elitea_core/export_import/prompt_lib/:projectId/:entityId`, async ({ request }) => {
+        record(request, null);
+        await delay(150);
+        return HttpResponse.json({
+          ok: true,
+          applications: [{ id: '00000007-0000-4000-8001-000000000000', name: 'Audit Agent', versions: [{ name: 'base', meta: { notes: 'second notes' }, skills: [{ import_uuid: 'new' }] }] }],
+          toolkits: [],
+          skills: [{ name: 'New skill', import_uuid: 'new' }],
+        });
+      }),
+    );
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    // While it is read: no old notes, no old list, Fork off.
+    expect(screen.getByTestId('fork-preview-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('fork-entity-notes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Old skill')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fork' })).toBeDisabled();
+
+    await waitFor(() => expect(screen.getByTestId('fork-entity-notes')).toHaveTextContent('second notes'));
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Team' }));
+    await user.click(screen.getByRole('button', { name: 'Fork' }));
+    await waitFor(() => expect(recorded.some((call) => call.url.includes('/fork/'))).toBe(true));
+    const body = recorded.find((call) => call.url.includes('/fork/'))?.body as { skills: { import_uuid: string }[] };
+    expect(body.skills.map((skill) => skill.import_uuid)).toEqual(['new']);
+  });
+
+  it('does not read the document again on focus, so the ticks keep matching it', async () => {
+    forkDocument({ skills: [{ name: 'Skill A', import_uuid: 's1' }] });
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await screen.findByTestId('fork-skills');
+    const reads = recorded.filter((call) => call.url.includes('/export_import/')).length;
+
+    // The two events of a background read: the window gets focus again, and the network comes back.
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(recorded.filter((call) => call.url.includes('/export_import/'))).toHaveLength(reads);
+  });
+
+  it('shows an error with Try again when the document cannot be read, and keeps Fork off', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/export_import/prompt_lib/:projectId/:entityId`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    expect(await screen.findByTestId('fork-preview-error')).toBeInTheDocument();
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Team' }));
+    expect(screen.getByRole('button', { name: 'Fork' })).toBeDisabled();
+
+    forkDocument({ skills: [{ name: 'Skill A', import_uuid: 's1' }] });
+    await user.click(screen.getByTestId('fork-preview-retry'));
+    expect(await screen.findByTestId('fork-skills')).toBeInTheDocument();
+    expect(screen.queryByTestId('fork-preview-error')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fork' })).toBeEnabled();
+  });
+
+  it('says there is no project to copy to when the only project is the source', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(controls({ projects: [{ id: PROJECT, name: 'Source' }] }));
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    expect(await screen.findByTestId('fork-no-projects')).toBeInTheDocument();
+  });
+
+  function forkAnswer(agents: unknown[], errors: unknown = {}, status = 201): void {
+    server.use(http.post(`${BASE}/elitea_core/fork/prompt_lib/:projectId`, () => HttpResponse.json({ result: { agents }, errors }, { status })));
+  }
+  const copyOf = (id: string, name: string, source: string): unknown => ({ id, name, version_details: { agent_type: 'openai', meta: { parent_entity_id: source } } });
+
+  it('opens the copy of the main entity even when a nested agent comes first in the answer', async () => {
+    forkAnswer([
+      copyOf('00000055-0000-4000-8001-000000000000', 'Helper', '00000099-0000-4000-8001-000000000000'),
+      copyOf('00000044-0000-4000-8001-000000000000', 'Audit Agent', '00000007-0000-4000-8001-000000000000'),
+    ]);
+    const openCopy = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(controls({ openCopy }));
+    await forkIntoTeam(user);
+    await user.click(await screen.findByTestId('fork-complete-got-it'));
+    expect(String(openCopy.mock.calls[0]?.[0])).toContain('/agents/all/00000044-0000-4000-8001-000000000000');
+  });
+
+  it('does not say Fork Complete, and Got it opens nothing, when only a nested agent was created', async () => {
+    forkAnswer(
+      [copyOf('00000055-0000-4000-8001-000000000000', 'Helper', '00000099-0000-4000-8001-000000000000')],
+      { agents: [{ index: 0, name: 'Audit Agent', msg: 'the main agent failed' }] },
+      207,
+    );
+    const openCopy = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(controls({ openCopy }));
+    await forkIntoTeam(user);
+
+    expect(await screen.findByTestId('fork-complete-dialog')).toHaveTextContent('The main entity was not copied');
+    expect(screen.queryByText('Got it')).not.toBeInTheDocument();
+    expect(screen.getByTestId('fork-complete-failures')).toHaveTextContent('the main agent failed');
+    await user.click(screen.getByTestId('fork-complete-got-it'));
+    expect(openCopy).not.toHaveBeenCalled();
+  });
 
   // #4951
   it('shows Fork Complete with what was created, and Got it opens the copy in the target project', async () => {

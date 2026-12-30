@@ -46,6 +46,9 @@ export interface ForkEntityDialogProps {
   /** What the fork carries, read from the fork document when the dialog opened. */
   readonly preview: ForkPreview | undefined;
   readonly previewLoading: boolean;
+  /** The read of the fork document failed. Fork stays off until a new read works. */
+  readonly previewFailed: boolean;
+  readonly onRetryPreview: () => void;
   readonly isForking: boolean;
   readonly error: string | undefined;
   /** Set once the fork answered: the dialog then shows "Fork Complete" in place of the form. */
@@ -71,6 +74,8 @@ function ForkFormView({
   projectsChecking = false,
   preview,
   previewLoading,
+  previewFailed,
+  onRetryPreview,
   isForking,
   error,
   onClose,
@@ -87,7 +92,9 @@ function ForkFormView({
     }
   }, [open]);
 
-  const chosen = projects.some((project) => project.id === targetProjectId) && targetProjectId !== sourceProjectId;
+  // The source project is never a target: filtered once, for the list and for the empty-state test.
+  const available = projects.filter((project) => project.id !== sourceProjectId);
+  const chosen = available.some((project) => project.id === targetProjectId);
   const toggleSkill = (id: string): void =>
     setDropped((current) => {
       const next = new Set(current);
@@ -108,7 +115,7 @@ function ForkFormView({
       actions={{
         confirmText: t('features.agentLifecycle.fork.confirm', 'Fork'),
         confirming: isForking,
-        confirmDisabled: !chosen || previewLoading,
+        confirmDisabled: !chosen || preview === undefined,
       }}
       content={
         <Box sx={contentSx}>
@@ -121,23 +128,21 @@ function ForkFormView({
             fullWidth
           >
             <MenuItem value="">{t('features.agentLifecycle.fork.selectProject', 'Select project')}</MenuItem>
-            {projects
-              .filter((project) => project.id !== sourceProjectId)
-              .map((project) => (
-                <MenuItem
-                  key={project.id}
-                  value={project.id}
-                >
-                  {project.name}
-                </MenuItem>
-              ))}
+            {available.map((project) => (
+              <MenuItem
+                key={project.id}
+                value={project.id}
+              >
+                {project.name}
+              </MenuItem>
+            ))}
           </Select>
           {projectsChecking && (
             <Typography variant="bodySmall" data-testid="fork-projects-checking">
               {t('features.agentLifecycle.fork.checking', 'Checking the projects where you can create.')}
             </Typography>
           )}
-          {!projectsChecking && projects.length === 0 && (
+          {!projectsChecking && available.length === 0 && (
             <Typography variant="bodySmall" data-testid="fork-no-projects">
               {t('features.agentLifecycle.fork.noProjects', 'You cannot create in any other project, so there is nowhere to copy to.')}
             </Typography>
@@ -158,6 +163,16 @@ function ForkFormView({
             <Typography variant="bodySmall" data-testid="fork-preview-loading">
               {t('features.agentLifecycle.fork.loading', 'Reading what the fork carries.')}
             </Typography>
+          )}
+          {previewFailed && (
+            <>
+              <Typography role="alert" variant="bodySmall" data-testid="fork-preview-error">
+                {t('features.agentLifecycle.fork.previewFailed', 'Could not read what the fork carries.')}
+              </Typography>
+              <BaseBtn variant="secondary" onClick={onRetryPreview} data-testid="fork-preview-retry">
+                {t('features.agentLifecycle.fork.tryAgain', 'Try again')}
+              </BaseBtn>
+            </>
           )}
           {preview !== undefined && (
             <ForkPreviewSections preview={preview} dropped={dropped} onToggleSkill={toggleSkill} />
@@ -279,16 +294,22 @@ function ForkCompleteView({
   readonly onClose: () => void;
 }): ReactNode {
   const needsSetup = report.toolkitsNeedingSetup;
+  // "Fork Complete" and "Got it" only when the copy of the main entity exists. Else
+  // the title says it was not copied, and the button only closes.
+  const mainCopied = report.copyId !== undefined;
+  const title = mainCopied
+    ? t('features.agentLifecycle.fork.completeTitle', 'Fork Complete')
+    : t('features.agentLifecycle.fork.incompleteTitle', 'The main entity was not copied');
   return (
     <BaseModal
       open={open}
-      title={t('features.agentLifecycle.fork.completeTitle', 'Fork Complete')}
+      title={title}
       data-testid="fork-complete-dialog"
       onClose={onClose}
       actions={{
         node: (
-          <BaseBtn variant="contained" onClick={onDone} data-testid="fork-complete-got-it">
-            {t('features.agentLifecycle.fork.gotIt', 'Got it')}
+          <BaseBtn variant="contained" onClick={mainCopied ? onDone : onClose} data-testid="fork-complete-got-it">
+            {mainCopied ? t('features.agentLifecycle.fork.gotIt', 'Got it') : t('features.agentLifecycle.fork.close', 'Close')}
           </BaseBtn>
         ),
       }}

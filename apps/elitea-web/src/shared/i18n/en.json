@@ -12318,5 +12318,9 @@
   "features.agentLifecycle.fork.nested": "NESTED AGENTS AND PIPELINES ({{count}})",
   "features.agentLifecycle.fork.skillCount": "{{selected}} of {{total}} skills selected",
   "features.agentLifecycle.fork.skills": "SKILLS",
-  "features.agentLifecycle.fork.toolkits": "TOOLKITS ({{count}})"
+  "features.agentLifecycle.fork.toolkits": "TOOLKITS ({{count}})",
+  "features.agentLifecycle.fork.close": "Close",
+  "features.agentLifecycle.fork.incompleteTitle": "The main entity was not copied",
+  "features.agentLifecycle.fork.previewFailed": "Could not read what the fork carries.",
+  "features.agentLifecycle.fork.tryAgain": "Try again"
 }

@@ -11,7 +11,7 @@ export interface ForkReport {
   /** The toolkits that need their credentials entered again. */
   readonly toolkitsNeedingSetup: number;
   readonly failures: readonly ForkReportFailure[];
-  /** The id of the copy of the main entity: the first one created. */
+  /** The id of the copy of the main entity. Absent when the main entity was not created. */
   readonly copyId: string | undefined;
 }
 
@@ -51,7 +51,31 @@ function entityKind(agent: Loose): 'agent' | 'pipeline' {
   return details?.['agent_type'] === 'pipeline' ? 'pipeline' : 'agent';
 }
 
-export function buildForkReport(outcome: ForkOutcome): ForkReport {
+/** The entity that the user forked, as the client sent it. */
+export interface ForkMainEntity {
+  /** The source application id. The server writes it to `meta.parent_entity_id` of the copy. */
+  readonly id: string;
+  readonly name: string;
+}
+
+function sameText(left: unknown, right: string): boolean {
+  return typeof left === 'string' && left.toLowerCase() === right.toLowerCase();
+}
+
+/**
+ * The copy of the main entity among the created agents. It is found by the
+ * source id that the server records on the copy, not by position: when the
+ * main entity failed, the first created agent is a nested one. A copy with no
+ * recorded source is matched by the name.
+ */
+function findMainCopy(agents: readonly Loose[], main: ForkMainEntity): Loose | undefined {
+  const meta = (agent: Loose): Loose | undefined => (agent['version_details'] as Loose | undefined)?.['meta'] as Loose | undefined;
+  const bySource = agents.find((agent) => sameText(meta(agent)?.['parent_entity_id'], main.id));
+  if (bySource !== undefined) return bySource;
+  return agents.find((agent) => meta(agent)?.['parent_entity_id'] === undefined && agent['name'] === main.name);
+}
+
+export function buildForkReport(outcome: ForkOutcome, main: ForkMainEntity): ForkReport {
   const agents = entries(outcome.result, 'agents');
   const toolkits = entries(outcome.result, 'toolkits').map((toolkit) => ({
     name: text(toolkit['name']),
@@ -69,6 +93,6 @@ export function buildForkReport(outcome: ForkOutcome): ForkReport {
     skills: entries(outcome.result, 'skills').map((skill) => ({ name: text(skill['name']) })),
     toolkitsNeedingSetup: toolkits.filter((toolkit) => toolkit.needsSetup).length,
     failures,
-    copyId: agents[0] === undefined ? undefined : (parseObjectId(agents[0]['id']) ?? undefined),
+    copyId: parseObjectId(findMainCopy(agents, main)?.['id']) ?? undefined,
   };
 }

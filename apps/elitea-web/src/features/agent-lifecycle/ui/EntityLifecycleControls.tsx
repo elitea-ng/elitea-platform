@@ -12,7 +12,7 @@ import { useAgentRegistry } from '../api/governanceApi';
 import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
 import { forkErrorMessage, lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
-import { navigateToCopy } from '../lib/navigateToCopy';
+import { copyLink, navigateToCopy } from '../lib/navigateToCopy';
 import { buildForkReport, type ForkReport } from '../lib/forkReport';
 import { previewForkDocument, withoutSkills } from '../lib/forkPreview';
 import { useCreatableProjects } from '../model/useCreatableProjects';
@@ -90,6 +90,8 @@ export function EntityLifecycleControls({
   const [error, setError] = useState<string>();
   const [publishOpen, setPublishOpen] = useState(false);
   const [forkOpen, setForkOpen] = useState(false);
+  // Counts the openings of the Fork dialog: each one reads its own document.
+  const [forkSession, setForkSession] = useState(0);
   const [forkReport, setForkReport] = useState<ForkReport>();
   const [forkTarget, setForkTarget] = useState<string>();
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -108,7 +110,7 @@ export function EntityLifecycleControls({
   // A fork creates in the target, so only projects where the caller can create are offered (#4975).
   const forkTargets = useCreatableProjects(projects, forkOpen);
   // The document is read each time the dialog opens: the dialog shows it, and the fork sends it.
-  const forkDocument = useForkDocument(projectId, entityId, idOrNone(activeVersionId), forkOpen);
+  const forkDocument = useForkDocument(projectId, entityId, idOrNone(activeVersionId), forkOpen, forkSession);
   const forkPreview = useMemo(
     () => (forkDocument.document === undefined ? undefined : previewForkDocument(forkDocument.document)),
     [forkDocument.document],
@@ -159,6 +161,7 @@ export function EntityLifecycleControls({
           setError(undefined);
           setNotice(undefined);
           setForkReport(undefined);
+          setForkSession((count) => count + 1);
           setForkOpen(true);
         })}
         {...(hasVersionActions
@@ -271,6 +274,8 @@ export function EntityLifecycleControls({
         projectsChecking={forkTargets.isChecking}
         preview={forkPreview}
         previewLoading={forkDocument.isLoading}
+        previewFailed={forkDocument.isError}
+        onRetryPreview={forkDocument.retry}
         isForking={lifecycle.fork.isPending}
         error={lifecycle.fork.error === null ? undefined : forkErrorMessage(lifecycle.fork.error)}
         report={forkReport}
@@ -278,33 +283,24 @@ export function EntityLifecycleControls({
         onOpenCopy={() => {
           setForkOpen(false);
           if (forkReport?.copyId === undefined || forkTarget === undefined) return;
-          // The copy lives in another project: the project segment of the link selects it.
-          openCopy(
-            buildEntityShareLink({
-              origin: window.location.origin,
-              basename: getLifecycleBasename(),
-              projectId: forkTarget,
-              entity,
-              tab: 'all',
-              entityId: forkReport.copyId,
-            }),
-          );
+          openCopy(copyLink(forkTarget, entity, forkReport.copyId));
         }}
         onFork={(targetProjectId, droppedSkills) => {
-          if (entityId === undefined || targetProjectId === projectId) return;
+          // Fork is off until the document of this opening is there, so it is never read again here.
+          if (entityId === undefined || targetProjectId === projectId || forkDocument.document === undefined) return;
           lifecycle.fork.mutate(
             {
               entityId: entityId,
               targetProjectId,
               versionId,
-              document: forkDocument.document === undefined ? undefined : withoutSkills(forkDocument.document, droppedSkills),
+              document: withoutSkills(forkDocument.document, droppedSkills),
             },
             {
               onSuccess: (outcome) => {
                 // The dialog stays open and turns into "Fork Complete": it lists what was
                 // created and what failed. A 207 is the errors channel; it shows there.
                 setForkTarget(targetProjectId);
-                setForkReport(buildForkReport(outcome));
+                setForkReport(buildForkReport(outcome, { id: entityId, name: entityName }));
               },
               onError: (cause) => setError(forkErrorMessage(cause)),
             },
