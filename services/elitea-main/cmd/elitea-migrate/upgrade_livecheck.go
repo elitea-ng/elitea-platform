@@ -33,6 +33,7 @@ const (
 	liveSettingsLimit = 30 * time.Second
 	liveSecretsLimit  = 2 * time.Minute
 	liveVaultsLimit   = 2 * time.Minute
+	livePublicLimit   = time.Minute
 	liveNumbersLimit  = 8 * time.Minute
 )
 
@@ -209,6 +210,16 @@ func (s *surveyor) checkLive(ctx context.Context, env upgrade.Env) []error {
 		env.Log.WarnContext(ctx, "vaults with a key row and no data row (an old condition, not refused)", "count", report.HalfWritten)
 	}
 	cancelVaults()
+
+	publicCtx, cancelPublic := context.WithTimeout(ctx, livePublicLimit)
+	if publicProject, err := publicProjectFor(0, s.env.Lookup); err != nil {
+		problems = append(problems, err)
+	} else if _, err := guidswitch.CheckPublicProject(publicCtx, pool, publicProject); errors.Is(err, guidswitch.ErrBlocked) {
+		problems = append(problems, err)
+	} else if err != nil {
+		notProven("public project", livePublicLimit, err)
+	}
+	cancelPublic()
 
 	numbersCtx, cancelNumbers := context.WithTimeout(ctx, liveNumbersLimit)
 	defer cancelNumbers()
