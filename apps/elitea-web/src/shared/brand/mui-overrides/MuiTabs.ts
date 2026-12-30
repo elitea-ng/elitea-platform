@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 
 /**
@@ -8,7 +9,7 @@ import type { EliteaComponents } from '../theme-types';
 export const MuiTabs: EliteaComponents['MuiTabs'] = {
   styleOverrides: {
     root: ({ theme }) => ({
-      minHeight: '2rem',
+      minHeight: sizeRem(32),
       '& .MuiTabs-indicator': {
         backgroundColor: theme.vars.palette.background.tabs.default,
         // Baseline `BaseTabs.jsx:31` is `2rem 2rem 0 0`; on a 2-3px indicator
