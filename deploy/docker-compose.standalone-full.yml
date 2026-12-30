@@ -1652,6 +1652,8 @@ services:
       SYNC_TOMBSTONE_RETENTION_DAYS: "97"
       NOTIFICATION_RETENTION_DAYS: "90"
       ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: "72h"
+      # ADR-0078 (issue 4876): the largest price sheet the sync reads, in bytes.
+      PRICE_SYNC_LITELLM_MAX_BYTES: "16777216"
     depends_on:
       elitea-upgrade:
         condition: service_completed_successfully

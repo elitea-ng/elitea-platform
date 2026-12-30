@@ -804,6 +804,8 @@ services:
       # ledger's retention reads it when it cannot read the stream. Keep it
       # equal to NATS_DELTAS_MAX_AGE (72h by default); "0" deletes nothing.
       ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: "72h"
+      # ADR-0078 (issue 4876): the largest price sheet the sync reads, in bytes.
+      PRICE_SYNC_LITELLM_MAX_BYTES: "16777216"
     # No migrate dependency here: this stack runs elitea-main with
     # SKIP_MIGRATIONS=1 and has no elitea-migrate service (the schema is applied
     # outside it), and it does not enable the budget write-back. The stack that

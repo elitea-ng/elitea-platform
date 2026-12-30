@@ -356,6 +356,12 @@ The routine reads the stream's `MaxAge` through its NATS connection. A NATS acco
 
 elitea-main starts due pipeline schedules in a pass that runs every minute. A pass visits the tenants in name order and looks at no more than 256 due schedules. It remembers the last tenant it finished (one row in `elitea_runtime.schedule_pass_cursors`, shared migration 0457), and the next pass starts after it and wraps around, so late tenants are not starved while early ones keep schedules that stay due. When the platform answers that it has no capacity for a new run, the pass stops at that schedule, stamps nothing for it and is tried again after about 5 seconds, spread by plus or minus 20%. A schedule that was refused is the first one the next pass looks at, and each due slot starts a run once. The gauge `pipeline_schedule_due_not_started` is the number of due schedules the last pass looked at and did not start. A value that stays above zero while the platform has capacity names a schedule that needs a person, for example one whose author may no longer run it; see the last result on the schedule.
 
+## Price sheet size and the sweep order
+
+The price sync reads the public price sheet through a size limit. The setting `PRICE_SYNC_LITELLM_MAX_BYTES` (`scheduler.env`, 16 MiB by default; the sheet itself is far smaller) is the most bytes it reads. A longer answer is not used, not even in part: the sync logs the error, leaves the catalogue as it was and tries again at the next run. The sheet is decoded once for the model prices and the image prices.
+
+The sync-tombstone sweep (`SYNC_TOMBSTONE_RETENTION_DAYS`) visits the tenant schemas in name order. A pass that is cut short, by its time limit, now remembers the last table it finished, and the next pass starts after it and wraps around. The memory lives in the scheduler process; a restart starts at the first table, as before. Rows that a legal hold pins are not touched by this sweep, and the audit retention is unchanged.
+
 ## Maintenance windows
 
 Turn maintenance mode on in **Configuration › Maintenance** (see [Features and configuration](/console/features-and-configuration)). While it is on, the API answers `503` with `"maintenance": true` and your title and message, and the app shows the splash screen. Sign-in, SCIM, the console's own routes and the platform settings read the app polls stay open, so the window can always be ended from inside it. The switch takes effect within ten seconds on every replica.

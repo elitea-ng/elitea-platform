@@ -18,6 +18,9 @@ type Config struct {
 	PriceSyncLiteLLM  bool
 	PriceSyncSeed     bool
 	PriceSyncURL      string
+	// PriceSyncMaxBytes caps the price sheet body (PRICE_SYNC_LITELLM_MAX_BYTES,
+	// default 16 MiB); a larger body is an error that is retried next run.
+	PriceSyncMaxBytes int64
 
 	// Budget write-back consumer (design §8.6): the durable pull consumer that
 	// drains GATEWAY_BUDGET_DELTAS into gateway.llm_budget_accumulators. Disabled
@@ -94,6 +97,7 @@ func FromEnv() Config {
 		PriceSyncLiteLLM:  boolEnv("PRICE_SYNC_LITELLM", true),
 		PriceSyncSeed:     boolEnv("PRICE_SYNC_SEED", true),
 		PriceSyncURL:      os.Getenv("PRICE_SYNC_LITELLM_URL"),
+		PriceSyncMaxBytes: int64(intEnv("PRICE_SYNC_LITELLM_MAX_BYTES", 16<<20)),
 
 		BudgetWriteBackEnabled: boolEnv("BUDGET_WRITEBACK_ENABLED", false),
 		BudgetWriteBackNATSURL: os.Getenv("GATEWAY_NATS_URL"),

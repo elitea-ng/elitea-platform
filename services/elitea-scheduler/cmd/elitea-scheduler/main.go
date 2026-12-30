@@ -130,7 +130,9 @@ func main() {
 	if cfg.PriceSyncEnabled {
 		var sources []pricesync.PriceSource
 		if cfg.PriceSyncLiteLLM {
-			sources = append(sources, pricesync.NewLiteLLMSource(cfg.PriceSyncURL, nil))
+			litellm := pricesync.NewLiteLLMSource(cfg.PriceSyncURL, nil)
+			litellm.MaxBytes = cfg.PriceSyncMaxBytes
+			sources = append(sources, litellm)
 		}
 		if cfg.PriceSyncSeed {
 			sources = append(sources, pricesync.NewSeedSource())

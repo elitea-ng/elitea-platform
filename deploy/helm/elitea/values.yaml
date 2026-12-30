@@ -6404,6 +6404,9 @@ scheduler:
     PRICE_SYNC_LITELLM: "true"
     PRICE_SYNC_SEED: "true"
     PRICE_SYNC_LITELLM_URL: ""
+    # The largest price sheet, in bytes, the sync reads (ADR-0078, issue 4876).
+    # A longer answer is an error that is logged and tried again at the next run.
+    PRICE_SYNC_LITELLM_MAX_BYTES: "16777216"
 
     # Budget write-back consumer (design §8.6). Requires BOTH the flag AND
     # a NATS URL; with either unset the consumer never starts. ON by default
