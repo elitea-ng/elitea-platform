@@ -12297,5 +12297,10 @@
   "features.agents.compareVersions.keptReadyModules": "Bereitgehaltene Module",
   "features.agents.keepReady.fitUnknown": "Es ist nicht bekannt, ob das in das Modell passt, weil ein Werkzeug davor keine Größe hat.",
   "features.agents.keepReady.sizeUnknown": "Größe unbekannt. Der Server kann nicht sagen, wie viele Token es hinzufügt.",
-  "features.agents.keepReady.switchLabel": "{{name}} bereithalten"
+  "features.agents.keepReady.switchLabel": "{{name}} bereithalten",
+  "features.agents.internalTools.webSearchTitle": "Websuche",
+  "features.agents.internalTools.noSearchProvider": "Es ist kein Suchanbieter verbunden",
+  "features.agents.internalTools.webSearchInfo": "Der Agent kann im Web suchen und Seiten lesen. Jede Suche kostet Geld und sendet ihre Suchanfrage an ein externes Unternehmen.",
+  "features.chatMessages.skippedCapabilities.webSearch": "Websuche",
+  "features.agents.internalTools.webSearchNotAllowed": "Die Websuche ist in diesem Projekt nicht erlaubt"
 }

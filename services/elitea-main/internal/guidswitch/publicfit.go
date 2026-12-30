@@ -85,10 +85,13 @@ func sortCandidates(found []twinCandidate) {
 }
 
 // twinCandidates counts, for every project, the listed versions that have their
-// twin in it. A twin is a version of the LISTED agent or skill: the pair of the
-// entity and the version is compared. Every project numbers its versions from 1,
-// so the number of a version alone is found in every project that has enough of
-// them, and a busy project would hold more "twins" than the public one.
+// twin in it. A twin is a version of the LISTED agent or skill, and that agent or
+// skill says that it was published from the source of the listing: the publish
+// writes shared_owner_id and shared_id on the twin, and the listing holds the same
+// two values. Numbers alone prove nothing. Every project counts its agents and its
+// versions from 1, so a busy project has the number of nearly every version, and
+// also the PAIR of the agent and the version whenever its agents have one version
+// each. It would then hold more "twins" than the public project.
 //
 // It reads the tables while they still hold numbers: before the switch, and in
 // the map step, which runs before any column is converted.
@@ -104,16 +107,19 @@ func twinCandidates(ctx context.Context, db readQuerier) ([]twinCandidate, error
 			return nil, err
 		}
 		var clauses []string
-		for _, kind := range []struct{ name, table, entity string }{
-			{"agent", "application_versions", "application_id"},
-			{"skill", "skill_versions", "skill_id"},
+		for _, kind := range []struct{ name, table, versions, entity string }{
+			{"agent", "applications", "application_versions", "application_id"},
+			{"skill", "skills", "skill_versions", "skill_id"},
 		} {
-			table := pgx.Identifier{schema, kind.table}.Sanitize()
-			if exists, err := tableExists(ctx, db, table); err != nil {
+			versions := pgx.Identifier{schema, kind.versions}.Sanitize()
+			if exists, err := tableExists(ctx, db, versions); err != nil {
 				return nil, err
 			} else if exists {
-				clauses = append(clauses, fmt.Sprintf(`(l.kind = '%s' AND EXISTS (SELECT 1 FROM %s AS a WHERE a.id = v.version_id AND a.%s = l.entity_id))`,
-					kind.name, table, kind.entity))
+				clauses = append(clauses, fmt.Sprintf(`(l.kind = '%s' AND EXISTS (
+  SELECT 1 FROM %s AS a JOIN %s AS e ON e.id = a.%s
+   WHERE a.id = v.version_id AND e.id = l.entity_id
+     AND e.shared_owner_id = l.source_project_id AND e.shared_id = l.source_entity_id))`,
+					kind.name, versions, pgx.Identifier{schema, kind.table}.Sanitize(), kind.entity))
 			}
 		}
 		if len(clauses) == 0 {

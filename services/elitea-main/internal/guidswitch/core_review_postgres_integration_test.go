@@ -126,17 +126,18 @@ VALUES (1, 2, 'hire', 'low', 1, 's', 1, 1, $1)`, digest[:])
 	require.Equal(t, 1, moved, "one listing version row holds the old and the new digest")
 }
 
-// Every project numbers its versions from 1, so a busy project has a version for
-// every number of a listing. Only a version of the listed agent is a twin: the
-// public project stays the one that holds those, in the check and in the run.
+// Every project counts its agents and versions from 1, so a busy project has the
+// same agent and version numbers as listings whose twin is gone. Only an agent that
+// was published from the source of the listing is a twin: the public project stays
+// the one that holds those, in the check and in the run.
 func TestABusyProjectWithTheSameNumbersIsNotThePublicProject(t *testing.T) {
 	pool := realDatabase(t)
 	ctx := context.Background()
 	exec(t, pool, `
-INSERT INTO p_1.applications (name, owner_id) VALUES ('listed', 1);
-INSERT INTO p_2.applications (name, owner_id) VALUES ('other', 1), ('busy', 1);
+INSERT INTO p_1.applications (name, owner_id, shared_owner_id, shared_id) VALUES ('listed', 1, 2, 1);
+INSERT INTO p_2.applications (id, name, owner_id) VALUES (1, 'source', 1), (7, 'busy', 1);
 INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
-INSERT INTO p_2.application_versions (application_id, name, author_id) SELECT 2, 'v' || n, 1 FROM generate_series(1, 9) AS n;
+INSERT INTO p_2.application_versions (application_id, name, author_id) SELECT 7, 'v' || n, 1 FROM generate_series(1, 9) AS n;
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 2, 1, 1, 'live'), ('agent', 2, 2, 7, 'unpublished');
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES
   (1, 1, 'v1', decode(repeat('01', 32), 'hex'), '{}'), (2, 5, 'twin is gone', decode(repeat('02', 32), 'hex'), '{}'), (2, 6, 'twin is gone too', decode(repeat('03', 32), 'hex'), '{}');`)
@@ -160,10 +161,10 @@ func TestAPublicProjectThatHoldsNoTwinIsRefused(t *testing.T) {
 	ctx := context.Background()
 	exec(t, pool, `
 INSERT INTO p_1.applications (name, owner_id) VALUES ('a1', 1);
-INSERT INTO p_2.applications (name, owner_id) VALUES ('b1', 1);
+INSERT INTO p_2.applications (name, owner_id, shared_owner_id, shared_id) VALUES ('b1', 1, 2, 1), ('b2', 1, 2, 2);
 INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
-INSERT INTO p_2.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1), (1, 'v2', 1);
-INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 2, 1, 1, 'l1'), ('agent', 2, 2, 1, 'l2'), ('agent', 2, 3, 1, 'l3');
+INSERT INTO p_2.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1), (2, 'v2', 1);
+INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 2, 1, 1, 'l1'), ('agent', 2, 2, 2, 'l2'), ('agent', 2, 3, 3, 'l3');
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES
   (1, 1, 'v1', decode(repeat('01', 32), 'hex'), '{}'), (2, 2, 'v2', decode(repeat('02', 32), 'hex'), '{}'), (3, 7, 'no twin', decode(repeat('03', 32), 'hex'), '{}');`)
 

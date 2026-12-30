@@ -52,7 +52,7 @@ export const RuntimeCapabilities = zod
     internal_tools: zod
       .record(zod.string(), zod.boolean())
       .describe(
-        "The six toggleable internal chat tools (apps/elitea-web/src/features/agents/lib/internalTools.ts), true when the configured worker runs the tool for real rather than skipping it.\n",
+        "The toggleable internal chat tools (apps/elitea-web/src/features/agents/lib/internalTools.ts), true when the configured worker runs the tool for real rather than skipping it. `web_search` (client contract 2.3) is true when a search provider is usable for the project of the request.\n",
       ),
     hidden_toolkit_types: zod
       .array(zod.string())
@@ -64,6 +64,12 @@ export const RuntimeCapabilities = zod
       .optional()
       .describe(
         "The languages the deployment's code sandbox serves, the ones the agents' Code sandbox tool (internal tool pyodide) offers: any of python, javascript, typescript and rust. Empty when the deployment has no code sandbox, in which case internal_tools.pyodide is false.\n",
+      ),
+    internal_tool_reasons: zod
+      .record(zod.string(), zod.string())
+      .optional()
+      .describe(
+        "Client contract 2.3. Why an `internal_tools` entry is false when the reason is not the usual one. Today only `web_search`: `toolkit_type_not_allowed` means the platform or the project does not allow the `web` toolkit type, which the module is made of, so its switch cannot be turned on (and a run that has it saved leaves it out with a notice). Absent for a tool with no such reason: a false `web_search` without it means no search provider is connected.\n",
       ),
     internal_tool_tokens: zod
       .record(zod.string(), zod.int().min(1))

@@ -17,14 +17,14 @@ Settings › General shows the project's icon, name, and teammate count (hidden 
 
 ### Default Modules
 
-**Default Modules** lists the modules a new chat or a new agent starts with: Image creation, Data Analysis, Agent & Pipeline Builder, Ask User, Planner, Python sandbox, and Swarm Mode. Each row has a **Chats** switch and an **Agents** switch.
+**Default Modules** lists the modules a new chat or a new agent starts with: Image creation, Web search, Data Analysis, Agent & Pipeline Builder, Ask User, Planner, Python sandbox, and Swarm Mode. Each row has a **Chats** switch and an **Agents** switch.
 
 - **Chats:** a new chat starts with the modules switched on here. You can still turn a module on or off in the chat, from **+** → **Modules**.
 - **Agents:** a new agent starts with the modules switched on here, in **Tools** › **Modules**. You can change them before you save the agent.
 - The [Orchestrator](/menus/chat#modules) always has **Ask User** and **Python sandbox**. Their **Chats** switches count only when the model answers without the Orchestrator.
 - Chats and agents that already exist keep their own modules. Pipelines are not affected.
 - The defaults are yours: they are saved in your profile, and a teammate's switches do not change your chats or agents. You need edit access to project context to change them. If a change cannot be saved, the section says so and the switch stays as it was.
-- All modules are off until you switch them on, Agent & Pipeline Builder included: the setting of the old standalone Agent & Pipeline Builder switch is not carried over. Agent & Pipeline Builder is listed only when the platform's MCP is visible. A module this project cannot run (for example Image creation when neither the deployment nor the project has an image model, or Swarm Mode) shows off and disabled, with the reason under its name. An image model added to the project turns Image creation on here.
+- All modules are off until you switch them on, Agent & Pipeline Builder included: the setting of the old standalone Agent & Pipeline Builder switch is not carried over. Agent & Pipeline Builder is listed only when the platform's MCP is visible. A module this project cannot run (for example Image creation when neither the deployment nor the project has an image model, or Swarm Mode) shows off and disabled, with the reason under its name. An image model added to the project turns Image creation on here. Web search shows off and disabled with "No search provider is connected" until a search provider is usable in the project; once it is, a Web search default that you switched on takes effect for your new chats and agents with no further click. Each search costs money and sends its query to an outside company, which is why it starts off.
 
 {/* source: apps/elitea-web/src/features/chat-templates, apps/elitea-web/src/widgets/chat-box/ui/hooks/applyChatTemplate.ts */}
 

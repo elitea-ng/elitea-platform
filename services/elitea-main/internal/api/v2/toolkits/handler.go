@@ -153,6 +153,9 @@ type Handler struct {
 	// image_generation tool on (WithProjectImageModels, issue 4233). Nil: the
 	// deployment's model only.
 	projectImageModels ProjectImageModelSource
+	// projectWebSearch answers the Web search module's availability
+	// (WithProjectWebSearch). Nil: unavailable.
+	projectWebSearch ProjectWebSearchSource
 	// allowProjectOwnLLMs is the deployment's project-own-LLM policy, served
 	// by RuntimeCapabilities (WithAllowProjectOwnLLMs). Nil: not stated.
 	allowProjectOwnLLMs *bool
