@@ -6,6 +6,8 @@ import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 import type { SystemStyleObject } from '@mui/system';
 
+import { focusRingSx } from '@/shared/brand/focusRing';
+import { sizeRem } from '@/shared/brand/sizes';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 
 import { isEmptyNode } from '../lib/isEmptyNode';
@@ -148,7 +150,7 @@ export function StatusChip({
 
 /** Only a status with a tooltip can take the focus. */
 const focusSx = (theme: Theme): SystemStyleObject<Theme> => ({
-  '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.focus.ring}`, outlineOffset: '0.125rem' },
+  '&:focus-visible': focusRingSx(theme),
 });
 
 /** The icon slot: `16px`, in the tone's colour (the svg icons fill with `currentColor`). */
@@ -167,7 +169,7 @@ const rowSx: SystemStyleObject<Theme> = { display: 'inline-flex', alignItems: 'c
 // A soft plate, 24px high. It has no outline and no pill, so it does not look like a button.
 const chipSx = (tone: StatusTone) => (theme: Theme): SystemStyleObject<Theme> => ({
   boxSizing: 'border-box',
-  height: '1.5rem',
+  height: sizeRem(24),
   gap: 0.5,
   paddingX: 1,
   borderRadius: theme.vars.shape.radiusSm,

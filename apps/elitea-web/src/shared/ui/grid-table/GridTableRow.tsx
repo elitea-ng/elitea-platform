@@ -3,6 +3,8 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { focusRingSx } from '@/shared/brand/focusRing';
+
 import { gridRowPlateSx, TABLE_ROW_MIN_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
 
 import { BaseCheckbox } from '../BaseCheckbox';
@@ -214,7 +216,7 @@ function rowSx(gridTemplateColumns: string, clickable: boolean): SxProps<Theme> 
     borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     ...gridRowPlateSx(theme),
     // After the plate: in forced colours a chosen row has an outline too, and the focus ring must win over it.
-    '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '-0.125rem' },
+    '&:focus-visible': focusRingSx(theme, { inset: true }),
     '&:last-of-type': {
       borderBottom: 'none',
     },
