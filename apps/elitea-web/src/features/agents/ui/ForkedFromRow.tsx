@@ -26,7 +26,7 @@ export interface ForkListing {
   readonly name: string;
 }
 
-interface ForkedFromRowProps {
+export interface ForkedFromRowProps {
   readonly originalApplicationName: string | undefined;
   /** The query's raw `EliteaApiError`, so the row can tell a 403 or a 404 apart from "still loading". */
   readonly error: unknown;

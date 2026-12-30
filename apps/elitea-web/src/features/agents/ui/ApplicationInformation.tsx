@@ -16,7 +16,7 @@ import { AuxiliaryTextButton } from '@/shared/ui/ShowMoreButton';
 import { useSelectedProjectId } from '../api/useSelectedProjectId';
 import { usePipelineTriggerType } from '../lib/usePipelineTriggerType';
 
-import { ForkedFromRow, type ForkListing } from './ForkedFromRow';
+import { ForkedFromRow, type ForkedFromRowProps, type ForkListing } from './ForkedFromRow';
 import { StyledShowContextModal } from './StyledShowContextModal';
 
 
@@ -177,11 +177,8 @@ interface ApplicationInformationRowsProps {
   readonly schedule: ScheduleTriggerDetails;
   /** The project and the trigger's row: a `workspace_thread` target shows as "Runs on <thread>". */
   readonly triggerThread: { readonly projectId: string | undefined; readonly target: StoredThreadTarget | undefined };
-  readonly isForked: boolean;
-  readonly originalApplicationName: string | undefined;
-  readonly forkedApplicationError: unknown;
-  readonly forkedListing: ForkListing | undefined;
-  readonly isCatalogSource: boolean;
+  /** The "Forked from" row, or undefined when the version is not a fork. */
+  readonly fork: ForkedFromRowProps | undefined;
   readonly showPipeline: boolean;
   readonly onShowPipeline: () => void;
 }
@@ -195,11 +192,7 @@ function ApplicationInformationRows({
   triggerType,
   schedule,
   triggerThread,
-  isForked,
-  originalApplicationName,
-  forkedApplicationError,
-  forkedListing,
-  isCatalogSource,
+  fork,
   showPipeline,
   onShowPipeline,
 }: ApplicationInformationRowsProps): ReactNode {
@@ -221,7 +214,7 @@ function ApplicationInformationRows({
       {isPipeline && (
         <PipelineTriggerRows triggerType={triggerType} schedule={schedule} projectId={triggerThread.projectId} target={triggerThread.target} />
       )}
-      {isForked && <ForkedFromRow originalApplicationName={originalApplicationName} error={forkedApplicationError} listing={forkedListing} isCatalogSource={isCatalogSource} />}
+      {fork !== undefined && <ForkedFromRow {...fork} />}
       {showPipeline && <PipelineShowRow onShow={onShowPipeline} />}
     </Box>
   );
@@ -314,11 +307,7 @@ export function ApplicationInformation({
       triggerType={trigger.type}
       schedule={scheduleDetails}
       triggerThread={{ projectId, target: trigger.target }}
-      isForked={isForked}
-      originalApplicationName={forkedApplication.name}
-      forkedApplicationError={forkedApplication.error}
-      forkedListing={forkedListing}
-      isCatalogSource={isCatalogSource}
+      fork={isForked ? { originalApplicationName: forkedApplication.name, error: forkedApplication.error, listing: forkedListing, isCatalogSource } : undefined}
       showPipeline={showPipeline}
       onShowPipeline={onShowPipelineModal}
     />
