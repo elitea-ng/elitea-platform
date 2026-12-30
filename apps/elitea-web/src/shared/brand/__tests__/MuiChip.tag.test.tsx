@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-/** The value of a property in the last rule that matches a chip: every rule here has the weight of one class. */
+/** The value of a property in the last rule of one of the chip's own classes; `matches()` fails on vendor selectors in jsdom. */
 function last(testId: string, property: string): string {
-  const element = screen.getByTestId(testId);
+  const own = Array.from(screen.getByTestId(testId).classList, (name) => `.${name}`);
   return (
     Array.from(document.styleSheets)
       .flatMap((sheet) => Array.from(sheet.cssRules))
-      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && element.matches(rule.selectorText))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && own.includes(rule.selectorText))
       .map((rule) => rule.style.getPropertyValue(property))
       .findLast((value) => value !== '') ?? ''
   );

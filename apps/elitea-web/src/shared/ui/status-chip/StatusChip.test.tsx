@@ -53,7 +53,7 @@ describe('StatusChip', () => {
     expect(rules).toContain('--el-palette-role-danger');
     expect(rules).not.toContain('border:');
     // The word that a chosen row takes (`lib/rowFill`).
-    expect(rules).toMatch(/--status-ink-chosen: *color-mix\(in srgb, var\(--el-palette-role-danger\) 60%/);
+    expect(rules).toMatch(/--status-ink-chosen: *color-mix\(in srgb, *var\(--el-palette-role-danger\) 60%/);
     expect(rules).toContain('--el-shape-radiusSm');
   });
 
@@ -92,6 +92,19 @@ describe('StatusChip', () => {
     fireEvent.mouseOver(chip);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Waits for an owner');
     expect(chip).toHaveTextContent('Pending');
+  });
+
+  it('an empty tooltip adds no tab stop', () => {
+    renderWithTheme(
+      <StatusChip
+        tone="warning"
+        label="Pending"
+        variant="chip"
+        tooltip=""
+        data-testid="s"
+      />,
+    );
+    expect(screen.getByTestId('s')).not.toHaveAttribute('tabindex');
   });
 
   it('text: no outline', () => {

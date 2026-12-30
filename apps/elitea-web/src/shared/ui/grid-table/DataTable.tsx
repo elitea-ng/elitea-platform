@@ -249,9 +249,10 @@ function useContainerWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   return [ref, width];
 }
 
-/** What is dimmed in a muted row: a cell with no status, and beside a status the topmost parts that hold none. */
+const MUTED_CELL = '& tr[data-muted="true"] > td';
+
+/** In a muted row, beside a status: the topmost elements that hold none. Text there needs an element of its own. */
 const MUTED_PARTS = [
-  'td:not(:has([data-tone]))',
   'td:has([data-tone]) > :not([data-tone], :has([data-tone]))',
   'td :has([data-tone]):not([data-tone]) > :not([data-tone], :has([data-tone]))',
 ]
@@ -267,6 +268,9 @@ const frameSx: SxProps<Theme> = {
   minWidth: 0,
   width: '100%',
   // A status keeps its full colour in a muted row: dimmed, its word falls under 4.5:1. Everything beside it is dimmed.
+  // Three rules: an engine without `:has()` drops the last two and still dims the whole row.
+  [MUTED_CELL]: { opacity: 0.55 },
+  [`${MUTED_CELL}:has([data-tone])`]: { opacity: 1 },
   [MUTED_PARTS]: { opacity: 0.55 },
 };
 

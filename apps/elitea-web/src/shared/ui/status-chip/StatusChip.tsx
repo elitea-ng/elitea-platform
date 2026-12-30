@@ -89,17 +89,19 @@ export function StatusChip({
     </Box>
   );
 
-  const tabIndex = tooltip === undefined ? undefined : 0;
+  // An empty explanation is none: it must not add a tab stop with nothing on it.
+  const explained = tooltip !== undefined && tooltip !== '';
+  const tabIndex = explained ? 0 : undefined;
   const withTooltip = (status: ReactElement): ReactNode =>
-    tooltip === undefined ? (
-      status
-    ) : (
+    explained ? (
       <Tooltip
         title={tooltip}
         describeChild
       >
         {status}
       </Tooltip>
+    ) : (
+      status
     );
 
   if (variant === 'icon') {
