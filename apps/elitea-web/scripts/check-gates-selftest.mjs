@@ -294,7 +294,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // shared/ui, a file input and a block with one field; shared/ui/InputBase holds a
 // MUI field (Amendment 5). It puts a guard around an old page, adds a page on a
 // template and a page of features with the template in its route, and moves an old
-// page to another folder (style-ratchet-renames.json, Amendment 8).
+// page to another folder (style-ratchet-renames.json, Amendment 8). The base has a
+// route whose page is not found, and the PR does not answer for it.
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -431,6 +432,25 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     console.error(`\n[style ratchet] unpaired fixture did not print: ${missingUnpaired.join(' | ')}\n${unpairedOut}`);
   }
   if (!pairedOk) console.error(`\n[style ratchet] paired fixture failed:\n${pairedOut}`);
+
+  // Amendment 8, item 4. RED: the head has a route whose page is not found, so
+  // the check stops and names it. GREEN: only the base of `good` has that route.
+  const lost = run(join(RATCHET, 'lost-page'));
+  const lostOut = lost.stdout + lost.stderr;
+  const expectedLost = [
+    'theme-gate 10-style-ratchet: FAIL — 1 route(s) whose page the check cannot find',
+    'src/routes/_shell/archive.tsx:3 /_shell/archive: Archive is not found',
+  ];
+  const missingLost = expectedLost.filter((line) => !lostOut.includes(line));
+  record(
+    'THEME/10-style-ratchet-lost-page',
+    'scripts/theme-gate.mjs check 10, a route whose page is not found (ADR-0062 Amendment 8, item 4)',
+    lost.status !== 0 && missingLost.length === 0,
+    greenOk,
+  );
+  if (missingLost.length > 0) {
+    console.error(`\n[style ratchet] lost-page fixture did not print: ${missingLost.join(' | ')}\n${lostOut}`);
+  }
 }
 
 // ── section 6: R-M5 (vitest fixtures booting the REAL src/test/setup.ts) ──
