@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EliteaApiError } from './generated/mutator';
+import type { HttpFailure } from './http';
 import { readableErrorMessage, serverErrorMessage, serverErrorOf, serverErrorSentence } from './serverErrorMessage';
 
 const url = 'http://localhost/api/v2/elitea_core/agent_teams/prompt_lib/00000001-0000-4000-8001-000000000000';
@@ -72,11 +73,12 @@ describe('readableErrorMessage (issue 4940: never the eliteaFetch line)', () => 
   });
 
   it('has a sentence for each other kind of failure', () => {
-    for (const failure of [
-      { kind: 'auth', status: 401, url } as const,
-      { kind: 'network', message: 'Failed to fetch' } as const,
-      { kind: 'aborted', url } as const,
-    ]) {
+    const failures: readonly HttpFailure[] = [
+      { kind: 'auth', status: 401, url },
+      { kind: 'network', url, message: 'Failed to fetch', cause: undefined },
+      { kind: 'aborted', url },
+    ];
+    for (const failure of failures) {
       expect(readableErrorMessage(new EliteaApiError(failure))).not.toContain('eliteaFetch');
     }
   });
