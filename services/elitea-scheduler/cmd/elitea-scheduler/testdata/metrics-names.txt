@@ -5,6 +5,7 @@
 # Dashboards read these names (scripts/ci/metric-names.mjs): a rename is a
 # breaking change.
 # Regenerate: go test ./cmd/elitea-scheduler -run TestHealthPortMetricNames -update-metrics-names
+budget_writeback_detached_seconds gauge
 budget_writeback_dropped_total counter
 budget_writeback_num_ack_pending gauge
 budget_writeback_num_redelivered gauge

@@ -152,6 +152,7 @@ Two more PrometheusRules carry operational alerts. They have no `runbook_url` an
 | `EliteaRuntimeCommandStreamNearlyFull` | `elitea-nats-command-bus` | A runtime command stream holds more than `nats.alerts.streamFullMessages` (900) live messages, for 5 minutes. | warning |
 | `EliteaBudgetWriteBackDroppedDelta` | `elitea-scheduler-budget-writeback` (`scheduler.metrics.prometheusRule`) | The scheduler terminated a spend delta whose apply failed on its own data in the last 15 minutes. | critical |
 | `EliteaBudgetWriteBackAckPendingNearlyFull` | `elitea-scheduler-budget-writeback` | More than 80% of the write-back consumer's ack-pending slots are held by deliveries waiting on a redelivery, for 5 minutes. | warning |
+| `EliteaBudgetWriteBackDetached` | `elitea-scheduler-budget-writeback` | The budget write-back consumer has been configured but not attached to its stream for more than 5 minutes. | warning |
 | `EliteaProcessedEventsSweepRefused` | `elitea-scheduler-budget-writeback` | The retention of the dedup ledger (`gateway.processed_event_ids`) deleted nothing in the last hour because it could not prove its window safe. | warning |
 
 ### EliteaRuntimeCommandDeadLettered
@@ -187,6 +188,14 @@ A record can also name the reason `agent_delivery.terminal_abandoned`. It is not
 **What to check.** `budget_writeback_num_ack_pending` against the window, the scheduler's ERROR and WARN lines for the failing apply (the database, the schema or the grants), and `/readyz/budget-writeback` on the scheduler's health port.
 
 **What to do.** Fix the failing apply; the held deliveries then drain on their own.
+
+### EliteaBudgetWriteBackDetached
+
+**What it means.** The scheduler's write-back consumer is configured but is not attached to the consumer `budget-writeback` of the stream `GATEWAY_BUDGET_DELTAS`: NATS is unreachable, the nats-bootstrap Job has not created the consumer, or the NATS settings were refused. The gauge `budget_writeback_detached_seconds` is the time since it was last attached (0 while attached; not written when the write-back is disabled). Spend deltas wait in the stream for its `MaxAge` (72 hours by default) and nothing is lost, but no spend reaches the budget counters meanwhile, so budgets read stale totals. The scheduler is deliberately not restarted for this: its other jobs are not affected by a NATS outage.
+
+**What to check.** `/readyz/budget-writeback` on the scheduler's health port (state `waiting` or `misconfigured`, with the last error), NATS itself, and the nats-bootstrap Job.
+
+**What to do.** Restore NATS, or re-run the nats-bootstrap Job so that the consumer exists, or correct the NATS settings. The consumer attaches on its own, with a back-off of at most 30 seconds, and drains what waited.
 
 ### EliteaProcessedEventsSweepRefused
 

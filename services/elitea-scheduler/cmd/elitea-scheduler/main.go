@@ -35,6 +35,15 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/syncretention"
 )
 
+// The shutdown budget, inside terminationGracePeriodSeconds (30 in the chart
+// and 30 in compose): the write-back consumer finishes the group it is applying
+// (at most budgetwriteback's 20 s apply timeout plus the ack), then NATS closes,
+// then the health port.
+const (
+	writeBackStopTimeout  = 22 * time.Second
+	healthShutdownTimeout = 3 * time.Second
+)
+
 func main() {
 	logger := newLogger(os.Stdout)
 	slog.SetDefault(logger)
@@ -94,6 +103,9 @@ func main() {
 
 	// Health server
 	writeBackStatus := budgetwriteback.NewStatus()
+	// budget_writeback_detached_seconds on /metrics, behind the alert that
+	// tells an operator the drain has been detached for more than 5 minutes.
+	writeBackStatus.ExportMetrics()
 	mux := newHealthMux(health.New(pool), writeBackStatus, obsProvider)
 
 	srv := &http.Server{
@@ -317,6 +329,11 @@ func main() {
 	// consumer is lost, and /readyz/budget-writeback reports the state. A
 	// refused configuration is the one permanent failure.
 	var natsConn *budgetwriteback.Connector
+	// writeBackStopped closes when the supervisor has returned: shutdown waits
+	// for it (bounded) before it closes NATS, so a group that is applying is
+	// committed and acked, or rolled back and not acked, never cut off by the
+	// close (ADR-0078, issue 4874).
+	var writeBackStopped chan struct{}
 	if cfg.BudgetWriteBackEnabled && cfg.BudgetWriteBackNATSURL != "" {
 		dialCfg := budgetwriteback.DialConfig{
 			URL:         cfg.BudgetWriteBackNATSURL,
@@ -343,7 +360,11 @@ func main() {
 				Logger: logger,
 			}
 			slog.Info("starting budget write-back consumer", "batch", wbCfg.BatchSize)
-			go supervisor.Run(ctx)
+			writeBackStopped = make(chan struct{})
+			go func() {
+				defer close(writeBackStopped)
+				supervisor.Run(ctx)
+			}()
 		}
 	}
 
@@ -373,11 +394,18 @@ func main() {
 	<-ctx.Done()
 	slog.Info("shutting down")
 
+	if writeBackStopped != nil {
+		if !budgetwriteback.WaitStopped(writeBackStopped, writeBackStopTimeout) {
+			slog.Warn("budget write-back: the consumer did not stop in time; closing NATS. "+
+				"A group in flight is rolled back by the database and its deltas stay in the stream",
+				"timeout", writeBackStopTimeout.String())
+		}
+	}
 	if natsConn != nil {
 		natsConn.Close()
 	}
 
-	shutCtx, sc := context.WithTimeout(context.Background(), 10*time.Second)
+	shutCtx, sc := context.WithTimeout(context.Background(), healthShutdownTimeout)
 	defer sc()
 	if err := srv.Shutdown(shutCtx); err != nil {
 		slog.Error("health server shutdown error", "err", err)

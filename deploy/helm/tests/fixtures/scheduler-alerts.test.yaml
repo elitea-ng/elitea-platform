@@ -83,3 +83,20 @@ tests:
             exp_annotations:
               summary: "The dedup ledger retention deletes nothing"
               description: "The scheduler's routine scheduler.processed_events_retention refused to delete in the last hour (reason stream_unbounded). gateway.processed_event_ids keeps every row meanwhile. No spend is lost or counted twice. The scheduler's ERROR log line \"nothing deleted\" names the reason; see the runbook."
+  # ADR-0078 (issue 4874): detached for more than 5 minutes fires; attached, or
+  # detached for less, does not.
+  - interval: 1m
+    input_series:
+      - series: 'budget_writeback_detached_seconds'
+        values: '0 0 60 120 180 240 300 360 420 480 540'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EliteaBudgetWriteBackDetached
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: EliteaBudgetWriteBackDetached
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "The budget write-back is not attached to its stream"
+              description: "The write-back consumer has been detached for 6m 0s. Spend deltas wait in GATEWAY_BUDGET_DELTAS for its MaxAge and are applied when it attaches again; budgets read stale totals meanwhile. Check NATS, that the nats-bootstrap Job created the budget-writeback consumer, and /readyz/budget-writeback on the scheduler's health port."

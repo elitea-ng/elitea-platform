@@ -1634,6 +1634,9 @@ services:
     labels:
       elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-scheduler:standalone
+    # The write-back consumer finishes the delta group it is applying before it
+    # exits (ADR-0078, issue 4874); the default 10 s could cut it off.
+    stop_grace_period: 30s
     build:
       # Repo root: the Containerfile COPYs libs/go/observability from there.
       context: ..

@@ -6358,8 +6358,10 @@ scheduler:
       cpu: "500m"
       memory: 256Mi
 
-  # The scheduler's shutdown path cancels the run context and closes the pool;
-  # there are no long-lived client streams to drain, unlike the gateway.
+  # The scheduler's shutdown path cancels the run context, waits for the budget
+  # write-back consumer to finish the group of deltas it is applying (at most
+  # 22 s), closes NATS and the pool; there are no long-lived client streams to
+  # drain, unlike the gateway. Keep this above 30 if you lengthen that wait.
   terminationGracePeriodSeconds: 30
 
   # Rendered into the ConfigMap and consumed via envFrom, mirroring
