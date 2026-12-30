@@ -5,6 +5,9 @@ package pipelinetriggers
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"testing"
 
 	"github.com/google/uuid"
 
@@ -137,4 +140,28 @@ func SetMaxSchedulesPerTickForTest(limit int) (restore func()) {
 	previous := maxSchedulesPerTick
 	maxSchedulesPerTick = limit
 	return func() { maxSchedulesPerTick = previous }
+}
+
+// The three checks that read chat_conversations by the schedule or the trigger
+// that made a run, as SQL for one schema (issue 4877).
+func PreviousRunActiveSQLForTest(schema string) string {
+	return fmt.Sprintf(previousRunActiveSQL, schema)
+}
+
+func AgentTriggerAdmissibleSQLForTest(schema string) string {
+	return fmt.Sprintf(agentTriggerAdmissibleSQL, schema)
+}
+
+func WebhookRunCountsSQLForTest(schema string) string {
+	return fmt.Sprintf(webhookRunCountsSQL, schema)
+}
+
+// TenantMigration0286ForTest reads the SQL of tenant 0286.
+func TenantMigration0286ForTest(t testing.TB) string {
+	t.Helper()
+	body, err := os.ReadFile("../../../../migrations/tenant/0286_pipeline_trigger_conversation_indexes.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
 }

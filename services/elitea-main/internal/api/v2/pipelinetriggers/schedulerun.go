@@ -411,6 +411,20 @@ func (h *Handler) fireSchedule(
 	}
 }
 
+// previousRunActiveSQL names the source as a LITERAL: the partial index of
+// tenant 0286 (chat_conversations_pipeline_schedule_idx) has that predicate,
+// and a bound parameter would hide it from the planner in a reused plan.
+const previousRunActiveSQL = `
+SELECT EXISTS (
+    SELECT 1
+      FROM %[1]s.chat_message_group AS response
+      JOIN %[1]s.chat_conversations AS conversation
+        ON conversation.id = response.conversation_id
+     WHERE conversation.source = 'pipeline_trigger'
+       AND conversation.meta ->> 'schedule_id' = $1
+       AND response.is_streaming
+)`
+
 // previousRunActive reports whether this schedule's last run is still going.
 //
 // It reads the CHAT PROJECTION — a response group with `is_streaming` still
@@ -421,16 +435,7 @@ func (h *Handler) fireSchedule(
 // failed run as forever active and would suppress the schedule for good.
 func (h *Handler) previousRunActive(ctx context.Context, schema string, scheduleID objectids.ObjectID) (bool, error) {
 	var active bool
-	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT EXISTS (
-    SELECT 1
-      FROM %[1]s.chat_message_group AS response
-      JOIN %[1]s.chat_conversations AS conversation
-        ON conversation.id = response.conversation_id
-     WHERE conversation.source = $1
-       AND conversation.meta ->> 'schedule_id' = $2
-       AND response.is_streaming
-)`, schema), TriggerConversationSource, scheduleID.String()).Scan(&active)
+	err := h.pool.QueryRow(ctx, fmt.Sprintf(previousRunActiveSQL, schema), scheduleID.String()).Scan(&active)
 	if err != nil {
 		return false, err
 	}

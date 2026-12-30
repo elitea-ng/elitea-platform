@@ -2107,7 +2107,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// schedule_pass_cursors: where the next pipeline schedule pass starts, so
 	// a pass that is cut at its budget does not start at the same tenant again
 	// (issue 4875).
-	require.EqualValues(t, 457, Head(shared))
+	//
+	// 458: shared/0458_native_auth_retention_indexes.sql, the partial indexes the
+	// native sign-in retention sweeper reads (ADR-0078, issue 4877).
+	require.EqualValues(t, 458, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2585,7 +2588,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 285: tenant/0285_keep_ready.sql, "Keep ready" on the link between a version and a
 	// toolkit (ADR-0073, issue 4812).
-	require.EqualValues(t, 285, Head(tenant))
+	// 286: tenant/0286_pipeline_trigger_conversation_indexes.sql, the partial
+	// indexes of the conversations that schedules and triggers made (ADR-0078,
+	// issue 4877).
+	require.EqualValues(t, 286, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

@@ -2,6 +2,7 @@ package pipelinetriggers
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -105,5 +106,24 @@ func TestRetryJitterStaysInItsRangeAndTheErrorNamesIt(t *testing.T) {
 	}
 	if !errors.Is(err, ErrScheduleCapacity) {
 		t.Fatal("the retry error hides its cause")
+	}
+}
+
+// The three checks of issue 4877 name the source as a literal, and the literal
+// is the value of TriggerConversationSource: the partial indexes of tenant
+// 0286 have that predicate, and a bound parameter would hide it from the
+// planner in a reused plan.
+func TestTheTriggerChecksNameTheSourceAsTheIndexedLiteral(t *testing.T) {
+	if TriggerConversationSource != "pipeline_trigger" {
+		t.Fatalf("TriggerConversationSource = %q: tenant 0286 indexes the literal 'pipeline_trigger'", TriggerConversationSource)
+	}
+	for name, sql := range map[string]string{
+		"previousRunActive":      previousRunActiveSQL,
+		"agentTriggerAdmissible": agentTriggerAdmissibleSQL,
+		"webhookRunCounts":       webhookRunCountsSQL,
+	} {
+		if !strings.Contains(sql, "conversation.source = 'pipeline_trigger'") {
+			t.Errorf("%s does not name the source as the literal of the index predicate", name)
+		}
 	}
 }
