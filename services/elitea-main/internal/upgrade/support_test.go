@@ -80,7 +80,8 @@ func TestEstimateGrowsWithTheData(t *testing.T) {
 	// The copy stops at 2.5 times the original.
 	require.EqualValues(t, int64(1<<30)*5/2, small.CopyLimitBytes)
 	require.Regexp(t, `^\d+m$`, small.HelmTimeout)
-	require.Less(t, small.Window, 15*time.Minute, "nothing waits for the upload addresses of old servers: a small install has a short window")
+	require.Less(t, small.Low, 15*time.Minute, "nothing waits for the upload addresses of old servers: a small install has a short window")
+	require.Greater(t, small.Window, small.Low, "the range has two ends")
 }
 
 func TestOnlyTheEightLargestUnitsCountForTheDisk(t *testing.T) {
@@ -156,4 +157,32 @@ func TestMappingExportCallsTheExporter(t *testing.T) {
 	require.NoError(t, h.orch().MappingExport(ctxT(t), &out))
 	require.Equal(t, "kind,old,guid\n", out.String())
 	require.False(t, h.store.Created, "an export touches no state")
+}
+
+// A real upgrade of about 1,055 projects, 2,100 users, 452 tables and 2.1
+// million rows took 1 h 47 min: migrations 43 min 35 s, conversion 38 min 8 s,
+// the wait for open runs 10 min, verify 2 min 44 s. The estimate of bytes alone
+// said 17 min 53 s. The range must hold the real time and be honest about the
+// projects (issue 4982).
+func TestEstimateCountsTheProjectsAndTheWaitForRuns(t *testing.T) {
+	b := upgrade.DefaultBounds()
+	got := upgrade.EstimateWindow(upgrade.Survey{
+		DatabaseBytes: map[string]int64{"app": 6 << 30}, LargestUnits: []int64{200 << 20},
+		Projects: 1055, Objects: 100_000,
+	}, b)
+	took := 107 * time.Minute
+	require.Less(t, got.Low, took, "the short end is below what happened")
+	require.Greater(t, got.Window, took, "the long end is above what happened")
+	require.Greater(t, got.Low, 80*time.Minute, "the short end counts the migrations and the conversion of every project")
+	few := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, LargestUnits: []int64{200 << 20}, Projects: 5, Objects: 100_000}, b)
+	require.Greater(t, got.Low, few.Low+60*time.Minute, "the same bytes and more projects: a longer window")
+	require.Regexp(t, `^\d+h\d+m0s to \d+h\d+m0s$`, got.Range())
+
+	// The whole wait for open runs is in the long end, and only there.
+	noWait := b
+	noWait.RunsDrain = 0
+	less := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, Projects: 1055}, noWait)
+	more := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, Projects: 1055}, b)
+	require.Equal(t, less.Low, more.Low)
+	require.Equal(t, b.RunsDrain, more.Window-less.Window)
 }

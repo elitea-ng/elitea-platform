@@ -6,11 +6,19 @@ import (
 	"time"
 )
 
-// The speeds below are a plan and not a measurement: the repository holds no
-// measurement of the copy of objects or of the stamp of vectors. A nightly job
-// on seeded large data records the window table, and the estimate is checked
-// against it. They are set to be on the slow side, so that an estimate is
-// rather long than short.
+// The speeds of the copy of objects and of the stamp of vectors are a plan and
+// not a measurement. The per-project times of the migrations and of the
+// conversion are measured, on a real upgrade of an installation of about 1,055
+// projects, 2,100 users, 452 tables and 2.1 million rows: the migrations of the
+// copy took 43 min 35 s (2.5 s a project), the conversion 38 min 8 s (2.2 s a
+// project), the wait for open runs the whole 10 minutes, and the verify 2 min
+// 44 s; 1 h 47 min in all. An estimate that counted bytes alone said 18
+// minutes, because the time of these two steps follows the number of projects
+// (each has its own schema to migrate and convert) and not the size of the
+// data. So the estimate is a range: the low figure takes the measured rates and
+// no wait for runs, and the high figure takes them one and a half times slower
+// and waits the whole time for open runs. The timeout and the refusal use the
+// high figure.
 const (
 	// A server-side copy of objects, with many workers: 1 million an hour.
 	objectsPerSecond = 280
@@ -19,7 +27,13 @@ const (
 	// A database copy with FILE_COPY, and the conversion that rewrites tables.
 	databaseCopyBytesPerSecond = 100 << 20
 	conversionBytesPerSecond   = 25 << 20
-	// Fixed work: stop, proofs, swap, open, checks.
+	// The migrations of the copy and the conversion, for each project (measured).
+	migrationSecondsPerProject  = 2.5
+	conversionSecondsPerProject = 2.2
+	// How much slower than the measured rates the high figure takes them.
+	slowerNumerator   = 3
+	slowerDenominator = 2
+	// Fixed work: stop, proofs, swap, open, checks, verify (2 min 44 s measured).
 	fixedWindow = 10 * time.Minute
 	// A copy may not exceed this many times the size of the original (2.5x).
 	copyLimitNumerator   = 5
@@ -31,7 +45,11 @@ const (
 
 // WindowEstimate is the plan that A2 logs before anything stops.
 type WindowEstimate struct {
-	// Window is the estimated length of the window.
+	// Low is the short end of the range: the measured rates, and no wait for
+	// open runs.
+	Low time.Duration
+	// Window is the long end, the one the timeout and the refusal use: the
+	// rates one and a half times slower, and the whole wait for open runs.
 	Window time.Duration
 	// HelmTimeout is the --timeout that fits: the window, the probes and a
 	// margin, rounded up to five minutes. It is a string like "75m".
@@ -67,15 +85,31 @@ func EstimateWindow(s Survey, b Bounds) WindowEstimate {
 	// The object pass and the vector stamp run side by side. Nothing waits for the
 	// upload addresses that old servers gave out (see package stored).
 	stored := max(files, points)
-	prepare := time.Duration(copySeconds+convertSeconds) * time.Second
-	window := fixedWindow + prepare + stored + time.Duration(convertSeconds)*time.Second/2
+	// The conversion follows the larger of the two: the bytes it rewrites, and
+	// the projects it converts one schema at a time.
+	byBytes := time.Duration(convertSeconds*1.5) * time.Second
+	byProjects := time.Duration(float64(s.Projects)*conversionSecondsPerProject) * time.Second
+	conversion := max(byBytes, byProjects)
+	migrations := time.Duration(float64(s.Projects)*migrationSecondsPerProject) * time.Second
+	copying := time.Duration(copySeconds) * time.Second
+
+	low := fixedWindow + copying + migrations + conversion + stored
+	slower := func(d time.Duration) time.Duration { return d * slowerNumerator / slowerDenominator }
+	window := fixedWindow + copying + slower(migrations+conversion+stored) + b.RunsDrain
 
 	need := window + b.PhaseA + 10*time.Minute
 	minutes := int((need+5*time.Minute-1)/(5*time.Minute)) * 5
 	return WindowEstimate{
+		Low:            low,
 		Window:         window,
 		HelmTimeout:    fmt.Sprintf("%dm", minutes),
 		DiskBytes:      disk,
 		CopyLimitBytes: limit,
 	}
+}
+
+// Range is the estimate as people read it: "1h33m to 2h24m". The long end is
+// what the timeout and the refusal use.
+func (e WindowEstimate) Range() string {
+	return fmt.Sprintf("%s to %s", e.Low.Round(time.Minute), e.Window.Round(time.Minute))
 }

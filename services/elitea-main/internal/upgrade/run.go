@@ -249,7 +249,8 @@ func (r *runner) phaseA() error {
 		return r.failBeforeWindow("survey", err)
 	}
 	est := EstimateWindow(survey, d.Bounds)
-	r.log.Info("estimate of the window", "window", est.Window.Round(time.Second).String(),
+	r.log.Info("estimate of the window", "window", est.Range(),
+		"window_low", est.Low.Round(time.Second).String(), "window_high", est.Window.Round(time.Second).String(),
 		"helm_timeout", est.HelmTimeout, "disk_bytes_needed", est.DiskBytes,
 		"copy_stops_at_bytes", est.CopyLimitBytes, "fits_the_bound", est.Window <= d.Bounds.Window)
 	if est.Window > d.Bounds.Window {
