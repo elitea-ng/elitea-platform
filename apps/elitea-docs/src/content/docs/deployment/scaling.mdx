@@ -224,6 +224,12 @@ Each workload that can run more than one replica gets two **soft** topology spre
 
 A PodDisruptionBudget (`minAvailable: 1`) is rendered only where the component's **floor** is above one replica: `autoscaling.minReplicas`, else `replicaCount`. Over a single replica it would block every voluntary eviction for good: `kubectl drain`, a node-pool upgrade, the cluster autoscaler. With the defaults, elitea-main, elitea-web, elitea-vector, the LLM gateway and the scheduler have one. DeepWiki, Inventory, the worker and the OTel collector get one when you raise their floor to two.
 
+### Taking pods away from the agent worker
+
+Every worker pod that goes away drains for up to `limits.shutdown_timeout_millis` and then drops the turns that are still running, so the fleet gives pods up slowly. Both the KEDA ScaledObject and the CPU HorizontalPodAutoscaler carry a scale-down policy: in each `worker.autoscaling.scaleDownPeriodSeconds` (60) the fleet loses at most `scaleDownMaxPods` pods (1) **and** at most `scaleDownMaxPercent` percent of its pods (25), whichever is fewer (`selectPolicy: Min`). Scale-up is not slowed. The chart refuses a pod count below 1, a percentage outside 1 to 100 and a period outside 1 to 1800 seconds.
+
+The worker pod also carries `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, so the cluster autoscaler does not move it to pack nodes. Node upgrades and `kubectl drain` still evict it, and the pod then drains as above. Set `worker.safeToEvict: true` to leave the annotation out. The chart refuses a `worker.terminationGracePeriodSeconds` below the drain time plus 15 seconds and names the setting that is too small.
+
 ## Drain and grace periods
 
 Kubernetes starts `terminationGracePeriodSeconds` when it runs the preStop hook, so the hook, the drain and what follows all spend the same clock. Past it, the kubelet sends SIGKILL in the middle of the drain. The chart refuses a grace period that is too short:

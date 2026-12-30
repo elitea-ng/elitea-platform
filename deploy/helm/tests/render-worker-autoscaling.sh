@@ -265,6 +265,62 @@ else
   pass "a stream/durable pair outside the contract is refused"
 fi
 
+# ------------------------------------------------- the scale-down policy (#4844)
+#
+# Each pod removed drains for up to shutdown_timeout_millis and then drops the
+# turns still running, so the fleet gives pods up slowly, and the cluster
+# autoscaler does not pack nodes by moving a worker pod.
+policy_check() {
+  # $1 file, $2 label
+  if grep -qF 'selectPolicy: Min' "$1" \
+     && tr -d '\n' < "$1" | grep -qE 'selectPolicy: Min +policies: +- type: Pods +value: 1 +periodSeconds: 60 +- type: Percent +value: 25 +periodSeconds: 60'; then
+    pass "$2: scale-down gives up 1 pod and 25 percent per 60 s, the stricter of the two"
+  else
+    fail "$2: the scale-down policy is missing or not the default (1 pod, 25 percent, 60 s, selectPolicy Min)"
+  fi
+}
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true > "$work/sd-keda.yaml"
+policy_check "$work/sd-keda.yaml" "ScaledObject"
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" --set worker.autoscaling.enabled=true --set worker.autoscaling.source=cpu > "$work/sd-cpu.yaml"
+policy_check "$work/sd-cpu.yaml" "HPA"
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
+  --set worker.autoscaling.scaleDownMaxPods=3 --set worker.autoscaling.scaleDownMaxPercent=50 \
+  --set worker.autoscaling.scaleDownPeriodSeconds=120 > "$work/sd-set.yaml"
+if tr -d '\n' < "$work/sd-set.yaml" | grep -qE 'type: Pods +value: 3 +periodSeconds: 120 +- type: Percent +value: 50 +periodSeconds: 120'; then
+  pass "the scale-down values follow worker.autoscaling.scaleDown*"
+else
+  fail "the scale-down policy does not follow worker.autoscaling.scaleDown*"
+fi
+for bad in scaleDownMaxPods=0 scaleDownMaxPercent=0 scaleDownMaxPercent=101 scaleDownPeriodSeconds=0 scaleDownPeriodSeconds=1801; do
+  if helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
+       --set "worker.autoscaling.$bad" >/dev/null 2>&1; then
+    fail "worker.autoscaling.$bad rendered; a policy that removes nothing or everything is refused"
+  else
+    pass "worker.autoscaling.$bad is refused"
+  fi
+done
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" > "$work/evict.yaml"
+if [ "$(grep -c 'cluster-autoscaler.kubernetes.io/safe-to-evict: "false"' "$work/evict.yaml")" = 1 ]; then
+  pass "the worker pod is marked not safe to evict by default, once"
+else
+  fail "the worker pod does not carry exactly one safe-to-evict=false annotation by default"
+fi
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" --set worker.safeToEvict=true > "$work/evict-on.yaml"
+if grep -q 'safe-to-evict' "$work/evict-on.yaml" && ! grep -q 'safe-to-evict: "false"' "$work/evict-on.yaml"; then
+  fail "worker.safeToEvict=true still marks the pod not safe to evict"
+else
+  pass "worker.safeToEvict=true leaves the annotation out"
+fi
+# The grace period must outlast the drain (elitea.scaling.validateGrace): the
+# refusal names the setting that is too small and what runs inside it.
+if out=$(helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" --set worker.terminationGracePeriodSeconds=30 2>&1); then
+  fail "a grace period shorter than the drain plus 15 s rendered"
+elif printf '%s' "$out" | grep -q 'worker.terminationGracePeriodSeconds is 30'; then
+  pass "a grace period shorter than shutdown_timeout_millis/1000 + 15 is refused by name"
+else
+  fail "the grace refusal does not name worker.terminationGracePeriodSeconds: $out"
+fi
+
 if [ "$failures" -ne 0 ]; then
   printf '\n%d check(s) failed.\n' "$failures" >&2
   exit 1
