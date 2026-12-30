@@ -306,6 +306,16 @@ fn tool_definition_bytes_histogram(registry: &mut Registry) -> Histogram {
     )
 }
 
+fn pool_acquire_wait_histogram(registry: &mut Registry) -> Histogram {
+    registry.histogram(
+        "db_pool_acquire_wait_seconds",
+        "Time a transaction waited for a free connection of the pool.",
+        POOL_ACQUIRE_WAIT_BUCKETS,
+        POOL_LABEL,
+        &[AGENTSTATE_POOL],
+    )
+}
+
 /// The `agentstate` pool's connection gauges, empty until a pool is attached.
 fn agentstate_pool_gauges(registry: &mut Registry) -> Arc<OnceLock<sqlx::PgPool>> {
     let agentstate_pool: Arc<OnceLock<sqlx::PgPool>> = Arc::new(OnceLock::new());
@@ -434,13 +444,7 @@ impl WorkerMetrics {
             &[],
         );
         let agentstate_pool = agentstate_pool_gauges(&mut registry);
-        let pool_acquire_wait = registry.histogram(
-            "db_pool_acquire_wait_seconds",
-            "Time a transaction waited for a free connection of the pool.",
-            POOL_ACQUIRE_WAIT_BUCKETS,
-            POOL_LABEL,
-            &[AGENTSTATE_POOL],
-        );
+        let pool_acquire_wait = pool_acquire_wait_histogram(&mut registry);
         Self {
             registry: Arc::new(registry),
             commands_claimed,
