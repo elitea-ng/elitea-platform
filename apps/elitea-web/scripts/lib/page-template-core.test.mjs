@@ -85,6 +85,34 @@ describe('findPages, the page of a route', () => {
     expect(pagesOf(web('memo(Page)'))).toEqual([`${PAGE}#Page`]);
   });
 
+  it('follows an alias, a name in quotes and a file with a namespace import', () => {
+    expect(
+      pagesOf(
+        web(
+          'Alias',
+          PLAIN,
+          {},
+          "import * as React from 'react'; import { Page } from '@/pages/x/Page'; const Alias = Page;",
+        ),
+      ),
+    ).toEqual([`${PAGE}#Page`]);
+    const quoted = `const Page = () => <main />; export { Page as 'the page' };`;
+    expect(pagesOf(web('Page', quoted, {}, "import { 'the page' as Page } from '@/pages/x/Page';"))).toEqual([
+      `${PAGE}#Page`,
+    ]);
+  });
+
+  it('takes the wrapper as the page, when it draws no part of a page layer', () => {
+    const files = web(
+      'Wiki',
+      PLAIN,
+      { 'src/widgets/wiki/Tree.tsx': 'export const Tree = () => <nav />;' },
+      "import { Tree } from '@/widgets/wiki/Tree';",
+    );
+    files[ROUTE] += 'function Wiki() { return <main><Tree /></main>; }';
+    expect(pagesOf(files)).toEqual([`${ROUTE}#Wiki`]);
+  });
+
   it('takes a widget that a route draws as the page', () => {
     const files = web(
       'Wiki',
