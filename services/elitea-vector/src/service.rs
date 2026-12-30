@@ -674,18 +674,22 @@ impl pb::vector_service_server::VectorService for VectorService {
             // The scope again on the fused stage: defence in depth.
             .filter(filter)
             .limit(u64::from(limit))
-            .with_payload(true)
-            // The fused result carries only the fused score, and a
-            // prefetch's own score cannot be read back from a fusion query
-            // (Qdrant 1.19). The dense vector comes back with each point
-            // instead, and its cosine against the query is computed here:
-            // no second round trip. The vector is not returned to the
-            // caller.
-            .with_vectors(with_vectors_selector::SelectorOptions::Include(
+            .with_payload(true);
+        // The fused result carries only the fused score, and a prefetch's
+        // own score cannot be read back from a fusion query (Qdrant 1.19).
+        // The dense vector comes back with each point instead, and its cosine
+        // against the query is computed here: no second round trip. The
+        // vector is not returned to the caller. A caller that has no use for
+        // the dense score (`skip_dense_score`) does not pay for the vectors.
+        let query = if request.skip_dense_score {
+            query
+        } else {
+            query.with_vectors(with_vectors_selector::SelectorOptions::Include(
                 VectorsSelector {
                     names: vec![DENSE_VECTOR.to_owned()],
                 },
-            ));
+            ))
+        };
         let response = crate::metrics::qdrant("query", self.store.client().query(query))
             .await
             .map_err(|error| unavailable("query", &error))?;
@@ -693,6 +697,9 @@ impl pb::vector_service_server::VectorService for VectorService {
             .result
             .into_iter()
             .filter_map(|point| {
+                if request.skip_dense_score {
+                    return Some(scored_point(point));
+                }
                 let Some(dense) = dense_vector(&point) else {
                     // Every point is written with a dense vector; a fused
                     // point without one is not a result the caller can cut

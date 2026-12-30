@@ -761,8 +761,10 @@ impl VectorService for FakeVector {
                 .map(|(index, score)| {
                     #[allow(clippy::cast_possible_truncation, reason = "a test score")]
                     let mut point = scored(candidates[index], score as f32);
-                    point.dense_score =
-                        Some(cosine(&request.vector, &candidates[index].point.vector));
+                    // Like the service: the score is left out when the request
+                    // says the caller has no use for it.
+                    point.dense_score = (!request.skip_dense_score)
+                        .then(|| cosine(&request.vector, &candidates[index].point.vector));
                     point
                 })
                 .collect(),

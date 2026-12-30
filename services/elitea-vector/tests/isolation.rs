@@ -1364,6 +1364,56 @@ async fn hybrid_results_carry_their_dense_cosine_score() {
 }
 
 #[tokio::test]
+async fn a_hybrid_search_that_skips_the_dense_score_ranks_the_same_without_it() {
+    let _ = require_qdrant!();
+    let mut h = harness().await.expect("harness");
+    h.upsert(
+        TOKEN_A,
+        0,
+        Harness::namespace(NAMESPACE_A),
+        vec![
+            Harness::point("near", "nothing in common", [1.0, 0.0, 0.0, 0.0]),
+            Harness::point("half", "nothing either", [1.0, 1.0, 0.0, 0.0]),
+            Harness::point("far", "zebra quartz", [0.0, 0.0, 1.0, 0.0]),
+        ],
+    )
+    .await
+    .expect("upsert");
+    let ask = |skip_dense_score: bool| {
+        let request = pb::HybridSearchRequest {
+            scope: Some(Harness::scope(&[NAMESPACE_A])),
+            space: Some(h.space()),
+            vector: vec![1.0, 0.0, 0.0, 0.0],
+            text: "zebra".to_owned(),
+            limit: 10,
+            skip_dense_score,
+            ..pb::HybridSearchRequest::default()
+        };
+        let mut worker = h.worker.clone();
+        async move {
+            worker
+                .hybrid_search(with_token(TOKEN_A, request))
+                .await
+                .expect("hybrid")
+                .into_inner()
+                .points
+        }
+    };
+    let with = ask(false).await;
+    let without = ask(true).await;
+    assert_eq!(with.len(), 3);
+    assert!(with.iter().all(|point| point.dense_score.is_some()));
+    assert!(without.iter().all(|point| point.dense_score.is_none()));
+    let ranking = |points: &[pb::ScoredPoint]| {
+        points
+            .iter()
+            .map(|point| (point.id.clone(), point.score))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ranking(&with), ranking(&without));
+}
+
+#[tokio::test]
 async fn a_point_with_a_numeric_id_gets_its_hybrid_dense_score() {
     // Points the service writes have UUID ids, but Qdrant also allows
     // integer ids and the facade must not depend on the id's form: the

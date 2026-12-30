@@ -109,6 +109,8 @@ An upsert batch needs a small multiple of its own size in memory while elitea-ve
 
 The Rust clients (the worker and the engines) cut their batches at 512 points or 8 MiB, whichever comes first, so they stay under the default. Search responses are not limited by `ELITEA_VECTOR_MAX_MESSAGE_BYTES`. Memory of the text of a point is held once for the stored payload and once for the text index; the request's own copy is reused for the payload.
 
+A hybrid search that applies no score cut-off no longer makes elitea-vector read the dense vector of every hit from Qdrant: about 6 KB per hit at 1536 dimensions, so about 600 KB per search of 100 hits. The ranking and the scores of the results do not change.
+
 ## Preconditions: KEDA and a custom metrics adapter
 
 KEDA and a custom metrics adapter are **cluster-wide**: CRDs, plus an `APIService` each (`external.metrics.k8s.io` for KEDA, `custom.metrics.k8s.io` for the adapter). A cluster runs **one of each**. Two of them fight over the same cluster-scoped objects, and the scalers of whichever loses read nothing.

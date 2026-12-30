@@ -177,6 +177,12 @@ pub struct HybridSearchParams {
     pub dense_weight: f32,
     /// Weight of the text ranks.
     pub text_weight: f32,
+    /// The caller does not use the points' `dense_score` (it applies no
+    /// cut-off on it): `elitea-vector` then does not read the dense vector
+    /// of each hit from Qdrant, and the points come back without a dense
+    /// score. Ranking and fused scores are the same. An older `elitea-vector`
+    /// ignores it and still sends the scores.
+    pub skip_dense_score: bool,
 }
 
 /// A client of `elitea-vector`. Cloning is cheap: clones share one channel.
@@ -427,7 +433,8 @@ impl VectorClient {
 
     /// Dense search fused with BM25 over the chunk text by weighted
     /// reciprocal rank fusion. The returned `score`s are the fused scores;
-    /// every point also carries its dense cosine `dense_score`.
+    /// every point also carries its dense cosine `dense_score`, unless the
+    /// caller asked to skip it ([`HybridSearchParams::skip_dense_score`]).
     ///
     /// # Errors
     ///
@@ -444,6 +451,7 @@ impl VectorClient {
             text,
             dense_weight,
             text_weight,
+            skip_dense_score,
         } = params;
         let request = authorize(
             token,
@@ -458,6 +466,7 @@ impl VectorClient {
                 text_weight,
                 prefetch_limit: 0,
                 score_threshold: search.score_threshold,
+                skip_dense_score,
             },
         )?;
         let points = self
@@ -467,7 +476,7 @@ impl VectorClient {
             .await?
             .into_inner()
             .points;
-        if points.iter().any(|point| point.dense_score.is_none()) {
+        if !skip_dense_score && points.iter().any(|point| point.dense_score.is_none()) {
             return Err(Error::Rpc {
                 code: tonic::Code::Unimplemented,
                 message: "elitea-vector returned hybrid results without dense scores; it is older than this client".to_owned(),
