@@ -46,6 +46,15 @@ describe('the sign-in to SharePoint', () => {
     expect(getComputedStyle(screen.getByRole('button', { name: 'Log in' })).color).toMatch(/^var\(--el-palette-role-primaryText\)$/i);
   });
 
+  it('«Log in» stays in the readable primary under the pointer, with a line under it', () => {
+    const spConfig = { oauth_discovery_endpoint: ENDPOINT, configuration_uuid: 'uuid-1' };
+    renderWithProviders(<SharepointDelegatedLoginButton projectId="p" spConfig={spConfig} oauthTokenKey={`uuid-1:${ENDPOINT}`} />);
+    const hover = rulesOf(screen.getByRole('button', { name: 'Log in' }))
+      .split('}')
+      .filter((rule) => /:hover/.test(rule) && /text-decoration: underline/.test(rule));
+    expect(hover.join('}')).toMatch(/[^-]color: var\(--el-palette-role-primaryText\)/i);
+  });
+
   it('the reason why the sign-in did not start is in the readable red', async () => {
     const item = { id: 'uuid-1', type: 'sharepoint', elitea_title: 'My SP', data: { oauth_discovery_endpoint: ENDPOINT } };
     server.use(

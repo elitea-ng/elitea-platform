@@ -25,11 +25,10 @@
  * unmatched-node-colour fallback are both raw hex literals
  * (`'#666666'`/icon default). This repo's `no-raw-color` fence (R-T1) bans
  * hex literals outside `shared/brand/tokens/` entirely — `getNodeColor`'s
- * final fallback is `theme.vars.palette.role.text` (the same neutral
- * token `getNodeIconByType` already uses for its own icon colour) instead
- * of the baseline's bare `'#666666'`. Visually equivalent (both are the
- * app's neutral/secondary gray), sourced from the token system rather than
- * a duplicated literal.
+ * final fallback is `theme.vars.palette.role.text` (the token
+ * `getNodeIconByType` already uses for its own icon colour) instead of the
+ * baseline's bare `'#666666'`. This is the strong text colour, not a grey.
+ * No node gets it while the theme has `nodeColors.custom`.
  */
 import LanguageIcon from '@mui/icons-material/Language';
 import RepeatIcon from '@mui/icons-material/Repeat';
