@@ -98,11 +98,8 @@ describe('GenerateAgentModal', () => {
     fireEvent.change(screen.getByPlaceholderText(/Describe your agent/), { target: { value: 'A support bot' } });
     fireEvent.click(screen.getByText('Generate'));
 
-    // `applicationErrorMessage` (a landed sibling file) surfaces `EliteaApiError.message`
-    // — a generic "eliteaFetch: STATUS from URL" string, never the JSON body's `error`
-    // field (see that file's own doc comment) — so the inline alert shows that shape,
-    // not the raw backend error text.
-    await waitFor(() => expect(screen.getByText(/eliteaFetch: 500/)).toBeInTheDocument());
+    // The inline alert shows the sentence of the server, never the `eliteaFetch: STATUS from URL` line (#4940).
+    await waitFor(() => expect(screen.getByText('model unavailable')).toBeInTheDocument());
     expect(screen.getByPlaceholderText(/Describe your agent/)).toBeInTheDocument();
   });
 
