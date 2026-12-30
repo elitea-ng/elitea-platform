@@ -74,6 +74,13 @@ type Config struct {
 	// negative value falls back to the default: a negative one would stop
 	// the erasure jobs too, which do not depend on the window.
 	NotificationRetentionDays int
+
+	// ProcessedEventsStreamMaxAge is the MaxAge of GATEWAY_BUDGET_DELTAS as the
+	// dedup ledger's retention reads it when the stream itself cannot be read
+	// (ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE; the chart renders the
+	// bootstrap Job's own value). Empty takes 72h, the bootstrap default; "0"
+	// is a stream without a limit, which makes the sweeper delete nothing.
+	ProcessedEventsStreamMaxAge string
 }
 
 // FromEnv reads configuration from environment variables.
@@ -119,6 +126,8 @@ func FromEnv() Config {
 
 		SyncTombstoneRetentionDays: intEnv("SYNC_TOMBSTONE_RETENTION_DAYS", 97),
 		NotificationRetentionDays:  nonNegativeIntEnv("NOTIFICATION_RETENTION_DAYS", 90),
+
+		ProcessedEventsStreamMaxAge: os.Getenv("ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE"),
 	}
 }
 

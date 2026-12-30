@@ -797,6 +797,10 @@ services:
       # ADR-0058 decision 7 (issue 2712): seen notifications older than this
       # are deleted; 0 keeps them.
       NOTIFICATION_RETENTION_DAYS: "90"
+      # ADR-0078 (issue 4872): the MaxAge of GATEWAY_BUDGET_DELTAS as the dedup
+      # ledger's retention reads it when it cannot read the stream. Keep it
+      # equal to NATS_DELTAS_MAX_AGE (72h by default); "0" deletes nothing.
+      ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: "72h"
     # No migrate dependency here: this stack runs elitea-main with
     # SKIP_MIGRATIONS=1 and has no elitea-migrate service (the schema is applied
     # outside it), and it does not enable the budget write-back. The stack that

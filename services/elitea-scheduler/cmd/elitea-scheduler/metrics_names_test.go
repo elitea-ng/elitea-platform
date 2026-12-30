@@ -27,6 +27,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/budgetwriteback"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/processedevents"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securitysignalretention"
 )
 
@@ -67,7 +68,7 @@ func TestHealthPortMetricNames(t *testing.T) {
 	types, _ := families(t, body)
 	// The hand-written gauges appear once a consumer is seen: the declared
 	// lists add them, and a scraped family must match its declared type.
-	for _, declared := range []map[string]string{budgetwriteback.MetricFamilies, securitysignalretention.MetricFamilies} {
+	for _, declared := range []map[string]string{budgetwriteback.MetricFamilies, securitysignalretention.MetricFamilies, processedevents.MetricFamilies} {
 		for name, kind := range declared {
 			if scraped, ok := types[name]; ok && scraped != kind {
 				t.Errorf("%s is scraped as %s and declared as %s", name, scraped, kind)

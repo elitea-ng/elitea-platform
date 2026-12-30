@@ -28,6 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/maintenance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/nativeauthretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/pricesync"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/processedevents"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securityauditretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securitysignalretention"
@@ -346,6 +347,29 @@ func main() {
 		}
 	}
 
+	// Dedup ledger retention (ADR-0078, issue 4872): bounded batched deletes
+	// of gateway.processed_event_ids rows older than the larger of 14 days
+	// and twice the delta stream's MaxAge, once the index on processed_at
+	// exists. Gated on maintenance like the other sweeps.
+	var streamAge processedevents.StreamMaxAge
+	if natsConn != nil {
+		streamAge = func(ctx context.Context) (time.Duration, error) {
+			js, err := natsConn.JetStream()
+			if err != nil {
+				return 0, err
+			}
+			return budgetwriteback.ReadStreamMaxAge(ctx, js)
+		}
+	}
+	if eventsSweeper, eventsErr := processedevents.New(pool, maintenanceSwitch.Active, streamAge,
+		processedevents.Config{SettingMaxAge: cfg.ProcessedEventsStreamMaxAge}, logger); eventsErr != nil {
+		slog.Error("dedup ledger retention did not start; gateway.processed_event_ids grows without bound", "err", eventsErr)
+	} else {
+		go runRoutine(ctx, routineStore, logger, "scheduler.processed_events_retention",
+			"Deletes dedup ledger rows older than the window a redelivered spend delta can still come in.",
+			eventsSweeper.Interval(), time.Minute, eventsSweeper.Pass)
+	}
+
 	<-ctx.Done()
 	slog.Info("shutting down")
 
@@ -389,6 +413,7 @@ func healthMetricsHandler(metrics *observability.Provider) http.Handler {
 		var body bytes.Buffer
 		budgetwriteback.WriteMetricsText(&body)
 		securitysignalretention.WriteMetricsText(&body)
+		processedevents.WriteMetricsText(&body)
 		if err := metrics.WriteTextContext(r.Context(), &body); err != nil {
 			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
 			return

@@ -2098,7 +2098,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// platform.texts.manage for super_admin and admin: a write of an AI
 	// instruction (service_prompt) or a display setting (environment_settings)
 	// takes platform.texts.manage.
-	require.EqualValues(t, 452, Head(shared))
+	//
+	// 456: shared/0456_processed_event_ids_processed_at_index.sql, the index
+	// on gateway.processed_event_ids (processed_at) that the dedup ledger's
+	// retention sweep needs (issue 4872).
+	require.EqualValues(t, 456, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

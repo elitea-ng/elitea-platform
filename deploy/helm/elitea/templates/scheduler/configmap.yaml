@@ -9,6 +9,8 @@
 {{- /* The export grace (ADR-0058 E4.9): main.auditExport.expiryGrace, the value Main gets too. */ -}}
 {{- $expiryGrace := (((.Values.main | default dict).auditExport | default dict).expiryGrace | default "") | toString }}
 {{- if and $expiryGrace (not (get $env "AUDIT_RETENTION_EXPORT_GRACE")) }}{{- $env = merge (deepCopy $env) (dict "AUDIT_RETENTION_EXPORT_GRACE" $expiryGrace) }}{{- end }}
+{{- /* The delta stream's MaxAge (ADR-0078, #4872): the dedup ledger keeps its rows twice as long. One value for the bootstrap Job and the scheduler. */ -}}
+{{- if not (get $env "ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE") }}{{- $env = set (deepCopy $env) "ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE" (((.Values.natsBootstrap | default dict).deltas | default dict).maxAge | default "72h" | toString) }}{{- end }}
 {{- if not (get $env "GATEWAY_NATS_URL") }}{{- $env = merge (deepCopy $env) (dict "GATEWAY_NATS_URL" (include "elitea.natsUrl" $)) }}{{- end }}
 {{- /* The chart owns GATEWAY_NATS_TLS_* when it mounts the certificate (data below). */ -}}
 {{- if .Values.natsClient.tls.enabled }}{{- $env = omit $env "GATEWAY_NATS_TLS_CA_FILE" "GATEWAY_NATS_TLS_CERT_FILE" "GATEWAY_NATS_TLS_KEY_FILE" }}{{- end }}

@@ -6501,6 +6501,12 @@ scheduler:
     # old. "0" keeps seen notifications forever. The same routine deletes the
     # notifications of a deleted person that a hold kept, once it is released.
     NOTIFICATION_RETENTION_DAYS: "90"
+    # ADR-0078 (issue 4872): the MaxAge of the delta stream as the dedup
+    # ledger's retention (gateway.processed_event_ids) reads it when the
+    # scheduler cannot read the stream itself. The chart fills it from
+    # natsBootstrap.deltas.maxAge unless it is set here. "0" (no age limit)
+    # makes the routine delete nothing.
+    ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: ""
 
     # Tracing (issue #250): same OTLP collector endpoint and kill switch as
     # the `main.env` map — see that chart's values.yaml for the
