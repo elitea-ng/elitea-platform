@@ -39,8 +39,8 @@ prototype shortcuts into new code merely to preserve current behavior.
 - `npm run lint` runs `.oxlintrc.json`. Of the spacing rules it fails only
   on raw px (`elitea/raw-px-spacing` has no options there). It does not run
   `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input`,
-  `elitea/mui-icon`, `elitea/theme-value`, `elitea/raw-size` or
-  `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
+  `elitea/mui-icon`, `elitea/theme-value`, `elitea/raw-size`,
+  `elitea/form-part` or `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
 - `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
   `primary.main` (any variable before `.palette`, ternaries, the value on the
   next line, `color="primary"` on Typography, Link and icons) as a `color:`.
@@ -92,6 +92,12 @@ prototype shortcuts into new code merely to preserve current behavior.
   step or the nearest ones. When none fits, ADR-0062 Amendment 7, item 10,
   says what to do. `theme.spacing()` is not a size: it shrinks in the
   compact density. The width of a page comes from its template.
+- Take a field, a list and a radio group from `src/shared/ui`: `InputBase`,
+  `SingleSelect`, `MultiSelect`, `RadioButtonGroup`; `shape: 'framed'` is the
+  outlined look of the screens of today. A form section with a heading is
+  `FormSection`. Check 10 counts each MUI or HTML field past them.
+- Check 10 counts each page that is on no template of
+  `src/widgets/page-templates`; its message says which template to take.
 
 ## Architecture boundaries
 

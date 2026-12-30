@@ -1,0 +1,281 @@
+import { describe, expect, it } from 'vitest';
+
+import { PAGE_TEMPLATE_GUIDE, findPages, pageFindings, parseExceptions, requireResolved } from './page-template-core.mjs';
+
+const treeOf = (files) => ({ paths: Object.keys(files), read: (path) => files[path] });
+const ROUTE = 'src/routes/_shell/x.tsx';
+const PAGE = 'src/pages/x/Page.tsx';
+const TEMPLATES = "import { AdminPageTemplate, ListPageTemplate, ServicePageTemplate, SettingsLayoutTemplate } from '@/widgets/page-templates';";
+const fileRoute = (component, imports = "import { Page } from '@/pages/x/Page';") =>
+  `import { createFileRoute, Navigate, Outlet } from '@tanstack/react-router';\n${imports}\nexport const Route = createFileRoute('/_shell/x')({ component: ${component} });\n`;
+const PLAIN = 'export function Page() { return <main />; }';
+const ON = `${TEMPLATES}\nexport function Page() { return <ListPageTemplate />; }`;
+
+/** The pages of a tree as `path#name` or `path#name on`. */
+const pagesOf = (files) => {
+  const { pages, unresolved } = findPages(treeOf(files));
+  expect(unresolved).toEqual([]);
+  return pages.map(({ path, name, on }) => `${path}#${name}${on ? ' on' : ''}`);
+};
+const whyOf = (files) => findPages(treeOf(files)).unresolved.map(({ why }) => why);
+const web = (component, page = PLAIN, more = {}, imports) => ({ [ROUTE]: fileRoute(component, imports), [PAGE]: page, ...more });
+
+describe('findPages, the page of a route', () => {
+  it('finds the component of a web route, with its address and its line', () => {
+    expect(findPages(treeOf(web('Page', `\n${PLAIN}`)))).toEqual({
+      pages: [{ path: PAGE, name: 'Page', line: 2, at: ['/_shell/x'], on: false }],
+      unresolved: [],
+    });
+  });
+
+  it.each([
+    ['a barrel', { 'src/pages/x/index.ts': "export { Page } from './Page';" }, "import { Page } from '@/pages/x';"],
+    ['a star barrel', { 'src/pages/x/index.ts': "export * from './Other'; export * from './Page';", 'src/pages/x/Other.tsx': 'export const other = 1;' }, "import { Page } from '@/pages/x';"],
+    ['a barrel that imports first', { 'src/pages/x/index.ts': "import { Page } from './Page'; export { Page as X };" }, "import { X as Page } from '../../pages/x';"],
+    ['a lazy import', {}, "const Page = lazy(() => import('@/pages/x/Page').then((m) => ({ default: m.Page })));"],
+    ['a lazy route component', {}, "const Page = lazyRouteComponent(() => import('@/pages/x/Page'), 'Page');"],
+  ])('follows %s', (_, more, imports) => {
+    expect(pagesOf(web('Page', PLAIN, more, imports))).toEqual([`${PAGE}#Page`]);
+  });
+
+  it.each([
+    ['export default function Page() { return <main />; }', 'Page'],
+    ['export default () => <main />;', 'default'],
+    ['const Page = () => <main />; export default Page;', 'Page'],
+    ['export default class Page extends Component { render() { return <main />; } }', 'Page'],
+  ])('follows a default export: %s', (page, name) => {
+    const found = pagesOf(web("lazyRouteComponent(() => import('@/pages/x/Page'))", page, {}, ''));
+    expect(found).toEqual([`${PAGE}#${name}`]);
+  });
+
+  it('counts two addresses of one component once, and two pages of one file twice', () => {
+    const files = web('Page', `${PLAIN} export const Second = () => <main />;`, {
+      'src/routes/_shell/y.tsx': fileRoute('Page'),
+      'src/routes/_shell/z.tsx': fileRoute('Second', "import { Second } from '@/pages/x/Page';"),
+    });
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`, `${PAGE}#Second`]);
+    expect(findPages(treeOf(files)).pages[0].at).toHaveLength(2);
+  });
+
+  it('takes a component written in the route, or handed to a call', () => {
+    expect(pagesOf(web('() => <main />'))).toEqual([`${ROUTE}#the component of /_shell/x`]);
+    expect(pagesOf(web('() => <Page />'))).toEqual([`${PAGE}#Page`]);
+    expect(pagesOf(web('memo(Page)'))).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('takes a widget that a route draws as the page', () => {
+    const files = web('Wiki', PLAIN, { 'src/widgets/wiki/Wiki.tsx': 'export const Wiki = () => <main />;' }, "import { Wiki } from '@/widgets/wiki/Wiki';");
+    expect(pagesOf(files)).toEqual(['src/widgets/wiki/Wiki.tsx#Wiki']);
+  });
+
+  it('reads past types, assets and names in capitals', () => {
+    const imports = `import type { Kind } from './kind'; import { type Row, Page } from '@/pages/x/Page'; import Logo from './logo.svg?react'; import { TAB } from '@/pages/x/tab';
+      export type { Kind }; export type Pair = [Row]; interface Props { readonly row: Row }`;
+    const files = web('Shell', PLAIN, { 'src/pages/x/tab.ts': "export const TAB = <string>'a';" }, imports);
+    files[ROUTE] += 'function Shell({ row }: Props) { return <><Logo /><Page {...open(TAB)} row={row as Row} /></>; }';
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+});
+
+describe('findPages, a route that draws several parts', () => {
+  const GUARD = { 'src/features/access/Guard.tsx': 'export const Guard = ({ children }) => <>{children}</>;' };
+  const guard = "import { Guard } from '@/features/access/Guard'; import { Page } from '@/pages/x/Page';";
+
+  it('takes the page and not the guard of a lower layer', () => {
+    const files = web('Guarded', PLAIN, GUARD, guard);
+    files[ROUTE] += 'function Guarded() { return <Guard><Page /></Guard>; }';
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('takes the part inside, when a guard is in the same layer', () => {
+    const files = web('Guarded', `${PLAIN} export const Gate = ({ children }) => <>{children}</>;`, {}, "import { Gate, Page } from '@/pages/x/Page';");
+    files[ROUTE] += 'function Guarded() { return <><Gate><Page /></Gate><Outlet /></>; }';
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('looks through a wrapper of the route file, also one that draws itself', () => {
+    const files = web('Outer');
+    files[ROUTE] += 'function Outer() { return <Inner />; } function Inner({ deep }) { return deep ? <Inner /> : <Page />; }';
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+});
+
+describe('findPages, what is not a page', () => {
+  const nothing = (files) => expect(pagesOf(files)).toEqual([]);
+
+  it('skips a route with no component and an outlet', () => {
+    nothing({ [ROUTE]: "export const Route = createFileRoute('/_shell/x')({ beforeLoad: go });" });
+    nothing(web('Outlet', PLAIN, {}, ''));
+  });
+
+  it('skips a redirect and the shared states of a route, and keeps a page that draws more', () => {
+    nothing(web('Page', "import { TAB } from './tab'; export const Page = () => <Navigate {...to(TAB)} />;", { 'src/pages/x/tab.ts': 'export const TAB = 1;' }));
+    nothing(web('Page', 'export function Page() { useEffect(go, []); return null; }'));
+    nothing(web('Wait', PLAIN, {}, 'const Wait = () => <RoutePending />;'));
+    expect(pagesOf(web('Page', 'export const Page = () => <p><Navigate /></p>;'))).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('skips a frame around an outlet that is not in a page layer', () => {
+    nothing(web('Menu', PLAIN, {}, 'const Menu = () => <nav><Outlet /></nav>;'));
+  });
+
+  it('skips a desktop screen, and the web page beside it stays', () => {
+    const desktop = { 'src/widgets/desktop-shell/ui/Screen.tsx': 'export const Screen = () => <main />;', 'src/pages/workspace/Work.tsx': 'export const Work = () => <main />;' };
+    nothing(web('Screen', PLAIN, desktop, "import { Screen } from '@/widgets/desktop-shell/ui/Screen';"));
+    nothing({ ...web('Work', PLAIN, desktop, "import { Work } from '@/pages/workspace/Work'; const both = () => <Work />;") });
+    nothing({ 'src/entries/desktop/harness.tsx': 'createRoute({ path: "/x", component: () => <main /> });' });
+    nothing({ ...web('Both', PLAIN, desktop, "import { Work } from '@/pages/workspace/Work'; const Both = () => <Work />;") });
+    expect(pagesOf(web('Both', PLAIN, desktop, "import { Work } from '@/pages/workspace/Work'; import { Page } from '@/pages/x/Page'; const Both = () => (native ? <Work /> : <Page />);"))).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('skips tests and stories', () => {
+    nothing({ 'src/pages/x/x.test.tsx': fileRoute('() => <main />', ''), 'src/pages/x/x.stories.tsx': fileRoute('() => <main />', '') });
+  });
+});
+
+describe('findPages, the routes of the console', () => {
+  const ROUTER = 'src/pages/admin/router.tsx';
+  const console_ = (routes) => ({
+    [ROUTER]: `import { A, B, C } from './pages';\nconst rootRoute = createRootRoute({ component: AdminLayout });\n${routes}`,
+    'src/pages/admin/pages.tsx': 'export const A = () => <main><Outlet /></main>; export const B = () => <main />; export const C = () => <main />;',
+  });
+  const at = (files) => findPages(treeOf(files)).pages.map((page) => `${page.at} ${page.name}`);
+
+  it('reads createRoute and a function that makes routes', () => {
+    const files = console_(`const pageRoute = (path: string, component: typeof A) => createRoute({ getParentRoute: () => rootRoute, path, component });
+      const a = pageRoute('/a', A); const b = createRoute({ getParentRoute: () => rootRoute, path: PATHS.b, component: B }); createRoute({ id: 'c', component: C });`);
+    expect(at(files)).toEqual(['/a A', 'PATHS.b B', 'c C']);
+  });
+
+  it('skips a child in the outlet of a page, and its children', () => {
+    const files = console_(`function tabs(rootRoute) {
+      const parent = createRoute({ getParentRoute: () => rootRoute, path: '/a', component: A });
+      const tab = createRoute({ getParentRoute: () => parent, path: '/', component: B });
+      createRoute({ getParentRoute: () => tab, path: '/$id', component: C }); }`);
+    expect(at(files)).toEqual(['/a A']);
+  });
+
+  it('counts a child of a route that draws no page', () => {
+    const files = console_(`const group = createRoute({ getParentRoute: () => rootRoute, id: 'group' });
+      createRoute({ getParentRoute: () => group, path: '/b', component: B }); createRoute({ component: C });`);
+    expect(at(files)).toEqual(['/b B', 'no path C']);
+  });
+});
+
+describe('findPages, a route whose page is not found', () => {
+  it.each([
+    ['a name with no import', web('Lost'), 'Lost is not found'],
+    ['a file that is not in the tree', web('Gone', PLAIN, {}, "import { Gone } from '@/pages/gone';"), 'Gone is not found'],
+    ['a name its file does not export', web('Page', 'export const Other = 1;'), 'Page is not found'],
+    ['a barrel that goes in a circle', web('Page', PLAIN, { 'src/pages/x/index.ts': "export { Page } from './index';" }, "import { Page } from '@/pages/x';"), 'Page is not found'],
+    ['a lazy import of a file that is gone', web("lazyRouteComponent(() => import('./gone'), 'Page')"), 'Page of ./gone is not found'],
+    ['a choice of two', web('flag ? Page : Other'), 'its component is not a name, a lazy import or a function'],
+    ['options from a variable', { [ROUTE]: "export const Route = createFileRoute('/_shell/x')(options);" }, 'its options or its calls are not in this file'],
+    ['options with a spread', { [ROUTE]: "export const Route = createFileRoute('/_shell/x')({ ...options });" }, 'its options or its calls are not in this file'],
+    ['createRoute with a variable', { [ROUTE]: 'createRoute(options);' }, 'its options or its calls are not in this file'],
+    ['an exported maker of routes', { [ROUTE]: 'export const make = (path, component) => createRoute({ path, component });' }, 'its options or its calls are not in this file'],
+  ])('names %s', (_, files, why) => {
+    expect(whyOf(files)).toEqual([why]);
+  });
+
+  it('names a lost part of a wrapper and not the guard beside it', () => {
+    const files = web('Shell', PLAIN, {}, "import { Page } from '@/pages/x/Page'; import { Gone } from './gone';");
+    files[ROUTE] += 'const Shell = () => <Page><Gone /></Page>;';
+    expect(whyOf(files)).toEqual(['Gone is not found']);
+  });
+
+  it('throws with every such route, and with the file that does not parse', () => {
+    expect(() => requireResolved([])).not.toThrow();
+    expect(() => requireResolved(findPages(treeOf(web('Lost'))).unresolved)).toThrow(`${ROUTE}:3 /_shell/x: Lost is not found`);
+    expect(() => findPages(treeOf(web('Page', 'export const = ;')))).toThrow(PAGE);
+  });
+});
+
+describe('findPages, a page on a template', () => {
+  const isOn = (files) => findPages(treeOf(files)).pages[0].on;
+
+  it('sees the template in the page, in a part and in a part of a widget', () => {
+    expect(isOn(web('Page', ON))).toBe(true);
+    expect(isOn(web('Page', `${TEMPLATES} export const Page = () => <Body />; const Body = () => <AdminPageTemplate />;`))).toBe(true);
+    const widget = { 'src/widgets/wiki/Wiki.tsx': `${TEMPLATES} export const Wiki = () => <ListPageTemplate />;` };
+    expect(isOn(web('Page', "import { Wiki } from '@/widgets/wiki/Wiki'; export const Page = () => <Wiki />;", widget))).toBe(true);
+  });
+
+  it('does not take an import with no use, a type, a prop name or the menu of Settings for a template', () => {
+    expect(isOn(web('Page', `${TEMPLATES} ${PLAIN}`))).toBe(false);
+    expect(isOn(web('Page', `${TEMPLATES} export function Page(p: Props<typeof ListPageTemplate>) { return <main ListPageTemplate={p.ListPageTemplate} {...{ ListPageTemplate: 1 }} />; }`))).toBe(false);
+    expect(isOn(web('Page', `${TEMPLATES} export const Page = () => <SettingsLayoutTemplate />;`))).toBe(false);
+  });
+
+  it('answers for each page of a file, and for pages that draw each other', () => {
+    const files = web('Page', `${TEMPLATES} export const Page = () => <main />; export const Second = () => <ListPageTemplate />;`);
+    expect(isOn(files)).toBe(false);
+    expect(isOn(web('Page', 'export const Page = () => <Body />; const Body = () => <p><Page /></p>;'))).toBe(false);
+  });
+
+  it('does not look into features and shared, which cannot take a template', () => {
+    const feature = { 'src/features/f/Part.tsx': `${TEMPLATES} export const Part = () => <ListPageTemplate />;` };
+    expect(isOn(web('Page', "import { Part } from '@/features/f/Part'; export const Page = () => <Part />;", feature))).toBe(false);
+  });
+
+  it('sees the template around the page in the route file, and not a service template there', () => {
+    const wrap = (template) => {
+      const files = web('Framed', PLAIN, {}, `${TEMPLATES} import { Page } from '@/pages/x/Page';`);
+      files[ROUTE] += `const Framed = () => <${template}><Page /></${template}>;`;
+      return isOn(files);
+    };
+    expect(wrap('ListPageTemplate')).toBe(true);
+    expect(wrap('ServicePageTemplate')).toBe(false);
+  });
+
+  it.each([
+    ['the whole page', 'export const Page = () => <ServicePageTemplate />;', true],
+    ['the page with a redirect and null', 'export function Page() { if (a) return null; if (b) return undefined; if (c) return; if (d) return <Navigate />; const f = () => { return <p />; }; return e && <ServicePageTemplate />; }', true],
+    ['both sides of a condition', 'export const Page = () => (a ? <ServicePageTemplate /> : b || <Body />); const Body = () => <ServicePageTemplate />;', false],
+    ['a part of the same file', 'export const Page = memo(() => (a ? <ServicePageTemplate /> : <Body />)); const Body = () => <ServicePageTemplate />;', true],
+    ['one state of a page', 'export function Page() { if (a) return <ServicePageTemplate />; return <main />; }', false],
+    ['a page that draws only itself', 'export const Page = () => <Page />;', false],
+    ['a class', 'export class Page extends Component { render() { return <ServicePageTemplate />; } }', false],
+  ])('ServicePageTemplate as %s', (_, page, on) => {
+    expect(isOn(web('Page', `${TEMPLATES} ${page}`))).toBe(on);
+  });
+
+  it('does not take a service template of another file', () => {
+    const shared = { 'src/routes/-ui/Pending.tsx': `${TEMPLATES} export const Pending = () => <ServicePageTemplate />;` };
+    expect(isOn(web('Page', "import { Pending } from '@/routes/-ui/Pending'; export const Page = () => <Pending />;", shared))).toBe(false);
+  });
+});
+
+describe('pageFindings', () => {
+  const pages = findPages(treeOf(web('Page', PLAIN, { 'src/routes/y.tsx': fileRoute('Second', "import { Second } from '@/pages/y/Second';"), 'src/pages/y/Second.tsx': `${TEMPLATES} export const Second = () => <ListPageTemplate />;` }))).pages;
+
+  it('gives a page off a template as a diagnostic, under the path of the head', () => {
+    const renames = new Map([[PAGE, 'src/pages/z/Page.tsx']]);
+    expect(pageFindings(pages, { renames })).toEqual([
+      {
+        filename: 'src/pages/z/Page.tsx',
+        code: 'page-template-core',
+        message: '[page-off-template] R-T20: Page (/_shell/x) is a page on no page template',
+        labels: [{ span: { line: 1 } }],
+      },
+    ]);
+  });
+
+  it('leaves out a page of the list of exceptions', () => {
+    expect(pageFindings(pages)).toHaveLength(1);
+    expect(pageFindings(pages, { exceptions: { [`${PAGE}#Page`]: 'has two title rows' } })).toEqual([]);
+  });
+
+  it('reads the exceptions, each with a reason', () => {
+    expect(parseExceptions(`{ "${PAGE}#Page": "has two title rows" }`)).toEqual({ [`${PAGE}#Page`]: 'has two title rows' });
+    for (const bad of [`{ "${PAGE}#Page": " " }`, `{ "${PAGE}": "why" }`, `{ "${PAGE}#Page": 1 }`]) {
+      expect(() => parseExceptions(bad)).toThrow('and a reason');
+    }
+  });
+
+  it('names each template in the guide', () => {
+    for (const name of ['Admin', 'List', 'Settings', 'Work', 'Editor', 'Service']) {
+      expect(PAGE_TEMPLATE_GUIDE.join('\n')).toContain(`  ${name}PageTemplate `);
+    }
+  });
+});

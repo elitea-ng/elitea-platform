@@ -261,6 +261,10 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // and in shared/ui a weight (Amendment 6).
 // In features/sizes it adds two sizes, one a step and one between two steps, and
 // a border, and in shared/ui a size (Amendment 7).
+// In features/forms it adds one element of each of the five kinds of form parts
+// (Amendment 5). In pages/reports and pages/admin it adds two pages with no page
+// template: one has a "not found" state on ServicePageTemplate, the other is in a
+// route file of its own (Amendment 8).
 // The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
@@ -286,6 +290,11 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // values of the set and what the two kinds leave out: a table column, a full
 // width, a calc() and a text hidden from the eye. In shared/brand it adds a
 // width and a border, which are defined there (Amendment 7).
+// In features/forms it keeps a field that the base has, and adds parts of
+// shared/ui, a file input and a block with one field; shared/ui/InputBase holds a
+// MUI field (Amendment 5). It puts a guard around an old page, adds a page on a
+// template and a page of features with the template in its route, and moves an old
+// page to another folder (style-ratchet-renames.json, Amendment 8).
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -367,6 +376,21 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     'src/features/sizes border-width: 0 → 1',
     '[border-width] R-T19: borderTop: 1 — use `${BORDER_WIDTH.thin} solid`, BORDER_WIDTH is from shared/brand/sizes',
     'src/shared/ui raw-size: 0 → 1',
+    'src/features/forms mui-field: 0 → 1',
+    '[mui-field] R-T17: use InputBase from shared/ui/InputBase: shape="framed"',
+    'src/features/forms mui-select: 0 → 2',
+    '[mui-select] R-T17: use SingleSelect from shared/ui/SingleSelect, or MultiSelect',
+    'src/features/forms mui-radio: 0 → 1',
+    '[mui-radio] R-T17: use RadioButtonGroup from shared/ui/RadioButtonGroup',
+    'src/features/forms raw-field: 0 → 1',
+    '[raw-field] R-T17: an HTML field comes from shared/ui',
+    'src/features/forms form-section-copy: 0 → 1',
+    '[form-section-copy] R-T17: a form section with a heading is FormSection from shared/ui/form-section',
+    'src/pages/reports page-off-template: 1 → 2',
+    'src/pages/reports/Usage.tsx:2 [page-off-template] R-T20: Usage (/_shell/usage) is a page on no page template',
+    'src/pages/admin page-off-template: 0 → 1',
+    '[page-off-template] R-T20: AdminLimits (/limits) is a page on no page template',
+    'A new page is built on a template of src/widgets/page-templates.',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');
