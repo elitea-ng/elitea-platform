@@ -101,6 +101,8 @@ mod runtime_tests;
 #[cfg(test)]
 mod session_capacity_pg_tests;
 #[cfg(test)]
+mod session_counters_pg_tests;
+#[cfg(test)]
 mod session_tests;
 #[cfg(test)]
 mod tool_namespacing_tests;

@@ -4,6 +4,9 @@
 //! limited to execution-local state whose schema is versioned with the Rust
 //! runtime lineage.
 
+pub(crate) mod pool;
+#[cfg(test)]
+mod pool_tests;
 mod postgres_checkpointer;
 #[cfg(test)]
 mod postgres_checkpointer_tests;

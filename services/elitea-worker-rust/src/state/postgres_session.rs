@@ -124,8 +124,10 @@ pub(super) async fn begin_bounded(
     pool: &PgPool,
     limits: SessionLimits,
 ) -> Result<Transaction<'static, Postgres>, PostgresSessionError> {
-    // The statement is formatted from the configured duration limits, never input.
-    pool.begin_with(sqlx::AssertSqlSafe(limits.begin_statement()))
+    // The statement is formatted from the configured duration limits, never
+    // input. A transaction that finds a dead connection is begun once more
+    // (`pool::begin`); nothing was sent before the statement.
+    super::pool::begin(pool, &limits.begin_statement())
         .await
         .map_err(storage_error)
 }
@@ -1673,6 +1675,14 @@ RETURNING next_event_ordinal - 1
         delta: &HashMap<String, Value>,
         updated_at: DateTime<Utc>,
     ) -> Result<(), PostgresSessionError> {
+        // An event without a session-state change (a user message, a model
+        // answer, a recovery marker) has nothing to merge: no `FOR UPDATE`
+        // read and no write of the session row. The event insert that follows
+        // still needs the session to exist (its foreign key), and the writer
+        // row lock the caller holds still fences the write.
+        if delta.is_empty() {
+            return Ok(());
+        }
         let row = sqlx::query(
             r"
 SELECT state
@@ -2049,7 +2059,15 @@ INSERT INTO elitea_runtime.agent_session_events (
     .bind(authority.lease_epoch)
     .execute(&mut **transaction)
     .await
-    .map_err(storage_error)?;
+    .map_err(|error| match &error {
+        // The session row is gone: the refusal the merge of a state change
+        // gives for the same case (`merge_session_state`), which an event
+        // without a state change no longer reaches.
+        sqlx::Error::Database(database) if database.code().as_deref() == Some("23503") => {
+            PostgresSessionError::InvalidScope
+        }
+        _ => storage_error(error),
+    })?;
     Ok(())
 }
 

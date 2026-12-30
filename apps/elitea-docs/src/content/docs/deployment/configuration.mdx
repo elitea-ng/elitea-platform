@@ -766,7 +766,7 @@ elitea-main, the scheduler, the LLM gateway and the worker export the statistics
 | `db_pool_acquire_wait_seconds_total` | counter | The total time acquires waited. |
 | `db_pool_canceled_acquires_total` | counter | Acquires canceled while they waited. |
 
-The only label is `pool`, a fixed name: `main` and `runtime_<role>` (one per runtime pool, for example `runtime_sse_replay`) in elitea-main, `scheduler`, `gateway`, and `agentstate` in the worker. The worker exports only `db_pool_total_connections` and `db_pool_idle_connections`; its pool does not count waits. No series names the connection string, the database role, the database or the host.
+The only label is `pool`, a fixed name: `main` and `runtime_<role>` (one per runtime pool, for example `runtime_sse_replay`) in elitea-main, `scheduler`, `gateway`, and `agentstate` in the worker. The worker exports `db_pool_total_connections`, `db_pool_idle_connections` and `db_pool_acquired_connections`, and a histogram `db_pool_acquire_wait_seconds` (with the usual `_bucket`, `_sum` and `_count` series) of the time a session or checkpoint transaction waited for a free connection; it does not export the other series of the table. No series names the connection string, the database role, the database or the host.
 
 ### PodMonitors and the monitoring switch
 

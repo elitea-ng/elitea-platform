@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::PgPool;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::postgres::PgConnectOptions;
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 use zeroize::Zeroizing;
 
@@ -641,10 +641,8 @@ async fn connect_agentstate(
     // (longer) acquire timeout before an unreachable database is reported.
     tokio::time::timeout(
         connect_deadline,
-        PgPoolOptions::new()
-            .max_connections(max_connections)
-            .acquire_timeout(acquire_timeout)
-            .connect_with(options),
+        crate::state::pool::pool_options(max_connections, acquire_timeout)
+            .connect_with(crate::state::pool::connect_options(options)),
     )
     .await
     .map_err(|_| ProductionBootstrapError::DependencyUnavailable)?
