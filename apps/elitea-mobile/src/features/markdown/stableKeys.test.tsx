@@ -20,15 +20,21 @@ const renderDiagram = (source: string, key: string) => <Diagram key={key} source
 const openLink = jest.fn();
 
 describe('a growing answer', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
   it('keeps what is on screen: nothing before the end is drawn again', async () => {
     const start = '# Plan\n\n```mermaid\na-->b\n```\n\nFirst **words**';
-    const view = await render(<Markdown value={start} openLink={openLink} renderDiagram={renderDiagram} caret />);
+    const view = await render(<Markdown value={start} openLink={openLink} renderDiagram={renderDiagram} streaming />);
     for (const more of [' of the text', ' of the text\n\n- one', ' of the text\n\n- one\n- two with `code`\n\n| a | b |\n|---|---|\n| 1 | 2 |']) {
       await act(async () => {
-        await view.rerender(<Markdown value={start + more} openLink={openLink} renderDiagram={renderDiagram} caret />);
+        await view.rerender(<Markdown value={start + more} openLink={openLink} renderDiagram={renderDiagram} streaming />);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(1500);
       });
     }
-    expect(view.getByText('two with ', { exact: false })).toBeTruthy();
+    expect(view.getByText('code')).toBeTruthy();
     expect(mounts).toEqual(['mounted']);
   });
 });

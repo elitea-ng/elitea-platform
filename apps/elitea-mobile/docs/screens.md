@@ -366,7 +366,7 @@ message goes.
 - **Drafts:** text typed and not sent stays in that chat's composer when you leave it (another
   chat, another project, the background); an accepted send clears it. It survives a relaunch
   only where the workspace policy allows offline storage (`composerDrafts.ts`).
-- **States:** the thinking indicator (Elitea mark and dots), streaming (caret), error
+- **States:** the thinking indicator (Elitea mark and dots), streaming (words fade in), error
   (inline `dangerSoft` row "Couldn't get a reply · Retry"), offline outbox messages
   (clock glyph and "Waiting to send"), and paused tool calls (approval card).
 - **Android:** predictive back is on (`predictiveBackGestureEnabled: true`, app shell

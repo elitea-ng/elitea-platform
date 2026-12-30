@@ -1,81 +1,85 @@
 import { act, renderHook } from '@testing-library/react-native';
 
-import { nextReveal, REVEAL_CATCH_UP_MS, REVEAL_STEP_MS, useSmoothText } from '@/features/markdown/useSmoothText';
+import { firstReveal, nextReveal, REVEAL_STEP_MS, useSmoothText, type Reveal } from '@/features/markdown/useSmoothText';
 
-const ANSWER = 'A Kubernetes cluster is a group of computers that work together as one system to run and manage applications. '.repeat(4);
+const ANSWER = 'A Kubernetes cluster is a group of computers that work together as one system to run and manage applications. '.repeat(4).trim();
+
+/** The lengths on screen while `arrived(step)` characters of the answer are there. */
+function play(arrived: (step: number) => number, steps: number, done = false): number[] {
+  let state: Reveal = firstReveal('', true);
+  const lengths: number[] = [];
+  for (let i = 1; i <= steps; i += 1) {
+    state = nextReveal(state, ANSWER.slice(0, arrived(i)), i * REVEAL_STEP_MS, done);
+    lengths.push(state.text.length);
+  }
+  return lengths;
+}
 
 describe('nextReveal', () => {
-  it('ends at a word', () => {
-    const end = nextReveal(0, ANSWER);
-    expect(ANSWER[end]).toBe(' ');
-    expect(ANSWER[end - 1]).not.toBe(' ');
+  it('shows whole words only', () => {
+    for (const length of play(() => ANSWER.length, 40)) if (length > 0 && length < ANSWER.length) expect(ANSWER[length]).toBe(' ');
   });
 
-  it('always moves on, and ends at the end', () => {
-    let shown = 0;
-    let steps = 0;
-    while (shown < ANSWER.length) {
-      const next = nextReveal(shown, ANSWER);
-      expect(next).toBeGreaterThan(shown);
-      shown = next;
-      steps += 1;
-    }
-    expect(shown).toBe(ANSWER.length);
-    expect(steps).toBeGreaterThan(REVEAL_CATCH_UP_MS / REVEAL_STEP_MS);
+  it('turns blocks into a flow: a block of 80 characters never comes in one step', () => {
+    const lengths = play((i) => Math.floor(i / 10) * 80, 60);
+    const steps = lengths.slice(1).map((length, i) => length - lengths[i]);
+    expect(Math.max(...steps)).toBeLessThan(25);
+    expect(lengths.at(-1)).toBeGreaterThan(300);
+  });
+
+  it('holds half a word, but not for long', () => {
+    const half = ANSWER.indexOf('Kubernetes') + 4;
+    const lengths = play(() => half, 30);
+    expect(lengths[5]).toBe(1);
+    expect(lengths.at(-1)).toBe(half);
+  });
+
+  it('flows out quickly once the answer is complete', () => {
+    expect(play(() => ANSWER.length, 15, true).at(-1)).toBe(ANSWER.length);
   });
 
   it('never cuts an emoji in two', () => {
-    const text = '🙂'.repeat(40);
-    for (let shown = 0; shown < text.length; shown = nextReveal(shown, text)) expect(shown % 2).toBe(0);
+    const text = '🙂'.repeat(60);
+    let state = firstReveal('', true);
+    for (let i = 1; i < 90; i += 1) {
+      state = nextReveal(state, text, i * REVEAL_STEP_MS, false);
+      expect(state.text.length % 2).toBe(0);
+    }
+    expect(state.text).toBe(text);
   });
 });
 
 describe('useSmoothText', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
+  const run = (ms: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
 
-  it('keeps moving while text arrives faster than one step', async () => {
-    const { result, rerender } = await renderHook(({ value }: { value: string }) => useSmoothText(value, { enabled: true, gradual: true }), { initialProps: { value: '' } });
-    const lengths: number[] = [];
-    for (let i = 1; i <= 40; i += 1) {
-      await rerender({ value: ANSWER.slice(0, i * 5) });
-      await act(async () => {
-        jest.advanceTimersByTime(20);
-      });
-      lengths.push(result.current.length);
-    }
-    // A timer that each new piece restarts would still show nothing here.
-    expect(lengths[9]).toBeGreaterThan(0);
-    expect(lengths[39]).toBeGreaterThan(lengths[19]);
+  it('keeps moving while text arrives, and the end of a finished answer flows out', async () => {
+    const { result, rerender } = await renderHook((props: { value: string; streaming: boolean }) => useSmoothText(props.value, { streaming: props.streaming, gradual: true }), {
+      initialProps: { value: 'A ', streaming: true },
+    });
+    await rerender({ value: ANSWER, streaming: true });
+    await run(200);
+    const early = result.current.text.length;
+    expect(early).toBeGreaterThan(0);
+    expect(early).toBeLessThan(ANSWER.length / 2);
+    await rerender({ value: ANSWER, streaming: false });
+    expect(result.current.text.length).toBe(early);
+    await run(600);
+    expect(result.current.text).toBe(ANSWER);
   });
 
-  it('shows a big block in steps, and all of it when the answer is complete', async () => {
-    const { result, rerender } = await renderHook(({ value, enabled }: { value: string; enabled: boolean }) => useSmoothText(value, { enabled, gradual: true }), {
-      initialProps: { value: '', enabled: true },
-    });
-    await rerender({ value: ANSWER, enabled: true });
-    await act(async () => {
-      jest.advanceTimersByTime(REVEAL_STEP_MS);
-    });
-    expect(result.current.length).toBeGreaterThan(0);
-    expect(result.current.length).toBeLessThan(ANSWER.length / 4);
-    await rerender({ value: ANSWER, enabled: false });
-    expect(result.current).toBe(ANSWER);
+  it('with Reduce Motion shows the text as it arrives', async () => {
+    const { result, rerender } = await renderHook(({ value }: { value: string }) => useSmoothText(value, { streaming: true, gradual: false }), { initialProps: { value: '' } });
+    await rerender({ value: ANSWER });
+    expect(result.current).toEqual({ text: ANSWER, now: Infinity });
   });
 
-  it('does not animate with Reduce Motion, and shows a replaced text as it is', async () => {
-    const { result, rerender } = await renderHook(({ value, gradual }: { value: string; gradual: boolean }) => useSmoothText(value, { enabled: true, gradual }), {
-      initialProps: { value: '', gradual: false },
-    });
-    await rerender({ value: ANSWER, gradual: false });
-    await act(async () => {
-      jest.advanceTimersByTime(REVEAL_STEP_MS);
-    });
-    expect(result.current).toBe(ANSWER);
-    await rerender({ value: 'Another answer.', gradual: true });
-    await act(async () => {
-      jest.advanceTimersByTime(REVEAL_STEP_MS);
-    });
-    expect(result.current).toBe('Another answer.');
+  it('shows a long answer at once when its chat is opened again', async () => {
+    const { result } = await renderHook(() => useSmoothText(ANSWER, { streaming: true, gradual: true }));
+    expect(result.current.text).toBe(ANSWER);
   });
 });

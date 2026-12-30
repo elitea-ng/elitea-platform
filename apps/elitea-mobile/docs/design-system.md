@@ -198,14 +198,14 @@ the pastel softness. Android keeps Roboto at weight 500 for display, as in M3.
   - the composer grows with spring height
   - the send button morphs mic ↔ send ↔ stop
   - the orb breathes (2.4 s loop) and scales by mic level
-  - a streaming caret pulses
+  - the words of an answer fade in one after another, and a new line slides the text up
   - the Elitea mark does not animate.
 - **Reduced motion** (`useReducedMotion()` from Reanimated, and
   `AccessibilityInfo.isReduceMotionEnabled`):
   - springs, translations and scales become 150 ms opacity cross-fades
   - the orb shows a static ring whose thickness steps with the audio level (no
     breathing)
-  - the caret is static and the stagger is off.
+  - the text of an answer shows as it arrives, without a fade, and the stagger is off.
 - **Platform transitions:** do not override them. Use the iOS push and Android predictive
   back (see the note in `screens.md`). Sheets use native presentation
   (`presentation: 'formSheet'` with detents on iOS, M3 bottom sheet on Android).
@@ -614,7 +614,7 @@ the app moved into the Elitea platform repository. The files and how they are ma
 - The name line above the first bubble of a run shows the agent name (footnote,
   `textSecondary`) and the time.
 - **Streaming:**
-  - a pulsing caret at the end of the text
+  - whole words flow in and fade in (420 ms); a new line slides the text above it up; no caret
   - the "Thinking…" state shows the Elitea mark with a 3-dot typing indicator (bouncy
     spring; static dots under reduced motion)
   - the screen-reader announcement is "{Agent} is responding". The text is announced on
@@ -1030,9 +1030,9 @@ Landed on `feat/redesign-chat`:
   level under Reduce Motion), the words heard, and keyboard / stop / cancel (cancel restores the
   text typed before dictation). Recognition stays on the device.
 - **Thinking / streaming**: three bobbing dots in the answer bubble with "Thinking…" (static under
-  Reduce Motion), then a pulsing caret at the end of the streaming text (`InlineCaret`: an inline
-  text run after the last character, on its last line, as tall as the line at every text size;
-  its dim phase stays at 3:1 on the bubble; steady under Reduce Motion; skipped by screen readers).
+  Reduce Motion), then the words flow in: each fades in over 420 ms, the speed follows the
+  stream, and the height grows smoothly (`useSmoothText`, `fadeIn`, `SmoothHeight`). Half-written
+  marks (`**bol`) never show. Under Reduce Motion the text shows as it arrives.
 - **Empty conversation** (`ChatEmptyState`): on the gradient, the agent's icon or the Elitea mark,
   "Ask {agent} anything", its welcome message, and its conversation starters (model chats: four
   generic ones) as glass suggestion cards that put the text in the composer (never sent alone).

@@ -382,7 +382,6 @@ export function LiveReply({
     turn.phase === 'failed' && turn.error?.budget && usageAvailable ? { label: 'View usage', onPress: () => router.dismissTo('/settings') } : null,
     turn.phase === 'failed' ? { label: 'Dismiss', onPress: onDismiss } : null,
   ].filter((a): a is { label: string; onPress: () => void } => a !== null);
-  const streaming = turn.phase === 'streaming' && turn.content !== '';
   // The notice and the sources follow a finished answer (a stopped one too), as on web.
   const settled = turn.phase === 'done' || turn.phase === 'paused';
   return (
@@ -403,7 +402,7 @@ export function LiveReply({
           {settled && turn.content !== '' ? <LiveAnswerSources text={turn.content} steps={turn.tools} /> : null}
         </>
       }>
-      {turn.content !== '' ? <Markdown value={turn.content} streaming={turn.phase === 'streaming'} caret={streaming} /> : waiting && !turn.stopped ? <ThinkingDots /> : ''}
+      {turn.content !== '' ? <Markdown value={turn.content} streaming={turn.phase === 'streaming'} /> : waiting && !turn.stopped ? <ThinkingDots /> : ''}
     </MessageBubble>
   );
 }
