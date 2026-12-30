@@ -100,7 +100,7 @@ func requireNoMarker(t *testing.T, text string, wants ...string) {
 func TestExportDocumentsFollowTheSettingsSchema(t *testing.T) {
 	pool := newImportLinkPool(t)
 	exporter, _ := exportCatalogueHandler(t, pool)
-	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
 	seed := seedAgentWithPipeline(t, pool)
 	deepID, deepVersionID := nestedSeedApplication(t, pool, "Deep agent", "openai", "Answer.")
 	nestedAttach(t, pool, seed.pipelineVersionID, deepID, deepVersionID, "Deep agent")
@@ -171,7 +171,7 @@ func markedSettings(properties map[string]any) map[string]any {
 func TestExportOfEveryToolkitTypeFollowsItsSchema(t *testing.T) {
 	pool := newImportLinkPool(t)
 	exporter, catalogue := exportCatalogueHandler(t, pool)
-	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
 	seed := seedAgentWithPipeline(t, pool)
 
 	served := servedToolkitTypes(t, exporter)
@@ -229,7 +229,7 @@ func servedToolkitTypes(t *testing.T, handler *toolkits.Handler) map[string]map[
 func TestImportNamesTheSettingsAnExportWithheld(t *testing.T) {
 	pool := newImportLinkPool(t)
 	exporter, _ := exportCatalogueHandler(t, pool)
-	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
 	seed := seedRoundTripAgent(t, pool)
 	roundTripExec(t, pool, `DELETE FROM p_00000000000000000000000000000001.entity_tool_mapping`)
 	seedToolkitOn(t, pool, seed.versionID, "mcp", map[string]any{
@@ -288,7 +288,7 @@ func requireDropped(t *testing.T, pool *pgxpool.Pool, body map[string]any, field
 // A fork writes the toolkit without the withheld values and says which.
 func TestForkNamesTheSettingsItsDocumentWithheld(t *testing.T) {
 	pool := newImportLinkPool(t)
-	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool), true), map[string]any{
+	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), true), map[string]any{
 		"applications": forkBody("api_token")["applications"],
 		"toolkits": []any{map[string]any{"name": "mail", "type": "yagmail", "import_uuid": "tk", "settings": map[string]any{
 			"username": "kept-user", "password": toolkitexport.Withheld, "api_key": settingsMarker, "token": "{{secret.mine}}",
@@ -307,7 +307,7 @@ func TestForkNamesTheSettingsItsDocumentWithheld(t *testing.T) {
 
 func TestPublishedAgentDetailFollowsTheSettingsSchema(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	appID, versionID := nestedSeedApplication(t, pool, "Published", "openai", "Answer.")
 	roundTripExec(t, pool, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = $1`, versionID)
 	seedToolkitOn(t, pool, versionID, "mcp", map[string]any{
