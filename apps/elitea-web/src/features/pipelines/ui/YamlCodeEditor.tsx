@@ -127,11 +127,11 @@ const actionsRowSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   justifyContent: 'flex-end',
   alignItems: 'center',
-  gap: '0.25rem',
-  padding: '0.25rem',
+  gap: 0.5,
+  padding: 0.5,
   flexShrink: 0,
   backgroundColor: theme.vars.palette.background.paper,
-  borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 const editorSurfaceSx: SxProps<Theme> = (theme) => ({

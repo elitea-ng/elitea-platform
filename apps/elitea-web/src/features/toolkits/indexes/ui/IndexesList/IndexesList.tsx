@@ -53,7 +53,7 @@ function IndexesListError({ error }: { readonly error: unknown }): ReactNode {
   return (
     <Box
       data-testid="indexes-list-error"
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}
     >
       <Typography
         variant="bodyMedium"
@@ -66,7 +66,6 @@ function IndexesListError({ error }: { readonly error: unknown }): ReactNode {
       {message !== undefined && (
         <Typography
           variant="bodySmall"
-          color="text.secondary"
         >
           {message}
         </Typography>
@@ -87,14 +86,17 @@ export function IndexesList(props: IndexesListProps): ReactNode {
       sx={{
         width: '16.25rem',
         minWidth: '16.25rem',
-        padding: '1rem 1.5rem 1rem 0rem',
+        pt: 2,
+        pr: 3,
+        pb: 2,
+        pl: 0,
         borderRight: (theme) => `.0625rem solid ${theme.vars.palette.divider}`,
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
         <Typography variant="subtitle">INDEXES</Typography>
         <Tooltip title={buildBlockedReason ?? ''}>
           <Box component="span">
@@ -118,7 +120,7 @@ export function IndexesList(props: IndexesListProps): ReactNode {
           {t('features.toolkits.indexesList.empty', 'Still no indexes created')}
         </Typography>
       ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', overflowY: 'auto', flexGrow: 1, height: '100%', maxHeight: '100%' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, overflowY: 'auto', flexGrow: 1, height: '100%', maxHeight: '100%' }}>
           {loading
             ? Array.from({ length: SKELETON_ROW_COUNT }).map((_, skeletonIndex) => (
                 <IndexListItem

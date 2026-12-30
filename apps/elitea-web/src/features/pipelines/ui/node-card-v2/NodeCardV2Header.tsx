@@ -27,7 +27,7 @@ export interface NodeCardV2HeaderProps {
 const containerSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.75rem',
+  gap: 1.5,
   width: '100%',
   minWidth: 0,
 };
@@ -73,10 +73,10 @@ export const NodeCardV2Header = memo(function NodeCardV2Header({
     <Box sx={containerSx} data-testid="pipeline-node-v2-header">
       <NodeTypeIconTile type={type} />
       <Box sx={textSectionSx}>
-        <Typography variant="bodyMedium" color="text.secondary" sx={nameTextSx} data-testid="pipeline-node-v2-name">
+        <Typography variant="bodyMedium" sx={nameTextSx} data-testid="pipeline-node-v2-name">
           {name}
         </Typography>
-        <Typography variant="bodySmall" color="text.primary" noWrap data-testid="pipeline-node-v2-type">
+        <Typography variant="bodySmall" noWrap data-testid="pipeline-node-v2-type">
           {displayType}
         </Typography>
       </Box>

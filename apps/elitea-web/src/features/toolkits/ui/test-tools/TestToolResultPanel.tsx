@@ -316,5 +316,5 @@ const payloadSx: SxProps<Theme> = (theme) => ({
   wordBreak: 'break-word',
   fontFamily: 'monospace',
   ...theme.typography.bodySmall,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
 });

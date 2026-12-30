@@ -207,7 +207,7 @@ const containerSx: SxProps<Theme> = (theme: Theme) => ({
 // supplies the size and its 1.5 leading (the baseline's 1.3 is under the
 // spec §5 floor of 1.4, and this text wraps).
 const errorTextSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.error.main,
+  color: theme.vars.palette.role.danger,
   whiteSpace: 'normal',
   wordBreak: 'break-word',
   overflowWrap: 'anywhere',
@@ -239,14 +239,14 @@ function nameBoxSx(
     height: theme.spacing(4),
     boxSizing: 'border-box',
     '&:hover': {
-      borderColor: !isDefault ? theme.vars.palette.border.lines : 'transparent',
+      borderColor: !isDefault ? theme.vars.palette.role.border : 'transparent',
     },
   });
 }
 
 const nameTextSx: SxProps<Theme> = (theme: Theme) => ({
   ...theme.typography.bodyMedium,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',

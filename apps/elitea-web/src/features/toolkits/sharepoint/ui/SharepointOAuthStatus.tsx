@@ -240,7 +240,7 @@ export function SharepointOAuthStatus({
         <Typography
           variant="bodySmall"
           role="alert"
-          sx={{ color: 'error.main', marginBottom: 1 }}
+          sx={{ color: 'role.danger', marginBottom: 1 }}
         >
           {checkError}
         </Typography>

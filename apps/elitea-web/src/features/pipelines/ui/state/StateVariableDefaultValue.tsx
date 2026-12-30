@@ -158,7 +158,7 @@ function textFieldSx(multiline: boolean): SxProps<Theme> {
       padding: `${theme.spacing(0.5)} ${theme.spacing(4)} ${theme.spacing(0.5)} ${theme.spacing(1.25)}`,
       borderRadius: theme.vars.shape.radiusMd,
       background: theme.vars.palette.background.userInputBackground,
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
       alignItems: multiline ? 'flex-start' : 'center',
       cursor: 'text',
     },
@@ -167,11 +167,11 @@ function textFieldSx(multiline: boolean): SxProps<Theme> {
       borderWidth: '.0625rem',
     },
     [`& .${inputBaseClasses.root}:hover .${outlinedInputClasses.notchedOutline}`]: {
-      borderColor: theme.vars.palette.border.lines,
+      borderColor: theme.vars.palette.role.border,
       borderWidth: '.0625rem',
     },
     [`& .${inputBaseClasses.root}.Mui-focused .${outlinedInputClasses.notchedOutline}`]: {
-      borderColor: theme.vars.palette.primary.main,
+      borderColor: theme.vars.palette.role.primary,
       borderWidth: '.0625rem',
     },
     [`& .${inputBaseClasses.root}.Mui-disabled .${outlinedInputClasses.notchedOutline}`]: {
@@ -180,7 +180,7 @@ function textFieldSx(multiline: boolean): SxProps<Theme> {
     },
     [`& .${inputBaseClasses.input}`]: {
       padding: 0,
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
       cursor: 'text',
       overflow: 'hidden',
       textOverflow: 'ellipsis',

@@ -97,5 +97,5 @@ export function AttachmentSwitch({ checked, onCheckedChange, disabled, onAttachm
 const labelSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
 };

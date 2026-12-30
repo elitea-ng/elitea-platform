@@ -67,7 +67,7 @@ const DEPRECATED_NODE_TYPES: ReadonlySet<string> = new Set([
 
 export const getNodeColor = (nodeType: string, theme: Theme | undefined): string => {
   const nodeColors = theme?.vars.palette.nodeColors as Record<string, string> | undefined;
-  return nodeColors?.[nodeType] ?? nodeColors?.['custom'] ?? theme?.vars.palette.text.secondary ?? '';
+  return nodeColors?.[nodeType] ?? nodeColors?.['custom'] ?? theme?.vars.palette.role.text ?? '';
 };
 
 export const isDeprecatedNodeType = (type: string): boolean => DEPRECATED_NODE_TYPES.has(type);
@@ -102,7 +102,7 @@ const ICON_BY_NODE_TYPE: Readonly<Record<string, ComponentType<IconProps>>> = {
 };
 
 export const getNodeIconByType = (type: string, theme: Theme, specifiedColor?: string): ReactElement => {
-  const iconColor = specifiedColor ?? theme.vars.palette.text.secondary;
+  const iconColor = specifiedColor ?? theme.vars.palette.role.text;
   const style: CSSProperties = { fontSize: theme.typography.bodyMedium.fontSize, color: iconColor };
   const Icon = ICON_BY_NODE_TYPE[type] ?? JsonIcon;
   return <Icon style={style} fill={iconColor} />;

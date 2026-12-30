@@ -72,7 +72,7 @@ export function nodeCardHeaderStyles(): NodeCardHeaderStyles {
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'center',
-      color: theme.vars.palette.primary.main,
+      color: theme.vars.palette.role.primaryText,
       width: '1.5rem',
       height: '1.5rem',
     }),
@@ -107,7 +107,7 @@ export function nodeCardHeaderStyles(): NodeCardHeaderStyles {
       overflowWrap: 'break-word',
       textOverflow: 'ellipsis',
       overflow: 'hidden',
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
     }),
     inputWrapper: { flex: 1 },
     rightSection: (theme: Theme) => ({

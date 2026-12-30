@@ -164,7 +164,6 @@ export function VersionReplacementModal({
         <Typography
           component="div"
           variant="bodyMedium"
-          color="text.secondary"
           sx={descriptionSx}
         >
           {t('features.agents.versionReplacementModal.descriptionPrefix', 'The version')}{' '}
@@ -184,7 +183,6 @@ export function VersionReplacementModal({
         <Box sx={affectedListSx}>
           <Typography
             variant="headingSmall"
-            color="text.primary"
             component="div"
           >
             {t('features.agents.versionReplacementModal.affectedCount', 'Affected ({{count}}):', { count: uniqueParents.length })}
@@ -193,7 +191,6 @@ export function VersionReplacementModal({
             <Typography
               key={`${String(parent.application_id)}-${String(parent.version_id)}-${index}`}
               variant="bodyMedium"
-              color="text.secondary"
               component="div"
             >
               {`• ${parent.application_name} (${parent.version_name})`}
@@ -236,7 +233,7 @@ export function VersionReplacementModal({
 
 const paperSx: SxProps<Theme> = { width: '37.5rem' };
 const versionNameSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.deleteAlertEntityName });
-const descriptionSx: SxProps<Theme> = { marginBottom: '1rem' };
+const descriptionSx: SxProps<Theme> = { marginBottom: 2 };
 const affectedListSx: SxProps<Theme> = (theme: Theme) => ({
   marginBottom: theme.spacing(3),
   padding: theme.spacing(2),

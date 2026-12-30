@@ -20,8 +20,8 @@ import { LastRunOutcome, lastRunText } from './LastRunOutcome';
 /** The reference's own default for a pipeline schedule: weekly, Saturday at midnight. */
 const DEFAULT_CRON = '0 0 * * 6';
 
-const rowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
-const actionsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' };
+const rowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
+const actionsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' };
 
 /**
  * The last-fire outcomes the backend's `last_result` column may hold. The set

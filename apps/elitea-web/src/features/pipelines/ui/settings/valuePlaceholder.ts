@@ -31,7 +31,7 @@ export function visiblePlaceholderProps(placeholder: string): Pick<TextFieldProp
     placeholder,
     slotProps: { inputLabel: { shrink: true } },
     sx: (theme: Theme) => ({
-      '& input::placeholder, & textarea::placeholder': { color: theme.vars.palette.text.secondary, opacity: 1 },
+      '& input::placeholder, & textarea::placeholder': { color: theme.vars.palette.role.text, opacity: 1 },
     }),
   };
 }

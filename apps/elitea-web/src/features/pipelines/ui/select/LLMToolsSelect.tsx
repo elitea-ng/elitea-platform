@@ -39,8 +39,8 @@ const slotSx: BasicAccordionSlotSx = {
     borderRadius: theme.vars.shape.radiusMd,
     minHeight: '2rem',
   }),
-  title: { color: 'text.secondary' },
-  details: { marginTop: '0.5rem', paddingLeft: '0rem', gap: '0.5rem' },
+  title: { color: 'role.text' },
+  details: { marginTop: 1, paddingLeft: 0, gap: 1 },
 };
 
 export function LLMToolsSelect(props: LLMToolsSelectProps): ReactNode {

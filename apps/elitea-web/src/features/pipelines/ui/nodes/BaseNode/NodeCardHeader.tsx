@@ -290,7 +290,6 @@ export function NodeCardHeader(props: NodeCardHeaderProps): ReactNode {
           <Typography
             sx={styles.nameText}
             variant="labelMedium"
-            color="text.secondary"
             onDoubleClick={onDoubleClickName}
           >
             {inputtedName}

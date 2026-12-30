@@ -21,7 +21,7 @@ const panelHeaderSx: SxProps<Theme> = (theme) => ({
   height: theme.spacing(5.5),
   gap: theme.spacing(1.25),
   padding: theme.spacing(0.75, 3),
-  borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 const headerActionsSx: SxProps<Theme> = (theme) => ({

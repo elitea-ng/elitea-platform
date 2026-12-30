@@ -294,7 +294,7 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
   if (isError) {
     return (
       <Box sx={styles.errorContainer}>
-        <Typography variant="labelMedium" color="text.secondary">
+        <Typography variant="labelMedium">
           {t('features.pipelines.configurationTab.loadError', 'Failed to load data! Please try refreshing the page.')}
         </Typography>
       </Box>
@@ -379,14 +379,14 @@ interface ConfigurationTabStyles {
 }
 
 function editorPanelStyles(isSmallWindow: boolean): SxProps<Theme> {
-  if (isSmallWindow) return { minWidth: '100%', minHeight: '32rem', flex: '0 0 auto', maxWidth: '100%', marginRight: '0rem' };
+  if (isSmallWindow) return { minWidth: '100%', minHeight: '32rem', flex: '0 0 auto', maxWidth: '100%', marginRight: 0 };
   return { flex: 1, minWidth: 0, minHeight: '100%', maxWidth: '100%' };
 }
 
 function splitContainerStyles(isSmallWindow: boolean, isGeneralPaneCollapsed: boolean): SxProps<Theme> {
-  if (isSmallWindow) return { flex: '0 0 auto', height: 'auto', width: '100%', display: 'flex', flexDirection: 'column', maxWidth: '100%', gap: '0.75rem' };
+  if (isSmallWindow) return { flex: '0 0 auto', height: 'auto', width: '100%', display: 'flex', flexDirection: 'column', maxWidth: '100%', gap: 1.5 };
   const maxWidth = isGeneralPaneCollapsed ? 'calc(100% - 3.75rem)' : 'calc(100% - 21.875rem)';
-  return { flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'row', maxWidth, gap: '0.75rem' };
+  return { flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'row', maxWidth, gap: 1.5 };
 }
 
 function configurationTabStyles(isSmallWindow: boolean, isGeneralPaneCollapsed: boolean): ConfigurationTabStyles {

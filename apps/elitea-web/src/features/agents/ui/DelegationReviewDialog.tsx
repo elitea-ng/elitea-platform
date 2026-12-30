@@ -94,7 +94,6 @@ function ToolkitRow({ group, reason, ticked, selectable, grown, onToggle }: { re
       {tools === '' ? null : (
         <Typography
           variant="bodySmall"
-          color="text.secondary"
           sx={{ pl: 4 }}
         >
           {t('agents.delegation.tools', 'Tools: {{tools}}', { tools })}
@@ -103,7 +102,6 @@ function ToolkitRow({ group, reason, ticked, selectable, grown, onToggle }: { re
       {credentials === '' ? null : (
         <Typography
           variant="bodySmall"
-          color="text.secondary"
           sx={{ pl: 4 }}
         >
           {t('agents.delegation.credentials', 'Credential: {{credentials}}', { credentials })}
@@ -132,7 +130,6 @@ function ToolkitRow({ group, reason, ticked, selectable, grown, onToggle }: { re
         <Typography
           data-testid="delegation-withheld-reason"
           variant="bodySmall"
-          color="text.secondary"
           sx={{ pl: 4 }}
         >
           {reason}
@@ -154,7 +151,6 @@ function ClosureList({ nodes }: { readonly nodes: readonly DelegationClosureNode
       <Typography variant="subtitle">{t('agents.delegation.closureTitle', 'Also reachable through this agent')}</Typography>
       <Typography
         variant="bodySmall"
-        color="text.secondary"
       >
         {t('agents.delegation.closureNote', 'Information only. Each of these has its own approval, given by an editor of the agent that attached it.')}
       </Typography>
@@ -256,7 +252,6 @@ function ReviewContent({ props, selection }: { readonly props: DelegationReviewD
       )}
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
       >
         {preview.governed
           ? t('agents.delegation.introGoverned', 'When this agent is used as a tool, it can use the following even if the agent using it does not hold them. A different approver decides this, from their own access.')
