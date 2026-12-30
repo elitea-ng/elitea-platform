@@ -84,6 +84,28 @@ describe('describeNotification', () => {
     });
   });
 
+  it('names how a run ended and opens its conversation', () => {
+    const ref = '10000000-0000-4000-8000-000000000031';
+    const run = (outcome: string) => describeNotification({ event_type: 'run_finished', meta: { outcome, conversation_uuid: ref } });
+    expect(run('completed')).toMatchObject({ title: 'Run finished', icon: 'checkCircle', target: { kind: 'conversation', ref } });
+    expect(run('failed')).toMatchObject({ title: 'Run failed', icon: 'error' });
+    expect(run('waiting')).toMatchObject({ title: 'A run needs you' });
+    expect(run('limit_reached')).toMatchObject({ title: 'Run stopped at a limit' });
+    expect(run('constructor')).toMatchObject({ title: 'Run finished', detail: null });
+    // No conversation: no promise of a chat to open.
+    expect(describeNotification({ event_type: 'run_finished', meta: { outcome: 'failed' } })).toMatchObject({ title: 'Run failed', detail: null, target: null });
+  });
+
+  it('shows the note of a proactive agent and an approval request, and opens their conversation', () => {
+    const ref = '10000000-0000-4000-8000-000000000032';
+    expect(describeNotification({ event_type: 'agent_heartbeat', meta: { conversation_id: ref, agent_name: 'Release Watcher', text: 'Two builds are red.', message: 'Release Watcher: Two builds are red. [Open]()' } })).toMatchObject({
+      title: 'Release Watcher left you a note',
+      detail: 'Two builds are red.',
+      target: { kind: 'conversation', ref },
+    });
+    expect(describeNotification({ event_type: 'agent_approval_required', meta: { conversation_uuid: ref } })).toMatchObject({ title: 'An agent waits for your approval', target: { kind: 'conversation', ref } });
+  });
+
   it('says the recipient was added to a project, as text (issue 3707)', () => {
     expect(
       describeNotification({
@@ -212,7 +234,7 @@ describe('security_signal rows (ADR-0058 E5.6b, E5.16)', () => {
 
   it('maps a signal to a row with its severity, the server sentence and the deep link', () => {
     const view = describeNotification({ event_type: 'security_signal', meta: meta() });
-    expect(view).toMatchObject({ title: 'High security signal', detail: 'A burst of prompt attacks in project 7.', icon: 'warning', conversationRef: null });
+    expect(view).toMatchObject({ title: 'Pattern signal', detail: 'High security signal. A burst of prompt attacks in project 7.', icon: 'warning', conversationRef: null });
     expect(view.target).toEqual({ kind: 'signal', link: { signalId: ID, scope: { kind: 'central' } } });
     if (view.target?.kind === 'signal') expect(signalRoute(view.target.link)).toBe(`/security-signals/${ID}?scope=central`);
   });

@@ -181,7 +181,7 @@ UPDATE `+listingVersionsTable+` AS v SET `+VersionNumberColumn+` = v.version_id
 
 	// The project that is given must be the one that holds the twins; without one
 	// the data decides (publicfit.go).
-	found, err := candidatesFromMap(ctx, tx)
+	found, err := twinCandidates(ctx, tx)
 	if err != nil {
 		return nil, err
 	}

@@ -1,9 +1,9 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { RefreshControl } from 'react-native';
 
 import { flattenPublicAgentPages, usePublicAgents } from '@/api/queries/discover';
 import { StatusScreen } from '@/components/StatusScreen';
+import { PullRefresh } from '@/components/PullRefresh';
 import { useDesign } from '@/design/DesignProvider';
 import { DiscoverView, type DiscoverLayout } from '@/features/discover/DiscoverView';
 import { useDiscoverAvailable } from '@/features/discover/useDiscoverAvailable';
@@ -68,15 +68,10 @@ export default function DiscoverScreen() {
         onRetry={() => void agents.refetch()}
         // The list is the screen's root scroll view (F1): iOS collapses the large title only when the
         // first child is a scroll view adjusting its inset, and the collapsed inline title is what
-        // names the workspace host. While the title is expanded, WorkspacePill shows the host.
+        // names the workspace host. While the title is expanded, WorkspacePill shows the host
+        // (both only with two or more workspaces).
         header={<WorkspacePill />}
-        refreshControl={
-          <RefreshControl
-            refreshing={agents.isRefetching && !agents.isFetchingNextPage}
-            onRefresh={() => void agents.refetch()}
-            tintColor={design.colors.accent}
-          />
-        }
+        refreshControl={<PullRefresh refetch={agents.refetch} />}
         loadingMore={agents.isFetchingNextPage}
         onEndReached={() => {
           if (agents.hasNextPage && !agents.isFetchingNextPage) void agents.fetchNextPage();

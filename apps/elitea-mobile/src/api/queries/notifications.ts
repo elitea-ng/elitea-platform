@@ -13,7 +13,11 @@ import { isObjectId, objectIdSchema, type ObjectId, projectOrPlatformIdSchema, r
 
 export type Notification = components['schemas']['Notification'];
 
-export const NOTIFICATIONS_PAGE_SIZE = 30;
+/** Enough that equal notifications fold into one row (`groupNotifications`) instead of filling the inbox. */
+export const NOTIFICATIONS_PAGE_SIZE = 100;
+/** The most rows one list request may ask for (the server's cap). */
+const CLEAR_PAGE_SIZE = 1000;
+const CLEAR_MAX_PAGES = 20;
 
 /** Falls back to the offline store when the workspace does not answer (soon, DEF-R5). */
 function withOfflineFallback<T>(
@@ -100,13 +104,40 @@ export async function deleteNotification(projectId: ObjectId, notificationId: Ob
   return unwrap(Promise.resolve({ error, response })) as Promise<never>;
 }
 
+/** Deletes the listed notifications of the caller (`deleteNotifications`); one already gone is skipped. */
+export async function deleteNotifications(projectId: ObjectId, ids: readonly ObjectId[], client: ApiClient = sessionApiClient()): Promise<void> {
+  if (ids.length === 0) return;
+  await unwrap(
+    client.DELETE('/notifications/notifications/prompt_lib/{project_id}', {
+      params: { path: { project_id: projectId } },
+      body: { ids: [...ids] },
+    }),
+  );
+}
+
+/**
+ * Deletes every notification the caller has now, also those the inbox has not loaded. By id, so
+ * one that arrives meanwhile stays. Throws when the server refuses; what was deleted is gone then.
+ */
+export async function clearNotifications(projectId: ObjectId, client: ApiClient = sessionApiClient()): Promise<void> {
+  for (let page = 0; page < CLEAR_MAX_PAGES; page += 1) {
+    const listed = await unwrap(
+      client.GET('/notifications/notifications/prompt_lib/{project_id}', {
+        params: { path: { project_id: projectId }, query: { limit: CLEAR_PAGE_SIZE, offset: 0, sort_order: 'desc' } },
+      }),
+    );
+    const ids = (Array.isArray(listed?.rows) ? listed.rows : []).map((row) => row.id);
+    await deleteNotifications(projectId, ids, client);
+    if (ids.length < CLEAR_PAGE_SIZE) return;
+  }
+}
+
 /** Removes a dismissed row from the offline copy at once (its tombstone would do it on the next sync). */
 export async function forgetNotification(db: Db | null, projectId: ObjectId, notificationId: ObjectId): Promise<void> {
   if (db === null) return;
   await db.run('DELETE FROM notifications WHERE project_id = ? AND id = ?', [projectId, notificationId]);
 }
 
-/** Drops a dismissed row from every cached notification list of the project. */
 /**
  * Drops the row from every cached list of the project. A list fetch already
  * in flight is cancelled first: the server may have answered it before the
@@ -120,24 +151,28 @@ export async function dropFromCache(queryClient: QueryClient, projectId: ObjectI
 }
 
 /**
- * Dismisses a notification: the server delete first (online only; a
+ * Dismisses the notifications of one row: the server delete first (online only; a
  * failure leaves the row where it was), then the row leaves the cached list
  * and the offline copy, and the unseen count is read again.
  */
 export function useDismissNotification(projectId: ObjectId | null) {
   const queryClient = useQueryClient();
-  return async (notificationId: ObjectId): Promise<boolean> => {
-    if (projectId === null) return false;
+  return async (ids: readonly ObjectId[]): Promise<boolean> => {
+    const [only] = ids;
+    if (projectId === null || only === undefined) return false;
     try {
-      await deleteNotification(projectId, notificationId);
+      if (ids.length === 1) await deleteNotification(projectId, only);
+      else await deleteNotifications(projectId, ids);
     } catch (error) {
       log.info('notification not dismissed', { error });
       return false;
     }
-    await dropFromCache(queryClient, projectId, notificationId);
-    await forgetNotification(offlineStore.get(), projectId, notificationId).catch((error: unknown) =>
-      log.warn('dismissed notification kept offline until the next sync', { error }),
-    );
+    for (const id of ids) {
+      await dropFromCache(queryClient, projectId, id);
+      await forgetNotification(offlineStore.get(), projectId, id).catch((error: unknown) =>
+        log.warn('dismissed notification kept offline until the next sync', { error }),
+      );
+    }
     void queryClient.invalidateQueries({ queryKey: [...queryKeys.notifications(projectId), 'unseen'] });
     return true;
   };

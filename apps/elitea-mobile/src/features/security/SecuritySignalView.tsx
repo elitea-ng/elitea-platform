@@ -45,7 +45,10 @@ export function SecuritySignalView({ status }: { status: SecuritySignalStatus })
   const { signal } = status;
   const labels = signalLabels(signal);
   return (
-    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.content, { paddingHorizontal: margin }]}>
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={[styles.content, { paddingHorizontal: margin }]}>
       <ListSection title={COPY.sectionSignal}>
         <ListRow title={COPY.type} value={signal.type} />
         <ListRow title={COPY.severity} value={capitalised(signal.severity)} />

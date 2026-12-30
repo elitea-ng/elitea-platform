@@ -7,7 +7,7 @@ import { uiPlatform } from './platform';
  * Props of the app's `NativeTabs` (docs/design-system.md §4.12), shared by the signed-in tabs
  * and the design gallery's tab preview so both draw the same bar.
  *
- * iOS 26+: the system Liquid Glass tab bar, minimised while scrolling down, SF Symbols with the
+ * iOS 26+: the system Liquid Glass tab bar, SF Symbols with the
  * filled variant when selected, tinted with the (corrected) accent; a sidebar on iPad. The
  * system draws the bar itself, so no colours beyond the tint are set on iOS.
  * Android: the Material 3 navigation bar, labels always shown, the active indicator pill in
@@ -16,7 +16,8 @@ import { uiPlatform } from './platform';
 export function nativeTabsProps(colors: SemanticColors, on: UiPlatform = uiPlatform) {
   const shared = {
     tintColor: colors.accent,
-    minimizeBehavior: 'onScrollDown' as const,
+    // Always whole: minimised, it is one floating button that covers the rows and hides the other tabs.
+    minimizeBehavior: 'never' as const,
     sidebarAdaptable: true,
     badgeBackgroundColor: colors.badge,
     badgeTextColor: colors.badgeText,

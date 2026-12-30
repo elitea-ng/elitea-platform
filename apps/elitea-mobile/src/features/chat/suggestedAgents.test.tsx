@@ -13,6 +13,9 @@ import { __resetWorkspaceInfoForTests, setWorkspaceInfo } from '@/state/workspac
 import { FAKE_ORIGIN, fakeServer, type FakeServer } from '@/test/fakeServer';
 import { AGENT, OTHER_AGENT, THIRD_AGENT, gid } from '@/test/ids';
 
+let mockUuid = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `00000000-0000-4000-8000-${String(++mockUuid).padStart(12, '0')}` }));
+
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({ useIsFocused: () => true, router: { replace: (...args: unknown[]) => mockReplace(...args) }, useLocalSearchParams: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -73,12 +76,17 @@ describe('getRecommendations (captured)', () => {
 });
 
 describe('Suggested agents on the new-chat screen', () => {
-  it('lists the suggestions and starts a conversation with the one tapped', async () => {
+  it('lists the suggestions; the one tapped is chosen, and the chat is made by the first Send', async () => {
     const server = install('1.3');
     await renderWithQueries(<NewConversationScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'To: Default model' }));
     expect(await screen.findByText('Suggested')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Elitea Concierge, Elitea Concierge: a public agent anyone can find in Discover.' }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(9) } }));
+    expect(await screen.findByRole('button', { name: 'To: Elitea Concierge' })).toBeTruthy();
+    expect(server.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
+    await fireEvent.changeText(screen.getByLabelText(/^Message/), 'Hello');
+    await fireEvent.press(screen.getByRole('button', { name: /send/i }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(9), intent: expect.any(String) } }));
     const created = JSON.parse(server.requests.find((r) => r.method === 'POST')!.body!);
     expect(created.participants).toEqual([{ entity_name: 'application', entity_meta: { id: THIRD_AGENT, project_id: P }, entity_settings: { version_id: gid(6) } }]);
   });

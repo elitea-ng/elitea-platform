@@ -41,7 +41,7 @@ export function participantErrorText(error: unknown): string {
   }
 }
 
-function failureOf(status: number): ParticipantError {
+export function participantFailureOf(status: number): ParticipantError {
   if (status === 403) return new ParticipantError('not_allowed', status);
   if (status === 404 || status === 501) return new ParticipantError('not_available', status);
   if (status === 400 || status === 422) return new ParticipantError('invalid', status);
@@ -60,7 +60,7 @@ export async function addParticipants(
     params: { path: { project_id: projectId, conversation_id: conversationId } },
     body: items,
   });
-  if (!response.ok) throw failureOf(response.status);
+  if (!response.ok) throw participantFailureOf(response.status);
   return Array.isArray(data) ? data : [];
 }
 
@@ -128,7 +128,7 @@ export async function removeParticipant(
   const { response } = await client.DELETE('/elitea_core/participant/prompt_lib/{project_id}/{conversation_id}/{participant_id}', {
     params: { path: { project_id: projectId, conversation_id: conversationId, participant_id: participantId } },
   });
-  if (!response.ok && response.status !== 404) throw failureOf(response.status);
+  if (!response.ok && response.status !== 404) throw participantFailureOf(response.status);
 }
 
 export interface CandidatePage {
@@ -158,7 +158,7 @@ export async function fetchParticipantCandidates(
   });
   if (!response.ok) {
     if (response.status === 404 || response.status === 501 || response.status === 403) return null;
-    throw failureOf(response.status);
+    throw participantFailureOf(response.status);
   }
   const rows = (Array.isArray(data?.rows) ? data.rows : [])
     .filter((r) => isObjectId(r?.user_id))

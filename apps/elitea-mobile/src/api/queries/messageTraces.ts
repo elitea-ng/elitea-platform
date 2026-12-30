@@ -40,6 +40,11 @@ export interface PersistedToolStep extends ToolStep {
   messageGroupId: ObjectId;
 }
 
+/** Whether a step was read from the server, so that its inputs and output are fetched on demand. */
+export function isPersistedStep(step: ToolStep): step is PersistedToolStep {
+  return isObjectId((step as Partial<PersistedToolStep>).traceId);
+}
+
 export function traceToStep(row: TraceStep): PersistedToolStep | null {
   const traceId = parseObjectId(row?.id);
   const messageGroupId = parseObjectId(row?.message_group_id);

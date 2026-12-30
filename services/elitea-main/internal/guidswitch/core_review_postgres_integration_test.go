@@ -126,6 +126,32 @@ VALUES (1, 2, 'hire', 'low', 1, 's', 1, 1, $1)`, digest[:])
 	require.Equal(t, 1, moved, "one listing version row holds the old and the new digest")
 }
 
+// Every project numbers its versions from 1, so a busy project has a version for
+// every number of a listing. Only a version of the listed agent is a twin: the
+// public project stays the one that holds those, in the check and in the run.
+func TestABusyProjectWithTheSameNumbersIsNotThePublicProject(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	exec(t, pool, `
+INSERT INTO p_1.applications (name, owner_id) VALUES ('listed', 1);
+INSERT INTO p_2.applications (name, owner_id) VALUES ('other', 1), ('busy', 1);
+INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
+INSERT INTO p_2.application_versions (application_id, name, author_id) SELECT 2, 'v' || n, 1 FROM generate_series(1, 9) AS n;
+INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 2, 1, 1, 'live'), ('agent', 2, 2, 7, 'unpublished');
+INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES
+  (1, 1, 'v1', decode(repeat('01', 32), 'hex'), '{}'), (2, 5, 'twin is gone', decode(repeat('02', 32), 'hex'), '{}'), (2, 6, 'twin is gone too', decode(repeat('03', 32), 'hex'), '{}');`)
+
+	for _, given := range []int64{0, 1} {
+		fit, err := guidswitch.CheckPublicProject(ctx, pool, given)
+		require.NoError(t, err)
+		require.Equal(t, guidswitch.PublicProjectFit{Project: 1, Listed: 3, WithoutTwin: 2}, fit)
+	}
+	twin := scalar[string](t, pool, `SELECT uuid::text FROM p_1.application_versions WHERE id = 1`)
+	runCore(t, pool, 1)
+	require.EqualValues(t, 1, scalar[int](t, pool, `SELECT (detail ->> 'public project')::int FROM elitea_switch.progress WHERE step = 'map' AND unit = 'marketplace'`))
+	require.Equal(t, twin, scalar[string](t, pool, `SELECT version_id::text FROM elitea_marketplace.listing_versions WHERE name = 'v1'`), "the listing keeps its link to the agent")
+}
+
 // A public project that is given and does not fit is refused before the first
 // change, in the check and in the run, and the number of versions without a twin
 // is told.

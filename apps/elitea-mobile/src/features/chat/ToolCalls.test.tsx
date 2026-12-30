@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import type { ReactNode } from 'react';
 
+import { queryKeys } from '@/api/queries/keys';
+import { isPersistedStep, type PersistedToolStep } from '@/api/queries/messageTraces';
 import { ToolActivity, formatDuration, groupByAgent, toolLabel, toolsSummary } from '@/features/chat/ToolCalls';
 import { ToolDetailSheet } from '@/features/chat/ToolDetailSheet';
 import { resetPolicy, setPolicy, STRICT_DEFAULTS } from '@/security/policy';
@@ -113,6 +115,20 @@ describe('ToolDetailSheet', () => {
     expect(screen.getByText('{\n  "items": 2\n}')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Copy output'));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith('{\n  "items": 2\n}');
+  });
+
+  it('reads the input and output of a call that comes from the stored conversation', async () => {
+    const stored: PersistedToolStep = { ...step('trace'), inputs: null, output: null, traceId: gid(31), messageGroupId: gid(11) };
+    expect(isPersistedStep(stored)).toBe(true);
+    expect(isPersistedStep(step('live'))).toBe(false);
+    const seeded = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    seeded.setQueryData([...queryKeys.projectRoot(gid(7)), 'trace', gid(31)], { inputs: '{"query":"news"}', inputsTruncated: false, output: 'Three results', outputTruncated: false });
+    await render(<ToolDetailSheet step={stored} projectId={gid(7)} onClose={jest.fn()} />, {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={seeded}>{children}</QueryClientProvider>,
+    });
+    expect(screen.getByText('{\n  "query": "news"\n}')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Output' }));
+    expect(screen.getByText('Three results')).toBeTruthy();
   });
 
   it('allow_share_out off: no Copy, and the text is not selectable', async () => {

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import { speaksContract } from '@/api/discovery';
 import { clearMemories, deleteMemory, MemoryError, memoryErrorText, useForgetMemories, useMemories } from '@/api/queries/memories';
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { MemoryView } from '@/features/settings/MemoryView';
 import { useShareOut } from '@/security/policy';
 import { getSession, useSession } from '@/state/session';
@@ -16,7 +16,6 @@ import { useWorkspaceInfo } from '@/state/workspaceInfo';
  * kept on the device.
  */
 export default function MemoryScreen() {
-  const { colors } = useDesign();
   const projectId = useSession((s) => s.projectId);
   const workspace = useWorkspaceInfo();
   const supported = speaksContract(workspace?.discovery, 1, 3);
@@ -91,7 +90,7 @@ export default function MemoryScreen() {
       onDelete={(memory) => onDelete(memory.id)}
       onClearAll={onClearAll}
       onRetry={() => void memories.refetch()}
-      refreshControl={<RefreshControl refreshing={memories.isRefetching} onRefresh={() => void memories.refetch()} tintColor={colors.accent} />}
+      refreshControl={<PullRefresh refetch={memories.refetch} />}
     />
   );
 }
