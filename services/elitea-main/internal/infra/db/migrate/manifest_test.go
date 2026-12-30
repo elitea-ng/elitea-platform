@@ -2609,7 +2609,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// event and the event count and stored bytes of a session, so that an event
 	// write neither compares the whole stored payload nor scans the session
 	// (ADR-0074, issue 4896).
+	// 23: agentstate/0023_drop_duplicate_descending_indexes.sql, drops the two
+	// descending indexes that repeat a UNIQUE constraint of the checkpoint and
+	// the session event tables (ADR-0074, issue 4838).
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 22, Head(agentState))
+	require.EqualValues(t, 23, Head(agentState))
 }

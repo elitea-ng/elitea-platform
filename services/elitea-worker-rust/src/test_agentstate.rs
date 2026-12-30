@@ -28,6 +28,9 @@ const RUN_ROOT_THREAD: &str = include_str!(
 );
 const SESSION_CAPACITY_COUNTERS: &str =
     include_str!("../../elitea-main/migrations/agentstate/0022_session_capacity_counters.sql");
+const DUPLICATE_INDEXES: &str = include_str!(
+    "../../elitea-main/migrations/agentstate/0023_drop_duplicate_descending_indexes.sql"
+);
 
 async fn exists(pool: &PgPool, table: &str) -> bool {
     sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL")
@@ -65,4 +68,5 @@ pub(crate) async fn install_session_state(pool: &PgPool) {
     apply(pool, PROJECT_GUIDS, "project GUID").await;
     apply(pool, RUN_ROOT_THREAD, "writer run root thread").await;
     apply(pool, SESSION_CAPACITY_COUNTERS, "session capacity counters").await;
+    apply(pool, DUPLICATE_INDEXES, "duplicate index").await;
 }
