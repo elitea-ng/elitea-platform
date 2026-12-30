@@ -20,7 +20,9 @@
  *  10. style ratchet: per folder and kind, no more  (oxlint with style-ratchet.oxlintrc.json
  *      findings than the base tree has. The kinds   on a copy of the tree and on --base;
  *      are KINDS in lib/style-ratchet-core.mjs; a    ADR-0062 decision 3). Without --base it
- *      disable comment does not hide a value         prints the counts and does not fail
+ *      disable comment does not hide a value         prints the counts and does not fail.
+ *                                                    The kind page-off-template follows the
+ *                                                    routes: lib/page-template-core.mjs
  *
  * Usage: node scripts/theme-gate.mjs [--root <dir>] [--base <dir>]
  *   --base: the PR's base tree, written by scripts/style-ratchet-base.mjs.
@@ -34,7 +36,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
+import { PAGE_TEMPLATE_GUIDE, findPages, pageFindings, parseExceptions, requireResolved } from './lib/page-template-core.mjs';
 import {
+  RENAMES_MANIFEST,
   UNPAIRED_MANIFEST,
   compareCounts,
   countFindings,
@@ -145,6 +149,9 @@ function report(name, hits) {
 // base too and does not fail on code it did not write (decision 3.2).
 const STYLE_RATCHET_CONFIG = join(SCRIPT_DIR, 'style-ratchet.oxlintrc.json');
 
+/** The pages with no template that the decision owner has approved, by page, each with its reason. */
+const PAGE_EXCEPTIONS = join(SCRIPT_DIR, 'page-template-exceptions.json');
+
 function requireSrc(tree) {
   if (!existsSync(join(tree, 'src'))) {
     throw new Error(`${tree}/src does not exist — a missing tree would read as 0 findings`);
@@ -167,13 +174,40 @@ function headRatchetCounts(oxlint, root) {
       mkdirSync(dirname(join(copy, path)), { recursive: true });
       writeFileSync(join(copy, path), text);
     }
-    return styleRatchetCounts(oxlint, copy);
+    return styleRatchetCounts(oxlint, copy, headPages(copy));
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
 }
 
-function styleRatchetCounts(oxlint, tree) {
+/** The files of a tree, by the paths its routes import; `oldPath` undoes a rename of the base tree. */
+function sourceTree(tree, oldPath = new Map()) {
+  const onDisk = new Map();
+  for (const file of allFiles(join(tree, 'src'))) {
+    const path = relative(tree, file).split('\\').join('/');
+    onDisk.set(oldPath.get(path) ?? path, file);
+  }
+  return { paths: [...onDisk.keys()], read: (path) => readFileSync(onDisk.get(path), 'utf8') };
+}
+
+/** Pages of the head that are on no page template. A route whose page is not found stops the check. */
+function headPages(tree) {
+  const { pages, unresolved } = findPages(sourceTree(tree));
+  requireResolved(unresolved);
+  return pageFindings(pages, { exceptions: parseExceptions(readFileSync(PAGE_EXCEPTIONS, 'utf8')) });
+}
+
+/** The same for the base, read with its old paths. The PR does not answer for a route of the base. */
+function basePages(tree) {
+  requireSrc(tree);
+  const manifest = join(tree, RENAMES_MANIFEST);
+  if (!existsSync(manifest)) throw new Error(`${manifest} does not exist — write the base with style-ratchet-base.mjs`);
+  const renames = new Map(Object.entries(JSON.parse(readFileSync(manifest, 'utf8'))));
+  const { pages } = findPages(sourceTree(tree, new Map([...renames].map(([from, to]) => [to, from]))));
+  return pageFindings(pages, { renames, exceptions: parseExceptions(readFileSync(PAGE_EXCEPTIONS, 'utf8')) });
+}
+
+function styleRatchetCounts(oxlint, tree, pages) {
   requireSrc(tree);
   const run = spawnSync(oxlint, oxlintArgs(STYLE_RATCHET_CONFIG), {
     cwd: tree,
@@ -181,7 +215,7 @@ function styleRatchetCounts(oxlint, tree) {
     maxBuffer: 1 << 28,
   });
   try {
-    return countFindings(parseOxlintJson(run.stdout));
+    return countFindings([...parseOxlintJson(run.stdout), ...pages]);
   } catch (error) {
     throw new Error(`${error.message}\n${run.stderr}`);
   }
@@ -194,7 +228,7 @@ function styleRatchet(oxlint, root, base) {
   let unpaired;
   try {
     head = headRatchetCounts(oxlint, root);
-    baseCounts = base ? styleRatchetCounts(oxlint, base) : null;
+    baseCounts = base ? styleRatchetCounts(oxlint, base, basePages(base)) : null;
     // The files git did not pair, written next to the base tree (decision 3.2).
     if (base) {
       const manifest = join(base, UNPAIRED_MANIFEST);
@@ -217,7 +251,7 @@ function styleRatchet(oxlint, root, base) {
     return false;
   }
   console.error(`theme-gate ${name}: FAIL (${growth.length} folder count(s) grew; ADR-0062 decision 3)`);
-  for (const line of formatGrowth(growth, unpaired)) console.error(`  ${line}`);
+  for (const line of formatGrowth(growth, unpaired, { 'page-off-template': PAGE_TEMPLATE_GUIDE })) console.error(`  ${line}`);
   return true;
 }
 

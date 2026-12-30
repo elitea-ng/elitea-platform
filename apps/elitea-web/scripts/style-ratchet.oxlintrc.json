@@ -57,6 +57,9 @@
     // Bind named, default and namespace imports, as elitea/status-chip does.
     // Deeper MUI paths are not listed: the exports map rejects them (TS2307).
     "elitea/search-input": "error",
+    // R-T17, Amendment 5: fields, selects, radio groups and form sections come
+    // from shared/ui. One rule, five kinds. The desktop folders are counted.
+    "elitea/form-part": "error",
     // R-I1, Amendment 4: a new icon comes from shared/ui/icons. The message
     // names the icon by the map src/shared/ui/icons/mui-pairs.json. shared/ui
     // is counted too: this is not a wrapper kind, so it has no exception below.
@@ -261,7 +264,7 @@
     {
       // The wrappers themselves (R-T14).
       "files": ["**/shared/ui/**"],
-      "rules": { "no-restricted-imports": "off", "elitea/page-h1": "off", "elitea/status-chip": "off", "elitea/search-input": "off" }
+      "rules": { "no-restricted-imports": "off", "elitea/page-h1": "off", "elitea/status-chip": "off", "elitea/search-input": "off", "elitea/form-part": "off" }
     },
     {
       // The brand layer maps legacy ids to MUI and to the roles (decision 3.4),

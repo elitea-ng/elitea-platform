@@ -1,9 +1,12 @@
 # GitHub asks these owners for a review when a pull request changes the file.
 # It holds the legal exceptions of theme-gate check 10: a new one needs the
 # approval of the decision owner (ADR-0062 Amendment 2, item 6). A new step in
-# the set of sizes needs it too (Amendment 7, item 10).
+# the set of sizes needs it too (Amendment 7, item 10). The pages with no page
+# template have a list of their own (Amendment 8, item 5).
 /apps/elitea-web/scripts/style-ratchet.oxlintrc.json @kharkevich
 /apps/elitea-web/tools/lint-rules/ @kharkevich
 /apps/elitea-web/scripts/theme-gate.mjs @kharkevich
 /apps/elitea-web/scripts/lib/style-ratchet-core.mjs @kharkevich
+/apps/elitea-web/scripts/lib/page-template-core.mjs @kharkevich
+/apps/elitea-web/scripts/page-template-exceptions.json @kharkevich
 /apps/elitea-web/src/shared/brand/sizes.ts @kharkevich

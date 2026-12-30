@@ -18,6 +18,7 @@ import {
   parseOxlintJson,
   parseUnpairedManifest,
   planBaseTree,
+  renamesOf,
   totals,
   unpairedFiles,
   withoutDisableComments,
@@ -257,7 +258,7 @@ describe('totals and formatting', () => {
     expect(formatCounts(counts)).toEqual([
       'src/app: mui-dialog 1',
       'src/features/foo: spacing-rem 1',
-      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0, mui-list-row 0, raw-color 0, ad-hoc-radius 0, mui-internal-selector 0, theme-palette 0, mui-icon 0, font-weight 0, line-height 0, letter-spacing 0, text-case 0, font-family 0, transition-duration 0, raw-shadow 0, focus-ring 0, raw-breakpoint 0, raw-size 0, border-width 0',
+      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0, mui-list-row 0, raw-color 0, ad-hoc-radius 0, mui-internal-selector 0, theme-palette 0, mui-icon 0, font-weight 0, line-height 0, letter-spacing 0, text-case 0, font-family 0, transition-duration 0, raw-shadow 0, focus-ring 0, raw-breakpoint 0, raw-size 0, border-width 0, mui-field 0, mui-select 0, mui-radio 0, raw-field 0, form-section-copy 0, page-off-template 0',
     ]);
   });
 
@@ -271,6 +272,16 @@ describe('totals and formatting', () => {
       '  src/features/foo/ui/A.tsx (0 → 1 in this file)',
       "    src/features/foo/ui/A.tsx:4 R-T9 [spacing-rem] p: '1rem' → 2",
     ]);
+  });
+});
+
+describe('formatGrowth, the guide of a kind', () => {
+  it('prints it once under the folder that grew, and not for another kind', () => {
+    const page = (name) => diag('src/pages/x/Page.tsx', `[page-off-template] R-T20: ${name}`);
+    const growth = compareCounts(countFindings([]), countFindings([page('A'), page('B'), rem('src/pages/x/Page.tsx', 1)]));
+    const lines = formatGrowth(growth, undefined, { 'page-off-template': ['take a template'] });
+    expect(lines.filter((line) => line === '  take a template')).toHaveLength(1);
+    expect(lines.at(-1)).toBe('  take a template');
   });
 });
 
@@ -297,6 +308,12 @@ describe('planBaseTree', () => {
       { from: 'apps/elitea-web/src/features/foo/ui/Moved.tsx', to: 'src/features/bar/ui/Moved.tsx' },
       { from: 'apps/elitea-web/src/features/foo/ui/Same.tsx', to: 'src/features/foo/ui/Same.tsx' },
     ]);
+  });
+
+  it('gives the moved files by their base path', () => {
+    expect(renamesOf(planBaseTree(baseFiles, nameStatus, prefix), prefix)).toEqual({
+      'src/features/foo/ui/Moved.tsx': 'src/features/bar/ui/Moved.tsx',
+    });
   });
 });
 

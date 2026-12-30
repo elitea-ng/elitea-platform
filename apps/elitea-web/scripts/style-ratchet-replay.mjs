@@ -22,6 +22,9 @@
  * its changed files (`lintFrom`). The base reuses its parent's findings with
  * paths moved by `planBaseTree`, as the base tree CI writes holds them.
  *
+ * The kind page-off-template follows the imports of the routes, so it reads both
+ * trees whole, from git (`pagesOf`); the disable comments do not matter to it.
+ *
  * True or false alarm, per grown folder and kind: the findings of the grown
  * files that sit on lines the PR added (`git diff -U0 -M X^1 X`, new side).
  * As many or more than the growth → true: the PR wrote them. Fewer → false:
@@ -42,6 +45,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
+import { PAGE_TEMPLATE_GUIDE, findPages, pageFindings } from './lib/page-template-core.mjs';
 import {
   KINDS,
   compareCounts,
@@ -51,6 +55,7 @@ import {
   oxlintArgs,
   parseOxlintJson,
   planBaseTree,
+  renamesOf,
   totals,
   unpairedFiles,
   withoutDisableComments,
@@ -186,6 +191,23 @@ function lintAll(shas) {
 /** oxlint's diagnostics for src/ of one commit (lintAll ran first). */
 const diagnostics = (sha) => cache.get(treeKey(sha));
 
+const blobText = new Map();
+/** The pages of one commit and the routes whose page is not found; each file text is read once. */
+function pagesOf(sha) {
+  const files = new Map(
+    git(['ls-tree', '-r', sha, '--', SRC])
+      .stdout.split('\n')
+      .filter((line) => /\.[jt]sx?$/.test(line))
+      .map((line) => {
+        const [meta, path] = line.split('\t');
+        return [path.slice(PREFIX.length), meta.split(' ')[2]];
+      }),
+  );
+  const missing = [...new Set(files.values())].filter((id) => !blobText.has(id));
+  if (missing.length > 0) readBlobs(missing).forEach((blob, i) => blobText.set(missing[i], blob.toString('utf8')));
+  return findPages({ paths: [...files.keys()], read: (path) => blobText.get(files.get(path)) });
+}
+
 /** A diagnostic as one comparable line. */
 const asLine = (d) => `${d.filename}:${d.labels?.[0]?.span?.line ?? 0}:${d.code}:${d.message}`;
 
@@ -256,19 +278,21 @@ try {
   for (const [index, line] of merges.entries()) {
     const [sha, date, subject] = line.split('\t');
     const parent = git(['rev-parse', `${sha}^1`]).stdout.trim();
-    const head = countFindings(diagnostics(sha));
+    const headPages = pagesOf(sha);
+    const head = countFindings([...diagnostics(sha), ...pageFindings(headPages.pages)]);
 
     const diff = git(['diff', '--name-status', '-M', parent, sha, '--', SRC]);
     const nameStatus = diff.stdout;
     const baseFiles = git(['ls-tree', '-r', '--name-only', parent, '--', SRC]).stdout.split('\n').filter(Boolean);
-    const moved = new Map(
-      planBaseTree(baseFiles, nameStatus, PREFIX).map(({ from, to }) => [from.slice(PREFIX.length), to]),
-    );
-    const base = countFindings(
-      diagnostics(parent)
+    const plan = planBaseTree(baseFiles, nameStatus, PREFIX);
+    const moved = new Map(plan.map(({ from, to }) => [from.slice(PREFIX.length), to]));
+    const renames = new Map(Object.entries(renamesOf(plan, PREFIX)));
+    const base = countFindings([
+      ...diagnostics(parent)
         .filter((d) => moved.has(String(d.filename)))
         .map((d) => ({ ...d, filename: moved.get(String(d.filename)) })),
-    );
+      ...pageFindings(pagesOf(parent).pages, { renames }),
+    ]);
     const unpaired = unpairedFiles(nameStatus, PREFIX);
     const growth = compareCounts(base, head);
     const before = totals(base);
@@ -315,7 +339,8 @@ try {
       renameWarning: diff.stderr.trim() || null,
       growth: rows,
       named: named.map((entry) => ({ ...entry, closest: sources.get(entry.path) ?? null })),
-      message: formatGrowth(growth, unpaired),
+      unresolvedRoutes: headPages.unresolved,
+      message: formatGrowth(growth, unpaired, { 'page-off-template': PAGE_TEMPLATE_GUIDE }),
     });
     const verdict = growth.length
       ? `FAIL ${rows.map((r) => `${r.folder} ${r.kind} ${r.before}→${r.after} ${r.alarm}`).join('; ')}`
@@ -364,6 +389,7 @@ const summary = {
   prsWithUnpairedNamed: failing.filter((r) => r.named.length > 0).length,
   namedUnpairedFiles: failing.reduce((sum, r) => sum + r.named.length, 0),
   namedWithBaseFileAt20: failing.reduce((sum, r) => sum + r.named.filter((n) => n.closest).length, 0),
+  unresolvedRoutes: results.reduce((sum, r) => sum + r.unresolvedRoutes.length, 0),
   renameWarnings: results.filter((r) => r.renameWarning).length,
   failingPrsByKind: Object.fromEntries(
     KINDS.map((k) => [k, failing.filter((r) => r.growth.some((g) => g.kind === k)).length]),
