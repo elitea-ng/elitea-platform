@@ -459,7 +459,10 @@ The derived soft and bubble values pass too.
   - the Home header's workspace pill
   - the Settings → Workspace row
   - the lock screen
-  - every approval card ("Running on acme.example.com").
+  - every approval card ("Running on acme.example.com")
+  - with two or more workspaces on the device: every signed-in header, as text under the title,
+    and a pill under the large title of Chats and Marketplace. With one workspace these are
+    left out; the switcher is on Home and in Settings only.
 - The logo is never placed over or behind the Elitea mark, and the Elitea mark is never placed over
   the logo (§5).
 - The workspace name is never shown as the app name. The app name stays "Elitea AI" on
@@ -487,7 +490,7 @@ the app moved into the Elitea platform repository. The files and how they are ma
 - **Top row:** a user avatar (36) on the left. It is the user's photo if the server has
   one, else initials on `accentSoft`. On the right is a glass circular bell button (40)
   with a badge.
-- **Workspace pill:** under the top row, or centred on wide layouts. It shows the logo
+- **Workspace pill:** in the middle of the top row; above the greeting at accessibility text sizes. It shows the logo
   mark (20) + workspace name, plus a chevron that opens Workspaces & projects.
 - **Greeting:** display role, two lines. The first line is "Hello, {firstName}", where
   the name is set in `accent`. This matches the reference's coloured "Ask Me". The second
@@ -734,7 +737,8 @@ the app moved into the Elitea platform repository. The files and how they are ma
 - **Four destinations:** **Home**, **Chats**, **Discover**, **Settings**. Notifications
   are reached from the bell. New chat is reached from Home and from the Chats nav button.
 - **iOS:** use native tabs (expo-router native tabs). On iOS 26 these give the Liquid
-  Glass tab bar and its minimise-on-scroll behaviour. Use SF Symbols with filled variants
+  Glass tab bar. It stays whole while scrolling: minimised it is one floating button that
+  covers the rows. Use SF Symbols with filled variants
   when selected, and keep the tint as `accent`.
 - **Android:** an M3 navigation bar, 80 dp, with an active indicator pill in `accentSoft`
   and the icon in `accentSoftOn`. Labels are always shown. Edge-to-edge (system nav bar
@@ -880,7 +884,7 @@ Landed on `feat/redesign-shell`:
   semantic tokens (plus `inputBorder` = `separatorStrong` and `field` = `surfaceSunken`).
 - **Settings → Appearance** (System / Light / Dark, `src/state/appearance.ts`): a device item
   (`az.appearance`) applied with `Appearance.setColorScheme`, so the native chrome follows it.
-- **Navigation.** Native tabs (Liquid Glass on iOS 26, minimise on scroll, sidebar on iPad; M3
+- **Navigation.** Native tabs (Liquid Glass on iOS 26, never minimised, sidebar on iPad; M3
   navigation bar with the `accentSoft` indicator on Android). Tab roots use large titles
   (`largeTitleOptions`), the Chats list a native header search (`searchBarOptions`). Header
   actions are `headerActionOptions`: native SF Symbol bar buttons with system badges on iOS 26,
@@ -888,7 +892,8 @@ Landed on `feat/redesign-shell`:
   (`projectSwitcherOptions`) is the same chip on every platform: the project name and a
   chevron, truncated by the system, in the leading slot (iOS 26 wraps it in the glass capsule;
   a native bar button cannot show a title and a chevron together). The workspace host stays
-  visible: the inline title (`WorkspaceTitle`) and, under a large title, `WorkspacePill`.
+  visible: the inline title (`WorkspaceTitle`) or, on a screen with a large title, `WorkspacePill`
+  (Settings: its Workspace row). One title and one address per screen.
 - **Keyboard and insets.** The chat uses `react-native-keyboard-controller`'s
   `KeyboardAvoidingView` with `automaticOffset` (no hard-coded header offset); the composer
   pads by the bottom safe area when the keyboard is down. Android: `predictiveBackGestureEnabled`
@@ -937,8 +942,8 @@ Landed on `feat/redesign-entry-home`:
   Settings) and the bell with its badge; the inline "Home" appears once the greeting scrolls
   away. The workspace pill reads "Name · Project" over the host (unbranded: "host · Project" on one
   line, so the first segment is always the workspace) and opens the project sheet. The
-  greeting names the user ("who am I" `name`, kept in memory only). The chip row and four cards
-  (New chat, Marketplace, Dictate a message, Ask about a file) start a chat; Dictate and
+  greeting names the user ("who am I" `name`, kept in memory only). The "Message…" entry opens
+  New chat; the chips (Dictate, photo, file, Marketplace) start a chat or open the Marketplace; Dictate and
   Attach hand the new conversation a one-time action in memory (`IntentHandoff.then`), so a URL
   can never start the microphone or a picker. Up to five recent chats; the Elitea mark empty state
   when there are none.
@@ -1031,7 +1036,7 @@ Landed on `feat/redesign-secondary`:
 - **Notifications** (`NotificationsView`): sections by local day, a type symbol in a tinted circle
   (`notificationIcon`), the server's one-line detail, an accent dot AND "unread" in the label, link
   role plus chevron only on rows that open a conversation, swipe left to dismiss (also the row's
-  accessibility action), kit filter chips, "Mark all as read" as the bar action while anything is
+  accessibility action), kit filter chips, "Mark all as read" and "Clear all" above the list, equal security signals on one row with their number, while anything is
   unread. At accessibility sizes a row stacks (symbol, age and chevron on top, then the full-width
   title and detail). Ages older than a week are the local calendar date in the user's locale
   ("Sep 25"), never a UTC ISO date. Empty: the mark and "You're all caught up". Error: no Elitea mark, Try again.
@@ -1050,8 +1055,9 @@ Landed on `feat/redesign-secondary`:
 - **Usage** (`UsageView`): a section with a meter per scope (accessibility value 0–100), a warning row
   with a symbol and words, the period as the footer.
 - **About** (`AboutView`, `/about`): the Elitea mark at 112, decorative.
-- **New chat**: Cancel in the modal bar, a sunken search field, agents and models as inset-grouped
-  sections (agent monograms, a cpu tile for models).
+- **New chat**: the thread frame (empty state, composer, target chip); the chip opens the list:
+  Cancel beside a sunken search field, agents and models as inset-grouped sections (agent
+  monograms, a cpu tile for models), "Create an agent" below them.
 - **Sheets inside the chat**: participants and tool details use the kit (header buttons, avatars,
   segmented control, code role, banners with symbols). The ask-user chips use the chip tokens.
 - **Widgets and Live Activity**: the flat ground and the signal colour per scheme in full colour (pinned
@@ -1173,10 +1179,12 @@ Landed on `feat/conversation-list`:
   the pin glyph in `secondary` as its leading element and "pinned" in its spoken label, never the
   glyph alone (§4.4).
 - **Swipe actions (§4.11).** iOS: the leading swipe toggles Pin/Unpin (`secondarySoft` fill,
-  `secondarySoftOn` icon and label, a proven pair), the trailing swipe Deletes (`danger`). There
-  is no Archive in the contract, so the trailing swipe is Delete, and it always asks first
-  (the system alert); a full swipe therefore never deletes on its own. Android: the trailing
-  swipe only (M3 has no leading swipe actions); Pin and Rename are in the long-press menu. The
+  `secondarySoftOn` icon and label, a proven pair), the trailing swipe opens Archive
+  (`secondarySoft`) and Delete (`danger`) as buttons, and a full swipe archives. Delete always
+  asks first (the system alert); both offer an Undo. Without the archive permission (or before
+  client contract 1.10) the trailing swipe is Delete alone. Android: one trailing swipe, Archive
+  where it is possible, else Delete; the rest is in the long-press menu. Home's recent chats have
+  the same trailing swipe and long press; Pin has no swipe there (Home does not show pins). The
   threshold haptic plays once when a swipe crosses it (§1.10). `SwipeActions` is the two-sided
   sibling of `SwipeToDelete`.
 - **Long press** opens `ActionMenu` with Pin/Unpin, Rename and Delete; the same three are the

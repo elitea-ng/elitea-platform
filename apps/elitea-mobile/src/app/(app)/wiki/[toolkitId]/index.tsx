@@ -1,8 +1,7 @@
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl } from 'react-native';
 
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { WikiTreeView } from '@/features/wiki/WikiViews';
 import { useWikiReader } from '@/features/wiki/useWikiReader';
 import { useSession } from '@/state/session';
@@ -10,7 +9,6 @@ import { parseObjectId } from '@/api/ids';
 
 /** One wiki (#3994 L9): its version picker and page tree. A tap opens the page in this version. */
 export default function WikiScreen() {
-  const { colors } = useDesign();
   const params = useLocalSearchParams<{ toolkitId: string }>();
   const toolkitId = parseObjectId(params.toolkitId);
   const projectId = useSession((s) => s.projectId);
@@ -35,7 +33,7 @@ export default function WikiScreen() {
           } as Href)
         }
         onRetry={() => void reader.query.refetch()}
-        refreshControl={<RefreshControl refreshing={reader.query.isRefetching} onRefresh={() => void reader.query.refetch()} tintColor={colors.accent} />}
+        refreshControl={<PullRefresh refetch={reader.query.refetch} />}
       />
     </>
   );

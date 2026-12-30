@@ -1,49 +1,37 @@
 import { router, Stack, useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { speaksContract } from '@/api/discovery';
 import { flattenConversationPages, useConversations, useLocalWorkConversations } from '@/api/queries/conversations';
-import { FORK_BUSY_TEXT, forkStillInScope, runFork } from '@/api/queries/forkConversation';
-import { queryClient } from '@/api/queryClient';
+import { FORK_BUSY_TEXT } from '@/api/queries/forkConversation';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { StatusScreen } from '@/components/StatusScreen';
+import { PullRefresh } from '@/components/PullRefresh';
 import { useDesign } from '@/design/DesignProvider';
-import { ACTION_REFUSED_BODY, ACTION_RETRY_BODY, actionFailedTitle } from '@/features/chats/actionCopy';
 import { buildChatRows, buildSearchRows } from '@/features/chats/chatListModel';
 import { ThreadView } from '@/features/chat/ThreadView';
-import { ConversationList, type ChatListItem, type ChatRowActions } from '@/features/chats/ConversationList';
-import { UNTITLED } from '@/features/chats/ConversationRow';
+import { ConversationList, type ChatListItem } from '@/features/chats/ConversationList';
 import { isOfflineError, OFFLINE_EMPTY } from '@/features/chats/offlineEmpty';
-import { UndoToast } from '@/features/chats/UndoToast';
 import {
-  useArchiveAvailable,
   useArchivedListAvailable,
   useConversationSearch,
   useListActionsAvailable,
   useSavedPinnedRows,
 } from '@/features/chats/useChatListData';
-import { usePendingDelete } from '@/features/chats/usePendingDelete';
-import { clearSelectedChat, selectChat, useSelectedChat } from '@/features/chats/selectedChat';
+import { useChatRowActions } from '@/features/chats/useChatRowActions';
+import { selectChat, useSelectedChat } from '@/features/chats/selectedChat';
 import { isTwoPane, listPaneWidth, useScreenWidth } from '@/features/chats/twoPane';
 import { HANDOFF_CONTRACT } from '@/features/localWork/model';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { WorkspacePill } from '@/features/workspaces/WorkspacePill';
-import { log } from '@/lib/log';
 import { useCoarseClock } from '@/lib/useCoarseClock';
-import { getSession, useSession } from '@/state/session';
+import { useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
-import { runConversationAction, subscribeActionFailures, useConversationOverlay } from '@/sync/appConversationOps';
-import { Button, EmptyState, haptic, ListRow, ListSection, searchBarOptions, SegmentedControl } from '@/ui';
+import { useConversationOverlay } from '@/sync/appConversationOps';
+import { Button, EmptyState, ListRow, ListSection, searchBarOptions, SegmentedControl } from '@/ui';
 import { identity } from '@/config/identity';
-import type { ObjectId } from '@/api/ids';
-
-interface DeleteScope {
-  workspaceId: string | null;
-  projectId: ObjectId | null;
-}
-const sameDeleteScope = (a: DeleteScope, b: DeleteScope) => a.workspaceId === b.workspaceId && a.projectId === b.projectId;
 
 /**
  * The signed-in user's conversations in the selected project: Pinned on top, then by day;
@@ -78,11 +66,6 @@ export default function ConversationsScreen() {
   const searching = query.trim() !== '';
   const actionsAvailable = useListActionsAvailable();
   const archivedListAvailable = useArchivedListAvailable();
-  const archiveAvailable = useArchiveAvailable(projectId);
-  // Fork (client contract 1.11): the whole history into a new chat, opened at once.
-  const forkAvailable = speaksContract(workspace?.discovery, 1, 11);
-  // The row being forked (busy until the new chat opens); one fork at a time.
-  const [forkingId, setForkingId] = useState<ObjectId | null>(null);
   const overlay = useConversationOverlay(projectId);
   const savedPinned = useSavedPinnedRows(projectId, actionsAvailable);
   const hits = useConversationSearch(projectId, query, localWorkOnly ? 'local_work' : 'chat');
@@ -106,43 +89,13 @@ export default function ConversationsScreen() {
       router.push({ pathname: '/c/[id]', params: { id: String(selectedId) } });
     }
   }, [screen.measured, twoPane, focused, selectedId]);
-  // The delete goes to the project (and workspace) the row was in when it was confirmed:
-  // conversation ids are per project, so the same id elsewhere is another chat.
-  const removal = usePendingDelete<ChatListItem, DeleteScope>(deleteScope, (row, scope) => {
-    if (scope.projectId === null) return;
-    if (getSession().workspaceId !== scope.workspaceId) {
-      // Switched workspace (or signed out) inside the window: the session and store are
-      // another workspace's now, so the id means nothing there. Never send it.
-      log.warn('pending delete dropped: workspace changed', { conversationId: row.id });
-      return;
-    }
-    // Returned, so the row stays hidden until the list shows the delete (queued) or it is sent.
-    return runConversationAction(scope.projectId, row.id, { kind: 'delete' }).then((result) => {
-      if (result === 'failed') Alert.alert(actionFailedTitle({ kind: 'delete' }), ACTION_RETRY_BODY);
-    });
-  }, sameDeleteScope);
-  const hidden = useMemo(
-    () => new Set(removal.waiting.filter((item) => item.scope.projectId === projectId).map((item) => item.row.id)),
-    [removal.waiting, projectId],
-  );
+  const { actions, hidden, forkingId, toast } = useChatRowActions(projectId, { localWorkOnly, onOpen: (id) => open({ id }) });
   const rows = useMemo(
     () =>
       searching
         ? buildSearchRows({ hits, loaded: all, query, overlay, hidden, now, localWork: localWorkOnly })
         : buildChatRows({ loaded: all, savedPinned: actionsAvailable && !localWorkOnly ? savedPinned : [], overlay, hidden, now, localWork: localWorkOnly }),
     [searching, hits, all, query, overlay, hidden, savedPinned, actionsAvailable, localWorkOnly, now],
-  );
-
-  // A queued action the workspace refused: the list goes back to what it says; say why. A screen
-  // pushed over this one (Archived chats) is asked first and may take it (src/sync/actionFailures.ts).
-  useEffect(
-    () =>
-      subscribeActionFailures((op) => {
-        if (op.projectId !== projectId) return false;
-        Alert.alert(actionFailedTitle(op.action), ACTION_REFUSED_BODY);
-        return true;
-      }),
-    [projectId],
   );
 
   // The native search field lives in the navigation bar (iOS UISearchController, Android
@@ -183,78 +136,6 @@ export default function ConversationsScreen() {
     );
   }
 
-  const confirmDelete = (row: ChatListItem): Promise<boolean> =>
-    new Promise((resolve) => {
-      if (projectId === null) {
-        resolve(false);
-        return;
-      }
-      // Delete always asks first (§4.11), then waits out a short Undo before it is sent.
-      Alert.alert(
-        `Delete “${row.name || UNTITLED}”?`,
-        'The chat and its messages are deleted in this workspace, on every device.',
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-          {
-            text: 'Delete',
-            style: 'destructive',
-            onPress: () => {
-              haptic('swipeActionThreshold');
-              // The open chat is going: the detail column closes with it.
-              clearSelectedChat(deleteScope, row.id);
-              removal.start(row);
-              resolve(true);
-            },
-          },
-        ],
-        { cancelable: true, onDismiss: () => resolve(false) },
-      );
-    });
-
-  const actions: ChatRowActions = {
-    onDelete: projectId === null ? null : confirmDelete,
-    // Pin and rename are the Chats list's; the Local work list offers Delete only.
-    onTogglePin:
-      actionsAvailable && !localWorkOnly && projectId !== null
-        ? (row) => {
-            haptic('tabOrChipChange');
-            const action = { kind: 'pin', pinned: row.pinned !== true } as const;
-            void runConversationAction(projectId, row.id, action).then((result) => {
-              if (result === 'failed') Alert.alert(actionFailedTitle(action), ACTION_RETRY_BODY);
-            });
-          }
-        : null,
-    onRename: actionsAvailable && !localWorkOnly ? (row) => router.push({ pathname: '/rename', params: { id: String(row.id), name: row.name ?? '' } }) : null,
-    // Archive (client contract 1.10): queued like pin, so it works offline; the row leaves at once.
-    onToggleArchive:
-      archiveAvailable && !localWorkOnly && projectId !== null
-        ? (row) => {
-            haptic('tabOrChipChange');
-            const action = { kind: 'archive', archived: true } as const;
-            void runConversationAction(projectId, row.id, action).then((result) => {
-              if (result === 'failed') Alert.alert(actionFailedTitle(action), ACTION_RETRY_BODY);
-            });
-          }
-        : null,
-    onFork:
-      forkAvailable && !localWorkOnly && projectId !== null
-        ? (row) => {
-            if (forkingId !== null) return;
-            setForkingId(row.id);
-            // The new chat opens only in the workspace and project the fork started in: ids are
-            // per project, so after a switch the same id is another chat.
-            const scope = deleteScope;
-            void runFork(queryClient, projectId, row.id)
-              .then((result) => {
-                if (!result.ok) Alert.alert("Couldn't fork the chat", result.message);
-                else if (forkStillInScope(scope)) open({ id: result.row.id });
-                else log.info('fork done after a scope switch; not opened', { conversationId: result.row.id });
-              })
-              .finally(() => setForkingId(null));
-          }
-        : null,
-  };
-
   function open(row: Pick<ChatListItem, 'id'>) {
     if (twoPane) selectChat(deleteScope, row.id);
     else router.push({ pathname: '/c/[id]', params: { id: String(row.id) } });
@@ -275,11 +156,7 @@ export default function ConversationsScreen() {
         // Offline too: the actions are queued on the device and sent on reconnect.
         actions={actions}
         refreshControl={
-          <RefreshControl
-            refreshing={conversations.isRefetching && !conversations.isFetchingNextPage}
-            onRefresh={() => void conversations.refetch()}
-            tintColor={colors.accent}
-          />
+          <PullRefresh refetch={conversations.refetch} />
         }
         header={
           <>
@@ -298,11 +175,6 @@ export default function ConversationsScreen() {
               </View>
             ) : null}
             <OfflineNotice visible={offline} />
-            {archivedListAvailable && !localWorkOnly && !searching ? (
-              <ListSection style={styles.archivedLink}>
-                <ListRow title="Archived chats" icon="archive" onPress={() => router.push('/archived')} testID="archived-chats-link" />
-              </ListSection>
-            ) : null}
           </>
         }
         onEndReached={() => {
@@ -326,14 +198,19 @@ export default function ConversationsScreen() {
             />
           )
         }
-        footer={conversations.isFetchingNextPage ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : undefined}
+        footer={
+          <>
+            {conversations.isFetchingNextPage ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : null}
+            {/* At the end: it is looked for rarely, and the newest chats come first. */}
+            {archivedListAvailable && !localWorkOnly && !searching && !conversations.hasNextPage ? (
+              <ListSection style={styles.archivedLink}>
+                <ListRow title="Archived chats" icon="archive" onPress={() => router.push('/archived')} testID="archived-chats-link" />
+              </ListSection>
+            ) : null}
+          </>
+        }
       />
-      <UndoToast
-        text={removal.pending ? 'Chat deleted' : null}
-        subject={removal.pending}
-        subjectName={removal.pending ? removal.pending.name || UNTITLED : null}
-        onUndo={removal.undo}
-      />
+      {toast}
     </>
   );
 

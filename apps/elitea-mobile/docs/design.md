@@ -225,8 +225,10 @@ Several workspaces can be connected at once (`src/security/workspaceRegistry.ts`
 - **Device lock across a switch.** Presence carries over only when the user unlocked under
   a lock-requiring policy; switching into a lock-requiring workspace otherwise locks and
   prompts.
-- **The host is always visible.** Every signed-in header shows the active workspace's host
-  (and brand mark); the switcher, the connect screen's list and Settings name each host.
+- **The host is visible wherever workspaces can be mixed up.** With two or more workspaces on
+  the device, every signed-in header shows the active workspace's host (and brand mark), as
+  text. With one, the headers have the title alone. The switcher is on Home and in Settings,
+  not in every header. The switcher, the connect screen's list and Settings name each host.
   Brands are applied per active workspace.
 - **Removing.** The active workspace goes through `endSession`; another one is revoked
   best effort from its stored refresh record and wiped from its slot. `device_revoked`

@@ -135,24 +135,14 @@ G ──────────────────────────
 
 ```
 G ───────────────────────────────
- (●) avatar 36                [glass ◯ 🔔³]     bell 40, badge
-  ┌ LOGO20 Acme Corp AI ▾ ┐                    workspace pill (glass) → /workspace
-  └───────────────────────┘
+ (●)   ( LOGO20 Acme Corp AI ▾ )   [glass ◯ 🔔³]   avatar 36, workspace pill, bell 40 with badge
  Hello, Alex                    display; "Alex" in accent
  What can I help with?          display, textPrimary
 
- [Agent: Research ▾] [🎙] [🖼] [📎]   chip row (§4.3)
-
- ┌──────────────┐ ┌──────────────┐
- │ (✎)      (↗) │ │ (◉)      (↗) │   action cards (glass, r28)
- │              │ │              │
- │ New chat     │ │ Talk         │
- └──────────────┘ └──────────────┘
- ┌──────────────┐ ┌──────────────┐
- │ (🖼)     (↗) │ │ (↺)      (↗) │
- │ Ask about a  │ │ Continue:    │
- │ photo        │ │ Q3 planning  │
- └──────────────┘ └──────────────┘
+ ┌──────────────────────────────────┐
+ │ (✎)  Message…                    │   one entry: opens New chat (glass)
+ └──────────────────────────────────┘
+ [🎙] [🖼] [📎] [Marketplace]          chip row (§4.3)
 
  Recent chats                     See all
  ┌──────────────────────────────────┐
@@ -165,29 +155,70 @@ G ──────────────────────────
 [ Home ]  [ Chats ]  [ Discover ]  [ Settings ]
 ```
 
+- **The workspace pill is in the middle of the bar**, between the avatar and the bell, and stays
+  there on scroll. At accessibility text sizes it stands above the greeting instead, because the
+  bar cannot grow with the text.
 - **Project scope:** the workspace pill shows the *workspace*. When there are several
   projects, it reads "Acme Corp AI · Marketing" (the project replaces the old header
   `ProjectChip`).
 - **Pull to refresh** reloads recents and notifications.
-- **Chips:** the agent chip sets the target used by the cards and the composer. Mic opens
-  Voice. Image and attach start a new chat with that picker.
-- There is **no composer on Home**. The reference's home has none, and the cards and
-  chips cover the entry points. This keeps Home clear of the keyboard.
+- **One "Message…" entry** opens New chat (§2a) with the keyboard ready. The chips repeat
+  nothing: dictate, photo and file open New chat and do that action once; "Marketplace" opens
+  the Marketplace tab. There are **no action cards**: they repeated the entry and the chips.
+- There is **no composer on Home**: New chat has it. This keeps Home clear of the keyboard.
 - **Empty (no chats yet):** "Recent chats" is replaced by the empty state (Elitea mark
-  96, "Ask me anything", "Your chats show up here. Start one with New chat or your voice.").
-  It has **no button of its own**: the New chat card and the chips above already start a
+  96, "Ask me anything", "Your chats show up here. Start one with Message or your voice.").
+  It has **no button of its own**: the Message entry and the chips above already start a
   chat, and a button that low sat under the floating tab bar at rest.
 - **No active project** (none, or all suspended): the greeting and the workspace pill stay;
-  the chips, cards and "Recent chats" are replaced by the Elitea mark empty state "No active
-  project", because every card would end at "No project selected".
+  the entry, chips and "Recent chats" are replaced by the Elitea mark empty state "No active
+  project", because every entry would end at "No project selected".
 - **Offline:** the `warningSoft` offline strip sits under the workspace pill. Cards still
   work (the outbox), Talk is disabled with the reason "Voice needs a connection", and the
   recent rows come from the encrypted cache.
-- **iOS:** on scroll the greeting collapses and an inline "Home" title appears in a glass
-  nav bar. The bell stays. **Android:** an M3 medium top app bar, which behaves the same
+- **iOS:** on scroll the greeting goes under the bar, which gets the app's own ground. The
+  avatar, the workspace pill and the bell stay (at accessibility text sizes: an inline "Home"). **Android:** an M3 medium top app bar, which behaves the same
   way.
 - **Dark:** the cards are glass `#1A2036` α .72 with a top hairline. The accent "Alex" is
   cyan `#00BFE6`.
+
+### 2a. New chat (`/new`)
+
+The real thread frame with no conversation behind it: the empty state in the middle, the composer
+at the bottom with the keyboard ready, and a chip above the text field that says where the
+message goes.
+
+- **Empty state:** a model chat says "Ask anything" with the usual suggestions; an agent shows
+  its icon, "Ask {agent} anything", its welcome text and its conversation starters. A suggestion
+  goes into the text field and is never sent by itself.
+- **Chip** ("To: Default model", or the agent or model name): opens the list that used to be the
+  whole screen: search, Suggested, Agents, Chat with a model, and **Create an agent below the
+  lists** (client contract 1.28). A pick returns to the composer with the typed text kept
+  (it is kept per project as the "new" draft); Cancel returns too. Picking the project default
+  model makes the chip read "Default model" again.
+- **The conversation is created by the first Send, once.** The text goes to the new thread in an
+  in-memory hand-over (`handOffFirstMessage`, set only by this Send), and the thread sends it
+  once when it can answer. A double tap or a slow network makes one conversation; a failed
+  create keeps the text and shows "Couldn't start the conversation. Try again." (Send again
+  tries again). A refusal by the thread puts the text back in its composer with the reason.
+  Leaving without sending creates nothing.
+- **Files:** the upload needs a conversation, so the paperclip (Photo library, Files) is the one
+  action that creates it before Send: it opens the new thread with the picker, and the typed text
+  waits in that thread's text field (not sent).
+- **No default model in the project** (or the models failed to load): the list opens at once;
+  the pick goes to the composer; Cancel leaves. **Loading:** Send says "Still loading the
+  default model. Try again in a moment." **Offline:** Send says "You're offline. Connect to
+  start your chat." and keeps the text. **No project:** "No project selected".
+- **Hand-overs** (Siri, Shortcuts, Home): the agent a Siri hand-over names is preselected only
+  while the app is unlocked and the agent is listed in the project; its question goes in the text
+  field and is never sent; Home's Dictate starts dictation; Home's photo and file chips make the
+  chat and open the picker (see Files). A URL can set none of these.
+
+- **Web search by default.** When the person turned on Web search for new chats in their settings
+  (`default_web_search_enabled`), a model chat starts with the web search toolkit of the project
+  (`web`, else `tavily`). Without such a toolkit, or when it cannot be read within three seconds,
+  the chat starts without search. A chat with an agent keeps the agent's own tools.
+- Beside the open keyboard the mark is small (48), so that the suggestions stay in sight.
 
 ## 3. Chat list (tab 2, "Chats")
 
@@ -216,12 +247,14 @@ G ──────────────────────────
   again. Opening a chat marks it read.
 - **Avatar:** the agent icon if it has one, else the Elitea mark (with the single-use
   rule, design-system §4.6 and §5), else a monogram.
-- Swipe actions follow design-system §4.11 (as built: §13). Long-press opens Pin, Rename,
+- The pull-to-refresh spinner shows only for a refresh the person pulled (`PullRefresh`), never
+  for a list that reads again on its own.
+- Swipe actions follow design-system §4.11 (as built: §13), here and on Home's recent chats. Long-press opens Pin, Rename,
   Fork, Archive and Delete. Pin and Rename need client contract 1.4. Fork (client contract
   1.11) copies the whole chat into a new one and opens it; it needs a connection. Archive needs client contract
   1.10 and the permission the web app checks (`models.chat.conversation.edit`); it is queued
   like Pin (offline too), the row leaves at once and comes back if the workspace refuses it.
-- **Archived chats** (`/archived`, client contract 1.10): a row above the list opens the
+- **Archived chats** (`/archived`, client contract 1.10): a row at the end of the list opens the
   project's archived chats (`archived=only`, as the web app's page: the archive is the
   project's, like the pin), each with who archived it, and Unarchive (same permission as
   Archive). Online only. From 1.10 the sync asks the delta with `archived=include`: a chat
@@ -299,7 +332,8 @@ G ──────────────────────────
   `<code_source>` and `<document_source>` marker and per Inventory entity an
   `inventory_search` call cited. A wiki chip opens `/wiki/[toolkitId]/page` when the answer
   queried one wiki; an entity chip opens the web app's Inventory, Entities tab searched for it; anything
-  else is a label. The participants sheet shows, under a toolkit's row, why it cannot run
+  else is a label. The participants sheet adds a toolkit of the project ("Add toolkit", next to
+  "Add agent"; agents and models both get its tools) and removes one. It shows, under a toolkit's row, why it cannot run
   (#4010): the newest answer's reason, or "Credential … is not found.".
 - **As built** (`feat/redesign-chat`, design-system.md §10): the approval card closes the
   transcript inline; the header keeps Export and Participants as bar buttons (the "⋯" menu and
@@ -381,6 +415,9 @@ G ──────────────────────────
 - In-app only (push is out of the MVP). The list is fed by the existing
   `notificationStream`.
 - Each row's label is "{title}, {detail}, {time}, unread".
+- A tap marks the row as read and opens what it names: the conversation of a mention, a finished
+  run, an agent's note or an approval, or the security signal. A row that names nothing is only
+  marked as read; once read it has no press state.
 - **Empty:** Elitea mark (96), "You're all caught up".
 - New items show a glass toast on any screen ("Research finished · View"). It is not
   shown while VoiceOver is focused in the composer. It is announced politely.
