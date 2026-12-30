@@ -87,7 +87,7 @@ export const SecretActionsMenu = memo(function SecretActionsMenu({
           sx={styles.menuItem}
         >
           <EditIcon sx={styles.menuIcon} />
-          <Typography variant="labelMedium" color="text.secondary">
+          <Typography variant="labelMedium">
             {t('entities.secret.actions.edit', 'Edit value')}
           </Typography>
         </MenuItem>
@@ -99,7 +99,7 @@ export const SecretActionsMenu = memo(function SecretActionsMenu({
           sx={styles.menuItem}
         >
           <LockIcon sx={styles.menuIcon} />
-          <Typography variant="labelMedium" color="text.secondary">
+          <Typography variant="labelMedium">
             {t('entities.secret.actions.hide', 'Hide')}
           </Typography>
         </MenuItem>
@@ -111,7 +111,7 @@ export const SecretActionsMenu = memo(function SecretActionsMenu({
           sx={styles.menuItem}
         >
           <DeleteIcon sx={styles.menuIcon} />
-          <Typography variant="labelMedium" color="text.secondary">
+          <Typography variant="labelMedium">
             {t('entities.secret.actions.delete', 'Delete')}
           </Typography>
         </MenuItem>
@@ -130,6 +130,6 @@ const styles: Record<string, SxProps<Theme>> = {
   },
   menuIcon: ({ typography }) => ({
     fontSize: typography.headingMedium.fontSize,
-    marginRight: '0.75rem',
+    marginRight: 1.5,
   }),
 };

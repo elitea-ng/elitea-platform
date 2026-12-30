@@ -39,9 +39,9 @@ export interface WebhookDeliveriesPanelProps {
 
 const EMPTY_DELIVERIES: WebhookDelivery[] = [];
 
-const rootSx: SxProps<Theme> = { padding: '0.75rem 1rem 1rem 1rem' };
-const emptySx: SxProps<Theme> = { color: 'text.secondary', padding: '0.5rem 0' };
-const loadingSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: '1rem' };
+const rootSx: SxProps<Theme> = { pt: 1.5, px: 2, pb: 2 };
+const emptySx: SxProps<Theme> = { color: 'role.text', py: 1, px: 0 };
+const loadingSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: 2 };
 
 function statusColor(status: WebhookDelivery['status']): 'success' | 'error' | 'warning' | 'default' {
   if (status === 'success') return 'success';
@@ -118,7 +118,7 @@ export function WebhookDeliveriesPanel({ projectId, webhookId, canRedeliver }: W
               <TableCell>
                 <Typography variant="bodySmall">{delivery.event}</Typography>
                 {delivery.redelivery_of ? (
-                  <Typography variant="bodySmall" color="text.secondary">
+                  <Typography variant="bodySmall">
                     <ShortIds text={t('entities.webhook.deliveries.redeliveryOf', 'Redelivery of {{id}}', { id: delivery.redelivery_of })} />
                   </Typography>
                 ) : null}

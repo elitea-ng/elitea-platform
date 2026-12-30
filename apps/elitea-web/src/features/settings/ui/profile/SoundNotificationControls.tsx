@@ -114,13 +114,14 @@ const styles = {
   content: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
+    gap: 2,
   },
   toggleSection: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '0.75rem 1rem',
+    py: 1.5,
+    px: 2,
     backgroundColor: 'background.userInputBackground',
     // oxlint-disable-next-line elitea/ad-hoc-radius -- baseline literal; see SettingsToggleCard for why no token fits.
     borderRadius: '0.75rem',
@@ -128,21 +129,21 @@ const styles = {
   toggleContent: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.25rem',
+    gap: 0.5,
   },
   toggleTitle: {
-    color: 'text.secondary',
+    color: 'role.text',
   },
   /** Half the column, as on Memory's paired numeric fields — baseline `sliderRow`. */
   sliderRow: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.25rem',
-    px: '0.25rem',
+    gap: 0.5,
+    px: 0.5,
     width: '48%',
   },
   sliderLabel: {
-    color: 'text.secondary',
+    color: 'role.text',
   },
 };
 

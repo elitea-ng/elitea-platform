@@ -45,9 +45,9 @@ export interface LongTermMemoryTableProps {
 }
 
 const tableRootSx: SxProps<Theme> = { width: '100%' };
-const emptyMessageSx: SxProps<Theme> = { padding: '1.5rem', textAlign: 'center', color: 'text.secondary' };
+const emptyMessageSx: SxProps<Theme> = { padding: 3, textAlign: 'center', color: 'role.text' };
 const contentCellSx: SxProps<Theme> = { maxWidth: '28rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
-const tagsCellSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.25rem', maxWidth: '14rem' };
+const tagsCellSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 0.5, maxWidth: '14rem' };
 
 function summarize(content: string): string {
   const singleLine = content.replace(/\s+/g, ' ').trim();
