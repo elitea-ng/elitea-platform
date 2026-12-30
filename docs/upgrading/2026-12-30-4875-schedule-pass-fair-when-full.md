@@ -1,0 +1,16 @@
+# The minute schedule pass stays fair when the platform refuses work (ADR-0078, #4875)
+
+**What changed.** The pass that starts due pipeline schedules visits the tenants in name order and looks at no more than 256 due schedules at a time. A run that the platform refuses for lack of capacity is not stamped, so its schedule stays due. Before, every pass started at the first tenant again, so for as long as the platform refused runs, the tenants late in the order could wait for ever.
+
+Now:
+
+- The pass remembers the last tenant it finished and the next pass starts after it, then wraps around. A pass that visits every tenant clears the memory.
+- When the platform answers "no capacity", the pass stops at once instead of asking again for every other schedule. The schedule that was refused is not stamped and is the first one the next pass looks at. The pass is tried again after about 5 seconds, spread by plus or minus 20% so that several replicas do not come back in the same second.
+- The cursor only chooses the order. It never marks a schedule as run, so a lost cursor only means the next pass starts at the first tenant, as before. No schedule is skipped for good and none runs twice in one slot.
+- New gauge `pipeline_schedule_due_not_started` on the main service: how many due schedules the last pass looked at and did not start.
+
+**Database.** Shared migration 0457 creates one small table, `elitea_runtime.schedule_pass_cursors` (one row). It takes no lock on an existing table.
+
+**Who is affected.** Everyone who uses pipeline schedules. Nothing to configure.
+
+**What to do.** Nothing. If a run is refused for capacity, the schedule run is started in the next pass after capacity returns; it is not lost.

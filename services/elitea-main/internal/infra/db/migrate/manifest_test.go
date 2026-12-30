@@ -2102,7 +2102,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 456: shared/0456_processed_event_ids_processed_at_index.sql, the index
 	// on gateway.processed_event_ids (processed_at) that the dedup ledger's
 	// retention sweep needs (issue 4872).
-	require.EqualValues(t, 456, Head(shared))
+	//
+	// 457: shared/0457_schedule_pass_cursor.sql, elitea_runtime.
+	// schedule_pass_cursors: where the next pipeline schedule pass starts, so
+	// a pass that is cut at its budget does not start at the same tenant again
+	// (issue 4875).
+	require.EqualValues(t, 457, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

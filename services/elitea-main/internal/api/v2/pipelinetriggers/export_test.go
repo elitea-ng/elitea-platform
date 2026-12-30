@@ -130,3 +130,11 @@ func WebhookPreviousSecretNameForTest(id uuid.UUID) string { return webhookPrevi
 
 // LegacyVaultSecretNameForTest is the vault name an old trigger's secret had.
 func LegacyVaultSecretNameForTest(tokenID string) string { return vaultSecretName(tokenID) }
+
+// SetMaxSchedulesPerTickForTest changes the budget of one schedule pass and
+// returns a function that restores it (the real budget is 256 due schedules).
+func SetMaxSchedulesPerTickForTest(limit int) (restore func()) {
+	previous := maxSchedulesPerTick
+	maxSchedulesPerTick = limit
+	return func() { maxSchedulesPerTick = previous }
+}

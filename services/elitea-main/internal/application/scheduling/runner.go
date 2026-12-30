@@ -448,13 +448,13 @@ func collectDispatch(results <-chan dispatchResult) dispatchResult {
 func (r *Runner) dispatchOne(parent context.Context, claimed ClaimedOccurrence) (result dispatchResult, returnedErr error) {
 	job, ok := r.registry.job(claimed.JobID, claimed.ScheduleRevision)
 	if !ok {
-		if err := r.release(parent, claimed, "SCHEDULED_JOB_REVISION_UNAVAILABLE"); err != nil {
+		if err := r.release(parent, claimed, "SCHEDULED_JOB_REVISION_UNAVAILABLE", r.config.RetryDelay); err != nil {
 			return dispatchResult{}, err
 		}
 		return dispatchResult{Released: 1}, nil
 	}
 	if claimed.Mode != job.Mode {
-		if err := r.release(parent, claimed, invalidOutcomeErrorCode); err != nil {
+		if err := r.release(parent, claimed, invalidOutcomeErrorCode, r.config.RetryDelay); err != nil {
 			return dispatchResult{}, err
 		}
 		return dispatchResult{Released: 1}, ErrInvalidOutcome
@@ -479,14 +479,14 @@ func (r *Runner) dispatchOne(parent context.Context, claimed ClaimedOccurrence) 
 		} else if errors.Is(handlerErr, context.Canceled) || errors.Is(handlerCtx.Err(), context.Canceled) {
 			code = "SCHEDULED_HANDLER_CANCELLED"
 		}
-		if err := r.release(parent, claimed, code); err != nil {
+		if err := r.release(parent, claimed, code, r.retryDelay(handlerErr)); err != nil {
 			return dispatchResult{}, err
 		}
 		r.reportRun(parent, job, "error")
 		return dispatchResult{Released: 1}, nil
 	}
 	if !outcomeMatches(job.Mode, outcome) {
-		if err := r.release(parent, claimed, invalidOutcomeErrorCode); err != nil {
+		if err := r.release(parent, claimed, invalidOutcomeErrorCode, r.config.RetryDelay); err != nil {
 			return dispatchResult{}, err
 		}
 		return dispatchResult{Released: 1}, ErrInvalidOutcome
@@ -503,10 +503,28 @@ func (r *Runner) dispatchOne(parent context.Context, claimed ClaimedOccurrence) 
 	return dispatchResult{Completed: 1}, nil
 }
 
-func (r *Runner) release(ctx context.Context, claimed ClaimedOccurrence, code string) error {
+// retryAfterer is implemented by a handler error that names its own retry
+// delay (ADR-0078, issue 4875): a job whose retry would otherwise come at the
+// same moment on every replica gives each retry a delay of its own.
+type retryAfterer interface{ RetryAfter() time.Duration }
+
+// retryDelay is the delay a failed occurrence waits before its next try: the
+// one the handler's error asks for, when it is a sane one, else the configured
+// delay.
+func (r *Runner) retryDelay(err error) time.Duration {
+	var named retryAfterer
+	if errors.As(err, &named) {
+		if delay := named.RetryAfter(); delay >= time.Millisecond && delay <= MaxRetryDelay {
+			return delay
+		}
+	}
+	return r.config.RetryDelay
+}
+
+func (r *Runner) release(ctx context.Context, claimed ClaimedOccurrence, code string, delay time.Duration) error {
 	cleanupCtx, cancel := boundedSettlementContext(ctx)
 	defer cancel()
-	if err := r.store.ReleaseForRetry(cleanupCtx, claimed, code, r.config.RetryDelay); err != nil {
+	if err := r.store.ReleaseForRetry(cleanupCtx, claimed, code, delay); err != nil {
 		if errors.Is(err, ErrStaleFence) {
 			return nil
 		}

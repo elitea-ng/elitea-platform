@@ -28,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math/rand/v2"
 	"reflect"
 	"time"
 
@@ -95,11 +96,43 @@ func (job *ScheduleJob) Execute(
 	if err != nil {
 		return "", err
 	}
-	if result.Truncated {
-		return "", ErrScheduleTickIncomplete
+	switch {
+	case result.CapacityRefused:
+		return "", &scheduleRetry{err: ErrScheduleCapacity, after: jitterRetry(scheduleRetryBase, rand.Float64())}
+	case result.Truncated:
+		return "", &scheduleRetry{err: ErrScheduleTickIncomplete, after: jitterRetry(scheduleRetryBase, rand.Float64())}
 	}
 	return schedulingapp.OutcomeDurablyAdmitted, nil
 }
+
+// ErrScheduleCapacity reports a pass that stopped because the platform has no
+// room for a new run. The occurrence is retried, with jitter, and nothing was
+// stamped.
+var ErrScheduleCapacity = errors.New("pipelinetriggers: the platform has no capacity for scheduled runs")
+
+// scheduleRetryBase is the delay before a stopped pass is tried again, the
+// framework's own default; jitterRetry spreads it by plus or minus 20%, so that
+// the replicas and the passes that follow a recovery do not all come in the
+// same second (ADR-0078, issue 4875). The cron itself has no jitter.
+const scheduleRetryBase = 5 * time.Second
+
+// jitterRetry returns base spread by plus or minus 20%: unit (in [0, 1]) picks
+// the point in [0.8 base, 1.2 base].
+func jitterRetry(base time.Duration, unit float64) time.Duration {
+	unit = min(max(unit, 0), 1)
+	return time.Duration(float64(base) * (0.8 + 0.4*unit))
+}
+
+// scheduleRetry is the error of a stopped pass. It names its retry delay; the
+// platform scheduler's runner releases the occurrence for that long.
+type scheduleRetry struct {
+	err   error
+	after time.Duration
+}
+
+func (e *scheduleRetry) Error() string             { return e.err.Error() }
+func (e *scheduleRetry) Unwrap() error             { return e.err }
+func (e *scheduleRetry) RetryAfter() time.Duration { return e.after }
 
 var _ schedulingapp.Handler = (*ScheduleJob)(nil)
 
