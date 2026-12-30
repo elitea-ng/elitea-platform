@@ -165,14 +165,10 @@ describe('plainTableSx', () => {
         isRowMuted={() => true}
       />,
     );
-    const dimming = Array.from(document.styleSheets)
-      .flatMap((sheet) => Array.from(sheet.cssRules))
-      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.opacity === '0.55' && rule.selectorText.includes('data-muted'))
-      .map((rule) => rule.selectorText)
-      .join(', ');
+    // The opacity that wins, not each rule that matches: the cell of a status gets its full opacity back by a later rule.
     const dimmed = (testId: string): number => {
       let count = 0;
-      for (let at: Element | null = screen.getByTestId(testId); at !== null; at = at.parentElement) if (at.matches(dimming)) count += 1;
+      for (let at: Element | null = screen.getByTestId(testId); at !== null; at = at.parentElement) if (getComputedStyle(at).opacity === '0.55') count += 1;
       return count;
     };
     expect({ name: dimmed('name'), status: dimmed('status'), note: dimmed('note') }).toEqual({ name: 1, status: 0, note: 1 });
