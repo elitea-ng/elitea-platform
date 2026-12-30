@@ -68,7 +68,7 @@ const ORCHESTRATOR_TOOLS = ['ask_user', 'pyodide', 'subagents'] as const;
 /** Retired separate builder toggles folded into unified `internal_mcp`. */
 const RETIRED_BUILDER_TOOLS = ['skills_builder', 'project_context_builder'] as const;
 /** Offered only when their gate is open — present or absent, never invented. */
-const GATED_TOOLS = ['image_generation', 'internal_mcp'] as const;
+const GATED_TOOLS = ['image_generation', 'internal_mcp', 'web_search'] as const;
 /** `agentOnly: true` — the agent editor's panel offers it, the chat's must not. */
 const AGENT_ONLY_TOOL = 'attachments';
 
