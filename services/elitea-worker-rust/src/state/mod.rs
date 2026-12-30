@@ -20,6 +20,7 @@ pub(crate) use postgres_checkpointer::checkpoint_error_code;
 #[cfg(test)]
 pub(crate) use postgres_checkpointer::derive_child_thread_id;
 pub use postgres_checkpointer::{CheckpointLimits, PostgresCheckpointError, PostgresCheckpointer};
+pub(crate) use postgres_session::probe_counter_columns;
 pub(crate) use postgres_session::{
     ClassifiedEvent, SessionWriterAuthority, refresh_span, session_read_error,
 };

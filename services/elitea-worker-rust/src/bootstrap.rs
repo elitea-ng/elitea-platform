@@ -229,6 +229,10 @@ impl ProductionTransportBundle {
         // ADR-0058 E8.23: the pool's connection gauges on the metrics
         // listener.
         crate::metrics::global().attach_agentstate_pool(&agentstate);
+        // ADR-0074 S2b: a database whose agentstate history stops before 0022
+        // (a main service of an earlier release) is written the way it always
+        // was.
+        crate::state::probe_counter_columns(&agentstate).await;
         let workspace_store_channel = control.clone();
         let control = AgentControlClient::from_channel(control, profiles.control)
             .map_err(|error| map_agent_control_error(&error))?

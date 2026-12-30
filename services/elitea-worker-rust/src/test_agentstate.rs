@@ -26,6 +26,8 @@ const PROJECT_GUIDS: &str =
 const RUN_ROOT_THREAD: &str = include_str!(
     "../../elitea-main/migrations/agentstate/0021_checkpoint_writer_run_root_thread.sql"
 );
+const SESSION_CAPACITY_COUNTERS: &str =
+    include_str!("../../elitea-main/migrations/agentstate/0022_session_capacity_counters.sql");
 
 async fn exists(pool: &PgPool, table: &str) -> bool {
     sqlx::query_scalar::<_, bool>("SELECT to_regclass($1) IS NOT NULL")
@@ -62,4 +64,5 @@ pub(crate) async fn install_session_state(pool: &PgPool) {
     }
     apply(pool, PROJECT_GUIDS, "project GUID").await;
     apply(pool, RUN_ROOT_THREAD, "writer run root thread").await;
+    apply(pool, SESSION_CAPACITY_COUNTERS, "session capacity counters").await;
 }

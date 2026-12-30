@@ -2605,7 +2605,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// run_root_thread_id, budget_origin_execution_id, and budget_settled_at plus a
 	// partial index on agent_graph_checkpoint_writers for live origin-scoped
 	// MAX_CHILD_THREADS checks.
+	// 22: agentstate/0022_session_capacity_counters.sql, the digest of a session
+	// event and the event count and stored bytes of a session, so that an event
+	// write neither compares the whole stored payload nor scans the session
+	// (ADR-0074, issue 4896).
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 21, Head(agentState))
+	require.EqualValues(t, 22, Head(agentState))
 }
