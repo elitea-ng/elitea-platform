@@ -75,11 +75,17 @@ func applyMainMigrations(ctx context.Context, pool *pgxpool.Pool, o mainMigratio
 	}
 	tenantCount := 0
 	if allTenants {
+		// One line a minute with done and total: a large installation migrates for
+		// the better part of an hour (about 2.5 s for each project).
+		progress := migrate.StartProgress(ctx, log, "tenant migrations: progress", len(projectKeys), migrate.ProgressEvery)
 		for _, key := range projectKeys {
 			if err := runner.ApplyTenantProject(ctx, key); err != nil {
+				progress.Stop()
 				return err
 			}
+			progress.Add(1)
 		}
+		progress.Stop()
 		tenantCount = len(projectKeys)
 	}
 	// What the histories leave for a step outside their transactions: NOT NULL
