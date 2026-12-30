@@ -61,6 +61,15 @@ const (
 	// EnvOpenReplicas is a JSON object, deployment name to replica count: what
 	// the new manifest renders. The open step scales to it. The chart sets it.
 	EnvOpenReplicas = "ELITEA_UPGRADE_OPEN_REPLICAS"
+	// EnvOpenWaves is a JSON object, deployment name to the wave (0, 1) in which
+	// the start step brings it up: the order of the sync (Argo CD) or of the
+	// post-upgrade hooks (Helm). A name that is missing is wave 0. The chart sets it.
+	EnvOpenWaves = "ELITEA_UPGRADE_OPEN_WAVES"
+	// EnvOpenImages is a JSON object, deployment name to the image of its main
+	// container in the NEW manifest. A Deployment whose pod template does not
+	// carry exactly that image is still the old version: the start step waits
+	// for it and the open step refuses it. The chart sets it.
+	EnvOpenImages = "ELITEA_UPGRADE_OPEN_IMAGES"
 	// EnvExempt is a comma list of Deployment names that the fence leaves running
 	// although they carry the instance label: the operator and the metrics server
 	// of the subcharts (KEDA, the metrics adapter). They write nothing, and the
@@ -99,6 +108,10 @@ type KubeConfig struct {
 	LastStop string
 	// OpenReplicas is what the new manifest renders, by Deployment name.
 	OpenReplicas map[string]int
+	// OpenWaves is the start wave of each Deployment (see EnvOpenWaves).
+	OpenWaves map[string]int
+	// OpenImages is the image of the new version by Deployment (see EnvOpenImages).
+	OpenImages map[string]string
 	// Exempt names Deployments that stay running (see EnvExempt).
 	Exempt []string
 	// Extra is an extra health check of the open step (WP9 adds the real calls).
@@ -155,7 +168,31 @@ func KubeConfigFromEnv(lookup func(string) (string, bool)) (KubeConfig, error) {
 			}
 		}
 	}
+	if err := readStartEnv(lookup, &cfg); err != nil {
+		return KubeConfig{}, err
+	}
 	return cfg, nil
+}
+
+// readStartEnv reads the two settings of the start step: the wave and the image
+// of each Deployment in the new manifest.
+func readStartEnv(lookup func(string) (string, bool), cfg *KubeConfig) error {
+	if raw, ok := lookup(EnvOpenWaves); ok && strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &cfg.OpenWaves); err != nil {
+			return fmt.Errorf("%w: %s is not a JSON object of wave numbers", ErrUsage, EnvOpenWaves)
+		}
+		for name, n := range cfg.OpenWaves {
+			if n < 0 {
+				return fmt.Errorf("%w: %s: %s has a negative wave", ErrUsage, EnvOpenWaves, name)
+			}
+		}
+	}
+	if raw, ok := lookup(EnvOpenImages); ok && strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &cfg.OpenImages); err != nil {
+			return fmt.Errorf("%w: %s is not a JSON object of images", ErrUsage, EnvOpenImages)
+		}
+	}
+	return nil
 }
 
 // NewKubeFence is the fence and the opener for Kubernetes. It does no I/O.
@@ -325,6 +362,11 @@ type deployment struct {
 		Replicas *int `json:"replicas"`
 		Template struct {
 			Metadata objMeta `json:"metadata"`
+			Spec     struct {
+				Containers []struct {
+					Image string `json:"image"`
+				} `json:"containers"`
+			} `json:"spec"`
 		} `json:"template"`
 	} `json:"spec"`
 	Status struct {
@@ -360,6 +402,11 @@ type pod struct {
 
 type scaledObject struct {
 	Metadata objMeta `json:"metadata"`
+	Spec     struct {
+		ScaleTargetRef struct {
+			Name string `json:"name"`
+		} `json:"scaleTargetRef"`
+	} `json:"spec"`
 }
 
 func labelExempt(m objMeta) bool { return m.Labels[LabelExempt] == ExemptValue }
@@ -1015,6 +1062,12 @@ func (k *kubePlatform) open(ctx context.Context, env Env, saved []Item) error {
 		return err
 	}
 	ts := k.targets(saved)
+	// Nothing starts before every Deployment that is to start carries the new
+	// version: an old server on the converted database is the one thing that
+	// must never happen after the swap.
+	if err := k.checkVersions(ctx, ts); err != nil {
+		return err
+	}
 	if len(k.cfg.OpenReplicas) == 0 {
 		env.Log.WarnContext(ctx, "the new manifest gave no replica counts: the writers go back to the counts that were saved", "setting", EnvOpenReplicas)
 	}

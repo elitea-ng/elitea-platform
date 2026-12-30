@@ -1,0 +1,70 @@
+{{- if include "elitea.upgrade.enabled" . }}
+{{- /*
+  The start steps of the upgrade: `elitea-migrate upgrade start <wave>`, one Job
+  for each wave of the sync (issue 4982).
+
+  Why they exist. The fence holds every KEDA ScaledObject at zero with the
+  annotation autoscaling.keda.sh/paused-replicas. Argo CD calls a ScaledObject
+  with that annotation Suspended (the health script of keda.sh/ScaledObject,
+  Argo CD up to 3.x), and it waits for every object of a wave to be Healthy
+  before the next wave and before PostSync (gitops-engine pkg/sync/
+  sync_context.go: a running resource is waited for in a multi-step sync). So a
+  pause that only the PostSync open step lifts holds the sync, and the open
+  step never starts. The worker (wave 1) is ready only when elitea-main runs,
+  and elitea-main starts nowhere else. These hooks start the servers in the
+  order of the sync instead:
+
+    wave 0   elitea-main and every other Deployment that this chart applies in
+             wave 0 or earlier, and the pauses of their ScaledObjects;
+    wave 1   the worker.
+
+  Each one waits until its Deployments carry the image of this release
+  (ELITEA_UPGRADE_OPEN_IMAGES, compared exactly), scales them to what the
+  manifest renders, lifts the pause and waits for ready. It starts nothing of
+  another wave, so nothing it waits for needs a server that a later wave
+  starts: elitea-main is ready on the database and NATS alone, and the gateway,
+  DeepWiki and Inventory are in the same wave as elitea-main. The hook Job
+  itself depends on nothing of its own wave: its account, Role and binding are
+  PreSync hooks (wave -10), and it carries the exempt label, so the fence
+  neither stops it nor counts it.
+
+  Argo CD: Sync hooks in the wave of the servers, so each runs together with
+  the objects of its wave and ends before the next wave begins. Helm: post-
+  install and post-upgrade hooks in the weights 15 and 16, after the ScaledObject
+  hook of a first KEDA install (10) and before the open step (20). The PostSync
+  / weight 20 open step stays the end: it starts what is left, puts the
+  maintenance value back and writes the record.
+
+  With nothing recorded (a new install, a converted database, a sync that
+  needed no window) each Job does nothing and exits 0. Each is safe to repeat.
+*/ -}}
+{{- range $wave := (include "elitea.upgrade.startWaves" . | fromJsonArray) }}
+{{- $name := include "elitea.upgrade.fullname" (dict "ctx" $ "suffix" (printf "upgrade-start-%s" $wave)) }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "elitea.upgrade.labels" (dict "ctx" $ "component" "upgrade-start") | nindent 4 }}
+  annotations:
+    {{- include "elitea.upgrade.hookAnnotations" (dict "helm" "post-install,post-upgrade" "weight" (add 15 (int $wave) | toString) "wave" $wave "policy" "before-hook-creation" "argo" "Sync" "argoPolicy" "BeforeHookCreation") | nindent 4 }}
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 3600
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: elitea-upgrade
+          operator: In
+          values: [2, 3, 6, 7]
+  template:
+    metadata:
+      labels:
+        {{- include "elitea.upgrade.selectorLabels" (dict "ctx" $ "component" "upgrade-start") | nindent 8 }}
+    spec:
+      {{- include "elitea.upgrade.podSpec" (dict "ctx" $ "args" (list "start" $wave) "stored" false) | nindent 6 }}
+{{- end }}
+{{- end }}
