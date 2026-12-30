@@ -23,6 +23,7 @@ import { PERMISSIONS } from '@/shared/lib/permissions';
 import { server } from '@/test/setup';
 
 import { EntityLifecycleControls } from '../ui/EntityLifecycleControls';
+import { MAX_PERMISSION_CHECKS } from '../model/useCreatableProjects';
 import { EntityImportButton } from '../ui/EntityImportButton';
 import { EntityLifecycleMenu } from '../ui/EntityLifecycleMenu';
 import { useEntityImport } from '../model/useEntityLifecycle';
@@ -91,7 +92,7 @@ function controls(overrides: Partial<Parameters<typeof EntityLifecycleControls>[
 }
 
 /** A project owner's lifecycle rights. The generated default answers random names, which grant nothing. */
-const OWNER_GRANTS = [PERMISSIONS.applications.publish, 'models.applications.unpublish.post', PERMISSIONS.applications.fork];
+const OWNER_GRANTS = [PERMISSIONS.applications.publish, 'models.applications.unpublish.post', PERMISSIONS.applications.fork, PERMISSIONS.applications.create];
 
 function grant(names: readonly string[]): void {
   server.use(getPermissionListMockHandler(names.map((name) => ({ name, enabled: true }))));
@@ -620,6 +621,101 @@ describe('fork', () => {
     await user.click(screen.getByRole('button', { name: 'Fork' }));
 
     expect(await screen.findByTestId('lifecycle-notice')).toHaveTextContent('part of it was not copied');
+  });
+});
+
+/**
+ * #4975: a fork creates an application in the target project, so the dialog
+ * offers only the projects where the caller can create. A Viewer holds
+ * `fork.post` in a project and cannot create there.
+ */
+describe('the fork targets (#4975)', () => {
+  const TEAM = '00000005-0000-4000-8001-000000000000';
+  const VIEWED = '00000006-0000-4000-8001-000000000000';
+
+  function permissionsPerProject(byProject: Record<string, readonly string[]>): void {
+    server.use(
+      http.get(`${BASE}/auth/permissions/prompt_lib/:projectId`, ({ params }) =>
+        HttpResponse.json(
+          (byProject[String(params['projectId'])] ?? OWNER_GRANTS).map((name) => ({ name, enabled: true })),
+        ),
+      ),
+    );
+  }
+
+  async function openFork(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+  }
+
+  it('offers a project where the caller can create and not one where the caller is a Viewer', async () => {
+    permissionsPerProject({ [PROJECT]: OWNER_GRANTS, [TEAM]: OWNER_GRANTS, [VIEWED]: [PERMISSIONS.applications.fork] });
+    const user = userEvent.setup();
+    renderWithProviders(
+      controls({
+        projects: [
+          { id: TEAM, name: 'Team' },
+          { id: VIEWED, name: 'Read only' },
+        ],
+      }),
+    );
+    await openFork(user);
+    await waitFor(() => expect(screen.queryByTestId('fork-projects-checking')).not.toBeInTheDocument());
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+
+    expect(await screen.findByRole('option', { name: 'Team' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Read only' })).not.toBeInTheDocument();
+  });
+
+  it('says so when there is no project to copy to', async () => {
+    permissionsPerProject({ [PROJECT]: OWNER_GRANTS, [VIEWED]: [PERMISSIONS.applications.fork] });
+    const user = userEvent.setup();
+    renderWithProviders(controls({ projects: [{ id: VIEWED, name: 'Read only' }] }));
+    await openFork(user);
+    expect(await screen.findByTestId('fork-no-projects')).toBeInTheDocument();
+  });
+
+  it('keeps a project whose permissions could not be read, and the server decides', async () => {
+    server.use(
+      http.get(`${BASE}/auth/permissions/prompt_lib/:projectId`, ({ params }) =>
+        params['projectId'] === TEAM
+          ? HttpResponse.json({ error: 'boom' }, { status: 500 })
+          : HttpResponse.json(OWNER_GRANTS.map((name) => ({ name, enabled: true }))),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls({ projects: [{ id: TEAM, name: 'Team' }] }));
+    await openFork(user);
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    expect(await screen.findByRole('option', { name: 'Team' })).toBeInTheDocument();
+  });
+
+  it('reads no permission list beyond the bound and shows every project', async () => {
+    const many = Array.from({ length: MAX_PERMISSION_CHECKS + 1 }, (_, index) => ({
+      id: `0000${String(index + 10).padStart(4, '0')}-0000-4000-8001-000000000000`,
+      name: `Project ${String(index)}`,
+    }));
+    const user = userEvent.setup();
+    renderWithProviders(controls({ projects: many }));
+    await openFork(user);
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    expect(await screen.findAllByRole('option')).toHaveLength(many.length + 1);
+  });
+
+  it('shows a clear message when the server refuses the fork with 403', async () => {
+    server.use(
+      http.post(`${BASE}/elitea_core/fork/prompt_lib/:projectId`, () =>
+        HttpResponse.json({ error: 'insufficient permissions' }, { status: 403 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls({ projects: [{ id: TEAM, name: 'Team' }] }));
+    await openFork(user);
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Team' }));
+    await user.click(screen.getByRole('button', { name: 'Fork' }));
+
+    expect(await screen.findByTestId('fork-error')).toHaveTextContent('You cannot create in the chosen project');
   });
 });
 

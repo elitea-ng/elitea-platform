@@ -111,6 +111,21 @@ export function lifecycleErrorMessage(error: unknown): string {
   }
 }
 
+/**
+ * The text of a failed fork. A 403 here means the caller may not create in the
+ * chosen project (the route also needs `applications.create` there, #4975),
+ * not that publishing is blocked, so it has its own sentence.
+ */
+export function forkErrorMessage(error: unknown): string {
+  if (error instanceof EliteaApiError && error.failure.kind === 'http' && error.failure.status === 403) {
+    return t(
+      'features.agentLifecycle.error.forkForbidden',
+      'You cannot create in the chosen project. Ask a project admin for the permission to create, or choose another project.',
+    );
+  }
+  return lifecycleErrorMessage(error);
+}
+
 function transportFailureMessage(kind: 'auth' | 'network' | 'aborted'): string {
   switch (kind) {
     case 'auth':
