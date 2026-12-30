@@ -58,10 +58,7 @@ export default function DiscoverScreen() {
         bottomInset={bottomBarsClearance()}
         onOpen={(agent) => router.push({ pathname: '/discover/[id]', params: { id: String(agent.id) } })}
         onRetry={() => void agents.refetch()}
-        // The list is the screen's root scroll view (F1): iOS collapses the large title only when the
-        // first child is a scroll view adjusting its inset, and the collapsed inline title is what
-        // names the workspace host. While the title is expanded, WorkspacePill shows the host
-        // (both only with two or more workspaces).
+        // The bar has no title, so WorkspacePill names the workspace host (with two or more workspaces).
         header={<WorkspacePill />}
         refreshControl={<PullRefresh refetch={agents.refetch} />}
         loadingMore={agents.isFetchingNextPage}

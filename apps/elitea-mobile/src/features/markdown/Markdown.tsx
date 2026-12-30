@@ -11,6 +11,7 @@ import { SmoothHeight } from '@/features/markdown/SmoothHeight';
 import { withStableKeys } from '@/features/markdown/stableKeys';
 import { useSmoothText } from '@/features/markdown/useSmoothText';
 import { useShareOut } from '@/security/policy';
+import { useTextSelectable } from '@/security/textSelection';
 import type { LinkOpener } from '@/features/markdown/links';
 import { ramp } from '@/ui';
 
@@ -41,10 +42,11 @@ type Drawing = NonNullable<Parameters<typeof useMarkdown>[1]>;
 /** How the blocks are drawn: the safe renderer and the design's styles. */
 function useDrawing({ openLink, internalLink, renderDiagram }: Omit<MarkdownProps, 'value' | 'streaming'>): Drawing {
   const { colors, scheme } = useDesign();
-  const selectable = useShareOut();
+  const copyable = useShareOut();
+  const selectable = useTextSelectable();
   const renderer = useMemo(
-    () => new SafeRenderer({ openLink, chipStyle: { ...ramp.subheadline, color: colors.accent }, selectable, internalLink, renderDiagram }),
-    [openLink, colors.accent, selectable, internalLink, renderDiagram],
+    () => new SafeRenderer({ openLink, chipStyle: { ...ramp.subheadline, color: colors.accent }, selectable, copyable, internalLink, renderDiagram }),
+    [openLink, colors.accent, selectable, copyable, internalLink, renderDiagram],
   );
   // The type ramp, not the library's sizes: body text is the body role (17 pt on iOS), headings
   // step down the title roles, and every size scales with Dynamic Type / font scale.

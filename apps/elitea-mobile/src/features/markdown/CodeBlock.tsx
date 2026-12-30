@@ -23,11 +23,14 @@ export function CodeBlock({
   code,
   language,
   selectable,
+  copyable = selectable,
   draw,
 }: {
   code: string;
   language: string | null;
   selectable: boolean;
+  /** Has the copy button; default as `selectable`. */
+  copyable?: boolean;
   /** Draws the code while the answer grows inside this block (its newest words fade in). */
   draw?: (code: string, color: string) => ReactNode;
 }) {
@@ -52,7 +55,7 @@ export function CodeBlock({
         <Text variant="caption" tone="secondary" maxFontSizeMultiplier={FONT_SCALE.control} style={styles.language}>
           {language ?? 'Code'}
         </Text>
-        {selectable ? (
+        {copyable ? (
           <IconButton
             icon={copied ? 'check' : 'copy'}
             variant="plain"

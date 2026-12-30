@@ -233,9 +233,9 @@ message goes.
 ## 3. Chat list (tab 2, "Chats")
 
 ```
- (●) Chats                 [🔔³]        iOS large title, avatar in the leading slot, the bell;
- [Project ▾]                            Android: M3 top app bar. The project switcher is the
- [Chats | Local work]                   first line of the list; Chats / Local work where offered
+ (●)     [Project ▾]       [🔔³]        avatar, the project switcher in the middle, the bell. No
+ [Chats | Local work]                   title: the tab bar names the screen. (Large text: the switcher
+                                        is the list's first line.) Chats / Local work where offered
  PINNED
  ┌──────────────────────────────────┐   inset-grouped list (surface)
  │ [av] Q3 planning            9:41 │
@@ -423,7 +423,7 @@ G ──────────────────────────
 ## 6. Marketplace (tab 3)
 
 ```
- (●) Marketplace            [▦]        large title, avatar leading, the grid/list button
+ (●)                        [▦]        avatar leading, the grid/list button; no title
  [All] [Recent] [Favourites]           category chips (when there are two or more)
  ┌──────────────┐ ┌──────────────┐
  │ [icon 48]    │ │ [mark 48]    │     agent cards (glass, r22)
@@ -498,7 +498,7 @@ first-run error report notice. The screens and rows are unchanged.
  │ Keep chats offline      [on]     │
  │ Clear offline data           ›   │
  ABOUT
- │ About Elitea AI            ›   │  Elitea mark, version, privacy, support
+ │ About Elitea AI            ›   │  Elitea mark, version, privacy, support (only there)
  ┌──────────────────────────────────┐
  │           Sign out               │  danger text; confirm sheet explains the wipe
  └──────────────────────────────────┘

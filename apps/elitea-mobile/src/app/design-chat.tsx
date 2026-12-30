@@ -5,6 +5,7 @@ import { FlatList } from 'react-native';
 
 import { DesignProvider, useDesign } from '@/design/DesignProvider';
 import { AnswerActions } from '@/features/chat/actions/AnswerActions';
+import { MessageActionsSheet } from '@/features/chat/actions/MessageActionsSheet';
 import { planActions } from '@/features/chat/actions/messageActions';
 import { AssistantAvatar } from '@/features/chat/AssistantAvatar';
 import { AttachButton, AttachmentTrayView } from '@/features/chat/attachments/AttachmentTrayView';
@@ -94,6 +95,7 @@ function ChatPreview({ state, autoScan }: { state: PreviewState; autoScan: ScanF
   const showScanNote = (text: string) => showToast(text);
   const scanPreview = useScanPreview(state === 'scan', autoScan, showScanNote);
   const [draft, setDraft] = useState<{ text: string; key: number } | null>(null);
+  const [acting, setActing] = useState<ChatMessage | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const newest = SAMPLE_MESSAGES[SAMPLE_MESSAGES.length - 1];
   const rows: Row[] = [];
@@ -118,6 +120,12 @@ function ChatPreview({ state, autoScan }: { state: PreviewState; autoScan: ScanF
             design,
           ),
         }}
+      />
+      <MessageActionsSheet
+        message={acting}
+        plan={planActions(acting ?? SAMPLE_MESSAGES[0], { shareOut: true, contract13: false, online: true, canSpeak: true, canRegenerate: false })}
+        projectId={null}
+        onClose={() => setActing(null)}
       />
       <ThreadLayout
         renderTranscript={(composerHeight) =>
@@ -161,7 +169,7 @@ function ChatPreview({ state, autoScan }: { state: PreviewState; autoScan: ScanF
                     onOpenFile={() => {}}
                     tools={item.message.key === 'm2' ? SAMPLE_TOOLS : []}
                     onOpenTool={() => {}}
-                    onActions={() => {}}
+                    onActions={() => setActing(item.message)}
                     avatar={avatar}
                     actions={
                       <AnswerActions

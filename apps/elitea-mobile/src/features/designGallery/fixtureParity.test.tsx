@@ -28,7 +28,7 @@ describe('design-tab previews draw the real screens’ components (D2)', () => {
     ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /<WithMessageBar>/],
     ['(app)/(tabs)/discover/index.tsx', 'design-tabs/discover/index.tsx', /<WithMessageBar>/],
     ['(app)/(tabs)/(home)/index.tsx', 'design-tabs/home/index.tsx', /<WithMessageBar>/],
-    ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /<ProjectChip\b/],
+    ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /projectSwitcherOptions\(/],
     ['(app)/rename.tsx', 'design-rename.tsx', /<RenameView\b/],
     ['(app)/(tabs)/(home)/index.tsx', 'design-tabs/home/index.tsx', /<HomeView\b/],
     ['(app)/(tabs)/(home)/index.tsx', 'design-tabs/home/index.tsx', /homeHeaderOptions\(/],
@@ -99,8 +99,7 @@ describe('design-tab previews draw the real screens’ components (D2)', () => {
         screenshotsAllowed={false}
         securityFooter="Security settings: set by the workspace"
         onSwitchWorkspace={() => {}}
-        onPrivacy={() => {}}
-        onSupport={() => {}}
+        onAbout={() => {}}
         onLogOut={() => {}}
       />,
     );

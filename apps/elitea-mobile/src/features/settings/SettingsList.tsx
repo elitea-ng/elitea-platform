@@ -7,8 +7,6 @@ import { COPY_ADDRESS_ACTION, copyWorkspaceAddress, workspaceAddressTitle } from
 import { WorkspaceMark } from '@/features/workspaces/WorkspaceMark';
 import type { BrandImage } from '@/theme/brandPack';
 import { Avatar, Icon, ListRow, ListSection, SegmentedControl, Text } from '@/ui';
-import { SupportContactRow } from '@/features/settings/SupportContactRow';
-import type { SupportContact } from '@elitea/client-core/support';
 import { identity } from '@/config/identity';
 import type { ObjectId } from '@/api/ids';
 
@@ -48,16 +46,11 @@ export interface SettingsListProps {
   onWikis?: (() => void) | null;
   /** Opens Signed-in devices (a native sign-in, not a developer token); no row without it. */
   onDevices?: (() => void) | null;
-  /** Opens About Elitea AI (the Elitea mark, the version, the links). */
-  onAbout?: (() => void) | null;
+  /** Opens About Elitea AI: the version, the privacy policy and support are there, once. */
+  onAbout: () => void;
   /** The app's version, shown on the About row ("0.1.0"). */
   appVersion?: string | null;
   onSwitchWorkspace: () => void;
-  onPrivacy: () => void;
-  onSupport: () => void;
-  /** The IT support line (managed, else the workspace's); no row without it. */
-  supportContact?: SupportContact | null;
-  onSupportContact?: (() => void) | null;
   /** Development builds: the design gallery row. */
   onDesignGallery?: (() => void) | null;
   onLogOut: () => void;
@@ -92,10 +85,6 @@ export function SettingsList({
   onAbout,
   appVersion,
   onSwitchWorkspace,
-  onPrivacy,
-  onSupport,
-  supportContact = null,
-  onSupportContact = null,
   onDesignGallery,
   onLogOut,
 }: SettingsListProps) {
@@ -208,10 +197,7 @@ export function SettingsList({
       ) : null}
 
       <ListSection title="About">
-        {onAbout ? <ListRow icon="sparkles" title={`About ${identity.displayName}`} value={appVersion ?? null} onPress={onAbout} /> : null}
-        <ListRow icon="info" title="Privacy policy" onPress={onPrivacy} />
-        <ListRow icon="link" title="Support" onPress={onSupport} />
-        <SupportContactRow contact={supportContact} onPress={onSupportContact} />
+        <ListRow icon="info" title={`About ${identity.displayName}`} value={appVersion ?? null} onPress={onAbout} />
         {onDesignGallery ? <ListRow icon="palette" title="Design gallery" subtitle="Development builds only" onPress={onDesignGallery} /> : null}
       </ListSection>
 

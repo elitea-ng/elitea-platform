@@ -12,6 +12,8 @@ export interface SafeRendererOptions {
   chipStyle?: TextStyle;
   /** Text can be selected (the system Copy/Share menu); false when the workspace forbids sharing out. Default true. */
   selectable?: boolean;
+  /** Code has its copy button; default as `selectable`. */
+  copyable?: boolean;
   /**
    * An in-app link (the wiki reader's `wikipage:` citations, #3994 L9): when it answers a
    * handler for `href`, the link opens in the app through it instead of the browser rule.
@@ -39,6 +41,7 @@ export class SafeRenderer extends Renderer {
   private readonly allowHttp: boolean | undefined;
   private readonly chipStyle: TextStyle | undefined;
   private readonly textSelectable: boolean;
+  private readonly copyable: boolean;
   private readonly internalLink: SafeRendererOptions['internalLink'];
   private readonly renderDiagram: SafeRendererOptions['renderDiagram'];
   private keyCounter = 0;
@@ -46,6 +49,7 @@ export class SafeRenderer extends Renderer {
   constructor(options: SafeRendererOptions = {}) {
     super({ selectable: options.selectable ?? true });
     this.textSelectable = options.selectable ?? true;
+    this.copyable = options.copyable ?? this.textSelectable;
     this.openLink = options.openLink ?? confirmAndOpenLink;
     this.allowHttp = options.allowHttp;
     this.chipStyle = options.chipStyle;
@@ -103,6 +107,7 @@ export class SafeRenderer extends Renderer {
         code={text}
         language={language?.trim() || null}
         selectable={this.textSelectable}
+        copyable={this.copyable}
       />
     );
   }

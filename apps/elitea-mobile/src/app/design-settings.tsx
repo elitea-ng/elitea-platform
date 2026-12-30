@@ -46,8 +46,6 @@ export default function DesignSettingsPreview() {
         onAbout={() => router.push('/design-secondary?screen=about')}
         appVersion="0.1.0"
         onSwitchWorkspace={() => {}}
-        onPrivacy={() => {}}
-        onSupport={() => {}}
         onLogOut={() => {}}
       />
     </ScrollView>

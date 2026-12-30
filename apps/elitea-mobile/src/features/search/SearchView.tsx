@@ -69,9 +69,11 @@ export function SearchView({
       mark="small"
       title="Search chats and agents"
       body="Finds your chats by title or message, and agents in the Marketplace. Chats are searched on this device only."
+      // At the top: the keyboard and the search field over it cover the lower half of the screen.
+      style={styles.atTop}
     />
   ) : nothing ? (
-    <EmptyState mark="small" title={`Nothing found for “${query}”`} body="Try another word from a chat's title or messages, or an agent's name or description." />
+    <EmptyState mark="small" title={`Nothing found for “${query}”`} body="Try another word from a chat's title or messages, or an agent's name or description." style={styles.atTop} />
   ) : (
     <View style={[styles.note, { paddingHorizontal: margin }]}>
       <Text variant="subheadline" tone="secondary" testID="search-no-chats">
@@ -186,6 +188,7 @@ function GroupTitle() {
 }
 
 const styles = StyleSheet.create({
+  atTop: { justifyContent: 'flex-start' },
   note: { paddingTop: 4, paddingBottom: 12 },
   loading: { padding: 24 },
   error: { gap: 12, alignItems: 'flex-start', paddingHorizontal: 20, paddingBottom: 16 },

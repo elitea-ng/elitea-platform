@@ -7,6 +7,7 @@ import { useDesign } from '@/design/DesignProvider';
 import { HighlightedText } from '@/features/chat/HighlightedText';
 import type { ChatRole } from '@/features/chat/messageModel';
 import { useShareOut } from '@/security/policy';
+import { OwnLongPressMenu } from '@/security/textSelection';
 import { Avatar, Icon, ramp, Text } from '@/ui';
 
 /** The label over a message the signed-in user wrote: one source for the visible name line and the spoken label, in every state (sent, queued, live). */
@@ -82,7 +83,8 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const design = useDesign();
   const { colors, scheme, radius, space } = design;
-  const selectable = useShareOut();
+  // A long press opens the message's menu; its "Select text" selects a part.
+  const selectable = useShareOut() && !onActions;
   const mine = mineProp ?? role === 'user';
   const otherPerson = role === 'user' && !mine;
   // §4.6: the bubble tokens, not the accent, so a dark (and branded dark) user bubble is the
@@ -156,22 +158,24 @@ export function MessageBubble({
                   alignSelf: role === 'assistant' ? 'stretch' : 'flex-start',
                 },
           ]}>
-          {body}
-          {status ? (
-            <Text variant="footnote" accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_SCALE.body} color={quiet}>
-              {status}
-            </Text>
-          ) : null}
-          {error ? (
-            <View style={[styles.error, { backgroundColor: colors.dangerSoft, borderRadius: radius.sm }]}>
-              <Icon name="error" size={16} tone="danger" />
-              <Text variant="footnote" tone="danger" accessibilityRole="alert" maxFontSizeMultiplier={FONT_SCALE.body} style={styles.flex}>
-                {error}
+          <OwnLongPressMenu.Provider value={!!onActions}>
+            {body}
+            {status ? (
+              <Text variant="footnote" accessibilityLiveRegion="polite" maxFontSizeMultiplier={FONT_SCALE.body} color={quiet}>
+                {status}
               </Text>
-            </View>
-          ) : null}
-          {error ? <SupportReference supportRef={supportRef} /> : null}
-          {footer}
+            ) : null}
+            {error ? (
+              <View style={[styles.error, { backgroundColor: colors.dangerSoft, borderRadius: radius.sm }]}>
+                <Icon name="error" size={16} tone="danger" />
+                <Text variant="footnote" tone="danger" accessibilityRole="alert" maxFontSizeMultiplier={FONT_SCALE.body} style={styles.flex}>
+                  {error}
+                </Text>
+              </View>
+            ) : null}
+            {error ? <SupportReference supportRef={supportRef} /> : null}
+            {footer}
+          </OwnLongPressMenu.Provider>
         </Pressable>
         {actions}
       </View>

@@ -13,10 +13,10 @@ import { SAMPLE_CHATS, SAMPLE_ORIGIN, SAMPLE_PROJECT_NAME, SAMPLE_USER_NAME, sam
 import { sampleAvatarOptions } from '@/features/home/HeaderAvatar';
 import { WithMessageBar } from '@/features/messageBar/DockedMessageBar';
 import { notificationBellAction } from '@/features/notifications/NotificationBell';
-import { ProjectChip } from '@/features/projects/ProjectChip';
+import { projectSwitcherOptions } from '@/features/projects/ProjectChip';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
 import { bottomBarsClearance, headerActionOptions } from '@/ui';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 /**
  * Development builds only: the Chats tab chrome with sample conversations, drawn with the same
@@ -56,6 +56,7 @@ export default function DesignChatsPreview() {
     <WithMessageBar>
       <Stack.Screen
         options={{
+          ...projectSwitcherOptions(SAMPLE_PROJECT_NAME),
           ...sampleAvatarOptions(SAMPLE_USER_NAME, () => router.push('/design-settings')),
           ...headerActionOptions([{ ...notificationBellAction(3), onPress: () => router.push('/design-sheet') }], design),
         }}
@@ -67,12 +68,7 @@ export default function DesignChatsPreview() {
         actions={actions}
         bottomInset={bottomBarsClearance()}
         header={
-          <>
-            <View style={styles.project}>
-              <ProjectChip label={SAMPLE_PROJECT_NAME} />
-            </View>
-            <WorkspacePillView origin={SAMPLE_ORIGIN} image={null} brand={null} />
-          </>
+          <WorkspacePillView origin={SAMPLE_ORIGIN} image={null} brand={null} />
         }
         empty={<View />}
       />
@@ -85,7 +81,3 @@ export default function DesignChatsPreview() {
     </WithMessageBar>
   );
 }
-
-const styles = StyleSheet.create({
-  project: { paddingHorizontal: 8, alignItems: 'flex-start' },
-});

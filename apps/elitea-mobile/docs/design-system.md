@@ -461,7 +461,7 @@ The derived soft and bubble values pass too.
   - the lock screen
   - every approval card ("Running on acme.example.com")
   - with two or more workspaces on the device: every signed-in header, as text under the title,
-    and a pill under the large title of Chats and Marketplace. With one workspace these are
+    and a pill at the top of the Chats and Marketplace lists. With one workspace these are
     left out; the switcher is on Home and in Settings only.
 - The logo is never placed over or behind the Elitea mark, and the Elitea mark is never placed over
   the logo (§5).
@@ -907,15 +907,16 @@ Landed on `feat/redesign-shell`:
   (`az.appearance`) applied with `Appearance.setColorScheme`, so the native chrome follows it.
 - **Navigation.** Native tabs (Liquid Glass on iOS 26, minimising on scroll behind `TAB_BAR_MINIMIZES`,
   sidebar on iPad; M3 navigation bar with the `accentSoft` indicator on Android): Home, Chats,
-  Marketplace, Search (§4.12). Tab roots use large titles (`largeTitleOptions`) with the avatar
+  Marketplace, Search (§4.12). Chats and Marketplace have no title (`untitledTabOptions`: the tab
+  bar names them), Search has a large one (`largeTitleOptions`); each has the avatar
   (`HeaderAvatar`, opens Settings) in the leading slot; the Search tab has the native header search
   (`searchBarOptions`). Header
   actions are `headerActionOptions`: native SF Symbol bar buttons with system badges on iOS 26,
   48 dp icon buttons with in-frame badges on Android and older iOS. The project switcher
-  (`ProjectChip`, same chip on every platform: the project name and a chevron) used to take the
-  Chats bar's leading slot; the avatar has it now, and the chip is the first line of the Chats
-  list. The workspace host stays
-  visible: the inline title (`WorkspaceTitle`) or, on a screen with a large title, `WorkspacePill`
+  (`ProjectChip`, same chip on every platform: the project name and a chevron) is in the middle
+  of the Chats bar (`projectSwitcherOptions`); at accessibility text sizes it is the first line of
+  the list. The workspace host stays
+  visible: the inline title (`WorkspaceTitle`) or, on a tab, `WorkspacePill`
   (Settings is a pushed screen with the inline title, and its Workspace row). One title and one address per screen.
 - **Keyboard and insets.** The chat uses `react-native-keyboard-controller`'s
   `KeyboardAvoidingView` with `automaticOffset` (no hard-coded header offset); the composer
@@ -936,7 +937,7 @@ Landed on `feat/redesign-shell`:
   every component, with a preview scheme and sample brands (magenta, green, lemon) run through
   the real correction. `elitea://design-gallery?scheme=dark&brand=green` opens it directly.
   More `__DEV__` fixture routes: `/design-tabs/chats` (the native tab shell with sample
-  chats: large title, avatar, bar button with a badge, project switcher, workspace pill, the
+  chats: avatar, bar button with a badge, project switcher, workspace pill, the
   Message bar; the rows are the real `ConversationRow`), `/design-tabs/search` (the Search tab:
   the real `SearchView`, `?q=` runs the real on-device search), `/design-settings` (the real
   `SettingsList` with sample values, pushed from the sample avatar, so its screenshots show the
@@ -1012,7 +1013,9 @@ Landed on `feat/redesign-chat`:
   `allow_share_out`; like/dislike client contract 1.3 and a persisted answer (toggles, filled
   glyph in the accent; dislike opens the menu on the optional comment); regenerate only on the
   newest answer when the screen can. At accessibility sizes only "…" remains. Long press (or "…")
-  opens the full menu (`MessageActionsSheet` on `ActionMenu`: symbol rows, rating, comment).
+  opens the full menu (`MessageActionsSheet` on `ActionMenu`: symbol rows, rating, comment). The
+  message text is not selectable in place, because the system's Copy menu would open on top
+  (`OwnLongPressMenu`); "Select text" in the menu shows it with the selection handles.
 - **Markdown**: the type ramp and tokens (body 17 pt on iOS, headings on title roles, links in the
   accent); fenced code is `CodeBlock`: sunken card, language, sideways scroll, copy button only
   with share-out.
@@ -1067,8 +1070,8 @@ Landed on `feat/redesign-secondary`:
   ("Sep 25"), never a UTC ISO date. Empty: the mark and "You're all caught up". Error: no Elitea mark, Try again.
 - **Settings** (`SettingsList`): an account row (initials avatar, name, "Signed in to {host}"), the
   workspace row with its name over the host (never the name alone), Appearance, Security (device
-  lock, screenshots, **Signed-in devices**), Usage, Memory, About ("About Elitea AI" with the
-  version, privacy, support), and Log out & wipe as its own destructive row.
+  lock, screenshots, **Signed-in devices**), Usage, Memory, one About row ("About Elitea AI" with the
+  version; the privacy policy, Support and IT support are on that screen only), and Log out & wipe as its own destructive row.
 - **Signed-in devices** (`DevicesView`, `/devices`; `listNativeDevices` / `revokeNativeDevice`): this
   device apart with no sign-out of its own, the other devices with platform, app version and last
   activity; each has a visible **Sign out** button (its own accessibility element), with the swipe

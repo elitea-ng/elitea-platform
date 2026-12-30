@@ -20,7 +20,7 @@ import { selectChat, useSelectedChat } from '@/features/chats/selectedChat';
 import { isTwoPane, listPaneWidth, useScreenWidth } from '@/features/chats/twoPane';
 import { HANDOFF_CONTRACT } from '@/features/localWork/model';
 import { WithMessageBar } from '@/features/messageBar/DockedMessageBar';
-import { ProjectChip, useProjectLabel } from '@/features/projects/ProjectChip';
+import { ProjectChip, projectSwitcherOptions, useProjectLabel } from '@/features/projects/ProjectChip';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { WorkspacePill } from '@/features/workspaces/WorkspacePill';
 import { useCoarseClock } from '@/lib/useCoarseClock';
@@ -47,6 +47,7 @@ import { identity } from '@/config/identity';
  */
 export default function ConversationsScreen() {
   const design = useDesign();
+  const { accessibilityLayout } = design;
   const { colors } = design;
   const selection = useProjectSelection();
   const projectId = selection.projectId;
@@ -92,9 +93,8 @@ export default function ConversationsScreen() {
     [all, overlay, hidden, savedPinned, actionsAvailable, localWorkOnly, now],
   );
 
-  // Two panes share one navigation bar: an inline title there, so the bar keeps one height and
-  // the detail column (which starts under it) does not move while the list scrolls.
-  const header = <Stack.Screen options={{ headerLargeTitle: !twoPane }} />;
+  // At accessibility text sizes the switcher does not fit the bar: it is the list's first line.
+  const header = <Stack.Screen options={accessibilityLayout ? {} : projectSwitcherOptions(project)} />;
 
   if (selection.noProject) {
     return <StatusScreen title="No active project" body="Your account has no active project in this workspace." />;
@@ -147,10 +147,11 @@ export default function ConversationsScreen() {
         bottomInset={bottomBarsClearance()}
         header={
           <>
-            {/* The project switcher: it stood in the bar's leading slot, which is the avatar's now. */}
-            <View style={styles.project}>
-              <ProjectChip label={project} />
-            </View>
+            {accessibilityLayout ? (
+              <View style={styles.project}>
+                <ProjectChip label={project} />
+              </View>
+            ) : null}
             <WorkspacePill />
             {localWorkOffered ? (
               <View style={styles.filter}>

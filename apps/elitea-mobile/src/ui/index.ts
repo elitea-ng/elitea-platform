@@ -12,7 +12,7 @@ export { glassFill, glassMode, withAlpha, type GlassMode } from './glass';
 export { GlassSurface, type GlassSurfaceProps } from './GlassSurface';
 export { GradientBackground, gradientPoints } from './GradientBackground';
 export { haptic, type HapticEvent } from './haptics';
-export { headerActionOptions, iosMajor, largeTitleOptions, nativeHeaderItemLabel, searchBarOptions, type HeaderAction } from './header';
+export { headerActionOptions, iosMajor, largeTitleOptions, untitledTabOptions, nativeHeaderItemLabel, searchBarOptions, type HeaderAction } from './header';
 export { Icon, type IconProps } from './Icon';
 export { filledSymbol, ICONS, symbolFor, type IconName } from './icons';
 export { IconButton, type IconButtonProps, type IconButtonVariant } from './IconButton';
