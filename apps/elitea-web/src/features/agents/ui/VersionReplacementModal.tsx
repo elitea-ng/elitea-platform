@@ -155,7 +155,7 @@ export function VersionReplacementModal({
       slotProps={{ paper: { sx: paperSx } }}
     >
       {/* Text directly in DialogTitle (the `<h2>`; MuiDialogTitle sets
-          headingMedium + text.secondary): an inner heading-variant Typography
+          its font and its colour): an inner heading-variant Typography
           would nest a second `<h2>` inside it. */}
       <DialogTitle>
         {t('features.agents.versionReplacementModal.title', 'Version in use')}

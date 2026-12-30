@@ -104,9 +104,8 @@ export interface YamlCodeEditorProps {
  *    banned-function list too. Within this scope, the best available fix is
  *    a second, independent visual cue: a solid `border.error`-coloured left
  *    border (`rgba(215,22,22,0.4)` in both schemes, already a vetted token,
- *    already used the same way elsewhere in this app — e.g.
- *    `shared/ui/Token/Token.tsx`'s `0.1875rem solid
- *    theme.vars.palette.border.lines` accent) stacked on the existing
+ *    already used the same way elsewhere in this app — e.g. the
+ *    `0.1875rem` accent of `shared/ui/Token/Token.tsx`) stacked on the existing
  *    background wash. This restores a strong, unambiguous "this line is
  *    wrong" signal without a raw literal and without touching the shared
  *    token file. The literal 0.20-alpha-equivalent fix — a new
