@@ -13,6 +13,14 @@ import { chosenRowFill } from '../lib/rowFill';
 import { renderWithTheme } from '../lib/testTheme';
 import { DataTable, gridRowPlateSx, plainTableSx } from '.';
 
+/** Every value the rules that match an element declare for a property: jsdom computes no border that reads a `var()`. */
+const declared = (element: Element, property: string): string[] =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.getPropertyValue(property) !== '')
+    .filter((rule) => element.matches(rule.selectorText))
+    .map((rule) => rule.style.getPropertyValue(property));
+
 describe('plainTableSx', () => {
   it('gives a classic table the quiet header and the row rule of a DataTable', () => {
     renderWithTheme(
@@ -43,9 +51,9 @@ describe('plainTableSx', () => {
     // No box: one rule under the header, no fill and no rounded frame.
     const header = shared.parentElement as HTMLElement;
     for (const element of [plain, header]) {
-      expect(getComputedStyle(element).borderBottom).toBe('0.0625rem solid var(--el-palette-role-border)');
+      expect(declared(element, 'border-bottom')).toContain('0.0625rem solid var(--el-palette-role-border)');
       expect(getComputedStyle(element).backgroundColor).not.toContain('role-hover');
-      expect(getComputedStyle(element).borderTopStyle).not.toBe('solid');
+      expect(declared(element, 'border')).toEqual([]);
     }
   });
 
