@@ -1,5 +1,5 @@
 /**
- * F1: "every signed-in header shows the active workspace's host" (docs/design.md). On iOS a
+ * F1: with two or more workspaces, "every signed-in header shows the active workspace's host" (docs/design.md). On iOS a
  * large title hides the inline WorkspaceTitle (host + mark) until it collapses, and it collapses
  * only when the screen's root is a scroll view adjusting its content inset. So every tab root
  * with a large title must (1) be rooted in such a scroll view and (2) show the host while the

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
 import { useArchivedConversations } from '@/api/queries/archivedConversations';
 import { flattenConversationPages } from '@/api/queries/conversations';
 import { StatusScreen } from '@/components/StatusScreen';
+import { PullRefresh } from '@/components/PullRefresh';
 import { useDesign } from '@/design/DesignProvider';
 import { ACTION_REFUSED_BODY, ACTION_RETRY_BODY, actionFailedTitle } from '@/features/chats/actionCopy';
 import { buildArchivedRows } from '@/features/chats/chatListModel';
@@ -96,7 +97,7 @@ export function ArchivedChatsView() {
       onOpen={(row) => router.push({ pathname: '/c/[id]', params: { id: String(row.id) } })}
       actions={actions}
       refreshControl={
-        <RefreshControl refreshing={archived.isRefetching && !archived.isFetchingNextPage} onRefresh={() => void archived.refetch()} tintColor={colors.accent} />
+        <PullRefresh refetch={archived.refetch} />
       }
       onEndReached={() => {
         if (archived.hasNextPage && !archived.isFetchingNextPage) void archived.fetchNextPage();

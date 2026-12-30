@@ -47,12 +47,16 @@ describe('HITL card', () => {
     expect(screen.queryByText(/^Goes to:/)).toBeNull();
   });
 
-  it('masks the tool arguments until a value is tapped', async () => {
-    await renderCard(golden('python', 'hitl_interrupt'));
-    await fireEvent.press(await screen.findByText('Arguments (1)'));
-    expect(screen.getByLabelText('branch, hidden. Tap to show.')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('branch, hidden. Tap to show.'));
-    expect(screen.getByLabelText('branch: old')).toBeTruthy();
+  it('shows the tool arguments, and hides a secret until it is tapped', async () => {
+    const pause = golden('python', 'hitl_interrupt');
+    if (pause.kind !== 'hitl') throw new Error('the golden is a HITL pause');
+    await renderCard({ ...pause, interrupts: pause.interrupts.map((i) => ({ ...i, toolArgs: { branch: 'old', api_key: 'k-123', body: 'b'.repeat(400) } })) });
+    expect(await screen.findByText('branch: old')).toBeTruthy();
+    expect(screen.queryByText(/k-123/)).toBeNull();
+    await fireEvent.press(screen.getByLabelText('api_key, hidden. Tap to show.'));
+    expect(screen.getByLabelText('api_key: k-123')).toBeTruthy();
+    // A long value says that it is cut.
+    expect(screen.getByText('Show all 400 characters')).toBeTruthy();
   });
 
   it('edits the arguments as JSON and sends them as text', async () => {

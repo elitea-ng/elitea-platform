@@ -3,21 +3,17 @@ import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useMessageTraceDetail, type PersistedToolStep } from '@/api/queries/messageTraces';
+import { isPersistedStep, useMessageTraceDetail } from '@/api/queries/messageTraces';
 import { useDesign } from '@/design/DesignProvider';
 import { useModalAnimation } from '@/features/a11y/motion';
 import { toolLabel } from '@/features/chat/ToolCalls';
 import { prettyJson, type ToolStep } from '@/features/chat/toolActivity';
 import { useShareOut } from '@/security/policy';
 import { LockAwareModal } from '@/security/lock/LockAwareModal';
-import { Button, haptic, Icon, SegmentedControl, Text } from '@/ui';
+import { Button, haptic, Icon, SegmentedControl, Text, uiPlatform } from '@/ui';
 import type { ObjectId } from '@/api/ids';
 
 type Tab = 'input' | 'output';
-
-function isPersisted(step: ToolStep): step is PersistedToolStep {
-  return typeof (step as Partial<PersistedToolStep>).traceId === 'number';
-}
 
 /**
  * One tool call's inputs and output, in a sheet: Input/Output tabs,
@@ -38,16 +34,17 @@ export function ToolDetailSheet({ step, projectId, onClose }: { step: ToolStep |
 function SheetBody({ step, projectId, onClose }: { step: ToolStep; projectId: ObjectId | null; onClose: () => void }) {
   const design = useDesign();
   const { colors, radius } = design;
+  // An iOS page sheet starts below the status bar: its inset would be an empty band.
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>(step.status === 'error' ? 'output' : 'input');
   const [copied, setCopied] = useState(false);
-  const detail = useMessageTraceDetail(projectId, isPersisted(step) ? step : null);
+  const detail = useMessageTraceDetail(projectId, isPersistedStep(step) ? step : null);
   const remote = detail.data ?? null;
 
-  const inputs = isPersisted(step) ? (remote?.inputs ?? null) : step.inputs;
-  const inputsCut = isPersisted(step) ? (remote?.inputsTruncated ?? false) : step.inputsTruncated;
-  const outputText = step.status === 'error' ? step.error : isPersisted(step) ? (remote?.output ?? null) : step.output;
-  const outputCut = isPersisted(step) ? (remote?.outputTruncated ?? false) : step.outputTruncated;
+  const inputs = isPersistedStep(step) ? (remote?.inputs ?? null) : step.inputs;
+  const inputsCut = isPersistedStep(step) ? (remote?.inputsTruncated ?? false) : step.inputsTruncated;
+  const outputText = step.status === 'error' ? step.error : isPersistedStep(step) ? (remote?.output ?? null) : step.output;
+  const outputCut = isPersistedStep(step) ? (remote?.outputTruncated ?? false) : step.outputTruncated;
 
   const text = tab === 'input' ? inputs : outputText;
   const shown = text === null ? null : prettyJson(text);
@@ -62,19 +59,19 @@ function SheetBody({ step, projectId, onClose }: { step: ToolStep; projectId: Ob
         : 'The tool has not run: it waits for your approval.'
       : null,
   ].filter((b): b is string => b !== null);
-  const loading = isPersisted(step) && detail.isLoading;
+  const loading = isPersistedStep(step) && detail.isLoading;
   // allow_share_out off: no Copy, and no system selection menu either.
   const shareOut = useShareOut();
   const empty = loading
     ? null
     : detail.error
       ? "Couldn't load this tool call."
-      : remote === null && isPersisted(step)
+      : remote === null && isPersistedStep(step)
         ? 'Not available on this workspace.'
         : 'Nothing to show.';
 
   return (
-    <View style={[styles.sheet, { backgroundColor: colors.elevated, paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
+    <View style={[styles.sheet, { backgroundColor: colors.elevated, paddingTop: uiPlatform === 'ios' ? 20 : Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={styles.header}>
         <View style={styles.flex}>
           <Text variant="title3" heading numberOfLines={design.accessibilityLayout ? undefined : 2}>

@@ -1,4 +1,3 @@
-import { clipToLimit, NAME_MAX_LENGTH } from '@elitea/client-core/limits';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
@@ -109,14 +108,22 @@ export class StartModelConversationError extends Error {
   }
 }
 
+/**
+ * The name of a chat before it has one. The web app uses the same, so either client gives the chat
+ * its title after the first answer (`useAutoConversationName`).
+ */
+export const NEW_CHAT_NAME = 'New Chat';
+
 /** Creates a private conversation with `model`; returns its id (route reference). */
 export async function startConversationWithModel(
   projectId: ObjectId,
   model: ChatModel,
+  /** A toolkit the chat starts with (the person's default web search). */
+  toolkitId: ObjectId | null = null,
   client: ApiClient = sessionApiClient(),
 ): Promise<{ id: ObjectId }> {
   const body: CreateConversationRequest = {
-    name: clipToLimit(model.displayName, NAME_MAX_LENGTH),
+    name: NEW_CHAT_NAME,
     is_private: true,
     participants: [
       {
@@ -131,6 +138,7 @@ export async function startConversationWithModel(
           },
         },
       },
+      ...(toolkitId === null ? [] : [{ entity_name: 'toolkit' as const, entity_meta: { id: toolkitId, project_id: projectId } }]),
     ],
   };
   const created = await unwrap(

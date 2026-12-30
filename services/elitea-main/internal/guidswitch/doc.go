@@ -29,6 +29,9 @@
 //     tables are still converted. It is also the number-to-GUID record of
 //     decision 10.
 //  3. Plug-in steps in Options.Before (for example closing paused runs).
+//     After them the step "orphans" (orphans.go) removes the rows of shared tables
+//     whose rule is remove-row, with the rows of other shared tables that belong
+//     to them, while the foreign keys still tell which ones do.
 //  4. drop. Every foreign key and check constraint that touches a moving
 //     column, every trigger and index whose definition names one, and every
 //     view that depends on one is written to elitea_switch.saved and dropped.
@@ -308,7 +311,10 @@
 //   - set-empty: a scalar becomes NULL (the column must allow it, else the run
 //     stops with the column named), an array becomes empty, a JSON value
 //     becomes null. A person who is gone and whom a column must name (NOT NULL,
-//     with the check "the id is positive") gets a GUID of the kind deleted_user;
+//     with the check "the id is positive") gets a GUID of the kind deleted_user.
+//     A column that can be NULL stays filled when a check ties it to other
+//     columns (keepsFilled): a person gets the same GUID of deleted_user, another
+//     object a GUID that names nothing, and 0 the empty GUID;
 //   - remove-element: the element leaves its array;
 //   - none: the run stops and names the column, the number and the number of
 //     rows. This is the "number left at a known path" rule;

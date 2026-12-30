@@ -1,5 +1,5 @@
 import { CAP_ASK_ADMIN, blockedNoticeLines } from '@/features/chat/blockedNotice';
-import { agentParticipant, agentsCanJoin, chatTarget, conversationWebUrl, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
+import { agentParticipant, chatTarget, conversationWebUrl, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
 import { gid } from '@/test/ids';
 
 const participants = [
@@ -157,8 +157,8 @@ describe('chatTarget', () => {
     }
   });
 
-  it('toolkits next to an agent stay read-only, with the reason', () => {
-    expect(chatTarget({ participants: [user, agent(2, 'Research'), toolkit] })).toEqual({ ok: false, reason: 'toolkit_agent' });
+  it('toolkits next to an agent are fine: the agent gets them too', () => {
+    expect(chatTarget({ participants: [user, agent(2, 'Research'), toolkit] })).toMatchObject({ ok: true, kind: 'agent', name: 'Research' });
   });
 
   it('toolkits in a model chat are fine: the model gets them as tools', () => {
@@ -318,7 +318,6 @@ describe('a deleted toolkit (issue 4081)', () => {
   it('does not lock a chat with an agent, and is named', () => {
     const detail = { participants: [user, agent, deleted] };
     expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'agent', participantId: gid(6) });
-    expect(agentsCanJoin(detail)).toBe(true);
     expect(deletedToolkitsNotice(detail)).toBe('Deleted from the project: Jira. Agents answer without the deleted toolkits.');
   });
 
@@ -336,28 +335,6 @@ describe('conversationWebUrl (issue 4458)', () => {
   it('falls back to the id, and gives nothing before the chat is read', () => {
     expect(conversationWebUrl('https://elitea.example', gid(3), { id: gid(7) })).toBe(`https://elitea.example/app/${gid(3)}/chat/${gid(7)}`);
     expect(conversationWebUrl('https://elitea.example', gid(3), undefined)).toBeNull();
-  });
-});
-
-describe('agentsCanJoin', () => {
-  const user = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) } };
-  const dummy = { id: gid(4), entity_name: 'dummy', entity_meta: {}, entity_settings: {}, meta: {} };
-  const toolkit = { id: gid(5), entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira' } };
-
-  it('a model chat without toolkits can take an agent', () => {
-    expect(agentsCanJoin({ participants: [user, dummy] })).toBe(true);
-  });
-
-  it('a model chat with a toolkit cannot: adding one would lock the conversation (toolkit next to agent)', () => {
-    const detail = { participants: [user, dummy, toolkit] };
-    expect(agentsCanJoin(detail)).toBe(false);
-    // What adding the agent would have led to:
-    const withAgent = { participants: [...detail.participants, { id: gid(6), entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } }] };
-    expect(chatTarget(withAgent)).toEqual({ ok: false, reason: 'toolkit_agent' });
-  });
-
-  it('no conversation read yet: no', () => {
-    expect(agentsCanJoin(undefined)).toBe(false);
   });
 });
 

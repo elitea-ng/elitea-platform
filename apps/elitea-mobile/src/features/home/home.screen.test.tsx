@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { DesignProvider } from '@/design/DesignProvider';
-import { firstNameOf, HOME_TITLE_AFTER, HomeView, homeHeaderOptions, homeScrollState, type HomeViewProps } from '@/features/home/HomeView';
+import { firstNameOf, HOME_TITLE_AFTER, HomeView, homeHeaderOptions, homeScrollState, homeTitleWidth, type HomeViewProps } from '@/features/home/HomeView';
 import { GALLERY_BRANDS } from '@/features/designGallery/DesignGallery';
 import { markTint, scaledMarkSize, WorkspaceMark } from '@/features/workspaces/WorkspaceMark';
 import { workspacePillLines } from '@/features/workspaces/WorkspacePill';
@@ -24,8 +24,8 @@ function props(over: Partial<HomeViewProps> = {}): HomeViewProps {
     onWorkspace: jest.fn(),
     offline: false,
     recents: [
-      { id: gid(1), title: 'Elitea launch planning', age: '12m' },
-      { id: gid(2), title: '', age: '3h' },
+      { id: gid(1), name: 'Elitea launch planning', updated_at: '2026-10-07T11:48:00Z', age: '12m' },
+      { id: gid(2), name: '', updated_at: '2026-10-07T09:00:00Z', age: '3h' },
     ],
     recentsFailed: false,
     onRetry: jest.fn(),
@@ -61,34 +61,32 @@ describe('Home (docs/screens.md §2)', () => {
     expect(workspacePillLines('acme.elitea.ai', 'Acme Corp AI', null)).toEqual({ title: 'Acme Corp AI', caption: 'acme.elitea.ai' });
   });
 
-  it('offers New chat, Discover, Dictate and Attach as cards, each one button with a hint', async () => {
+  it('has one Message entry that opens New chat, and chips for dictate, photo, file and the Marketplace', async () => {
     const p = props();
     await render(<HomeView {...p} />);
-    for (const [id, handler] of [
-      ['new', p.onNewChat],
-      ['discover', p.onDiscover],
-      ['voice', p.onVoice],
-      ['attach', p.onAttachFile],
+    const message = screen.getByTestId('home-message');
+    expect(message.props.accessibilityHint).toBeTruthy();
+    await fireEvent.press(message);
+    expect(p.onNewChat).toHaveBeenCalledTimes(1);
+    for (const [name, handler] of [
+      ['Dictate', p.onVoice],
+      ['Ask about a photo', p.onAttachPhoto],
+      ['Ask about a file', p.onAttachFile],
+      ['Marketplace', p.onDiscover],
     ] as const) {
-      const card = screen.getByTestId(`home-card-${id}`);
-      expect(card.props.accessibilityHint).toBeTruthy();
-      await fireEvent.press(card);
-      expect(handler).toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole('button', { name }));
+      expect(handler).toHaveBeenCalledTimes(1);
     }
   });
 
-  it('leads the chips with "Choose an agent" as an action, not a selected filter (F3)', async () => {
-    const p = props();
-    await render(<HomeView {...p} />);
-    const chip = screen.getByRole('button', { name: 'Choose an agent' });
-    expect(chip.props.accessibilityState?.selected).toBe(false);
-    await fireEvent.press(chip);
-    expect(p.onNewChat).toHaveBeenCalled();
+  it('no longer repeats the actions as cards or a "Choose an agent" chip', async () => {
+    await render(<HomeView {...props()} />);
+    for (const id of ['new', 'discover', 'voice', 'attach']) expect(screen.queryByTestId(`home-card-${id}`)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Choose an agent' })).toBeNull();
   });
 
   it('hides Dictate where the device cannot dictate on-device', async () => {
     await render(<HomeView {...props({ onVoice: null })} />);
-    expect(screen.queryByTestId('home-card-voice')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
   });
 
@@ -102,19 +100,30 @@ describe('Home (docs/screens.md §2)', () => {
     expect(p.onSeeAll).toHaveBeenCalled();
   });
 
+  it('gives a recent chat the actions of the Chats tab: screen reader actions and the long-press menu', async () => {
+    const actions = { onDelete: jest.fn(async () => true), onToggleArchive: jest.fn(), onRename: jest.fn() };
+    await render(<HomeView {...props({ actions })} />);
+    const row = screen.getByTestId(`home-recent-${gid(1)}`);
+    expect(row.props.accessibilityActions.map((a: { name: string }) => a.name)).toEqual(['rename', 'archive', 'delete']);
+    await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'archive' } });
+    expect(actions.onToggleArchive).toHaveBeenCalledWith(expect.objectContaining({ id: gid(1) }));
+    await fireEvent(row, 'longPress');
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+    expect(actions.onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: gid(1) }));
+  });
+
   it('with no chats yet shows the Elitea mark empty state, without a second New chat under the tab bar (and no See all)', async () => {
     await render(<HomeView {...props({ recents: [] })} />);
     expect(screen.getByRole('header', { name: 'Ask me anything' })).toBeTruthy();
-    // Only the New chat card: the empty state has no button of its own (EH-4).
-    expect(screen.getAllByRole('button', { name: 'New chat' })).toHaveLength(1);
+    // Only the Message entry: the empty state has no button of its own (EH-4).
+    expect(screen.getAllByTestId('home-message')).toHaveLength(1);
     expect(screen.queryByTestId('home-see-all')).toBeNull();
   });
 
   it('with no active project explains why instead of offering cards that dead-end (F1)', async () => {
     await render(<HomeView {...props({ noProject: true, recents: [] })} />);
     expect(screen.getByRole('header', { name: 'No active project' })).toBeTruthy();
-    expect(screen.queryByTestId('home-card-new')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Choose an agent' })).toBeNull();
+    expect(screen.queryByTestId('home-message')).toBeNull();
     expect(screen.queryByRole('header', { name: 'Recent chats' })).toBeNull();
     // The workspace pill stays: it is the way to another project or workspace.
     expect(screen.getByText('acme.elitea.ai')).toBeTruthy();
@@ -141,11 +150,30 @@ describe('Home navigation bar (§4.1)', () => {
     expect(homeHeaderOptions(design, { ...base, collapsed: true }, 'ios').headerTitle).toBe('Home');
   });
 
-  it('gives the bar its material as soon as the content moves, the title only once it has collapsed', () => {
-    expect(homeHeaderOptions(design, { ...base, collapsed: false }, 'ios').headerBlurEffect).toBeUndefined();
-    expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, 'ios').headerBlurEffect).toBe('systemChromeMaterial');
+  it('has the workspace switcher in the middle of the bar, at rest and scrolled', async () => {
+    const onWorkspace = jest.fn();
+    const workspace = { origin: 'https://acme.elitea.ai', name: 'Acme', logoMark: null, brand: null };
+    for (const collapsed of [false, true]) {
+      const options = homeHeaderOptions(design, { ...base, collapsed, workspace, project: 'My project', onWorkspace, titleMaxWidth: 240 }, 'ios');
+      expect(options.headerTitleAlign).toBe('center');
+      const title = options.headerTitle as (props: object) => ReactElement;
+      const view = await render(title({}));
+      expect(screen.getByText('Acme · My project')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('workspace-pill'));
+      await view.unmount();
+    }
+    expect(onWorkspace).toHaveBeenCalledTimes(2);
+    // Room for the avatar and the bell on a phone; never wider than a pill on a tablet.
+    expect(homeTitleWidth(393)).toBe(233);
+    expect(homeTitleWidth(1024)).toBe(320);
+  });
+
+  it('gives the bar its ground as soon as the content moves, the title only once it has collapsed', () => {
+    for (const platform of ['ios', 'android'] as const) {
+      expect(homeHeaderOptions(design, { ...base, collapsed: false }, platform).headerStyle).toEqual({ backgroundColor: 'transparent' });
+      expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, platform).headerStyle).toEqual({ backgroundColor: design.colors.background });
+    }
     expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, 'ios').headerTitle).toBe('');
-    expect(homeHeaderOptions(design, { ...base, collapsed: false, scrolled: true }, 'android').headerStyle).toEqual({ backgroundColor: design.colors.background });
   });
 
   it('measures the scroll from the resting offset under the automatic iOS inset (EH-1)', () => {

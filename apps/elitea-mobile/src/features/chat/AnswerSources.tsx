@@ -3,7 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useCitedEntities, type PersistedToolStep } from '@/api/queries/messageTraces';
+import { isPersistedStep, useCitedEntities } from '@/api/queries/messageTraces';
 import { useDesign } from '@/design/DesignProvider';
 import { chatSources, liveCitedEntities, type ChatSource, type CitedEntity } from '@/features/chat/chatSources';
 import type { ToolStep } from '@/features/chat/toolActivity';
@@ -87,12 +87,10 @@ export function LiveAnswerSources({ text, steps }: { text: string; steps: readon
   return <SourceChips sources={sources} />;
 }
 
-const isPersisted = (step: ToolStep): step is PersistedToolStep => typeof (step as Partial<PersistedToolStep>).traceId === 'number';
-
 /** A stored answer's sources: its Inventory citations are read from the trace once (the step list carries no output). */
 export function StoredAnswerSources({ text, steps, projectId, online }: { text: string; steps: readonly ToolStep[]; projectId: ObjectId | null; online: boolean }) {
   const origin = useSession((s) => s.serverOrigin);
-  const stored = useMemo(() => steps.filter(isPersisted), [steps]);
+  const stored = useMemo(() => steps.filter(isPersistedStep), [steps]);
   const cited = useCitedEntities(projectId, stored, online);
   const entities: CitedEntity[] = useMemo(() => [...liveCitedEntities(steps), ...(cited.data ?? [])], [steps, cited.data]);
   const sources = useMemo(() => chatSources(text, steps, entities, origin), [text, steps, entities, origin]);

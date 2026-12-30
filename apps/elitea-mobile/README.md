@@ -96,7 +96,7 @@ npm test             # jest (jest-expo preset)
 npx expo-doctor      # dependency and config health
 ```
 
-The app is on Expo SDK 58 (React Native 0.88 release candidate). `.npmrc` sets
+The app is on Expo SDK 58 (React Native 0.88; every native library in the version `expo/bundledNativeModules.json` names). `.npmrc` sets
 `legacy-peer-deps=true` because the SDK's own peer ranges disagree with its
 prerelease React Native and worklets versions; the file explains when to drop it.
 `jest` and `@types/jest` are excluded from `expo install --check` and expo-doctor

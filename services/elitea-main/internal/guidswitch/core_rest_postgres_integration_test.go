@@ -28,6 +28,9 @@ import (
 const marketplaceRows = `
 INSERT INTO p_2.skills (name, description, owner_id, author_id) VALUES ('twin-skill', 'd', 1, 1);
 INSERT INTO p_2.skill_versions (skill_id, name, instructions, author_id) VALUES (1, 'base', 'i', 1);
+-- The publish writes the source on the twin.
+UPDATE p_2.applications SET shared_owner_id = 1, shared_id = 1 WHERE id = 1;
+UPDATE p_2.skills SET shared_owner_id = 1, shared_id = 1 WHERE id = 1;
 -- realRows already made team 1 (of project 2): these two are teams 2 and 3 of project 1.
 INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 't1', 1), (1, 't2', 1);
 
@@ -301,8 +304,8 @@ func TestTheSwitchTakesTheLowestProjectWhenTwoFitTheTwinsEqually(t *testing.T) {
 	pool := realDatabase(t)
 	ctx := context.Background()
 	exec(t, pool, `
-INSERT INTO p_1.applications (name, owner_id) VALUES ('a1', 1);
-INSERT INTO p_2.applications (name, owner_id) VALUES ('b1', 1);
+INSERT INTO p_1.applications (name, owner_id, shared_owner_id, shared_id) VALUES ('a1', 1, 1, 1);
+INSERT INTO p_2.applications (name, owner_id, shared_owner_id, shared_id) VALUES ('b1', 1, 1, 1);
 INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
 INSERT INTO p_2.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 1, 1, 1, 'l');
@@ -335,7 +338,7 @@ func TestAGivenPublicProjectThatHoldsFewerTwinsIsStillRefused(t *testing.T) {
 	pool := realDatabase(t)
 	ctx := context.Background()
 	exec(t, pool, `
-INSERT INTO p_1.applications (name, owner_id) VALUES ('a1', 1);
+INSERT INTO p_1.applications (name, owner_id, shared_owner_id, shared_id) VALUES ('a1', 1, 1, 1);
 INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 1, 1, 1, 'l');
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES (1, 1, 'v1', decode(repeat('01', 32), 'hex'), '{}');`)

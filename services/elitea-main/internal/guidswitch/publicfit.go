@@ -16,8 +16,9 @@ import (
 // ELITEA_AI_PROJECT_ID) is not the one that holds the twins, no twin matches and
 // every version would get a GUID of its own, and the link between a listing and
 // its agent would be lost without a word. So the project that is given is
-// compared with the data, before the first change (the check, the preflight) and
-// again in the map step.
+// compared with the data, before the platform stops (the check of the running
+// database), before the first change (the check, the preflight) and again in the
+// map step.
 
 // readQuerier is what the reads need; a pool and a transaction have it.
 type readQuerier interface {
@@ -83,25 +84,60 @@ func sortCandidates(found []twinCandidate) {
 	})
 }
 
-// candidatesFromMap reads the candidates from the map (the map step).
-func candidatesFromMap(ctx context.Context, q readQuerier) ([]twinCandidate, error) {
-	rows, err := q.Query(ctx, `
-SELECT twin.project_id, count(*)
-  FROM `+listingVersionsTable+` AS v
-  JOIN `+listingsTable+` AS l ON l.id = v.listing_id AND l.entity_id IS NOT NULL
-  JOIN elitea_switch.guid_map AS twin ON twin.old_id = v.version_id
-   AND twin.kind = CASE l.kind WHEN 'agent' THEN 'agent_version' WHEN 'skill' THEN 'skill_version' END
- GROUP BY twin.project_id`)
+// twinCandidates counts, for every project, the listed versions that have their
+// twin in it. A twin is a version of the LISTED agent or skill, and that agent or
+// skill says that it was published from the source of the listing: the publish
+// writes shared_owner_id and shared_id on the twin, and the listing holds the same
+// two values. Numbers alone prove nothing. Every project counts its agents and its
+// versions from 1, so a busy project has the number of nearly every version, and
+// also the PAIR of the agent and the version whenever its agents have one version
+// each. It would then hold more "twins" than the public project.
+//
+// It reads the tables while they still hold numbers: before the switch, and in
+// the map step, which runs before any column is converted.
+func twinCandidates(ctx context.Context, db readQuerier) ([]twinCandidate, error) {
+	projects, err := projectNumbers(ctx, db)
 	if err != nil {
-		return nil, fmt.Errorf("find the public project: %w", err)
+		return nil, err
 	}
-	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (twinCandidate, error) {
-		var c twinCandidate
-		err := row.Scan(&c.project, &c.count)
-		return c, err
-	})
+	var found []twinCandidate
+	for _, n := range projects {
+		schema, err := projectSchema(n)
+		if err != nil {
+			return nil, err
+		}
+		var clauses []string
+		for _, kind := range []struct{ name, table, versions, entity string }{
+			{"agent", "applications", "application_versions", "application_id"},
+			{"skill", "skills", "skill_versions", "skill_id"},
+		} {
+			versions := pgx.Identifier{schema, kind.versions}.Sanitize()
+			if exists, err := tableExists(ctx, db, versions); err != nil {
+				return nil, err
+			} else if exists {
+				clauses = append(clauses, fmt.Sprintf(`(l.kind = '%s' AND EXISTS (
+  SELECT 1 FROM %s AS a JOIN %s AS e ON e.id = a.%s
+   WHERE a.id = v.version_id AND e.id = l.entity_id
+     AND e.shared_owner_id = l.source_project_id AND e.shared_id = l.source_entity_id))`,
+					kind.name, versions, pgx.Identifier{schema, kind.table}.Sanitize(), kind.entity))
+			}
+		}
+		if len(clauses) == 0 {
+			continue
+		}
+		var count int64
+		if err := db.QueryRow(ctx, `
+SELECT count(*) FROM `+listingVersionsTable+` AS v
+  JOIN `+listingsTable+` AS l ON l.id = v.listing_id AND l.entity_id IS NOT NULL
+ WHERE `+strings.Join(clauses, " OR ")).Scan(&count); err != nil {
+			return nil, fmt.Errorf("count the twins in project %d: %w", n, err)
+		}
+		if count > 0 {
+			found = append(found, twinCandidate{project: n, count: count})
+		}
+	}
 	sortCandidates(found)
-	return found, err
+	return found, nil
 }
 
 // CheckPublicProject reads the database before the switch (numbers still in
@@ -120,40 +156,10 @@ SELECT count(*) FROM `+listingVersionsTable+` AS v
   JOIN `+listingsTable+` AS l ON l.id = v.listing_id AND l.entity_id IS NOT NULL AND l.kind IN ('agent', 'skill')`).Scan(&fit.Listed); err != nil {
 		return fit, err
 	}
-	projects, err := projectNumbers(ctx, db)
+	found, err := twinCandidates(ctx, db)
 	if err != nil {
 		return fit, err
 	}
-	var found []twinCandidate
-	for _, n := range projects {
-		schema, err := projectSchema(n)
-		if err != nil {
-			return fit, err
-		}
-		var clauses []string
-		for _, pair := range [][2]string{{"agent", "application_versions"}, {"skill", "skill_versions"}} {
-			table := pgx.Identifier{schema, pair[1]}.Sanitize()
-			if exists, err := tableExists(ctx, db, table); err != nil {
-				return fit, err
-			} else if exists {
-				clauses = append(clauses, fmt.Sprintf(`(l.kind = '%s' AND EXISTS (SELECT 1 FROM %s AS a WHERE a.id = v.version_id))`, pair[0], table))
-			}
-		}
-		if len(clauses) == 0 {
-			continue
-		}
-		var count int64
-		if err := db.QueryRow(ctx, `
-SELECT count(*) FROM `+listingVersionsTable+` AS v
-  JOIN `+listingsTable+` AS l ON l.id = v.listing_id AND l.entity_id IS NOT NULL
- WHERE `+strings.Join(clauses, " OR ")).Scan(&count); err != nil {
-			return fit, fmt.Errorf("count the twins in project %d: %w", n, err)
-		}
-		if count > 0 {
-			found = append(found, twinCandidate{project: n, count: count})
-		}
-	}
-	sortCandidates(found)
 	if fit.Project, fit.Tie, err = choosePublic(given, found); err != nil {
 		return fit, err
 	}

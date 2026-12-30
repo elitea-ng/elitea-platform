@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import {
   AGENT_MEMORY_COPY,
@@ -13,7 +13,7 @@ import {
   useAgentMemoryCache,
   type AgentMemoryEntry,
 } from '@/api/queries/agentMemory';
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { AgentMemoryView } from '@/features/agentMemory/AgentMemoryView';
 import { useAgentMemoryAvailable } from '@/features/agentMemory/useAgentMemoryAvailable';
 import { useShareOut } from '@/security/policy';
@@ -36,7 +36,6 @@ function nameParam(value: unknown): string {
  * only: nothing here is kept on the device.
  */
 export default function AgentMemoryScreen() {
-  const { colors } = useDesign();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const applicationId = parseObjectId(id);
   const agentName = nameParam(name);
@@ -144,7 +143,7 @@ export default function AgentMemoryScreen() {
   // A pull to refresh or a retry is a fresh look: a failed write's banner no longer applies.
   const refetch = () => {
     setNote(null);
-    void memory.refetch();
+    return memory.refetch();
   };
 
   if (applicationId === null || projectId === null || !supported || moved) {
@@ -217,7 +216,7 @@ export default function AgentMemoryScreen() {
           if (memory.hasNextPage && !memory.isFetchingNextPage && !memory.isFetchNextPageError) void memory.fetchNextPage();
         }}
         onRetry={refetch}
-        refreshControl={<RefreshControl refreshing={memory.isRefetching && !memory.isFetchingNextPage} onRefresh={refetch} tintColor={colors.accent} />}
+        refreshControl={<PullRefresh refetch={refetch} />}
       />
     </>
   );

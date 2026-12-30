@@ -1,26 +1,20 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { Alert, StyleSheet } from 'react-native';
 
 import { notificationsPage } from '@/api/__fixtures__/settings13';
 import NotificationsScreen from '@/app/(app)/notifications';
 import { __resetSessionForTests, setSession } from '@/state/session';
 import { gid } from '@/test/ids';
 
-let mockHeader: Record<string, any> = {};
-jest.mock('expo-router', () => ({
-  router: { push: jest.fn() },
-  Stack: {
-    Screen: ({ options }: { options: Record<string, unknown> }) => {
-      mockHeader = options;
-      return null;
-    },
-  },
-}));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 let mockRows: unknown[] = [];
-const mockDismiss = jest.fn(async (id: string) => {
-  mockRows = mockRows.filter((r) => (r as { id: string }).id !== id);
+const mockClear = jest.fn(async () => undefined);
+const mockSeen = jest.fn(async (_project: string, _id: string) => true);
+const mockDismiss = jest.fn(async (ids: string[]) => {
+  mockRows = mockRows.filter((r) => !ids.includes((r as { id: string }).id));
   return true;
 });
 jest.mock('@/api/queries/notifications', () => {
@@ -30,6 +24,8 @@ jest.mock('@/api/queries/notifications', () => {
     useNotifications: () => ({ isLoading: false, error: null, data: mockRows, refetch: jest.fn(), isRefetching: false }),
     useInvalidateNotifications: () => jest.fn(),
     useDismissNotification: () => mockDismiss,
+    clearNotifications: () => mockClear(),
+    markSeen: (project: string, id: string) => mockSeen(project, id),
   };
 });
 let mockContract = '1.3';
@@ -60,9 +56,29 @@ it('dismisses a row through its screen-reader action (the same path as the swipe
   const row = within(screen.getByTestId(`notification-${gid(10)}`)).getByLabelText(/^Agent finished, /);
   expect(row.props.accessibilityActions).toEqual([{ name: 'delete', label: 'Dismiss' }]);
   await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
-  expect(mockDismiss).toHaveBeenCalledWith(gid(10));
+  expect(mockDismiss).toHaveBeenCalledWith([gid(10)]);
   await view.rerender(<NotificationsScreen />);
   expect(screen.queryByTestId(`notification-${gid(10)}`)).toBeNull();
+});
+
+const row = (id: number, event_type: string, meta: object, is_seen = false) => ({ id: gid(id), is_seen, project_id: gid(90503), scope: 'project', user_id: gid(2), meta, event_type, created_at: '2026-12-29T10:00:00Z', updated_at: '2026-12-29T10:00:00Z' });
+
+it('a finished run opens its conversation and is marked as read', async () => {
+  mockRows = [row(41, 'run_finished', { outcome: 'completed', conversation_uuid: gid(700), project_id: gid(90503) })];
+  await render(<NotificationsScreen />);
+  await fireEvent.press(screen.getByRole('link', { name: /^Run finished, The answer is in the chat\., .*, unread$/ }));
+  expect(mockSeen).toHaveBeenCalledWith(gid(90503), gid(41));
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/c/[id]', params: { id: gid(700) } });
+});
+
+it('a tap on an unread row that leads nowhere marks it as read; a read one does nothing', async () => {
+  mockRows = [row(42, 'moderation_approved', { message: 'Approved' }), row(43, 'agent_finished', {}, true)];
+  await render(<NotificationsScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: /^Moderation approved, Approved, .*, unread$/ }));
+  expect(mockSeen).toHaveBeenCalledTimes(1);
+  expect(mockSeen).toHaveBeenCalledWith(gid(90503), gid(42));
+  expect(router.push).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: /^Agent finished/ })).toBeNull();
 });
 
 it('the Dismiss action sits on the element a screen reader focuses, linked or not', async () => {
@@ -75,7 +91,7 @@ it('the Dismiss action sits on the element a screen reader focuses, linked or no
   const link = screen.getByRole('link');
   expect(link.props.accessibilityActions).toEqual([{ name: 'delete', label: 'Dismiss' }]);
   await fireEvent(link, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
-  expect(mockDismiss).toHaveBeenCalledWith(gid(9));
+  expect(mockDismiss).toHaveBeenCalledWith([gid(9)]);
 });
 
 it('a server before client mockContract 1.3 offers no mockDismiss', async () => {
@@ -100,20 +116,17 @@ it('the chip bar keeps its own height instead of growing into the list (a horizo
   expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ flexGrow: 0 });
 });
 
-it('reads each row as title, detail, age and unread, and offers Mark all as read in the bar while anything is unread', async () => {
+it('reads each row as title, detail, age and unread, and offers Mark all as read while anything is unread', async () => {
   await render(<NotificationsScreen />);
   expect(screen.getByLabelText(/^Moderation approved, Your project request was approved, .*, unread$/)).toBeTruthy();
   expect(screen.getByRole('link').props.accessibilityLabel).toMatch(/^Bob Elitea mentioned you, .*, unread$/);
-  const items = mockHeader.unstable_headerRightItems?.() ?? null;
-  const label = items ? items[0].accessibilityLabel : mockHeader.headerRight().props.children[0].props.accessibilityLabel;
-  expect(label).toBe('Mark all as read');
+  expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeTruthy();
 });
 
-it('with nothing unread the bar has no Mark all action, and the rows are grouped by day', async () => {
+it('with nothing unread there is no Mark all action, and the rows are grouped by day', async () => {
   mockRows = mockRows.map((r) => ({ ...(r as object), is_seen: true }));
   await render(<NotificationsScreen />);
-  expect(mockHeader.headerRight).toBeUndefined();
-  expect(mockHeader.unstable_headerRightItems).toBeUndefined();
+  expect(screen.queryByText('Mark all as read')).toBeNull();
   expect(screen.getAllByRole('header', { name: /^(TODAY|YESTERDAY|PREVIOUS 7 DAYS|EARLIER)$/ })[0]).toBeTruthy();
 });
 
@@ -145,4 +158,32 @@ it('renders a platform notification that names no project (client contract 1.75,
   await render(<NotificationsScreen />);
   const row = within(screen.getByTestId(`notification-${gid(31)}`)).getByLabelText(/^Personal access token expiring, /);
   expect(row.props.accessibilityLabel).toContain('Your token ci-deploy-key expires tomorrow.');
+});
+
+const signal = (n: number, over: Record<string, unknown> = {}) => ({
+  id: gid(n), is_seen: false, project_id: null, scope: 'platform', user_id: gid(2), event_type: 'security_signal',
+  meta: { kind: 'signal', signal_id: `s${n}`, signal_type: 'platform.chain_broken', severity: 'critical', scope: 'central', message: 'Critical security signal platform.chain_broken on the platform.' },
+  created_at: `2026-12-06T09:${String(n).padStart(2, '0')}:00Z`, updated_at: null, ...over,
+});
+
+it('folds equal security signals into one row in plain words, and dismisses them together', async () => {
+  mockRows = [signal(43), signal(42), signal(41, { is_seen: true })];
+  await render(<NotificationsScreen />);
+  // The read one keeps a row of its own: a read group never hides an unread notification.
+  const unread = within(screen.getByTestId(`notification-${gid(43)}`)).getByLabelText(/^Audit chain check failed, 2 times, Critical security signal, .*, unread$/);
+  expect(screen.queryByTestId(`notification-${gid(42)}`)).toBeNull();
+  expect(screen.getByTestId(`notification-${gid(41)}`)).toBeTruthy();
+  expect(screen.queryByText(/chain_broken/)).toBeNull();
+  await fireEvent(unread, 'accessibilityAction', { nativeEvent: { actionName: 'delete' } });
+  expect(mockDismiss).toHaveBeenCalledWith([gid(43), gid(42)]);
+});
+
+it('clears everything only after the question is answered', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await render(<NotificationsScreen />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear all' }));
+  expect(mockClear).not.toHaveBeenCalled();
+  alert.mock.calls[0]?.[2]?.find((b) => b.text === 'Clear all')?.onPress?.();
+  expect(mockClear).toHaveBeenCalledTimes(1);
+  alert.mockRestore();
 });
