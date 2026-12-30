@@ -257,7 +257,8 @@ describe('EditToolkit', () => {
     );
     renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
 
-    const row = (await screen.findByLabelText('export toolkit')).closest('.MuiBox-root');
+    // The button stands in the span of its tooltip, and the span in the row.
+    const row = (await screen.findByLabelText('export toolkit')).parentElement?.parentElement;
     expect(getComputedStyle(row as Element).gap).toBe(spacingStep(1));
   });
 

@@ -71,7 +71,8 @@ function inEditor(yamlJsonObject: YamlPipelineDocument, ui: ReactElement): React
 describe('the colours of the canvas', () => {
   it('an active canvas control is in the readable primary', () => {
     renderWithTheme(<CanvasControlButton title="Fit view" icon={<svg />} onClick={vi.fn()} isActive testId="control" />);
-    expect(ruleOf(screen.getByTestId('control'))).toMatch(colour('primaryText'));
+    // The variant of the button has a colour too: read the one that wins. jsdom can write the name in small letters.
+    expect(getComputedStyle(screen.getByTestId('control')).color).toMatch(/^var\(--el-palette-role-primaryText\)$/i);
   });
 
   it('a canvas control under the pointer is in the readable primary', () => {
@@ -172,7 +173,7 @@ describe('the state of a pipeline', () => {
     ['in focus', false, '.Mui-focused', 'primary'],
   ])('the outline of a name field %s reads its role', (_, hasError, state, name) => {
     const { container } = renderWithTheme(<StateVariableTextField value="x" onChange={vi.fn()} error={hasError} />);
-    const rules = rulesOf(container.querySelector('.MuiTextField-root') as Element).split('}').filter((rule) => rule.includes('notchedOutline'));
+    const rules = rulesOf(container.firstElementChild as Element).split('}').filter((rule) => rule.includes('notchedOutline'));
     const own = rules.filter((rule) => (state === '' ? !/:hover|Mui-focused/.test(rule) : rule.includes(state)));
     expect(own.join('}')).toContain(`border-color: ${role(name)}`);
   });
@@ -194,7 +195,7 @@ describe('the AI assistant of a pipeline', () => {
   it('the prompt reads the muted text role', () => {
     renderWithTheme(<AIPromptInput />);
     const field = screen.getByRole('textbox');
-    expect(`${ruleOf(field.closest('.MuiInputBase-root'))}${ruleOf(field)}`).toMatch(colour('textMuted'));
+    expect(`${ruleOf(field.parentElement)}${ruleOf(field)}`).toMatch(colour('textMuted'));
   });
 
   it('the window with one view stands on the page role', () => {

@@ -42,7 +42,8 @@ describe('the sign-in to SharePoint', () => {
   it('«Log in» is in the readable primary', () => {
     const spConfig = { oauth_discovery_endpoint: ENDPOINT, configuration_uuid: 'uuid-1' };
     renderWithProviders(<SharepointDelegatedLoginButton projectId="p" spConfig={spConfig} oauthTokenKey={`uuid-1:${ENDPOINT}`} />);
-    expect(atRest(screen.getByRole('button', { name: 'Log in' }))).toContain('color: var(--el-palette-role-primaryText)');
+    // The variant of the button has a colour too: read the one that wins. jsdom can write the name in small letters.
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Log in' })).color).toMatch(/^var\(--el-palette-role-primaryText\)$/i);
   });
 
   it('the reason why the sign-in did not start is in the readable red', async () => {

@@ -161,7 +161,7 @@ describe('computeIndexConfigWrapperSx', () => {
     const sx = computeIndexConfigWrapperSx(false) as Record<string, unknown>;
     expect(sx['flex']).toBe('0 0 25.625rem');
     expect(sx['minWidth']).toBe('25.625rem');
-    expect(sx['paddingRight']).toBe('2rem');
+    expect(sx['paddingRight']).toBe(4);
   });
 });
 
