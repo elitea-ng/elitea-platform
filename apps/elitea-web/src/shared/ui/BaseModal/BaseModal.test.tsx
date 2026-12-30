@@ -1,3 +1,4 @@
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -81,6 +82,33 @@ describe('BaseModal', () => {
       return width;
     };
     expect(widthOf(true)).toBeGreaterThan(widthOf(false));
+  });
+
+  it('a medium modal is between the default one and the wide one', () => {
+    const widthOf = (fullscreen: false | 'medium' | 'wide'): number => {
+      const { unmount } = renderWithTheme(<BaseModal open title="Releases" fullscreen={fullscreen} content="x" onClose={vi.fn()} />);
+      const paper = screen.getByRole('dialog', { name: 'Releases' });
+      const width = Number.parseFloat(getComputedStyle(paper).width);
+      unmount();
+      return width;
+    };
+    expect(widthOf('medium')).toBeGreaterThan(widthOf(false));
+    expect(widthOf('medium')).toBeLessThan(widthOf('wide'));
+  });
+
+  it('tells the caller when it has opened, and names the text that describes it', async () => {
+    const onOpened = vi.fn();
+    renderWithTheme(
+      <BaseModal
+        open
+        title="Rename"
+        header={{ describedBy: 'why', onOpened }}
+        content={<p id="why">The link stays the same.</p>}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Rename' })).toHaveAccessibleDescription('The link stays the same.');
+    await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
   });
 
   it('renders the title and content when open', () => {

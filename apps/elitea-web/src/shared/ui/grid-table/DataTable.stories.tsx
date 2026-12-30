@@ -150,6 +150,17 @@ export const SelectedRows: Story = {
       'data-indeterminate',
       'true',
     );
+    // Two selected rows, one after the other: each keeps a plate of its own, off the rule between them.
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Select Research team' }));
+    const rows = canvas.getAllByRole('row').filter((row) => row.getAttribute('aria-selected') === 'true');
+    await expect(rows).toHaveLength(2);
+    await expect(rows[0]?.nextElementSibling).toBe(rows[1]);
+    for (const row of rows) {
+      const plate = getComputedStyle(row, '::before');
+      await expect(plate.top).toBe('2px');
+      await expect(plate.bottom).toBe('2px');
+      await expect(plate.borderTopLeftRadius).toBe('6px');
+    }
   },
 };
 

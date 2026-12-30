@@ -7,16 +7,57 @@
  */
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { chosenRowFill, chosenRowForcedColors } from '../lib/rowFill';
+
 /** The header bar. */
 export const TABLE_HEADER_HEIGHT = '2.25rem';
 /** The least height of a row. */
 export const TABLE_ROW_MIN_HEIGHT = '2.5rem';
-/** The rule between rows and around the header. */
+/** The rule between rows and under the header. */
 export const TABLE_RULE_WIDTH = '0.0625rem';
 
+/** The rounded plate of a hovered or chosen row; it lies between the rules and never touches them. */
+const plateSx = {
+  content: '""',
+  position: 'absolute',
+  insetInline: 0,
+  insetBlock: '0.125rem',
+  zIndex: -1,
+  transition: 'background-color 0.2s ease',
+} as const;
+
+/** The plate of a row that is a CSS grid (`GridTableRow`). */
+export const gridRowPlateSx = (theme: Theme) => ({
+  position: 'relative',
+  isolation: 'isolate',
+  '&::before': { ...plateSx, borderRadius: theme.vars.shape.radiusSm },
+  '&:hover::before': { backgroundColor: theme.vars.palette.role.hover },
+  '&[data-selected="true"]::before, &[data-selected="true"]:hover::before': { backgroundColor: chosenRowFill(theme) },
+  '&[data-selected="true"]': chosenRowForcedColors,
+});
+
+/** The same plate in a classic table, drawn by its cells: a pseudo-element of a `<tr>` takes a column of its own. */
+const cellPlateSx = (theme: Theme) => ({
+  '& tbody tr, & tbody tr:hover, & tbody tr.Mui-selected, & tbody tr.Mui-selected:hover': { backgroundColor: 'transparent' },
+  '& tbody tr > *': { position: 'relative', isolation: 'isolate' },
+  '& tbody tr > *::before': plateSx,
+  // The first and the last cell of a row, be it a `th` or a `td` (`:first-of-type` would match one of each).
+  '& tbody tr > *:not(* + *)::before': {
+    borderStartStartRadius: theme.vars.shape.radiusSm,
+    borderEndStartRadius: theme.vars.shape.radiusSm,
+  },
+  '& tbody tr > *:not(:has(+ *))::before': {
+    borderStartEndRadius: theme.vars.shape.radiusSm,
+    borderEndEndRadius: theme.vars.shape.radiusSm,
+  },
+  '& tbody tr:hover > *::before': { backgroundColor: theme.vars.palette.role.hover },
+  '& tbody tr.Mui-selected > *::before, & tbody tr.Mui-selected:hover > *::before': { backgroundColor: chosenRowFill(theme) },
+  '& tbody tr.Mui-selected': chosenRowForcedColors,
+});
+
 /**
- * A classic `<table>` drawn like a `DataTable`: the header on `role.hover`
- * with a `role.border` outline, `labelMedium` muted header text, rows of the
+ * A classic `<table>` drawn like a `DataTable`: a quiet header of muted
+ * `labelMedium` text with one `role.border` rule under it, rows of the
  * same height with a `role.border` rule under each and `role.hover` under the
  * pointer. Selectors name elements, never MUI classes.
  */
@@ -26,32 +67,20 @@ export const plainTableSx: SxProps<Theme> = (theme: Theme) => ({
   '& thead th': {
     height: TABLE_HEADER_HEIGHT,
     paddingY: 0.5,
-    paddingX: 1.5,
-    backgroundColor: theme.vars.palette.role.hover,
+    paddingX: 1,
     color: theme.vars.palette.role.textMuted,
-    borderTop: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     whiteSpace: 'nowrap',
     ...theme.typography.labelMedium,
   },
-  '& thead th:first-of-type': {
-    borderInlineStart: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
-    borderStartStartRadius: theme.vars.shape.radiusMd,
-    borderEndStartRadius: theme.vars.shape.radiusMd,
-  },
-  '& thead th:last-of-type': {
-    borderInlineEnd: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
-    borderStartEndRadius: theme.vars.shape.radiusMd,
-    borderEndEndRadius: theme.vars.shape.radiusMd,
-  },
   '& tbody td, & tbody th': {
     minHeight: TABLE_ROW_MIN_HEIGHT,
     paddingY: 1,
-    paddingX: 2,
+    paddingX: 1,
     color: theme.vars.palette.role.text,
     borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     ...theme.typography.bodyMedium,
   },
   '& tbody tr:last-of-type td, & tbody tr:last-of-type th': { borderBottom: 'none' },
-  '& tbody tr:hover': { backgroundColor: theme.vars.palette.role.hover },
+  ...cellPlateSx(theme),
 });

@@ -257,7 +257,8 @@ const frameSx: SxProps<Theme> = {
   minHeight: 0,
   minWidth: 0,
   width: '100%',
-  '& tr[data-muted="true"] > td': { opacity: 0.55 },
+  // A status keeps its full colour in a muted row: dimmed, its word falls under 4.5:1.
+  '& tr[data-muted="true"] > td:not(:has([data-tone]))': { opacity: 0.55 },
 };
 
 const fetchingSx: SxProps<Theme> = {

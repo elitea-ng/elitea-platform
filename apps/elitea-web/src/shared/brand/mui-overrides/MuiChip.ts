@@ -27,12 +27,20 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
       // specificity lift is needed here; adding one would beat a call site's
       // own `sx`, which two components legitimately set (issue 841).
       borderRadius: theme.vars.shape.radiusLg,
+      // A tag that only says something is a small plate; one that can be pressed or removed keeps the pill.
+      // `:where()` adds no weight, so a call site's own `sx` still wins (issue 841).
+      '&:where(:not(.MuiChip-clickable, .MuiChip-deletable))': { borderRadius: theme.vars.shape.radiusSm },
     }),
     // Chip text is `labelSmall` — MUI's stock 13px sat off the ladder.
     label: ({ theme }) => typeScale(theme.typography.labelSmall),
     outlined: ({ theme }) => ({
       background: theme.vars.palette.background.eliteaDefault,
       color: theme.vars.palette.role.text,
+      '&:where(.MuiChip-colorDefault:not(.MuiChip-clickable, .MuiChip-deletable))': {
+        background: theme.vars.palette.role.hover,
+        borderColor: 'transparent',
+        color: theme.vars.palette.role.textMuted,
+      },
     }),
   },
   // The root sets `background.avatar` for every chip. A chip with a colour has the label of that colour

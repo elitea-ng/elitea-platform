@@ -28,3 +28,38 @@ export function toneColor(theme: Theme, tone: StatusTone): string {
       return theme.vars.palette.role.textDisabled;
   }
 }
+
+/** The soft fill of a status: its tone at 14 %, over any surface. A state with no colour takes the neutral fill. */
+export function toneSoftFill(theme: Theme, tone: StatusTone): string {
+  switch (tone) {
+    case 'success':
+      return `color-mix(in srgb, ${theme.vars.palette.role.success} 14%, transparent)`;
+    case 'warning':
+      return `color-mix(in srgb, ${theme.vars.palette.role.warning} 14%, transparent)`;
+    case 'danger':
+      return `color-mix(in srgb, ${theme.vars.palette.role.danger} 14%, transparent)`;
+    case 'info':
+      return `color-mix(in srgb, ${theme.vars.palette.role.signal} 14%, transparent)`;
+    case 'neutral':
+      return theme.vars.palette.role.hover;
+  }
+}
+
+/**
+ * The word on the soft fill. The bare tone reads only 4.0 to 4.4:1 there in the light scheme; a fifth of the text
+ * colour lifts it over 4.5:1.
+ */
+export function toneInk(theme: Theme, tone: StatusTone): string {
+  switch (tone) {
+    case 'success':
+      return `color-mix(in srgb, ${theme.vars.palette.role.success} 80%, ${theme.vars.palette.role.text})`;
+    case 'warning':
+      return `color-mix(in srgb, ${theme.vars.palette.role.warning} 80%, ${theme.vars.palette.role.text})`;
+    case 'danger':
+      return `color-mix(in srgb, ${theme.vars.palette.role.danger} 80%, ${theme.vars.palette.role.text})`;
+    case 'info':
+      return `color-mix(in srgb, ${theme.vars.palette.role.signal} 80%, ${theme.vars.palette.role.text})`;
+    case 'neutral':
+      return theme.vars.palette.role.textMuted;
+  }
+}

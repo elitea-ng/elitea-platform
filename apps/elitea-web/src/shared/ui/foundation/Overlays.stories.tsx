@@ -52,6 +52,7 @@ const DIALOGS: readonly { readonly label: string; readonly props: Omit<BaseModal
   { label: 'simple · no actions', props: { variant: 'simple' } },
   { label: 'complex · with actions', props: { onConfirm: noop } },
   { label: 'complex · no actions', props: {} },
+  { label: 'complex · medium · with actions', props: { fullscreen: 'medium', onConfirm: noop } },
   { label: 'complex · wide · with actions', props: { fullscreen: 'wide', onConfirm: noop } },
   { label: 'complex · wide · no actions', props: { fullscreen: 'wide' } },
   { label: 'complex · fullscreen · no action bar', props: { fullscreen: true, onConfirm: noop } },

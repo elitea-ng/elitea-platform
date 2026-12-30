@@ -1,3 +1,4 @@
+import { chipClasses } from '@mui/material/Chip';
 import { describe, expect, it } from 'vitest';
 
 import { buildEliteaTheme } from '../buildTheme';
@@ -425,10 +426,22 @@ describe('MuiChip — slot-to-token wiring', () => {
     expect(theme.shape.radiusLg).toBe(14);
   });
 
+  it('gives a tag that cannot be pressed or removed the small radius', () => {
+    const rootStyle = muiChip.styleOverrides?.root;
+    if (typeof rootStyle !== 'function') {
+      throw new Error('MuiChip.styleOverrides.root is not a function');
+    }
+    const resolved = rootStyle({ theme } as never) as StyleObject;
+    expect(resolved[`&:where(:not(.${chipClasses.clickable}, .${chipClasses.deletable}))`]).toEqual({
+      borderRadius: theme.vars?.shape.radiusSm,
+    });
+  });
+
   /**
    * The radius must NOT be lifted with `&&`. Two ported components carry the
    * baseline's own per-chip radius in their `sx`, and `sx` loses to a
-   * doubled-class selector — the `.Mui-*` specificity trap.
+   * doubled-class selector — the `.Mui-*` specificity trap. A nested rule may
+   * only narrow itself inside `:where()`, which adds no specificity.
    */
   it('does not raise its own specificity over a call site sx', () => {
     const rootStyle = muiChip.styleOverrides?.root;
@@ -436,6 +449,7 @@ describe('MuiChip — slot-to-token wiring', () => {
       throw new Error('MuiChip.styleOverrides.root is not a function');
     }
     const resolved = rootStyle({ theme } as never) as StyleObject;
-    expect(Object.keys(resolved).filter((key) => key.includes('&'))).toEqual([]);
+    const nested = Object.keys(resolved).filter((key) => key.includes('&'));
+    expect(nested.filter((key) => !/^&:where\(.*\)$/.test(key))).toEqual([]);
   });
 });

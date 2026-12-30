@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { TABLE_ROW_MIN_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
+import { gridRowPlateSx, TABLE_ROW_MIN_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
 
 import { BaseCheckbox } from '../BaseCheckbox';
 import { TypographyWithConditionalTooltip } from '../TypographyWithConditionalTooltip';
@@ -46,8 +46,9 @@ export interface GridTableRowProps<Row> {
  * One row of a `GridTable`. Ported from
  * `apps/elitea-ui/src/[fsd]/entities/grid-table/ui/GridTableRow.jsx` and its
  * cells: a CSS grid row on the header's template, at least `2.5rem` high, a
- * `role.border` rule under it and `role.hover` under the pointer or when
- * selected. A cell is padded 8 / 16 px (scale steps 1 and 2) and holds its
+ * `role.border` rule under it. A rounded plate between the rules marks the row
+ * under the pointer (`role.hover`) and, stronger, a selected one
+ * (`tableStyle.ts`). A cell is padded 8 px (scale step 1) and holds its
  * column's `render`, or `row[field]` as one line of `bodyMedium` text with a
  * tooltip when it is cut.
  *
@@ -212,16 +213,9 @@ function rowSx(gridTemplateColumns: string, clickable: boolean): SxProps<Theme> 
     cursor: clickable ? 'pointer' : 'default',
     '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '-0.125rem' },
     borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
-    transition: 'background-color 0.2s ease',
-    '&:hover, &[data-selected="true"]': { backgroundColor: theme.vars.palette.role.hover },
-    '&:first-of-type': {
-      borderTopLeftRadius: theme.vars.shape.radiusMd,
-      borderTopRightRadius: theme.vars.shape.radiusMd,
-    },
+    ...gridRowPlateSx(theme),
     '&:last-of-type': {
       borderBottom: 'none',
-      borderBottomLeftRadius: theme.vars.shape.radiusMd,
-      borderBottomRightRadius: theme.vars.shape.radiusMd,
     },
   });
 }
@@ -235,7 +229,7 @@ function cellSx(alignEnd: boolean): SxProps<Theme> {
     justifyContent: alignEnd ? 'flex-end' : 'flex-start',
     gap: 1,
     paddingY: 1,
-    paddingX: 2,
+    paddingX: 1,
     minWidth: 0,
     overflow: 'hidden',
     color: theme.vars.palette.role.text,
