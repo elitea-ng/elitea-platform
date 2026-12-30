@@ -75,12 +75,12 @@ const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
+    gap: 2,
   },
   field: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
+    gap: 1,
   },
   label: {
     fontWeight: 500,

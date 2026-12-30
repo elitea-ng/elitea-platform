@@ -103,7 +103,6 @@ export function ProjectParamsHeader({
         <Box sx={sx.infoContainer}>
           <Typography
             variant="headingSmall"
-            color="text.secondary"
             sx={sx.projectName}
           >
             {projectName}
@@ -169,7 +168,7 @@ function ProjectAvatar({
     // glyph read as a label inside a 56px circle rather than as an avatar.
     fontSize: theme.typography.headingLarge.fontSize,
     fontWeight: 500,
-    color: 'text.secondary',
+    color: 'role.text',
     backgroundColor: 'action.selected',
   };
   if (iconUrl) {
@@ -206,7 +205,7 @@ const styles = (): Record<string, SxProps<Theme>> => ({
   headerContent: {
     display: 'flex',
     alignItems: 'center',
-    gap: '1rem',
+    gap: 2,
   },
   avatarWrapper: {
     position: 'relative',
@@ -221,7 +220,7 @@ const styles = (): Record<string, SxProps<Theme>> => ({
     width: '1.5rem',
     height: '1.5rem',
     backgroundColor: theme.vars.palette.background.secondary,
-    border: `.125rem solid ${theme.vars.palette.background.default}`,
+    border: `.125rem solid ${theme.vars.palette.role.bg}`,
     '&:hover': {
       backgroundColor: theme.vars.palette.background.dataGrid.main,
     },
@@ -232,7 +231,7 @@ const styles = (): Record<string, SxProps<Theme>> => ({
   infoContainer: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.25rem',
+    gap: 0.5,
     minWidth: 0,
   },
   projectName: {
@@ -244,7 +243,7 @@ const styles = (): Record<string, SxProps<Theme>> => ({
   metaRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: '1rem',
+    gap: 2,
   },
   metaItem: {
     display: 'flex',
@@ -255,13 +254,13 @@ const styles = (): Record<string, SxProps<Theme>> => ({
     fontWeight: 400,
     fontSize: typography.headingSmall.fontSize,
     lineHeight: '1.5rem',
-    color: 'text.primary',
-    marginRight: '0.5rem',
+    color: 'role.textMuted',
+    marginRight: 1,
   }),
   metaValue: ({ typography }) => ({
     fontWeight: 400,
     fontSize: typography.headingSmall.fontSize,
     lineHeight: '1.5rem',
-    color: 'text.secondary',
+    color: 'role.text',
   }),
 });

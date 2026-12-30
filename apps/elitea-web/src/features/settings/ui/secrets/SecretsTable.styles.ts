@@ -22,10 +22,10 @@ export const tableStyles: Record<string, SxProps<Theme>> = {
     minWidth: 0,
   },
   skeletonContainer: {
-    padding: '0.5rem',
+    padding: 1,
   },
   skeleton: {
-    marginBottom: '0.25rem',
+    marginBottom: 0.5,
   },
   dataGrid: {
     border: 'none',
@@ -45,7 +45,7 @@ export const tableStyles: Record<string, SxProps<Theme>> = {
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: '1rem',
+    gap: 2,
     minHeight: '12rem',
   },
   /* Pagination footer */
@@ -53,18 +53,19 @@ export const tableStyles: Record<string, SxProps<Theme>> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: '1rem',
-    padding: '0.75rem 0',
+    gap: 2,
+    py: 1.5,
+    px: 0,
   },
   pageSizeSelector: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
+    gap: 1,
     // The pagination role is labelSmall, as MuiTablePagination (spec §2).
     typography: 'labelSmall',
-    color: 'text.secondary',
+    color: 'role.text',
   },
   pageInfo: {
-    color: 'text.secondary',
+    color: 'role.text',
   },
 };

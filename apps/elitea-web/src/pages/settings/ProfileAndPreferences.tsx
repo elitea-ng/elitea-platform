@@ -66,7 +66,10 @@ const headingSx: SxProps<Theme> = (theme) => ({
   boxSizing: 'border-box',
   width: '100%',
   maxWidth: '50rem',
-  margin: '1.5rem auto 0',
-  padding: '0 1.5rem',
+  mt: 3,
+  mx: 'auto',
+  mb: 0,
+  py: 0,
+  px: 3,
   color: theme.vars.palette.role.textMuted,
 });
