@@ -14,8 +14,8 @@
  * outlet, a child route in the outlet of a page, and a desktop screen.
  *
  * Known limits, held by review: a name that a page only mentions counts as drawn,
- * a member name (`<Parts.Body />`) is not followed, and names are bound per file
- * without scope analysis.
+ * a member name (`<Parts.Body />`) is not followed, options given later by
+ * `.update()` are not read, and names are bound per file without scope analysis.
  */
 import { posix } from 'node:path';
 
@@ -91,9 +91,10 @@ function walk(node, visit, parent = null, key = null) {
 }
 
 const isFunction = (node) => /^(Function(Declaration|Expression)|ArrowFunctionExpression)$/.test(node?.type ?? '');
-/** `PageFrame`, not a constant such as `MATRIX_TAB`. */
+/** An argument of a call that is a component: `PageFrame`, not a constant such as `MATRIX_TAB`. */
 const isComponentName = (name) => /^[A-Z].*[a-z]/.test(name);
-const propertyOf = (object, name) => object.properties.find((p) => p.type === 'Property' && p.key.name === name)?.value;
+const propertyOf = (object, name) =>
+  object.properties.find((p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) === name)?.value;
 
 /** Each name a node reads: not a member after a dot, not a key, not the name of a prop. */
 const namesOf = new WeakMap();
@@ -115,10 +116,12 @@ function namesIn(node) {
 function drawnBy(node) {
   const names = new Set(node.type === 'Identifier' ? [node.name] : []);
   walk(node, (n) => {
-    if (n.type === 'JSXOpeningElement' && n.name.type === 'JSXIdentifier') names.add(n.name.name);
-    if (n.type === 'CallExpression') for (const arg of n.arguments) if (arg.type === 'Identifier') names.add(arg.name);
+    if (n.type === 'JSXOpeningElement' && n.name.type === 'JSXIdentifier' && /^[A-Z]/.test(n.name.name))
+      names.add(n.name.name);
+    if (n.type === 'CallExpression')
+      for (const arg of n.arguments) if (arg.type === 'Identifier' && isComponentName(arg.name)) names.add(arg.name);
   });
-  return [...names].filter(isComponentName);
+  return [...names];
 }
 
 /** Does an element with this name have one of the other names inside it? A guard around a page does. */
@@ -271,6 +274,7 @@ function routesIn(program, text, file) {
         component: index(options.component),
         path: index(path),
         parent: options.parent,
+        parentAt: index({ name: options.parent ?? null }),
         line: node.loc.start.line,
       });
     } else {
@@ -289,7 +293,7 @@ function routesIn(program, text, file) {
       add(node, {
         at: address(node.arguments[maker.path]),
         component: node.arguments[maker.component],
-        parent: maker.parent,
+        parent: maker.parentAt < 0 ? maker.parent : node.arguments[maker.parentAt]?.name,
       });
   });
   for (const [name, maker] of makers) {

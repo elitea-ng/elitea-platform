@@ -79,6 +79,12 @@ describe('findPages, the page of a route', () => {
     expect(modules.get(PAGE)).toBe(parsed);
   });
 
+  it('reads an option with its name in quotes', () => {
+    const files = web('Page');
+    files[ROUTE] = files[ROUTE].replace('{ component:', "{ 'component':");
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
   it('counts two addresses of one component once, and two pages of one file twice', () => {
     const files = web('Page', `${PLAIN} export const Second = () => <main />;`, {
       'src/routes/_shell/y.tsx': fileRoute('Page'),
@@ -149,6 +155,13 @@ describe('findPages, a route that draws several parts', () => {
     const files = web('Guarded', PLAIN, GUARD, guard);
     files[ROUTE] += 'function Guarded() { return <Guard><Page /></Guard>; }';
     expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('takes a page with a name in capitals', () => {
+    const imports = "import { Guard } from '@/features/access/Guard'; import { FAQ } from '@/pages/x/Page';";
+    const files = web('Guarded', 'export const FAQ = () => <main />;', GUARD, imports);
+    files[ROUTE] += 'function Guarded() { return <Guard><FAQ /></Guard>; }';
+    expect(pagesOf(files)).toEqual([`${PAGE}#FAQ`]);
   });
 
   it('takes the part inside, when a guard is in the same layer', () => {
@@ -248,6 +261,13 @@ describe('findPages, the routes of the console', () => {
       const tab = createRoute({ getParentRoute: () => parent, path: '/', component: B });
       createRoute({ getParentRoute: () => tab, path: '/$id', component: C }); }`);
     expect(at(files)).toEqual(['/a A']);
+  });
+
+  it('skips a child whose maker takes the parent, and counts it under the root', () => {
+    const files =
+      console_(`const make = (parent, path, component) => createRoute({ getParentRoute: () => parent, path, component });
+      const a = make(rootRoute, '/a', A); const tab = make(a, '/tab', B); const c = make(rootRoute, '/c', C);`);
+    expect(at(files)).toEqual(['/a A', '/c C']);
   });
 
   it('counts a child of a route that draws no page', () => {

@@ -40,7 +40,8 @@ prototype shortcuts into new code merely to preserve current behavior.
   on raw px (`elitea/raw-px-spacing` has no options there). It does not run
   `elitea/page-h1`, `elitea/status-chip`, `elitea/search-input`,
   `elitea/mui-icon`, `elitea/theme-value`, `elitea/raw-size`,
-  `elitea/form-part` or `elitea/legacy-palette-id`. A clean lint does not mean that check 10 passes.
+  `elitea/form-part` or `elitea/legacy-palette-id`. A clean lint does not
+  mean that check 10 passes.
 - `npm run theme-gate` runs checks 1–11. Check 11 stops `role.primary` and
   `primary.main` (any variable before `.palette`, ternaries, the value on the
   next line, `color="primary"` on Typography, Link and icons) as a `color:`.

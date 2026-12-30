@@ -11,7 +11,8 @@
  *                      (a heading known by its `variant` gave false findings)
  *
  * A search field is not counted here: elitea/search-input counts it. The limits
- * are those of ../lib/form-fields.mjs. shared/ui is exempt in the ratchet config.
+ * are those of ../lib/form-fields.mjs, and a `component` that a condition chooses
+ * is not read. shared/ui is exempt in the ratchet config.
  */
 import { INPUT_PARTS, carriesSearch, muiNames, unwrap } from '../lib/form-fields.mjs';
 
@@ -61,12 +62,14 @@ const HEADING_RE = /^h[2-4]$/;
 const attributeOf = (element, name) =>
   element.attributes.find((a) => a.type === 'JSXAttribute' && a.name.type === 'JSXIdentifier' && a.name.name === name);
 
-/** Every value a prop can have: a literal gives itself, a condition both sides, anything else `undefined`. */
+/** Every value a prop can have, both sides of a condition: a literal gives itself, `undefined` gives null, a value that is not read here gives `undefined`. */
 function valuesOf(attribute) {
   const read = (node) => {
     const value = unwrap(node);
     if (value?.type === 'JSXExpressionContainer') return read(value.expression);
     if (value?.type === 'ConditionalExpression') return [...read(value.consequent), ...read(value.alternate)];
+    if (value?.type === 'TemplateLiteral' && value.expressions.length === 0) return [value.quasis[0].value.cooked];
+    if (value?.type === 'Identifier' && value.name === 'undefined') return [null];
     return [value?.type === 'Literal' ? value.value : undefined];
   };
   return attribute.value ? read(attribute.value) : [true];
@@ -100,10 +103,12 @@ export const formPart = {
       const part = mui.partOf(element.name);
       if (part === 'RadioGroup') return 'mui-radio';
       if (SELECT_PARTS.has(part)) return 'mui-select';
-      const isList = attributeOf(element, 'select') && !hasValue(element, 'select', (value) => value === false);
-      if (part === 'TextField' && isList) return 'mui-select';
       const isSearch = element.attributes.some(carriesSearch);
-      if (INPUT_PARTS.has(part)) return isSearch ? null : 'mui-field';
+      if (INPUT_PARTS.has(part) && isSearch) return null;
+      const isList =
+        attributeOf(element, 'select') && !hasValue(element, 'select', (value) => !value && value !== undefined);
+      if (part === 'TextField' && isList) return 'mui-select';
+      if (INPUT_PARTS.has(part)) return 'mui-field';
       const tag = tagOf(element);
       if (tag === 'select' || tag === 'textarea') return 'raw-field';
       if (tag !== 'input' || isSearch || hasValue(element, 'type', (value) => NOT_TEXT.has(value))) return null;
@@ -128,7 +133,12 @@ export const formPart = {
     const isSection = ({ openingElement: element, children }) => {
       const isBlock = BLOCK_PARTS.has(mui.partOf(element.name)) || element.name.name === 'section';
       if (!isBlock || tagOf(element) === 'li') return false;
-      const first = children.find((child) => child.type === 'JSXElement' || child.type === 'JSXExpressionContainer');
+      // A comment in JSX is an empty expression, not a child.
+      const first = children.find(
+        (child) =>
+          child.type === 'JSXElement' ||
+          (child.type === 'JSXExpressionContainer' && child.expression.type !== 'JSXEmptyExpression'),
+      );
       return isHeading(first) && fieldsIn(children) >= 2;
     };
 
