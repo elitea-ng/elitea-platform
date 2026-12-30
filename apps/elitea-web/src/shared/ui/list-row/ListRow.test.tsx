@@ -91,7 +91,7 @@ describe('ListRow', () => {
     expect(row.tagName).toBe('LI');
     expect(within(row).queryByRole('button')).toBeNull();
     expect(row).not.toHaveAttribute('tabindex');
-    expect(within(row).getByText('Inbox')).toBeInTheDocument();
+    expect(lastValue(within(row).getByText('Inbox'), base, 'color')).toBe('var(--el-palette-role-text)');
     expect(within(row).getByText('12 chats').tagName).toBe('P');
     const box = row.firstElementChild as HTMLElement;
     expect(lastValue(box, base, 'min-height')).toBe('2.5rem');

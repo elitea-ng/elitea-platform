@@ -9,7 +9,7 @@ import TableRow from '@mui/material/TableRow';
 
 import { DEFAULT_BRAND_PACK, buildEliteaTheme } from '@/shared/brand';
 
-import { chosenRowFill } from '../lib/rowFill';
+import { chosenRowFill, chosenRowForcedColors } from '../lib/rowFill';
 import { renderWithTheme } from '../lib/testTheme';
 import { DataTable, gridRowPlateSx, plainTableSx } from '.';
 
@@ -65,5 +65,7 @@ describe('plainTableSx', () => {
     expect(chosen).toMatch(/^color-mix\(in srgb, var\(--el-palette-role-textMuted.*\) 14%, transparent\)$/);
     expect(grid['&[data-selected="true"]::before, &[data-selected="true"]:hover::before']).toEqual({ backgroundColor: chosen });
     expect(grid['&:hover::before'].backgroundColor).toContain('--el-palette-role-hover');
+    // Forced colours drop the plate, so a chosen row has an outline there.
+    expect(grid['&[data-selected="true"]']).toEqual(chosenRowForcedColors);
   });
 });

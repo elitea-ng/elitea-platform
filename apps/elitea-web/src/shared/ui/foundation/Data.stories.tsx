@@ -185,7 +185,10 @@ export const TablePage: Story = {
     await expect(namesIn(tables[2])).toEqual(up.toReversed());
     await expectDrawn(canvasElement, 'row', ['hover', 'keyboard focus']);
     await expectDrawn(canvasElement, 'selected row', ['keyboard focus']);
-    await expect(lookOf(canvasElement, 'selected row', 'hover')).not.toBe(lookOf(canvasElement, 'row', 'hover'));
+    // The plate alone: the checkbox of the selected row makes the two cells differ in any case.
+    const plateOf = (row: string) =>
+      getComputedStyle(cellOf(canvasElement, row, 'hover').querySelector('tbody tr') as Element, '::before').backgroundColor;
+    await expect(plateOf('selected row')).not.toBe(plateOf('row'));
   },
 };
 
