@@ -254,6 +254,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-connection-budget.sh
 
+      # The stream limits of the private runtime listeners (ADR-0074 S1a):
+      # defaults 32/32/16, a bad value or a delivery cap above Output refused.
+      - name: The runtime stream limits render and are validated
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-grpc-stream-limits.sh
+
       # The workload session that expires and the CronJob that is the only
       # thing stopping it (O2b). Both directions, and the assertions turn the
       # worker ON — these guards live inside `if .Values.worker.enabled`, which

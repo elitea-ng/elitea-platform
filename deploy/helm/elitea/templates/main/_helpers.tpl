@@ -1623,6 +1623,37 @@ too, whatever the value:
 {{- fail (printf "runtime.sse.maxStreamsPerProject (%d) exceeds runtime.sse.maxStreams (%d). internal/runtimecomposition/config.go refuses it at boot: \"ELITEA_RUNTIME_SSE_MAX_STREAMS_PER_PROJECT must not exceed ELITEA_RUNTIME_SSE_MAX_STREAMS\"." $sseProject $sseGlobal) -}}
 {{- end -}}
 
+{{/* The concurrent-stream limits of the three private runtime listeners
+     (1..256, the transport's maximum). One worker holds one connection per
+     listener and streams one run per Output stream, so its delivery cap must
+     fit the Output limit; the worker refuses a larger cap at start as well. */}}
+{{- $grpc := $runtime.grpc | default dict -}}
+{{- $grpcOutput := int (include "elitea.integer" (dict "field" "main.runtime.grpc.outputMaxStreams" "value" (ternary (get $grpc "outputMaxStreams") 32 (hasKey $grpc "outputMaxStreams")) "min" 1 "max" 256)) -}}
+{{- $grpcControl := int (include "elitea.integer" (dict "field" "main.runtime.grpc.controlMaxStreams" "value" (ternary (get $grpc "controlMaxStreams") 32 (hasKey $grpc "controlMaxStreams")) "min" 1 "max" 256)) -}}
+{{- $grpcContent := int (include "elitea.integer" (dict "field" "main.runtime.grpc.contentMaxStreams" "value" (ternary (get $grpc "contentMaxStreams") 16 (hasKey $grpc "contentMaxStreams")) "min" 1 "max" 256)) -}}
+{{- if .Values.worker.enabled -}}
+{{- $workerDelivery := int (dig "runtime" "limits" "delivery_max_concurrency" 32 .Values.worker) -}}
+{{- if gt $workerDelivery $grpcOutput -}}
+{{- fail (printf "worker.runtime.limits.delivery_max_concurrency (%d) is above main.runtime.grpc.outputMaxStreams (%d). One worker streams one run per Output stream over one connection, so a larger delivery cap leaves runs waiting for a stream. Raise main.runtime.grpc.outputMaxStreams (at most 256) or lower the delivery cap." $workerDelivery $grpcOutput) -}}
+{{- end -}}
+{{- end -}}
+{{- /* Memory bound: every stream may hold one largest request frame (64 KiB),
+     so the three limits together must stay within a quarter of Main's memory
+     request. Checked only when the request is a whole number of Gi, Mi or Ki. */ -}}
+{{- $mainRequest := (((.Values.main.resources | default dict).requests | default dict).memory | default "") | toString -}}
+{{- $mainBytes := 0 -}}
+{{- if regexMatch "^[0-9]+Gi$" $mainRequest -}}
+{{- $mainBytes = mul (trimSuffix "Gi" $mainRequest | atoi) 1073741824 -}}
+{{- else if regexMatch "^[0-9]+Mi$" $mainRequest -}}
+{{- $mainBytes = mul (trimSuffix "Mi" $mainRequest | atoi) 1048576 -}}
+{{- else if regexMatch "^[0-9]+Ki$" $mainRequest -}}
+{{- $mainBytes = mul (trimSuffix "Ki" $mainRequest | atoi) 1024 -}}
+{{- end -}}
+{{- $grpcFrameBytes := mul (add $grpcOutput $grpcControl $grpcContent) 65536 -}}
+{{- if and (gt (int64 $mainBytes) 0) (gt (int64 $grpcFrameBytes) (div (int64 $mainBytes) 4)) -}}
+{{- fail (printf "main.runtime.grpc stream limits (output %d + control %d + content %d streams, each up to one 64 KiB frame = %d bytes) exceed a quarter of main.resources.requests.memory (%s). Raise the memory request or lower the limits." $grpcOutput $grpcControl $grpcContent (int64 $grpcFrameBytes) $mainRequest) -}}
+{{- end -}}
+
 {{/* The runtime plane's NATS connection (ELITEA_RUNTIME_NATS_URL), as the
      elitea-main-runtime identity. Empty means the `natsClient` block;
      templates/natsClient.yaml issues the certificate and refuses a URL that
@@ -1837,6 +1868,10 @@ ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED: {{ ((get $runtime "toolkitDiscovery" |
 ELITEA_RUNTIME_SSE_MAX_STREAMS: {{ $sse.maxStreams | default 16 | toString | quote }}
 ELITEA_RUNTIME_SSE_MAX_STREAMS_PER_PRINCIPAL: {{ $sse.maxStreamsPerPrincipal | default 4 | toString | quote }}
 ELITEA_RUNTIME_SSE_MAX_STREAMS_PER_PROJECT: {{ $sse.maxStreamsPerProject | default 8 | toString | quote }}
+{{- $grpc := $runtime.grpc | default dict }}
+ELITEA_RUNTIME_GRPC_OUTPUT_MAX_STREAMS: {{ include "elitea.integer" (dict "field" "main.runtime.grpc.outputMaxStreams" "value" (ternary (get $grpc "outputMaxStreams") 32 (hasKey $grpc "outputMaxStreams")) "min" 1 "max" 256) | quote }}
+ELITEA_RUNTIME_GRPC_CONTROL_MAX_STREAMS: {{ include "elitea.integer" (dict "field" "main.runtime.grpc.controlMaxStreams" "value" (ternary (get $grpc "controlMaxStreams") 32 (hasKey $grpc "controlMaxStreams")) "min" 1 "max" 256) | quote }}
+ELITEA_RUNTIME_GRPC_CONTENT_MAX_STREAMS: {{ include "elitea.integer" (dict "field" "main.runtime.grpc.contentMaxStreams" "value" (ternary (get $grpc "contentMaxStreams") 16 (hasKey $grpc "contentMaxStreams")) "min" 1 "max" 256) | quote }}
 {{- if $agent.enabled }}
 ELITEA_RUNTIME_AGENT_EXECUTION_DISPATCH_ENABLED: "true"
 ELITEA_RUNTIME_AGENT_EXECUTION_COMMAND_STREAM: {{ $agent.commandStream | quote }}

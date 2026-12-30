@@ -4996,6 +4996,20 @@ main:
       maxStreamsPerPrincipal: 16
       maxStreamsPerProject: 128
 
+    # Concurrent HTTP/2 streams per connection on the three private listeners
+    # (1..256). A worker keeps one connection per listener and streams one run
+    # per Output stream, so Output must cover its delivery cap
+    # (worker.runtime.limits.delivery_max_concurrency, 32); the render refuses
+    # a delivery cap above it, and the worker refuses it at start. A stream
+    # still open when its connection reaches its age (30 minutes) is not cut:
+    # the connection gets GOAWAY and new calls use a new one. Together the
+    # three limits may hold at most a quarter of main.resources.requests.memory
+    # (each stream can hold one 64 KiB frame).
+    grpc:
+      outputMaxStreams: 32
+      controlMaxStreams: 32
+      contentMaxStreams: 16
+
     # The four agent turn routes — the chat send path.
     agentExecutionDispatch:
       enabled: true

@@ -112,6 +112,9 @@ pub(crate) struct ProductionTransportBundle {
     pub(crate) command_bus: Arc<NatsCommandBus>,
     pub(crate) control: Arc<AgentControlClient<TonicControlRpc>>,
     pub(crate) output: Channel,
+    /// The security signals' own connection to the output listener, so a
+    /// signal never takes one of the streams a run's output needs.
+    pub(crate) signals: Channel,
     pub(crate) input: Arc<InputContentClient>,
     pub(crate) platform: Arc<PlatformClient>,
     pub(crate) model_facade: Arc<ModelFacade>,
@@ -199,8 +202,12 @@ impl ProductionTransportBundle {
             trust.private_ca(),
             trust.client_identity(),
         );
-        let runtime_context = RuntimeContextClient::connect(
-            profiles.runtime_context,
+        // The security signals take their own connection to the output
+        // listener, so they never compete with a run for one of its streams
+        // (ADR-0074 S1a).
+        let signals = connect_private_grpc(
+            &deployment.output_target,
+            profiles.grpc_connect_timeout,
             trust.private_ca(),
             trust.client_identity(),
         );
@@ -212,15 +219,11 @@ impl ProductionTransportBundle {
             Duration::from_millis(deployment.limits.agentstate_acquire_timeout_millis),
             profiles.grpc_connect_timeout,
         );
-        let (control, output, input, runtime_context, model_facade, agentstate, command_bus) = tokio::try_join!(
+        let (control, output, signals, input, model_facade, agentstate, command_bus) = tokio::try_join!(
             control,
             output,
+            signals,
             async { input.await.map_err(|error| map_input_error(&error)) },
-            async {
-                runtime_context
-                    .await
-                    .map_err(|error| map_runtime_context_error(&error))
-            },
             async { model_facade.await.map_err(map_model_error) },
             agentstate,
             async { command_bus.await.map_err(|error| map_nats_error(&error)) },
@@ -235,6 +238,10 @@ impl ProductionTransportBundle {
             .with_governed_security_context(deployment.governed_security_context)
             .with_worker_egress_proxy(worker_egress_proxy);
         let control = Arc::new(control);
+        // One connection to the content listener serves both clients.
+        let runtime_context =
+            RuntimeContextClient::over_shared_rpc(profiles.runtime_context, input.shared_rpc())
+                .map_err(|error| map_runtime_context_error(&error))?;
         let input = Arc::new(input);
         let runtime_context = Arc::new(runtime_context);
         if compiled_profile.is_some() {
@@ -437,6 +444,7 @@ impl ProductionTransportBundle {
             control,
             sandbox,
             output,
+            signals,
             input,
             platform,
             model_facade,
@@ -864,6 +872,7 @@ mod tests {
                 output_max_queued_frames: 4,
                 output_max_queued_bytes: 256 * 1_024,
                 output_max_sessions: 2,
+                output_max_streams: 128,
                 output_ack_timeout_millis: 15_000,
                 output_stream_deadline_millis: 300_000,
                 lease_poll_interval_millis: 10_000,

@@ -44,7 +44,7 @@ data:
       "spool_root" $r.spoolRoot
       "spool_key_path" (printf "%s/worker-output-spool-key" $material)
       "agent_checkpoint_connection_path" (printf "%s/agent-checkpoint-connection" $material)
-      "limits" $r.limits
+      "limits" (merge (deepCopy $r.limits) (dict "output_max_streams" (dig "grpc" "outputMaxStreams" 32 (.Values.main.runtime | default dict))))
     }}
     {{- /* The deployment's PUBLIC base URL, for links the Rust worker puts in an
     answer (a chart's Markdown image): platformOrigin is elitea-main's in-cluster platform listener,

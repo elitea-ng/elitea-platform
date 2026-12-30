@@ -512,17 +512,28 @@ impl RuntimeContextClient {
         })
     }
 
+    /// A client over a connection that already exists: the input-content
+    /// client's (`InputContentClient::shared_rpc`), so both clients of the
+    /// content origin use one HTTP/2 connection instead of two. The origin is
+    /// validated as in [`Self::connect`].
+    pub(crate) fn over_shared_rpc(
+        mut config: RuntimeContextConfig,
+        rpc: ContentRpc,
+    ) -> Result<Self, RuntimeContextError> {
+        config.origin = config.validate()?;
+        Ok(Self { rpc, config })
+    }
+
     /// A client over an in-process content service.
     #[cfg(test)]
     pub(crate) fn with_rpc(
         fake: impl super::input_content::content_fake::ContentFake,
-        mut config: RuntimeContextConfig,
+        config: RuntimeContextConfig,
     ) -> Result<Self, RuntimeContextError> {
-        config.origin = config.validate()?;
-        Ok(Self {
-            rpc: content_rpc(super::input_content::content_fake::in_process(fake)),
+        Self::over_shared_rpc(
             config,
-        })
+            content_rpc(super::input_content::content_fake::in_process(fake)),
+        )
     }
 
     /// A fresh handle on the shared channel for one call.
