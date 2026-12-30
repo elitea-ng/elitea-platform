@@ -297,5 +297,26 @@ main = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name
 assert spec(main).get("nodeSelector") == {"pool": "servers"}
 PY
 
+# ── 5. upgrade.verifyImages ─────────────────────────────────────────────
+render verify_default "${KEDA[@]}"
+render verify_off "${KEDA[@]}" --set upgrade.verifyImages=false
+python3 - "$WORK" <<'PY' && pass "upgrade.verifyImages: on by default, off with false, in every upgrade workload that starts servers" || fail "upgrade.verifyImages"
+import json, sys
+work = sys.argv[1]
+def load(n): return [json.loads(l) for l in open(f"{work}/{n}.json") if l.strip()]
+def env(d):
+    s = d["spec"]
+    if d["kind"] == "CronJob": s = s["jobTemplate"]["spec"]
+    return {e["name"]: e.get("value") for c in s["template"]["spec"]["containers"] for e in c.get("env", [])}
+for label, want in (("verify_default", "true"), ("verify_off", "false")):
+    seen = 0
+    for d in load(label):
+        if d["kind"] in ("Job", "CronJob") and d["metadata"]["name"] in ("elitea-main-upgrade-start-0", "elitea-main-upgrade-start-1", "elitea-main-upgrade-open", "elitea-main-upgrade-open-by-hand"):
+            seen += 1
+            assert env(d).get("ELITEA_UPGRADE_VERIFY_IMAGES") == want, (label, d["metadata"]["name"], env(d).get("ELITEA_UPGRADE_VERIFY_IMAGES"))
+    assert seen == 4, (label, seen)
+PY
+if "$HELM" template elitea "$CHART" -f "$FIX/operator-values.yaml" --api-versions cert-manager.io/v1 --set upgrade.verifyImages=maybe >/dev/null 2>&1; then fail "upgrade.verifyImages=maybe is accepted"; else pass "upgrade.verifyImages takes only a boolean"; fi
+
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)" >&2; exit 1; fi
 echo "render-upgrade-start.sh: all checks passed"

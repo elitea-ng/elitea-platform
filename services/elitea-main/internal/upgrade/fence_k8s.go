@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -70,6 +71,10 @@ const (
 	// carry exactly that image is still the old version: the start step waits
 	// for it and the open step refuses it. The chart sets it.
 	EnvOpenImages = "ELITEA_UPGRADE_OPEN_IMAGES"
+	// EnvVerifyImages turns the check of the new version off when it is "false".
+	// The start steps and the open step then do not compare images and say so once.
+	// The chart sets it from upgrade.verifyImages.
+	EnvVerifyImages = "ELITEA_UPGRADE_VERIFY_IMAGES"
 	// EnvExempt is a comma list of Deployment names that the fence leaves running
 	// although they carry the instance label: the operator and the metrics server
 	// of the subcharts (KEDA, the metrics adapter). They write nothing, and the
@@ -112,6 +117,8 @@ type KubeConfig struct {
 	OpenWaves map[string]int
 	// OpenImages is the image of the new version by Deployment (see EnvOpenImages).
 	OpenImages map[string]string
+	// SkipImageCheck turns the comparison of images off (see EnvVerifyImages).
+	SkipImageCheck bool
 	// Exempt names Deployments that stay running (see EnvExempt).
 	Exempt []string
 	// Extra is an extra health check of the open step (WP9 adds the real calls).
@@ -191,6 +198,13 @@ func readStartEnv(lookup func(string) (string, bool), cfg *KubeConfig) error {
 		if err := json.Unmarshal([]byte(raw), &cfg.OpenImages); err != nil {
 			return fmt.Errorf("%w: %s is not a JSON object of images", ErrUsage, EnvOpenImages)
 		}
+	}
+	if raw, ok := lookup(EnvVerifyImages); ok && strings.TrimSpace(raw) != "" {
+		verify, err := strconv.ParseBool(strings.TrimSpace(raw))
+		if err != nil {
+			return fmt.Errorf("%w: %s is not true or false", ErrUsage, EnvVerifyImages)
+		}
+		cfg.SkipImageCheck = !verify
 	}
 	return nil
 }
@@ -1065,7 +1079,7 @@ func (k *kubePlatform) open(ctx context.Context, env Env, saved []Item) error {
 	// Nothing starts before every Deployment that is to start carries the new
 	// version: an old server on the converted database is the one thing that
 	// must never happen after the swap.
-	if err := k.checkVersions(ctx, ts); err != nil {
+	if err := k.checkVersions(ctx, env, ts); err != nil {
 		return err
 	}
 	if len(k.cfg.OpenReplicas) == 0 {

@@ -282,6 +282,24 @@ From the first rename the upgrade only goes forward. If the open step fails:
 
 The upgrade runs for as long as the window, about two hours for an installation of about a thousand projects. A managed cluster can replace or drain a node in that time, and the pod of the job is then started again on another node. The run goes on from its record, so this costs time and not data, but the window gets longer. Give the job its own place with `upgrade.nodeSelector`, `upgrade.tolerations` and `upgrade.priorityClassName`: a node pool that is not scaled down, or a priority class that the cluster does not evict first. They do not depend on `main.nodeSelector`: the upgrade stops the servers on that pool, and it should not run on it only because the servers do. A value that you leave empty takes the value of elitea-main.
 
+## When the images do not match
+
+Before a server starts, the start steps and the open step check that its Deployment carries the image of the new manifest, so an old server never starts on the converted database. The comparison accepts another registry or path in front of the last segment of the name (a mirror), and a digest after the tag (`repo:tag@sha256:...`). The last segment of the name and the tag must be the same. An image that is only a digest, or has no tag, can be compared only as exact text.
+
+If a post-renderer or an admission webhook rewrites the image in another way, the start steps wait and the open step refuses, and the log names the Deployment and the images. Then:
+
+1. Check by hand that every Deployment of the release shows the new release: `kubectl -n <namespace> get deployment -l app.kubernetes.io/instance=<release> -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image`, and that the pods of the new version are the ones that roll out.
+2. Set `upgrade.verifyImages: false` and run the upgrade again. The steps then compare nothing and log one warning.
+3. If you cannot render the chart again at this moment, start the open step by hand with the check off. The refusal prints this command with your namespace and release:
+
+   ```bash
+   kubectl -n <namespace> create job upgrade-open-by-hand \
+     --from=$(kubectl -n <namespace> get cronjob -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=upgrade-open-by-hand -o name) \
+     --dry-run=client -o yaml | kubectl set env --local -f - ELITEA_UPGRADE_VERIFY_IMAGES=false -o yaml | kubectl -n <namespace> apply -f -
+   ```
+
+With the check off, a Deployment of the old version can start on the converted database. Turn it on again after the upgrade.
+
 ## Argo CD with KEDA, up to version 10.1.0
 
 This is for an upgrade to version 10.1.0 or older, on a cluster where KEDA scales DeepWiki, Inventory or the worker, with Argo CD. Newer versions start the servers inside the sync by themselves, as the Argo CD tab above says.
@@ -347,6 +365,7 @@ Tell your people before the downtime. After the upgrade:
 | `upgrade.database.adminExistingSecret`, `upgrade.database.adminKey` | `ELITEA_UPGRADE_ADMIN_DATABASE_URL` (`PGURL` also works) | the `dbInit` Secret | The administrator DSN. Required when `dbInit` is off. |
 | `upgrade.kubernetesApi.egress`, `.ports`, `.cilium` | | none, ports 443 and 6443 | The API server, for the fence. Required with `upgrade.networkPolicy.enabled`. |
 | `upgrade.resources` | | 1 CPU, 1 GiB requested; 2 CPU, 2 GiB limit | The size of the upgrade pod. |
+| `upgrade.verifyImages` | | `true` | Whether the start steps and the open step compare the image of each Deployment with the image of the new manifest. See "When the images do not match". |
 | `upgrade.nodeSelector`, `upgrade.tolerations`, `upgrade.priorityClassName` | | empty: the values of elitea-main | Where the pods of the upgrade run. When one is empty the pod takes the value of elitea-main (`main.nodeSelector`, `main.tolerations`, `main.priorityClassName`). See below. |
 | `upgrade.window.maxSeconds` | `ELITEA_UPGRADE_WINDOW_MAX_SECONDS` | `14400` | The longest window. The job refuses to start when its estimate is longer, and returns the platform when the rest of the work cannot fit. At least 600. |
 | `upgrade.drain.runsSeconds` | `ELITEA_UPGRADE_DRAIN_RUNS_SECONDS` | `600` | How long to wait for open runs before the servers stop. |

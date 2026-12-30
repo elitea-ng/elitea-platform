@@ -19,7 +19,7 @@
     wave 1   the worker.
 
   Each one waits until its Deployments carry the image of this release
-  (ELITEA_UPGRADE_OPEN_IMAGES, compared exactly), scales them to what the
+  (ELITEA_UPGRADE_OPEN_IMAGES, compared by the last segment of the name and the tag; upgrade.verifyImages turns the comparison off), scales them to what the
   manifest renders, lifts the pause and waits for ready. It starts nothing of
   another wave, so nothing it waits for needs a server that a later wave
   starts: elitea-main is ready on the database and NATS alone, and the gateway,

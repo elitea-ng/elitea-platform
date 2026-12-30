@@ -2456,6 +2456,15 @@ upgrade:
   nodeSelector: {}
   tolerations: []
   priorityClassName: ""
+  # Whether the start steps and the open step compare the image of each
+  # Deployment with the image of the new manifest before they start it. The
+  # comparison tolerates another registry or path in front of the last segment
+  # of the name, and a digest after the tag. Turn it off (false) only when
+  # something else rewrites the image address in a way that no longer matches
+  # (a registry mirror, a digest pin, an admission webhook) AND you have checked
+  # by hand that every Deployment of the release shows the new release. With it
+  # off a Deployment of the old version can start on the converted database.
+  verifyImages: true
   # The resources of every upgrade workload (the container "elitea-upgrade").
   # The conversion runs 8 units at once, the object copy runs 32 workers, and the
   # self-check starts a whole elitea-main, so this is not the size of the old

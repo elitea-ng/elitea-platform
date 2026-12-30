@@ -3,6 +3,8 @@ package upgrade
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -197,4 +199,85 @@ func TestStartEnvIsRead(t *testing.T) {
 		require.ErrorIs(t, readStartEnv(func(n string) (string, bool) { s, ok := bad[n]; return s, ok }, &KubeConfig{}), ErrUsage)
 	}
 	require.NoError(t, readStartEnv(func(string) (string, bool) { return "", false }, &KubeConfig{}), "both are optional")
+}
+
+func TestSameImageToleratesWhatAMirrorOrADigestChanges(t *testing.T) {
+	const want = "registry.example/team/elitea:1.2.3"
+	for have, same := range map[string]bool{
+		want:                                    true,
+		"mirror.internal:5000/elitea:1.2.3":     true,
+		"mirror.internal/a/b/elitea:1.2.3":      true,
+		"elitea:1.2.3":                          true,
+		want + "@sha256:" + "ab12":              true,
+		"mirror.internal/elitea:1.2.3@sha256:1": true,
+		"registry.example/team/elitea:1.2.2":    false,
+		"registry.example/team/other:1.2.3":     false,
+		"registry.example/team/elitea":          false,
+		"registry.example/team/elitea@sha256:1": false,
+		"":                                      false,
+	} {
+		require.Equal(t, same, sameImage(have, want), have)
+	}
+	// A bare digest or an image without a tag in the manifest is compared as text only.
+	require.True(t, sameImage("r/x@sha256:1", "r/x@sha256:1"))
+	require.False(t, sameImage("m/x@sha256:1", "r/x@sha256:1"))
+	require.False(t, sameImage("m/x:1", "r/x"))
+}
+
+func TestOpenAcceptsARewrittenImageAddress(t *testing.T) {
+	f, fe, env, ctx := startRelease(t)
+	for n, image := range map[string]string{
+		"elitea-main":   "mirror.internal/elitea:new",
+		"elitea-web":    newImage + "@sha256:abc",
+		"elitea-worker": "elitea:new",
+	} {
+		f.deployments[n].images = []string{image}
+	}
+	require.NoError(t, fe.CheckVersions(ctx, env))
+	require.NoError(t, fe.Open(ctx, env))
+	require.Equal(t, 2, f.replicas("elitea-main"))
+}
+
+func TestTheRefusalNamesTheValueAndTheCommandByHand(t *testing.T) {
+	_, fe, env, ctx := startRelease(t)
+	err := fe.CheckVersions(ctx, env)
+	require.ErrorIs(t, err, ErrRefused)
+	require.ErrorContains(t, err, "upgrade.verifyImages")
+	require.ErrorContains(t, err, "kubectl")
+	require.ErrorContains(t, err, "upgrade-open-by-hand")
+	require.ErrorContains(t, err, "app.kubernetes.io/instance=rel")
+	require.ErrorContains(t, err, "kubectl set env --local -f - "+EnvVerifyImages+"=false")
+}
+
+func TestWithTheCheckOffNothingIsComparedAndOneWarningIsLogged(t *testing.T) {
+	f, fe, env, ctx := startRelease(t)
+	fe.p.(*kubePlatform).cfg.SkipImageCheck = true
+	var out strings.Builder
+	env.Log = slog.New(slog.NewTextHandler(&out, nil))
+	require.NoError(t, fe.CheckVersions(ctx, env))
+	require.Equal(t, 1, strings.Count(out.String(), "level=WARN"), "one warning for the check: %s", out.String())
+	require.Contains(t, out.String(), "upgrade.verifyImages")
+	require.NoError(t, fe.Start(ctx, env, 0), "a Deployment of an unknown image does not make the step wait")
+	require.Equal(t, 2, f.replicas("elitea-main"))
+	require.NoError(t, fe.Open(ctx, env))
+	require.Equal(t, 3, f.replicas("elitea-worker"))
+}
+
+func TestVerifyImagesEnvIsRead(t *testing.T) {
+	read := func(v string, set bool) (KubeConfig, error) {
+		var cfg KubeConfig
+		err := readStartEnv(func(n string) (string, bool) { return v, set && n == EnvVerifyImages }, &cfg)
+		return cfg, err
+	}
+	cfg, err := read("", false)
+	require.NoError(t, err)
+	require.False(t, cfg.SkipImageCheck, "the check is on by default")
+	cfg, err = read("false", true)
+	require.NoError(t, err)
+	require.True(t, cfg.SkipImageCheck)
+	cfg, err = read("true", true)
+	require.NoError(t, err)
+	require.False(t, cfg.SkipImageCheck)
+	_, err = read("maybe", true)
+	require.ErrorIs(t, err, ErrUsage)
 }
