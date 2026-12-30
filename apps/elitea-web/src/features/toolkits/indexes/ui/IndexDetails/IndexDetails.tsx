@@ -110,10 +110,7 @@ const detailsHeaderSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  pt: 2,
-  pr: 0,
-  pb: 2,
-  pl: 4,
+  py: 2, pr: 0, pl: 4,
   maxHeight: '3.75rem',
   borderBottom: (theme) => `0.0625rem solid ${theme.vars.palette.divider}`,
 };
