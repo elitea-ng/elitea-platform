@@ -49,13 +49,15 @@ add('a radio button alone', mui('Radio', '<Radio />'));
 for (const props of ['select', 'select={true}', 'select={p.many}', 'select={p.many ? true : false}']) {
   add(`TextField ${props}`, mui('TextField', `<TextField ${props} />`), ['mui-select']);
 }
-add('TextField select={false}', mui('TextField', '<TextField select={false} />'), ['mui-field']);
+for (const off of ['false', 'undefined', 'null', 'p.many ? false : undefined'])
+  add(`TextField select={${off}}`, mui('TextField', `<TextField select={${off}} />`), ['mui-field']);
 add(
   'a field in renderInput',
   mui('Autocomplete, TextField', '<Autocomplete renderInput={(q) => <TextField {...q} />} />'),
   ['mui-field'],
 );
 add('a search field is counted by search-input', mui('TextField', '<TextField type="search" />'));
+add('a search field that is a list too', mui('TextField', '<TextField select type="search" />'));
 add('a search field in slotProps', mui('TextField', "<TextField slotProps={{ htmlInput: { type: 'search' } }} />"));
 
 for (const jsx of [
@@ -88,6 +90,8 @@ for (const type of [
 ]) {
   add(`not a text field: type="${type}"`, draw('', `<input type="${type}" />`));
 }
+add('not a text field in a template', draw('', '<input type={`checkbox`} />'));
+add('an input with no type', draw('', '<input type={undefined} />'), ['raw-field']);
 add('not a text field on both sides', draw('', "<input type={p.many ? 'checkbox' : 'radio'} />"));
 add('a component from a variable', mui('Box', '<Box component={p.tag} />'));
 add('a component from a condition', mui('Box', "<Box component={p.many ? 'select' : 'input'} />"));
@@ -113,6 +117,8 @@ add(
   mui('Box, TextField, Typography', `<Box>${HEADING}<TextField /><TextField /></Box>`),
   ['mui-field', 'mui-field', 'form-section-copy'],
 );
+add('a comment before the heading', section('Box', `{/* the owner */}${HEADING}${TWO}`), ['form-section-copy']);
+add('a heading in a template', section('Box', HEADING.replace('"h3"', '{`h3`}') + TWO), ['form-section-copy']);
 add('one field is not a section', section('Box', `${HEADING}<InputBase />`));
 add('a list item is not a section', section('Box component="li"', HEADING + TWO, 'Box'));
 add('a page title is not a section heading', section('Box', HEADING.replace('h3', 'h1') + TWO));
