@@ -81,10 +81,8 @@ type idp struct {
 	metadata func(host, path string) (int, string)
 	token    url.Values
 	delay    time.Duration
-	// exchangeDelay, when set, replaces delay for the token POST only.
-	exchangeDelay time.Duration
-	slowHost      string
-	slowPath      string
+	slowHost string
+	slowPath string
 }
 
 func (p *idp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -92,12 +90,8 @@ func (p *idp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.hosts = append(p.hosts, r.Host)
 	p.paths = append(p.paths, r.URL.Path)
 	p.mu.Unlock()
-	delay := p.delay
-	if r.Method == http.MethodPost && p.exchangeDelay > 0 {
-		delay = p.exchangeDelay
-	}
-	if delay > 0 {
-		time.Sleep(delay)
+	if p.delay > 0 {
+		time.Sleep(p.delay)
 	}
 	if p.slowPath != "" && r.URL.Path == p.slowPath {
 		time.Sleep(600 * time.Millisecond)
@@ -310,21 +304,71 @@ func TestDiscoveryFetchesTimeOutIndividually(t *testing.T) {
 	require.Less(t, time.Since(started), 3*time.Second)
 }
 
+// deadlineRecorder notes, for every request the proxy sends, how much of its
+// context deadline is left at the moment of sending.
+type deadlineRecorder struct {
+	inner http.RoundTripper
+	mu    sync.Mutex
+	seen  []requestWindow
+}
+
+type requestWindow struct {
+	method    string
+	remaining time.Duration
+	hasWindow bool
+}
+
+func (d *deadlineRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	window := requestWindow{method: req.Method}
+	if deadline, ok := req.Context().Deadline(); ok {
+		window.hasWindow = true
+		window.remaining = time.Until(deadline)
+	}
+	d.mu.Lock()
+	d.seen = append(d.seen, window)
+	d.mu.Unlock()
+	return d.inner.RoundTrip(req)
+}
+
+// The two windows are separate: the token exchange gets its own full window,
+// whatever discovery used. This reads the deadline each request carries, so no
+// sleep or runner speed can change the answer: a shared window would hand the
+// token request a deadline inside the discovery budget.
 func TestDiscoveryCannotConsumeTheExchangeWindow(t *testing.T) {
 	f := newBindingFixture(t, "mcp",
 		map[string]any{"url": "https://own.example/mcp", "client_secret": "own-secret"}, nil)
-	// Discovery (two fetches of 150ms) uses ~300ms of an 800ms window; the
-	// exchange takes 600ms of its OWN 800ms window. Under one shared 800ms
-	// budget the whole call (~900ms) could not finish. Runner jitter only
-	// lengthens the sleeps: it cannot bring the passing side closer than
-	// about 200ms to its limit and only makes a shared budget fail harder.
-	f.handler.mcpDiscoveryBudget = 800 * time.Millisecond
-	f.handler.mcpExchangeBudget = 800 * time.Millisecond
-	f.provider.delay = 150 * time.Millisecond
-	f.provider.exchangeDelay = 600 * time.Millisecond
-	recorder := f.exchange(t, exchangeBody("https://own.example/token", ""))
-	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	const discoveryBudget, exchangeBudget = time.Minute, 10 * time.Minute
+	f.handler.mcpDiscoveryBudget = discoveryBudget
+	f.handler.mcpExchangeBudget = exchangeBudget
+	// Send through the recorder; the fixture's own dialer still reaches the
+	// test provider, and the egress guard is not part of this property.
+	transport := f.handler.httpClient.Transport.(*http.Transport).Clone()
+	transport.DialContext = f.guard.DialContext
+	recorder := &deadlineRecorder{inner: transport}
+	f.handler.httpClient = &http.Client{Transport: recorder}
+	f.handler.mcpAuthorizationGuard = nil
+
+	response := f.exchange(t, exchangeBody("https://own.example/token", ""))
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	require.Equal(t, "own-secret", f.provider.token.Get("client_secret"))
+
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	var discoveries, exchanges int
+	for _, window := range recorder.seen {
+		require.True(t, window.hasWindow, "%s request has no deadline", window.method)
+		if window.method == http.MethodPost {
+			exchanges++
+			require.Greater(t, window.remaining, discoveryBudget,
+				"the token request must not run inside the discovery window")
+			require.LessOrEqual(t, window.remaining, exchangeBudget)
+			continue
+		}
+		discoveries++
+		require.LessOrEqual(t, window.remaining, discoveryBudget)
+	}
+	require.GreaterOrEqual(t, discoveries, 1)
+	require.Equal(t, 1, exchanges)
 }
 
 func TestDiscoveryIsBoundedByItsOwnShare(t *testing.T) {
