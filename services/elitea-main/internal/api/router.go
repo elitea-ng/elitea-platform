@@ -2864,6 +2864,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithListingSuspender(v2core.NewListingSuspender(cfg.SuspensionService)),
 		v2core.WithMemoryUserJournal(memoryUserJournal),
 		v2core.WithPermissionResolver(permissionResolver),
+		v2core.WithForkCreatePermissions(func(r *http.Request, permission string) (bool, error) {
+			return apimw.HoldsResolvedPermission(coreResolver, platformauth.PermissionModeDefault, permission)(r)
+		}, os.Getenv("FEATURE_FLAG_TOOLKIT_PROJECT_ACCESS") != "false"),
 		v2core.WithMaintenanceState(cfg.MaintenanceState),
 		v2core.WithObjectStore(cfg.ObjectStore),
 		v2core.WithInviteMailer(inviteMailer),
@@ -5412,7 +5415,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Get("/toolkit_validator/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.ValidateToolkit)
 				r.With(requireToolkitValidate).
 					Post("/toolkit_validator/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.ValidateToolkit)
-				r.With(toolkitGate("models.applications.fork.post")).
+				// A fork makes a toolkit in the target project, so it takes the
+				// create permission of a toolkit as well (#4975).
+				r.With(toolkitGate("models.applications.fork.post"), toolkitGate("models.applications.tools.create")).
 					Post("/fork_toolkit/prompt_lib/{projectID}", toolkitHandler.ForkToolkit)
 				// The legacy runtime has test_toolkit_tool.py and no test_tool.py; both
 				// verbs here run one toolkit tool, so both take the string that
@@ -6202,8 +6207,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// writes no meta.parent_entity_id, and drops every version variable
 				// and tag. api/openapi/v2.yaml already describes this path as the
 				// Fork handler.
-				r.With(projectPermission("models.applications.fork.post")).
-					Post("/fork/prompt_lib/{projectID}", coreHandler.Fork)
+				//
+				// A fork writes into the target project, so it also takes the
+				// create permission of each thing it writes (#4975):
+				// applications.create at the gate, and skills.create and
+				// tools.create in the handler, which reads the body and so
+				// knows whether it carries skills or toolkits. fork.post alone
+				// is held by the Viewer role.
+				r.With(
+					projectPermission("models.applications.fork.post"),
+					projectPermission("models.applications.applications.create"),
+				).Post("/fork/prompt_lib/{projectID}", coreHandler.Fork)
 				r.With(requirePublish).Post("/publish/prompt_lib/{projectID}/{versionID}", coreHandler.Publish)
 				r.With(projectPermission("models.applications.unpublish.post")).
 					Post("/unpublish/prompt_lib/{projectID}/{versionID}", coreHandler.Unpublish)
@@ -6554,7 +6568,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/unpublish_skill/prompt_lib/{projectID}/{skillID}/{versionID}", skillPublishHandler.Unpublish)
 				r.With(requireSkillPublish).
 					Post("/publish_skill_validate/prompt_lib/{projectID}/{skillID}/{versionID}", skillPublishHandler.PublishValidate)
-				r.With(requireSkillFork).
+				// Attaching a public skill makes a skill in the project, so it
+				// takes the create permission of a skill as well (#4975).
+				r.With(requireSkillFork, projectPermission("models.applications.skills.create")).
 					Post("/attach_public_skill/prompt_lib/{projectID}", skillPublishHandler.AttachPublicSkill)
 				r.With(projectPermission("models.promptlib_shared.tags.list")).
 					Get("/skill_categories/prompt_lib/{projectID}", skillPublishHandler.SkillCategories)
