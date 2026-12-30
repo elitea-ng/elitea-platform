@@ -62,7 +62,8 @@ const signalCounterTable = "elitea_runtime.security_signal_counters"
 
 // RowsThatMayShrink names the tables that lose rows in a correct run: the tables
 // whose list entry says remove-row, every table that a foreign key with ON DELETE
-// CASCADE ties to them (directly or through other tables), and the counters and
+// CASCADE ties to them (directly or through other tables), the shared tables whose
+// rows belong to a row that the step orphans removes, and the counters and
 // the cache index that the run empties. A row of any other table must not go.
 func RowsThatMayShrink(ctx context.Context, db interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -94,6 +95,22 @@ SELECT CASE WHEN pn.nspname ~ '`+projectSchemaPattern+`' THEN 'p_*' ELSE pn.nspn
 		return nil, fmt.Errorf("read the cascades: %w", err)
 	}
 	children := map[string][]string{}
+	for rows.Next() {
+		var parent, child string
+		if err := rows.Scan(&parent, &child); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		children[parent] = append(children[parent], child)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = db.Query(ctx, `SELECT parent_schema || '.' || parent_table, child_schema || '.' || child_table FROM (`+dependentsSQL+`) AS d WHERE owned`)
+	if err != nil {
+		return nil, fmt.Errorf("read the keys between shared tables: %w", err)
+	}
 	for rows.Next() {
 		var parent, child string
 		if err := rows.Scan(&parent, &child); err != nil {

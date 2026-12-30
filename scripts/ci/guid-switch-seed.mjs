@@ -190,6 +190,15 @@ SELECT 'agent', 2 + (g - 1) % ${P - 1}, 1 + (g - 1) / ${P - 1}, ${A} + g, 'agent
   ('skill', 2, 1, (SELECT max(id) FROM p_1.skills), 'skill listing'),
   ('team', 2, (SELECT min(id) FROM elitea_chat.agent_teams WHERE project_id = 2), NULL, 'team listing');`,
   );
+  // A publish stores on the twin where it comes from.
+  for (const [kind, table] of [
+    ["agent", "applications"],
+    ["skill", "skills"],
+  ]) {
+    out.push(
+      `UPDATE p_1.${table} AS e SET shared_owner_id = l.source_project_id, shared_id = l.source_entity_id FROM elitea_marketplace.listings AS l WHERE l.kind = '${kind}' AND l.entity_id = e.id;`,
+    );
+  }
   out.push(
     `INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition)
 SELECT g, ${2 * A} + (g - 1) * 2 + v, 'v' || v, decode(md5(g || '-' || v) || md5(v || '-' || g), 'hex'), '{}'::jsonb FROM generate_series(1, ${L}) g, generate_series(1, 2) v;`,
