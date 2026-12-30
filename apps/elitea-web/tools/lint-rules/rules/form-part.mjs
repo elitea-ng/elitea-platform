@@ -6,8 +6,9 @@
  *   mui-select         a MUI Select or NativeSelect, or a TextField with `select`
  *   mui-radio          a MUI RadioGroup
  *   raw-field          an HTML select, textarea or text input, also by `component`
- *   form-section-copy  a block whose first element is a Typography h2 to h4 and
- *                      which holds two or more fields
+ *   form-section-copy  a block whose first element is a Typography with
+ *                      `component` h2 to h4 and which holds two or more fields
+ *                      (a heading known by its `variant` gave false findings)
  *
  * A search field is not counted here: elitea/search-input counts it. The limits
  * are those of ../lib/form-fields.mjs. shared/ui is exempt in the ratchet config.
