@@ -22,7 +22,7 @@ import { WikiCitationChip } from './WikiCitationChip';
 type WikiDocument = ReturnType<typeof parseWikiDocument>;
 type Block = WikiDocument['blocks'][number];
 
-/** The inline chip of `citationMarkup` (a `<cite>`): the status chip's measures, in theme roles. */
+/** The inline chip of `citationMarkup` (a `<cite>`): the plate of a status chip, neutral, and in the info tone when it links. */
 const citationSx = (theme: Theme) => ({
   '& cite': {
     ...theme.typography.labelSmall,
@@ -35,11 +35,10 @@ const citationSx = (theme: Theme) => ({
     fontStyle: 'normal',
     paddingInline: theme.spacing(1),
     borderRadius: theme.vars.shape.radiusSm,
-    background: theme.vars.palette.role.hover,
-    color: theme.vars.palette.role.textMuted,
+    background: toneSoftFill(theme, 'neutral'),
+    color: toneInk(theme, 'neutral'),
   },
   '& a:has(> cite)': { textDecoration: 'none', borderRadius: theme.vars.shape.radiusSm },
-  // The soft fill and the word of the info tone (`shared/ui/status-chip/tone.ts`), as the chip above a code block has.
   '& a > cite': { background: toneSoftFill(theme, 'info'), color: toneInk(theme, 'info') },
   '& a:hover > cite': { textDecoration: 'underline' },
   '& a:has(> cite):focus-visible': {
