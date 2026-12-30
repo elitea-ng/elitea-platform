@@ -156,3 +156,65 @@ JOIN elitea_runtime.execution_jobs AS j ON j.execution_id = o.execution_id AND j
 		})
 	}
 }
+
+// One pod, the production settings (a 250 ms poll, a batch of 64, 8 at a time),
+// drains 640 queued commands. The old publisher waited a poll after every
+// batch, so it could not publish more than 64 commands per 250 ms (256 a
+// second); the figure logged here is what it does now. The assertion is that
+// every command went out, once.
+func TestPostgresAgentOutboxOnePodDrainRate(t *testing.T) {
+	const queued = 640
+	pool := newMigratedPostgresIntegrationPool(t)
+	policy := admissionLimitPolicy(4096)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	for i := 0; i < queued; i++ {
+		if _, err := submitNumbered(ctx, pool, policy, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broker := &countingAppender{}
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatcher, err := agentexecutionapp.NewDispatcher(repository, newPostgresAgentProducer(t, policy, &postgresIndexDispatchSigner{keyID: "pod-key"}, broker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	publisher, err := agentexecutionapp.NewOutboxPublisher(repository, dispatcher, executionapp.OutboxPublisherConfig{
+		PollInterval:      250 * time.Millisecond,
+		VisibilityTimeout: 30 * time.Second,
+		BatchSize:         64,
+		MaxConcurrent:     8,
+		ReportFailure:     func(err error) { t.Logf("publisher reported: %v", err) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	started := time.Now()
+	go func() { defer close(done); _ = publisher.Run(runCtx) }()
+	for {
+		var unpublished int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.command_outbox WHERE published_at IS NULL`).Scan(&unpublished); err != nil {
+			t.Fatal(err)
+		}
+		if unpublished == 0 {
+			break
+		}
+		if time.Since(started) > time.Minute {
+			t.Fatalf("%d of %d commands still unpublished after a minute", unpublished, queued)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	elapsed := time.Since(started)
+	stop()
+	<-done
+	commands, attempts := broker.totals()
+	t.Logf("one pod drained %d commands in %s: %.0f commands per second (the old ceiling was 256)", queued, elapsed.Round(time.Millisecond), float64(queued)/elapsed.Seconds())
+	if commands != queued || attempts != queued {
+		t.Fatalf("broker saw %d commands in %d offers, want %d once each", commands, attempts, queued)
+	}
+}

@@ -195,6 +195,19 @@ type CurrentApplicationResolver interface {
 	) (CurrentApplicationTarget, error)
 }
 
+// AdmissionCapacityGate answers, read-only and before a start loads state,
+// whether a capability is full for a key (ADR-0074, issue 4840): a
+// *executionapp.AdmissionCapacityError when it is, nil otherwise.
+type AdmissionCapacityGate interface {
+	CheckAdmissionCapacity(ctx context.Context, capabilityID, idempotencyScope, idempotencyKey string) error
+}
+
+// WithCapacityGate attaches the early capacity check.
+func (service *CurrentApplicationStartService) WithCapacityGate(gate AdmissionCapacityGate) *CurrentApplicationStartService {
+	service.capacity = gate
+	return service
+}
+
 type admissionSubmitter interface {
 	Submit(context.Context, SubmitRequest) (executionapp.AdmissionOutcome, error)
 }
@@ -357,6 +370,9 @@ type CurrentApplicationStartService struct {
 	guardrails           CurrentAgentGuardrailResolver
 	freezer              CurrentApplicationVersionFreezer
 	admissions           admissionSubmitter
+	// capacity is optional: attached by WithCapacityGate. A service nobody
+	// attaches it to asks the reservation alone, as before.
+	capacity AdmissionCapacityGate
 	// memories is optional — attached after construction via WithMemories
 	// (#870, memories.go). A service nobody attaches it to injects no
 	// long-term memory, exactly its pre-#870 behavior.
@@ -475,6 +491,17 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 ) (CurrentApplicationStartOutcome, error) {
 	if err := request.Validate(); err != nil {
 		return CurrentApplicationStartOutcome{}, err
+	}
+	// A full capability answers before anything is loaded (ADR-0074, issue
+	// 4840). A key that is already admitted, a read that fails and a gate
+	// that is not attached all go on to the reservation, which decides.
+	if service.capacity != nil {
+		projectID := request.ProjectID.String()
+		err := service.capacity.CheckAdmissionCapacity(ctx, executiondomain.AgentApplicationCapability,
+			projectID+"/"+projectID+"/"+request.ActorUserID.String(), request.QuestionID)
+		if errors.Is(err, executionapp.ErrAdmissionCapacityExhausted) {
+			return CurrentApplicationStartOutcome{}, err
+		}
 	}
 	// ADR-0050 decision 7c: the floor routes a human message before the
 	// target is resolved; the first agent it names answers now.

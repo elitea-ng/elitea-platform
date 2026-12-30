@@ -307,6 +307,36 @@ func (r *AgentExecutionJobsRepository) releaseAgentAdmission(
 	)
 }
 
+// CheckAdmissionCapacity is the early, read-only form of the reservation
+// trigger's cap test (ADR-0074, issue 4840): it answers a start whose
+// capability is full before the start loads any state. It returns a
+// *executionapp.AdmissionCapacityError exactly when the trigger would refuse
+// the same start (the key is not already admitted, the persisted ceiling is
+// this process's, and the slots taken reach it), and nil otherwise, including
+// when the capability has no policy row yet and when the ceilings differ (the
+// trigger names that case). A read that fails returns the error; the caller
+// goes on to the trigger, which stays the one decision that counts.
+func (r *AgentExecutionJobsRepository) CheckAdmissionCapacity(
+	ctx context.Context,
+	capabilityID, idempotencyScope, idempotencyKey string,
+) error {
+	row, err := sqlcgen.New(r.pool).AgentAdmissionRoom(ctx, sqlcgen.AgentAdmissionRoomParams{
+		CapabilityID:     capabilityID,
+		IdempotencyScope: idempotencyScope,
+		IdempotencyKey:   idempotencyKey,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read agent admission room: %w", err)
+	}
+	if row.AlreadyAdmitted || row.MaxOutstanding != r.policy.MaxOutstanding || row.SlotsTaken < row.MaxOutstanding {
+		return nil
+	}
+	return &executionapp.AdmissionCapacityError{CapabilityID: capabilityID, MaxOutstanding: r.policy.MaxOutstanding}
+}
+
 // reserveAgentAdmission claims the admission's durable slot. It runs in its own
 // short transaction that disables synchronous_commit for the commit, and the
 // agent_admission_reservations BEFORE INSERT trigger serializes concurrent

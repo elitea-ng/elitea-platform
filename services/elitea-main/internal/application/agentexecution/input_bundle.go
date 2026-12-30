@@ -72,7 +72,29 @@ func (f *InputBundleFactory) Build(
 	}
 
 	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
-	if err != nil || len(content) == 0 || len(content) > executiondomain.MaxAgentExecutionInputBytes {
+	if err != nil {
+		return executiondomain.InputBundle{}, executiondomain.AgentExecutionBinding{}, ErrInvalidAuthoritativeAgentInput
+	}
+	return f.BuildFromContent(ctx, input, content, clientStreamID, clientMessageID, sioEvent)
+}
+
+// BuildFromContent is Build for an input the caller has already validated
+// with validateAuthoritativeInput and marshalled with the deterministic
+// options: content MUST be exactly that marshalling of input. Admission uses
+// it when nothing changed the input since its first validation (ADR-0074,
+// issue 4840), so the request is validated and marshalled once.
+func (f *InputBundleFactory) BuildFromContent(
+	ctx context.Context,
+	input *runtimev1.AgentExecutionInputV1,
+	content []byte,
+	clientStreamID,
+	clientMessageID,
+	sioEvent string,
+) (executiondomain.InputBundle, executiondomain.AgentExecutionBinding, error) {
+	if err := ctx.Err(); err != nil {
+		return executiondomain.InputBundle{}, executiondomain.AgentExecutionBinding{}, err
+	}
+	if len(content) == 0 || len(content) > executiondomain.MaxAgentExecutionInputBytes {
 		return executiondomain.InputBundle{}, executiondomain.AgentExecutionBinding{}, ErrInvalidAuthoritativeAgentInput
 	}
 	bundleID, err := f.newID()
@@ -292,24 +314,25 @@ func nonEmptyJSONArray(value []byte) bool {
 	return json.Unmarshal(value, &decoded) == nil && len(decoded) > 0
 }
 
+// validJSONKind reports whether value is one valid JSON document whose top
+// level is an object (prefix '{') or an array (prefix '['). A valid document
+// starts, after its optional whitespace, with the byte of its kind, so the
+// check needs no decode.
 func validJSONKind(value []byte, prefix byte) bool {
+	if prefix != '{' && prefix != '[' {
+		return false
+	}
 	if len(value) == 0 || !json.Valid(value) {
 		return false
 	}
-	var decoded any
-	if json.Unmarshal(value, &decoded) != nil {
-		return false
+	for _, c := range value {
+		switch c {
+		case ' ', '\t', '\r', '\n':
+			continue
+		}
+		return c == prefix
 	}
-	switch prefix {
-	case '{':
-		_, ok := decoded.(map[string]any)
-		return ok
-	case '[':
-		_, ok := decoded.([]any)
-		return ok
-	default:
-		return false
-	}
+	return false
 }
 
 func validAgentUserInput(value []byte) bool {

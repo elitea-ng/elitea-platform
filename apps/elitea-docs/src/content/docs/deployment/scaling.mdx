@@ -227,6 +227,14 @@ A started agent run waits as a row in PostgreSQL until elitea-main publishes it 
 
 `maxWaiting` is fixed when a consumer is created. `deploy/helm/elitea/NATS.md` lists the steps to raise it on a running install.
 
+### Admission limit and queue age
+
+Each agent capability has a limit on the runs that may be active at once (`1` to `4096`; the default is set by the install). A start that finds the capability full is answered at once with `503` and `Retry-After: 1` (`execution.capacity_busy`), before any state of the conversation is loaded, so a burst at the limit costs a few small reads and not a full start. A start with a key that was already admitted is never refused: it is replayed. The reservation in PostgreSQL stays the one decision that counts, and it reads at most as many rows as the limit allows, however many runs have finished.
+
+To change the limit, roll the new value with the chart and then run `elitea-admission-ctl set` to move the stored value; the two must agree, or a start answers with a policy mismatch.
+
+The metric `admission_queue_age_seconds{capability}` on the metrics port is the age in seconds of the oldest admitted run whose command has not been published yet, `0` when none waits. It is read from the database, cached for five seconds, and the same on every pod, so alert on `max()`. A value that stays above a few seconds means the publisher or the command stream is behind: see the stream limits above.
+
 ## High availability
 
 The defaults run NATS and Qdrant as single nodes. Two overlays make them highly available:

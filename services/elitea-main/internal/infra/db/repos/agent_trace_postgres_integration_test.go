@@ -235,9 +235,28 @@ func admitPostgresAgentExecutionWith(
 	configure ...func(*agentexecutionapp.SubmitRequest),
 ) executionapp.AdmissionOutcome {
 	t.Helper()
+	outcome, err := submitPostgresAgentExecution(ctx, pool, policy, newID, conversationID, responseID, clientGeneration, configure...)
+	if err != nil || !outcome.Created {
+		t.Fatalf("admit agent execution: outcome=%+v err=%v", outcome, err)
+	}
+	return outcome
+}
+
+// submitPostgresAgentExecution is admitPostgresAgentExecutionWith returning
+// what admission answered, safe to call from a goroutine of its own.
+func submitPostgresAgentExecution(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	policy AgentExecutionDispatchPolicy,
+	newID func() (string, error),
+	conversationID,
+	responseID,
+	clientGeneration string,
+	configure ...func(*agentexecutionapp.SubmitRequest),
+) (executionapp.AdmissionOutcome, error) {
 	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
-		t.Fatal(err)
+		return executionapp.AdmissionOutcome{}, err
 	}
 	factory, err := agentexecutionapp.NewInputBundleFactory(
 		agentexecutionapp.InputProfile{
@@ -247,7 +266,7 @@ func admitPostgresAgentExecutionWith(
 		newID,
 	)
 	if err != nil {
-		t.Fatal(err)
+		return executionapp.AdmissionOutcome{}, err
 	}
 	service, err := agentexecutionapp.NewAdmissionService(
 		repository,
@@ -256,7 +275,7 @@ func admitPostgresAgentExecutionWith(
 		newID,
 	)
 	if err != nil {
-		t.Fatal(err)
+		return executionapp.AdmissionOutcome{}, err
 	}
 	steps := int32(12)
 	input := &runtimev1.AgentExecutionInputV1{
@@ -300,11 +319,7 @@ func admitPostgresAgentExecutionWith(
 	for _, customize := range configure {
 		customize(&request)
 	}
-	outcome, err := service.Submit(ctx, request)
-	if err != nil || !outcome.Created {
-		t.Fatalf("admit agent execution: outcome=%+v err=%v", outcome, err)
-	}
-	return outcome
+	return service.Submit(ctx, request)
 }
 
 func seedCurrentAgentResponseGroup(

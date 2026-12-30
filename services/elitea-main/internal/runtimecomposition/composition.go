@@ -1215,6 +1215,10 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if targetErr != nil {
 			return nil, fmt.Errorf("construct current agent start service: %w", targetErr)
 		}
+		// A full capability answers a start before it loads anything.
+		if agentJobs != nil {
+			agentStart.WithCapacityGate(agentJobs)
+		}
 		// Persistent, cross-conversation personal memory (#870). WithMemories
 		// is a post-construction setter — see its own comment — precisely so
 		// this one line is the whole diff needed here, with none of the six
