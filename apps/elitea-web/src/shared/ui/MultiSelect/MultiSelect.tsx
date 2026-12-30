@@ -4,7 +4,8 @@ import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { emptyValue, optionRows, SelectShell, type SelectFieldOptions, type SingleSelectOption } from '../SingleSelect';
+import type { SelectFieldOptions, SingleSelectOption } from '../SingleSelect';
+import { emptyValue, optionRows, SelectShell } from '../SingleSelect/SelectShell';
 
 /** @public */
 export interface MultiSelectProps {
@@ -54,12 +55,13 @@ export function MultiSelect({
 }: MultiSelectProps): ReactNode {
   const labelOf = (item: string): string => options.find((option) => option.value === item)?.label ?? item;
 
-  const renderValue = (selected: string[]): ReactNode => {
+  const renderValue = (all: string[]): ReactNode => {
+    const selected = [...new Set(all)];
     if (selected.length === 0) return emptyValue(field, placeholder);
     if (display === 'text') return selected.map(labelOf).join(', ');
     return (
       <Box sx={chipsSx}>
-        {[...new Set(selected)].map((item) => (
+        {selected.map((item) => (
           <Chip
             key={item}
             size="small"

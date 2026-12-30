@@ -101,9 +101,12 @@ describe.each<[string, SelectFieldOptions]>([
     expect(onChange).toHaveBeenCalledWith(['write']);
   });
 
-  it('draws one chip for a value that is there twice', () => {
-    const { getByRole } = renderWithTheme(<Held field={field} value={['read', 'read']} />);
-    expect(within(getByRole('combobox')).getAllByRole('button')).toHaveLength(1);
+  it('shows a value that is there twice once', () => {
+    const chips = renderWithTheme(<Held field={field} value={['read', 'read']} />);
+    expect(within(chips.getByRole('combobox')).getAllByRole('button')).toHaveLength(1);
+    chips.unmount();
+    const text = renderWithTheme(<Held field={field} value={['read', 'read']} display="text" />);
+    expect(text.getByRole('combobox')).not.toHaveTextContent('Read, Read');
   });
 
   it('shows a value that no option has as itself', () => {
