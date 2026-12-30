@@ -62,7 +62,7 @@ jest.mock('@/features/projects/useProjectSelection', () => ({
     error: null,
   }),
 }));
-jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => require('@/test/ids').gid(90501) }));
+jest.mock('@/state/selfIdentity', () => ({ useSelfUserId: () => require('@/test/ids').gid(42), usePersonalProjectId: () => require('@/test/ids').gid(90501) }));
 
 const P = gid(90501);
 const LIST = '/elitea_core/public_applications/prompt_lib';
@@ -117,6 +117,24 @@ async function openCatalogue() {
   expect(await screen.findByText('Elitea Travel Planner')).toBeTruthy();
   return view;
 }
+
+describe('My agents', () => {
+  it('is read only when chosen, opens an agent of mine, and gives way to the Marketplace again', async () => {
+    const server = install('1.3');
+    server.on('GET', `/elitea_core/applications/prompt_lib/${P}`, {
+      status: 200,
+      body: { rows: [{ id: gid(5), name: 'Mine', authors: [{ id: gid(42) }] }, { id: gid(6), name: 'Theirs', authors: [{ id: gid(43) }] }] },
+    });
+    await openCatalogue();
+    expect(server.requests.some((r) => r.url.pathname.includes('/applications/prompt_lib/'))).toBe(false);
+    await fireEvent.press(screen.getByRole('radio', { name: 'My agents' }));
+    await fireEvent.press(await screen.findByTestId(`my-agent-${gid(5)}`));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/my-agent/[id]', params: { id: gid(5) } });
+    expect(screen.queryByText('Theirs')).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Marketplace' }));
+    expect(await screen.findByText('Elitea Travel Planner')).toBeTruthy();
+  });
+});
 
 describe('Discover is client contract 1.3', () => {
   // The tab is always there (discoverTab.test.tsx), so the screen does the gating.

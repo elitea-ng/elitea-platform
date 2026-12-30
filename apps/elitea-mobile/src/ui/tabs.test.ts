@@ -5,9 +5,9 @@ import { BOTTOM_BARS_CLEARANCE, bottomAccessoryAvailable, bottomBarsClearance, n
 const { colors } = resolveDesign({ scheme: 'light', platform: 'ios' });
 
 describe('the tab bar (docs/design-system.md §4.12)', () => {
-  it('minimises while a list scrolls down, behind the one constant', () => {
-    expect(TAB_BAR_MINIMIZES).toBe(true);
-    expect(nativeTabsProps(colors, 'ios').minimizeBehavior).toBe('onScrollDown');
+  it('stays whole while a list scrolls, behind the one constant', () => {
+    expect(TAB_BAR_MINIMIZES).toBe(false);
+    expect(nativeTabsProps(colors, 'ios').minimizeBehavior).toBe('never');
     expect(nativeTabsProps(colors, 'android').minimizeBehavior).toBe(TAB_BAR_MINIMIZES ? 'onScrollDown' : 'never');
   });
 

@@ -28,6 +28,7 @@ surface.
 /(tabs)/(home)           Home, the `/` route and the first tab (shipped)
 /(tabs)/chats            the conversation list, `/chats` (shipped)
 /(tabs)/discover         the Marketplace tab, the workspace's published agents (shipped)
+/my-agent/[id]           one of my agents: start a chat, change its text (§6)
 /(tabs)/search           the Search tab: ONE search over chats and Marketplace agents (§3a)
 /settings                Settings: pushed above the tabs from the avatar, with a Back button (§8)
 /c/[id]                  chat thread: stack above the tabs, tab bar hidden
@@ -162,9 +163,8 @@ G ──────────────────────────
   accessibility text sizes, and in the minimised accessory, only "Message…" is shown (the "+"
   and the mic are one tap further, in New chat's own composer): the accessory cannot grow with
   the text.
-- **Minimising:** on iOS 26 the tab bar shrinks to one small button while a list scrolls down,
-  and the Message bar joins it as a small capsule. One constant (`TAB_BAR_MINIMIZES`,
-  `src/ui/tabs.ts`) switches it off. Lists end with `BOTTOM_BARS_CLEARANCE` so the last row can
+- **Minimising is off:** the tab bar stays whole while a list scrolls, so another tab is always
+  one tap away (`TAB_BAR_MINIMIZES`, `src/ui/tabs.ts`). Lists end with `BOTTOM_BARS_CLEARANCE` so the last row can
   always scroll clear of the bars.
 
 - **The workspace pill is in the middle of the bar**, between the avatar and the bell, and stays
@@ -235,7 +235,8 @@ message goes.
 ```
  (●)     [Project ▾]       [🔔³]        avatar, the project switcher in the middle, the bell. No
  [Chats | Local work]                   title: the tab bar names the screen. (Large text: the switcher
-                                        is the list's first line.) Chats / Local work where offered
+                                        is the list's first line.) Chats / Local work for a person
+                                        who has desktop threads
  PINNED
  ┌──────────────────────────────────┐   inset-grouped list (surface)
  │ [av] Q3 planning            9:41 │
@@ -424,6 +425,7 @@ G ──────────────────────────
 
 ```
  (●)                        [▦]        avatar leading, the grid/list button; no title
+ [ Marketplace | My agents ]           which agents are shown
  [All] [Recent] [Favourites]           category chips (when there are two or more)
  ┌──────────────┐ ┌──────────────┐
  │ [icon 48]    │ │ [mark 48]    │     agent cards (glass, r22)
@@ -439,12 +441,18 @@ G ──────────────────────────
   root; `/discover/[id]` is pushed above the tabs, like a thread. The tab is there on every
   workspace (a changing tab set would remount the bar and every tab's content); below 1.3
   its screen says "Marketplace isn't available", and it waits while the workspace is not yet known. It lists the workspace's PUBLIC agents (`listPublicApplications`, 20 per page),
-  not the project's own (those stay in `/new`); see `docs/design.md` "Discover".
+  and, under **My agents**, the ones the person wrote in the active project; see `docs/design.md` "Discover".
 - Target: data from `fetchAgents(projectId, search)`, 50 per page, loaded as you scroll.
 - Tapping a card opens an agent detail sheet: icon (48), name, description, [Start chat],
   [Talk].
-- **Scope:** only agents that a conversation can start with. Agent authoring is out of
-  scope (`docs/design.md`).
+- **My agents:** the active project's agents that name the person as an author, the last changed
+  first, without pipelines and without agents installed from the Marketplace. The bar has **+**
+  (New agent, the builder) in place of the grid/list button. A row opens `/my-agent/[id]`: Start
+  chat, then the name, the description and the instructions as fields with **Save** in the bar.
+  Leaving with unsaved text asks first. A published version, or a person without the right to
+  edit, gets the same screen read-only with the reason. Before a save the agent is read again: if
+  somebody changed it meanwhile, nothing is saved and the screen says so. The model, tools and
+  starters are edited on the web.
 - At accessibility sizes the grid becomes a 1-column list.
 
 ## 7. Notifications (`/notifications`, pushed from the bell)

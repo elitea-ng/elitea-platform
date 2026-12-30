@@ -77,6 +77,8 @@ export default function AppLayout() {
           headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
         }}
       />
+      {/* One of my agents, from Marketplace: start a chat or change its text. */}
+      <Stack.Screen name="my-agent/[id]" options={{ title: 'Agent' }} />
       {/* Settings is no tab: the avatar at the top left of every tab opens it, with a Back button. */}
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />

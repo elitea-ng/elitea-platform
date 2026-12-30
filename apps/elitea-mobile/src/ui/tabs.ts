@@ -6,11 +6,10 @@ import { uiPlatform } from './platform';
 
 /**
  * Whether the tab bar minimises while a list scrolls down (iOS 26: the bar shrinks to one small
- * button, and the "Message…" line joins it). The ONE switch for it: set it to `false` to keep the
- * bar whole. It was off once because the small button covered the last rows of a list; the lists
- * now end with `BOTTOM_BARS_CLEARANCE` so the last row can always be scrolled clear.
+ * button, and the "Message…" line joins it). Off: a shrunk bar costs a tap to change tabs, and the
+ * room it gives back is one row. The ONE switch for it.
  */
-export const TAB_BAR_MINIMIZES = true;
+export const TAB_BAR_MINIMIZES: boolean = false;
 
 /**
  * How far the end of a list sits above the bottom of its scroll view on iOS 26, where the tab bar

@@ -58,7 +58,9 @@ export default function ConversationsScreen() {
   const localWorkOffered = speaksContract(workspace?.discovery, HANDOFF_CONTRACT.major, HANDOFF_CONTRACT.minor);
   const [filter, setFilter] = useState<'chats' | 'local_work'>('chats');
   const localWorkOnly = localWorkOffered && filter === 'local_work';
-  const localWork = useLocalWorkConversations(projectId, localWorkOnly);
+  // Read once with the screen: the filter shows only to a person who has such threads.
+  const localWork = useLocalWorkConversations(projectId, localWorkOffered);
+  const showFilter = localWorkOnly || (localWorkOffered && flattenConversationPages(localWork.data?.pages).length > 0);
   const conversations = localWorkOnly ? localWork : chats;
   const all = flattenConversationPages(conversations.data?.pages);
   const offline = conversations.data?.pages.some((page) => page.offline === true) ?? false;
@@ -153,7 +155,7 @@ export default function ConversationsScreen() {
               </View>
             ) : null}
             <WorkspacePill />
-            {localWorkOffered ? (
+            {showFilter ? (
               <View style={styles.filter}>
                 <SegmentedControl
                   accessibilityLabel="Show"

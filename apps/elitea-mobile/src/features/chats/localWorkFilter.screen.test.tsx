@@ -15,6 +15,7 @@ const P = gid(90502);
 const now = new Date().toISOString();
 const row = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ id: gid(id), name, updated_at: now, created_at: now, duration: -1, message_groups_count: 1, ...extra });
 const mockLocalWorkEnabled = jest.fn();
+let mockLocalRows: unknown[] = [];
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
@@ -39,7 +40,7 @@ jest.mock('@/api/queries/conversations', () => ({
   useConversations: () => query([row(11, 'Q3 planning')]),
   useLocalWorkConversations: (_project: number | null, enabled: boolean) => {
     mockLocalWorkEnabled(enabled);
-    return query([row(61, 'Refactor parser', { workspace_executor: 'cloud' }), row(62, 'Write docs', { workspace_executor: 'local' })]);
+    return query(enabled ? mockLocalRows : []);
   },
   flattenConversationPages: (pages: { rows: unknown[] }[] | undefined) => (pages ?? []).flatMap((page) => page.rows),
 }));
@@ -61,6 +62,7 @@ beforeEach(() => {
   __resetSessionForTests();
   __resetWorkspaceInfoForTests();
   mockLocalWorkEnabled.mockClear();
+  mockLocalRows = [row(61, 'Refactor parser', { workspace_executor: 'cloud' }), row(62, 'Write docs', { workspace_executor: 'local' })];
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: P });
   setCredential({ kind: 'pat', token: 't' });
 });
@@ -77,12 +79,19 @@ describe('the Chats list Local work filter', () => {
     expect(mockLocalWorkEnabled).toHaveBeenLastCalledWith(false);
   });
 
+  it('is not shown to a person without desktop threads', async () => {
+    speak('1.8');
+    mockLocalRows = [];
+    await render(<ConversationsScreen />);
+    expect(screen.getByText('Q3 planning')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Local work' })).toBeNull();
+  });
+
   it('lists the desktop threads with their badges once chosen, and Chats again when switched back', async () => {
     speak('1.8');
     await render(<ConversationsScreen />);
     expect(screen.getByText('Q3 planning')).toBeTruthy();
     expect(screen.queryByTestId('executor-badge')).toBeNull();
-    expect(mockLocalWorkEnabled).toHaveBeenLastCalledWith(false);
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Local work' }));
     expect(mockLocalWorkEnabled).toHaveBeenLastCalledWith(true);

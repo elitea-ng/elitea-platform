@@ -35,6 +35,8 @@ describe('design-tab previews draw the real screens’ components (D2)', () => {
     ['(app)/settings.tsx', 'design-settings.tsx', /<SettingsList\b/],
     ['(app)/(tabs)/discover/index.tsx', 'design-tabs/discover/index.tsx', /<DiscoverView\b/],
     ['(app)/(tabs)/discover/index.tsx', 'design-secondary/index.tsx', /<DiscoverView\b/],
+    ['(app)/(tabs)/discover/index.tsx', 'design-tabs/discover/index.tsx', /<MyAgentsView\b/],
+    ['(app)/my-agent/[id].tsx', 'design-secondary/index.tsx', /<EditAgentView\b/],
     ['(app)/discover/[id].tsx', 'design-secondary/agent.tsx', /<PublicAgentView\b/],
     ['(app)/notifications.tsx', 'design-secondary/index.tsx', /<NotificationsView\b/],
     ['(app)/memory.tsx', 'design-secondary/index.tsx', /<MemoryView\b/],

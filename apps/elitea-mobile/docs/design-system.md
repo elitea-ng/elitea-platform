@@ -754,10 +754,9 @@ the app moved into the Elitea platform repository. The files and how they are ma
   "Message…" field is shown. Every control has an accessibility label ("Add a photo or file",
   "Message", "Dictate a message").
 - **iOS:** use native tabs (expo-router native tabs). On iOS 26 these give the Liquid
-  Glass tab bar. While a list scrolls down the bar minimises to one small button and the Message
-  bar joins it (`minimizeBehavior: 'onScrollDown'`). It was off once because the small button
-  covered the last rows, so it sits behind ONE constant, `TAB_BAR_MINIMIZES` in `src/ui/tabs.ts`
-  (set it to `false` to keep the bar whole), and every tab list ends with
+  Glass tab bar. The bar stays whole while a list scrolls (`minimizeBehavior: 'never'`): shrunk,
+  it costs a tap to change tabs. ONE constant decides it, `TAB_BAR_MINIMIZES` in
+  `src/ui/tabs.ts`, and every tab list ends with
   `BOTTOM_BARS_CLEARANCE` (72 pt on iOS 26) so the last row can always scroll clear of the bars.
   Use SF Symbols with filled variants when selected, and keep the tint as `accent`.
 - **Android:** an M3 navigation bar, 80 dp, with an active indicator pill in `accentSoft`
@@ -905,7 +904,7 @@ Landed on `feat/redesign-shell`:
   semantic tokens (plus `inputBorder` = `separatorStrong` and `field` = `surfaceSunken`).
 - **Settings → Appearance** (System / Light / Dark, `src/state/appearance.ts`): a device item
   (`az.appearance`) applied with `Appearance.setColorScheme`, so the native chrome follows it.
-- **Navigation.** Native tabs (Liquid Glass on iOS 26, minimising on scroll behind `TAB_BAR_MINIMIZES`,
+- **Navigation.** Native tabs (Liquid Glass on iOS 26, never minimised,
   sidebar on iPad; M3 navigation bar with the `accentSoft` indicator on Android): Home, Chats,
   Marketplace, Search (§4.12). Chats and Marketplace have no title (`untitledTabOptions`: the tab
   bar names them), Search has a large one (`largeTitleOptions`); each has the avatar
@@ -1077,8 +1076,8 @@ Landed on `feat/redesign-secondary`:
   activity; each has a visible **Sign out** button (its own accessibility element), with the swipe
   as the shortcut and the row's accessibility action; either way a destructive confirmation names
   the host first. Online only, in memory only. No Elitea mark (security surface).
-- **Memory** (`MemoryView`): one inset-grouped section, a visible **Delete** button on each memory
-  with swipe as the shortcut (a swipe is never the only way, HIG), an "Off" badge with a
+- **Memory** (`MemoryView`): one inset-grouped section, **Edit** in the bar shows a **Delete** button on each
+  memory, with swipe as the shortcut (a swipe is never the only way, HIG), an "Off" badge with a
   symbol, "Clear all memories" as a destructive row (confirms first); the Elitea mark on the empty state.
 - **Usage** (`UsageView`): a section with a meter per scope (accessibility value 0–100), a warning row
   with a symbol and words, the period as the footer.
@@ -1101,7 +1100,7 @@ Landed on `feat/redesign-secondary`:
   Remove). Rows that add in place (Add people / Add agent) pass `chevron={false}`; a row that is
   already there is disabled, not "selected". A row that is starting work stays at full opacity.
 - **Previews** (`__DEV__`): `/design-secondary?screen=discover|discover-list|discover-empty|discover-error|
-  discover-unavailable|notifications|notifications-empty|memory|memory-empty|devices|about|offline|error`
+  discover-unavailable|notifications|notifications-empty|memory|memory-edit|memory-empty|my-agents|my-agent|devices|about|offline|error`
   and `/design-secondary/agent` (the sheet), all with `&brand=magenta|green|lemon`; `/design-tabs/discover`
   and `/design-settings` render the real views (D2, `fixtureParity.test.tsx`).
 
