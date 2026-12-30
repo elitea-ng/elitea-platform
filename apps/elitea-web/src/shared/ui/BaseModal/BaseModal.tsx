@@ -280,7 +280,8 @@ export function BaseModal({
   const size = modalSize(variant, fullscreen);
   const isSimple = size === 'simple';
   const isFullscreen = size === 'full';
-  const hasActions = Boolean(actions?.node || onConfirm);
+  // The full size has no action bar, whatever the caller gives.
+  const hasActions = !isFullscreen && Boolean(actions?.node || onConfirm);
 
   // `Dialog`'s own `onClose` prop already fires on Escape (MUI's Modal
   // listens natively and calls `onClose(event, 'escapeKeyDown')`) — an
@@ -327,7 +328,7 @@ export function BaseModal({
         {content}
       </DialogContent>
 
-      {hasActions && !isFullscreen && (
+      {hasActions && (
         <DialogActions
           sx={(theme: Theme) => ({
             justifyContent: 'flex-end',

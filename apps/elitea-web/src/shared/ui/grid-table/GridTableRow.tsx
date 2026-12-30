@@ -211,9 +211,10 @@ function rowSx(gridTemplateColumns: string, clickable: boolean): SxProps<Theme> 
     minHeight: TABLE_ROW_MIN_HEIGHT,
     flexShrink: 0,
     cursor: clickable ? 'pointer' : 'default',
-    '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '-0.125rem' },
     borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     ...gridRowPlateSx(theme),
+    // After the plate: in forced colours a chosen row has an outline too, and the focus ring must win over it.
+    '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '-0.125rem' },
     '&:last-of-type': {
       borderBottom: 'none',
     },

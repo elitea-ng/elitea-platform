@@ -83,7 +83,7 @@ const READS: Record<string, string[]> = {
     'MuiButton | elitea tertiary | &:active | color',
     'MuiButton | text | &:active | color',
     'MuiButton | icon | color',
-    'MuiChip | outlined | &:where(.Chip-colorDefault:not(.Chip-clickable, .Chip-deletable)) | color',
+    'MuiChip | color',
     'MuiDataGrid | root | & .DataGrid-columnHeaderTitle | color',
     'MuiIconButton | secondary | &:active | color',
     'MuiIconButton | tertiary | &:active | color',

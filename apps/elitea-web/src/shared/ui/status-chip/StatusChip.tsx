@@ -8,8 +8,9 @@ import type { SystemStyleObject } from '@mui/system';
 
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 
+import { isEmptyNode } from '../lib/isEmptyNode';
 import { StatusDot } from './StatusDot';
-import { toneColor, toneInk, toneSoftFill, type StatusTone } from './tone';
+import { toneColor, toneInk, toneInkOnChosenRow, toneSoftFill, type StatusTone } from './tone';
 
 /**
  * - `label` (default): the icon, or a dot, in the tone's colour and the word in body text, no border — the
@@ -28,7 +29,7 @@ interface StatusChipBaseProps {
   readonly label: ReactNode;
   /** A `16px` icon drawn in `currentColor`; without one the status shows a dot, and a `chip` only its word. */
   readonly icon?: ReactNode;
-  /** A longer explanation, on hover. The word stays the name of the status. */
+  /** A longer explanation, on hover and on keyboard focus: the status then takes a tab stop. The word stays its name. */
   readonly tooltip?: string | undefined;
   readonly 'data-testid'?: string | undefined;
 }
@@ -88,6 +89,7 @@ export function StatusChip({
     </Box>
   );
 
+  const tabIndex = tooltip === undefined ? undefined : 0;
   const withTooltip = (status: ReactElement): ReactNode =>
     tooltip === undefined ? (
       status
@@ -107,7 +109,8 @@ export function StatusChip({
         data-testid={dataTestId}
         data-tone={tone}
         data-variant={variant}
-        sx={[iconOnlySx, toneSx]}
+        tabIndex={tabIndex}
+        sx={[iconOnlySx, toneSx, focusSx]}
       >
         {mark}
         <Box
@@ -126,9 +129,10 @@ export function StatusChip({
       data-testid={dataTestId}
       data-tone={tone}
       data-variant={variant}
-      sx={[rowSx, variant === 'chip' && chipSx(tone), variant === 'text' && textSx, toneSx]}
+      tabIndex={tabIndex}
+      sx={[rowSx, variant === 'chip' && chipSx(tone), variant === 'text' && textSx, toneSx, focusSx]}
     >
-      {variant === 'chip' && icon === undefined ? null : mark}
+      {variant === 'chip' && isEmptyNode(icon) ? null : mark}
       <Typography
         component="span"
         variant={variant === 'label' ? 'bodySmall' : 'labelSmall'}
@@ -139,6 +143,11 @@ export function StatusChip({
     </Box>,
   );
 }
+
+/** Only a status with a tooltip can take the focus. */
+const focusSx = (theme: Theme): SystemStyleObject<Theme> => ({
+  '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.focus.ring}`, outlineOffset: '0.125rem' },
+});
 
 /** The icon slot: `16px`, in the tone's colour (the svg icons fill with `currentColor`). */
 const markSx: SystemStyleObject<Theme> = {
@@ -162,6 +171,7 @@ const chipSx = (tone: StatusTone) => (theme: Theme): SystemStyleObject<Theme> =>
   borderRadius: theme.vars.shape.radiusSm,
   background: toneSoftFill(theme, tone),
   color: toneInk(theme, tone),
+  '--status-ink-chosen': toneInkOnChosenRow(theme, tone),
 });
 
 // Legacy `text`: no outline and no fill, the word in the tone's colour (a neutral one in body text), `4px` from the

@@ -34,10 +34,10 @@ export interface GridTableHeaderProps<Row> {
 /**
  * The header bar of a `GridTable`. Ported from
  * `apps/elitea-ui/src/[fsd]/entities/grid-table/ui/GridTableHeader.jsx`:
- * a `2.25rem` bar on `role.hover` with a `role.border` outline, `labelMedium`
- * labels and a short divider between the cells.
+ * a `2.25rem` header with `labelMedium` labels.
  *
  * Deviations from the baseline:
+ *  - No fill, outline or dividers: one `role.border` rule under the header.
  *  - The sort control is a real button and the cell carries `aria-sort`, so
  *    the keyboard sorts and a screen reader hears the order.
  *  - The sort icon says the direction (issue 2050, as `EntityListHeaderCell`
@@ -152,7 +152,6 @@ const checkboxCellSx: SxProps<Theme> = {
 
 function headerCellSx(alignEnd: boolean): SxProps<Theme> {
   return {
-    position: 'relative',
     display: 'flex',
     alignItems: 'center',
     justifyContent: alignEnd ? 'flex-end' : 'flex-start',

@@ -85,7 +85,7 @@ export const Chip: Story = {
 
 export const ChipWithIcons: Story = { args: { variant: 'chip' } };
 
-/** A longer explanation on hover; the word stays the name of the status. */
+/** A longer explanation on hover and on keyboard focus; the word stays the name of the status. */
 export const WithTooltip: Story = {
   render: () => (
     <StatusChip
@@ -98,9 +98,11 @@ export const WithTooltip: Story = {
   ),
   play: async ({ canvasElement }) => {
     const chip = within(canvasElement).getByTestId('status');
-    await userEvent.hover(chip);
+    await userEvent.tab();
+    await expect(chip).toHaveFocus();
     const body = within(canvasElement.ownerDocument.body);
     await expect(await body.findByRole('tooltip')).toHaveTextContent('Waits for an owner');
+    await expect(chip).toHaveAccessibleDescription('Waits for an owner');
     await expect(chip).toHaveTextContent('Pending');
   },
 };

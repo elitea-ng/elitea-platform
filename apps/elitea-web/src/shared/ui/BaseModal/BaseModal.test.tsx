@@ -96,6 +96,12 @@ describe('BaseModal', () => {
     expect(widthOf('medium')).toBeLessThan(widthOf('wide'));
   });
 
+  it('the full size has no action bar, so its content keeps the space under it', () => {
+    renderWithTheme(<BaseModal open title="Instructions" fullscreen content="text" onClose={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+    expect(getComputedStyle(screen.getByText('text')).paddingBottom).toBe('calc(3 * var(--el-spacing))');
+  });
+
   it('tells the caller when it has opened, and names the text that describes it', async () => {
     const onOpened = vi.fn();
     renderWithTheme(

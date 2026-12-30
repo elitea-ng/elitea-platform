@@ -9,9 +9,10 @@ import TableRow from '@mui/material/TableRow';
 
 import { DEFAULT_BRAND_PACK, buildEliteaTheme } from '@/shared/brand';
 
-import { chosenRowFill, chosenRowForcedColors } from '../lib/rowFill';
+import { chosenRowFill, chosenRowForcedColors, chosenRowInk } from '../lib/rowFill';
 import { renderWithTheme } from '../lib/testTheme';
-import { DataTable, gridRowPlateSx, plainTableSx } from '.';
+import { StatusChip } from '../status-chip';
+import { DataTable, GridTableRow, gridRowPlateSx, plainTableSx } from '.';
 
 /** Every value the rules that match an element declare for a property: jsdom computes no border that reads a `var()`. */
 const declared = (element: Element, property: string): string[] =>
@@ -102,7 +103,78 @@ describe('plainTableSx', () => {
     expect(chosen).toMatch(/^color-mix\(in srgb, var\(--el-palette-role-textMuted.*\) 14%, transparent\)$/);
     expect(grid['&[data-selected="true"]::before, &[data-selected="true"]:hover::before']).toEqual({ backgroundColor: chosen });
     expect(grid['&:hover::before'].backgroundColor).toContain('--el-palette-role-hover');
-    // Forced colours drop the plate, so a chosen row has an outline there.
-    expect(grid['&[data-selected="true"]']).toEqual(chosenRowForcedColors);
+    // Forced colours drop the plate, so a chosen row has an outline there; a status on it takes more of the text colour.
+    expect(grid['&[data-selected="true"]']).toEqual({ ...chosenRowInk, ...chosenRowForcedColors });
+  });
+
+  it('writes the focus ring of a row after the outline of a chosen one, so forced colours show the focus', () => {
+    renderWithTheme(
+      <table>
+        <tbody>
+          <GridTableRow row={{ name: 'Ada' }} columns={[{ field: 'name', label: 'Name' }]} gridTemplateColumns="1fr" selected onClick={() => {}} data-testid="row" />
+        </tbody>
+      </table>,
+    );
+    const name = `.${Array.from(screen.getByTestId('row').classList).at(-1) ?? ''}`;
+    const outlines = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .map((rule) => rule.cssText)
+      .filter((text) => text.includes(name) && text.includes('outline'));
+    expect(outlines).toHaveLength(2);
+    expect(outlines[0]).toContain('forced-colors');
+    expect(outlines[1]).toContain(':focus-visible');
+  });
+
+  it('leaves the position of a cell to the screen: a sticky one stays sticky', () => {
+    renderWithTheme(
+      <Table sx={plainTableSx}>
+        <TableBody>
+          <TableRow>
+            <TableCell data-testid="cell">Ada</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const cell = screen.getByTestId('cell');
+    const placed = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.position === 'relative' && cell.matches(rule.selectorText));
+    expect(placed).not.toEqual([]);
+    for (const rule of placed) expect(rule.selectorText).toContain(':where(');
+  });
+
+  it('dims a muted row, and leaves a status in it at full colour, also in a cell with other text', () => {
+    renderWithTheme(
+      <DataTable
+        label="People"
+        columns={[
+          { field: 'name', label: 'Name', render: (row) => <span data-testid="name">{row.name}</span> },
+          {
+            field: 'status',
+            label: 'Status',
+            render: () => (
+              <div>
+                <StatusChip tone="warning" label="Suspended" data-testid="status" />
+                <p data-testid="note">Since May</p>
+              </div>
+            ),
+          },
+        ]}
+        rows={[{ id: '1', name: 'Ada' }]}
+        getRowKey={(row) => row.id}
+        isRowMuted={() => true}
+      />,
+    );
+    const dimming = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.opacity === '0.55' && rule.selectorText.includes('data-muted'))
+      .map((rule) => rule.selectorText)
+      .join(', ');
+    const dimmed = (testId: string): number => {
+      let count = 0;
+      for (let at: Element | null = screen.getByTestId(testId); at !== null; at = at.parentElement) if (at.matches(dimming)) count += 1;
+      return count;
+    };
+    expect({ name: dimmed('name'), status: dimmed('status'), note: dimmed('note') }).toEqual({ name: 1, status: 0, note: 1 });
   });
 });

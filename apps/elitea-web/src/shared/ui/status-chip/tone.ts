@@ -63,3 +63,19 @@ export function toneInk(theme: Theme, tone: StatusTone): string {
       return theme.vars.palette.role.textMuted;
   }
 }
+
+/** The same word on a chosen row (`lib/rowFill.ts`), whose own fill lies under the soft one: more of the text colour. */
+export function toneInkOnChosenRow(theme: Theme, tone: StatusTone): string {
+  switch (tone) {
+    case 'success':
+      return `color-mix(in srgb, ${theme.vars.palette.role.success} 60%, ${theme.vars.palette.role.text})`;
+    case 'warning':
+      return `color-mix(in srgb, ${theme.vars.palette.role.warning} 60%, ${theme.vars.palette.role.text})`;
+    case 'danger':
+      return `color-mix(in srgb, ${theme.vars.palette.role.danger} 60%, ${theme.vars.palette.role.text})`;
+    case 'info':
+      return `color-mix(in srgb, ${theme.vars.palette.role.signal} 60%, ${theme.vars.palette.role.text})`;
+    case 'neutral':
+      return `color-mix(in srgb, ${theme.vars.palette.role.textMuted} 60%, ${theme.vars.palette.role.text})`;
+  }
+}

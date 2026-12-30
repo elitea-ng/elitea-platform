@@ -52,6 +52,8 @@ describe('StatusChip', () => {
       .join(' ');
     expect(rules).toContain('--el-palette-role-danger');
     expect(rules).not.toContain('border:');
+    // The word that a chosen row takes (`lib/rowFill`).
+    expect(rules).toMatch(/--status-ink-chosen: *color-mix\(in srgb, var\(--el-palette-role-danger\) 60%/);
     expect(rules).toContain('--el-shape-radiusSm');
   });
 
@@ -67,6 +69,13 @@ describe('StatusChip', () => {
     expect(screen.getByTestId('icon')).toBeInTheDocument();
   });
 
+  it('chip: an icon that a condition leaves out adds no dot', () => {
+    renderWithTheme(<StatusChip tone="danger" label="Failed" variant="chip" icon={null} data-testid="s" />);
+    expect(screen.getByTestId('s').querySelector('[aria-hidden="true"]')).toBeNull();
+    // Without a tooltip a status is no tab stop.
+    expect(screen.getByTestId('s')).not.toHaveAttribute('tabindex');
+  });
+
   it('tooltip: describes the status and does not replace its word', async () => {
     renderWithTheme(
       <StatusChip
@@ -79,6 +88,7 @@ describe('StatusChip', () => {
     );
     const chip = screen.getByTestId('s');
     expect(chip).not.toHaveAttribute('aria-label');
+    expect(chip).toHaveAttribute('tabindex', '0');
     fireEvent.mouseOver(chip);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Waits for an owner');
     expect(chip).toHaveTextContent('Pending');

@@ -8,7 +8,7 @@
 import type { SxProps, Theme } from '@mui/material/styles';
 import { tableRowClasses } from '@mui/material/TableRow';
 
-import { chosenRowFill, chosenRowForcedColors } from '../lib/rowFill';
+import { chosenRowFill, chosenRowForcedColors, chosenRowInk } from '../lib/rowFill';
 
 /** The header bar. */
 export const TABLE_HEADER_HEIGHT = '2.25rem';
@@ -34,7 +34,7 @@ export const gridRowPlateSx = (theme: Theme) => ({
   '&::before': { ...plateSx, borderRadius: theme.vars.shape.radiusSm },
   '&:hover::before': { backgroundColor: theme.vars.palette.role.hover },
   '&[data-selected="true"]::before, &[data-selected="true"]:hover::before': { backgroundColor: chosenRowFill(theme) },
-  '&[data-selected="true"]': chosenRowForcedColors,
+  '&[data-selected="true"]': { ...chosenRowInk, ...chosenRowForcedColors },
 });
 
 /** The states in which a MUI `TableRow` paints itself. */
@@ -44,9 +44,10 @@ const MUI_ROW_FILL = [`.${tableRowClasses.hover}:hover`, `.${tableRowClasses.sel
 
 /** The same plate in a classic table, drawn by its cells: a pseudo-element of a `<tr>` takes a column of its own. */
 const cellPlateSx = (theme: Theme) => ({
-  // Only MUI's own fill of a hovered or chosen `TableRow` goes: a fill that a screen gives its row (a group of rows) stays.
+  // Only MUI's own fill of a hovered or chosen `TableRow` goes: a fill that a screen gives a row with no `hover` (a group of rows) stays.
   [MUI_ROW_FILL]: { backgroundColor: 'transparent' },
-  '& tbody tr > *': { position: 'relative', isolation: 'isolate' },
+  // `:where()` adds no weight, so a cell that a screen makes sticky stays sticky.
+  '& :where(tbody tr > *)': { position: 'relative', isolation: 'isolate' },
   '& tbody tr > *::before': plateSx,
   // The first and the last cell of a row, be it a `th` or a `td` (`:first-of-type` would match one of each).
   '& tbody tr > *:not(* + *)::before': {
@@ -59,7 +60,7 @@ const cellPlateSx = (theme: Theme) => ({
   },
   '& tbody tr:hover > *::before': { backgroundColor: theme.vars.palette.role.hover },
   '& tbody tr.Mui-selected > *::before, & tbody tr.Mui-selected:hover > *::before': { backgroundColor: chosenRowFill(theme) },
-  '& tbody tr.Mui-selected': chosenRowForcedColors,
+  '& tbody tr.Mui-selected': { ...chosenRowInk, ...chosenRowForcedColors },
 });
 
 /**

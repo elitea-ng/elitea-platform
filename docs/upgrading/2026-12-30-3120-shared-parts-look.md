@@ -8,14 +8,15 @@ other tokens:
 | dialog, its surface | `background.tabPanel`, and `background.secondary` for the content | `background.secondary` for all of it |
 | dialog, the rules above and below the content | `border.lines`, always | `role.border`, only while the content scrolls |
 | status chip, fill | `role.bg` with a `role.border` outline | the colour of the status at 14 % |
-| status chip, word | `role.text` | the colour of the status with 20 % of `role.text` |
+| status chip, word | `role.text` | the colour of the status with 20 % of `role.text`, and with 40 % on a chosen row |
 | outlined tag that cannot be pressed or removed | `background.eliteaDefault` with an outline | `role.hover` with no outline, the label in `role.textMuted` |
 | chosen row of a list | `role.selected`; under the pointer `background.select.selected.hover` | `role.textMuted` at 14 % |
 | chosen row of a table | `role.hover` | `role.textMuted` at 14 % |
 | header of a table | `role.hover` with a `role.border` outline | no fill, one `role.border` rule under it |
 
-A status chip, and a tag that cannot be pressed or removed, has `shape.radiusSm` in place of `shape.radiusLg`. The rows of
-menus and of navigation keep `role.selected`.
+A status chip, and each `Chip` that cannot be pressed or removed, has `shape.radiusSm` in place of `shape.radiusLg`. The rows of
+menus and of the main navigation keep `role.selected`. A list built with `ListRows` takes the new fill, also when it stands
+in a side column.
 
 **Who is affected.** Each deployment. A brand pack that states one of the tokens in the column "Before" only for these parts
 no longer changes them. Other parts of the app still read those tokens. If you compare pictures of the pages, most pages

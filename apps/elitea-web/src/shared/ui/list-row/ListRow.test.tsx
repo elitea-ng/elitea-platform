@@ -302,6 +302,30 @@ describe('ListRow', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('leaves a click that asks for a new tab to the browser', () => {
+    const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    renderWithTheme(
+      <ListRows>
+        <ListRow primary="Inbox" href="#inbox" onClick={onClick} />
+      </ListRows>,
+    );
+    const link = screen.getByRole('link', { name: 'Inbox' });
+    for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) expect(fireEvent.click(link, { [key]: true }), key).toBe(true);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('gives a status on a chosen row more of the text colour', () => {
+    renderWithTheme(
+      <ListRows>
+        <ListRow primary="Inbox" selected onClick={() => {}} data-testid="selected" />
+        <ListRow primary="Drafts" onClick={() => {}} data-testid="plain" />
+      </ListRows>,
+    );
+    const onStatus = exactly(' [data-tone][data-variant="chip"]');
+    expect(lastValue(screen.getByTestId('selected'), onStatus, 'color')).toBe('var(--status-ink-chosen)');
+    expect(lastValue(screen.getByTestId('plain'), onStatus, 'color')).toBe('');
+  });
+
   it('refuses selected and disabled on a static row by type', () => {
     renderWithTheme(
       <ListRows>

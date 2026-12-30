@@ -27,26 +27,32 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
       // specificity lift is needed here; adding one would beat a call site's
       // own `sx`, which two components legitimately set (issue 841).
       borderRadius: theme.vars.shape.radiusLg,
-      // A tag that only says something is a small plate; one that can be pressed or removed keeps the pill.
-      // `:where()` adds no weight, so a call site's own `sx` still wins (issue 841).
-      '&:where(:not(.MuiChip-clickable, .MuiChip-deletable))': { borderRadius: theme.vars.shape.radiusSm },
     }),
     // Chip text is `labelSmall` — MUI's stock 13px sat off the ladder.
     label: ({ theme }) => typeScale(theme.typography.labelSmall),
     outlined: ({ theme }) => ({
       background: theme.vars.palette.background.eliteaDefault,
       color: theme.vars.palette.role.text,
-      '&:where(.MuiChip-colorDefault:not(.MuiChip-clickable, .MuiChip-deletable))': {
-        background: theme.vars.palette.role.hover,
-        borderColor: 'transparent',
-        color: theme.vars.palette.role.textMuted,
-      },
     }),
   },
   // The root sets `background.avatar` for every chip. A chip with a colour has the label of that colour
   // (white, or dark on amber) and so was unreadable on it: 1.27:1 for `warning` in the dark scheme.
   // Each colour is written out: the brand pack's reference scan reads only static paths.
   variants: [
+    // A tag that only says something is a small plate; one that can be pressed or removed keeps the pill. These are
+    // variants and not nested selectors: Emotion writes a nested rule after the call site's `sx`, so it would win over it.
+    {
+      props: ({ clickable, onDelete }) => !clickable && !onDelete,
+      style: ({ theme }) => ({ borderRadius: theme.vars.shape.radiusSm }),
+    },
+    {
+      props: ({ variant, color, clickable, onDelete }) => variant === 'outlined' && color === 'default' && !clickable && !onDelete,
+      style: ({ theme }) => ({
+        background: theme.vars.palette.role.hover,
+        borderColor: 'transparent',
+        color: theme.vars.palette.role.textMuted,
+      }),
+    },
     {
       props: { variant: 'filled', color: 'primary' },
       style: ({ theme }) => ({ background: theme.vars.palette.role.primary, color: theme.vars.palette.primary.contrastText }),

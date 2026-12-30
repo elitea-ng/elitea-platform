@@ -7,7 +7,7 @@ import ListItemText from '@mui/material/ListItemText';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { isEmptyNode } from '../lib/isEmptyNode';
-import { chosenRowFill, chosenRowForcedColors } from '../lib/rowFill';
+import { chosenRowFill, chosenRowForcedColors, chosenRowInk } from '../lib/rowFill';
 
 /**
  * Whether the rows of the list around are dense. `ListRows` sets it once for all its rows; `null` means there is
@@ -103,7 +103,10 @@ interface InteractiveListRowProps extends ListRowBaseProps {
 interface LinkListRowProps extends ListRowBaseProps {
   /** The row is a link: it opens in a new tab and its address can be copied. */
   readonly href: string;
-  /** Runs before the browser follows the link, for example to go there without a page load. */
+  /**
+   * Runs before the browser follows the link, for example to go there without a page load. A click that asks for a
+   * new tab or a window (Ctrl, Cmd, Shift, Alt) stays the browser's and does not come here.
+   */
   readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
   /** The current row of the list; announced as `aria-current`. */
   readonly selected?: boolean | undefined;
@@ -132,6 +135,11 @@ interface RowButtonProps {
   readonly children: ReactNode;
 }
 
+/** A click with a modifier: the browser opens a new tab or a window, or saves the page. */
+function isBrowserClick(event: MouseEvent): boolean {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
 /** The click area of a row: a link when it has an address, else a button. */
 function RowButton({ href, onClick, selected, disabled, dense, children }: RowButtonProps): ReactNode {
   return (
@@ -143,7 +151,7 @@ function RowButton({ href, onClick, selected, disabled, dense, children }: RowBu
       onClick={(event: MouseEvent<HTMLElement>) => {
         // A button's action gets nothing; a link's handler gets the event, so it can stop the page load.
         if (href === undefined) (onClick as () => void)();
-        else onClick?.(event);
+        else if (!isBrowserClick(event)) onClick?.(event);
       }}
       sx={buttonSx(dense)}
     >
@@ -274,6 +282,7 @@ function interactiveItemSx(selected: boolean, disabled: boolean): SxProps<Theme>
     ...(selected && {
       backgroundColor: chosenRowFill(theme),
       ...chosenRowForcedColors,
+      ...chosenRowInk,
     }),
     // A disabled row cannot be hovered into a state, so it carries no hover rules.
     ...(!disabled && {
