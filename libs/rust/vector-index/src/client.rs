@@ -185,10 +185,76 @@ pub struct HybridSearchParams {
     pub skip_dense_score: bool,
 }
 
+/// How [`VectorClient::upsert`] repeats a call that `elitea-vector` refused
+/// because too many upserts were running (`RESOURCE_EXHAUSTED` with
+/// [`crate::error::BUSY_METADATA_KEY`]). Nothing else is repeated: an
+/// oversized message, a full collection limit and every other status end the
+/// call at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UpsertRetry {
+    /// How many more times the call is sent after the first.
+    pub retries: u32,
+    /// The pause before the first repeat; it doubles for each next one.
+    pub first_pause: Duration,
+    /// The longest a single pause grows to (before jitter).
+    pub longest_pause: Duration,
+    /// No repeat starts once this much time has passed since the first
+    /// attempt began, so the total stays inside the caller's own deadlines.
+    pub budget: Duration,
+}
+
+impl Default for UpsertRetry {
+    fn default() -> Self {
+        Self {
+            retries: 4,
+            first_pause: Duration::from_millis(500),
+            longest_pause: Duration::from_secs(5),
+            budget: Duration::from_secs(90),
+        }
+    }
+}
+
+impl UpsertRetry {
+    /// No repeat: the first refusal is the answer.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self {
+            retries: 0,
+            first_pause: Duration::ZERO,
+            longest_pause: Duration::ZERO,
+            budget: Duration::ZERO,
+        }
+    }
+
+    /// The pause before repeat number `repeat` (0 is the first): the doubled
+    /// base, held to `longest_pause`, with a random half of it taken off
+    /// ("equal jitter"), so callers that were refused together do not return
+    /// together.
+    fn pause(&self, repeat: u32) -> Duration {
+        let base = self
+            .first_pause
+            .saturating_mul(1_u32 << repeat.min(16))
+            .min(self.longest_pause);
+        let half = base.as_millis() / 2;
+        let random = u128::from(jitter_seed());
+        let extra = half * (random % 1001) / 1000;
+        Duration::from_millis(u64::try_from(half + extra).unwrap_or(u64::MAX))
+    }
+}
+
+/// Eight random bytes of a version 4 UUID.
+fn jitter_seed() -> u64 {
+    let bytes = *uuid::Uuid::new_v4().as_bytes();
+    let mut eight = [0_u8; 8];
+    eight.copy_from_slice(&bytes[..8]);
+    u64::from_le_bytes(eight)
+}
+
 /// A client of `elitea-vector`. Cloning is cheap: clones share one channel.
 #[derive(Clone)]
 pub struct VectorClient {
     inner: VectorServiceClient<Channel>,
+    upsert_retry: UpsertRetry,
 }
 
 impl fmt::Debug for VectorClient {
@@ -206,6 +272,7 @@ impl VectorClient {
     pub fn from_channel(channel: Channel) -> Self {
         Self {
             inner: VectorServiceClient::new(channel).max_decoding_message_size(MAX_RESPONSE_BYTES),
+            upsert_retry: UpsertRetry::default(),
         }
     }
 
@@ -282,6 +349,16 @@ impl VectorClient {
     /// authentication and scope, not one transaction (batches already
     /// written stay written when a later one fails).
     ///
+    /// When the service refuses a batch because too many upserts are running
+    /// ([`crate::error::is_busy`]) the whole call is sent again after a pause
+    /// ([`UpsertRetry`]); nothing else is repeated. Sending it again is safe:
+    /// the id of a point comes from its identity (project, source, namespace,
+    /// generation, document key, chunk id and type, owner), never from the
+    /// call, so a point written by the refused attempt is replaced by the same
+    /// point, and the service re-verifies the token and the generation before
+    /// every batch of every attempt. Dropping the returned future ends the
+    /// wait between attempts.
+    ///
     /// # Errors
     ///
     /// [`Error::InvalidArgument`] for a vector whose length differs from the
@@ -323,12 +400,52 @@ impl VectorClient {
                 })),
             });
         }
-        let request = authorize(token, tokio_stream::iter(messages))?;
-        let response = self.inner.clone().upsert(request).await?.into_inner();
-        Ok(UpsertSummary {
-            upserted: response.upserted,
-            collection: response.collection,
-        })
+        // The messages are held once and each attempt sends clones of them
+        // one at a time as the transport pulls them, so a repeat costs no
+        // second copy of all the points.
+        let messages: std::sync::Arc<[pb::UpsertRequest]> = messages.into();
+        let started = std::time::Instant::now();
+        let mut repeat = 0_u32;
+        loop {
+            let shared = std::sync::Arc::clone(&messages);
+            let stream =
+                tokio_stream::iter((0..shared.len()).map(move |index| shared[index].clone()));
+            let request = authorize(token, stream)?;
+            match self.inner.clone().upsert(request).await {
+                Ok(response) => {
+                    let response = response.into_inner();
+                    return Ok(UpsertSummary {
+                        upserted: response.upserted,
+                        collection: response.collection,
+                    });
+                }
+                Err(status)
+                    if crate::error::is_busy(&status) && repeat < self.upsert_retry.retries =>
+                {
+                    let pause = self.upsert_retry.pause(repeat);
+                    if started.elapsed().saturating_add(pause) >= self.upsert_retry.budget {
+                        return Err(status.into());
+                    }
+                    tracing::debug!(
+                        repeat,
+                        ?pause,
+                        "elitea-vector had no free upsert turn; sending the call again"
+                    );
+                    repeat += 1;
+                    // Dropping the call drops this wait: a cancelled caller
+                    // sends nothing more.
+                    tokio::time::sleep(pause).await;
+                }
+                Err(status) => return Err(status.into()),
+            }
+        }
+    }
+
+    /// The same client with another rule for repeating a refused upsert.
+    #[must_use]
+    pub const fn with_upsert_retry(mut self, retry: UpsertRetry) -> Self {
+        self.upsert_retry = retry;
+        self
     }
 
     /// Deletes points of one namespace. `space` narrows the delete to one

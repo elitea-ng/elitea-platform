@@ -104,7 +104,7 @@ An upsert batch needs a small multiple of its own size in memory while elitea-ve
 | Chart value | Variable | Default | Meaning |
 |---|---|---|---|
 | `vector.limits.maxMessageBytes` | `ELITEA_VECTOR_MAX_MESSAGE_BYTES` | 16777216 (16 MiB) | The largest request message the service decodes, so the largest upsert batch. 1 to 67108864. A larger message is refused and the error names the limit. |
-| `vector.limits.maxParallelUpserts` | `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` | 8 | Upsert batches worked on at once in one replica, 1 to 1024. Another batch waits up to 10 seconds for its turn and is then refused with `RESOURCE_EXHAUSTED`; the worker and the engines retry it. |
+| `vector.limits.maxParallelUpserts` | `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` | 8 | Upsert batches worked on at once in one replica, 1 to 1024. Another batch waits up to 30 seconds for its turn and is then refused with `RESOURCE_EXHAUSTED`. The client library of the worker and the engines sends the whole upsert again, up to four more times with a growing pause, and stops at once when the call is cancelled. Sending a point twice changes nothing, because its id comes from its identity. |
 | `vector.workerThreads` | `TOKIO_WORKER_THREADS` | not set | The threads of the async runtime. Not set, the runtime uses the number of CPUs the container sees; set it when the CPU limit is much lower than the node. |
 
 The Rust clients (the worker and the engines) cut their batches at 512 points or 8 MiB, whichever comes first, so they stay under the default. Search responses are not limited by `ELITEA_VECTOR_MAX_MESSAGE_BYTES`. Memory of the text of a point is held once for the stored payload and once for the text index; the request's own copy is reused for the payload.

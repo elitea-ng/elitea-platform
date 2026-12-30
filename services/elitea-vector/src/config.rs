@@ -21,7 +21,7 @@
 //! | `ELITEA_VECTOR_INTROSPECTION_CACHE_MAX_SECONDS` | longest a verified engine callback token is cached (a worker claim token: 5 s); above 300 it is clamped to 300 and logged | `60` |
 //! | `ELITEA_VECTOR_MAX_CONNECTION_AGE_SECONDS` | age at which the server asks a client connection to close (HTTP/2 GOAWAY), so that the client connects again and kube-proxy can send it to a different replica; the calls in progress on it complete (1 to 86400) | `300` |
 //! | `ELITEA_VECTOR_MAX_MESSAGE_BYTES` | the largest request message the server decodes, which bounds one upsert batch (1 to 67108864); a client splits its batches below 8 MiB | `16777216` (16 MiB) |
-//! | `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` | upsert batches worked on at once; another batch waits up to 10 s and is then refused with `RESOURCE_EXHAUSTED` (1 to 1024) | `8` |
+//! | `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` | upsert batches worked on at once; another batch waits up to 30 s and is then refused with `RESOURCE_EXHAUSTED`, which the Rust clients repeat (1 to 1024) | `8` |
 //!
 //! The number of worker threads of the runtime is tokio's own `TOKIO_WORKER_THREADS` (default: the number of CPUs).
 //!
