@@ -89,7 +89,7 @@ const rowSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'row',
   alignItems: 'center',
-  gap: '0.75rem',
+  gap: 1.5,
 };
 
 const disabledSx: SxProps<Theme> = { color: 'text.disabled', cursor: 'not-allowed' };

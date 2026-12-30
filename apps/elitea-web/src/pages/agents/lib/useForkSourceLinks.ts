@@ -23,7 +23,7 @@ export interface ForkedFromLink {
 export type ForkListKind = 'agents' | 'pipelines';
 
 /** The words of a reason, as the tooltip of the row. */
-export function forkReasonText(reason: ForkSourceReason): string {
+function forkReasonText(reason: ForkSourceReason): string {
   switch (reason) {
     case 'no-access':
       return t('pages.agents.forkSource.noAccess', 'You are not a member of the project of the original, so the link is off.');

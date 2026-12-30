@@ -308,7 +308,7 @@ const rowDescriptionSx: SxProps<Theme> = (theme: Theme) => ({ ...clampSx, color:
 /** The words without a link: the source cannot be opened. Muted, and the tooltip says why. */
 const forkedFromOffSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'inline-block',
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.textMuted,
   fontSize: theme.typography.bodySmall.fontSize,
 });
 
