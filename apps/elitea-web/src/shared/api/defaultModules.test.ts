@@ -18,10 +18,15 @@ describe('Default Modules keys (#3716)', () => {
     expect(defaultModuleKey('internal_mcp', 'agent')).toBe('default_agent_elitea_builder_enabled');
   });
 
-  it('lists v1’s modules in v1’s order, without the ones this platform has no module for', () => {
+  it('lists the modules in v1’s order, Web search among them', () => {
     expect(DEFAULT_MODULE_ORDER).toEqual([
-      'image_generation', 'data_analysis', 'internal_mcp', 'ask_user', 'planner', 'pyodide', 'swarm',
+      'image_generation', 'web_search', 'data_analysis', 'internal_mcp', 'ask_user', 'planner', 'pyodide', 'swarm',
     ]);
+  });
+
+  it('keeps v1’s keys for Web search, so a value a person stored there is the one read', () => {
+    expect(defaultModuleKey('web_search', 'chat')).toBe('default_web_search_enabled');
+    expect(defaultModuleKey('web_search', 'agent')).toBe('default_agent_web_search_enabled');
   });
 });
 
@@ -48,8 +53,23 @@ describe('reading the defaults', () => {
   });
 
   it('answers each surface’s modules, and none the section does not list', () => {
-    expect(enabledDefaultModules(author, 'chat')).toEqual(['ask_user']);
+    expect(enabledDefaultModules(author, 'chat')).toEqual(['web_search', 'ask_user']);
     expect(enabledDefaultModules(author, 'agent')).toEqual(['planner']);
+  });
+
+  it('is off for everyone who never stored a value for Web search', () => {
+    expect(isDefaultModuleOn({ personalization: { default_ask_user_enabled: true } }, 'web_search', 'chat')).toBe(false);
+    expect(isDefaultModuleOn({ personalization: { default_web_search_enabled: false } }, 'web_search', 'chat')).toBe(false);
+    expect(isDefaultModuleOn({}, 'web_search', 'agent')).toBe(false);
+  });
+
+  it('seeds a stored true for Web search once a provider is connected, with no click, and not before', () => {
+    const stored = { personalization: { default_web_search_enabled: true, default_agent_web_search_enabled: true } };
+    const connected = [{ name: 'web_search', available: true }];
+    const notConnected = [{ name: 'web_search', available: false }];
+    expect(seedableDefaultModules(enabledDefaultModules(stored, 'chat'), connected)).toEqual(['web_search']);
+    expect(seedableDefaultModules(enabledDefaultModules(stored, 'agent'), connected)).toEqual(['web_search']);
+    expect(seedableDefaultModules(enabledDefaultModules(stored, 'chat'), notConnected)).toEqual([]);
   });
 
   it('seeds only modules the deployment offers and can run', () => {

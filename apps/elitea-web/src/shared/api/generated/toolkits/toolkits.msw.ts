@@ -1040,6 +1040,7 @@ export const getGetRuntimeCapabilitiesResponseMock = (
     planner: true,
     swarm: true,
     lazy_tools_mode: true,
+    web_search: true,
   },
   hidden_toolkit_types: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1052,6 +1053,7 @@ export const getGetRuntimeCapabilitiesResponseMock = (
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     undefined,
   ]),
+  internal_tool_reasons: { web_search: "toolkit_type_not_allowed" },
   internal_tool_tokens: faker.helpers.arrayElement([
     {
       [faker.string.alphanumeric(5)]: faker.number.int({ min: 1 }),

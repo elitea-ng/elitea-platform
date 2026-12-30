@@ -491,6 +491,10 @@ type RouterConfig struct {
 	// /elitea_core/runtime_capabilities. Nil answers with the deployment's
 	// model only.
 	ProjectImageModels v2toolkits.ProjectImageModelSource
+	// ProjectWebSearch says whether a project can run a web search, for the
+	// Web search module's switch (`web_search` of the same answer). Nil: the
+	// module reads unavailable.
+	ProjectWebSearch v2toolkits.ProjectWebSearchSource
 	// AllowProjectOwnLLMs is the deployment's project-own-LLM policy
 	// (ELITEA_ALLOW_PROJECT_OWN_LLMS), served by GET
 	// /elitea_core/runtime_capabilities as allow_project_own_llms. Nil leaves
@@ -1966,6 +1970,9 @@ func newToolkitHandler(
 	options = append(options, v2toolkits.WithImageGenerationModel(cfg.ImageGenerationModel))
 	if cfg.ProjectImageModels != nil {
 		options = append(options, v2toolkits.WithProjectImageModels(cfg.ProjectImageModels))
+	}
+	if cfg.ProjectWebSearch != nil {
+		options = append(options, v2toolkits.WithProjectWebSearch(cfg.ProjectWebSearch))
 	}
 	if cfg.AllowProjectOwnLLMs != nil {
 		options = append(options, v2toolkits.WithAllowProjectOwnLLMs(*cfg.AllowProjectOwnLLMs))

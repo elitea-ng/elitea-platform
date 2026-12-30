@@ -12297,5 +12297,10 @@
   "features.agents.compareVersions.keptReadyModules": "Modules kept ready",
   "features.agents.keepReady.fitUnknown": "Whether this fits the model is not known, because a tool before it has no size.",
   "features.agents.keepReady.sizeUnknown": "Size unknown. The server cannot say how many tokens it adds.",
-  "features.agents.keepReady.switchLabel": "Keep {{name}} ready"
+  "features.agents.keepReady.switchLabel": "Keep {{name}} ready",
+  "features.agents.internalTools.noSearchProvider": "No search provider is connected",
+  "features.agents.internalTools.webSearchInfo": "Let the agent search the web and read pages. Each search costs money and sends its query to an outside company.",
+  "features.agents.internalTools.webSearchTitle": "Web search",
+  "features.chatMessages.skippedCapabilities.webSearch": "Web search",
+  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project"
 }
