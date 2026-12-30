@@ -35,6 +35,10 @@ struct FakeState {
     renew_requests: Mutex<Vec<RenewLeaseRequestV1>>,
     clock_after_observe: Mutex<Option<(Arc<AtomicI64>, i64)>>,
     stall_renew: AtomicBool,
+    /// The next renewals that fail as an unavailable Main.
+    renew_failures: AtomicUsize,
+    /// The next desired-state observations that fail as an unavailable Main.
+    observe_failures: AtomicUsize,
     /// An older Main replica: its strict codec refuses a renewal naming the
     /// egress proxy token's expiry (field 16) as an unknown field.
     refuse_renewal_field_16: AtomicBool,
@@ -72,6 +76,8 @@ impl Default for FakeState {
             renew_requests: Mutex::new(Vec::new()),
             clock_after_observe: Mutex::new(None),
             stall_renew: AtomicBool::new(false),
+            renew_failures: AtomicUsize::new(0),
+            observe_failures: AtomicUsize::new(0),
             refuse_renewal_field_16: AtomicBool::new(false),
             renew_started: Notify::new(),
             renew_active: AtomicBool::new(false),
@@ -202,6 +208,9 @@ impl ControlRpc for FakeRpc {
                 "grpc: error unmarshalling request: strict protobuf contract violation: unknown field 16 in elitea.runtime.v1.RenewLeaseRequestV1",
             ));
         }
+        if fails_once(&self.0.renew_failures) {
+            return Err(Status::unavailable("Main restarts"));
+        }
         if self.0.stall_renew.load(Ordering::SeqCst) {
             self.0.renew_active.store(true, Ordering::SeqCst);
             let _active = ActiveRenew(&self.0.renew_active);
@@ -216,6 +225,9 @@ impl ControlRpc for FakeRpc {
         _request: Request<ObserveDesiredStateRequestV1>,
     ) -> Result<Response<ObserveDesiredStateResponseV1>, Status> {
         self.0.calls.lock().expect("calls").push("observe");
+        if fails_once(&self.0.observe_failures) {
+            return Err(Status::unavailable("Main restarts"));
+        }
         if let Some((clock, value)) = self
             .0
             .clock_after_observe
@@ -236,6 +248,15 @@ impl ControlRpc for FakeRpc {
     ) -> Result<Response<PrepareSettlementResponseV1>, Status> {
         panic!("the lease monitor must not prepare settlement")
     }
+}
+
+/// Take one planned failure, if any is left.
+fn fails_once(planned: &AtomicUsize) -> bool {
+    planned
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+            left.checked_sub(1)
+        })
+        .is_ok()
 }
 
 fn client(state: Arc<FakeState>) -> Arc<AgentControlClient<FakeRpc>> {
@@ -1493,4 +1514,101 @@ async fn lease_renewal_falls_back_for_an_older_main_replica() {
         Some(NOW + 30_000)
     );
     monitor.close().await.expect("close");
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_short_hiccup_of_main_is_waited_out_inside_one_poll() {
+    let state = Arc::new(FakeState::default());
+    state.renew_failures.store(2, Ordering::SeqCst);
+    state.observe_failures.store(1, Ordering::SeqCst);
+    let monitor = ClaimLeaseMonitor::start(
+        client(Arc::clone(&state)),
+        test_lease_starting_execution(NOW + 60_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+
+    monitor
+        .check_now()
+        .await
+        .expect("the poll survives the hiccup");
+    assert_eq!(
+        *state.calls.lock().expect("calls"),
+        ["renew", "renew", "renew", "observe", "observe"]
+    );
+    monitor.close().await.expect("the lease was never lost");
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_hiccup_is_not_waited_out_past_the_state_write_margin() {
+    let state = Arc::new(FakeState::default());
+    state.renew_failures.store(1, Ordering::SeqCst);
+    // Five seconds left on a ten second margin: there is no time to wait.
+    let monitor = ClaimLeaseMonitor::start(
+        client(Arc::clone(&state)),
+        test_lease_starting_execution(NOW + 5_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+
+    let error = monitor.check_now().await.expect_err("no time left to wait");
+    assert_eq!(error.code(), ClaimLeaseErrorCode::Control);
+    assert_eq!(*state.calls.lock().expect("calls"), ["renew"]);
+    assert!(matches!(
+        monitor.close().await,
+        Err(ClaimLeaseError::Control(_))
+    ));
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_hiccup_that_does_not_end_fails_the_lease_before_it_runs_out() {
+    let state = Arc::new(FakeState::default());
+    state.renew_failures.store(usize::MAX, Ordering::SeqCst);
+    let now = Arc::new(AtomicI64::new(NOW));
+    let sampled = Arc::clone(&now);
+    let monitor = ClaimLeaseMonitor::start(
+        client(Arc::clone(&state)),
+        test_lease_starting_execution(NOW + 60_000),
+        Arc::new(move || sampled.load(Ordering::SeqCst)),
+        config(Duration::from_secs(10)),
+    );
+    // The wall clock follows the paused tokio clock.
+    let ticker = tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            now.fetch_add(100, Ordering::SeqCst);
+        }
+    });
+
+    let error = monitor.check_now().await.expect_err("Main never came back");
+    ticker.abort();
+    assert_eq!(error.code(), ClaimLeaseErrorCode::Control);
+    let tries = state.calls.lock().expect("calls").len();
+    assert!(
+        (5..=60).contains(&tries),
+        "the tries are spaced by the backoff, not a tight loop: {tries}"
+    );
+}
+
+#[test]
+fn the_backoff_doubles_from_200_ms_to_a_5_s_cap_with_full_jitter() {
+    use super::agent_lease::transient_backoff;
+    let top = |attempt| transient_backoff(attempt, 1023);
+    assert_eq!(top(0), Duration::from_millis(200));
+    assert_eq!(top(1), Duration::from_millis(400));
+    assert_eq!(top(2), Duration::from_millis(800));
+    assert_eq!(top(4), Duration::from_millis(3_200));
+    assert_eq!(top(5), Duration::from_secs(5));
+    assert_eq!(top(u32::MAX), Duration::from_secs(5));
+    for attempt in 0..8 {
+        for sample in [0_u64, 1, 511, 512, 1023, 1024, u64::MAX] {
+            let wait = transient_backoff(attempt, sample);
+            assert!(wait >= Duration::from_millis(1), "never zero");
+            assert!(wait <= top(attempt), "never above the cap");
+        }
+        assert!(
+            transient_backoff(attempt, 0) < top(attempt),
+            "the jitter spreads"
+        );
+    }
 }
