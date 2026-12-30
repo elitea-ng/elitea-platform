@@ -1,6 +1,7 @@
+import { Text } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { DockedMessageBar } from '@/features/messageBar/DockedMessageBar';
+import { DockedMessageBar, WithMessageBar } from '@/features/messageBar/DockedMessageBar';
 import { MessageBarProvider, useMessageBarActions } from '@/features/messageBar/MessageBarProvider';
 import { MessageBarView } from '@/features/messageBar/MessageBarView';
 import { readHandoff } from '@/features/intents/intentHandoff';
@@ -63,6 +64,14 @@ describe('the docked Message bar (iOS before 26, Android)', () => {
       </MessageBarProvider>,
     );
     expect(screen.queryByTestId('message-bar-docked')).toBeNull();
+  });
+});
+
+describe('a tab with the Message bar', () => {
+  it('does not wrap its content where the tab bar has the accessory (iOS 26)', async () => {
+    mockAccessory = true;
+    await render(<WithMessageBar><Text testID="content">Chats</Text></WithMessageBar>);
+    expect(screen.toJSON()).toMatchObject({ props: { testID: 'content' } });
   });
 });
 

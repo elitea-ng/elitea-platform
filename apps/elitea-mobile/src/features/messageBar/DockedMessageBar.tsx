@@ -26,8 +26,13 @@ export function DockedMessageBar() {
   );
 }
 
-/** A tab's content with the docked message bar under it. */
+/**
+ * A tab's content with the docked message bar under it. On iOS 26 there is no docked bar, and the
+ * content is not wrapped: the system looks for the screen's own scroll view, and shrinks the title
+ * and the tab bar only when it finds it.
+ */
 export function WithMessageBar({ children }: { children: ReactNode }) {
+  if (bottomAccessoryAvailable()) return <>{children}</>;
   return (
     <View style={styles.fill}>
       <View style={styles.fill}>{children}</View>
