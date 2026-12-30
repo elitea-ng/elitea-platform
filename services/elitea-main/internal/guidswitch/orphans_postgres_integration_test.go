@@ -57,3 +57,32 @@ INSERT INTO public.mentions VALUES ('m-kept', 's-kept'), ('m-gone', 's-gone');`)
 	require.NoError(t, err)
 	require.Empty(t, guidswitch.CompareRowCounts(before, after, may))
 }
+
+// "The platform did it" is the number 0, and a check says that a pause that has
+// ended names who ended it. The column can be NULL, but the row must not break
+// the check: 0 becomes the empty GUID, and a person who is gone keeps a name
+// that belongs to nobody. A pause that has not ended names nobody.
+func TestAColumnThatACheckTiesToOthersStaysFilled(t *testing.T) {
+	pool := realDatabase(t)
+	exec(t, pool, realRows)
+	exec(t, pool, `
+INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, resumed_at, resumed_by) VALUES
+ ('project', 1, '1', 'by the platform', 1, clock_timestamp() + interval '1 second', 0),
+ ('project', 1, '1', 'by a person', 1, clock_timestamp() + interval '1 second', 1),
+ ('project', 1, '1', 'by a person who is gone', 1, clock_timestamp() + interval '1 second', 987654),
+ ('project', 1, '1', 'not ended', 1, NULL, NULL);`)
+	person := scalar[string](t, pool, `SELECT uuid::text FROM public.auth_core__user WHERE id = 1`)
+
+	runCore(t, pool, 1)
+
+	who := func(reason string) string {
+		return scalar[string](t, pool, `SELECT COALESCE(resumed_by::text, '-') FROM elitea_runtime.execution_suspensions WHERE reason = $1`, reason)
+	}
+	require.Equal(t, guidswitch.NilGUID, who("by the platform"))
+	require.Equal(t, person, who("by a person"))
+	require.Equal(t, "-", who("not ended"))
+	gone := who("by a person who is gone")
+	require.NotContains(t, []string{"-", person, guidswitch.NilGUID}, gone)
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM public.auth_core__user WHERE id = $1::uuid`, gone))
+	require.True(t, scalar[bool](t, pool, `SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'execution_suspensions_resume_complete')`), "the check is back")
+}

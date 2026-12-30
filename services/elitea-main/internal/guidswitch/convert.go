@@ -168,6 +168,14 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 	if err != nil {
 		return nil, err
 	}
+	in := schema
+	if t.Scope == ScopeShared {
+		in = t.Schema
+	}
+	checks, err := savedChecks(ctx, tx, in, t.Name)
+	if err != nil {
+		return nil, err
+	}
 	var alters, defaults, sequences, identities []string
 	var own *Column
 	for _, c := range t.Columns {
@@ -203,12 +211,15 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 				alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE uuid USING %[2]s`, ident, pgx.Identifier{guidColumnOf(c.Kind)}.Sanitize()))
 				continue
 			}
-			counts, err := handleOrphans(ctx, tx, qualified, c, sc, notNull)
-			if err != nil {
-				return nil, err
-			}
-			for k, v := range counts {
-				detail[c.Column+" "+k] = v
+			filled := c.keepsFilled(notNull, checks)
+			if !filled {
+				counts, err := handleOrphans(ctx, tx, qualified, c, sc, notNull)
+				if err != nil {
+					return nil, err
+				}
+				for k, v := range counts {
+					detail[c.Column+" "+k] = v
+				}
 			}
 			using := c.guidSQL(sc, ident)
 			if c.Class == ClassArray {
@@ -217,7 +228,10 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 			if c.namesPeopleForGood(notNull) {
 				using = fmt.Sprintf(`COALESCE(%s, %s)`, using, deletedPersonSQL(ident))
 			}
-			if notNull && c.Class == ClassScalar {
+			if filled {
+				using = fmt.Sprintf(`COALESCE(%s, %s)`, using, c.goneSQL(sc, ident))
+			}
+			if (notNull && c.Class == ClassScalar) || filled {
 				// 0 means "no object". A column that cannot be NULL gets the empty GUID.
 				using = fmt.Sprintf(`COALESCE(%s, CASE WHEN %s = 0 THEN %s END)`, using, ident, nilGUID)
 			}
