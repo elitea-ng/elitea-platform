@@ -96,6 +96,9 @@ export const Framed: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    // The label of every field stands in its border.
+    await expect(canvasElement.querySelectorAll('fieldset > legend')).toHaveLength(6);
+    await expect(canvas.getByRole('textbox', { name: 'Description' }).tagName).toBe('TEXTAREA');
     await expect(canvas.getByRole('textbox', { name: 'Agent name' })).toHaveAccessibleDescription('Project members see it');
     await expect(canvas.getByRole('textbox', { name: 'Wrong name' })).toBeInvalid();
     await expect(canvas.getByRole('textbox', { name: 'Disabled' })).toBeDisabled();

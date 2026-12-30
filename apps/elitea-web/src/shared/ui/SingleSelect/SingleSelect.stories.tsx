@@ -161,6 +161,8 @@ export const Framed: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    // The label of every field stands in its border.
+    await expect(canvasElement.querySelectorAll('fieldset > legend')).toHaveLength(5);
     await expect(canvas.getByRole('combobox', { name: 'Small' })).toHaveAccessibleDescription('Used for new chats');
     await expect(canvas.getByRole('combobox', { name: 'Placeholder' })).toHaveTextContent('Choose a model');
     await expect(canvas.getByRole('combobox', { name: 'Wrong' })).toHaveAccessibleDescription('Not available');

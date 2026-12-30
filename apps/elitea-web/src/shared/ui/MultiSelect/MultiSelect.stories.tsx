@@ -62,7 +62,7 @@ export const RemoveByKeyboard: Story = {
   },
 };
 
-/** The border with the label in it, in each state; `text` keeps the field one line high. */
+/** The border with the label in it, in each state; `text` shows the labels with a comma between them. */
 export const Framed: Story = {
   render: ({ value, onChange }) => (
     <Stack spacing={3} sx={{ maxWidth: 320 }}>
@@ -76,6 +76,8 @@ export const Framed: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    // The label of every field stands in its border.
+    await expect(canvasElement.querySelectorAll('fieldset > legend')).toHaveLength(6);
     await expect(canvas.getByRole('combobox', { name: 'Text' })).toHaveTextContent('Read, Write');
     await expect(canvas.getByRole('combobox', { name: 'Placeholder' })).toHaveTextContent('Choose tools');
     await expect(canvas.getByRole('combobox', { name: 'Wrong' })).toHaveAccessibleDescription('Choose one tool');
