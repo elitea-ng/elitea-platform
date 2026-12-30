@@ -159,7 +159,37 @@ func mirrorPublishedVersion(
 		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: version twin: %w", err)
 	}
 
+	// The tags of the clone, written as tags of the public project: a tag is a
+	// row of each project's own table, so the names are read and written again.
+	tagNames, err := readVersionTagNames(ctx, tx, sourceSchema, publishedVersionID)
+	if err != nil {
+		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: read the tags: %w", err)
+	}
+	if err := writeTags(ctx, tx, publicSchema, twinVersionID, tagNames); err != nil {
+		return catalogTwinTargets{}, fmt.Errorf("catalog mirror: write the tags: %w", err)
+	}
+
 	return catalogTwinTargets{ApplicationID: twinAppID, VersionID: twinVersionID}, nil
+}
+
+// readVersionTagNames reads the names of the tags of one application version.
+func readVersionTagNames(ctx context.Context, q relationQuerier, schema string, versionID objectids.ApplicationVersionID) ([]string, error) {
+	rows, err := q.Query(ctx, fmt.Sprintf(`
+		SELECT t.name FROM %s.application_version_tag_association a
+		JOIN %s.tags t ON t.id = a.tag_id WHERE a.version_id = $1 ORDER BY t.name`, schema, schema), versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }
 
 // removeCatalogTwins deletes the catalogue rows a set of source versions

@@ -49,7 +49,11 @@ export interface EntityListItem {
    * pair `ApplicationInformation.tsx`'s own "Forked from" row already reads,
    * now surfaced on the LIST row too — see repos/applications.go's List).
    */
-  readonly forkedFrom?: { readonly onClick: () => void };
+  readonly forkedFrom?: {
+    readonly onClick: () => void;
+    /** Set when the source cannot be opened (no access, deleted, no longer listed): the row shows the words, with this reason, and no link. */
+    readonly unavailableReason?: string;
+  };
   /**
    * One extra action on the row, offered in the TABLE view only: a card is a
    * widget, and a control nested in it fails axe's `nested-interactive`

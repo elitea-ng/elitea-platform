@@ -12302,5 +12302,11 @@
   "features.agents.internalTools.webSearchInfo": "Let the agent search the web and read pages. Each search costs money and sends its query to an outside company.",
   "features.agents.internalTools.webSearchTitle": "Web search",
   "features.chatMessages.skippedCapabilities.webSearch": "Web search",
-  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project"
+  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project",
+  "agents.applicationInformation.agentHubListing": "Agent Hub listing",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "The original is in the Agent Hub, and its listing is not known",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "The original agent was deleted",
+  "pages.agents.forkSource.deleted": "The original was deleted, so the link is off.",
+  "pages.agents.forkSource.noAccess": "You are not a member of the project of the original, so the link is off.",
+  "pages.agents.forkSource.unlisted": "The original is no longer in the Agent Hub, so the link is off."
 }

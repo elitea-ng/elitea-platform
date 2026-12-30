@@ -1,4 +1,3 @@
-import { parseObjectId } from '@elitea/client-core/ids';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -18,6 +17,8 @@ import { usePermissionSet } from '@/widgets/sidebar';
 
 import { sortPipelinesByField, type SortOrder } from './lib/sortPipelinesByField';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
+// Cross-page import (#901 precedent): one rule for the "Forked from" link of agents and of pipelines.
+import { useForkSourceLinks, type ForkedFromLink } from '@/pages/agents/lib/useForkSourceLinks';
 import { PipelineListPanel, type PipelineListRow } from './ui/PipelineListPanel';
 
 const PAGE_SIZE = 20;
@@ -32,15 +33,8 @@ function applicationName(application: Application): string {
   return application.name.trim() !== '' ? application.name : 'Untitled';
 }
 
-/** Same fork-provenance read as `pages/agents/PrivateAgentsList.tsx`'s own `forkedFromId` — see that file's doc comment. */
-function forkedFromId(application: Application): string | undefined {
-  if (!application.is_forked) return undefined;
-  const parentEntityId = application.meta?.['parent_entity_id'];
-  return parseObjectId(parentEntityId) ?? undefined;
-}
-
-function toRow(application: Application, onSelectForkedFrom: (id: string) => void): PipelineListRow {
-  const forkedFrom = forkedFromId(application);
+function toRow(application: Application, forkedFromOf: (application: Application) => ForkedFromLink | undefined): PipelineListRow {
+  const forkedFrom = forkedFromOf(application);
   return {
     id: application.id,
     name: applicationName(application),
@@ -51,7 +45,7 @@ function toRow(application: Application, onSelectForkedFrom: (id: string) => voi
     })),
     tags: application.tags ?? [],
     createdAt: application.created_at,
-    ...(forkedFrom === undefined ? {} : { forkedFrom: { onClick: () => onSelectForkedFrom(forkedFrom) } }),
+    ...(forkedFrom === undefined ? {} : { forkedFrom }),
   };
 }
 
@@ -126,6 +120,7 @@ interface SortSearch {
 export function PrivatePipelinesList({ cardContentType }: PrivatePipelinesListProps): ReactNode {
   const projectId = useSelectedProjectId();
   const navigate = useNavigate();
+  const forkedFromOf = useForkSourceLinks(projectId, 'pipelines');
   const params = useParams({ strict: false }) as { tab?: string };
   const search = useSearch({ strict: false }) as SortSearch;
   const sortBy = search.sort_by === 'name' ? 'name' : 'createdAt';
@@ -193,9 +188,7 @@ export function PrivatePipelinesList({ cardContentType }: PrivatePipelinesListPr
       >
         <PipelineListPanel
           rows={visibleRows.map((application) =>
-            toRow(application, (id) => {
-              void navigate({ to: '/pipelines/$tab/$agentId', params: { tab: 'all', agentId: id } });
-            }),
+            toRow(application, forkedFromOf),
           )}
           isLoading={listQuery.isFetching && wire === undefined}
           isError={listQuery.isError}

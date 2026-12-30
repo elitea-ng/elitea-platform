@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -182,7 +183,22 @@ function NameCell({ item }: { readonly item: EntityListItem }): ReactNode {
           {item.action.label}
         </Box>
       )}
-      {item.forkedFrom !== undefined && (
+      {item.forkedFrom?.unavailableReason !== undefined && (
+        <Tooltip
+          title={item.forkedFrom.unavailableReason}
+          placement="top"
+        >
+          <Typography
+            component="span"
+            variant="bodySmall"
+            data-testid="entity-row-forked-from-unavailable"
+            sx={forkedFromOffSx}
+          >
+            {t('shared.entityList.forkedFrom', 'Forked from')}
+          </Typography>
+        </Tooltip>
+      )}
+      {item.forkedFrom !== undefined && item.forkedFrom.unavailableReason === undefined && (
         <Box
           component="span"
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- same client-side-only-navigation reasoning as `EntityCard.tsx`'s own copy of this link.
@@ -288,6 +304,13 @@ const rowNameButtonSx: SxProps<Theme> = (theme: Theme) => ({
 });
 
 const rowDescriptionSx: SxProps<Theme> = (theme: Theme) => ({ ...clampSx, color: theme.vars.palette.text.primary });
+
+/** The words without a link: the source cannot be opened. Muted, and the tooltip says why. */
+const forkedFromOffSx: SxProps<Theme> = (theme: Theme) => ({
+  display: 'inline-block',
+  color: theme.vars.palette.text.secondary,
+  fontSize: theme.typography.bodySmall.fontSize,
+});
 
 /** #915's "Forked from" link, same treatment as `EntityCard.tsx`'s own copy. */
 const forkedFromSx: SxProps<Theme> = (theme: Theme) => ({
