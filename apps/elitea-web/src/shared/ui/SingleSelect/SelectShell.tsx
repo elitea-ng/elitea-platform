@@ -191,7 +191,6 @@ export function emptyValue(field: SelectFieldOptions | undefined, placeholder: s
   return (
     <Typography
       variant="labelMedium"
-      color="text.secondary"
       component="em"
     >
       {placeholder ?? t('shared.ui.singleSelect.placeholder', 'None')}

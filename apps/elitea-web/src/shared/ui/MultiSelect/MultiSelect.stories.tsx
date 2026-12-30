@@ -54,6 +54,7 @@ export const RemoveByKeyboard: Story = {
   play: async ({ canvasElement, args }) => {
     const field = within(canvasElement).getByRole('combobox', { name: 'Tools' });
     await userEvent.tab();
+    await expect(field).toHaveFocus();
     await userEvent.tab();
     await expect(within(field).getByRole('button', { name: 'Read' })).toHaveFocus();
     await userEvent.keyboard('{Backspace}');

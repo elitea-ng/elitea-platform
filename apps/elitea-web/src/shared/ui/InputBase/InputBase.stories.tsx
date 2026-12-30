@@ -115,11 +115,13 @@ export const Bare: Story = {
   },
 };
 
+const AGENTS = ['Analyst', 'Editor', 'Researcher'];
+
 /** The framed field as the input of a MUI `Autocomplete`: it takes all that `renderInput` hands over. */
 export const InAutocomplete: Story = {
   render: () => (
     <Autocomplete
-      options={['Analyst', 'Editor', 'Researcher']}
+      options={AGENTS}
       sx={{ maxWidth: 320 }}
       renderInput={(params) => <InputBase shape="framed" {...params} label="Agent" />}
     />

@@ -75,6 +75,7 @@ describe.each<[string, SelectFieldOptions]>([
     const onChange = vi.fn();
     const { getByRole } = renderWithTheme(<Held field={field} value={['read']} onChange={onChange} />);
     await user.tab();
+    expect(getByRole('combobox')).toHaveFocus();
     await user.tab();
     expect(within(getByRole('combobox')).getByRole('button', { name: 'Read' })).toHaveFocus();
     await user.keyboard('{Backspace}');
@@ -86,6 +87,7 @@ describe.each<[string, SelectFieldOptions]>([
     const user = userEvent.setup();
     const { getByRole, queryByRole } = renderWithTheme(<Held field={field} value={['read']} />);
     await user.tab();
+    expect(getByRole('combobox')).toHaveFocus();
     await user.tab();
     await user.keyboard(key);
     expect(queryByRole('listbox')).toBeNull();
