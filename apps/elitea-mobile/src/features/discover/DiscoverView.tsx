@@ -54,6 +54,8 @@ export interface DiscoverViewProps {
   refreshControl?: ReactElement<RefreshControlProps>;
   onEndReached?: () => void;
   loadingMore?: boolean;
+  /** Room at the end of the list for the bars over it (iOS 26's "Message…" accessory); see `bottomBarsClearance`. */
+  bottomInset?: number;
 }
 
 /**
@@ -76,6 +78,7 @@ export function DiscoverView({
   refreshControl,
   onEndReached,
   loadingMore,
+  bottomInset = 0,
 }: DiscoverViewProps) {
   const design = useDesign();
   const { colors, accessibilityLayout } = design;
@@ -130,7 +133,7 @@ export function DiscoverView({
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, bottomInset > 0 ? { paddingBottom: 32 + bottomInset } : null]}
       data={data}
       numColumns={columns}
       columnWrapperStyle={columns > 1 ? [styles.columns, { paddingHorizontal: margin }] : undefined}

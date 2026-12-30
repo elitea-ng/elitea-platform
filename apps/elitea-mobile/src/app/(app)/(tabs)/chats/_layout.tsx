@@ -1,19 +1,18 @@
-import { router, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 
 import { useDesign } from '@/design/DesignProvider';
+import { settingsAvatarOptions } from '@/features/home/HeaderAvatar';
 import { notificationBellAction, useNotificationCount } from '@/features/notifications/NotificationBell';
-import { projectSwitcherOptions, useProjectLabel } from '@/features/projects/ProjectChip';
 import { headerActionOptions, largeTitleOptions } from '@/ui';
 
 /**
- * The Chats tab: a large title (collapsing into the inline title; the pill under it
- * names the workspace host), the project switcher in the leading slot, and two icon actions in one glass group:
- * the bell with its badge and New chat (audit 2.8; X5/X6).
+ * The Chats tab: a large title (collapsing into the inline title; the pill under it names the
+ * workspace host), the avatar that opens Settings in the leading slot, and the bell with its badge.
+ * New chat is the "Message…" bar above the tabs; the project switcher is in the list's header.
  */
 export default function ChatsTabLayout() {
   const design = useDesign();
   const unseen = useNotificationCount();
-  const project = useProjectLabel();
   return (
     <Stack>
       <Stack.Screen
@@ -21,14 +20,8 @@ export default function ChatsTabLayout() {
         options={{
           title: 'Chats',
           ...largeTitleOptions(design),
-          ...projectSwitcherOptions(project),
-          ...headerActionOptions(
-            [
-              notificationBellAction(unseen),
-              { id: 'new', icon: 'newChat', label: 'New chat', onPress: () => router.push('/new') },
-            ],
-            design,
-          ),
+          ...settingsAvatarOptions,
+          ...headerActionOptions([notificationBellAction(unseen)], design),
         }}
       />
     </Stack>

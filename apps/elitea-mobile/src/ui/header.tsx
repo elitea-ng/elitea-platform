@@ -125,12 +125,13 @@ const styles = StyleSheet.create({
  */
 export function searchBarOptions(
   design: Pick<Design, 'colors'>,
-  { placeholder, onChange, onCancel }: { placeholder: string; onChange: (text: string) => void; onCancel?: () => void },
+  { placeholder, onChange, onCancel, autoFocus }: { placeholder: string; onChange: (text: string) => void; onCancel?: () => void; autoFocus?: boolean },
 ): Pick<NativeStackNavigationOptions, 'headerSearchBarOptions'> {
   return {
     headerSearchBarOptions: {
       placeholder,
       hideWhenScrolling: false,
+      autoFocus,
       autoCapitalize: 'none',
       tintColor: design.colors.accent,
       textColor: design.colors.textPrimary,

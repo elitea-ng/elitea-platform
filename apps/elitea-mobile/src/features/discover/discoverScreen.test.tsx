@@ -7,7 +7,7 @@ import { discoveryDocument11, discoveryDocument13 } from '@/api/__fixtures__/nat
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import { publicAgentPageOf, type PublicAgentPage } from '@/api/queries/discover';
 import PublicAgentScreen from '@/app/(app)/discover/[id]';
-import DiscoverScreen, { SEARCH_DEBOUNCE_MS } from '@/app/(app)/(tabs)/discover/index';
+import DiscoverScreen from '@/app/(app)/(tabs)/discover/index';
 import { monogramOf } from '@/features/discover/AgentIcon';
 import { readHandoff } from '@/features/intents/intentHandoff';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
@@ -41,10 +41,6 @@ function headerAction(): { label: string; onPress: () => void } {
   if (items) return { label: items[0].accessibilityLabel, onPress: items[0].onPress };
   const button = mockHeader.headerRight().props.children[0];
   return { label: button.props.accessibilityLabel, onPress: button.props.onPress };
-}
-/** Types into the native search field of the navigation bar. */
-async function typeSearch(text: string) {
-  await act(async () => mockHeader.headerSearchBarOptions.onChangeText({ nativeEvent: { text } }));
 }
 // Icons are downloaded with redirects refused (expo/fetch, redirect: 'error'), never handed to <Image> as a URL.
 const mockExpoFetch = jest.fn();
@@ -172,17 +168,11 @@ describe('Discover list', () => {
     expect(screen.getByText('ET')).toBeTruthy();
   });
 
-  it('searches on the server once typing pauses', async () => {
+  it('has no search field of its own: the Search tab searches the agents, and this list asks for all of them', async () => {
     const server = install('1.3');
     await openCatalogue();
-    expect(mockHeader.headerSearchBarOptions.placeholder).toBe('Search public agents');
-    await typeSearch('trav');
-    await typeSearch('travel');
+    expect(mockHeader.headerSearchBarOptions).toBeUndefined();
     expect(server.requests.some((r) => r.url.searchParams.has('query'))).toBe(false);
-    await waitFor(() => expect(server.requests.some((r) => r.url.searchParams.get('query') === 'travel')).toBe(true), {
-      timeout: SEARCH_DEBOUNCE_MS * 5,
-    });
-    expect(server.requests.some((r) => r.url.searchParams.get('query') === 'trav')).toBe(false);
   });
 
   it('says so when nothing matches', async () => {

@@ -23,11 +23,16 @@ describe('design-tab previews draw the real screens’ components (D2)', () => {
     ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /<ConversationList\b/],
     ['../features/chats/useChatRowActions.tsx', 'design-tabs/chats/index.tsx', /<UndoToast\b/],
     ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /buildChatRows\(/],
-    ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /buildSearchRows\(/],
+    ['(app)/(tabs)/search/index.tsx', 'design-tabs/search/index.tsx', /<SearchView\b/],
+    ['../features/search/useGlobalSearch.ts', 'design-tabs/search/index.tsx', /buildSearchRows\(/],
+    ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /<WithMessageBar>/],
+    ['(app)/(tabs)/discover/index.tsx', 'design-tabs/discover/index.tsx', /<WithMessageBar>/],
+    ['(app)/(tabs)/(home)/index.tsx', 'design-tabs/home/index.tsx', /<WithMessageBar>/],
+    ['(app)/(tabs)/chats/index.tsx', 'design-tabs/chats/index.tsx', /<ProjectChip\b/],
     ['(app)/rename.tsx', 'design-rename.tsx', /<RenameView\b/],
     ['(app)/(tabs)/(home)/index.tsx', 'design-tabs/home/index.tsx', /<HomeView\b/],
     ['(app)/(tabs)/(home)/index.tsx', 'design-tabs/home/index.tsx', /homeHeaderOptions\(/],
-    ['(app)/(tabs)/settings/index.tsx', 'design-tabs/settings/index.tsx', /<SettingsList\b/],
+    ['(app)/settings.tsx', 'design-settings.tsx', /<SettingsList\b/],
     ['(app)/(tabs)/discover/index.tsx', 'design-tabs/discover/index.tsx', /<DiscoverView\b/],
     ['(app)/(tabs)/discover/index.tsx', 'design-secondary/index.tsx', /<DiscoverView\b/],
     ['(app)/discover/[id].tsx', 'design-secondary/agent.tsx', /<PublicAgentView\b/],
@@ -52,12 +57,21 @@ describe('design-tab previews draw the real screens’ components (D2)', () => {
 
   it('the preview tab bar has the same tabs, labels and symbols as the real one (EH-9)', () => {
     const triggers = (source: string) =>
-      [...source.matchAll(/<NativeTabs\.Trigger name="([^"]+)">[\s\S]*?<NativeTabs\.Trigger\.Label>([^<]+)<[\s\S]*?sf=\{([^}]+\})/g)].map(
-        ([, name, label, sf]) => [name.replace(/^\((.*)\)$/, '$1'), label, sf],
+      [...source.matchAll(/<NativeTabs\.Trigger name="([^"]+)"([^>]*)>[\s\S]*?<NativeTabs\.Trigger\.Label>([^<]+)<[\s\S]*?sf=(\{[^}]+\}|"[^"]+")/g)].map(
+        ([, name, attributes, label, sf]) => [name.replace(/^\((.*)\)$/, '$1'), attributes.trim(), label, sf],
       );
     const real = triggers(read('(app)/(tabs)/_layout.tsx'));
-    expect(real.map(([name]) => name)).toEqual(['home', 'chats', 'discover', 'settings']);
+    expect(real.map(([name]) => name)).toEqual(['home', 'chats', 'discover', 'search']);
     expect(triggers(read('design-tabs/_layout.tsx'))).toEqual(real);
+  });
+
+  it('the preview tab bar has the same accessory and the same search role as the real one', () => {
+    for (const file of ['(app)/(tabs)/_layout.tsx', 'design-tabs/_layout.tsx']) {
+      const source = read(file);
+      expect(source).toMatch(/<NativeTabs\.Trigger name="search" role="search">/);
+      expect(source).toMatch(/<NativeTabs\.BottomAccessory>\s*<MessageAccessoryContent \/>/);
+      expect(source).toMatch(/bottomAccessoryHidden: onSearch/);
+    }
   });
 
   it('the Chats preview draws no avatar, preview line or unread dot of its own', () => {
@@ -69,7 +83,7 @@ describe('design-tab previews draw the real screens’ components (D2)', () => {
     expect(screen.getByRole('button', { name: 'Untitled conversation, Yesterday' })).toBeTruthy();
   });
 
-  it('the Settings list shows the project by name, the way the tab does, with no Face ID row', async () => {
+  it('the Settings list shows the project by name, the way the screen does, with no Face ID row', async () => {
     await render(
       <SettingsList
         serverOrigin="https://acme.example.com"

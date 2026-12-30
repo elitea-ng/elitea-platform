@@ -10,34 +10,33 @@ import { OfflineNotice } from '@/components/OfflineNotice';
 import { StatusScreen } from '@/components/StatusScreen';
 import { PullRefresh } from '@/components/PullRefresh';
 import { useDesign } from '@/design/DesignProvider';
-import { buildChatRows, buildSearchRows } from '@/features/chats/chatListModel';
+import { buildChatRows } from '@/features/chats/chatListModel';
 import { ThreadView } from '@/features/chat/ThreadView';
 import { ConversationList, type ChatListItem } from '@/features/chats/ConversationList';
 import { isOfflineError, OFFLINE_EMPTY } from '@/features/chats/offlineEmpty';
-import {
-  useArchivedListAvailable,
-  useConversationSearch,
-  useListActionsAvailable,
-  useSavedPinnedRows,
-} from '@/features/chats/useChatListData';
+import { useArchivedListAvailable, useListActionsAvailable, useSavedPinnedRows } from '@/features/chats/useChatListData';
 import { useChatRowActions } from '@/features/chats/useChatRowActions';
 import { selectChat, useSelectedChat } from '@/features/chats/selectedChat';
 import { isTwoPane, listPaneWidth, useScreenWidth } from '@/features/chats/twoPane';
 import { HANDOFF_CONTRACT } from '@/features/localWork/model';
+import { WithMessageBar } from '@/features/messageBar/DockedMessageBar';
+import { ProjectChip, useProjectLabel } from '@/features/projects/ProjectChip';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { WorkspacePill } from '@/features/workspaces/WorkspacePill';
 import { useCoarseClock } from '@/lib/useCoarseClock';
 import { useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
 import { useConversationOverlay } from '@/sync/appConversationOps';
-import { Button, EmptyState, ListRow, ListSection, searchBarOptions, SegmentedControl } from '@/ui';
+import { bottomBarsClearance, Button, EmptyState, ListRow, ListSection, SegmentedControl } from '@/ui';
 import { identity } from '@/config/identity';
 
 /**
  * The signed-in user's conversations in the selected project: Pinned on top, then by day;
  * rename, pin, archive (client contract 1.10, with a link to Archived chats) and delete (swipe, long press, accessibility actions; queued on the device and
- * sent when the workspace can take them); and full-text search over the titles and messages
- * kept on the device, which works offline (src/db/search.ts).
+ * sent when the workspace can take them). Search is its own tab (src/app/(app)/(tabs)/search),
+ * which finds chats by their titles and messages kept on the device (src/db/search.ts) and the
+ * Marketplace's agents; the field that sat above this list is gone. Chats / Local work and the
+ * Archived chats row stay here.
  *
  * At regular width (iPad full screen, 2/3 Split View, a wide Stage Manager window; issue #15)
  * the list and the selected chat sit side by side: a tap opens the chat in the detail column.
@@ -62,13 +61,11 @@ export default function ConversationsScreen() {
   const conversations = localWorkOnly ? localWork : chats;
   const all = flattenConversationPages(conversations.data?.pages);
   const offline = conversations.data?.pages.some((page) => page.offline === true) ?? false;
-  const [query, setQuery] = useState('');
-  const searching = query.trim() !== '';
   const actionsAvailable = useListActionsAvailable();
   const archivedListAvailable = useArchivedListAvailable();
   const overlay = useConversationOverlay(projectId);
   const savedPinned = useSavedPinnedRows(projectId, actionsAvailable);
-  const hits = useConversationSearch(projectId, query, localWorkOnly ? 'local_work' : 'chat');
+  const project = useProjectLabel();
   const workspaceId = useSession((session) => session.workspaceId);
   const deleteScope = useMemo(() => ({ workspaceId, projectId }), [workspaceId, projectId]);
   const screen = useScreenWidth();
@@ -91,21 +88,13 @@ export default function ConversationsScreen() {
   }, [screen.measured, twoPane, focused, selectedId]);
   const { actions, hidden, forkingId, toast } = useChatRowActions(projectId, { localWorkOnly, onOpen: (id) => open({ id }) });
   const rows = useMemo(
-    () =>
-      searching
-        ? buildSearchRows({ hits, loaded: all, query, overlay, hidden, now, localWork: localWorkOnly })
-        : buildChatRows({ loaded: all, savedPinned: actionsAvailable && !localWorkOnly ? savedPinned : [], overlay, hidden, now, localWork: localWorkOnly }),
-    [searching, hits, all, query, overlay, hidden, savedPinned, actionsAvailable, localWorkOnly, now],
+    () => buildChatRows({ loaded: all, savedPinned: actionsAvailable && !localWorkOnly ? savedPinned : [], overlay, hidden, now, localWork: localWorkOnly }),
+    [all, overlay, hidden, savedPinned, actionsAvailable, localWorkOnly, now],
   );
 
-  // The native search field lives in the navigation bar (iOS UISearchController, Android
-  // header search view). It searches the titles and messages kept on the device (the
-  // encrypted store's full-text index), so it works offline too.
   // Two panes share one navigation bar: an inline title there, so the bar keeps one height and
   // the detail column (which starts under it) does not move while the list scrolls.
-  const header = (
-    <Stack.Screen options={{ ...searchBarOptions(design, { placeholder: 'Search chats', onChange: setQuery }), headerLargeTitle: !twoPane }} />
-  );
+  const header = <Stack.Screen options={{ headerLargeTitle: !twoPane }} />;
 
   if (selection.noProject) {
     return <StatusScreen title="No active project" body="Your account has no active project in this workspace." />;
@@ -146,7 +135,6 @@ export default function ConversationsScreen() {
       <ConversationList
         rows={rows}
         now={now}
-        results={searching}
         onOpen={open}
         selectedId={twoPane ? selectedId : null}
         opensInPlace={twoPane}
@@ -155,11 +143,14 @@ export default function ConversationsScreen() {
         busyText={FORK_BUSY_TEXT}
         // Offline too: the actions are queued on the device and sent on reconnect.
         actions={actions}
-        refreshControl={
-          <PullRefresh refetch={conversations.refetch} />
-        }
+        refreshControl={<PullRefresh refetch={conversations.refetch} />}
+        bottomInset={bottomBarsClearance()}
         header={
           <>
+            {/* The project switcher: it stood in the bar's leading slot, which is the avatar's now. */}
+            <View style={styles.project}>
+              <ProjectChip label={project} />
+            </View>
             <WorkspacePill />
             {localWorkOffered ? (
               <View style={styles.filter}>
@@ -183,9 +174,7 @@ export default function ConversationsScreen() {
           }
         }}
         empty={
-          searching ? (
-            <EmptyState mark="small" title={`Nothing found for “${query.trim()}”`} body="Try another word from the chat's title or its messages." />
-          ) : localWorkOnly ? (
+          localWorkOnly ? (
             <EmptyState
               title="No Local work yet"
               body={`Threads you start in the ${identity.shortName} desktop app appear here. Send one to the cloud to continue it from your phone.`}
@@ -202,7 +191,7 @@ export default function ConversationsScreen() {
           <>
             {conversations.isFetchingNextPage ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : null}
             {/* At the end: it is looked for rarely, and the newest chats come first. */}
-            {archivedListAvailable && !localWorkOnly && !searching && !conversations.hasNextPage ? (
+            {archivedListAvailable && !localWorkOnly && !conversations.hasNextPage ? (
               <ListSection style={styles.archivedLink}>
                 <ListRow title="Archived chats" icon="archive" onPress={() => router.push('/archived')} testID="archived-chats-link" />
               </ListSection>
@@ -216,14 +205,14 @@ export default function ConversationsScreen() {
 
   if (!twoPane) {
     return (
-      <>
+      <WithMessageBar>
         {header}
         {list}
-      </>
+      </WithMessageBar>
     );
   }
   return (
-    <>
+    <WithMessageBar>
       {header}
       <View testID="chats-two-pane" style={[styles.row, { backgroundColor: colors.background }]} onLayout={screen.onLayout}>
         <View
@@ -245,7 +234,7 @@ export default function ConversationsScreen() {
           )}
         </SafeAreaView>
       </View>
-    </>
+    </WithMessageBar>
   );
 }
 
@@ -253,6 +242,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   footer: { padding: 16 },
   filter: { paddingHorizontal: 16, paddingBottom: 8 },
+  project: { paddingHorizontal: 8, alignItems: 'flex-start' },
   archivedLink: { marginHorizontal: 16, marginBottom: 12 },
   flex: { flex: 1 },
   row: { flex: 1, flexDirection: 'row' },

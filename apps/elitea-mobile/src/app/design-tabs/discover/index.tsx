@@ -3,24 +3,26 @@ import { useState } from 'react';
 
 import { useDesign } from '@/design/DesignProvider';
 import { DiscoverView, type DiscoverLayout } from '@/features/discover/DiscoverView';
-import { SAMPLE_ORIGIN, SAMPLE_PROJECT_ID } from '@/features/designGallery/fixtures';
+import { SAMPLE_ORIGIN, SAMPLE_PROJECT_ID, SAMPLE_USER_NAME } from '@/features/designGallery/fixtures';
 import { SAMPLE_PUBLIC_AGENTS } from '@/features/designGallery/secondaryFixtures';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
-import { headerActionOptions, searchBarOptions } from '@/ui';
+import { sampleAvatarOptions } from '@/features/home/HeaderAvatar';
+import { WithMessageBar } from '@/features/messageBar/DockedMessageBar';
+import { bottomBarsClearance, headerActionOptions } from '@/ui';
 
 /**
  * Development builds only: the Discover tab with sample agents (`/design-tabs/discover`), drawn by
- * the real `DiscoverView` (D2) under the same native search field and grid/list bar button. A card
+ * the real `DiscoverView` (D2) under the same grid/list bar button (its search is the Search tab's). A card
  * opens the agent sheet preview.
  */
 export default function DesignDiscoverPreview() {
   const design = useDesign();
   const [layout, setLayout] = useState<DiscoverLayout>('grid');
   return (
-    <>
+    <WithMessageBar>
       <Stack.Screen
         options={{
-          ...searchBarOptions(design, { placeholder: 'Search public agents', onChange: () => {} }),
+          ...sampleAvatarOptions(SAMPLE_USER_NAME, () => router.push('/design-settings')),
           ...headerActionOptions(
             [
               layout === 'grid'
@@ -40,7 +42,8 @@ export default function DesignDiscoverPreview() {
         onOpen={() => router.push('/design-secondary/agent')}
         onRetry={() => {}}
         header={<WorkspacePillView origin={SAMPLE_ORIGIN} image={null} />}
+        bottomInset={bottomBarsClearance()}
       />
-    </>
+    </WithMessageBar>
   );
 }

@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { flattenPublicAgentPages, usePublicAgents } from '@/api/queries/discover';
 import { StatusScreen } from '@/components/StatusScreen';
@@ -7,19 +7,17 @@ import { PullRefresh } from '@/components/PullRefresh';
 import { useDesign } from '@/design/DesignProvider';
 import { DiscoverView, type DiscoverLayout } from '@/features/discover/DiscoverView';
 import { useDiscoverAvailable } from '@/features/discover/useDiscoverAvailable';
+import { WithMessageBar } from '@/features/messageBar/DockedMessageBar';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { WorkspacePill } from '@/features/workspaces/WorkspacePill';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
-import { headerActionOptions, searchBarOptions } from '@/ui';
-
-/** The search reaches the server once typing pauses. */
-export const SEARCH_DEBOUNCE_MS = 300;
+import { bottomBarsClearance, headerActionOptions } from '@/ui';
 
 /**
- * Discover: the workspace's public agents (client contract 1.3). Search runs on the server
- * (name and description) from the native search field in the navigation bar; a card opens the
- * agent's sheet, where a chat starts in the active project. The bar's grid/list button switches
- * the layout. The tab is always there (a changing tab set remounts the bar), so the screen
+ * Marketplace: the workspace's public agents (client contract 1.3). Searching them is the Search
+ * tab's job (one search over chats and agents); this list keeps the category chips, and the bar's
+ * grid/list button switches the layout. A card opens the agent's sheet, where a chat starts in the
+ * active project. The tab is always there (a changing tab set remounts the bar), so the screen
  * gates: it waits while the workspace's discovery document is not yet known and refuses below 1.3.
  */
 export default function DiscoverScreen() {
@@ -27,14 +25,8 @@ export default function DiscoverScreen() {
   const known = useWorkspaceInfo() !== null;
   const available = useDiscoverAvailable();
   const { projectId } = useProjectSelection();
-  const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<DiscoverLayout>('grid');
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(search), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [search]);
-  const agents = usePublicAgents(projectId, query, available);
+  const agents = usePublicAgents(projectId, '', available);
   const rows = flattenPublicAgentPages(agents.data?.pages);
 
   if (!known) return <StatusScreen busy title="Checking this workspace" />;
@@ -44,10 +36,9 @@ export default function DiscoverScreen() {
   if (projectId === null) return <StatusScreen title="No project selected" />;
 
   return (
-    <>
+    <WithMessageBar>
       <Stack.Screen
         options={{
-          ...searchBarOptions(design, { placeholder: 'Search public agents', onChange: setSearch }),
           ...headerActionOptions(
             [
               layout === 'grid'
@@ -63,7 +54,8 @@ export default function DiscoverScreen() {
         projectId={projectId}
         layout={layout}
         status={agents.isLoading ? 'loading' : agents.error && rows.length === 0 ? 'error' : 'ready'}
-        query={query.trim()}
+        query=""
+        bottomInset={bottomBarsClearance()}
         onOpen={(agent) => router.push({ pathname: '/discover/[id]', params: { id: String(agent.id) } })}
         onRetry={() => void agents.refetch()}
         // The list is the screen's root scroll view (F1): iOS collapses the large title only when the
@@ -77,6 +69,6 @@ export default function DiscoverScreen() {
           if (agents.hasNextPage && !agents.isFetchingNextPage) void agents.fetchNextPage();
         }}
       />
-    </>
+    </WithMessageBar>
   );
 }

@@ -64,9 +64,9 @@ export interface SettingsListProps {
 }
 
 /**
- * The Settings list, fed by the Settings tab (live state) and by its `__DEV__` preview
- * (`/design-tabs/settings`, sample values), so the review screenshots show the screen the user
- * gets (D2). Rendered inside the tab's root scroll view.
+ * The Settings list, fed by the Settings screen (live state) and by its `__DEV__` preview
+ * (`/design-settings`, sample values), so the review screenshots show the screen the user
+ * gets (D2). Rendered inside the screen's root scroll view.
  */
 export function SettingsList({
   userName,

@@ -21,7 +21,7 @@ export { ListRow, ListSection, sectionTitle, type ListRowProps } from './List';
 export { hitSlopFor, hitTarget, pressedOverlay, ripple, uiPlatform, type UiPlatform } from './platform';
 export { SegmentedControl, selectedSegmentStyle, type Segment } from './SegmentedControl';
 export { sheetOptions, type SheetSize } from './sheet';
-export { nativeTabsProps } from './tabs';
+export { BOTTOM_ACCESSORY_MIN_IOS, BOTTOM_BARS_CLEARANCE, bottomAccessoryAvailable, bottomBarsClearance, nativeTabsProps, TAB_BAR_MINIMIZES } from './tabs';
 export { Text, toneColor, type TextProps, type TextTone } from './Text';
 export { TextField, type TextFieldProps } from './TextField';
 export { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH, exceedsLimit, limitMessage, type LimitMessage } from './textLimit';

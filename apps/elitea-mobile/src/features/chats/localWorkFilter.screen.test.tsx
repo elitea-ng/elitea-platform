@@ -15,7 +15,6 @@ const P = gid(90502);
 const now = new Date().toISOString();
 const row = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ id: gid(id), name, updated_at: now, created_at: now, duration: -1, message_groups_count: 1, ...extra });
 const mockLocalWorkEnabled = jest.fn();
-const mockSearchKind = jest.fn();
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
@@ -50,10 +49,6 @@ jest.mock('@/features/chats/useChatListData', () => ({
   useArchivedListAvailable: () => false,
   useArchiveAvailable: () => false,
   useSavedPinnedRows: () => [],
-  useConversationSearch: (_project: number | null, _query: string, kind?: string) => {
-    mockSearchKind(kind);
-    return null;
-  },
 }));
 jest.mock('@/sync/appConversationOps', () => ({
   runConversationAction: jest.fn(async () => 'sent'),
@@ -66,7 +61,6 @@ beforeEach(() => {
   __resetSessionForTests();
   __resetWorkspaceInfoForTests();
   mockLocalWorkEnabled.mockClear();
-  mockSearchKind.mockClear();
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: P });
   setCredential({ kind: 'pat', token: 't' });
 });
@@ -98,11 +92,8 @@ describe('the Chats list Local work filter', () => {
     expect(screen.getByText('On laptop')).toBeTruthy();
     // Pin and rename belong to the Chats list.
     expect(screen.getByRole('button', { name: 'Refactor parser, In cloud, now' }).props.accessibilityActions).toEqual([{ name: 'delete', label: 'Delete' }]);
-    // Search stays within this list.
-    expect(mockSearchKind).toHaveBeenLastCalledWith('local_work');
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Chats' }));
     expect(screen.getByText('Q3 planning')).toBeTruthy();
-    expect(mockSearchKind).toHaveBeenLastCalledWith('chat');
   });
 });

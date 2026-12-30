@@ -31,11 +31,6 @@ function props(over: Partial<HomeViewProps> = {}): HomeViewProps {
     onRetry: jest.fn(),
     onOpenChat: jest.fn(),
     onSeeAll: jest.fn(),
-    onNewChat: jest.fn(),
-    onDiscover: jest.fn(),
-    onVoice: jest.fn(),
-    onAttachPhoto: jest.fn(),
-    onAttachFile: jest.fn(),
     refreshing: false,
     onRefresh: jest.fn(),
     ...over,
@@ -61,33 +56,19 @@ describe('Home (docs/screens.md §2)', () => {
     expect(workspacePillLines('acme.elitea.ai', 'Acme Corp AI', null)).toEqual({ title: 'Acme Corp AI', caption: 'acme.elitea.ai' });
   });
 
-  it('has one Message entry that opens New chat, and chips for dictate, photo, file and the Marketplace', async () => {
-    const p = props();
-    await render(<HomeView {...p} />);
-    const message = screen.getByTestId('home-message');
-    expect(message.props.accessibilityHint).toBeTruthy();
-    await fireEvent.press(message);
-    expect(p.onNewChat).toHaveBeenCalledTimes(1);
-    for (const [name, handler] of [
-      ['Dictate', p.onVoice],
-      ['Ask about a photo', p.onAttachPhoto],
-      ['Ask about a file', p.onAttachFile],
-      ['Marketplace', p.onDiscover],
-    ] as const) {
-      await fireEvent.press(screen.getByRole('button', { name }));
-      expect(handler).toHaveBeenCalledTimes(1);
-    }
-  });
-
-  it('no longer repeats the actions as cards or a "Choose an agent" chip', async () => {
+  it('has no Message box or chips of its own: the Message bar above the tabs starts a chat', async () => {
     await render(<HomeView {...props()} />);
+    expect(screen.queryByTestId('home-message')).toBeNull();
+    for (const name of ['Message', 'Dictate', 'Ask about a photo', 'Ask about a file', 'Marketplace']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
     for (const id of ['new', 'discover', 'voice', 'attach']) expect(screen.queryByTestId(`home-card-${id}`)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Choose an agent' })).toBeNull();
   });
 
-  it('hides Dictate where the device cannot dictate on-device', async () => {
-    await render(<HomeView {...props({ onVoice: null })} />);
-    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
+  it('leaves room at the end for the bars over the list (the iOS 26 accessory)', async () => {
+    await render(<HomeView {...props({ bottomInset: 72 })} />);
+    expect(StyleSheet.flatten(screen.getByTestId('home').props.contentContainerStyle).paddingBottom).toBe(32 + 72);
   });
 
   it('lists recent chats (untitled ones named), opens one, and offers See all', async () => {
@@ -112,11 +93,11 @@ describe('Home (docs/screens.md §2)', () => {
     expect(actions.onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: gid(1) }));
   });
 
-  it('with no chats yet shows the Elitea mark empty state, without a second New chat under the tab bar (and no See all)', async () => {
+  it('with no chats yet shows the Elitea mark empty state, without a New chat button under the tab bar (and no See all)', async () => {
     await render(<HomeView {...props({ recents: [] })} />);
     expect(screen.getByRole('header', { name: 'Ask me anything' })).toBeTruthy();
-    // Only the Message entry: the empty state has no button of its own (EH-4).
-    expect(screen.getAllByTestId('home-message')).toHaveLength(1);
+    // The empty state has no button of its own (EH-4): the Message bar above the tabs starts a chat.
+    expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
     expect(screen.queryByTestId('home-see-all')).toBeNull();
   });
 
