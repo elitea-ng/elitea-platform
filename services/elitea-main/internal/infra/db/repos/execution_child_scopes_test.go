@@ -2683,3 +2683,203 @@ nodes:
 		})
 	}
 }
+
+func TestVerifyCapturedSavedToolFamilyAllowsRootOrdinaryAgentDurablePT1Thread(t *testing.T) {
+	toolApp := na(42)
+	toolVer := nv(43)
+	callName := storage.SavedApplicationCallName(toolApp, toolVer)
+	parentRaw, _ := json.Marshal(map[string]any{
+		"agent_type":   "agent",
+		"instructions": "Root ordinary agent.",
+		"tools": []map[string]any{{
+			"type": "application",
+			"settings": map[string]any{
+				"application_id":         toolApp.String(),
+				"application_version_id": toolVer.String(),
+			},
+		}},
+	})
+	root := scope.OwningDefinition{
+		ThreadID:             "e1:root-ordinary",
+		ResourceProjectID:    pn(7),
+		PreRedemptionVersion: parentRaw,
+	}
+	argsDigest := scope.Digest([]byte(`{"query":"items"}`))
+	lineageRaw, err := json.Marshal(struct {
+		Schema    string `json:"schema"`
+		Batch     string `json:"original_batch_event_id"`
+		Ordinal   uint32 `json:"original_ordinal"`
+		Call      string `json:"parent_call_id"`
+		Tool      string `json:"tool_name"`
+		Arguments string `json:"arguments_digest"`
+	}{
+		Schema:    "elitea.pipeline.tool-call.v1",
+		Batch:     "batch-root",
+		Ordinal:   1,
+		Call:      "call-root-1",
+		Tool:      callName,
+		Arguments: argsDigest,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	durableThread := durableToolPipelineThread(root.ThreadID, "batch-root", 1, "call-root-1", callName, argsDigest)
+	family := scope.OriginalFamily{
+		Kind:                   "agent_native",
+		ParentThreadID:         root.ThreadID,
+		ChildThreadID:          durableThread,
+		NodeID:                 callName,
+		Ordinal:                1,
+		OriginalCallID:         "call-root-1",
+		OriginalBatchSHA256:    scope.Digest([]byte("batch-root")),
+		OriginalLineageWireB64: base64.StdEncoding.EncodeToString(lineageRaw),
+		InputSHA256:            argsDigest,
+	}
+	if err := verifyCapturedSavedToolFamily(root, root, family); err != nil {
+		t.Fatalf("root ordinary agent /pt1: thread refused: %v", err)
+	}
+
+	// Wrong ordinal, mismatched call name, and altered thread remain refused.
+	badOrdinal := family
+	badOrdinal.Ordinal = 2
+	if err := verifyCapturedSavedToolFamily(root, root, badOrdinal); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("wrong ordinal admitted: %v", err)
+	}
+	badThread := family
+	badThread.ChildThreadID = durableToolPipelineThread(root.ThreadID, "batch-root", 1, "other-call", callName, argsDigest)
+	if err := verifyCapturedSavedToolFamily(root, root, badThread); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("mismatched /pt1: thread admitted: %v", err)
+	}
+	badNode := family
+	badNode.NodeID = "other_tool"
+	if err := verifyCapturedSavedToolFamily(root, root, badNode); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("mismatched call name admitted: %v", err)
+	}
+}
+
+func TestRegisterSavedChildRefusesRootPipelineAgentNativeScope(t *testing.T) {
+	toolApp := na(42)
+	toolVer := nv(43)
+	callName := storage.SavedApplicationCallName(toolApp, toolVer)
+	pipelineRootRaw, _ := json.Marshal(map[string]any{
+		"agent_type":   "pipeline",
+		"instructions": "entry_point: a\nnodes:\n  - id: a\n    type: code\n    language: python\n    code: '1'\n",
+		"tools": []map[string]any{{
+			"type": "application",
+			"settings": map[string]any{
+				"application_id":         toolApp.String(),
+				"application_version_id": toolVer.String(),
+			},
+		}},
+	})
+	srcWire, err := scope.NewSourceWire(pn(7), objectids.UserIDFromTestNumber(9), na(1), nv(2), pipelineRootRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srcRef := srcWire.Reference()
+	appJSON, _ := json.Marshal(map[string]any{
+		"id":                na(1),
+		"version_id":        nv(2),
+		"source_definition": srcRef,
+		"version_details":   json.RawMessage(pipelineRootRaw),
+	})
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:    proto.String("root-pipeline"),
+		Application: appJSON,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execID := "0123456789abcdef0123456789abcdef"
+	rootThread := app.RootGraphThread("tenant-a", pn(7), pn(7), "root-pipeline")
+	argsDigest := scope.Digest([]byte(`{"query":"items"}`))
+	lineageRaw, err := json.Marshal(struct {
+		Schema    string `json:"schema"`
+		Batch     string `json:"original_batch_event_id"`
+		Ordinal   uint32 `json:"original_ordinal"`
+		Call      string `json:"parent_call_id"`
+		Tool      string `json:"tool_name"`
+		Arguments string `json:"arguments_digest"`
+	}{
+		Schema:    "elitea.pipeline.tool-call.v1",
+		Batch:     "batch-root",
+		Ordinal:   1,
+		Call:      "call-root-1",
+		Tool:      callName,
+		Arguments: argsDigest,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staticHash := scope.Digest(append(append([]byte("elitea.pipeline.static-tool-thread.v1\x00"), []byte(rootThread)...), lineageRaw...))
+	threads := []struct {
+		name  string
+		child string
+	}{
+		{"durable pt1", durableToolPipelineThread(rootThread, "batch-root", 1, "call-root-1", callName, argsDigest)},
+		{"static v1", rootThread + "/static-v1:" + staticHash},
+	}
+	full := scope.FrozenDefinitionDigest(pn(7), toolApp, toolVer, pipelineRootRaw)
+	claim := storage.ContentClaim{
+		ExecutionID: execID,
+		Generation:  1,
+		ClaimID:     "claim-1",
+		FenceToken:  bytes.Repeat([]byte{0x11}, 32),
+	}
+	input := storage.HTTPActionInput{
+		Payload:             payload,
+		ProjectID:           pn(7),
+		ActorID:             objectids.UserIDFromTestNumber(9),
+		TenantID:            "tenant-a",
+		ProjectionProjectID: pn(7),
+		ClaimID:             "claim-1",
+		LeaseEpoch:          1,
+		Deadline:            time.Now().Add(time.Minute),
+	}
+	for _, tc := range threads {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mockScopeStore{
+				claimOK:    true,
+				jobRunning: true,
+				claimInput: input,
+				rootSource: srcWire,
+				rootRaw:    pipelineRootRaw,
+				scopesByID: map[string][]byte{},
+				defsByKey:  map[string][]byte{full: pipelineRootRaw},
+			}
+			repo := &ExecutionChildScopesRepository{
+				store: store,
+				catalog: hookCatalogSource{fn: func() (storage.CapturedSavedChildCatalog, error) {
+					return storage.CapturedSavedChildCatalog{}, errors.New("catalog must not be called")
+				}},
+				purposes: map[scope.Purpose]bool{scope.CodeRecovery: true},
+			}
+			reg := scope.Registration{
+				SchemaVersion: scope.Schema,
+				Family: scope.OriginalFamily{
+					Kind:                   "agent_native",
+					ParentThreadID:         rootThread,
+					ChildThreadID:          tc.child,
+					NodeID:                 callName,
+					Ordinal:                1,
+					OriginalInvocationID:   "inv-1",
+					OriginalCallID:         "call-root-1",
+					OriginalBatchSHA256:    scope.Digest([]byte("batch-root")),
+					OriginalLineageWireB64: base64.StdEncoding.EncodeToString(lineageRaw),
+					InputSHA256:            argsDigest,
+					CatalogSHA256:          scope.Digest([]byte("catalog")),
+					AdmittedThreads:        []string{tc.child},
+				},
+				Selected: scope.SavedSelector{ApplicationID: toolApp, VersionID: toolVer, FrozenDefinitionSHA256: full},
+				Purposes: []scope.Purpose{scope.CodeRecovery},
+				Members:  []scope.RequestedMember{{MemberPath: "", ThreadID: tc.child, FrozenDefinitionSHA256: full}},
+			}
+			if _, err := repo.RegisterSavedChild(t.Context(), claim, reg); !errors.Is(err, scope.ErrDenied) {
+				t.Fatalf("pipeline root agent_native %s admitted: got %v, want ErrDenied", tc.name, err)
+			}
+			if store.insertedRow != nil {
+				t.Fatalf("pipeline root agent_native %s inserted a scope row", tc.name)
+			}
+		})
+	}
+}

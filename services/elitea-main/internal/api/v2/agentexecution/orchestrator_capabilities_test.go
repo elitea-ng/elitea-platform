@@ -258,6 +258,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	stub.admitOut.LaunchDigestSHA256 = strings.Repeat("b", 64)
 	stub.admitOut.DefinitionSHA256 = strings.Repeat("c", 64)
 	stub.admitOut.AdmittedDepth = 3
+	stub.admitOut.DurableThreadSupported = true
 	receiptAdmit := httptest.NewRequest(
 		http.MethodPost,
 		"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch",
@@ -272,7 +273,8 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		admitResp["launch_id"] != strings.Repeat("a", 64) ||
 		admitResp["launch_digest_sha256"] != strings.Repeat("b", 64) ||
 		admitResp["definition_sha256"] != strings.Repeat("c", 64) ||
-		admitResp["admitted_depth"] != float64(3) {
+		admitResp["admitted_depth"] != float64(3) ||
+		admitResp["durable_thread_supported"] != true {
 		t.Fatalf("unexpected receipt admit JSON response: status=%d body=%s", receiptAdmitRec.Code, receiptAdmitRec.Body.String())
 	}
 

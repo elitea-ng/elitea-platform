@@ -292,28 +292,34 @@ func branches(version applicationcomposition.Version) applicationcomposition.Ver
 	return version
 }
 
-// Pipeline roots allow a saved pipeline with a Parallel/Map node directly,
-// through pipeline Agent nodes, inside Parallel/Map branches, and directly
-// under a Parallel/Map branch Agent node. Ordinary agents, non-fan-out Agent
-// nodes, and agent-root tools stay refused.
+// Pipeline roots and ordinary agents allow a saved pipeline with a
+// Parallel/Map node directly, through ordinary agents, through pipeline Agent
+// nodes, inside Parallel/Map branches, and directly under a Parallel/Map
+// branch Agent node. Only non-fan-out Agent nodes under a pipeline root stay
+// refused.
 func TestAPipelineWithAParallelRunsInTheRootGraphOnly(t *testing.T) {
+	_, paused, fanoutNode, llm := applicationcomposition.ReadPipeline("state:\n  items: list\n  mapped: list\n  out: str\nentry_point: each\nnodes:\n  - id: each\n    type: map\n    worker: render\n    source: items\n    item: item\n    index: idx\n    outputs: [out]\n    destination: mapped\n    max_items: 4\n    max_concurrency: 1\n    transition: END\n  - id: render\n    type: state_modifier\n    output: [out]\n")
+	mapInner := applicationcomposition.Version{Kind: applicationcomposition.KindPipeline, Name: "MapInner", StaticPause: paused, ParallelNode: fanoutNode, LLMBranches: llm}
 	for name, source := range map[string]fakeSource{
-		"started pipeline":           {1: parallelPipeline("Fan", 2), 2: agent("Worker")},
-		"pipeline Agent node":        {1: pipeline("Outer", 2), 2: parallelPipeline("Inner")},
-		"two pipeline levels":        {1: pipeline("Outer", 3), 3: pipeline("Middle", 2), 2: parallelPipeline("Inner")},
-		"beside a Parallel":          {1: parallelPipeline("Outer", 2), 2: parallelPipeline("Inner")},
-		"Parallel branch":            {1: branches(parallelPipeline("Outer", 2)), 2: parallelPipeline("Inner")},
-		"below a Parallel branch":    {1: branches(parallelPipeline("Outer", 3)), 3: pipeline("Middle", 2), 2: parallelPipeline("Inner")},
-		"Parallel branch agent tool": {1: branches(parallelPipeline("Outer", 3)), 3: agent("Worker", 2), 2: parallelPipeline("Inner")},
+		"started pipeline":              {1: parallelPipeline("Fan", 2), 2: agent("Worker")},
+		"pipeline Agent node":           {1: pipeline("Outer", 2), 2: parallelPipeline("Inner")},
+		"two pipeline levels":           {1: pipeline("Outer", 3), 3: pipeline("Middle", 2), 2: parallelPipeline("Inner")},
+		"beside a Parallel":             {1: parallelPipeline("Outer", 2), 2: parallelPipeline("Inner")},
+		"Parallel branch":               {1: branches(parallelPipeline("Outer", 2)), 2: parallelPipeline("Inner")},
+		"below a Parallel branch":       {1: branches(parallelPipeline("Outer", 3)), 3: pipeline("Middle", 2), 2: parallelPipeline("Inner")},
+		"Parallel branch agent tool":    {1: branches(parallelPipeline("Outer", 3)), 3: agent("Worker", 2), 2: parallelPipeline("Inner")},
+		"ordinary agent tier 1 tool":    {1: agent("Outer", 2), 2: parallelPipeline("Inner")},
+		"ordinary agent tier 1 map":     {1: agent("Outer", 2), 2: mapInner},
+		"ordinary agent tier 2+ tool":   {1: agent("Outer", 3), 3: agent("Mid", 2), 2: parallelPipeline("Inner")},
+		"ordinary agent through middle": {1: agent("Outer", 3), 3: pipeline("Middle", 2), 2: parallelPipeline("Inner")},
+		"ordinary agent tier 2+ map":    {1: agent("Outer", 3), 3: agent("Mid", 2), 2: mapInner},
 	} {
 		if violation := check(t, source, 1); violation != nil {
-			t.Fatalf("%s: a Parallel in a pipeline root graph saves: %v", name, violation)
+			t.Fatalf("%s: expected allowed, got: %v", name, violation)
 		}
 	}
 	for name, source := range map[string]fakeSource{
-		"agent tool":               {1: agent("Outer", 2), 2: parallelPipeline("Inner")},
-		"agent tool, deeper":       {1: agent("Outer", 3), 3: pipeline("Middle", 2), 2: parallelPipeline("Inner")},
-		"pipeline Agent node tool": {1: pipeline("Outer", 3), 3: agent("Worker", 2), 2: parallelPipeline("Inner")},
+		"pipeline Agent node tool":                       {1: pipeline("Outer", 3), 3: agent("Worker", 2), 2: parallelPipeline("Inner")},
 		"branch Agent attaching ordinary sub-agent tool": {1: branches(parallelPipeline("Outer", 3)), 3: agent("Worker", 4), 4: agent("Sub", 2), 2: parallelPipeline("Inner")},
 		"branch Agent pipeline non-fan-out Agent tool":   {1: branches(parallelPipeline("Outer", 3)), 3: agent("Worker", 4), 4: pipeline("Middle", 5), 5: agent("NonFanout", 2), 2: parallelPipeline("Inner")},
 		"shared alias branch before non-branch Agent": {
@@ -336,17 +342,93 @@ func TestAPipelineWithAParallelRunsInTheRootGraphOnly(t *testing.T) {
 			t.Fatalf("%s: message = %s", name, violation)
 		}
 	}
-	// Agent root attaching a pipeline with a Map node (no Parallel node) is refused via ReadPipeline.
-	_, paused, fanoutNode, llm := applicationcomposition.ReadPipeline("state:\n  items: list\n  mapped: list\n  out: str\nentry_point: each\nnodes:\n  - id: each\n    type: map\n    worker: render\n    source: items\n    item: item\n    index: idx\n    outputs: [out]\n    destination: mapped\n    max_items: 4\n    max_concurrency: 1\n    transition: END\n  - id: render\n    type: state_modifier\n    output: [out]\n")
-	mapRoot := fakeSource{
-		1: agent("Outer", 2),
-		2: {Kind: applicationcomposition.KindPipeline, Name: "MapInner", StaticPause: paused, ParallelNode: fanoutNode, LLMBranches: llm},
+	// Non-fan-out Agent node inside a pipeline root calling a Map pipeline stays refused.
+	mapPipeRoot := fakeSource{
+		1: pipeline("Outer", 3),
+		3: agent("Worker", 2),
+		2: mapInner,
 	}
-	violation := check(t, mapRoot, 1)
+	violation := check(t, mapPipeRoot, 1)
 	expect(t, violation, applicationcomposition.BoundNestedParallel)
 	if !strings.Contains(violation.Error(), `Pipeline "MapInner" has Parallel node "each"`) {
 		t.Fatalf("map tool message = %s", violation)
 	}
+}
+
+func TestAlternatingPipelineAgentChainsEnforceCumulativeDepth6(t *testing.T) {
+	// Keep agent tiers <= 5 while alternating Pipeline -> Agent -> Pipeline
+	// so cumulative pipeline depth (6 vs 7), not BoundAgentTiers, is tested.
+	// Note pipeline->non-fan-out Agent->pipeline(Parallel) hits BoundNestedParallel,
+	// so start from an ordinary Agent root where nested Parallel is allowed.
+	depth6 := fakeSource{
+		1:  agent("Root", 2),
+		2:  pipeline("P1", 3),
+		3:  agent("A1", 4),
+		4:  pipeline("P2", 5),
+		5:  pipeline("P3", 6),
+		6:  agent("A2", 7),
+		7:  pipeline("P4", 8),
+		8:  pipeline("P5", 9),
+		9:  agent("A3", 10),
+		10: parallelPipeline("P6"),
+	}
+	if violation := check(t, depth6, 1); violation != nil {
+		t.Fatalf("alternating chain at depth 6 must fit: %v", violation)
+	}
+	depth7 := fakeSource{
+		1:  agent("Root", 2),
+		2:  pipeline("P1", 3),
+		3:  agent("A1", 4),
+		4:  pipeline("P2", 5),
+		5:  pipeline("P3", 6),
+		6:  agent("A2", 7),
+		7:  pipeline("P4", 8),
+		8:  pipeline("P5", 9),
+		9:  agent("A3", 10),
+		10: pipeline("P6", 11),
+		11: agent("A4", 12),
+		12: parallelPipeline("P7"),
+	}
+	violation := check(t, depth7, 1)
+	expect(t, violation, applicationcomposition.BoundPipelineDepth)
+	if !strings.Contains(violation.Error(), `Parallel node "gather"`) {
+		t.Fatalf("expected Parallel node depth refusal, got: %s", violation)
+	}
+
+	// Memoized leaf Parallel pipeline reached via shallow branch first must still
+	// be refused when a deeper alternating branch exceeds MaxPipelineDepth.
+	memoLeaf := fakeSource{
+		1:  agent("Root", 20, 2),
+		20: pipeline("Shallow", 99),
+		2:  pipeline("P1", 3),
+		3:  agent("A1", 4),
+		4:  pipeline("P2", 5),
+		5:  pipeline("P3", 6),
+		6:  agent("A2", 7),
+		7:  pipeline("P4", 8),
+		8:  pipeline("P5", 9),
+		9:  agent("A3", 10),
+		10: pipeline("P6", 11),
+		11: agent("A4", 99),
+		99: parallelPipeline("SharedFan"),
+	}
+	expect(t, check(t, memoLeaf, 1), applicationcomposition.BoundPipelineDepth)
+
+	// Memoized Agent wrapping a Parallel pipeline reached via shallow branch first
+	// must still be refused when a deeper pipeline branch exceeds MaxPipelineDepth.
+	memoAgent := fakeSource{
+		1:  agent("Root", 20, 2),
+		20: agent("Shallow", 50),
+		2:  pipeline("P1", 4),
+		4:  pipeline("P2", 6),
+		6:  pipeline("P3", 8),
+		8:  pipeline("P4", 10),
+		10: pipeline("P5", 12),
+		12: pipeline("P6", 50),
+		50: agent("CachedHost", 99),
+		99: parallelPipeline("SharedFan"),
+	}
+	expect(t, check(t, memoAgent, 1), applicationcomposition.BoundPipelineDepth)
 }
 
 func TestDirectNonLLMFanoutInTheDeepestPipelineIsRefused(t *testing.T) {
@@ -389,13 +471,17 @@ func TestReadPipelineMarksTheAgentNodesAParallelRunsAsBranches(t *testing.T) {
 	}
 }
 
-func TestAChildPipelineGainingAParallelIsRefusedThroughAnAgentParent(t *testing.T) {
-	source := fakeSource{1: agent("Outer", 2), 2: pipeline("Inner")}
+func TestAChildPipelineGainingAParallelIsRefusedThroughANonFanoutPipelineAgent(t *testing.T) {
+	source := fakeSource{1: pipeline("Outer", 3), 3: agent("Worker", 2), 2: pipeline("Inner")}
 	saved := parallelPipeline("Inner")
 	err := applicationcomposition.CheckWithAncestors(context.Background(), ancestrySource{source}, id(2), &saved)
 	refusal := applicationcomposition.Refusal(err)
 	if refusal == nil || !strings.Contains(refusal.Message, `Parallel node "gather"`) {
 		t.Fatalf("refusal = %+v (%v)", refusal, err)
+	}
+	ordinary := fakeSource{1: agent("Outer", 2), 2: pipeline("Inner")}
+	if err := applicationcomposition.CheckWithAncestors(context.Background(), ancestrySource{ordinary}, id(2), &saved); err != nil {
+		t.Fatalf("beneath an ordinary agent it saves: %v", err)
 	}
 	graph := fakeSource{1: pipeline("Outer", 2), 2: pipeline("Inner")}
 	if err := applicationcomposition.CheckWithAncestors(context.Background(), ancestrySource{graph}, id(2), &saved); err != nil {
@@ -404,7 +490,8 @@ func TestAChildPipelineGainingAParallelIsRefusedThroughAnAgentParent(t *testing.
 }
 
 func TestAStartRefusalNamesANestedParallelAndKeepsTheRegisteredTextOtherwise(t *testing.T) {
-	err := applicationcomposition.Check(context.Background(), fakeSource{1: agent("Outer", 2), 2: parallelPipeline("Inner")}, id(1), nil)
+	source := fakeSource{1: pipeline("Outer", 3), 3: agent("Worker", 2), 2: parallelPipeline("Inner")}
+	err := applicationcomposition.Check(context.Background(), source, id(1), nil)
 	named := applicationcomposition.Refusal(applicationcomposition.AtStart(err))
 	if named == nil || named.Status != http.StatusUnprocessableEntity || named.Code != applicationcomposition.Code || !strings.Contains(named.Message, `Parallel node "gather"`) {
 		t.Fatalf("start refusal = %+v", named)
@@ -531,6 +618,8 @@ func TestChatToolFitOffersOnlyWhatFitsBelowTheChatModel(t *testing.T) {
 		{"an empty pipeline consumes no tier", fakeSource{1: pipeline("Flow")}, 0, true},
 		{"a pipeline of orchestrators", fakeSource{1: pipeline("Flow", 2), 2: agent("Planner", 3), 3: agent("Leaf")}, 2, true},
 		{"an agent through a pipeline", fakeSource{1: agent("Planner", 2), 2: pipeline("Flow", 3), 3: agent("Leaf")}, 2, true},
+		{"a parallel pipeline fits below the chat model", fakeSource{1: parallelPipeline("Fan")}, 0, true},
+		{"a saved agent attaching a parallel pipeline fits below the chat model", fakeSource{1: agent("Planner", 2), 2: parallelPipeline("Fan")}, 1, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -542,6 +631,17 @@ func TestChatToolFitOffersOnlyWhatFitsBelowTheChatModel(t *testing.T) {
 				t.Fatalf("ChatToolFits = (%+v, %v), want (%d, %v)", fits, err, tc.tiers, tc.fits)
 			}
 		})
+	}
+}
+
+func TestSubtreeTiersAllowsParallelPipelineAndAgentWithParallelPipeline(t *testing.T) {
+	src := fakeSource{
+		1: parallelPipeline("Fan"),
+		2: agent("Planner", 1),
+	}
+	tiers, err := applicationcomposition.SubtreeTiers(context.Background(), src, []applicationcomposition.Identity{id(1), id(2)})
+	if err != nil || len(tiers) != 2 || tiers[0] != 0 || tiers[1] != 1 {
+		t.Fatalf("SubtreeTiers = (%v, %v), want ([0 1], nil)", tiers, err)
 	}
 }
 
