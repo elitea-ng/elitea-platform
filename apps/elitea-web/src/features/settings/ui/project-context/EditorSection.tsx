@@ -76,7 +76,7 @@ export const EditorSection = memo(function EditorSection({
     <Box sx={s.section}>
       <Box sx={s.header}>
         <Box sx={s.textBlock}>
-          <Typography variant="labelMedium" color="text.secondary">
+          <Typography variant="labelMedium">
             {t('entities.projectContext.content.backgroundLabel', 'Project Background')}
           </Typography>
           <Typography variant="bodySmall">
@@ -144,7 +144,7 @@ export const EditorSection = memo(function EditorSection({
           variant="bodySmall"
           data-testid="project-context-char-counter"
           sx={{
-            color: limitReached ? 'error.main' : 'text.primary',
+            color: limitReached ? 'role.danger' : 'role.textMuted',
             visibility: isEditorFocused ? 'visible' : 'hidden',
             textAlign: 'right',
           }}

@@ -55,8 +55,8 @@ const EMPTY_VALUES: DbActionRuleFormValues = {
 };
 
 const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.25rem', minWidth: '25rem' };
-const helperSx: SxProps<Theme> = { color: 'text.secondary', marginTop: '0.25rem' };
-const errorHelperSx: SxProps<Theme> = { color: 'error.main', marginTop: '0.25rem' };
+const helperSx: SxProps<Theme> = { color: 'role.text', marginTop: 0.5 };
+const errorHelperSx: SxProps<Theme> = { color: 'role.danger', marginTop: 0.5 };
 
 export function DbActionRuleFormDialog({ open, projectId, isSaving, initialValues, serverError, onClose, onSubmit }: DbActionRuleFormDialogProps) {
   const [values, setValues] = useState<DbActionRuleFormValues>(EMPTY_VALUES);

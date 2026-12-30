@@ -64,13 +64,11 @@ export const TokenAdminScopesField = memo(function TokenAdminScopesField({
       <Typography
         component="legend"
         variant="labelMedium"
-        color="text.primary"
       >
         {t('entities.token.form.adminScopesTitle', 'Administration access')}
       </Typography>
       <Typography
         variant="bodySmall"
-        color="text.secondary"
         sx={HELP_SX}
       >
         {t(
@@ -94,7 +92,6 @@ export const TokenAdminScopesField = memo(function TokenAdminScopesField({
             label={
               <Typography
                 variant="bodySmall"
-                color="text.secondary"
               >
                 {scope.name}
               </Typography>
@@ -108,6 +105,6 @@ export const TokenAdminScopesField = memo(function TokenAdminScopesField({
 
 /** The form's own field width, matching the name and expiration rows. */
 const FIELDSET_SX: SxProps<Theme> = { width: '17.875rem', border: 'none', margin: 0, padding: 0, minInlineSize: 0 };
-const HELP_SX: SxProps<Theme> = { display: 'block', marginTop: '0.25rem', marginBottom: '0.5rem' };
+const HELP_SX: SxProps<Theme> = { display: 'block', marginTop: 0.5, marginBottom: 1 };
 const LIST_SX: SxProps<Theme> = { display: 'flex', flexDirection: 'column', maxHeight: '15rem', overflowY: 'auto' };
 const OPTION_SX: SxProps<Theme> = { marginLeft: 0, marginRight: 0 };

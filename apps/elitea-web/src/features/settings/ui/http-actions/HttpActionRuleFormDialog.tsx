@@ -65,7 +65,7 @@ const EMPTY_VALUES: HttpActionRuleFormValues = {
 };
 
 const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.25rem', minWidth: '25rem' };
-const helperSx: SxProps<Theme> = { color: 'text.secondary', marginTop: '0.25rem' };
+const helperSx: SxProps<Theme> = { color: 'role.text', marginTop: 0.5 };
 
 export function HttpActionRuleFormDialog({ open, projectId, isSaving, initialValues, serverError, onClose, onSubmit }: HttpActionRuleFormDialogProps) {
   const [values, setValues] = useState<HttpActionRuleFormValues>(EMPTY_VALUES);

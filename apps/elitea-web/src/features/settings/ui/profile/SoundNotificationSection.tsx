@@ -16,7 +16,7 @@ export function SoundNotificationSection() {
       slotSx={{
         accordion: {
           background: 'transparent',
-          paddingTop: '0rem',
+          paddingTop: 0,
         },
       }}
       items={[

@@ -64,13 +64,14 @@ function getInitials(name: string): string {
 /*
  * THE COLOUR GOES IN `sx`, NOT IN THE `color` PROP.
  *
- * `<Typography color="text.secondary">` emits no colour rule in this MUI
- * setup, so the value cell inherited `text.primary` and every row rendered
+ * The `color` prop of `Typography` emits no colour rule in this MUI setup,
+ * so the value cell inherited the muted colour and every row rendered
  * label and value in the SAME muted grey. Measured against a live
- * deployment the two differ: the label is `rgb(169, 183, 193)`
- * (`text.primary`) and the value is `rgb(255, 255, 255)`
- * (`text.secondary`). The row is a label/value pair; drawing both halves
- * identically removed the only signal that says which is which.
+ * deployment the two differ: the label is `rgb(169, 183, 193)` and the
+ * value is `rgb(255, 255, 255)`. Here the label reads `role.textMuted`
+ * and the value reads `role.text`; the pack gives their colours. The row
+ * is a label/value pair; drawing both halves identically removed the only
+ * signal that says which is which.
  */
 function IdentityRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
   const handleCopy = useCallback(() => {
@@ -156,8 +157,8 @@ const wrapperSx: SxProps<Theme> = {
 const containerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '1.5rem',
-  padding: '1.5rem',
+  gap: 3,
+  padding: 3,
   maxWidth: '50rem',
   width: '100%',
 };
@@ -165,7 +166,7 @@ const containerSx: SxProps<Theme> = {
 const avatarSectionSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '1rem',
+  gap: 2,
 };
 
 const avatarImageSx: SxProps<Theme> = {
@@ -182,7 +183,7 @@ const avatarFallbackSx =
     width: '4rem',
     height: '4rem',
     borderRadius: 'var(--el-shape-radiusPill, 9999px)',
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -190,17 +191,18 @@ const avatarFallbackSx =
   });
 
 /* Same `color=` no-op as `IdentityRow`: production draws the display name in
- * `text.secondary` (white), this app drew it in the inherited muted grey. */
+ * `role.text` (white), this app drew it in the inherited muted grey. */
 const nameSx: SxProps<Theme> = (theme) => ({
   fontWeight: 600,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
 });
 
 const fieldsSectionSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
   '& > *': {
-    padding: '0.75rem 0',
+    py: 1.5,
+    px: 0,
     borderBottom: `0.0625rem solid ${theme.vars.palette.border.table}`,
   },
 });
@@ -214,12 +216,13 @@ const rowSx: SxProps<Theme> = {
 const rowLabelSx: SxProps<Theme> = (theme) => ({
   width: '8.25rem',
   flexShrink: 0,
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
 });
 
 const rowValueSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
-  padding: '0 0.5rem',
+  color: theme.vars.palette.role.text,
+  py: 0,
+  px: 1,
   borderRadius: 'var(--el-shape-radiusPill, 9999px)',
   '&:hover': {
     cursor: 'pointer',

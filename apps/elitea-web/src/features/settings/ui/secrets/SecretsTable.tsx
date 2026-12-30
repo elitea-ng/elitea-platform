@@ -146,7 +146,7 @@ export const SECRETS_SKELETON_TESTID = 'secrets-loading-skeleton';
 function NoSecretsOverlay(): React.ReactElement {
   return (
     <Box sx={tableStyles.noRowsOverlay}>
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium">
         {t('entities.secret.table.empty', 'No secrets')}
       </Typography>
     </Box>
@@ -312,7 +312,7 @@ export const SecretsTable = memo(function SecretsTable({
               setCurrentPage(1);
             }}
             size="small"
-            sx={{ marginLeft: '0.5rem' }}
+            sx={{ marginLeft: 1 }}
           >
             {PAGE_SIZE_OPTIONS.map((size) => (
               <MenuItem key={size} value={size}>
@@ -330,7 +330,7 @@ export const SecretsTable = memo(function SecretsTable({
           showLastButton
         />
         <Box sx={styles.pageInfo}>
-          <Typography variant="labelSmall" color="text.secondary">
+          <Typography variant="labelSmall">
             {t('entities.secret.table.pageInfo', 'Page {{currentPage}} of {{totalPages}}', { currentPage, totalPages })}
           </Typography>
         </Box>
