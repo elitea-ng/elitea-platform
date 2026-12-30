@@ -21,6 +21,25 @@ const declared = (element: Element, property: string): string[] =>
     .filter((rule) => element.matches(rule.selectorText))
     .map((rule) => rule.style.getPropertyValue(property));
 
+/** The weight of a selector: classes and states, then elements. */
+const weight = (selector: string): number =>
+  (selector.match(/[.:]/g)?.length ?? 0) * 100 + (selector.match(/(?<=^|[\s>])[a-z]+/g)?.length ?? 0);
+
+/** The fills that the rules give a row under the pointer, the one that wins last: jsdom has no pointer. */
+const hoverFills = (testId: string): string[] =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.getPropertyValue('background-color') !== '')
+    .flatMap((rule) =>
+      rule.selectorText
+        .split(',')
+        .map((selector) => selector.trim())
+        .filter((selector) => !selector.includes('::') && screen.getByTestId(testId).matches(selector.replaceAll(':hover', '')))
+        .map((selector) => ({ weight: weight(selector), fill: rule.style.getPropertyValue('background-color') })),
+    )
+    .toSorted((a, b) => a.weight - b.weight)
+    .map(({ fill }) => fill);
+
 describe('plainTableSx', () => {
   it('gives a classic table the quiet header and the row rule of a DataTable', () => {
     renderWithTheme(
@@ -57,31 +76,22 @@ describe('plainTableSx', () => {
     }
   });
 
-  it('leaves the row of a classic table no fill but the plate, though MUI fills a row with `hover`', () => {
+  it('takes the fill of MUI off a hovered row of a classic table, and leaves the fill that a screen gives its row', () => {
     renderWithTheme(
       <Table sx={plainTableSx}>
         <TableBody>
-          <TableRow hover>
+          <TableRow hover data-testid="hovered">
             <TableCell>Ada</TableCell>
+          </TableRow>
+          <TableRow data-testid="group" sx={{ backgroundColor: 'background.paper' }}>
+            <TableCell>Group</TableCell>
           </TableRow>
         </TableBody>
       </Table>,
     );
-    const row = screen.getByRole('row');
-    // jsdom has no pointer, so the rules that a hovered row matches are sorted here by weight: classes and states, then elements.
-    const weight = (selector: string) => (selector.match(/[.:]/g)?.length ?? 0) * 100 + (selector.match(/(?<=^|[\s>])[a-z]+/g)?.length ?? 0);
-    const fills = Array.from(document.styleSheets)
-      .flatMap((sheet) => Array.from(sheet.cssRules))
-      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.getPropertyValue('background-color') !== '')
-      .flatMap((rule) =>
-        rule.selectorText
-          .split(',')
-          .filter((selector) => !selector.includes('::') && row.matches(selector.replaceAll(':hover', '')))
-          .map((selector) => ({ weight: weight(selector.trim()), fill: rule.style.getPropertyValue('background-color') })),
-      )
-      .toSorted((a, b) => a.weight - b.weight);
-    expect(fills.filter(({ fill }) => fill !== 'transparent').length).toBeGreaterThan(0);
-    expect(fills.at(-1)?.fill).toBe('transparent');
+    expect(hoverFills('hovered').some((fill) => fill.includes('action-hover'))).toBe(true);
+    expect(hoverFills('hovered').at(-1)).toBe('transparent');
+    expect(hoverFills('group').at(-1)).toContain('background-paper');
   });
 
   it('paints a chosen row stronger than a hovered one, and keeps the plate off the rules', () => {

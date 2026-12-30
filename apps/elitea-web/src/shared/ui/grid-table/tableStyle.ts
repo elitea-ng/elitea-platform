@@ -6,6 +6,7 @@
  * `<Table>` and looks the same.
  */
 import type { SxProps, Theme } from '@mui/material/styles';
+import { tableRowClasses } from '@mui/material/TableRow';
 
 import { chosenRowFill, chosenRowForcedColors } from '../lib/rowFill';
 
@@ -36,10 +37,15 @@ export const gridRowPlateSx = (theme: Theme) => ({
   '&[data-selected="true"]': chosenRowForcedColors,
 });
 
+/** The states in which a MUI `TableRow` paints itself. */
+const MUI_ROW_FILL = [`.${tableRowClasses.hover}:hover`, `.${tableRowClasses.selected}`, `.${tableRowClasses.selected}:hover`]
+  .map((state) => `& tbody tr${state}`)
+  .join(', ');
+
 /** The same plate in a classic table, drawn by its cells: a pseudo-element of a `<tr>` takes a column of its own. */
 const cellPlateSx = (theme: Theme) => ({
-  // `&&`: MUI's own fill of a `TableRow` with `hover` or `selected` has more weight than one class and two elements.
-  '&& tbody tr, && tbody tr:hover': { backgroundColor: 'transparent' },
+  // Only MUI's own fill of a hovered or chosen `TableRow` goes: a fill that a screen gives its row (a group of rows) stays.
+  [MUI_ROW_FILL]: { backgroundColor: 'transparent' },
   '& tbody tr > *': { position: 'relative', isolation: 'isolate' },
   '& tbody tr > *::before': plateSx,
   // The first and the last cell of a row, be it a `th` or a `td` (`:first-of-type` would match one of each).
@@ -60,7 +66,7 @@ const cellPlateSx = (theme: Theme) => ({
  * A classic `<table>` drawn like a `DataTable`: a quiet header of muted
  * `labelMedium` text with one `role.border` rule under it, rows of the
  * same height with a `role.border` rule under each and `role.hover` under the
- * pointer. Selectors name elements and the state class of a chosen row, never the inner classes of MUI.
+ * pointer. Selectors name elements and the state classes of a row, never the inner classes of MUI.
  */
 export const plainTableSx: SxProps<Theme> = (theme: Theme) => ({
   borderCollapse: 'separate',
