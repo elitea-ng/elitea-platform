@@ -794,6 +794,8 @@ export default function table(ctx) {
           ELITEA_VECTOR_QDRANT_API_KEY_FILE: vec("qdrant-api-key"),
           ELITEA_VECTOR_COLLECTION_REPLICATION_FACTOR: "1",
           ELITEA_VECTOR_COLLECTION_SHARD_NUMBER: "1",
+          ELITEA_VECTOR_MAX_MESSAGE_BYTES: "16777216",
+          ELITEA_VECTOR_MAX_PARALLEL_UPSERTS: "8",
           ELITEA_VECTOR_INTROSPECTION_URL: "https://elitea-main:9443",
           ELITEA_VECTOR_INTROSPECTION_CA_FILE: vec("runtime-ca.crt"),
           ELITEA_VECTOR_INTROSPECTION_SERVER_NAME: "elitea-main",

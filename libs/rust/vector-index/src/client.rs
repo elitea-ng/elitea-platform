@@ -24,6 +24,11 @@ use crate::pb::vector_service_client::VectorServiceClient;
 
 /// The most points `elitea-vector` accepts in one upsert batch.
 pub const MAX_BATCH_POINTS: usize = 512;
+/// The most encoded bytes the client puts in one upsert batch (one stream
+/// message): half of `elitea-vector`'s default request cap (16 MiB), so a
+/// batch is never refused for its size. A batch of 512 points of 3072
+/// dimensions is about 6 MiB before their texts; a larger one is split.
+pub const MAX_BATCH_BYTES: usize = 8 << 20;
 /// The most results one search may ask for.
 pub const MAX_LIMIT: u32 = 1000;
 /// The deepest a search page may reach: `offset + limit` is at most this.
@@ -266,7 +271,8 @@ impl VectorClient {
     }
 
     /// Writes points into one namespace. `points` are sent in batches of at
-    /// most [`MAX_BATCH_POINTS`] on one stream; the stream is one unit of
+    /// most [`MAX_BATCH_POINTS`] points and [`MAX_BATCH_BYTES`] bytes on one
+    /// stream; the stream is one unit of
     /// authentication and scope, not one transaction (batches already
     /// written stay written when a later one fails).
     ///
@@ -304,9 +310,7 @@ impl VectorClient {
                 namespace: Some(namespace),
             })),
         });
-        let mut points = points.into_iter().peekable();
-        while points.peek().is_some() {
-            let batch: Vec<pb::Point> = points.by_ref().take(MAX_BATCH_POINTS).collect();
+        for batch in split_batches(points, MAX_BATCH_POINTS, MAX_BATCH_BYTES) {
             messages.push(pb::UpsertRequest {
                 message: Some(pb::upsert_request::Message::Batch(pb::UpsertBatch {
                     points: batch,
@@ -818,9 +822,79 @@ pub struct MemoryTarget {
     pub namespace_id: String,
 }
 
+/// Cuts `points` into batches of at most `max_points` points and about
+/// `max_bytes` encoded bytes, in order. A point that alone is larger than
+/// `max_bytes` is a batch of its own; no batch is empty.
+fn split_batches(
+    points: Vec<pb::Point>,
+    max_points: usize,
+    max_bytes: usize,
+) -> Vec<Vec<pb::Point>> {
+    let mut batches = Vec::with_capacity(points.len().div_ceil(max_points));
+    let mut current: Vec<pb::Point> = Vec::new();
+    let mut bytes = 0_usize;
+    for point in points {
+        // The length prefix and the field tag of a point inside its batch.
+        let size = prost::Message::encoded_len(&point) + 6;
+        if !current.is_empty() && (current.len() >= max_points || bytes + size > max_bytes) {
+            batches.push(std::mem::take(&mut current));
+            bytes = 0;
+        }
+        bytes += size;
+        current.push(point);
+    }
+    if !current.is_empty() {
+        batches.push(current);
+    }
+    batches
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn point_of(text_bytes: usize) -> pb::Point {
+        pb::Point {
+            document_key: "d".to_owned(),
+            chunk_id: "0".to_owned(),
+            text: "x".repeat(text_bytes),
+            ..pb::Point::default()
+        }
+    }
+
+    #[test]
+    fn a_batch_is_cut_by_count_and_by_bytes_and_keeps_the_order() {
+        // By count: 1,030 small points are three batches of at most 512.
+        let small: Vec<pb::Point> = (0..1_030).map(|_| point_of(10)).collect();
+        let sizes: Vec<usize> = split_batches(small, MAX_BATCH_POINTS, MAX_BATCH_BYTES)
+            .iter()
+            .map(Vec::len)
+            .collect();
+        assert_eq!(sizes, [512, 512, 6]);
+        // By bytes: 20 points of 1 MiB do not fit one batch of 8 MiB.
+        let mut big: Vec<pb::Point> = (0..20).map(|_| point_of(1 << 20)).collect();
+        for (index, point) in big.iter_mut().enumerate() {
+            point.chunk_id = index.to_string();
+        }
+        let batches = split_batches(big, MAX_BATCH_POINTS, MAX_BATCH_BYTES);
+        assert!(batches.len() >= 3, "{} batches", batches.len());
+        for batch in &batches {
+            let bytes: usize = batch.iter().map(prost::Message::encoded_len).sum();
+            assert!(bytes <= MAX_BATCH_BYTES, "{bytes} bytes in one batch");
+            assert_ne!(batch.len(), 0);
+        }
+        let order: Vec<String> = batches
+            .iter()
+            .flatten()
+            .map(|point| point.chunk_id.clone())
+            .collect();
+        let want: Vec<String> = (0..20).map(|index| index.to_string()).collect();
+        assert_eq!(order, want);
+        // A point larger than the bound is a batch of its own.
+        let alone = split_batches(vec![point_of(100), point_of(64)], 10, 50);
+        assert_eq!(alone.len(), 2);
+        assert_eq!(split_batches(Vec::new(), 10, 50).len(), 0);
+    }
 
     #[test]
     fn the_bearer_header_is_sensitive_and_prefixed() {

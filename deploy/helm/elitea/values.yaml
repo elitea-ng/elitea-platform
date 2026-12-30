@@ -8627,6 +8627,24 @@ vector:
   # Example: ["text-embedding-3-small:1536", "bge-m3:1024"]
   allowedSpaces: []
 
+  # Request and concurrency bounds of elitea-vector (ADR-0077). They protect
+  # the pod's memory limit: one upsert batch needs a small multiple of its
+  # own size while it is converted and sent to Qdrant.
+  limits:
+    # ELITEA_VECTOR_MAX_MESSAGE_BYTES: the largest request message the server
+    # decodes, which bounds one upsert batch (1 to 67108864; default 16 MiB).
+    # The Rust clients split their batches below 8 MiB. A larger message is
+    # refused and the error names this limit.
+    maxMessageBytes: 16777216
+    # ELITEA_VECTOR_MAX_PARALLEL_UPSERTS: upsert batches worked on at once per
+    # replica (1 to 1024). Another batch waits up to 10 seconds for its turn
+    # and is then refused with RESOURCE_EXHAUSTED, which the caller retries.
+    maxParallelUpserts: 8
+  # TOKIO_WORKER_THREADS of the pod: the threads of the async runtime. 0 (the
+  # default) leaves it to the runtime, which uses the number of CPUs the
+  # container sees; set it when the CPU limit is much lower than the node.
+  workerThreads: 0
+
   collection:
     # Applied when elitea-vector creates a collection on demand. Keep it at or
     # below qdrant.replicaCount (the render refuses more): a factor above the

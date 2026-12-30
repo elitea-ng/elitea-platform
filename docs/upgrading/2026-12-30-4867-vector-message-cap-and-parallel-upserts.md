@@ -1,0 +1,7 @@
+# elitea-vector accepts messages of 16 MiB at most and works on 8 upsert batches at once (#4867)
+
+**What changed.** elitea-vector decodes request messages up to `ELITEA_VECTOR_MAX_MESSAGE_BYTES` (chart value `vector.limits.maxMessageBytes`): 16 MiB by default, before 64 MiB. The worker and the engines cut their upsert batches at 512 points or 8 MiB, so they stay under it. At most `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` (`vector.limits.maxParallelUpserts`, 8) upsert batches are worked on at once in one replica; another batch waits up to 10 seconds and is then refused with `RESOURCE_EXHAUSTED`, which the clients retry. `vector.workerThreads` sets `TOKIO_WORKER_THREADS` and is not set by default. The responses of elitea-vector are still allowed up to 64 MiB.
+
+**Who is affected.** Operators whose own clients send upsert messages larger than 16 MiB to elitea-vector (the platform's own worker and engines do not). Such a message is refused, and the error text names the limit.
+
+**What to do.** Nothing for the platform's own clients: an older worker or engine (one message per 512 points) works with the new elitea-vector as long as a batch is below 16 MiB, which holds for texts of normal size and vectors up to 4096 dimensions. If your own client sends larger batches, make them smaller, or raise `vector.limits.maxMessageBytes` (at most 67108864) and give the pods memory for it. Check the pod's memory against `maxParallelUpserts` times the largest batch times 2 before you raise either.
