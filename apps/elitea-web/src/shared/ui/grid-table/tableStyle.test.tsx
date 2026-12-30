@@ -57,6 +57,33 @@ describe('plainTableSx', () => {
     }
   });
 
+  it('leaves the row of a classic table no fill but the plate, though MUI fills a row with `hover`', () => {
+    renderWithTheme(
+      <Table sx={plainTableSx}>
+        <TableBody>
+          <TableRow hover>
+            <TableCell>Ada</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const row = screen.getByRole('row');
+    // jsdom has no pointer, so the rules that a hovered row matches are sorted here by weight: classes and states, then elements.
+    const weight = (selector: string) => (selector.match(/[.:]/g)?.length ?? 0) * 100 + (selector.match(/(?<=^|[\s>])[a-z]+/g)?.length ?? 0);
+    const fills = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.getPropertyValue('background-color') !== '')
+      .flatMap((rule) =>
+        rule.selectorText
+          .split(',')
+          .filter((selector) => !selector.includes('::') && row.matches(selector.replaceAll(':hover', '')))
+          .map((selector) => ({ weight: weight(selector.trim()), fill: rule.style.getPropertyValue('background-color') })),
+      )
+      .toSorted((a, b) => a.weight - b.weight);
+    expect(fills.filter(({ fill }) => fill !== 'transparent').length).toBeGreaterThan(0);
+    expect(fills.at(-1)?.fill).toBe('transparent');
+  });
+
   it('paints a chosen row stronger than a hovered one, and keeps the plate off the rules', () => {
     const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
     const grid = gridRowPlateSx(theme);

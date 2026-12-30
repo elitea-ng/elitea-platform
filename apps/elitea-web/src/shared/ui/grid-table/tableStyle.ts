@@ -38,7 +38,8 @@ export const gridRowPlateSx = (theme: Theme) => ({
 
 /** The same plate in a classic table, drawn by its cells: a pseudo-element of a `<tr>` takes a column of its own. */
 const cellPlateSx = (theme: Theme) => ({
-  '& tbody tr, & tbody tr:hover, & tbody tr.Mui-selected, & tbody tr.Mui-selected:hover': { backgroundColor: 'transparent' },
+  // `&&`: MUI's own fill of a `TableRow` with `hover` or `selected` has more weight than one class and two elements.
+  '&& tbody tr, && tbody tr:hover': { backgroundColor: 'transparent' },
   '& tbody tr > *': { position: 'relative', isolation: 'isolate' },
   '& tbody tr > *::before': plateSx,
   // The first and the last cell of a row, be it a `th` or a `td` (`:first-of-type` would match one of each).
@@ -59,7 +60,7 @@ const cellPlateSx = (theme: Theme) => ({
  * A classic `<table>` drawn like a `DataTable`: a quiet header of muted
  * `labelMedium` text with one `role.border` rule under it, rows of the
  * same height with a `role.border` rule under each and `role.hover` under the
- * pointer. Selectors name elements, never MUI classes.
+ * pointer. Selectors name elements and the state class of a chosen row, never the inner classes of MUI.
  */
 export const plainTableSx: SxProps<Theme> = (theme: Theme) => ({
   borderCollapse: 'separate',

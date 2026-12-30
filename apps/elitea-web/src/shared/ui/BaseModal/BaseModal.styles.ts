@@ -43,12 +43,12 @@ export function contentSx(isSimple: boolean, isFullscreen: boolean, hasActions: 
     // MUI takes the top padding off the content that follows a title, so scrolled content touched the line under it.
     // `&&` has the weight of that rule, and comes after it.
     ...(isSimple ? {} : { '&&': { paddingTop: theme.spacing(scrolls ? 2 : 0.5), paddingBottom: theme.spacing(hasActions ? 1 : 3) } }),
-    ...(isFullscreen ? { flex: 1, minHeight: 0 } : {}),
-    ...(isFullscreen ? {} : { flex: '1 1 auto', minHeight: 0 }),
+    flex: isFullscreen ? 1 : '1 1 auto',
+    minHeight: 0,
+    background: 'transparent',
     ...(isSimple
-      ? { background: 'transparent' }
+      ? {}
       : {
-          background: 'transparent',
           // The rule says «there is more above or below», so a dialog whose content fits has none.
           borderTop: `0.0625rem solid ${scrolls ? theme.vars.palette.role.border : 'transparent'}`,
           borderBottom: `0.0625rem solid ${scrolls && hasActions ? theme.vars.palette.role.border : 'transparent'}`,
