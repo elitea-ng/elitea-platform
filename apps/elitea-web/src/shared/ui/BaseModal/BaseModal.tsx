@@ -333,7 +333,7 @@ export function BaseModal({
             justifyContent: 'flex-end',
             alignSelf: 'flex-end',
             alignItems: 'center',
-            padding: theme.spacing(1.5, 3, 2.5),
+            padding: theme.spacing(1.5, 3, 3),
             gap: theme.spacing(1),
             ...(isSimple ? { background: theme.vars.palette.background.modal.simple } : {}),
           })}
