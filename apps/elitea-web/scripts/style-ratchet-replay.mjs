@@ -192,8 +192,16 @@ function lintAll(shas) {
 const diagnostics = (sha) => cache.get(treeKey(sha));
 
 const blobText = new Map();
-/** The pages of one commit and the routes whose page is not found; each file text is read once. */
+const blobModule = new Map();
+const treePages = new Map();
+/** The pages of one commit and the routes whose page is not found; each file text is read and parsed once. */
 function pagesOf(sha) {
+  const key = treeKey(sha);
+  if (!treePages.has(key)) treePages.set(key, readPages(sha));
+  return treePages.get(key);
+}
+
+function readPages(sha) {
   const files = new Map(
     git(['ls-tree', '-r', sha, '--', SRC])
       .stdout.split('\n')
@@ -205,7 +213,13 @@ function pagesOf(sha) {
   );
   const missing = [...new Set(files.values())].filter((id) => !blobText.has(id));
   if (missing.length > 0) readBlobs(missing).forEach((blob, i) => blobText.set(missing[i], blob.toString('utf8')));
-  return findPages({ paths: [...files.keys()], read: (path) => blobText.get(files.get(path)) });
+  const byBlob = (path) => `${files.get(path)} ${path}`;
+  const modules = {
+    has: (path) => blobModule.has(byBlob(path)),
+    get: (path) => blobModule.get(byBlob(path)),
+    set: (path, file) => blobModule.set(byBlob(path), file),
+  };
+  return findPages({ paths: [...files.keys()], read: (path) => blobText.get(files.get(path)), modules });
 }
 
 /** A diagnostic as one comparable line. */
