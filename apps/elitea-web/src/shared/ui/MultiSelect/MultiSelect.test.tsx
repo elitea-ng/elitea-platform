@@ -110,9 +110,10 @@ describe.each<[string, SelectFieldOptions]>([
     const onClose = vi.fn();
     const { getByRole } = renderWithTheme(<Held field={field} onOpen={onOpen} onClose={onClose} />);
     await user.click(getByRole('combobox'));
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    // No event of the library: a caller can hand over a function of its own with an optional argument.
+    expect(onOpen.mock.calls).toEqual([[]]);
     await user.keyboard('{Escape}');
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose.mock.calls).toEqual([[]]);
   });
 
   it('an error marks the field and takes the place of the helper text', () => {

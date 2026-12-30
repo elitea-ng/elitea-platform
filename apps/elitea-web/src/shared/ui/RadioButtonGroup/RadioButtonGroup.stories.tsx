@@ -88,6 +88,9 @@ export const Column: Story = {
     const install = group.getByRole('radio', { name: 'Install' });
     const fork = group.getByRole('radio', { name: 'Fork An editable copy' });
     await expect(fork.getBoundingClientRect().top).toBeGreaterThan(install.getBoundingClientRect().bottom);
+    // The button is level with the first line of its label, also with a description under it.
+    const middle = (element: HTMLElement) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+    await expect(Math.abs(middle(fork) - middle(group.getByText('Fork')))).toBeLessThan(2);
     await userEvent.click(fork);
     await expect(fork).toBeChecked();
   },

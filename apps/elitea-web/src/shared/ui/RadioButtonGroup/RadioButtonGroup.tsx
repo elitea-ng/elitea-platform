@@ -48,11 +48,15 @@ type NameProps =
 /** @public shared/ui component API. */
 export type RadioButtonGroupProps = CommonProps & DirectionProps & NameProps;
 
+/** The padding MUI gives a radio button: with it, the first line of a label with a description is level with the button. */
+const BUTTON_PADDING = '0.5625rem';
+const describedSx = { alignItems: 'flex-start' } as const;
+
 /** A label with no description and no hint is handed over as it is, so it takes the look of `FormControlLabel`. */
 function columnLabel({ label, info, description }: RadioButtonGroupItem): ReactNode {
   if (info === undefined && description === undefined) return label;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', ...(description !== undefined && { paddingTop: BUTTON_PADDING }) }}>
       <InfoLabelWithTooltip
         label={label}
         tooltip={info}
@@ -138,6 +142,7 @@ export function RadioButtonGroup({
               control={control(item)}
               label={columnLabel(item)}
               data-testid={item.testId}
+              {...(item.description !== undefined && { sx: describedSx })}
             />
             {item.after}
           </Fragment>

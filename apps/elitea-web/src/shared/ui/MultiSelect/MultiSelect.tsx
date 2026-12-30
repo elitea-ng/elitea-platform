@@ -84,7 +84,7 @@ export function MultiSelect({
     <SelectShell<string[]>
       field={field}
       frame={{ label, placeholder, disabled, error, sx }}
-      select={{ value: [...value], onChange, renderValue, multiple: true, onOpen, onClose }}
+      select={{ value: [...value], onChange, renderValue, multiple: true, onOpen: () => onOpen?.(), onClose: () => onClose?.() }}
     >
       {optionRows(options, (option) => value.includes(option))}
     </SelectShell>

@@ -239,6 +239,7 @@ describe.each(['row', 'column'] as const)('RadioButtonGroup, %s', (direction) =>
     const { getByTestId } = renderWithTheme(
       <RadioButtonGroup
         direction={direction}
+        aria-label="Mode"
         data-testid="mode"
         items={[{ value: 'a', label: 'A', testId: 'mode-a', after: <a href="#more">More</a> }]}
         onChange={() => {}}

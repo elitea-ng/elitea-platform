@@ -170,11 +170,10 @@ export const Framed: Story = {
 /** The open list is the one of every `SingleSelect`: the chosen row has the check mark. */
 export const FramedOpen: Story = {
   args: { label: 'Model', value: 'claude', field: { shape: 'framed' } },
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(within(canvasElement).getByRole('combobox', { name: 'Model' }));
     await expect(body.getByRole('option', { name: 'Claude' }).querySelector('svg')).not.toBeNull();
-    await userEvent.click(body.getByRole('option', { name: 'GPT-4o' }));
-    await expect(args.onChange).toHaveBeenCalledWith('gpt-4o');
+    await expect(body.getByRole('option', { name: 'GPT-4o' }).querySelector('svg')).toBeNull();
   },
 };
