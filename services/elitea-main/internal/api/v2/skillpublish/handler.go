@@ -73,6 +73,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
@@ -100,6 +101,10 @@ type Handler struct {
 	// development process) it is random per process, and a restart is
 	// answered with the same "validate again" error a tampered token gets.
 	validationKeys *keys.Purpose
+	// store holds the blobs of the package files. A publish and an Add to Agent
+	// copy them from one project to another. Without a store, a version that
+	// has no files copies as before, and a version with files is refused.
+	store storage.ObjectStore
 }
 
 // validationLabel is the consumer label, the one the key was always derived
@@ -124,6 +129,12 @@ func NewHandlerWithKeys(pool *pgxpool.Pool, purpose *keys.Purpose) *Handler {
 		purpose = keys.Ephemeral(keys.PublishValidation)
 	}
 	return &Handler{pool: pool, validationKeys: purpose}
+}
+
+// WithObjectStore gives the handler the store of the skill package files.
+func (h *Handler) WithObjectStore(store storage.ObjectStore) *Handler {
+	h.store = store
+	return h
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

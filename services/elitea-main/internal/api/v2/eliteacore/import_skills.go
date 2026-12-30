@@ -272,12 +272,14 @@ func (h *Handler) importSkill(
 		// carrying two versions of one name costs the duplicate and not the
 		// whole skill, since a reference cannot tell those two apart anyway.
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
-			INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, status, meta, created_at)
-			VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, now() AT TIME ZONE 'UTC')
+			INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, status, meta, frontmatter_json, run_settings, created_at)
+			VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, $6::jsonb, $7::jsonb, now() AT TIME ZONE 'UTC')
 			ON CONFLICT ON CONSTRAINT _skill_version_name_uc
 			DO UPDATE SET instructions = `+onConflictInstructions+`
 			RETURNING id`, schema),
-			skillID, versionName, instructions, authorID, versionMetaJSON).Scan(&versionID); err != nil {
+			skillID, versionName, instructions, authorID, versionMetaJSON,
+			importedOptionalJSONObject(version, "frontmatter_json"),
+			importedOptionalJSONObject(version, "run_settings")).Scan(&versionID); err != nil {
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
 		}
 		if imported.firstVersion == "" {
@@ -290,6 +292,22 @@ func (h *Handler) importSkill(
 		}
 	}
 	return imported, nil
+}
+
+// importedOptionalJSONObject encodes a column that is NULL until a skill sets it
+// (the Agent Skills front matter and the run settings). A key that is missing or
+// is no object gives the SQL NULL, so a file from before these keys imports as it
+// did.
+func importedOptionalJSONObject(source map[string]any, key string) any {
+	value, ok := source[key].(map[string]any)
+	if !ok {
+		return nil
+	}
+	encoded, err := importedJSONEncode(key, value)
+	if err != nil {
+		return nil
+	}
+	return encoded
 }
 
 // importedSkillMeta reads the document's `meta` and records the source identity

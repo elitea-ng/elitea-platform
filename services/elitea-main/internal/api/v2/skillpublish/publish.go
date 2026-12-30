@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
@@ -239,6 +240,14 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 		return
 	}
 
+	// The files and the settings of the version travel with it: the version
+	// is published in the project that holds it, so no blob moves.
+	content, err := h.stageContent(ctx, publicProjectID(), row.VersionID)
+	if err != nil {
+		contentFailure(ctx, w, "admin publish: stage", err)
+		return
+	}
+
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
@@ -248,8 +257,14 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 
 	publicProject, _ := publicProjectTyped()
 	publishedID, err := insertVersion(ctx, tx, schema, row.SkillID, body.VersionName, row.Instructions,
-		userID, "published", publishedMeta(publicProject, row, userID),
+		userID, "published", copyMeta(row.Meta, publishedMeta(publicProject, row, userID)),
 		applyCategoryToTags(activeCategories, row.Tags, body.Category))
+	if err == nil {
+		if err = repos.WriteSkillVersionContentInTx(ctx, tx, publicProjectID(), publishedID, content); err != nil {
+			contentFailure(ctx, w, "admin publish: write", err)
+			return
+		}
+	}
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -299,6 +314,15 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 		return
 	}
 
+	// The files and the settings of the version go to both copies. The blobs go
+	// to the key space of the catalog before the transaction, so no network call
+	// runs under a lock.
+	content, err := h.stageContent(ctx, projectID, row.VersionID, publicID)
+	if err != nil {
+		contentFailure(ctx, w, "publish: stage", err)
+		return
+	}
+
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
@@ -317,7 +341,7 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 	// published snapshot afterwards.
 	snapshotTags := applyCategoryToTags(activeCategories, row.Tags, body.Category)
 	sourceVersionID, err := insertVersion(ctx, tx, schema, row.SkillID, body.VersionName, row.Instructions,
-		userID, "published", map[string]any{"published_by": userID}, row.Tags)
+		userID, "published", copyMeta(row.Meta, map[string]any{metaKeyPublishedBy: userID}), row.Tags)
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -327,6 +351,10 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
+		return
+	}
+	if err := repos.WriteSkillVersionContentInTx(ctx, tx, projectID, sourceVersionID, content); err != nil {
+		contentFailure(ctx, w, "publish: write the snapshot", err)
 		return
 	}
 
@@ -360,7 +388,7 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 	publishedRow := row
 	publishedRow.VersionID = sourceVersionID
 	publicVersionID, err := insertVersion(ctx, tx, publicQuoted, twinID, body.VersionName, row.Instructions,
-		userID, "published", publishedMeta(sourceProject, publishedRow, userID), snapshotTags)
+		userID, "published", copyMeta(row.Meta, publishedMeta(sourceProject, publishedRow, userID)), snapshotTags)
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
@@ -370,6 +398,10 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": err.Error()})
+		return
+	}
+	if err := repos.WriteSkillVersionContentInTx(ctx, tx, publicID, publicVersionID, content); err != nil {
+		contentFailure(ctx, w, "publish: write the catalog version", err)
 		return
 	}
 	if err := setDefaultVersionIfUnset(ctx, tx, publicQuoted, twinID, publicVersionID); err != nil {
@@ -461,7 +493,7 @@ type deletePublicVersionResult struct {
 // deletePublicVersion removes one published catalog version and repairs the
 // skill around it: a twin with nothing published left is removed entirely, and a
 // default_version_id pointing at the deleted row is repointed.
-func deletePublicVersion(ctx context.Context, tx queryExecer, schema string, publicVersionID objectids.SkillVersionID) (deletePublicVersionResult, error) {
+func deletePublicVersion(ctx context.Context, tx pgx.Tx, schema string, publicVersionID objectids.SkillVersionID) (deletePublicVersionResult, error) {
 	var skillID objectids.SkillID
 	var status, metaText string
 	err := tx.QueryRow(ctx, fmt.Sprintf(
@@ -483,6 +515,11 @@ func deletePublicVersion(ctx context.Context, tx queryExecer, schema string, pub
 	var meta map[string]any
 	_ = json.Unmarshal([]byte(metaText), &meta) // DB jsonb column; malformed means nil meta
 
+	// The row delete cascades to the file rows and not to the blob counts: lower
+	// them first, or the blobs of the catalog copy stay for ever.
+	if err := repos.ReleaseSkillVersionFilesInTx(ctx, tx, publicProjectID(), publicVersionID); err != nil {
+		return deletePublicVersionResult{}, err
+	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(
 		`DELETE FROM %s.skill_versions WHERE id = $1`, schema), publicVersionID); err != nil {
 		return deletePublicVersionResult{}, err

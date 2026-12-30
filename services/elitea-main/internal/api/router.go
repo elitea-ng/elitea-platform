@@ -6523,7 +6523,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// than in the skills block because none of it goes through
 				// SkillsRepo: publishing is cross-schema SQL, the way
 				// application publishing is.
-				skillPublishHandler := v2skillpublish.NewHandlerWithKeys(cfg.Pool, cfg.PublishValidationKeys)
+				skillPublishHandler := v2skillpublish.NewHandlerWithKeys(cfg.Pool, cfg.PublishValidationKeys).WithObjectStore(cfg.ObjectStore)
 
 				// The catalog reads are project-independent: they serve the
 				// public project's schema and take no {projectID}, so there is
