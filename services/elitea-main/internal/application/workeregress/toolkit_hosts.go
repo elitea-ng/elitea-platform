@@ -27,7 +27,7 @@ import (
 //     GOOGLE_PLACES_ORIGIN
 //   - sharepoint: families/sharepoint/client.rs GRAPH_BASE (the token is a
 //     delegated one Main redeems; the worker calls no token endpoint)
-//   - outlook, teams, ms_graph: families/microsoft_graph_common.rs
+//   - outlook, outlook_calendar, teams, ms_graph: families/microsoft_graph_common.rs
 //     GRAPH_ORIGIN (ADR-0057 decision 10; likewise a delegated token, and
 //     `login.microsoftonline.com` is a Main-only host, not a worker one)
 //   - dataverse: no compiled-in host. Its org host comes from the
@@ -62,6 +62,7 @@ var toolkitImplicitHosts = map[string][]string{
 	"google_places":    {"maps.googleapis.com", "places.googleapis.com"},
 	"sharepoint":       {"graph.microsoft.com"},
 	"outlook":          {"graph.microsoft.com"},
+	"outlook_calendar": {"graph.microsoft.com"},
 	"teams":            {"graph.microsoft.com"},
 	"ms_graph":         {"graph.microsoft.com"},
 	"slack":            {"slack.com"},
@@ -159,7 +160,8 @@ func bareLabelHost(toolkitType, key, value string) (string, bool) {
 }
 
 // microsoftFieldHosts applies ADR-0057 decision 10 to one settings field of a
-// delegated Microsoft toolkit (outlook, teams, ms_graph, dataverse). It
+// delegated Microsoft toolkit (outlook, outlook_calendar, teams, ms_graph,
+// dataverse). It
 // reports whether the field names no worker host, and a refusal when the
 // field is a Dataverse environment URL that is not an
 // https://<org>.<region>.dynamics.com origin (sovereign clouds included).
@@ -170,7 +172,7 @@ func bareLabelHost(toolkitType, key, value string) (string, bool) {
 //
 // SharePoint and every other type are untouched.
 func microsoftFieldHosts(toolkitType, key, value string) (skip bool, err error) {
-	descriptor, ok := microsoftauth.For(strings.TrimSpace(toolkitType))
+	descriptor, ok := microsoftauth.ForToolkit(strings.TrimSpace(toolkitType))
 	if !ok || descriptor.Type() == microsoftauth.SharePoint {
 		return false, nil
 	}

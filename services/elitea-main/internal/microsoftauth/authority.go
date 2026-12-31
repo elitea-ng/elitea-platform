@@ -6,7 +6,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftauth/scopes"
 )
 
 // EntraHost is the only identity-provider origin the new Microsoft types accept
@@ -134,7 +137,8 @@ func ClassifyProbe(status int) ProbeResult {
 
 // ProbeRequest builds the check read for a credential and a token, exactly as
 // the SDK's own checks make it: Outlook reads one mail folder
-// (/me/mailFolders?$top=1, or the shared mailbox's), Teams the joined teams
+// (/me/mailFolders?$top=1, or the shared mailbox's), or one calendar when the
+// credential asks for calendar permissions only, Teams the joined teams
 // (/me/joinedTeams?$top=1), Microsoft Graph /me, Dataverse WhoAmI on the
 // credential's own validated org. The read proves the token AND the permission
 // the toolkit needs; it asks for one item at most and nothing of it is kept.
@@ -177,17 +181,28 @@ var mailboxPattern = regexp.MustCompile(`^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+$`)
 // ErrMailbox refuses a mailbox that is not an address.
 var ErrMailbox = errors.New("the mailbox must be an email address")
 
+// calendarOnly reports an Outlook credential that asks for no mail permission: a
+// read of its mail would be refused although the credential is good.
+func calendarOnly(data map[string]any) bool {
+	selected, _ := scopes.Outlook.Normalize(data[FieldScopes])
+	return !slices.ContainsFunc(selected, func(name string) bool { return strings.HasPrefix(name, "Mail.") })
+}
+
 func (d Descriptor) graphProbePath(data map[string]any) (string, error) {
 	switch d.configType {
 	case Outlook:
+		read := "/mailFolders?$top=1"
+		if calendarOnly(data) {
+			read = "/calendars?$top=1"
+		}
 		mailbox := text(data, FieldMailbox)
 		if mailbox == "" {
-			return "/v1.0/me/mailFolders?$top=1", nil
+			return "/v1.0/me" + read, nil
 		}
 		if !mailboxPattern.MatchString(mailbox) {
 			return "", ErrMailbox
 		}
-		return "/v1.0/users/" + url.PathEscape(mailbox) + "/mailFolders?$top=1", nil
+		return "/v1.0/users/" + url.PathEscape(mailbox) + read, nil
 	case Teams:
 		return "/v1.0/me/joinedTeams?$top=1", nil
 	default:
@@ -201,11 +216,15 @@ func (d Descriptor) graphProbePath(data map[string]any) (string, error) {
 func (d Descriptor) ForbiddenMessage(data map[string]any) string {
 	switch d.configType {
 	case Outlook:
+		needed := "Mail.Read"
+		if calendarOnly(data) {
+			needed = "Calendars.Read"
+		}
 		if mailbox := text(data, FieldMailbox); mailbox != "" {
 			return "Access to mailbox '" + mailbox + "' is forbidden - you need Full Access to it " +
-				"and the Mail.Read.Shared scope. Tick it in the credential scopes and sign in again."
+				"and the " + needed + ".Shared scope. Tick it in the credential scopes and sign in again."
 		}
-		return "Access forbidden - the token lacks the Microsoft Graph permission Mail.Read. " +
+		return "Access forbidden - the token lacks the Microsoft Graph permission " + needed + ". " +
 			"Tick it in the credential scopes and sign in again."
 	case Teams:
 		return "Access forbidden - the token lacks the Microsoft Graph permission Team.ReadBasic.All. " +

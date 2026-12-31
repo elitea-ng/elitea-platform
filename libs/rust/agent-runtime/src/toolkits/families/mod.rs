@@ -69,6 +69,8 @@ pub(crate) mod integer_like;
 pub mod openapi;
 #[cfg(not(any(test, feature = "test-support")))]
 pub(crate) mod openapi;
+pub(crate) mod outlook;
+pub(crate) mod outlook_calendar;
 pub(crate) mod postman;
 #[cfg(feature = "toolkit-office")]
 pub(crate) mod pptx;
@@ -631,6 +633,11 @@ pub(crate) fn rust_only_catalogue_document() -> serde_json::Value {
             // The Jira analysis toolkit (#2263), authored here: its upstream
             // wrapper is not public (see `analyse_jira::catalogue`).
             "analyse_jira": analyse_jira::catalogue::analyse_jira_type_entry(),
+            // The mail of the signed-in Microsoft person (#2258), an SDK type
+            // newer than the pinned snapshot.
+            "outlook": outlook::catalogue::outlook_type_entry(),
+            // The calendar of the same person (#5058), a type of this platform.
+            "outlook_calendar": outlook_calendar::catalogue::outlook_calendar_type_entry(),
         },
     })
 }

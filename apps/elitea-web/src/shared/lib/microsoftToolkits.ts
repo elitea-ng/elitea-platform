@@ -6,6 +6,7 @@
  */
 const MICROSOFT_LOGIN_TOOLKITS: ReadonlySet<string> = new Set([
   'outlook',
+  'outlook_calendar',
   'teams',
 ]);
 

@@ -553,7 +553,7 @@ async fn a_plain_message_is_sent_as_text() {
     assert_eq!(result["chat_id"], CHAT);
     assert_eq!(
         body(&graph, 0),
-        json!({"body": {"contentType": "text", "content": "a < b\nc"}})
+        json!({"body": {"contentType": "text", "content": "a < b\nc\n\nGenerated with Elitea AI"}})
     );
 }
 
@@ -611,7 +611,7 @@ async fn a_mention_makes_the_message_html_with_its_text_escaped() {
     let body = body(&graph, 2);
     assert_eq!(
         body["body"]["content"],
-        "<at id=\"0\">Ben &lt;Ops&gt;</at> a &lt; b<br><at id=\"1\">Anna Lee</at> look"
+        "<at id=\"0\">Ben &lt;Ops&gt;</at> a &lt; b<br><at id=\"1\">Anna Lee</at> look<br><br>Generated with Elitea AI"
     );
     assert_eq!(body["importance"], "high");
     assert_eq!(body["mentions"][1]["mentioned"]["user"]["id"], ANNA);

@@ -29,6 +29,31 @@
         "read_write": ["Mail.ReadWrite", "Mail.Send"]
       }
     },
+    "outlook_calendar": {
+      "read": [
+        "list_calendars",
+        "list_events",
+        "get_event",
+        "search_events",
+        "find_free_time"
+      ],
+      "change": [
+        "create_event",
+        "update_event",
+        "respond_to_event",
+        "cancel_event"
+      ],
+      "always_ask": [
+        "create_event",
+        "update_event",
+        "respond_to_event",
+        "cancel_event"
+      ],
+      "permissions": {
+        "read_only": ["Calendars.Read"],
+        "read_write": ["Calendars.ReadWrite"]
+      }
+    },
     "teams": {
       "read": [
         "list_teams",

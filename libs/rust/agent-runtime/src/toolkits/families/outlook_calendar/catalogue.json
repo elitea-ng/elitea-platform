@@ -1,0 +1,635 @@
+{
+  "args_schemas": {
+    "cancel_event": {
+      "properties": {
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text to send to the attendees with the cancellation"
+        },
+        "event_id": {
+          "description": "ID of the event, as another tool returned it. The ID of one occurrence of a repeating event names that occurrence only",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "CancelEvent",
+      "type": "object"
+    },
+    "create_event": {
+      "properties": {
+        "attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mail addresses of the people to invite. Microsoft sends each one an invitation"
+        },
+        "body": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text of the event"
+        },
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of a calendar from list_calendars. Default: the main calendar"
+        },
+        "end": {
+          "description": "End. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'",
+          "type": "string"
+        },
+        "html": {
+          "default": false,
+          "description": "The text is HTML",
+          "type": "boolean"
+        },
+        "is_all_day": {
+          "default": false,
+          "description": "An event of whole days: start and end are dates, and end is the day after the last day",
+          "type": "boolean"
+        },
+        "is_online_meeting": {
+          "default": false,
+          "description": "Add an online meeting (Teams) with a link to join",
+          "type": "boolean"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Place of the event"
+        },
+        "optional_attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mail addresses of people to invite as optional"
+        },
+        "show_as": {
+          "anyOf": [
+            {
+              "enum": [
+                "free",
+                "tentative",
+                "busy",
+                "oof",
+                "workingElsewhere"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the time shows to others"
+        },
+        "start": {
+          "description": "Start. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'",
+          "type": "string"
+        },
+        "subject": {
+          "description": "Title of the event",
+          "type": "string"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone of the times without an offset and of the times in the answer. Example: 'America/New_York'. Default: the time zone of the person who runs the agent, or UTC when it is not known"
+        }
+      },
+      "required": [
+        "subject",
+        "start",
+        "end"
+      ],
+      "title": "CreateEvent",
+      "type": "object"
+    },
+    "find_free_time": {
+      "properties": {
+        "attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mail addresses of other people of the organization who must be free too, at most 20"
+        },
+        "day_end": {
+          "default": "17:00",
+          "description": "Latest time of a day to use, HH:MM; 24:00 is the end of the day",
+          "type": "string"
+        },
+        "day_start": {
+          "default": "09:00",
+          "description": "Earliest time of a day to use, HH:MM",
+          "type": "string"
+        },
+        "duration_minutes": {
+          "default": 30,
+          "description": "Length of the free time needed, in minutes",
+          "maximum": 1440,
+          "minimum": 5,
+          "type": "integer"
+        },
+        "end": {
+          "description": "End of the period, not included: a local time in time_zone, without an offset, at most 31 days after the start. Example: '2026-09-26'",
+          "type": "string"
+        },
+        "include_weekends": {
+          "default": false,
+          "description": "Also use Saturday and Sunday",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 10,
+          "description": "Maximum number of free periods to return",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "start": {
+          "description": "Start of the period: a local time in time_zone, without an offset. Example: '2026-09-23' or '2026-09-23T13:00'",
+          "type": "string"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone of the times without an offset and of the times in the answer. Example: 'America/New_York'. Default: the time zone of the person who runs the agent, or UTC when it is not known"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "FindFreeTime",
+      "type": "object"
+    },
+    "get_event": {
+      "properties": {
+        "event_id": {
+          "description": "ID of the event, as another tool returned it. The ID of one occurrence of a repeating event names that occurrence only",
+          "type": "string"
+        },
+        "include_body": {
+          "default": true,
+          "description": "Include the event text",
+          "type": "boolean"
+        },
+        "max_attendees": {
+          "default": 50,
+          "description": "Maximum number of attendees to return",
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_body_chars": {
+          "default": 8000,
+          "description": "Maximum number of characters of the event text; 0 = no limit",
+          "maximum": 500000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone of the times without an offset and of the times in the answer. Example: 'America/New_York'. Default: the time zone of the person who runs the agent, or UTC when it is not known"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "GetEvent",
+      "type": "object"
+    },
+    "list_calendars": {
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of calendars to return",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "title": "ListCalendars",
+      "type": "object"
+    },
+    "list_events": {
+      "properties": {
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of a calendar from list_calendars. Default: the main calendar"
+        },
+        "end": {
+          "description": "End of the period, not included. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'",
+          "type": "string"
+        },
+        "include_preview": {
+          "default": false,
+          "description": "Include the first 200 characters of the event text",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 25,
+          "description": "Maximum number of events to return. The answer says when there are more",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "start": {
+          "description": "Start of the period. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'",
+          "type": "string"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone of the times without an offset and of the times in the answer. Example: 'America/New_York'. Default: the time zone of the person who runs the agent, or UTC when it is not known"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "ListEvents",
+      "type": "object"
+    },
+    "respond_to_event": {
+      "properties": {
+        "comment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text to send to the organizer with the answer"
+        },
+        "event_id": {
+          "description": "ID of the event, as another tool returned it. The ID of one occurrence of a repeating event names that occurrence only",
+          "type": "string"
+        },
+        "response": {
+          "description": "The answer to the invitation",
+          "enum": [
+            "accept",
+            "tentative",
+            "decline"
+          ],
+          "type": "string"
+        },
+        "send_response": {
+          "default": true,
+          "description": "Send the answer to the organizer. false changes only your own calendar",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event_id",
+        "response"
+      ],
+      "title": "RespondToEvent",
+      "type": "object"
+    },
+    "search_events": {
+      "properties": {
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of a calendar from list_calendars. Default: the main calendar"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "End of the period to search. Default: 180 days ahead. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'"
+        },
+        "limit": {
+          "default": 25,
+          "description": "Maximum number of events to return",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Text to find in the subject, the place, the start of the text, the organizer and the attendees. Case does not matter; every word must be found. Example: 'budget review'",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Start of the period to search. Default: 30 days ago. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone of the times without an offset and of the times in the answer. Example: 'America/New_York'. Default: the time zone of the person who runs the agent, or UTC when it is not known"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "SearchEvents",
+      "type": "object"
+    },
+    "update_event": {
+      "properties": {
+        "add_attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mail addresses of people to invite as well"
+        },
+        "body": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New text of the event. It replaces the old text"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New end; give start too. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'"
+        },
+        "event_id": {
+          "description": "ID of the event, as another tool returned it. The ID of one occurrence of a repeating event names that occurrence only",
+          "type": "string"
+        },
+        "html": {
+          "default": false,
+          "description": "The text is HTML",
+          "type": "boolean"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New place"
+        },
+        "remove_attendees": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mail addresses of people to take off the event"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New start; give end too. ISO 8601. Without an offset it is a local time in time_zone. Examples: '2026-09-23T10:00', '2026-09-23T10:00:00Z', '2026-09-23'"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New title"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time zone of the times without an offset and of the times in the answer. Example: 'America/New_York'. Default: the time zone of the person who runs the agent, or UTC when it is not known"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "UpdateEvent",
+      "type": "object"
+    }
+  },
+  "metadata": {
+    "categories": [
+      "office"
+    ],
+    "check_connection_supported": false,
+    "extra_categories": [
+      "microsoft",
+      "outlook",
+      "calendar",
+      "meetings",
+      "events"
+    ],
+    "has_function_validators": false,
+    "icon_url": "outlook-calendar.svg",
+    "label": "Calendar"
+  },
+  "properties": {
+    "outlook_configuration": {
+      "configuration_types": [
+        "outlook"
+      ]
+    }
+  },
+  "settings": {
+    "properties": {
+      "outlook_configuration": {
+        "$ref": "#/$defs/OutlookConfiguration",
+        "configuration_types": [
+          "outlook"
+        ],
+        "description": "Select the credentials used to connect this toolkit to your calendar. It is the Outlook credential, with a calendar permission.\n\n**Project credentials** are shared with the project team.\n**Private credentials** are visible only to you."
+      },
+      "selected_tools": {
+        "default": [],
+        "items": {
+          "enum": [
+            "list_calendars",
+            "list_events",
+            "get_event",
+            "search_events",
+            "find_free_time",
+            "create_event",
+            "update_event",
+            "respond_to_event",
+            "cancel_event"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
+        "type": "array"
+      }
+    },
+    "required": [
+      "outlook_configuration"
+    ],
+    "title": "outlook_calendar",
+    "type": "object"
+  }
+}

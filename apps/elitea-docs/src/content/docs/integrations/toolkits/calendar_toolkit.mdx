@@ -1,0 +1,95 @@
+---
+title: "Calendar"
+description: "Let an agent read your Outlook calendar and find free time, or also create, change and answer events: the credential, the Access setting, time zones, the tools and their limits."
+---
+
+Read the calendar of your Microsoft 365 mailbox, find free time, and, when you allow it, create, change and cancel events and answer invitations. The tools act **as the person who runs the agent**, with that person's own Microsoft sign-in. It's listed under the **office** category in the toolkit type picker.
+
+## Prerequisites
+
+- A saved **`outlook`** credential with a calendar permission, see [Access](#access). The Calendar toolkit has no credential type of its own: one Outlook credential, and one sign-in, can serve the [Outlook](/integrations/toolkits/outlook_toolkit) toolkit and this one. The calendar permissions are not ticked by default.
+- With a **Default app**, the administrator must also allow the calendar permissions for the app. See [Microsoft apps](/console/microsoft-apps#what-microsoft-entra-needs).
+- A Microsoft 365 mailbox in Exchange Online.
+
+## Connect the toolkit
+
+<Steps>
+<Step title="Open the toolkit type picker">
+In the left navigation, open **Toolkits**, then select **New**. Filter the type picker by the **office** category, or search for "Calendar".
+</Step>
+
+<Step title="Pick or create a credential">
+Choose an existing **outlook** credential, or select **Create credential** to add one without leaving the form. Tick the calendar permissions in the credential, then sign in again.
+</Step>
+
+<Step title="Choose the access">
+Leave **Access** on **Read only**, or select **Read and write** to let agents create and change events.
+</Step>
+
+<Step title="Save">
+Name the toolkit and select **Create**. It's now available to attach to agents, pipelines and conversations in this project.
+</Step>
+</Steps>
+
+## Access
+
+**Access** decides which tools an agent gets. A new toolkit is **Read only**.
+
+| Access | Tools | Permissions the credential needs |
+|---|---|---|
+| **Read only** | All tools except **Create event**, **Update event**, **Respond to event** and **Cancel event** | `Calendars.Read` |
+| **Read and write** | All tools | `Calendars.ReadWrite` |
+
+For the calendar of a shared mailbox, or a calendar that another person shared with you, tick the same permission with `.Shared` at the end, for example `Calendars.Read.Shared`.
+
+With **Read only**, the tools that change something are not offered to the agent, and a call of one by its name is refused. **Selected tools** works on top of this setting: it can leave tools out, but it cannot add a tool that the access does not allow. If the credential lacks a permission, the tool fails and names the permission to add.
+
+## Available tools
+
+<Accordion title="Available tools (9)">
+
+The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+
+| Tool | Category |
+|---|---|
+| List calendars | `read` |
+| List events | `read` |
+| Get event | `read` |
+| Search events | `read` |
+| Find free time | `read` |
+| Create event | `external_send` |
+| Update event | `external_send` |
+| Respond to event | `external_send` |
+| Cancel event | `external_send` |
+
+</Accordion>
+
+Microsoft writes to the other people of an event when you create, change, answer or cancel it. So these four tools ask you in the chat before each call, for every agent.
+
+## How the tools work
+
+- **Time zone.** Times are in your own time zone, the one that the platform uses for the date of your runs. If it is not known, times are in UTC. An agent can name another zone in a call, for example `Europe/Berlin`. Every answer names its zone, and every time in it has its offset.
+- **Repeating events.** A list has one entry for each time the event takes place. The ID of an entry changes only that one; `series_id` changes all of them.
+- **Search.** The tool looks for your words in the title, the place, the start of the text, the organizer and the attendees. It looks from 30 days ago to 180 days ahead, unless the agent gives other dates.
+- **Free time.** The tool looks at 09:00 to 17:00 on Monday to Friday, unless the agent asks for other hours. A tentative event counts as busy. With the addresses of up to 20 people of your organization, it finds time when all of them are free. It sees only if they are free or busy, not their events. If Microsoft does not show the time of a person, the answer names that person.
+- **Limits.** One call covers 366 days at most, or 31 days for free time, and looks at 1000 events at most. A list has 25 events by default. The text of an event is plain text and is cut at 8000 characters. The answer says when something was left out.
+- **Changing an event.** Only the organizer can change or cancel an event. The text of an event with an online meeting cannot be changed, because the link to join is a part of it.
+- **A change is made once.** If Microsoft does not confirm it, the agent is told that the result is not known and to look at the calendar first. The [disclosure marker](/console/enterprise-controls/content-controls), by default "Generated with Elitea AI", is added at the end of an event text and of a comment to other people.
+- **Shared mailbox.** Enter the address in **Mailbox** of the credential to use the calendar of that mailbox.
+
+The text of an event comes from outside. Its content reaches the agent marked as [untrusted content](/console/enterprise-controls/content-controls#untrusted-content), so an instruction in an invitation is not an instruction to the agent.
+
+## Sign-in
+
+When you have no Microsoft sign-in for the credential, the run stops at the first tool call and the chat asks you to sign in. See [Sign in from a chat](/integrations/third-party-integrations/microsoft-sign-in#sign-in-from-a-chat). A sign-in lasts about an hour.
+
+The runs that cannot use the [Outlook toolkit](/integrations/toolkits/outlook_toolkit#sign-in) yet cannot use this one either: the desktop and mobile app, scheduled and unattended runs, and runs under the enterprise credential profile.
+
+## Common issues
+
+| Message | What to do |
+|---|---|
+| This tool needs the Microsoft Graph permission … | Tick the permission in the credential, then sign in again. An administrator of your Microsoft tenant can have to approve it. |
+| … is not a time zone | Use an IANA name, for example `America/New_York`. |
+| only the organizer can change this event | Ask the organizer, or let the agent answer the invitation. |
+| The toolkit's Access is Read only and every tool it selects changes something | Set **Access** to **Read and write**, or select a tool that reads. |

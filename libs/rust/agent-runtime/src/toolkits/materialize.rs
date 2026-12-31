@@ -49,7 +49,9 @@ use super::families::index_tools::{
 use super::families::jira;
 use super::families::memory::{MemoryToolName, MemoryToolsetError, build_memory_toolset};
 use super::families::microsoft_delegated::config::{DelegatedConfigError, DelegatedToolkitConfig};
-use super::families::microsoft_delegated::toolset::DelegatedToolsetError;
+use super::families::microsoft_delegated::toolset::{
+    DelegatedToolsetError, MaterializedDelegatedToolset,
+};
 use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
 #[cfg(feature = "toolkit-sql")]
@@ -60,9 +62,9 @@ use super::families::testrail;
 use super::families::xray_cloud;
 use super::families::{
     aha, artifact, azure, azure_search, bitbucket, browser, carrier, elastic, figma, gcp, github,
-    gitlab, gitlab_org, google_places, keycloak, kubernetes, openapi, postman, rally,
-    report_portal, salesforce, service_now, sharepoint, slack, sonar, web, yagmail, zephyr,
-    zephyr_squad,
+    gitlab, gitlab_org, google_places, keycloak, kubernetes, openapi, outlook, outlook_calendar,
+    postman, rally, report_portal, salesforce, service_now, sharepoint, slack, sonar, web, yagmail,
+    zephyr, zephyr_squad,
 };
 #[cfg(feature = "toolkit-office")]
 use super::families::{docx, pptx, xlsx};
@@ -1079,6 +1081,8 @@ fn family_tool_catalog(tool_type: &str) -> Option<Vec<(&'static str, bool)>> {
             .iter()
             .map(|tool| (tool.as_str(), false))
             .collect(),
+        "outlook" => outlook::tools::tool_catalog(),
+        "outlook_calendar" => outlook_calendar::tools::tool_catalog(),
         "postman" => postman::tools::tool_catalog(),
         #[cfg(feature = "toolkit-office")]
         "pptx" => pptx::schema::tool_catalog(),
@@ -1694,18 +1698,17 @@ async fn materialize_family(
             materialized.delegated_authorization,
         ));
     }
-    if reference.tool_type() == "teams" {
+    if let Some((credential, build)) = delegated_family(reference.tool_type()) {
         let config = DelegatedToolkitConfig::parse(
-            "teams",
+            reference.tool_type(),
             name,
-            "teams_configuration",
+            credential,
             settings,
             delegated_tokens,
         )
         .map_err(delegated_config_error)?
         .with_toolkit_id(reference.tool_id());
-        let materialized = teams::tools::build_teams_toolset(name, config, policy)
-            .map_err(delegated_toolset_error)?;
+        let materialized = build(name, config, policy).map_err(delegated_toolset_error)?;
         return Ok((
             Arc::new(materialized.toolset),
             materialized.delegated_authorization,
@@ -2525,6 +2528,29 @@ const fn openapi_toolset_materialization_error(
     }
 }
 
+type BuildDelegatedToolset = fn(
+    &str,
+    DelegatedToolkitConfig,
+    &Arc<ToolAdmissionPolicy>,
+) -> Result<MaterializedDelegatedToolset, DelegatedToolsetError>;
+
+/// The types that act as the signed-in Microsoft person: the settings field of
+/// the credential, and the builder.
+fn delegated_family(toolkit_type: &str) -> Option<(&'static str, BuildDelegatedToolset)> {
+    match toolkit_type {
+        "outlook" => Some((
+            "outlook_configuration",
+            outlook::tools::build_outlook_toolset,
+        )),
+        "outlook_calendar" => Some((
+            "outlook_configuration",
+            outlook_calendar::tools::build_outlook_calendar_toolset,
+        )),
+        "teams" => Some(("teams_configuration", teams::tools::build_teams_toolset)),
+        _ => None,
+    }
+}
+
 const fn delegated_config_error(error: DelegatedConfigError) -> ToolsetMaterializationError {
     match error {
         DelegatedConfigError::CredentialMissing => {
@@ -2972,6 +2998,14 @@ mod materialize_matrix_tests {
                 // and the readers and upload still need the Office host.
                 "sharepoint",
                 json!({"sharepoint_configuration": {"client_id": "client-id", "client_secret": "secret", "site_url": "https://tenant.sharepoint.com/sites/default", "oauth_discovery_endpoint": "https://login.example.test/.well-known/openid-configuration", "configuration_uuid": "00000000-0000-4000-8000-000000000123", "scopes": ["Sites.Read.All"]}, "site_path": "teams/project"}),
+            ),
+            (
+                "outlook",
+                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Mail.Read"]}, "access": "read_write"}),
+            ),
+            (
+                "outlook_calendar",
+                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Calendars.Read"]}, "access": "read_write"}),
             ),
             (
                 // No delegated token: every tool asks for the sign-in.

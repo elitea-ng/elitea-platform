@@ -1,0 +1,99 @@
+---
+title: "Outlook"
+description: "Let an agent read your Outlook mail, or read and send it: the credential, the Access setting, the permissions each choice needs, the tools and their limits."
+---
+
+Read, search and watch the mail of your Microsoft 365 mailbox, and, when you allow it, send, reply, sort and delete. The tools act **as the person who runs the agent**, with that person's own Microsoft sign-in. It's listed under the **office** category in the toolkit type picker.
+
+## Prerequisites
+
+- A saved **`outlook`** credential, with the permissions in [Access](#access). See [Microsoft sign-in](/integrations/third-party-integrations/microsoft-sign-in) for how to create one and sign in.
+- A Microsoft 365 mailbox in Exchange Online. A mailbox on your own Exchange server does not work.
+
+## Connect the toolkit
+
+<Steps>
+<Step title="Open the toolkit type picker">
+In the left navigation, open **Toolkits**, then select **New**. Filter the type picker by the **office** category, or search for "Outlook".
+</Step>
+
+<Step title="Pick or create a credential">
+Choose an existing **outlook** credential, or select **Create credential** to add one without leaving the form.
+</Step>
+
+<Step title="Choose the access">
+Leave **Access** on **Read only**, or select **Read and write** to let agents send mail and change the mailbox.
+</Step>
+
+<Step title="Save">
+Name the toolkit and select **Create**. It's now available to attach to agents, pipelines and conversations in this project.
+</Step>
+</Steps>
+
+## Access
+
+**Access** decides which tools an agent gets. A new toolkit is **Read only**.
+
+| Access | Tools | Permissions the credential needs |
+|---|---|---|
+| **Read only** | All tools except **Send mail**, **Reply to message**, **Mark as read**, **Move message** and **Delete message** | `Mail.Read` |
+| **Read and write** | All tools | `Mail.ReadWrite` and `Mail.Send` |
+
+For a shared mailbox, tick the same permissions with `.Shared` at the end, for example `Mail.Read.Shared`.
+
+With **Read only**, the tools that change something are not offered to the agent, and a call of one by its name is refused. **Selected tools** works on top of this setting: it can leave tools out, but it cannot add a tool that the access does not allow. If a toolkit is **Read and write** and the credential lacks a permission, the tool fails and names the permission to add. Tick it in the credential, then sign in again.
+
+## Available tools
+
+<Accordion title="Available tools (12)">
+
+The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+
+| Tool | Category |
+|---|---|
+| List messages | `read` |
+| Get message | `read` |
+| Send mail | `external_send` |
+| Reply to message | `external_send` |
+| Mark as read | `write` |
+| List folders | `read` |
+| Move message | `write` |
+| Delete message | `delete` |
+| Search messages | `read` |
+| Check new messages | `read` |
+| Find new messages | `read` |
+| Get thread messages | `read` |
+
+</Accordion>
+
+**Send mail**, **Reply to message** and **Delete message** ask you in the chat before each call, for every agent.
+
+## How the tools work
+
+- **Folders.** Name a folder by its path (`Inbox/Projects`), its name, its ID, or a well-known name such as `inbox`, `sentitems` or `archive`. Use `all` to read the whole mailbox. If two folders have the same name, the tool lists their paths and you choose one.
+- **Limits.** One call looks at 1000 messages at most. A list shows a preview of 200 characters and 5 recipients per message. A message body is plain text and is cut at 8000 characters, or 2000 characters per message in a thread. The answer says when something was left out, and the agent can ask for more.
+- **New mail.** **Check new messages** and **Find new messages** return a watermark. An agent that passes it to the next call gets only the mail that arrived after it.
+- **Sending.** A mail is sent once. If Microsoft does not confirm it, the agent is told that the result is not known and to look in **Sent Items** first. The [disclosure marker](/console/enterprise-controls/content-controls), by default "Generated with Elitea AI", is added at the end of the text.
+- **Shared mailbox.** Enter the address in **Mailbox** of the credential. You need full access to that mailbox. A distribution list or a Microsoft 365 group has no mailbox of its own.
+- **Attachments.** The tools say whether a message has attachments. They do not read or send them.
+
+A mail is text from outside. Its content reaches the agent marked as [untrusted content](/console/enterprise-controls/content-controls#untrusted-content), so an instruction in a mail is not an instruction to the agent.
+
+## Sign-in
+
+When you have no Microsoft sign-in for the credential, the run stops at the first tool call and the chat asks you to sign in. See [Sign in from a chat](/integrations/third-party-integrations/microsoft-sign-in#sign-in-from-a-chat). A sign-in lasts about an hour.
+
+These runs cannot use the toolkit yet:
+
+- **Desktop and mobile app.** The Microsoft sign-in is part of the web app, and a sign-in there does not reach the other apps. The app says that the toolkit needs a sign-in; skip it, or run the agent on the web.
+- **Scheduled and unattended runs.** No person is there to sign in, so the run stops at the first call of one of these tools and does not go on.
+- **Runs under the enterprise credential profile.** The toolkit has no adapter for that profile yet, so it is not used, and the platform says why.
+
+## Common issues
+
+| Message | What to do |
+|---|---|
+| This tool needs the Microsoft Graph permission … | Tick the permission in the credential, then sign in again. An administrator of your Microsoft tenant can have to approve it. |
+| The Mailbox of the Outlook credential is not a mailbox the signed-in user can open | Clear **Mailbox** to use your own mailbox, or ask for full access to the shared one. |
+| The Default app of the toolkit's Microsoft credential cannot be used | Choose another app in the credential, or ask an administrator to check the app. |
+| The toolkit's Access is Read only and every tool it selects changes something | Set **Access** to **Read and write**, or select a tool that reads. |
