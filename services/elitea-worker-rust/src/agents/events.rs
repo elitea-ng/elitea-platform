@@ -3670,6 +3670,9 @@ impl AgentEventProjector {
             model_content
         };
         let (mut next_content, mut next_thinking) = self.take_turn_text();
+        // The text so far is a prefix of the text after the merge, in every
+        // branch of it: cutting back to these lengths undoes the merge.
+        let (content_before, thinking_before) = (next_content.len(), next_thinking.len());
         let (content_delta, thinking_delta) = match merge_turn_text(
             &mut next_content,
             &mut next_thinking,
@@ -3683,7 +3686,6 @@ impl AgentEventProjector {
             }
         };
 
-        let (content_before, thinking_before) = (next_content.len(), next_thinking.len());
         let tail = ModelTurnTail {
             event,
             timestamp,

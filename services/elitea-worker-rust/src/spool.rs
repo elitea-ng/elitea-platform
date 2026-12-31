@@ -366,25 +366,22 @@ impl EncryptedOutputSpool {
         self.put_entry(sequence, payload, true)
     }
 
-    /// Persist several frames, in the order given, with one directory sync for
-    /// the whole group (#4841). Each frame file is still synced on its own, so
-    /// a group of `n` frames costs `n + 1` syncs where `n` single puts cost
-    /// `3n`. The frames reach the directory in the order given, so after a
-    /// crash the directory holds a prefix of the group in sequence order,
-    /// whatever the filesystem did with the unsynced directory entries: a
-    /// frame whose entry did not survive is not there at all, never partial.
+    /// Persist one frame with two syncs instead of three (#4841): the file, and
+    /// the directory once after the link and after the removal of the
+    /// temporary name. [`Self::put`] syncs the directory after each of those.
+    ///
+    /// The one directory sync comes last, so it covers both changes. Before
+    /// it, a power loss may leave the temporary name beside the final one or
+    /// instead of it; the next open sweeps one such name (see
+    /// `clean_incomplete_temps`), and a frame is never partial. This is only
+    /// used for the one frame the output session holds, so there is never
+    /// more than one temporary name to sweep.
     ///
     /// # Errors
     ///
-    /// The same as [`Self::put`]; a failure leaves the frames before it in
-    /// place (each is a complete frame) and none after it.
-    pub fn put_group(&mut self, frames: &[(NonZeroU64, &[u8])]) -> Result<(), SpoolError> {
-        for (sequence, payload) in frames {
-            self.put_entry(*sequence, payload, false)?;
-        }
-        if frames.is_empty() {
-            return Ok(());
-        }
+    /// The same as [`Self::put`].
+    pub fn put_deferred(&mut self, sequence: NonZeroU64, payload: &[u8]) -> Result<(), SpoolError> {
+        self.put_entry(sequence, payload, false)?;
         sync_directory(&self.directory)
     }
 
@@ -1608,55 +1605,68 @@ mod tests {
     }
 
     #[test]
-    fn a_group_put_syncs_each_file_and_the_directory_once_and_keeps_the_order() {
+    fn a_deferred_put_costs_two_syncs_where_a_put_costs_three() {
         let base = std::env::temp_dir().canonicalize().expect("temporary root");
         let temporary = tempfile::tempdir_in(base).expect("temporary output root");
         let mut spool = open_spool(temporary.path());
-        let payloads: Vec<(std::num::NonZeroU64, Vec<u8>)> = (1..=3_u64)
-            .map(|index| {
-                (
-                    std::num::NonZeroU64::new(index).expect("nonzero"),
-                    format!("frame-{index}").into_bytes(),
-                )
-            })
-            .collect();
-        let group: Vec<(std::num::NonZeroU64, &[u8])> = payloads
-            .iter()
-            .map(|(sequence, payload)| (*sequence, payload.as_slice()))
-            .collect();
-        let group_syncs = syncs_of(|| spool.put_group(&group).expect("group put"));
-        // One file sync per frame and one directory sync for the group.
-        assert_eq!(group_syncs, 4);
+        let one = std::num::NonZeroU64::new(1).expect("nonzero");
+        let two = std::num::NonZeroU64::new(2).expect("nonzero");
+        assert_eq!(
+            syncs_of(|| spool.put_deferred(one, b"frame-1").expect("deferred put")),
+            2
+        );
+        assert_eq!(syncs_of(|| spool.put(two, b"frame-2").expect("put")), 3);
         let restored = spool.pending().expect("pending frames");
         let sequences: Vec<u64> = restored.iter().map(|frame| frame.sequence.get()).collect();
-        assert_eq!(sequences, [1, 2, 3]);
-        for (frame, (_, payload)) in restored.iter().zip(&payloads) {
-            assert_eq!(&frame.payload, payload);
-        }
-
-        // The same three frames put one at a time cost three syncs each.
-        let other = tempfile::tempdir_in(std::env::temp_dir().canonicalize().expect("root"))
-            .expect("second root");
-        let mut single = open_spool(other.path());
-        let single_syncs = syncs_of(|| {
-            for (sequence, payload) in &payloads {
-                single.put(*sequence, payload).expect("single put");
-            }
-        });
-        assert_eq!(single_syncs, 9);
-        assert!(group_syncs < single_syncs);
+        assert_eq!(sequences, [1, 2]);
+        assert_eq!(restored[0].payload, b"frame-1");
     }
 
     #[test]
-    fn a_group_put_is_idempotent_and_an_empty_group_syncs_nothing() {
+    fn a_deferred_put_is_idempotent_and_refuses_a_changed_frame() {
         let base = std::env::temp_dir().canonicalize().expect("temporary root");
         let temporary = tempfile::tempdir_in(base).expect("temporary output root");
         let mut spool = open_spool(temporary.path());
-        assert_eq!(syncs_of(|| spool.put_group(&[]).expect("empty group")), 0);
         let sequence = std::num::NonZeroU64::new(1).expect("nonzero");
-        spool.put_group(&[(sequence, b"same")]).expect("first");
-        spool.put_group(&[(sequence, b"same")]).expect("repeat");
-        assert!(spool.put_group(&[(sequence, b"other")]).is_err());
+        spool.put_deferred(sequence, b"same").expect("first");
+        spool.put_deferred(sequence, b"same").expect("repeat");
+        assert!(spool.put_deferred(sequence, b"other").is_err());
         assert_eq!(spool.pending().expect("pending").len(), 1);
+    }
+
+    /// After a power loss the temporary name may be back beside the final
+    /// one. Opening the spool sweeps it, and the frame is still there.
+    #[test]
+    fn a_temporary_name_left_beside_a_deferred_frame_is_swept_on_open() {
+        let base = std::env::temp_dir().canonicalize().expect("temporary root");
+        let temporary = tempfile::tempdir_in(base).expect("temporary output root");
+        let sequence = std::num::NonZeroU64::new(1).expect("nonzero");
+        {
+            let mut spool = open_spool(temporary.path());
+            spool
+                .put_deferred(sequence, b"frame")
+                .expect("deferred put");
+        }
+        let directories: Vec<_> = std::fs::read_dir(temporary.path())
+            .expect("root")
+            .flatten()
+            .collect();
+        assert_eq!(directories.len(), 1);
+        let directory = directories[0].path();
+        let frame = std::fs::read_dir(&directory)
+            .expect("spool directory")
+            .flatten()
+            .next()
+            .expect("the frame")
+            .path();
+        std::fs::hard_link(
+            &frame,
+            directory.join(".tmp-00112233445566778899aabbccddeeff"),
+        )
+        .expect("the temporary name reappears");
+        let mut spool = open_spool(temporary.path());
+        let restored = spool.pending().expect("pending after the sweep");
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].payload, b"frame");
     }
 }

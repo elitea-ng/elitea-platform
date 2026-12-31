@@ -9904,12 +9904,12 @@ mod delta_batching {
         assert_eq!(state.sends.load(Ordering::SeqCst), 2);
     }
 
-    /// The crash contract (#4841): text still held when the worker dies is
-    /// lost, and nothing else. What was sent is a contiguous prefix of the
-    /// stream; no frame of the held text exists, in the spool or on the wire,
-    /// so a recovery claim never sees a part of it.
+    /// What the crash contract rests on (#4841): text still held when the
+    /// publisher goes away exists nowhere. What was sent is a contiguous
+    /// prefix of the stream, and no frame of the held text exists, in the
+    /// spool or on the wire. (Recovery itself is not run here.)
     #[tokio::test(start_paused = true)]
-    async fn a_crash_loses_only_the_text_that_was_held() {
+    async fn held_text_is_neither_sent_nor_spooled_when_the_publisher_is_dropped() {
         let (state, temporary, verified, mut publisher) =
             batching_publisher(DeltaBatching::new(100, 4096), 4).await;
         for piece in ["a", "b", "c"] {
@@ -9931,5 +9931,76 @@ mod delta_batching {
             .map(|directory| std::fs::read_dir(directory.path()).map_or(0, Iterator::count))
             .sum();
         assert_eq!(spooled, 0, "no held text reached the spool");
+    }
+
+    /// A stop or a deadline refuses the frame that carried the older text. The
+    /// text behind it is dropped, and the terminal can still be bound.
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_batch_drops_the_text_behind_it_and_the_terminal_still_goes() {
+        let state = FakeProgressState::new(
+            [
+                LiveProgressAction::Acknowledge,
+                LiveProgressAction::RejectCancellation,
+            ],
+            [],
+        );
+        *state.batching.lock().expect("batching") = DeltaBatching::new(100, 512);
+        let (_temporary, verified, mut publisher) =
+            fresh_progress_publisher(Arc::clone(&state), 2).await;
+        let big = "x".repeat(300);
+        publisher
+            .publish(&verified, delta("a"), NOW)
+            .await
+            .expect("first delta");
+        assert_eq!(
+            publisher
+                .publish(&verified, delta(&big), NOW + 1)
+                .await
+                .expect("held"),
+            AgentProgressPublishOutcome::Held
+        );
+        assert_eq!(
+            publisher
+                .publish(&verified, delta(&big), NOW + 2)
+                .await
+                .expect("the flush is refused"),
+            AgentProgressPublishOutcome::Rejected { sequence: 6 }
+        );
+        assert!(publisher.held_deadline().is_none(), "nothing stays held");
+        publisher
+            .settle_held_before_terminal(&verified)
+            .await
+            .expect("a stop is not recovery-required");
+    }
+
+    /// The same when the refused frame is the one the timer sent.
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_timer_flush_does_not_block_the_terminal() {
+        let state = FakeProgressState::new(
+            [
+                LiveProgressAction::Acknowledge,
+                LiveProgressAction::RejectCancellation,
+            ],
+            [],
+        );
+        *state.batching.lock().expect("batching") = DeltaBatching::new(100, 512);
+        let (_temporary, verified, mut publisher) =
+            fresh_progress_publisher(Arc::clone(&state), 2).await;
+        for piece in ["a", "b", "c"] {
+            publisher
+                .publish(&verified, delta(piece), NOW)
+                .await
+                .expect("delta");
+        }
+        tokio::time::advance(Duration::from_millis(100)).await;
+        assert_eq!(
+            publisher.flush_held(&verified).await.expect("flush"),
+            Some(AgentProgressPublishOutcome::Rejected { sequence: 6 })
+        );
+        assert!(publisher.held_deadline().is_none());
+        publisher
+            .settle_held_before_terminal(&verified)
+            .await
+            .expect("a stop is not recovery-required");
     }
 }

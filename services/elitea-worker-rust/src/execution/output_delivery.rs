@@ -941,7 +941,11 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         let Some(outgoing) = self.batcher.take_held() else {
             return Ok(None);
         };
-        self.send_text_frame(verified, outgoing).await.map(Some)
+        let outcome = self.send_text_frame(verified, outgoing).await?;
+        if matches!(outcome, AgentProgressPublishOutcome::Rejected { .. }) {
+            self.batcher.discard();
+        }
+        Ok(Some(outcome))
     }
 
     fn ensure_open(&self) -> Result<(), AgentProgressPublishError> {
@@ -999,7 +1003,13 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         let mut last = AgentProgressPublishOutcome::Held;
         if let Some(flush) = flush {
             match self.send_text_frame(verified, *flush).await {
-                Ok(outcome @ AgentProgressPublishOutcome::Rejected { .. }) => return Ok(outcome),
+                Ok(outcome @ AgentProgressPublishOutcome::Rejected { .. }) => {
+                    // Main rejected the run (a stop or a deadline): the delta
+                    // behind it is dropped, not held. Held text would block
+                    // the terminal, which must still be delivered.
+                    self.batcher.discard();
+                    return Ok(outcome);
+                }
                 Ok(outcome) => last = outcome,
                 Err(error) => {
                     // The delta behind the failed batch is not lost: it is
@@ -1181,10 +1191,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         Box::pin(async move {
             // Text still held goes out before the terminal, in its place in
             // the sequence: the terminal never overtakes streamed text (#4841).
-            if let Err(error) = self.flush_held(verified).await {
-                self.close_live().await;
-                return Err(terminal_error_of_flush(error));
-            }
+            self.settle_held_before_terminal(verified).await?;
             let Self {
                 cursor,
                 result_binding,
@@ -1269,6 +1276,31 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
                 frame,
             })
         })
+    }
+
+    /// Deal with the text still held when the terminal is about to be bound.
+    ///
+    /// After a rejection (a stop or a deadline) the run is over: the held text
+    /// is dropped and the terminal is delivered. Any other failure to send the
+    /// text leaves a frame whose delivery is unknown, and the terminal cannot
+    /// be bound safely behind it.
+    async fn settle_held_before_terminal(
+        &mut self,
+        verified: &VerifiedAgentCommand,
+    ) -> Result<(), FreshAgentTerminalError> {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.rejection.is_some())
+        {
+            self.batcher.discard();
+            return Ok(());
+        }
+        if let Err(error) = self.flush_held(verified).await {
+            self.close_live().await;
+            return Err(terminal_error_of_flush(error));
+        }
+        Ok(())
     }
 
     /// Publish a frame that is not a text delta: the text held before it goes

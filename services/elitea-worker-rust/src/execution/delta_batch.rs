@@ -239,6 +239,14 @@ impl DeltaBatcher {
         self.take_held().map(Box::new)
     }
 
+    /// Drop the held text and end the stretch. Used when Main rejected a frame
+    /// (a stop or a deadline): the run is over, and text that would follow the
+    /// rejected frame can never be published.
+    pub(crate) fn discard(&mut self) {
+        self.held = None;
+        self.stretch_open = false;
+    }
+
     /// A frame that is not a delta is about to be sent: the stretch ends.
     pub(crate) fn end_stretch(&mut self) {
         self.stretch_open = false;

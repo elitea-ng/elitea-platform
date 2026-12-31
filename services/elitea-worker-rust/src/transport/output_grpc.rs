@@ -989,8 +989,8 @@ impl<S: OutputStreamIo> OutputSession<S> {
         }
     }
 
-    /// Write the held batch to the spool, as one group with one directory
-    /// sync. Nothing is held, nothing happens.
+    /// Write the held batch to the spool with one directory sync. When
+    /// nothing is held, nothing happens.
     async fn persist_deferred(&mut self) -> Result<(), OutputGrpcError> {
         let Some(held) = self.deferred.take() else {
             return Ok(());
@@ -998,7 +998,7 @@ impl<S: OutputStreamIo> OutputSession<S> {
         let DeferredFrame {
             sequence, encoded, ..
         } = held;
-        self.with_spool(move |spool| spool.put_group(&[(sequence, encoded.as_slice())]))
+        self.with_spool(move |spool| spool.put_deferred(sequence, encoded.as_slice()))
             .await
     }
 
@@ -4750,6 +4750,7 @@ pub(crate) mod tests {
         root: std::path::PathBuf,
         acknowledgements: mpsc::Sender<ExecutionOutputAckV1>,
         wrote: Arc<Notify>,
+        shutdown: watch::Sender<bool>,
         task: tokio::task::JoinHandle<Result<u64, OutputGrpcError>>,
     }
 
@@ -4769,10 +4770,10 @@ pub(crate) mod tests {
         let mut session = OutputSession::open(io, spool_of(&root, "execution-1"), settings)
             .await
             .expect("session");
+        let (shutdown, mut receiver) = watch::channel(false);
         let task = tokio::spawn(async move {
-            let (_keep, mut shutdown) = watch::channel(false);
             session
-                .send_with_shutdown(frame(1, false), true, &mut shutdown)
+                .send_with_shutdown(frame(1, false), true, &mut receiver)
                 .await
         });
         DeferredRun {
@@ -4780,6 +4781,7 @@ pub(crate) mod tests {
             root,
             acknowledgements,
             wrote,
+            shutdown,
             task,
         }
     }
@@ -4835,11 +4837,31 @@ pub(crate) mod tests {
             acknowledgements,
             wrote,
             task,
+            ..
         } = deferred_run().await;
         wrote.notified().await;
         assert_eq!(spooled_entries(&root), 0);
         drop(acknowledgements);
         assert!(task.await.expect("task").is_err());
         assert_eq!(spooled_entries(&root), 1, "the lost frame is durable");
+    }
+
+    /// A shutdown before the ACK writes the frame too: the ACK may never
+    /// come, and the frame is what a recovery claim would replay.
+    #[tokio::test]
+    async fn a_deferred_frame_is_written_when_the_session_shuts_down_before_its_ack() {
+        let DeferredRun {
+            _temp,
+            root,
+            acknowledgements: _acknowledgements,
+            wrote,
+            shutdown,
+            task,
+        } = deferred_run().await;
+        wrote.notified().await;
+        assert_eq!(spooled_entries(&root), 0);
+        shutdown.send(true).expect("shutdown");
+        assert!(task.await.expect("task").is_err());
+        assert_eq!(spooled_entries(&root), 1, "the frame is durable");
     }
 }
