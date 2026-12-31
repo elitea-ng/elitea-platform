@@ -11,4 +11,4 @@ A client that is told to wait, for example after a "too many requests" answer, n
 
 For operators: the new chart value `subapps.pinNodes` (off by default) stops the cluster autoscaler from moving DeepWiki and Inventory pods to pack nodes, and the scaling guide now states the ceiling of one team's governed credential use, about 400 redemptions per second per team on one measured machine, and its metric.
 
-The GKE example values (`values-gke.yaml`) now size the web pods: 200m CPU and 128Mi of memory each, 4 to 12 pods, a readiness timeout of 3 seconds and a 10-second drain. These are estimates until the load test confirms them, and the file now reserves 5 vCPU and 10 GiB. The default chart is unchanged.
+The GKE example values (`values-gke.yaml`) now size the web pods: 200m CPU and 128Mi of memory each, 4 to 12 pods, a readiness and a liveness timeout of 3 seconds and a 10-second drain. These are estimates until the load test confirms them, and the file now reserves 5 vCPU and 10 GiB. The default chart is unchanged.

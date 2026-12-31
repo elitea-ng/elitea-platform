@@ -6357,6 +6357,10 @@ web:
       path: /app/index.html
       periodSeconds: 20
       failureThreshold: 3
+      # Unset leaves the Kubernetes default of 1 second. values-gke.yaml sets 3:
+      # a pod that is busy serving assets and misses a 1-second answer three
+      # times in a row is restarted, which takes its connections with it.
+      # timeoutSeconds: 3
     readiness:
       path: /app/index.html
       periodSeconds: 10

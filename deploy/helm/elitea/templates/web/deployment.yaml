@@ -76,6 +76,9 @@ spec:
               port: http
             periodSeconds: {{ .Values.web.probes.liveness.periodSeconds }}
             failureThreshold: {{ .Values.web.probes.liveness.failureThreshold }}
+            {{- with .Values.web.probes.liveness.timeoutSeconds }}
+            timeoutSeconds: {{ . }}
+            {{- end }}
           readinessProbe:
             httpGet:
               path: {{ .Values.web.probes.readiness.path }}

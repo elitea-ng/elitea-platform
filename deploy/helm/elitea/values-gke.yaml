@@ -431,6 +431,10 @@ web:
             value: 1
             periodSeconds: 60
   probes:
+    liveness:
+      # ESTIMATE. The same default of 1 second, and a restart (not only a
+      # withdrawal from the Service) after three misses.
+      timeoutSeconds: 3
     readiness:
       # ESTIMATE. The Kubernetes default is 1 second, which a pod that is busy
       # serving assets can miss and be taken out of the Service.

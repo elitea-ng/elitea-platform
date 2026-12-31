@@ -193,6 +193,8 @@ else:
         problems.append("the web HPA has no behavior.scaleDown")
     if c["readinessProbe"].get("timeoutSeconds") != 3:
         problems.append("the web readiness probe has no timeoutSeconds 3")
+    if c["livenessProbe"].get("timeoutSeconds") != 3:
+        problems.append("the web liveness probe has no timeoutSeconds 3")
     pre = " ".join(c["lifecycle"]["preStop"]["exec"]["command"])
     if "sleep 10" not in pre:
         problems.append(f"the web preStop does not sleep 10 seconds: {pre}")
@@ -202,7 +204,7 @@ for p in problems:
     print("FAIL: " + p, file=sys.stderr)
 sys.exit(1 if problems else 0)
 PY
-echo "  web asks for at least 200m / 128Mi; HPA 4..12 with behavior; readiness 3 s; preStop 10 s"
+echo "  web asks for at least 200m / 128Mi; HPA 4..12 with behavior; readiness and liveness 3 s; preStop 10 s"
 
 echo "== the chart's own web values are unchanged (values-gke.yaml without its web block)"
 # The bare chart cannot render without the operator's values, so the same
@@ -225,6 +227,8 @@ if web["resources"] != {"requests": {"cpu": "50m", "memory": "64Mi"}, "limits": 
     problems.append(f"the default web resources changed: {web['resources']}")
 if "timeoutSeconds" in web["readinessProbe"]:
     problems.append("the default web readiness probe has a timeoutSeconds")
+if "timeoutSeconds" in web["livenessProbe"]:
+    problems.append("the default web liveness probe has a timeoutSeconds")
 if web["readinessProbe"]["httpGet"]["path"] != "/app/index.html":
     problems.append("the default web readiness path changed")
 if (hpa["minReplicas"], hpa["maxReplicas"]) != (2, 6) or "behavior" in hpa:
