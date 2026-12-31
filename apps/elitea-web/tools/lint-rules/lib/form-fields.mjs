@@ -11,7 +11,7 @@
 export const INPUT_PARTS = new Set(['TextField', 'InputBase', 'Input', 'OutlinedInput', 'FilledInput']);
 
 /** The imported name of a specifier; null for a type-only one and for a namespace. */
-function importedName(spec) {
+export function importedName(spec) {
   if (spec.importKind === 'type' || spec.type === 'ImportNamespaceSpecifier') return null;
   if (spec.type === 'ImportDefaultSpecifier') return 'default';
   return spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.value;

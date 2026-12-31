@@ -8,13 +8,16 @@
  *   raw-field          an HTML select, textarea or text input, also by `component`
  *   form-section-copy  a block whose first element is a Typography with
  *                      `component` h2 to h4 and which holds two or more fields
- *                      (a heading known by its `variant` gave false findings)
+ *                      (a heading known by its `variant` gave false findings);
+ *                      the fields of a FormSection or of a section inside the
+ *                      block belong to that section, not to the block
  *
- * A search field is not counted here: elitea/search-input counts it. The limits
+ * A search field that elitea/search-input counts is not counted here; one drawn
+ * through `component` is a raw-field, because that rule does not read it. The limits
  * are those of ../lib/form-fields.mjs, and a `component` that a condition chooses
  * is not read. shared/ui is exempt in the ratchet config.
  */
-import { INPUT_PARTS, carriesSearch, muiNames, unwrap } from '../lib/form-fields.mjs';
+import { INPUT_PARTS, carriesSearch, importedName, muiNames, unwrap } from '../lib/form-fields.mjs';
 
 const EXTEND = 'in shared/ui';
 const MESSAGES = {
@@ -44,6 +47,7 @@ const SHARED_FIELDS = new Set([
   'BaseSwitch',
   'BaseCheckbox',
 ]);
+const SHARED_SECTION = 'FormSection';
 const SHARED_UI_RE = /(^|\/)shared\/ui(\/|$)/;
 const NOT_TEXT = new Set([
   'file',
@@ -96,7 +100,14 @@ export const formPart = {
   },
   create(context) {
     const mui = muiNames(MUI_PARTS);
-    const shared = new Set();
+    const shared = new Map();
+    const sharedSpaces = new Set();
+
+    /** The component of shared/ui that a JSX name draws, or undefined. */
+    const sharedPart = (name) => {
+      if (name.type === 'JSXIdentifier') return shared.get(name.name);
+      return name.type === 'JSXMemberExpression' && sharedSpaces.has(name.object.name) ? name.property.name : undefined;
+    };
 
     /** The kind of a field that goes past shared/ui, or null. */
     const kindOf = (element) => {
@@ -111,18 +122,23 @@ export const formPart = {
       if (INPUT_PARTS.has(part)) return 'mui-field';
       const tag = tagOf(element);
       if (tag === 'select' || tag === 'textarea') return 'raw-field';
-      if (tag !== 'input' || isSearch || hasValue(element, 'type', (value) => NOT_TEXT.has(value))) return null;
+      if (tag !== 'input') return null;
+      // search-input reads the name of the element, not its `component`.
+      if (isSearch && element.name.name === 'input') return null;
+      if (hasValue(element, 'type', (value) => NOT_TEXT.has(String(value).toLowerCase()))) return null;
       return 'raw-field';
     };
     const isField = (element) =>
       kindOf(element) !== null ||
       mui.partOf(element.name) === 'Autocomplete' ||
-      (element.name.type === 'JSXIdentifier' && shared.has(element.name.name));
+      SHARED_FIELDS.has(sharedPart(element.name));
 
-    /** How many fields a tree of JSX holds, also inside conditions and callbacks. */
+    /** How many fields a tree of JSX holds, also inside conditions and callbacks; a section in it keeps its own. */
     const fieldsIn = (node) => {
       if (Array.isArray(node)) return node.reduce((sum, child) => sum + fieldsIn(child), 0);
       if (typeof node?.type !== 'string') return 0;
+      if (node.type === 'JSXElement' && (sharedPart(node.openingElement.name) === SHARED_SECTION || isSection(node)))
+        return 0;
       const own = node.type === 'JSXElement' && isField(node.openingElement) ? 1 : 0;
       return Object.entries(node).reduce((sum, [key, child]) => (key === 'parent' ? sum : sum + fieldsIn(child)), own);
     };
@@ -130,7 +146,7 @@ export const formPart = {
       node?.type === 'JSXElement' &&
       mui.partOf(node.openingElement.name) === 'Typography' &&
       HEADING_RE.test(tagOf(node.openingElement) ?? '');
-    const isSection = ({ openingElement: element, children }) => {
+    const readSection = ({ openingElement: element, children }) => {
       const isBlock = BLOCK_PARTS.has(mui.partOf(element.name)) || element.name.name === 'section';
       if (!isBlock || tagOf(element) === 'li') return false;
       // A comment in JSX is an empty expression, not a child.
@@ -141,6 +157,12 @@ export const formPart = {
       );
       return isHeading(first) && fieldsIn(children) >= 2;
     };
+    // Each block is read once: every block around it asks for the same answer.
+    const sections = new WeakMap();
+    const isSection = (node) => {
+      if (!sections.has(node)) sections.set(node, readSection(node));
+      return sections.get(node);
+    };
 
     const report = (node, kind) => context.report({ node, message: `[${kind}] R-T17: ${MESSAGES[kind]}` });
     return {
@@ -148,7 +170,8 @@ export const formPart = {
         mui.bind(node);
         if (node.importKind === 'type' || !SHARED_UI_RE.test(node.source.value)) return;
         for (const spec of node.specifiers) {
-          if (spec.type === 'ImportSpecifier' && SHARED_FIELDS.has(spec.imported.name)) shared.add(spec.local.name);
+          if (spec.type === 'ImportNamespaceSpecifier') sharedSpaces.add(spec.local.name);
+          else shared.set(spec.local.name, importedName(spec));
         }
       },
       JSXElement(node) {
