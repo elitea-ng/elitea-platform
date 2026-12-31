@@ -807,9 +807,12 @@ async fn the_bound_is_read_through_an_index_condition_on_one_thread() {
         .lines()
         .find(|line| line.contains("Index Cond"))
         .unwrap_or_default();
+    // The index of UNIQUE (..., thread_id, save_ordinal), read backwards. The
+    // plan has no sort, so the index itself gives the newest row first.
     assert!(
-        ledger_plan.contains("Index Scan using agent_graph_checkpoints_thread_order_idx")
-            && index_cond.contains("thread_id ="),
+        ledger_plan.contains("Index Scan Backward using")
+            && index_cond.contains("thread_id =")
+            && !ledger_plan.contains("Sort"),
         "{ledger_plan}"
     );
     assert!(!ledger_plan.contains("Seq Scan"), "{ledger_plan}");
