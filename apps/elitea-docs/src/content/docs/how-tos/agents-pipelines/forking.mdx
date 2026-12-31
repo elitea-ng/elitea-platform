@@ -1,34 +1,40 @@
 ---
-title: "Fork an agent or toolkit"
-description: "Copy an agent, pipeline or toolkit into another project you have access to, without downloading a file."
+title: "Fork an agent or pipeline"
+description: "Copy an agent or pipeline into another project you can create in, without downloading a file."
 ---
 
-Forking copies an agent, pipeline or toolkit into a different project in place — no file download or upload, unlike export/import.
+Forking copies an agent or pipeline into a different project in place — no file download or upload, unlike export/import.
 
 ## When to fork instead of exporting
 
-Use fork when you're moving an entity between projects you already have access to — for example, taking a working agent from a private project into a shared team project, or copying a public agent from the catalogue into your own project so you can customize it. Use [import and export](/how-tos/agents-pipelines/import-export) instead when the destination is a different deployment entirely, or when you want a file you can archive, review, or send to someone outside the platform.
+Use fork when you're moving an entity between projects you already have access to — for example, taking a working agent from a private project into a shared team project, or copying a public agent from the catalogue into your own project so you can customize it. Use [import and export](/how-tos/agents-pipelines/import-export) instead when the destination is a different deployment entirely, when you want a file you can archive, review, or send to someone outside the platform, or when you want a copy in the same project. Fork never offers the project you are in.
 
 <Steps>
 <Step title="Select a version">
 Open the agent or pipeline and select the version you want to copy — only the currently selected version is forked, with the sub-agents and toolkits that this version uses.
 </Step>
 <Step title="Open Fork">
-Click the toolbar's three-dot menu and choose **Fork**.
+Click the toolbar's three-dot menu and choose **Fork**. The dialog reads what the fork carries when it opens, so it shows the Editor notes you saved last.
 </Step>
 <Step title="Choose a target project">
-In the dialog, pick the destination project. The dialog also shows the open version's **Editor notes**, read-only, when it has any. You need fork permission there. If the agent uses other agents as nested toolkits, those are forked alongside it into the same target project.
+No project is chosen at first, and **Fork** stays off until you choose one. The list holds only the projects where you can create agents, and never the project the agent is in. If there is none, the dialog says so.
+</Step>
+<Step title="Check what is copied">
+Below the project, the dialog lists what the fork carries: the **Editor notes** (read-only), the **Nested agents and pipelines**, the **Toolkits** and the **Skills**. A line says how many skills are selected, for example "2 of 2 skills selected". Untick a skill of the agent you fork if you do not want it in the copy. The copy then has no link to that skill. Nested agents and pipelines are copied with all their skills.
 </Step>
 <Step title="Fork">
-Confirm. Elitea copies the entity into the target project and takes you to it there.
+Click **Fork**. Elitea copies the entity into the target project. If the fork has skills or toolkits, you also need permission to create skills and toolkits in the target project, or Elitea refuses the fork.
+</Step>
+<Step title="Fork Complete">
+The dialog stays open and shows **Fork Complete**. It lists the agents, pipelines, skills and toolkits that were created, and what could not be copied, with the reason. It also says how many toolkits need their credentials entered again. Click **Got it** to open the copy in the target project.
 </Step>
 </Steps>
 
 <Screenshot id="fork-agent-dialog" alt="Fork dialog with target project selector" />
 
-The original model is kept if it's available in the destination project; otherwise the fork falls back to a model that is. Toolkit credentials are never copied — reconfigure them manually in the target project after forking. An agent's [avatar pack](/menus/agents#avatar) is copied with its files into the target project.
+The original model is kept if it's available in the destination project; otherwise the fork falls back to a model that is. Toolkit credentials are never copied — enter them again in the target project after forking. An agent's [avatar pack](/menus/agents#avatar) is copied with its files into the target project.
 
-Toolkits can be forked the same way from their own three-dot menu.
+If the agent itself could not be copied, the dialog says "The main entity was not copied", lists the reasons, and the button only closes it.
 
 ## Guides and references
 
@@ -37,5 +43,5 @@ Toolkits can be forked the same way from their own three-dot menu.
 - [Toolkits overview](/menus/toolkits)
 
 <Note>
-Forking creates an independent copy — the fork and the original aren't linked afterward, so a later change to either one doesn't affect the other.
+Forking creates an independent copy — the fork and the original aren't linked afterward, so a later change to either one doesn't affect the other. The copy's **Information** panel does show the name of the agent it was forked from.
 </Note>
