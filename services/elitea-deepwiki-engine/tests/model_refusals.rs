@@ -161,26 +161,136 @@ async fn a_refused_question_says_whose_limit_it_was_and_asks_once() {
     }
 }
 
+fn embedder_of(base: &str) -> Embedder {
+    Embedder::client(EmbeddingClient::new(
+        transport(),
+        settings(base),
+        "text-embedding",
+        EmbeddingOptions::default(),
+    ))
+}
+
+/// A refused embedding model is not a refused question: no vectors, the
+/// word search, and the model is not asked a second time (#5006).
 #[tokio::test]
-async fn a_refused_query_embedding_ends_the_question_and_is_not_repeated() {
-    for (scope, kind, _) in KINDS {
+async fn a_refused_query_embedding_gives_no_vectors_and_is_not_repeated() {
+    for (scope, _, _) in KINDS {
         let (calls, base) = refusing_gateway(scope).await;
-        let embedder = Embedder::Client(EmbeddingClient::new(
-            transport(),
-            settings(&base),
-            "text-embedding",
-            EmbeddingOptions::default(),
-        ));
+        let embedder = embedder_of(&base);
         let stop = StopSignal::default();
         let texts = ["a", "b"].map(str::to_owned);
-        let error = filter(&embedder, "q", &texts, 2, &stop)
-            .await
-            .expect_err("a refusal is not a lexical search");
-        let expected = sentence(FinalRefusal::Budget(kind));
-        // The client's own text is kept here; the question's top says it.
-        let said = elitea_deepwiki_engine::llm::refusal_text::in_plain_words(error);
-        assert_eq!(said.message, expected, "{scope}");
+        for _ in 0..3 {
+            let kept = filter(&embedder, "q", &texts, 2, &stop)
+                .await
+                .expect("a refusal is no failure of the question");
+            assert_eq!(kept, None, "{scope}: no re-ranking");
+        }
         assert_eq!(calls.load(Ordering::SeqCst), 1, "{scope}: asked once");
+        assert_eq!(
+            embedder.query("q", &stop).await,
+            Ok(None),
+            "{scope}: no vector"
+        );
+    }
+}
+
+/// A gateway that answers the chat model and refuses the embedding model
+/// with `status`: the calls it was asked, by kind.
+async fn half_refusing_gateway(status: u16) -> (Arc<AtomicUsize>, String) {
+    let embeddings = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .fallback(
+            move |State(calls): State<Arc<AtomicUsize>>, request: Request<Body>| async move {
+                assert!(
+                    request.uri().path().ends_with("/embeddings"),
+                    "only the embedding model is asked here: {}",
+                    request.uri()
+                );
+                calls.fetch_add(1, Ordering::SeqCst);
+                Response::builder()
+                    .status(status)
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"error": {"message": "refused", "type": "refused"}}).to_string(),
+                    ))
+                    .unwrap_or_default()
+            },
+        )
+        .with_state(Arc::clone(&embeddings));
+    let app = with_model_service(app, "/gw/v1");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (embeddings, format!("http://{address}/gw"))
+}
+
+/// The owner's rule: a guard of ours never turns a question that would end
+/// with an answer into a failure. The embedding model is refused (HTTP 401,
+/// 403 or the provider's quota) and the chat model still answers: the
+/// question is answered by word search, the embedding model is asked once
+/// although the model searched twice, and the steps say so once.
+#[tokio::test]
+async fn a_refused_embedding_model_does_not_end_a_question_the_chat_model_answers() {
+    for status in [401, 402, 403] {
+        let (embeddings, base) = half_refusing_gateway(status).await;
+        let embedder = embedder_of(&base);
+        let search = |id: &str| json!({"id": id, "name": "search_docs", "arguments": {"query": "notes", "k": 3}});
+        let script = json!([
+            {"content": "", "tool_calls": [search("c1")]},
+            {"content": "", "tool_calls": [search("c2")]},
+            {"content": "Notes are stored in files."},
+        ]);
+        let spec = ask::ask_spec(
+            &request(),
+            None,
+            "gpt-4o",
+            false,
+            true,
+            Limits::default(),
+            clock(),
+        )
+        .expect("spec");
+        let model = common::ScriptedModel::new(&script);
+        let (context, mut receiver, _) = common::context();
+        let result = ask::run_agent(
+            &spec,
+            &request(),
+            &model,
+            &common::replay_index(),
+            &embedder,
+            &context,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("{status}: the question must be answered: {error}"));
+        assert_eq!(result["success"], json!(true), "{status}");
+        assert_eq!(
+            result["answer"],
+            json!("Notes are stored in files."),
+            "{status}"
+        );
+        assert_eq!(
+            embeddings.load(Ordering::SeqCst),
+            1,
+            "{status}: the embedding model is asked once in one question"
+        );
+        let notes: Vec<&Value> = result["thinking_steps"]
+            .as_array()
+            .map(|steps| steps.iter().filter(|s| s["type"] == "note").collect())
+            .unwrap_or_default();
+        assert_eq!(notes.len(), 1, "{status}: the steps say it once");
+        let text = notes[0]["content"].as_str().unwrap_or_default();
+        let expected = match status {
+            401 => sentence(FinalRefusal::Credential),
+            403 => sentence(FinalRefusal::Forbidden),
+            _ => sentence(FinalRefusal::Budget(BudgetScope::Unscoped)),
+        };
+        assert!(text.starts_with(expected), "{status}: {text}");
+        assert!(text.contains("word search"), "{status}: {text}");
+        assert!(!text.contains("HTTP"), "{status}: {text}");
+        let shown = thinking(&common::drain(&mut receiver)).join("\n");
+        assert_eq!(shown.matches("Word search only").count(), 1, "{status}");
     }
 }
 
@@ -255,4 +365,93 @@ async fn a_refused_build_stops_at_the_first_page_and_says_why() {
             "{scope}: {asked} calls, no page past the first round asks again ({pages} pages)"
         );
     }
+}
+
+/// A gateway that answers the first `answered` model calls with a page and
+/// refuses every later one with the member's budget (HTTP 402).
+async fn budget_runs_out_after(answered: usize) -> (Arc<AtomicUsize>, String) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .fallback(
+            move |State(calls): State<Arc<AtomicUsize>>, _request: Request<Body>| async move {
+                let this = calls.fetch_add(1, Ordering::SeqCst);
+                let (status, body) = if this < answered {
+                    (
+                        200,
+                        json!({"id": "x", "object": "chat.completion", "created": 0, "model": "m",
+                            "choices": [{"index": 0, "finish_reason": "stop",
+                                "message": {"role": "assistant", "content": "A drafted page."}}]}),
+                    )
+                } else {
+                    (
+                        402,
+                        json!({"error": {"message": "spent", "type": "budget_exceeded",
+                            "code": "budget_exceeded", "scope": "member"}}),
+                    )
+                };
+                Response::builder()
+                    .status(status)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap_or_default()
+            },
+        )
+        .with_state(Arc::clone(&calls));
+    let app = with_model_service(app, "/gw/v1");
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (calls, format!("http://{address}/gw"))
+}
+
+/// The pages written before the budget ran out are kept, as they were when a
+/// refused page was only a failed page; the others are failed with the
+/// sentence, and no page asks the model again once it is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
+    let (calls, base) = budget_runs_out_after(MAX_CONCURRENCY).await;
+    let dump = parity::load_dump(&golden()).expect("dump");
+    let pages: usize = dump.structure.sections.iter().map(|s| s.pages.len()).sum();
+    assert!(
+        pages > MAX_CONCURRENCY * 2,
+        "the fixture has pages left over"
+    );
+    let generator = Arc::new(PageGenerator {
+        retrieval: RetrievalContext {
+            index: Arc::new(dump.index),
+            search: Arc::new(dump.search),
+            repo_root: dump.repo_root.clone(),
+            flags: ExpansionFlags::from_env().expect("flags"),
+            budget: CONTEXT_TOKEN_BUDGET,
+            plugin_mount: PluginMount::new(dump.repo_root),
+        },
+        chat: ChatClient::new(transport(), settings(&base)),
+        settings: parity::page_settings(&dump.identity),
+        stop: StopSignal::default(),
+        thinking: None,
+    });
+    let generated = generate_pages(generator, &dump.structure, &dump.repo_context)
+        .await
+        .expect("pages were written, so the build keeps them");
+    let expected = sentence(FinalRefusal::Budget(BudgetScope::Member));
+    let completed = generated
+        .pages
+        .iter()
+        .filter(|p| p.status == elitea_deepwiki_engine::wiki::spec::PageStatus::Completed)
+        .count();
+    assert_eq!(completed, MAX_CONCURRENCY, "the pages written are kept");
+    assert_eq!(generated.pages.len(), pages, "every page has its place");
+    assert_eq!(generated.page_errors.len(), pages - completed);
+    assert!(
+        generated.page_errors.values().all(|m| m == expected),
+        "{:?}",
+        generated.page_errors
+    );
+    let asked = calls.load(Ordering::SeqCst);
+    assert!(
+        asked <= MAX_CONCURRENCY * 2,
+        "{asked} calls: no page asks again after the refusal"
+    );
 }

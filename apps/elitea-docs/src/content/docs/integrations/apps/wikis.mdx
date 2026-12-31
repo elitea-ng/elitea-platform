@@ -100,4 +100,6 @@ DeepWiki runs on the deployment's engine sidecar, not the Rust/Python agent work
 
 <Note>
 When the model service refuses a call for good, a generation or a question stops at the first refusal and says whose limit it was, instead of showing the technical text: "Your budget in this project is exhausted" (the member's budget), "The shared model budget of this project is exhausted" (the project's budget), or "The model provider refused the request because of its own quota or billing" (the provider's account). The same sentences appear in the chat and the apps. A refused call is not asked again, because a repeat cannot succeed before someone raises the limit or fixes the account, so no further page or question step spends time on it. Ask an administrator to raise the budget or check the provider account, then start again.
+
+Two cases go on instead of stopping. If the model that makes the search vectors is refused while the chat model still answers, a question is answered by word search, the vector model is not asked a second time, and the steps of the answer say once why only word search was used. If the budget is spent for both, the chat model meets it and the question stops with its sentence. A generation that has already written some pages keeps them: the pages it did not reach are marked failed with the sentence, and no page asks the model again.
 </Note>

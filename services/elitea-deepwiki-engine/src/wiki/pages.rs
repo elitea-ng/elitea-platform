@@ -449,16 +449,25 @@ pub async fn generate_pages<S: PageSearch + 'static>(
         work.len()
     ));
     let total = work.len();
+    // The id and the title of each page by slot, for the pages a refusal
+    // leaves undrafted.
+    let titles: Vec<(String, String)> = work
+        .iter()
+        .map(|(id, page)| (id.clone(), page.page_name.clone()))
+        .collect();
     generator.think(page_progress_event(total, 0, 0, None));
     let (mut done_count, mut failed_count) = (0, 0);
     let repo_context = Arc::new(repo_context.to_owned());
     let mut slots: Vec<Option<(WikiPage, Option<String>)>> = vec![None; work.len()];
     let mut tasks: JoinSet<(usize, PageResult)> = JoinSet::new();
     let mut pending = work.into_iter().enumerate();
-    // No new page starts after a stop request.
+    // The first refusal that no retry can change. No new page starts after
+    // it or after a stop request.
+    let mut refusal: Option<EngineError> = None;
     let spawn = |tasks: &mut JoinSet<_>,
-                 pending: &mut dyn Iterator<Item = (usize, (String, PageSpec))>| {
-        if generator.stop.is_requested() {
+                 pending: &mut dyn Iterator<Item = (usize, (String, PageSpec))>,
+                 refused: bool| {
+        if generator.stop.is_requested() || refused {
             return;
         }
         if let Some((slot, (page_id, page))) = pending.next() {
@@ -473,7 +482,7 @@ pub async fn generate_pages<S: PageSearch + 'static>(
         }
     };
     for _ in 0..MAX_CONCURRENCY {
-        spawn(&mut tasks, &mut pending);
+        spawn(&mut tasks, &mut pending, false);
     }
     while let Some(joined) = tasks.join_next().await {
         let (slot, result) = joined.map_err(|e| {
@@ -496,17 +505,63 @@ pub async fn generate_pages<S: PageSearch + 'static>(
                 ));
                 slots[slot] = Some(done);
             }
+            Err(error)
+                if !generator.stop.is_requested() && crate::llm::refusal_text::halts(&error) =>
+            {
+                // The pages that are drafting finish; none starts after this.
+                refusal.get_or_insert(error);
+            }
             Err(error) => {
                 tasks.abort_all();
                 return Err(error);
             }
         }
-        spawn(&mut tasks, &mut pending);
+        spawn(&mut tasks, &mut pending, refusal.is_some());
     }
     if generator.stop.is_requested() {
         return Err(EngineError::cancelled());
     }
+    if let Some(error) = refusal {
+        keep_written_pages(&mut slots, titles, &error)?;
+    }
     Ok(gather(slots.into_iter().flatten()))
+}
+
+/// What a refusal that no retry can change leaves of a build. Pages drafted
+/// before the refusal are kept, as they were when a refused page was only a
+/// failed page; every other page is failed with the sentence, and none asks the
+/// model again. A build that drafted nothing ends with the refusal.
+///
+/// # Errors
+///
+/// `error`, when no page was drafted.
+fn keep_written_pages(
+    slots: &mut [Option<(WikiPage, Option<String>)>],
+    titles: Vec<(String, String)>,
+    error: &EngineError,
+) -> Result<(), EngineError> {
+    if !slots
+        .iter()
+        .flatten()
+        .any(|(page, _)| page.status == PageStatus::Completed)
+    {
+        return Err(error.clone());
+    }
+    let message = crate::llm::refusal_text::described(error);
+    for (slot, (page_id, title)) in titles.into_iter().enumerate() {
+        if slots[slot].is_none() {
+            slots[slot] = Some((
+                WikiPage {
+                    page_id,
+                    title,
+                    content: String::new(),
+                    status: PageStatus::Failed,
+                },
+                Some(message.clone()),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The drafted pages, in order, with each failed page's error line and its

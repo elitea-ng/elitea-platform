@@ -7,8 +7,13 @@
 //! similarity, the top `k`, then a strict `> 0.75` threshold; a failure
 //! meant the first `k` unfiltered).
 
+use std::sync::Arc;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::errors::EngineError;
-use crate::llm::EmbeddingClient;
+use crate::llm::refusal_text::{refusal_within, sentence};
+use crate::llm::{EmbeddingClient, FinalRefusal};
 use crate::runner::StopSignal;
 
 /// The similarity threshold the research tools gave `EmbeddingsFilter`.
@@ -20,8 +25,9 @@ pub enum Embedder {
     /// No embedding model: lexical search only, no re-ranking.
     #[default]
     None,
-    /// The invocation's embedding model.
-    Client(EmbeddingClient),
+    /// The invocation's embedding model, and what it remembers of a refusal
+    /// (see [`Refused`]). Build it with [`Embedder::client`].
+    Client(EmbeddingClient, Refused),
     /// A deterministic function (the parity gate's stand-in embedding).
     Fixed(fn(&str) -> Vec<f64>),
 }
@@ -30,32 +36,83 @@ impl std::fmt::Debug for Embedder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::None => "Embedder::None",
-            Self::Client(_) => "Embedder::Client",
+            Self::Client(..) => "Embedder::Client",
             Self::Fixed(_) => "Embedder::Fixed",
         })
     }
 }
 
-/// An error that ends the question or the build: the stop line, or a refusal
-/// by the budget or the model provider, which the next call would meet too.
-#[must_use]
-pub fn ends_the_run(error: &EngineError) -> bool {
-    *error == EngineError::cancelled() || crate::llm::refusal_text::halts(error)
+fn is_stop(error: &EngineError) -> bool {
+    *error == EngineError::cancelled()
+}
+
+/// What an embedding model's final refusal leaves behind in one question.
+///
+/// A question that cannot embed still has the word search, so a refusal of
+/// the embedding model does not end it: the question goes on without vectors,
+/// as it did before. The refusal is remembered, so the model is not asked a
+/// second time in the same question, and the answer's steps say once that
+/// only the word search was used. If the refusal is the budget itself, the
+/// chat model meets it on its next call and ends the question with its own
+/// sentence.
+#[derive(Clone, Debug, Default)]
+pub struct Refused {
+    seen: Arc<OnceLock<FinalRefusal>>,
+    told: Arc<AtomicBool>,
+}
+
+impl Refused {
+    fn remember(&self, refusal: FinalRefusal) {
+        let _ = self.seen.set(refusal);
+    }
+
+    fn known(&self) -> bool {
+        self.seen.get().is_some()
+    }
+
+    /// The note for the answer's steps, once: the registry's sentence of the
+    /// refusal and what it meant for the search.
+    fn notice(&self) -> Option<String> {
+        let refusal = *self.seen.get()?;
+        if self.told.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        Some(format!(
+            "{} Only the word search was used to find the code.",
+            sentence(refusal)
+        ))
+    }
 }
 
 impl Embedder {
+    /// The invocation's embedding model.
+    #[must_use]
+    pub fn client(client: EmbeddingClient) -> Self {
+        Self::Client(client, Refused::default())
+    }
+
+    /// The note that this question had no vectors because the embedding model
+    /// was refused: `Some` once, for the answer's steps.
+    #[must_use]
+    pub fn word_search_notice(&self) -> Option<String> {
+        match self {
+            Self::Client(_, refused) => refused.notice(),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn available(&self) -> bool {
         !matches!(self, Self::None)
     }
 
     /// The vectors of `texts`; `Ok(None)` when there is no model or it
-    /// failed (logged), the stop line when stopped.
+    /// failed (logged) or was refused, the stop line when stopped. A refused
+    /// model is not asked again by this embedder.
     ///
     /// # Errors
     ///
-    /// The stop line, or a refusal by the budget or the model provider: the
-    /// next call would meet it too, so the run ends and says why.
+    /// The stop line.
     pub async fn documents(
         &self,
         texts: &[String],
@@ -64,15 +121,24 @@ impl Embedder {
         match self {
             Self::None => Ok(None),
             Self::Fixed(function) => Ok(Some(texts.iter().map(|t| function(t)).collect())),
-            Self::Client(client) => match client.embed_documents(texts, stop).await {
+            Self::Client(_, refused) if refused.known() => Ok(None),
+            Self::Client(client, refused) => match client.embed_documents(texts, stop).await {
                 Ok(vectors) => Ok(Some(
                     vectors
                         .into_iter()
                         .map(|v| v.into_iter().map(f64::from).collect())
                         .collect(),
                 )),
-                Err(error) if ends_the_run(&error) => Err(error),
+                Err(error) if is_stop(&error) => Err(error),
                 Err(error) => {
+                    if let Some(refusal) = refusal_within(&error) {
+                        refused.remember(refusal);
+                        tracing::warn!(
+                            error = %error,
+                            "the embedding model was refused; the question goes on with word search"
+                        );
+                        return Ok(None);
+                    }
                     tracing::warn!(error = %error, "embedding failed; continuing without vectors");
                     Ok(None)
                 }
@@ -84,7 +150,7 @@ impl Embedder {
     ///
     /// # Errors
     ///
-    /// The stop line, or a refusal ([`Embedder::documents`]).
+    /// The stop line.
     pub async fn query(
         &self,
         text: &str,
@@ -112,7 +178,7 @@ fn cosine(a: &[f64], b: &[f64]) -> f64 {
 ///
 /// # Errors
 ///
-/// The stop line, or a refusal ([`Embedder::documents`]).
+/// The stop line.
 pub async fn filter(
     embedder: &Embedder,
     query: &str,

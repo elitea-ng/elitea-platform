@@ -29,7 +29,7 @@
 //!   some (`search_codebase`'s branches, `search_fts5`) as "no results".
 
 use super::args::Args;
-use super::embed::{self, Embedder, ends_the_run};
+use super::embed::{self, Embedder};
 use super::pyfmt;
 use super::query::{Filters, QueryService};
 use super::store::IndexStore;
@@ -215,12 +215,11 @@ impl<S: IndexStore> Codebase<'_, S> {
     }
 
     /// Run one codebase tool with validated arguments. A failure is the
-    /// tool's text; only the stop line and a refusal by the budget or the
-    /// model provider are errors.
+    /// tool's text; only the stop line is an error.
     ///
     /// # Errors
     ///
-    /// The stop line, or a refusal that no retry can change.
+    /// The stop line.
     pub async fn run(&self, tool: &str, args: &Args) -> Result<Option<String>, EngineError> {
         let (outcome, failure) = match tool {
             "search_symbols" => (self.search_symbols(args).await, "Symbol search failed"),
@@ -262,7 +261,7 @@ impl<S: IndexStore> Codebase<'_, S> {
         };
         match outcome {
             Ok(text) => Ok(Some(text)),
-            Err(error) if ends_the_run(&error) => Err(error),
+            Err(error) if error == EngineError::cancelled() => Err(error),
             Err(error) => Ok(Some(format!("{failure}: {}", error.message))),
         }
     }
@@ -546,7 +545,7 @@ impl<S: IndexStore> Codebase<'_, S> {
             // still ends the tool.
             match self.repository_docs(query, (k_doc * 4).min(20)).await {
                 Ok(docs) => self.rerank(query, docs, k_doc).await?,
-                Err(error) if ends_the_run(&error) => return Err(error),
+                Err(error) if error == EngineError::cancelled() => return Err(error),
                 Err(error) => {
                     tracing::warn!(error = %error, "document search failed; using the keyword search only");
                     Vec::new()

@@ -764,7 +764,7 @@ pub async fn run_tool(
     let stored_model = stored_embedding_model(&deps.pool, project, &request.wiki_id).await?;
     let embedding_model =
         resolve_embedding_model(stored_model.as_deref(), &request.wiki_id, arguments)?;
-    let embedder = Embedder::Client(EmbeddingClient::new(
+    let embedder = Embedder::client(EmbeddingClient::new(
         deps.transport.clone(),
         settings.clone(),
         embedding_model.clone(),
@@ -831,7 +831,7 @@ async fn wiki_embedder(
         return Ok((Embedder::None, None));
     };
     Ok((
-        Embedder::Client(EmbeddingClient::new(
+        Embedder::client(EmbeddingClient::new(
             deps.transport.clone(),
             settings,
             model.clone(),
