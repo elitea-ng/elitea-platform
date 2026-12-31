@@ -53,6 +53,8 @@ export interface EntityListItem {
     readonly onClick: () => void;
     /** Set when the source cannot be opened (no access, deleted, no longer listed): the row shows the words, with this reason, and no link. */
     readonly unavailableReason?: string;
+    /** The click is checking that the original is there: the row shows it. */
+    readonly busy?: boolean;
   };
   /**
    * One extra action on the row, offered in the TABLE view only: a card is a

@@ -205,6 +205,7 @@ function NameCell({ item }: { readonly item: EntityListItem }): ReactNode {
           role="link"
           tabIndex={0}
           data-testid="entity-row-forked-from"
+          aria-busy={item.forkedFrom.busy === true}
           sx={forkedFromSx}
           onClick={(event) => {
             event.stopPropagation();
@@ -319,6 +320,7 @@ const forkedFromSx: SxProps<Theme> = (theme: Theme) => ({
   cursor: 'pointer',
   fontSize: theme.typography.bodySmall.fontSize,
   '&:hover': { textDecoration: 'underline' },
+  '&[aria-busy="true"]': { cursor: 'progress' },
   '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.border.lines}`, outlineOffset: '0.125rem' },
 });
 

@@ -46,8 +46,9 @@ function unavailableReason(status: number | undefined, isCatalogSource: boolean)
 /**
  * The "Forked from" row of the Information panel (#4972).
  *
- * A source from the Agent Hub opens its Marketplace listing. Any other source is plain text, with the reason in a
- * tooltip when the original is not visible: no permission (403), or deleted (404).
+ * A source from the Agent Hub opens its Marketplace listing. Any other source is plain text: this panel does not know
+ * how to switch the project, so it links nowhere. The reason is in a tooltip when the original is not visible: no
+ * permission (403), or deleted (404). The list rows open the original.
  */
 export function ForkedFromRow({ originalApplicationName, error, listing, isCatalogSource }: ForkedFromRowProps): ReactNode {
   const navigate = useNavigate();
@@ -67,12 +68,13 @@ export function ForkedFromRow({ originalApplicationName, error, listing, isCatal
   }
   const status = failureStatus(error);
   const isOff = status === HTTP_FORBIDDEN || status === HTTP_NOT_FOUND;
-  const reason = unavailableReason(status, isCatalogSource) ?? t('agents.applicationInformation.forkedFromTooltip', 'Go to original agent');
+  const reason = unavailableReason(status, isCatalogSource);
   const fallbackName = listing?.name === undefined || listing.name === '' ? t('agents.applicationInformation.originalAgentFallback', 'Original agent') : listing.name;
   return (
     <Box sx={rowSx}>
       <Typography variant="bodyMedium">{label}</Typography>
-      <Tooltip title={reason}>
+      {/* A tooltip only where it says something: this row has no link to the original, so it never says "Go to". */}
+      <Tooltip title={reason ?? ''}>
         <Typography
           variant="bodyMedium"
           sx={isOff ? disabledSx : undefined}

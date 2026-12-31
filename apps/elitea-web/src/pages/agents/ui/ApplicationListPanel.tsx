@@ -57,7 +57,7 @@ export interface ApplicationListRow {
    * count under the §3.5 12-prop budget, which a second top-level
    * `onSelectForkedFrom` callback prop would have breached.
    */
-  readonly forkedFrom?: { readonly onClick: () => void; readonly unavailableReason?: string };
+  readonly forkedFrom?: { readonly onClick: () => void; readonly unavailableReason?: string; readonly busy?: boolean };
   /** The row's extra action (the Undo of an automatic hire), in the table view. */
   readonly action?: { readonly label: string; readonly onClick: () => void };
 }

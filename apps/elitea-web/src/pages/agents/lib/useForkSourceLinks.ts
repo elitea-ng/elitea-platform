@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useNavigate } from '@tanstack/react-router';
 
@@ -17,6 +17,8 @@ import { resolveForkSource, type ForkSource, type ForkSourceReason } from './for
 export interface ForkedFromLink {
   readonly onClick: () => void;
   readonly unavailableReason?: string;
+  /** The click is checking that the original is there: the row shows it, and a second click does nothing. */
+  readonly busy?: boolean;
 }
 
 /** Which kind of entity the list shows: it decides the route that the link opens. */
@@ -43,16 +45,40 @@ function statusOf(error: unknown): number | undefined {
   return typeof failure?.status === 'number' ? failure.status : undefined;
 }
 
-/** Why the source agent cannot be opened (the server says it is gone, or that the person may not read it), or undefined when it can. Other failures keep the link. */
-async function sourceGoneReason(source: Extract<ForkSource, { readonly kind: 'agent' }>): Promise<ForkSourceReason | undefined> {
+/** The check failed for a reason other than "gone" or "no access" (the network, the server): the click stays where it is, and the next click tries again. */
+const CHECK_FAILED = 'check-failed';
+
+/**
+ * Whether the source agent can be opened: undefined when it can, the reason when the server says it is gone or that
+ * the person may not read it, `CHECK_FAILED` for any other failure. The click runs this before it navigates, so a
+ * source that cannot be read never ends in an error page.
+ */
+async function sourceGoneReason(source: Extract<ForkSource, { readonly kind: 'agent' }>): Promise<ForkSourceReason | typeof CHECK_FAILED | undefined> {
   try {
     await getApplication(source.projectId, source.agentId);
   } catch (error) {
     const status = statusOf(error);
     if (status === HTTP_NOT_FOUND) return 'deleted';
     if (status === HTTP_FORBIDDEN) return 'no-access';
+    return CHECK_FAILED;
   }
   return undefined;
+}
+
+/** Opens the listing of a published source found by its agent id, or marks the row "no longer in the Agent Hub". A failed lookup keeps the link: the next click asks again. */
+async function openCatalogListing(
+  entityId: string,
+  projectId: string,
+  navigate: ReturnType<typeof useNavigate>,
+  markGone: (reason: ForkSourceReason) => void,
+): Promise<void> {
+  try {
+    const listingId = await findListingIdByEntity(projectId, entityId);
+    if (listingId === null) markGone('unlisted');
+    else void navigate({ to: '/marketplace/$kind/$listingId', params: { kind: 'agents', listingId } });
+  } catch {
+    // The lookup failed: nothing changes.
+  }
 }
 
 function rowKey(application: Application): string {
@@ -73,10 +99,13 @@ export function useForkSourceLinks(currentProjectId: string | undefined, kind: F
   const { selectProject } = useSelectedProject();
   const publicProjectId = usePublicProjectId();
   const { projects, isLoading, isError } = useProjectOptions(publicProjectId);
+  const [opening, setOpening] = useState<string | undefined>(undefined);
+  const inFlight = useRef(false);
   const [gone, setGone] = useState<Readonly<Record<string, ForkSourceReason>>>({});
-  const memberProjectIds = useMemo(() => (isLoading || isError ? undefined : projects.map((project) => String(project.id))), [isLoading, isError, projects]);
+  // An empty list is "not known yet" (the query waits for the public project id), never "a member of nothing": a person always has a project.
+  const memberProjectIds = useMemo(() => (isLoading || isError || projects.length === 0 ? undefined : projects.map((project) => String(project.id))), [isLoading, isError, projects]);
 
-  const open = useCallback(
+  const openSource = useCallback(
     async (application: Application, source: ForkSource): Promise<void> => {
       const markGone = (reason: ForkSourceReason): void => setGone((previous) => ({ ...previous, [rowKey(application)]: reason }));
       if (source.kind === 'listing') {
@@ -84,17 +113,12 @@ export function useForkSourceLinks(currentProjectId: string | undefined, kind: F
         return;
       }
       if (source.kind === 'catalog') {
-        try {
-          const listingId = await findListingIdByEntity(currentProjectId ?? '', source.entityId);
-          if (listingId === null) markGone('unlisted');
-          else void navigate({ to: '/marketplace/$kind/$listingId', params: { kind: 'agents', listingId } });
-        } catch {
-          // The lookup failed: the link stays, and the next click asks again.
-        }
+        await openCatalogListing(source.entityId, currentProjectId ?? '', navigate, markGone);
         return;
       }
       if (source.kind !== 'agent') return;
       const reason = await sourceGoneReason(source);
+      if (reason === CHECK_FAILED) return;
       if (reason !== undefined) {
         markGone(reason);
         return;
@@ -110,6 +134,22 @@ export function useForkSourceLinks(currentProjectId: string | undefined, kind: F
     [currentProjectId, kind, navigate, projects, selectProject],
   );
 
+  const open = useCallback(
+    async (application: Application, source: ForkSource): Promise<void> => {
+      // One check at a time: a second click while the first one runs does nothing.
+      if (inFlight.current) return;
+      inFlight.current = true;
+      setOpening(rowKey(application));
+      try {
+        await openSource(application, source);
+      } finally {
+        inFlight.current = false;
+        setOpening(undefined);
+      }
+    },
+    [openSource],
+  );
+
   return useCallback(
     (application: Application): ForkedFromLink | undefined => {
       if (!application.is_forked) return undefined;
@@ -117,9 +157,9 @@ export function useForkSourceLinks(currentProjectId: string | undefined, kind: F
       if (source === undefined) return undefined;
       const reason = source.kind === 'unavailable' ? source.reason : gone[rowKey(application)];
       if (reason !== undefined) return { onClick: noop, unavailableReason: forkReasonText(reason) };
-      return { onClick: () => void open(application, source) };
+      return { onClick: () => void open(application, source), busy: opening === rowKey(application) };
     },
-    [currentProjectId, publicProjectId, gone, open, memberProjectIds],
+    [currentProjectId, publicProjectId, gone, open, opening, memberProjectIds],
   );
 }
 
