@@ -264,6 +264,33 @@ func readImportTranscript(raw []byte) ([]byte, error) {
 	return nil, refuseImport("import_not_a_chat", "The archive has no transcript.json. Choose a file that the chat export made.")
 }
 
+// readImportFile reads the `file` part of the multipart body. Nothing else of
+// the form is read, and the file is held in memory only up to ImportMaxBodyBytes.
+func readImportFile(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, ImportMaxBodyBytes+(1<<20))
+	form, err := r.MultipartReader()
+	if err != nil {
+		return nil, refuseImport("import_not_a_file", "Send the chat file as a multipart form with one file part.")
+	}
+	for {
+		part, err := form.NextPart()
+		if errors.Is(err, io.EOF) {
+			return nil, refuseImport("import_not_a_file", "Send the chat file as a multipart form with one file part.")
+		}
+		if err != nil {
+			return nil, &importRefusal{status: http.StatusRequestEntityTooLarge, code: "import_too_large", message: "The file is too large to import."}
+		}
+		if part.FormName() != "file" {
+			continue
+		}
+		raw, err := io.ReadAll(io.LimitReader(part, ImportMaxBodyBytes+1))
+		if err != nil || len(raw) > ImportMaxBodyBytes {
+			return nil, &importRefusal{status: http.StatusRequestEntityTooLarge, code: "import_too_large", message: "The file is too large to import."}
+		}
+		return raw, nil
+	}
+}
+
 // Import serves importConversation: the file in the body, the new private chat
 // in the answer, in the row shape of listConversations.
 func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
@@ -278,9 +305,11 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	if !schemaOK {
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, ImportMaxBodyBytes))
+	raw, err := readImportFile(w, r)
 	if err != nil {
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "import_too_large", "message": "The file is too large to import.", "retryable": false})
+		if !writeImportRefusal(w, err) {
+			apierr.Write(w, err)
+		}
 		return
 	}
 	request, err := ParseImport(raw, time.Now())

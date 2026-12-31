@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,7 +42,18 @@ func newImportFixture(t *testing.T) *importFixture {
 
 func (f *importFixture) post(t *testing.T, caller string, body []byte) (int, map[string]any) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/import/"+importProject, bytes.NewReader(body))
+	var form bytes.Buffer
+	writer := multipart.NewWriter(&form)
+	part, err := writer.CreateFormFile("file", "chat.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write(body)
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/import/"+importProject, &form)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: caller}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request)
@@ -170,5 +182,17 @@ func TestImportRefusesAFileThatIsNotAnExportAndWritesNothing(t *testing.T) {
 	}
 	if chats != 0 {
 		t.Fatalf("a refused import left %d chats", chats)
+	}
+}
+
+func TestImportRefusesABodyThatIsNotAFilePart(t *testing.T) {
+	f := newImportFixture(t)
+	request := httptest.NewRequest(http.MethodPost, "/import/"+importProject, bytes.NewReader(importedExport(t)))
+	request.Header.Set("Content-Type", "application/json")
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))
+	recorder := httptest.NewRecorder()
+	f.router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "import_not_a_file") {
+		t.Fatalf("answered %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
