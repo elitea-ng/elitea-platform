@@ -840,7 +840,7 @@ const (
 	RuntimeModelBudgetExhaustedMember Code = "runtime.model_budget_exhausted.member"
 	// The shared model budget of this project is exhausted. Requests are unavailable until the budget resets or an administrator raises the limit.
 	RuntimeModelBudgetExhaustedProject Code = "runtime.model_budget_exhausted.project"
-	// The model provider refused the request because of its own quota or billing. Check the provider account.
+	// The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.
 	RuntimeModelBudgetExhaustedProvider Code = "runtime.model_budget_exhausted.provider"
 	// The model budget is exhausted. Ask an administrator to check the project budget or provider billing before retrying.
 	RuntimeModelBudgetExhaustedUnknown Code = "runtime.model_budget_exhausted.unknown"

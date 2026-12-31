@@ -4395,7 +4395,7 @@
   "widgets.chatBox.hashPicker.title": "סוכנים ו-pipelines",
   "chatMessages.error.budgetUsageMember": "הצגת השימוש שלי",
   "chatMessages.error.budgetUsageProject": "הצגת שימוש בפרויקט",
-  "chatMessages.error.providerQuotaRefused": "ספק המודל דחה את הבקשה בגלל המכסה או החיוב שלו עצמו. יש לבדוק את החשבון אצל הספק.",
+  "chatMessages.error.providerQuotaRefused": "ספק המודל דחה את הבקשה בגלל המכסה או החיוב שלו עצמו. יש לבקש ממנהל לבדוק את החשבון אצל הספק.",
   "entities.author.deletedUser": "משתמש שנמחק",
   "settings.usage.memberScope": "השימוש שלך מול התקציב שלך בפרויקט הזה.",
   "settings.usage.noMemberCeiling": "אין לך תקרת הוצאה נאכפת בפרויקט הזה בתקופה הזו.",

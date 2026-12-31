@@ -4395,7 +4395,7 @@
   "widgets.chatBox.hashPicker.title": "代理和管線",
   "chatMessages.error.budgetUsageMember": "檢視我的用量",
   "chatMessages.error.budgetUsageProject": "檢視專案用量",
-  "chatMessages.error.providerQuotaRefused": "模型供應商因其自身的配額或計費問題拒絕了該請求。請檢查供應商帳戶。",
+  "chatMessages.error.providerQuotaRefused": "模型供應商因其自身的配額或計費問題拒絕了該請求。請讓管理員檢查供應商帳戶。",
   "entities.author.deletedUser": "已刪除的使用者",
   "settings.usage.memberScope": "您在此專案中針對預算的自身用量。",
   "settings.usage.noMemberCeiling": "您在此專案中本期沒有強制執行的支出上限。",

@@ -363,7 +363,7 @@
     },
     {
       "code": "runtime.model_budget_exhausted.provider",
-      "sentence": "The model provider refused the request because of its own quota or billing. Check the provider account.",
+      "sentence": "The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.",
       "action": "Check the quota and billing of the provider account.",
       "audience": "user",
       "retryable": "no",

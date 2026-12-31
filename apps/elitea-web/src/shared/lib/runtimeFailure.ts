@@ -76,7 +76,7 @@ export const MODEL_PROVIDER_QUOTA_REFUSED_CODE = 'MODEL_PROVIDER_QUOTA_REFUSED';
 
 /** The sentence of a provider quota refusal, in the person's language. */
 export function providerQuotaRefusedMessage(): string {
-  return t('chatMessages.error.providerQuotaRefused', 'The model provider refused the request because of its own quota or billing. Check the provider account.');
+  return t('chatMessages.error.providerQuotaRefused', 'The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.');
 }
 
 const GENERIC_AUTH_FAILURE_MESSAGES: ReadonlySet<string> = new Set([

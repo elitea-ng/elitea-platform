@@ -4395,7 +4395,7 @@
   "widgets.chatBox.hashPicker.title": "Agents und Pipelines",
   "chatMessages.error.budgetUsageMember": "Meine Nutzung ansehen",
   "chatMessages.error.budgetUsageProject": "Projektnutzung ansehen",
-  "chatMessages.error.providerQuotaRefused": "Der Modellanbieter hat die Anfrage wegen seines eigenen Kontingents oder seiner Abrechnung abgelehnt. Prüfen Sie das Konto beim Anbieter.",
+  "chatMessages.error.providerQuotaRefused": "Der Modellanbieter hat die Anfrage wegen seines eigenen Kontingents oder seiner Abrechnung abgelehnt. Bitten Sie eine Administratorin oder einen Administrator, das Konto beim Anbieter zu prüfen.",
   "entities.author.deletedUser": "Gelöschter Benutzer",
   "settings.usage.memberScope": "Ihre eigene Nutzung im Verhältnis zu Ihrem Budget in diesem Projekt.",
   "settings.usage.noMemberCeiling": "Sie haben in diesem Projekt in diesem Zeitraum keine durchgesetzte Ausgabenobergrenze.",

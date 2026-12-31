@@ -287,7 +287,7 @@ describe('failed answers', () => {
       participants,
       message_groups: [{ ...failed, meta: { is_error: true, error_code: 'MODEL_PROVIDER_QUOTA_REFUSED', error: 'raw' } }],
     });
-    expect(provider.error).toBe('The model provider refused the request because of its own quota or billing. Check the provider account.');
+    expect(provider.error).toBe('The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.');
     const [old] = toChatMessages({
       participants,
       message_groups: [{ ...failed, meta: { is_error: true, error_code: 'MODEL_BUDGET_EXHAUSTED', error: 'raw' } }],

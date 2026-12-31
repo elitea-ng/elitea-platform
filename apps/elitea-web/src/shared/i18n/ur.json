@@ -4394,7 +4394,7 @@
   "widgets.chatBox.hashPicker.title": "ایجنٹس اور پائپ لائنیں",
   "chatMessages.error.budgetUsageMember": "میرا استعمال دیکھیں",
   "chatMessages.error.budgetUsageProject": "پروجیکٹ کا استعمال دیکھیں",
-  "chatMessages.error.providerQuotaRefused": "ماڈل فراہم کنندہ نے اپنے کوٹے یا بلنگ کی وجہ سے درخواست مسترد کر دی۔ فراہم کنندہ کا اکاؤنٹ چیک کریں۔",
+  "chatMessages.error.providerQuotaRefused": "ماڈل فراہم کنندہ نے اپنے کوٹے یا بلنگ کی وجہ سے درخواست مسترد کر دی۔ کسی ایڈمنسٹریٹر سے کہیں کہ فراہم کنندہ کا اکاؤنٹ چیک کرے۔",
   "entities.author.deletedUser": "حذف شدہ صارف",
   "settings.usage.memberScope": "اس پروجیکٹ میں آپ کے بجٹ کے مقابلے میں آپ کا اپنا استعمال۔",
   "settings.usage.noMemberCeiling": "اس پروجیکٹ میں اس مدت کے لیے آپ پر کوئی نافذ شدہ اخراجات کی حد نہیں۔",

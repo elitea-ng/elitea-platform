@@ -1656,7 +1656,7 @@ pub(crate) fn runtime_error_policy(
         // MODEL_PROVIDER_QUOTA_REFUSED (#4904).
         RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider) => (
             RuntimeErrorCodeV1::ModelBudgetExhausted,
-            "The model provider refused the request because of its own quota or billing. Check the provider account.",
+            "The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.",
             false,
         ),
         RuntimeFailureKind::ModelRequestRejected => (

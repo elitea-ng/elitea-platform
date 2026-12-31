@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 
+import { i18n } from '@/shared/i18n';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { ErrorTrace } from './ErrorTrace';
@@ -56,12 +57,29 @@ describe('ErrorTrace', () => {
     expect(banner).toHaveTextContent('The runtime operation failed.');
   });
 
-  it('says in the provider\'s words that a provider quota refusal is not a budget of the platform (#4904)', () => {
-    renderWithTheme(<ErrorTrace error="The model provider refused the request because of its own quota or billing. Check the provider account." failureCode="MODEL_PROVIDER_QUOTA_REFUSED" />);
+  it('says in the platform\'s words that a provider quota refusal is not a budget, whatever the raw text (#4904)', () => {
+    renderWithTheme(
+      <ErrorTrace error="upstream 402: insufficient_quota (engine text)" failureCode="MODEL_PROVIDER_QUOTA_REFUSED" />,
+    );
     const banner = screen.getByTestId('error-trace');
     expect(banner).toHaveAttribute('data-outcome', 'error');
-    expect(banner).toHaveTextContent('The model provider refused the request because of its own quota or billing. Check the provider account.');
+    expect(banner).toHaveTextContent(
+      'The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.',
+    );
+    expect(banner).not.toHaveTextContent('insufficient_quota');
     expect(banner).not.toHaveTextContent(/budget|usage/i);
+  });
+
+  it('words a provider quota refusal from the catalogue of the language', async () => {
+    i18n.addResourceBundle('zz-provider-quota', 'translation', { 'chatMessages.error.providerQuotaRefused': 'PROVIDER-XX' }, true, true);
+    await i18n.changeLanguage('zz-provider-quota');
+    try {
+      renderWithTheme(<ErrorTrace error="upstream 402: insufficient_quota" failureCode="MODEL_PROVIDER_QUOTA_REFUSED" />);
+      expect(screen.getByTestId('error-trace')).toHaveTextContent('PROVIDER-XX');
+    } finally {
+      await i18n.changeLanguage('en');
+      i18n.removeResourceBundle('zz-provider-quota', 'translation');
+    }
   });
 
   it('keeps untyped errors in the error banner', () => {

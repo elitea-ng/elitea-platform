@@ -4395,7 +4395,7 @@
   "widgets.chatBox.hashPicker.title": "Агенты и пайплайны",
   "chatMessages.error.budgetUsageMember": "Посмотреть моё использование",
   "chatMessages.error.budgetUsageProject": "Посмотреть использование проекта",
-  "chatMessages.error.providerQuotaRefused": "Поставщик модели отклонил запрос из-за собственной квоты или оплаты. Проверьте аккаунт у поставщика.",
+  "chatMessages.error.providerQuotaRefused": "Поставщик модели отклонил запрос из-за собственной квоты или оплаты. Попросите администратора проверить аккаунт у поставщика.",
   "entities.author.deletedUser": "Удалённый пользователь",
   "settings.usage.memberScope": "Ваше собственное использование относительно вашего бюджета в этом проекте.",
   "settings.usage.noMemberCeiling": "У вас нет применяемого потолка расходов в этом проекте в этом периоде.",

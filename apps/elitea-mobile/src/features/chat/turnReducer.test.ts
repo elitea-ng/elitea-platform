@@ -80,7 +80,7 @@ describe('turnReducer over fixtures', () => {
     const state = reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_PROVIDER_QUOTA_REFUSED', safe_message: 'raw', retryable: true } });
     expect(state.phase).toBe('failed');
     expect(state.error).toEqual({
-      message: 'The model provider refused the request because of its own quota or billing. Check the provider account.',
+      message: 'The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.',
       retryable: false,
       code: 'MODEL_PROVIDER_QUOTA_REFUSED',
     });

@@ -43,7 +43,7 @@ export function budgetRefusalText(scope: BudgetScope): string {
  */
 export const PROVIDER_QUOTA_CODE = 'MODEL_PROVIDER_QUOTA_REFUSED';
 
-const PROVIDER_QUOTA_MESSAGE = 'The model provider refused the request because of its own quota or billing. Check the provider account.';
+const PROVIDER_QUOTA_MESSAGE = 'The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.';
 
 /** The sentence of a provider quota refusal, or null for any other failure code. */
 export function providerQuotaText(code: unknown): string | null {

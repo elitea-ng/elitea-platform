@@ -4395,7 +4395,7 @@
   "widgets.chatBox.hashPicker.title": "الوكلاء وpipelines",
   "chatMessages.error.budgetUsageMember": "عرض استخدامي",
   "chatMessages.error.budgetUsageProject": "عرض استخدام المشروع",
-  "chatMessages.error.providerQuotaRefused": "رفض مزوّد النموذج الطلب بسبب حصته الخاصة أو الفوترة لديه. تحقق من حساب المزوّد.",
+  "chatMessages.error.providerQuotaRefused": "رفض مزوّد النموذج الطلب بسبب حصته الخاصة أو الفوترة لديه. اطلب من مسؤول التحقق من حساب المزوّد.",
   "entities.author.deletedUser": "مستخدم محذوف",
   "settings.usage.memberScope": "استخدامك الخاص مقابل ميزانيتك في هذا المشروع.",
   "settings.usage.noMemberCeiling": "ليس لديك سقف إنفاق مفروض في هذا المشروع في هذه الفترة.",

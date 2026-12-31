@@ -4395,7 +4395,7 @@
   "widgets.chatBox.hashPicker.title": "에이전트 및 파이프라인",
   "chatMessages.error.budgetUsageMember": "내 사용량 보기",
   "chatMessages.error.budgetUsageProject": "프로젝트 사용량 보기",
-  "chatMessages.error.providerQuotaRefused": "모델 제공자가 자체 할당량 또는 결제 문제로 요청을 거부했습니다. 제공자 계정을 확인하세요.",
+  "chatMessages.error.providerQuotaRefused": "모델 제공자가 자체 할당량 또는 결제 문제로 요청을 거부했습니다. 관리자에게 제공자 계정을 확인해 달라고 요청하세요.",
   "entities.author.deletedUser": "삭제된 사용자",
   "settings.usage.memberScope": "이 프로젝트에서 예산 대비 내 사용량입니다.",
   "settings.usage.noMemberCeiling": "이 프로젝트에는 이번 기간에 적용되는 지출 상한이 없습니다.",

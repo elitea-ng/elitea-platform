@@ -1333,7 +1333,7 @@ const (
 	// (the gateway's 402 with error.scope "provider", #4904): no budget of this
 	// platform ran out, so the person is sent to the provider account and not
 	// to the usage view. A worker before it sends the unscoped message.
-	providerQuotaSafeMessage = "The model provider refused the request because of its own quota or billing. Check the provider account."
+	providerQuotaSafeMessage = "The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account."
 )
 
 func budgetScopePolicy(safeMessage string) (runtimeFailurePolicy, bool) {

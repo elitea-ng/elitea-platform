@@ -99,7 +99,8 @@ Every caller maps a final status to the same code:
 | --- | --- | --- |
 | 402, `type: budget_exceeded`, `scope: member` (or no scope with `code: member_budget_exceeded`) | `model_gateway.member_budget_exhausted` | no |
 | 402, `type: budget_exceeded`, `scope: project` | `model_gateway.project_budget_exhausted` | no |
-| 402, anything else (a provider's own quota) | `model_gateway.budget_exhausted` | no |
+| 402, `type: budget_exceeded`, `scope: provider` (the model provider's own quota or billing) | `model_gateway.provider_quota_refused` | no |
+| 402, anything else (no scope, or a scope this version does not know) | `model_gateway.budget_exhausted` | no |
 | 401 | `model_gateway.unauthorized` | no |
 | 403 | `model_gateway.forbidden` | no |
 | 408, 504 | `model_gateway.upstream_timeout` | yes |
@@ -109,7 +110,10 @@ Every caller maps a final status to the same code:
 | other 4xx | `model_gateway.rejected` | no |
 
 The engine's user-facing message names the scope ("The member model budget
-is exhausted …"), and its category is `invalid_input`. Neither caller ever
+is exhausted …", "The provider model quota is exhausted …"), and its category
+is `invalid_input`. A refusal with the scope `provider` is no budget of the
+platform: the desktop app, the worker and the engines word it as the
+provider's own, and none of them links it to the usage view. Neither caller ever
 repeats the gateway's text unsanitised.
 
 ## Reasoning models

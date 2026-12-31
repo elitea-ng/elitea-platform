@@ -4394,7 +4394,7 @@
   "widgets.chatBox.hashPicker.title": "Agenci i pipeline",
   "chatMessages.error.budgetUsageMember": "Zobacz moje użycie",
   "chatMessages.error.budgetUsageProject": "Zobacz użycie projektu",
-  "chatMessages.error.providerQuotaRefused": "Dostawca modelu odrzucił żądanie z powodu własnego limitu lub rozliczeń. Sprawdź konto u dostawcy.",
+  "chatMessages.error.providerQuotaRefused": "Dostawca modelu odrzucił żądanie z powodu własnego limitu lub rozliczeń. Poproś administratora o sprawdzenie konta u dostawcy.",
   "entities.author.deletedUser": "Usunięty użytkownik",
   "settings.usage.memberScope": "Twoje własne użycie względem Twojego budżetu w tym projekcie.",
   "settings.usage.noMemberCeiling": "Nie masz egzekwowanego pułapu wydatków w tym projekcie w tym okresie.",
