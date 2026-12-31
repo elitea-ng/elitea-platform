@@ -1,0 +1,7 @@
+# Sign-in: the limit of single sign-on starts per minute and address is a setting (#5012)
+
+**What changed.** elitea-main counts four things per client address and minute for OpenID Connect and SAML: sign-in starts and the answers of the identity provider, for each protocol. The limit was fixed at 120 each. It is now `ELITEA_SSO_ATTEMPTS_PER_MINUTE` (chart: `main.env.ELITEA_SSO_ATTEMPTS_PER_MINUTE`; the Compose files and the native stack read the variable of the same name). Empty keeps 120. It takes a whole number from 30 to 6000; any other value stops elitea-main at start with a message that names the bounds. A person whom the limit refuses now sees a page that says that many people are signing in and that tries again by itself after `Retry-After`; a client that is not a browser keeps the JSON answer `429`. The counter `elitea_auth_signin_throttled_total{plane, stage}` counts the refusals.
+
+**Who is affected.** Only a deployment where more than 120 people reach the platform through one address and sign in within a minute. Every other deployment behaves as before.
+
+**What to do.** Nothing, unless you meet the limit. Then raise the value as far as the sign-ins you expect, and check that `global.trustedProxyCidrs` (`ELITEA_TRUSTED_PROXY_CIDRS`) lists your ingress or load balancer: the limit counts the real address of the person, which elitea-main reads from `X-Forwarded-For` only from the listed proxies. Without a list the limit is not applied to OpenID Connect and SAML at all. See "Many people signing in at once" in the scaling guide of the docs.
