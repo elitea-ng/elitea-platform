@@ -194,3 +194,6 @@ libs/rust/vendor/tree-sitter-postgres/postgres/src/parser.c.gz
 # The translations of the web app: one text file per language. A language whose
 # script takes two bytes per letter is over the size ceiling.
 apps/elitea-web/src/shared/i18n/*.json
+
+# The social preview image of the public documentation site (Open Graph).
+apps/elitea-docs/public/og.png
