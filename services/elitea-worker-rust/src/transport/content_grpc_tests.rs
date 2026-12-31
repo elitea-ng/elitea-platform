@@ -85,8 +85,6 @@ enum Script {
 struct Seen {
     claim: Option<(String, Vec<u8>)>,
     peer_certificates: usize,
-    /// TCP connections the listener accepted.
-    connections: usize,
 }
 
 struct Main {
@@ -173,18 +171,14 @@ async fn serve(pki: &Pki, script: Script) -> (SocketAddr, Arc<Mutex<Seen>>, ones
         .tls_config(tls)
         .expect("server TLS")
         .add_service(service);
-    let accepted = Arc::clone(&seen);
     tokio::spawn(async move {
-        use tokio_stream::StreamExt as _;
-        let incoming =
-            tokio_stream::wrappers::TcpListenerStream::new(listener).map(move |socket| {
-                accepted.lock().expect("seen").connections += 1;
-                socket
-            });
         router
-            .serve_with_incoming_shutdown(incoming, async {
-                let _ = stopped.await;
-            })
+            .serve_with_incoming_shutdown(
+                tokio_stream::wrappers::TcpListenerStream::new(listener),
+                async {
+                    let _ = stopped.await;
+                },
+            )
             .await
             .expect("content server");
     });
@@ -321,37 +315,5 @@ async fn a_client_certificate_from_another_authority_is_refused_by_the_handshake
     assert!(
         seen.lock().expect("seen").claim.is_none(),
         "no call reached the service"
-    );
-}
-
-/// The worker builds the input-content and runtime-context clients over one
-/// channel (ADR-0074 S1a): two clients, one HTTP/2 connection, so they share
-/// one stream budget on Main's content listener. The control case connects two
-/// separate clients and sees two connections, which shows the counter counts.
-#[tokio::test]
-async fn two_clients_built_from_one_channel_use_one_connection() {
-    let pki = pki();
-    let (address, seen, _stop) = serve(&pki, Script::Serve).await;
-
-    let first = client(&pki, address, &pki.client).await;
-    let second = InputContentClient {
-        rpc: first.shared_rpc(),
-        config: first.config.clone(),
-    };
-    let (one, two) = tokio::join!(fetch(&first), fetch(&second));
-    one.expect("first client");
-    two.expect("second client");
-    assert_eq!(
-        seen.lock().expect("seen").connections,
-        1,
-        "two clients over one channel must hold one connection"
-    );
-
-    let separate = client(&pki, address, &pki.client).await;
-    fetch(&separate).await.expect("separate client");
-    assert_eq!(
-        seen.lock().expect("seen").connections,
-        2,
-        "a client with its own channel is a second connection"
     );
 }

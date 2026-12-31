@@ -354,13 +354,6 @@ impl InputContentClient {
         self.rpc.clone()
     }
 
-    /// A handle on this client's connection, for another client of the same
-    /// content origin (the runtime-context client). The handles share one
-    /// HTTP/2 connection and so one stream budget on Main's content listener.
-    pub(crate) fn shared_rpc(&self) -> ContentRpc {
-        self.rpc.clone()
-    }
-
     /// Fetch exactly one claim-bound, source-bound materialized agent input.
     ///
     /// The opaque execution state proves successful `BeginExecution` and
