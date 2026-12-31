@@ -19,6 +19,7 @@ import { StopAgentButton } from '@/features/kill-switch';
 import { ChatWithAgentButton } from './ChatWithAgentButton';
 import { PersonalAgentCopyButton } from './PersonalAgentCopyButton';
 import { useForkTargetProjects } from '../lib/useForkTargetProjects';
+import { useComparePublicAction } from '../lib/useComparePublicAction';
 import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { useApplicationPermissionState } from '@/shared/lib/applicationEditAccess';
@@ -81,6 +82,7 @@ export function EditApplicationActions({
   // #1997 — the version bar's compare modal, offered from the ⋮ menu too; same
   // two-version gate as `CompareVersionsButton`.
   const canCompare = hasTwoVersions(detail);
+  const comparePublic = useComparePublicAction(projectId, applicationId, detail);
   const [error, setError] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const canDelete = useApplicationPermissionState(projectId, PERMISSIONS.applications.delete).allowed;
@@ -170,6 +172,7 @@ export function EditApplicationActions({
         activeVersionStatus={activeVersion?.status}
         activeVersionNotes={activeVersion?.notes}
         {...(canCompare ? { onCompareVersions: () => openCompareVersions(true) } : {})}
+        {...(comparePublic === undefined ? {} : { entityActions: comparePublic })}
       />
     </Box>
   );

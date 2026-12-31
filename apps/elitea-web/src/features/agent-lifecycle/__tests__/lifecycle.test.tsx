@@ -787,6 +787,22 @@ describe('EntityLifecycleMenu on its own', () => {
     expect(screen.queryByTestId('agent-compare-versions-menuitem')).not.toBeInTheDocument();
   });
 
+  it('#4974 offers "Compare to public version" only when the caller passes a handler, and calls it', async () => {
+    const user = userEvent.setup();
+    const onComparePublic = vi.fn();
+    const { unmount } = renderWithProviders(
+      <EntityLifecycleMenu testIdPrefix="agent" isPublished={false} onShareEntity={vi.fn()} onFork={vi.fn()} entityActions={{ onComparePublic }} />,
+    );
+    await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
+    await user.click(screen.getByTestId('agent-compare-public-menuitem'));
+    expect(onComparePublic).toHaveBeenCalledOnce();
+    unmount();
+
+    renderWithProviders(<EntityLifecycleMenu testIdPrefix="agent" isPublished={false} onShareEntity={vi.fn()} onFork={vi.fn()} />);
+    await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
+    expect(screen.queryByTestId('agent-compare-public-menuitem')).not.toBeInTheDocument();
+  });
+
   it('disables the trigger while the entity id is unknown', () => {
     renderWithProviders(
       <EntityLifecycleMenu
