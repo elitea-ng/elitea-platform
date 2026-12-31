@@ -506,7 +506,8 @@ jobs:
       #   native-client-conformance: `go test` (no Playwright), one package
       #     run at a time against the one stack;
       #   handoff-journey: `cargo test --test-threads=1` (handoff-live.sh), no
-      #     Playwright.
+      #     Playwright;
+      #   loadgen-seed: tools/loadgen, one seed run and its repeat, no Playwright.
       # Main is on 8080 here (the native table serves no other port) and the
       # mocks on their image ports (8090 llm-mock, 8096 qtest, 8097 ado).
       matrix:
@@ -539,6 +540,14 @@ jobs:
             kind: handoff
             shard: ""
             weights: ""
+          # The seed of the load test (ADR-0074 S0a): `loadgen seed` against the
+          # stack, twice, with the guard and the manifest checked
+          # (deploy/scripts/loadgen-seed.sh). Native only: the compose legs have
+          # no counterpart, so a fork's pull request does not run it.
+          - lane: loadgen-seed
+            kind: loadgen
+            shard: ""
+            weights: ""
     steps:
       - uses: actions/checkout@v7
       # eng-runner: caches, TMPDIR and rustup (the handoff lane's cargo test).
@@ -560,12 +569,12 @@ jobs:
           node-version: "26"
           package-manager-cache: false
       - name: Restore the npm cache (pull requests read, main writes)
-        if: ${{ env.RUN_LEG == 'true' && matrix.kind != 'conformance' }}
+        if: ${{ env.RUN_LEG == 'true' && matrix.kind != 'conformance' && matrix.kind != 'loadgen' }}
         uses: ./.github/actions/npm-cache
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        if: ${{ env.RUN_LEG == 'true' && matrix.kind != 'conformance' }}
+        if: ${{ env.RUN_LEG == 'true' && matrix.kind != 'conformance' && matrix.kind != 'loadgen' }}
         working-directory: apps/elitea-web
         run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       # The runtime PKI (standalone-stack.sh certs: gen-runtime-certs.sh mints
@@ -581,12 +590,12 @@ jobs:
           python -m pip install --disable-pip-version-check -q "cryptography==44.0.0" \
             ${{ matrix.kind == 'handoff' && '"awscli==1.36.0"' || '' }}
       - uses: actions/setup-go@v7
-        if: ${{ env.RUN_LEG == 'true' && (matrix.kind == 'conformance' || matrix.kind == 'handoff') }}
+        if: ${{ env.RUN_LEG == 'true' && (matrix.kind == 'conformance' || matrix.kind == 'handoff' || matrix.kind == 'loadgen') }}
         with:
           cache: false
           go-version-file: go.work
       - name: Restore the Go cache (read only, one writer per key)
-        if: ${{ env.RUN_LEG == 'true' && (matrix.kind == 'conformance' || matrix.kind == 'handoff') }}
+        if: ${{ env.RUN_LEG == 'true' && (matrix.kind == 'conformance' || matrix.kind == 'handoff' || matrix.kind == 'loadgen') }}
         uses: ./.github/actions/go-cache
         with:
           save: "false"
@@ -669,10 +678,11 @@ jobs:
             index) bash apps/elitea-web/scripts/index-stream-e2e.sh ;;
             conformance) bash deploy/scripts/native-conformance.sh run ;;
             handoff) bash deploy/scripts/handoff-live.sh run ;;
+            loadgen) bash deploy/scripts/loadgen-seed.sh run ;;
             *) echo "::error::unknown lane kind ${KIND}"; exit 1 ;;
           esac
       - name: Upload Playwright report
-        if: ${{ always() && env.RUN_LEG == 'true' && matrix.kind != 'conformance' && matrix.kind != 'handoff' }}
+        if: ${{ always() && env.RUN_LEG == 'true' && matrix.kind != 'conformance' && matrix.kind != 'handoff' && matrix.kind != 'loadgen' }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-native-${{ matrix.lane }}
