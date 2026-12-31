@@ -1786,9 +1786,11 @@ dependencies = [
  "tree-sitter-java",
  "tree-sitter-javascript",
  "tree-sitter-kotlin-ng",
+ "tree-sitter-postgres",
  "tree-sitter-python",
  "tree-sitter-rust",
  "tree-sitter-swift",
+ "tree-sitter-tsql",
  "tree-sitter-typescript",
 ]
 
@@ -7327,6 +7329,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
 
 [[package]]
+name = "tree-sitter-postgres"
+version = "19.0.0"
+dependencies = [
+ "cc",
+ "flate2",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "tree-sitter-python"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7353,6 +7364,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2688c06564afa397313e0db17d140a73e2c6a47f3884794614246167c9dd5dfd"
 dependencies = [
  "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-tsql"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "flate2",
  "tree-sitter-language",
 ]
 

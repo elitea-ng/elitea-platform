@@ -7345,3 +7345,39 @@ class = "A-path"
 reason = "Verifies candidate paths stay confined within the repository root in `typescript/tsconfig.rs::within_disk_root` via `strip_prefix`."
 test = "config_loading_rejects_absolute_extends_and_oversized_files"
 
+[[allow]]
+file = "sql_ast/splitter.rs"
+fn = "slice_bytes"
+pattern = "range_slice"
+max_hits = 1
+class = "A-literal"
+reason = "Extracts bounded raw UTF-8 byte slices by verified index bounds in `sql_ast/splitter.rs::slice_bytes` via `range_slice`."
+test = "slice_helpers_respect_bounds_and_scope_table_interning"
+
+[[allow]]
+file = "sql_ast/splitter.rs"
+fn = "slice_str"
+pattern = "range_slice"
+max_hits = 1
+class = "A-literal"
+reason = "Extracts bounded UTF-8 source slices by verified byte span in `sql_ast/splitter.rs::slice_str` via `range_slice`."
+test = "slice_helpers_respect_bounds_and_scope_table_interning"
+
+[[allow]]
+file = "sql_ast/tsql.rs"
+fn = "unwrap_wrapper_node"
+pattern = "ast_named_child"
+max_hits = 1
+class = "A-ident"
+reason = "Unwraps a verified single-child statement wrapper node inside `sql_ast/tsql.rs::unwrap_wrapper_node` via `ast_named_child`."
+test = "shared_step1_cases_01_to_05_match_migrations_and_context"
+
+[[allow]]
+file = "sql_ast/postgres.rs"
+fn = "unwrap_pg_stmt"
+pattern = "ast_named_child"
+max_hits = 1
+class = "A-ident"
+reason = "Unwraps a verified single-child Postgres wrapper statement node inside `sql_ast/postgres.rs::unwrap_pg_stmt` via `ast_named_child`."
+test = "shared_step1_cases_01_to_05_match_migrations_and_context"
+
