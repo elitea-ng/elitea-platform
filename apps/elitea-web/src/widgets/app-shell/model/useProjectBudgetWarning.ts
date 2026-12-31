@@ -28,8 +28,12 @@
  * in every open shell, although the project stream already carries
  * `budget.soft_alert`: 5,000 shells made 83 requests a second for nothing.
  *
- *  - It reads once at load, and once at each (re)connect of the project stream
- *    that follows a drop, so the banner is never staler than one reconnect.
+ *  - It reads once at load, and once after a reconnect of the project stream
+ *    that followed a drop, because the alert may have been sent in between.
+ *    Reconnects read at most once a minute: a proxy that cuts the stream every
+ *    few hundred milliseconds would otherwise turn each cut into a read. A
+ *    reconnect inside that minute is not forgotten, its read waits for the end
+ *    of the minute.
  *  - While the stream is open, a `budget.soft_alert` frame makes it read again
  *    (the server, not this client, decides `warning_active`: the frame says a
  *    budget crossed, not what the banner shows). A read on window focus and
@@ -85,6 +89,36 @@ const projectBudgetKeys = {
 /** The soft-alert frame of the project stream (`events.EventBudgetSoftAlert`). */
 const SOFT_ALERT_EVENT = 'budget.soft_alert';
 
+/**
+ * The read after a reconnect: now when the last answer is a minute old, else
+ * once at the end of that minute, however many reconnects ask for it.
+ */
+function useCatchUpRead(queryKey: readonly unknown[], read: () => void): () => void {
+  const queryClient = useQueryClient();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    },
+    [read],
+  );
+  return useCallback(() => {
+    if (timer.current !== undefined) return;
+    const state = queryClient.getQueryState(queryKey);
+    const last = state?.fetchStatus === 'fetching' ? Date.now() : Math.max(state?.dataUpdatedAt ?? 0, state?.errorUpdatedAt ?? 0);
+    const wait = last + BUDGET_POLL_MS - Date.now();
+    if (wait <= 0) {
+      read();
+      return;
+    }
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      read();
+    }, wait);
+  }, [queryClient, queryKey, read]);
+}
+
 /** The project stream's URL: the one every follower of it shares. */
 function useProjectStreamUrl(projectId: string | undefined): string | null {
   const config = getConfig();
@@ -115,9 +149,10 @@ export function useProjectBudgetWarning(
 
   const streamUrl = useProjectStreamUrl(projectId);
   const [streamOpen, setStreamOpen] = useState(false);
-  /** The stream was down since it last opened: its next open is a RE-connect and reads once. */
+  /** The stream was down since it last opened: its next open is a RE-connect and asks for a read. */
   const wasDownRef = useRef(false);
   const read = useCallback(() => void queryClient.invalidateQueries({ queryKey }), [queryClient, queryKey]);
+  const catchUp = useCatchUpRead(queryKey, read);
   useSharedEventSource(
     enabled ? streamUrl : null,
     'budget-warning',
@@ -125,7 +160,7 @@ export function useProjectBudgetWarning(
     {
       onOpen: () => {
         setStreamOpen(true);
-        if (wasDownRef.current) read();
+        if (wasDownRef.current) catchUp();
         wasDownRef.current = false;
       },
       onError: () => {

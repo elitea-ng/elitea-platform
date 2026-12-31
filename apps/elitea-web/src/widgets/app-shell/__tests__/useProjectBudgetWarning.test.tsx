@@ -1,8 +1,8 @@
 /**
  * When the budget banner reads (ADR-0076 S7c, #4914).
  *
- * It read every minute in every open shell. It now reads at load and at each
- * re-connect of the project stream, again on a `budget.soft_alert` frame, and
+ * It read every minute in every open shell. It now reads at load, after a
+ * re-connect of the project stream (at most once a minute), again on a `budget.soft_alert` frame, and
  * polls (from a jittered start) only while no project stream is open.
  */
 import type { ReactNode } from 'react';
@@ -130,13 +130,45 @@ describe('useProjectBudgetWarning', () => {
     mount();
     await settled(1);
     act(() => { registry.emit('open'); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000); });
     expect(reads).toBe(1);
     act(() => { registry.drop(); });
     act(() => { registry.emit('open'); });
     await settled(2);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000); });
     expect(reads).toBe(2);
+  });
+
+  it('a stream that is cut five times a second reads once a minute, not at each reconnect', async () => {
+    mount();
+    await settled(1);
+    act(() => { registry.emit('open'); });
+    const cutFor = async (seconds: number): Promise<void> => {
+      for (let i = 0; i < seconds * 5; i += 1) {
+        act(() => { registry.drop(); });
+        act(() => { registry.emit('open'); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      }
+    };
+    await cutFor(50);
+    expect(reads).toBe(1);
+    await cutFor(70);
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(reads).toBeLessThanOrEqual(3);
+  });
+
+  it('a reconnect inside the minute is not forgotten: its read comes at the end of the minute', async () => {
+    const view = mount();
+    await settled(1);
+    act(() => { registry.emit('open'); });
+    warning = true;
+    act(() => { registry.drop(); });
+    act(() => { registry.emit('open'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50_000); });
+    expect(reads).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    await settled(2);
+    await waitFor(() => expect(cached(view.queryClient)?.warning_active).toBe(true), { timeout: 4_000 });
   });
 
   it('with the stream open it still reads once every 15 minutes, so a banner goes away after a raised budget', async () => {
