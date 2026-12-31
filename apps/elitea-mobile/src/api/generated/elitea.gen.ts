@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.5
+ * client contract:    2.7
  * operations sha256:  896e83234a5d550ab01462378f0420a72f5c553f8749eede1bed67eb1962a346
  */
 export interface paths {
@@ -5089,7 +5089,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "NotFound" | "AlreadyExists" | "AccessDenied" | "InvalidArgument" | "InvalidKey" | "TooLarge" | "QuotaExceeded" | "PreconditionFailed" | "NotImplemented" | "Internal" | "DigestMismatch" | "MediaTypeMismatch";
+                code: "NotFound" | "AlreadyExists" | "AccessDenied" | "InvalidArgument" | "InvalidKey" | "TooLarge" | "QuotaExceeded" | "PreconditionFailed" | "NotImplemented" | "Internal" | "DigestMismatch" | "MediaTypeMismatch" | "multipart_not_available";
                 /** @description Closed set — one optional key. Not an open map: `details` is populated at exactly one site in the service (internal/api/v2/artifacts/grants.go:339), so it is typed here rather than carrying an x-elitea-passthrough marker. Widen this schema, do not re-open it, if a future handler adds a second diagnostic key. */
                 details?: {
                     /** @description The only diagnostic key any artifact handler emits. Set solely by rejectCommit (internal/api/v2/artifacts/grants.go:333-343), when a commitTransferGrant verification failure (TooLarge / MediaTypeMismatch / DigestMismatch / QuotaExceeded — its five call sites at grants.go:438, 450, 462, 468, 504) is followed by a FAILED cleanup delete of the just-uploaded object; the value is that delete's error string. Every other error response goes through writeError (internal/api/v2/artifacts/handler.go:100-104), which emits code+message only and no details member at all. */

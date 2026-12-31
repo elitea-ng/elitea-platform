@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.5"
+  x-elitea-client-contract: "2.7"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -24291,6 +24291,7 @@ components:
                 - Internal
                 - DigestMismatch
                 - MediaTypeMismatch
+                - multipart_not_available
             message: { type: string }
             details:
               type: object
@@ -67902,6 +67903,16 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: >
+            `max_bytes` is more than Elitea accepts for the file. This is the answer
+            for a private file of a project whose files are encrypted: it is sent
+            through Elitea, which accepts at most the project's limit for one
+            object, so the grant is refused here and not after the file was sent.
+            The error code is `TooLarge`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/grants/{projectID}/{grantID}:commit:
@@ -68017,7 +68028,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: The grant was already committed or aborted
+          description: >
+            The grant was already committed or aborted, or the file cannot be
+            uploaded in parts. A private file of a project whose files are
+            encrypted is never uploaded in parts: the error code is
+            `multipart_not_available`. Create a new transfer grant and send the
+            whole file to the `url` that it returns; a client that reads this code
+            falls back to that upload and shows no error to the person.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -68085,7 +68102,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: Digest or media-type mismatch, or the grant was already consumed
+          description: >
+            Digest or media-type mismatch, or the grant was already consumed, or
+            the file cannot be uploaded in parts (the error code is
+            `multipart_not_available`, see presignUploadPart)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
