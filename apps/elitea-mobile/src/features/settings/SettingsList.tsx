@@ -7,8 +7,6 @@ import { COPY_ADDRESS_ACTION, copyWorkspaceAddress, workspaceAddressTitle } from
 import { WorkspaceMark } from '@/features/workspaces/WorkspaceMark';
 import type { BrandImage } from '@/theme/brandPack';
 import { Avatar, Icon, ListRow, ListSection, SegmentedControl, Text } from '@/ui';
-import { SupportContactRow } from '@/features/settings/SupportContactRow';
-import type { SupportContact } from '@elitea/client-core/support';
 import { identity } from '@/config/identity';
 import type { ObjectId } from '@/api/ids';
 
@@ -48,25 +46,20 @@ export interface SettingsListProps {
   onWikis?: (() => void) | null;
   /** Opens Signed-in devices (a native sign-in, not a developer token); no row without it. */
   onDevices?: (() => void) | null;
-  /** Opens About Elitea AI (the Elitea mark, the version, the links). */
-  onAbout?: (() => void) | null;
+  /** Opens About Elitea AI: the version, the privacy policy and support are there, once. */
+  onAbout: () => void;
   /** The app's version, shown on the About row ("0.1.0"). */
   appVersion?: string | null;
   onSwitchWorkspace: () => void;
-  onPrivacy: () => void;
-  onSupport: () => void;
-  /** The IT support line (managed, else the workspace's); no row without it. */
-  supportContact?: SupportContact | null;
-  onSupportContact?: (() => void) | null;
   /** Development builds: the design gallery row. */
   onDesignGallery?: (() => void) | null;
   onLogOut: () => void;
 }
 
 /**
- * The Settings list, fed by the Settings tab (live state) and by its `__DEV__` preview
- * (`/design-tabs/settings`, sample values), so the review screenshots show the screen the user
- * gets (D2). Rendered inside the tab's root scroll view.
+ * The Settings list, fed by the Settings screen (live state) and by its `__DEV__` preview
+ * (`/design-settings`, sample values), so the review screenshots show the screen the user
+ * gets (D2). Rendered inside the screen's root scroll view.
  */
 export function SettingsList({
   userName,
@@ -92,10 +85,6 @@ export function SettingsList({
   onAbout,
   appVersion,
   onSwitchWorkspace,
-  onPrivacy,
-  onSupport,
-  supportContact = null,
-  onSupportContact = null,
   onDesignGallery,
   onLogOut,
 }: SettingsListProps) {
@@ -120,7 +109,6 @@ export function SettingsList({
         <ListSection>
           <ListRow
             title={userName}
-            subtitle={serverOrigin ? `Signed in to ${workspaceAddressTitle(serverOrigin)}` : null}
             leading={<Avatar name={userName} size={44} decorative />}
             accessibilityLabel={`Signed in as ${userName}${serverOrigin ? ` to ${workspaceAddressTitle(serverOrigin)}` : ''}`}
           />
@@ -152,7 +140,9 @@ export function SettingsList({
         ) : null}
         <ListRow
           icon="switchWorkspace"
-          title={workspaceCount > 1 ? `Switch workspace (${workspaceCount})` : 'Add or switch workspace'}
+          title="Workspaces"
+          value={workspaceCount > 1 ? String(workspaceCount) : null}
+          accessibilityHint="Add or switch workspace"
           onPress={onSwitchWorkspace}
         />
       </ListSection>
@@ -184,39 +174,28 @@ export function SettingsList({
 
       {usage ?? null}
 
-      {onMemory ? (
+      {onMemory || onWikis || onWorkforce ? (
         <ListSection>
-          <ListRow icon="memory" title="Memory" accessibilityHint="What the workspace remembers about you in this project" onPress={onMemory} />
+          {onMemory ? <ListRow icon="memory" title="Memory" accessibilityHint="What the workspace remembers about you in this project" onPress={onMemory} /> : null}
+          {onWikis ? <ListRow icon="document" title="Wikis" accessibilityHint="Read the project's DeepWikis" onPress={onWikis} /> : null}
+          {onWorkforce ? (
+            <ListRow
+              icon="people"
+              title="Workforce proposals"
+              accessibilityHint="Hire proposals and drafted reports from the project's workforce managers"
+              onPress={onWorkforce}
+            />
+          ) : null}
         </ListSection>
       ) : null}
 
-      {onWikis ? (
-        <ListSection>
-          <ListRow icon="document" title="Wikis" accessibilityHint="Read the project's DeepWikis" onPress={onWikis} />
-        </ListSection>
-      ) : null}
-
-      {onWorkforce ? (
-        <ListSection>
-          <ListRow
-            icon="people"
-            title="Workforce proposals"
-            accessibilityHint="Hire proposals and drafted reports from the project's workforce managers"
-            onPress={onWorkforce}
-          />
-        </ListSection>
-      ) : null}
-
-      <ListSection title="About">
-        {onAbout ? <ListRow icon="sparkles" title={`About ${identity.displayName}`} value={appVersion ?? null} onPress={onAbout} /> : null}
-        <ListRow icon="info" title="Privacy policy" onPress={onPrivacy} />
-        <ListRow icon="link" title="Support" onPress={onSupport} />
-        <SupportContactRow contact={supportContact} onPress={onSupportContact} />
+      <ListSection>
+        <ListRow icon="info" title={`About ${identity.displayName}`} value={appVersion ?? null} onPress={onAbout} />
         {onDesignGallery ? <ListRow icon="palette" title="Design gallery" subtitle="Development builds only" onPress={onDesignGallery} /> : null}
       </ListSection>
 
       <ListSection>
-        <ListRow title="Log out & wipe" destructive onPress={onLogOut} />
+        <ListRow title="Log out" accessibilityHint="Asks first, then deletes this workspace's data on this device" destructive onPress={onLogOut} />
       </ListSection>
     </>
   );

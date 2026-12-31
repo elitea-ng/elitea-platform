@@ -188,7 +188,6 @@ export const SettingsPreview = memo(function SettingsPreview({
           </IconButton>
           <Typography
             variant="headingSmall"
-            color="text.secondary"
             sx={styles.title}
           >
             {`${ideLabel} ${t('entities.token.preview.settingsLabel', 'Settings')}`}
@@ -289,24 +288,25 @@ const getStyles = (): {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: '0.5rem',
-    padding: '0.5rem 0.75rem',
+    gap: 1,
+    py: 1,
+    px: 1.5,
     backgroundColor: theme.vars.palette.background.tabPanel,
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
     minHeight: '3.75rem',
     flexShrink: 0,
   }),
   headerLeft: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
+    gap: 1,
     flex: 1,
     minWidth: 0,
   },
   headerRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
+    gap: 1,
   },
   title: {
     overflow: 'hidden',

@@ -168,6 +168,10 @@ describe('toolLabel', () => {
     expect(toolLabel({ name: 'mock_tool_status', displayName: 'Mock Tools', toolkit: 'MockTools' })).toBe('Mock Tools · mock_tool_status');
     expect(toolLabel({ name: 'mock_tool_status', displayName: null, toolkit: 'MockTools' })).toBe('MockTools · mock_tool_status');
     expect(toolLabel({ name: 'read_file', displayName: null, toolkit: null })).toBe('read_file');
+    // The web toolkit in words; another toolkit's tool of that name keeps its toolkit.
+    expect(toolLabel({ name: 'web_search', displayName: 'Websearch', toolkit: null })).toBe('Web search');
+    expect(toolLabel({ name: 'web_fetch', displayName: 'Web search', toolkit: null })).toBe('Read a web page');
+    expect(toolLabel({ name: 'web_search', displayName: 'Brave', toolkit: null })).toBe('Brave · Web search');
   });
 
   // #4019: the selector a parent calls a saved child by is an internal id.

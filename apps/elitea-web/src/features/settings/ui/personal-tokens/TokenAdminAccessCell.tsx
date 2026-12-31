@@ -26,7 +26,6 @@ export const TokenAdminAccessCell = memo(function TokenAdminAccessCell({ token }
           <Typography
             key={scope}
             variant="bodySmall"
-            color="text.secondary"
             component="div"
           >
             {scope}
@@ -38,7 +37,6 @@ export const TokenAdminAccessCell = memo(function TokenAdminAccessCell({ token }
   return (
     <Typography
       variant="bodyMedium"
-      color="text.secondary"
     >
       {t('entities.token.table.adminNone', 'None')}
     </Typography>

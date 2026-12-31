@@ -267,18 +267,18 @@ const styles = {
   content: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
+    gap: 2,
   },
   slidersContainer: {
     display: 'flex',
     flexDirection: 'row',
-    gap: '1.5rem',
+    gap: 3,
   },
   sliderRow: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.25rem',
-    px: '0.25rem',
+    gap: 0.5,
+    px: 0.5,
     flex: 1,
     minWidth: 0,
   },

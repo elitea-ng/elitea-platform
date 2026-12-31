@@ -64,7 +64,7 @@ export function ProfileContextManagement({
       defaultExpanded
       slotSx={{
         accordion: { background: 'transparent' },
-        details: { paddingTop: '0rem' },
+        details: { paddingTop: 0 },
       }}
       items={[
         {
@@ -141,37 +141,37 @@ const styles = {
   accordionContent: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
-    paddingRight: '1rem',
+    gap: 2,
+    paddingRight: 2,
   },
   toggleSection: {
     display: 'flex',
     alignItems: 'center',
-    paddingLeft: '0.5rem',
+    paddingLeft: 1,
   },
   toggleLabel: {
     gap: '0.7rem',
   },
   fieldsRow: {
     display: 'flex',
-    gap: '1.5rem',
+    gap: 3,
   },
   subSections: {
     display: 'flex',
     flexDirection: 'column',
-    paddingLeft: '1rem',
+    paddingLeft: 2,
     borderLeft: '2px solid',
     borderColor: 'divider',
-    marginTop: '0.5rem',
+    marginTop: 1,
   },
   field: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
+    gap: 1,
     flex: 1,
   },
   formInput: {
-    padding: '0rem',
-    margin: '0rem',
+    padding: 0,
+    margin: 0,
   },
 };

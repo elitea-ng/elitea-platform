@@ -60,7 +60,7 @@ export function ChatEmptyState({
           </Text>
         </View>
         {suggestions.length > 0 ? (
-          <View style={[styles.grid, design.accessibilityLayout ? styles.column : null, { gap: space.cardGap }]} accessibilityLabel="Suggestions">
+          <View style={{ gap: space.cardGap }} accessibilityLabel="Suggestions">
             {suggestions.map((text) => (
               <Pressable
                 key={text}
@@ -70,15 +70,13 @@ export function ChatEmptyState({
                 onPress={() => onSuggestion(text)}
                 style={[
                   styles.card,
-                  design.accessibilityLayout ? null : styles.half,
                   design.elevation.e1,
                   { backgroundColor: colors.surfaceGlass.opaqueFallback, borderColor: colors.separator, borderRadius: radius.card, padding: space.cardPadding },
                 ]}>
                 <Icon name="agent" size={18} tone="ai" />
-                <Text variant="callout" numberOfLines={clamp(3)} style={styles.flex}>
+                <Text variant="callout" numberOfLines={clamp(2)} style={styles.flex}>
                   {text}
                 </Text>
-                <Icon name="arrowGo" size={16} tone="secondary" />
               </Pressable>
             ))}
           </View>
@@ -93,9 +91,6 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: 'flex-end' },
   hero: { alignItems: 'center', gap: 10, paddingBottom: 8 },
   center: { textAlign: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  column: { flexDirection: 'column' },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
-  half: { flexBasis: '47%', flexGrow: 1 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
   flex: { flex: 1 },
 });
