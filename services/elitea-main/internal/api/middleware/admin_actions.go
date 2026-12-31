@@ -32,6 +32,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 )
 
 // MaxAdminActionBody bounds the body read to find a body selector's value or
@@ -45,12 +46,8 @@ const MaxAdminActionBody = 1 << 20
 // mode has no entry: the same route in another mode is not on the
 // administration surface (adminaccess.ActionForRequest).
 func AdminActionCandidates(routes chi.Routes, r *http.Request) ([]adminaccess.Action, *chi.Context) {
-	path := r.URL.RawPath
-	if path == "" {
-		path = r.URL.Path
-	}
-	rctx := chi.NewRouteContext()
-	pattern := routes.Find(rctx, r.Method, path)
+	// One lookup per request, however many gates ask (internal/reqscope).
+	pattern, rctx := reqscope.FindRoute(routes, r)
 	if pattern == "" {
 		return nil, rctx
 	}

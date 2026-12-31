@@ -28,7 +28,9 @@ import (
 func TestCompressJSONResponsesCompressesOnlyJSON(t *testing.T) {
 	t.Parallel()
 
-	const payload = `{"items":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}`
+	// Above the 1 KiB floor: smaller answers are not compressed (see
+	// TestCompressJSONResponsesSkipsSmallAnswers).
+	payload := `{"items":["` + strings.Repeat("a", 5*1024) + `"]}`
 
 	router := chi.NewRouter()
 	router.Use(compressJSONResponses())
@@ -61,6 +63,7 @@ func TestCompressJSONResponsesCompressesOnlyJSON(t *testing.T) {
 		if got := rec.Header().Get("Content-Encoding"); got != "gzip" {
 			t.Fatalf("Content-Encoding = %q, want gzip", got)
 		}
+		raw := append([]byte(nil), rec.Body.Bytes()...)
 		reader, err := gzip.NewReader(rec.Body)
 		if err != nil {
 			t.Fatalf("reading the gzip body: %v", err)
@@ -71,6 +74,23 @@ func TestCompressJSONResponsesCompressesOnlyJSON(t *testing.T) {
 		}
 		if string(body) != payload {
 			t.Fatalf("decompressed body = %q, want %q", body, payload)
+		}
+		if got := strings.Join(rec.Header().Values("Vary"), ", "); !strings.Contains(got, "Accept-Encoding") {
+			t.Fatalf("Vary = %q, want Accept-Encoding", got)
+		}
+		// The gzip header's extra-flags byte is 4 for the fastest level (1).
+		if len(raw) < 10 || raw[8] != 4 {
+			t.Fatalf("the answer is not compressed at level 1 (XFL byte %v)", raw[:min(len(raw), 10)])
+		}
+	})
+
+	t.Run("a_caller_that_refuses_gzip_with_q_zero_gets_plain_json", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/json", nil)
+		req.Header.Set("Accept-Encoding", "gzip;q=0, identity")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if got := rec.Header().Get("Content-Encoding"); got != "" || rec.Body.String() != payload {
+			t.Fatalf("Content-Encoding = %q with a body of %d bytes, want the plain payload", got, rec.Body.Len())
 		}
 	})
 
@@ -157,8 +177,10 @@ func TestProductionRouterCompressesTheJSONAPI(t *testing.T) {
 	if got := rec.Header().Get("Content-Type"); !strings.Contains(got, "application/json") {
 		t.Fatalf("Content-Type = %q, want application/json — this test needs a JSON answer", got)
 	}
-	if got := rec.Header().Get("Content-Encoding"); got != "gzip" {
-		t.Fatalf("Content-Encoding = %q, want gzip — the /api/v2 group serves JSON uncompressed", got)
+	// The error answer is small, so it is not compressed (the floor), but the
+	// middleware has handled it: it names the encoding in Vary.
+	if got := strings.Join(rec.Header().Values("Vary"), ", "); !strings.Contains(got, "Accept-Encoding") {
+		t.Fatalf("Vary = %q, want Accept-Encoding — the /api/v2 group does not mount the compression middleware (status %d, headers %v, body %.200q)", got, rec.Code, rec.Header(), rec.Body.String())
 	}
 
 	// The compressor sits above the authentication middleware, so an
@@ -168,7 +190,131 @@ func TestProductionRouterCompressesTheJSONAPI(t *testing.T) {
 	anonymousRec := httptest.NewRecorder()
 	router.ServeHTTP(anonymousRec, anonymous)
 
-	if got := anonymousRec.Header().Get("Content-Encoding"); got != "gzip" {
-		t.Fatalf("anonymous Content-Encoding = %q, want gzip", got)
+	if got := strings.Join(anonymousRec.Header().Values("Vary"), ", "); !strings.Contains(got, "Accept-Encoding") {
+		t.Fatalf("anonymous Vary = %q, want Accept-Encoding", got)
+	}
+}
+
+// Small answers go out as they are: compressing a few hundred bytes saves
+// nothing and costs the compressor's setup. The floor is 1 KiB.
+func TestCompressJSONResponsesSkipsSmallAnswers(t *testing.T) {
+	t.Parallel()
+
+	router := chi.NewRouter()
+	router.Use(compressJSONResponses())
+	sized := func(size int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, strings.Repeat("a", size))
+		}
+	}
+	router.Get("/small", sized(500))
+	router.Get("/just-under", sized(compressMinBytes-1))
+	router.Get("/at-floor", sized(compressMinBytes))
+	router.Get("/pieces", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		for range 20 {
+			_, _ = io.WriteString(w, strings.Repeat("b", 100))
+		}
+	})
+	router.Get("/created-small", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{"id":"x"}`)
+	})
+	router.Get("/empty", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	router.Get("/already-encoded", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Encoding", "br")
+		_, _ = io.WriteString(w, strings.Repeat("c", 5000))
+	})
+	router.Get("/flushes", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"a":1}`+"\n")
+		w.(http.Flusher).Flush()
+	})
+
+	for _, tc := range []struct {
+		path       string
+		wantGzip   bool
+		wantStatus int
+		wantLength int
+	}{
+		{"/small", false, 200, 500},
+		{"/just-under", false, 200, compressMinBytes - 1},
+		{"/at-floor", true, 200, compressMinBytes},
+		{"/pieces", true, 200, 2000},
+		{"/created-small", false, 201, 10},
+		{"/empty", false, 204, 0},
+		{"/already-encoded", false, 200, 5000},
+		{"/flushes", true, 200, 8},
+	} {
+		rec := serveWithEncoding(router, tc.path, "")
+		if rec.Code != tc.wantStatus {
+			t.Errorf("%s: status = %d, want %d", tc.path, rec.Code, tc.wantStatus)
+		}
+		gz := rec.Header().Get("Content-Encoding") == "gzip"
+		if gz != tc.wantGzip {
+			t.Errorf("%s: gzip = %v, want %v (Content-Encoding %q)", tc.path, gz, tc.wantGzip, rec.Header().Get("Content-Encoding"))
+		}
+		body := rec.Body.Bytes()
+		if gz {
+			reader, err := gzip.NewReader(strings.NewReader(string(body)))
+			if err != nil {
+				t.Errorf("%s: %v", tc.path, err)
+				continue
+			}
+			if body, err = io.ReadAll(reader); err != nil {
+				t.Errorf("%s: %v", tc.path, err)
+				continue
+			}
+		}
+		if len(body) != tc.wantLength {
+			t.Errorf("%s: body of %d bytes (after decoding), want %d", tc.path, len(body), tc.wantLength)
+		}
+	}
+}
+
+// The compressor never takes a body from a handler that streams text, and it
+// passes the real writer's Flusher and Unwrap on.
+func TestCompressJSONResponsesLeavesAStreamUnbuffered(t *testing.T) {
+	t.Parallel()
+
+	released := make(chan struct{})
+	router := chi.NewRouter()
+	router.Use(compressJSONResponses())
+	router.Get("/events", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "data: one\n\n")
+		w.(http.Flusher).Flush()
+		<-released
+		_, _ = io.WriteString(w, "data: two\n\n")
+	})
+	server := httptest.NewServer(router)
+	defer server.Close()
+	request, _ := http.NewRequest(http.MethodGet, server.URL+"/events", nil)
+	request.Header.Set("Accept-Encoding", "gzip")
+	response, err := http.DefaultTransport.RoundTrip(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if got := response.Header.Get("Content-Encoding"); got != "" {
+		t.Fatalf("Content-Encoding = %q, want none", got)
+	}
+	buffer := make([]byte, len("data: one\n\n"))
+	// The first event arrives while the handler is still running: nothing
+	// held it back.
+	if _, err := io.ReadFull(response.Body, buffer); err != nil || string(buffer) != "data: one\n\n" {
+		t.Fatalf("first event = %q, %v", buffer, err)
+	}
+	close(released)
+	rest, _ := io.ReadAll(response.Body)
+	if string(rest) != "data: two\n\n" {
+		t.Fatalf("second event = %q", rest)
 	}
 }

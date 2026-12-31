@@ -22,7 +22,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 
 	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
@@ -172,6 +171,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
@@ -2005,39 +2005,6 @@ func newToolkitHandler(
 	return v2toolkits.NewHandler(cfg.Pool, options...)
 }
 
-// compressJSONResponses gzips a JSON API response when the caller asks for it.
-//
-// DEFECT this fixes: the router had no compression middleware at all, so every
-// JSON answer went over the wire verbatim. `GET /api/v2/configurations/available/`
-// alone is a 136 KB catalogue that compresses to about 17 KB, and the credential
-// form waits for the whole of it.
-//
-// The allow-list holds `application/json` only. Two response kinds must never be
-// compressed, and both are excluded by it:
-//
-//   - Server-sent events. `text/event-stream` is not in the list, so chi writes
-//     those through raw. `Flush` and `Unwrap` still reach the real writer
-//     (chi v5.1.0 middleware/compress.go), which is what `pkg/ssewriter` and
-//     `http.NewResponseController` need.
-//   - A byte-range answer. chi compresses by content type without reading the
-//     status code, so a 206 would be gzipped while `Content-Range` still
-//     described the raw object. This middleware skips any request that carries a
-//     `Range` header. The artifact object routes, the only 206 in the service
-//     (internal/api/v2/artifacts/objects.go), also sit outside this group.
-func compressJSONResponses() func(http.Handler) http.Handler {
-	compress := chimw.Compress(5, "application/json")
-	return func(next http.Handler) http.Handler {
-		compressed := compress(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Range") != "" {
-				next.ServeHTTP(w, r)
-				return
-			}
-			compressed.ServeHTTP(w, r)
-		})
-	}
-}
-
 // newProductionRouter is the single route composition NewRouter builds. It
 // carries the broad legacy-parity registration map alongside
 // mountReviewedProductionRoutes (called at the end, below) because that is
@@ -2224,6 +2191,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// attach WithTrustedTraceContext explicitly.
 	r.Use(apimw.OtelMiddleware)
 	r.Use(apimw.Recover)
+	// What this request looks up once, its gates reuse (internal/reqscope):
+	// the route its path reaches, and, in a read-only request, the user and
+	// the permissions it has just read. Nothing in it outlives the request.
+	r.Use(reqscope.Middleware)
 	// The sink of the access refusal signals, before any gate runs.
 	r.Use(accesssignal.Middleware(cfg.AccessRefusals, cfg.AccessRefusalClientKey))
 

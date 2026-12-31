@@ -6125,6 +6125,12 @@ main:
   # itself: do not set the percent above 75 without measuring a PDF load.
   goMemLimitPercent: 0
 
+  # ELITEA_EGRESS_IDLE_PER_HOST: idle connections kept per destination host by
+  # elitea-main's guarded outbound HTTP (model providers, MCP servers, webhooks).
+  # Go keeps 2 by default, so a burst of parallel calls to one host opened and
+  # closed connections faster than it reused them. A whole number from 1 to 4096.
+  egressIdlePerHost: 32
+
   # Rendered only while the component's floor (autoscaling.minReplicas, else
   # replicaCount) is above one: minAvailable 1 over a single replica would
   # block every drain and node upgrade forever.

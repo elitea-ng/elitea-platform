@@ -12,6 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 )
 
 var ErrPrincipalInactive = auth.ErrPrincipalInactive
@@ -116,6 +117,9 @@ func (v *PrincipalValidator) ValidatePrincipal(ctx context.Context, principal au
 	principal.UserID = row.UserID.String()
 	principal.ID = principal.UserID
 	principal.Email = row.Email
+	// This request has now read the user as active: the permission resolver
+	// of the same request does not read the row again (internal/reqscope).
+	reqscope.MarkUserActive(ctx, principal.UserID)
 	return principal, nil
 }
 

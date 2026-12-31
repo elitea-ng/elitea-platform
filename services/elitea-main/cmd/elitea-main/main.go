@@ -351,6 +351,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	idlePerHost, err := egress.IdlePerHostFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	egress.SetIdlePerHost(idlePerHost)
 	bootstrapLegacySchema, err := developmentFlagsFromEnv(os.Getenv)
 	if err != nil {
 		return err

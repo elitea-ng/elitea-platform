@@ -2,6 +2,7 @@
 # render-main-perf.sh — the performance settings of the elitea-main chart
 # (ADR-0075, ADR-0076). Asserted on the RENDERED YAML.
 #
+#   #4849  ELITEA_EGRESS_IDLE_PER_HOST is 32 by default and follows main.egressIdlePerHost.
 #   #4848  the HPA holds a scale-down back for 300 s by default and renders
 #          main.autoscaling.behavior as written; GOMEMLIMIT is main.goMemLimitPercent
 #          percent of main.resources.limits.memory, absent while the percent is
@@ -100,6 +101,18 @@ elif grep -q "main.resources.limits.memory" "$WORK/mem-nolimit.err"; then
   pass "a limit the percent cannot be derived from is refused, naming it"
 else
   fail "refused for another reason: $(tail -1 "$WORK/mem-nolimit.err")"
+fi
+
+# ── #4849: the egress transport's idle connections ──────────────────────────
+if render idle-default; then
+  expect "ELITEA_EGRESS_IDLE_PER_HOST is 32 by default" "$(main_env "$WORK/idle-default.yaml" ELITEA_EGRESS_IDLE_PER_HOST)" "32"
+else
+  fail "the default render failed: $(tail -1 "$WORK/idle-default.err")"
+fi
+if render idle-set --set main.egressIdlePerHost=64; then
+  expect "main.egressIdlePerHost reaches the env" "$(main_env "$WORK/idle-set.yaml" ELITEA_EGRESS_IDLE_PER_HOST)" "64"
+else
+  fail "a set egressIdlePerHost failed to render: $(tail -1 "$WORK/idle-set.err")"
 fi
 
 if [ "$failures" -ne 0 ]; then

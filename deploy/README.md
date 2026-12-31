@@ -1322,6 +1322,15 @@ Each setting below keeps today's behaviour at its default unless the
 
 | `main.autoscaling.behavior` | none (HPA `spec.behavior`) | `scaleDown.stabilizationWindowSeconds: 300` | A scale-down waits 300 s before it removes a pod, so a short drop in load does not rebuild pods the next wave needs. Scale-up is unchanged. `null` renders no behavior. Applies only with `main.autoscaling.enabled`. |
 | `main.goMemLimitPercent` | `GOMEMLIMIT` (bytes, derived) | 0 (off); `values-gke.yaml` sets 85 | The Go soft memory limit as a percent of `main.resources.limits.memory` (Gi or Mi), so the collector works harder before the kernel's OOM killer acts. `GOMAXPROCS` is not set: Go reads the CPU limit itself. |
+| `main.egressIdlePerHost` | `ELITEA_EGRESS_IDLE_PER_HOST` | 32 | Idle connections kept per destination host by the guarded outbound HTTP (model providers, MCP servers, webhooks). Go's own default is 2. A whole number from 1 to 4096; anything else stops the process at start. |
+
+Inside one request, elitea-main reads the caller's user row, the project row and
+the project permissions once, and asks the router for the route once, however
+many gates need them. Nothing is shared between requests, and a request that
+writes (POST, PUT, PATCH, DELETE) reads again every time. JSON answers of 1 KiB
+or more are gzip-compressed at level 1; smaller ones are not. A read that the
+caller abandons (the request's context is cancelled) is answered `499`, logged
+at debug level, and no longer counted as a server failure.
 
 The PDF engine is compiled once the pod's first readiness check has run, no
 longer in the same moment the process starts, so the first checks do not
