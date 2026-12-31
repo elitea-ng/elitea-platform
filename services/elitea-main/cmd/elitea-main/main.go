@@ -3822,6 +3822,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("configure web edge: %w", err)
 	}
+	webIdlePerHost, err := webedge.IdlePerHostFromEnv(os.LookupEnv)
+	if err != nil {
+		return fmt.Errorf("configure web edge: %w", err)
+	}
+	webedge.SetIdlePerHost(webIdlePerHost)
 	if webUpstream != nil {
 		logger.Info("browser edge enabled", "web_upstream", webUpstream.String())
 	}

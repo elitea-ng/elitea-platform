@@ -770,6 +770,16 @@ elitea-main, the scheduler, the LLM gateway and the worker export the statistics
 
 The only label is `pool`, a fixed name: `main` and `runtime_<role>` (one per runtime pool, for example `runtime_sse_replay`) in elitea-main, `scheduler`, `gateway`, and `agentstate` in the worker. The worker exports only `db_pool_total_connections` and `db_pool_idle_connections`; its pool does not count waits. No series names the connection string, the database role, the database or the host.
 
+### Browser edge metrics
+
+When elitea-main relays the web app (`web.enabled` is true, or `ELITEA_WEB_UPSTREAM` is set), it counts the requests it could not relay to the web container.
+
+| Series | Type | Meaning |
+|---|---|---|
+| `elitea_webedge_upstream_errors_total` | counter | Browser requests answered `502` because the web container did not answer. |
+
+The labels are `path_class` (`assets`, `docs` or `app`) and `reason` (`unreachable`, `timeout` or `client_gone`, a visitor who left before the answer). No label carries a path, a query string or a person. A steady `timeout` or `unreachable` rate means the web pods are not ready or are overloaded. The edge keeps `ELITEA_WEBEDGE_IDLE_PER_HOST` (chart value `main.webEdgeIdlePerHost`, default 256) idle connections to the web container, waits at most 15 seconds for its answer headers, and relays its files as they are, including their compression.
+
 ### PodMonitors and the monitoring switch
 
 Where the Prometheus Operator's `monitoring.coreos.com/v1` API is served, the chart renders a PodMonitor for the metrics port of each component (ADR-0058 E8.14). On a cluster without that API it renders none.

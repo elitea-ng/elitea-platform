@@ -115,6 +115,18 @@ else
   fail "a set egressIdlePerHost failed to render: $(tail -1 "$WORK/idle-set.err")"
 fi
 
+# ── #4855: the browser edge's idle connections ──────────────────────────────
+if render webedge-default --set web.enabled=true; then
+  expect "ELITEA_WEBEDGE_IDLE_PER_HOST is 256 by default" "$(main_env "$WORK/webedge-default.yaml" ELITEA_WEBEDGE_IDLE_PER_HOST)" "256"
+else
+  fail "a render with the web container failed: $(tail -1 "$WORK/webedge-default.err")"
+fi
+if render webedge-set --set web.enabled=true --set main.webEdgeIdlePerHost=512; then
+  expect "main.webEdgeIdlePerHost reaches the env" "$(main_env "$WORK/webedge-set.yaml" ELITEA_WEBEDGE_IDLE_PER_HOST)" "512"
+else
+  fail "a set webEdgeIdlePerHost failed to render: $(tail -1 "$WORK/webedge-set.err")"
+fi
+
 if [ "$failures" -ne 0 ]; then
   echo "render-main-perf.sh: $failures assertion(s) failed" >&2
   exit 1

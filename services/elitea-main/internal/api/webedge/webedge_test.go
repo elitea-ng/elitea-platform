@@ -155,3 +155,27 @@ func TestRelayedAnswersCarryNoServerHeader(t *testing.T) {
 		t.Errorf("relayed Content-Security-Policy = %q, want the upstream's", got)
 	}
 }
+
+// A built file is answered by the web container before the MCP expression
+// runs (#4855), except the address the MCP rule already took: the MCP server
+// of a project named "assets" stays elitea-main's, as it was.
+func TestAssetsPrefixTakesTheShortWayExceptTheMCPAddress(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/app/assets/index-abc.js":    true,
+		"/app/assets/mcp":             false, // the MCP rule comes first, as before
+		"/app/assets/mcp/":            false,
+		"/app/assets/mcp/sse":         false,
+		"/app/assets/mcpx":            true,
+		"/app/assets/mcp.js":          true,
+		"/app/assets/sub/mcp":         true,
+		"/app/assets/":                true,
+		"/app/assetsx/mcp":            false, // a project segment, so the MCP server's
+		"/app/1/mcp":                  false,
+		"/app/application_icon/1.png": false,
+		"/app/1/chat":                 true,
+	} {
+		if got := RoutesToWeb(path); got != want {
+			t.Errorf("RoutesToWeb(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

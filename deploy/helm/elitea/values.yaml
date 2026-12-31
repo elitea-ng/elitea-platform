@@ -6131,6 +6131,11 @@ main:
   # closed connections faster than it reused them. A whole number from 1 to 4096.
   egressIdlePerHost: 32
 
+  # ELITEA_WEBEDGE_IDLE_PER_HOST: idle connections the browser edge keeps to the
+  # web container (only when web.enabled is true). A page load asks for dozens of
+  # files at once, all for this one host. A whole number from 1 to 4096.
+  webEdgeIdlePerHost: 256
+
   # Rendered only while the component's floor (autoscaling.minReplicas, else
   # replicaCount) is above one: minAvailable 1 over a single replica would
   # block every drain and node upgrade forever.

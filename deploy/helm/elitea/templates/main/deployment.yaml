@@ -343,6 +343,8 @@ spec:
             # elitea-main.webUpstream in templates/main/_helpers.tpl.
             - name: ELITEA_WEB_UPSTREAM
               value: {{ . | quote }}
+            - name: ELITEA_WEBEDGE_IDLE_PER_HOST
+              value: {{ $.Values.main.webEdgeIdlePerHost | default 256 | int | quote }}
             {{- end }}
           {{- /*
             Startup and readiness read elitea-main's admin listener
