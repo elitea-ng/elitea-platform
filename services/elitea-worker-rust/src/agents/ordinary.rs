@@ -848,6 +848,11 @@ impl OrdinaryNativeAgentAssembler {
                     orch_runtime,
                     orch_cfg.capability_list.as_ref(),
                 );
+                if orch_cfg.capability_list.is_some()
+                    && let Some(surface) = runtime.tool_surface()
+                {
+                    surface.keep_discovery_direct();
+                }
                 let orch_toolset = match deps.resume.as_ref() {
                     Some(resume) => resume.turn_hold().hold_orchestrator(orch_toolset),
                     None => orch_toolset,

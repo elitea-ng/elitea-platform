@@ -19,7 +19,8 @@ import (
 // forbidden installation ends Auto-discovery in every mode at the next turn.
 // `mode` is the guard, see chatdiscovery.Mode; a deployment that never saved
 // the section runs `legacy`, which leaves the start of a chat, the list and the
-// tools as they were. The project switch and the item switch are not here.
+// tools as they were. The project switch and the item switch are not here. The
+// limits (chatdiscovery.LimitFields) hold in the modes after legacy.
 const SectionChatDiscovery = "chat_discovery"
 
 // ChatDiscoverySettingsTTL is how long a replica keeps the section. It bounds
@@ -44,17 +45,18 @@ type ChatDiscoverySettings struct {
 	// Forbidden ends Auto-discovery for the whole installation.
 	Forbidden bool
 	Mode      chatdiscovery.Mode
+	Limits    chatdiscovery.Limits
 }
 
 // DefaultChatDiscoverySettings is a deployment that never saved the section.
 func DefaultChatDiscoverySettings() ChatDiscoverySettings {
-	return ChatDiscoverySettings{Mode: chatdiscovery.DefaultMode}
+	return ChatDiscoverySettings{Mode: chatdiscovery.DefaultMode, Limits: chatdiscovery.DefaultLimits()}
 }
 
 // ChatDiscoverySettingsFromValues is the section as stored. Only the exact
 // value `forbidden` forbids, and only a value of the vocabulary changes the
 // mode: a misspelt hand-written row leaves the defaults, which are today's
-// behaviour.
+// behaviour. A limit outside its bounds keeps its default the same way.
 func ChatDiscoverySettingsFromValues(values Values) ChatDiscoverySettings {
 	settings := DefaultChatDiscoverySettings()
 	if raw, present := values[KeyChatDiscoveryChat]; present {
@@ -65,6 +67,12 @@ func ChatDiscoverySettingsFromValues(values Values) ChatDiscoverySettings {
 		text, _ := raw.(string)
 		if mode, ok := chatdiscovery.ParseMode(text); ok {
 			settings.Mode = mode
+		}
+	}
+	for _, field := range chatdiscovery.LimitFields {
+		number, ok := values[field.Key].(float64)
+		if ok && number == float64(int(number)) && int(number) >= field.Min && int(number) <= field.Max {
+			*field.Of(&settings.Limits) = int(number)
 		}
 	}
 	return settings

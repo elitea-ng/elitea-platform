@@ -19,7 +19,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -59,7 +59,9 @@ use super::application_tools::{
     nested_application_interrupt_ids, nested_interrupt_result, with_orchestrator_launch_scope,
 };
 use super::events::ApplicationToolPresentationCatalog;
-use super::orchestrator_list::{CapabilityList, GOVERNED_PREAMBLE, MAX_GOVERNED_SEARCH_ROWS};
+use super::orchestrator_list::{
+    CallLimit, CapabilityList, GOVERNED_PREAMBLE, LIMIT_REACHED, MAX_GOVERNED_SEARCH_ROWS,
+};
 use super::pipeline::saved_child_scope_provider::{
     OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildHttpOwner,
     SavedChildPurpose, orchestrator_launch_durable_thread,
@@ -223,6 +225,9 @@ pub(crate) struct RootBudgetTracker {
     used_tokens: AtomicU64,
     used_cost_micros: AtomicU64,
     spawned_children: AtomicU32,
+    /// Set in the discovery modes after `legacy`: a refusal says that a limit
+    /// is reached, and the answer that passed a limit is kept.
+    explains_limits: AtomicBool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -250,6 +255,7 @@ impl RootBudgetTracker {
             used_tokens: AtomicU64::new(0),
             used_cost_micros: AtomicU64::new(0),
             spawned_children: AtomicU32::new(0),
+            explains_limits: AtomicBool::new(false),
         }
     }
 
@@ -266,6 +272,7 @@ impl RootBudgetTracker {
             used_tokens: AtomicU64::new(0),
             used_cost_micros: AtomicU64::new(0),
             spawned_children: AtomicU32::new(0),
+            explains_limits: AtomicBool::new(false),
         }
     }
 
@@ -277,6 +284,26 @@ impl RootBudgetTracker {
     #[must_use]
     pub(crate) const fn max_delegation_depth(&self) -> u32 {
         self.max_delegation_depth
+    }
+
+    fn explain_limits(&self) {
+        self.explains_limits.store(true, Ordering::Release);
+    }
+
+    fn limits_explained(&self) -> bool {
+        self.explains_limits.load(Ordering::Acquire)
+    }
+
+    /// The text the model reads for `error`.
+    fn refusal_message(&self, error: BudgetExhaustedError) -> String {
+        if self.limits_explained() {
+            format!(
+                "{LIMIT_REACHED}{}. Answer with what you have.",
+                error.reason
+            )
+        } else {
+            error.reason
+        }
     }
 
     pub(crate) fn check_deadline(&self, now_unix_ms: i64) -> Result<(), BudgetExhaustedError> {
@@ -721,14 +748,19 @@ pub(crate) fn listed_orchestrator_toolset(
     list: Option<&CapabilityList>,
 ) -> Arc<dyn Toolset> {
     let governed = list.is_some();
+    if governed {
+        runtime.budget.explain_limits();
+    }
     let tools = vec![
         Arc::new(SearchCapabilitiesTool {
             runtime: Arc::clone(&runtime),
             governed,
+            calls: CallLimit::new(list.map(|list| list.searches)),
         }) as Arc<dyn Tool>,
         Arc::new(DescribeCapabilityTool {
             runtime: Arc::clone(&runtime),
             governed,
+            calls: CallLimit::new(list.map(|list| list.describes)),
         }) as Arc<dyn Tool>,
         Arc::new(LaunchCapabilityTool { runtime }) as Arc<dyn Tool>,
     ];
@@ -771,6 +803,7 @@ fn governed_search_row(item: &CapabilityEntry) -> Value {
 struct SearchCapabilitiesTool {
     runtime: Arc<OrchestratorRuntime>,
     governed: bool,
+    calls: CallLimit,
 }
 
 impl SearchCapabilitiesTool {
@@ -837,6 +870,9 @@ impl Tool for SearchCapabilitiesTool {
             .and_then(|v| u32::try_from(v).ok())
             .unwrap_or(self.max_rows())
             .clamp(1, self.max_rows());
+        if let Err(refusal) = self.calls.take(self.name()) {
+            return Ok(refusal);
+        }
 
         let bearer = self.runtime.bearer()?;
         let resp = self
@@ -897,6 +933,7 @@ impl Tool for SearchCapabilitiesTool {
 struct DescribeCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
     governed: bool,
+    calls: CallLimit,
 }
 
 #[async_trait]
@@ -960,6 +997,9 @@ impl Tool for DescribeCapabilityTool {
                 AdkError::tool("describe_capability needs version_id as a GUID when it is given")
             })?,
         };
+        if let Err(refusal) = self.calls.take(self.name()) {
+            return Ok(refusal);
+        }
 
         let bearer = self.runtime.bearer()?;
         let resp = self
@@ -1237,7 +1277,7 @@ async fn execute_launch_tool(
         return Ok(json!({
             "admitted": false,
             "refusal_code": budget_err.code,
-            "refusal_message": budget_err.reason,
+            "refusal_message": runtime.budget.refusal_message(budget_err),
         }));
     }
     let reserved_spawn = !is_resume_replay;
@@ -1603,6 +1643,19 @@ pub(super) fn finalize_launch_outcome(
     } = &outcome
         && let Err(budget_err) = runtime.budget.record_usage(*tokens_used, *cost_micros)
     {
+        if runtime.budget.limits_explained() {
+            // The work is done and paid for: the model gets the answer, and
+            // the next start is refused.
+            let mut answer =
+                serde_json::to_value(&outcome).unwrap_or_else(|_| json!({"status": "completed"}));
+            if let Some(object) = answer.as_object_mut() {
+                object.insert(
+                    "note".to_owned(),
+                    Value::from(runtime.budget.refusal_message(budget_err)),
+                );
+            }
+            return Ok(answer);
+        }
         return Ok(json!({
             "admitted": true,
             "status": "budget_exceeded",

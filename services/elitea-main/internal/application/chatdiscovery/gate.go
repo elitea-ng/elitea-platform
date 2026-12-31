@@ -123,6 +123,13 @@ func (g *Gate) DiscoveryMode(ctx context.Context) chatdiscovery.Mode {
 	return settings.Mode
 }
 
+// DiscoveryLimits is what one chat may use of Auto-discovery in the modes
+// after legacy. An unreadable setting answers the defaults.
+func (g *Gate) DiscoveryLimits(ctx context.Context) chatdiscovery.Limits {
+	settings, _ := g.read(ctx)
+	return settings.Limits
+}
+
 // Forbidden is true when the installation ended Auto-discovery. An unreadable
 // setting counts as forbidden: a database fault never widens what a chat may
 // start on its own, and the chat itself still runs as a plain model chat.

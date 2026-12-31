@@ -53,6 +53,8 @@ pub struct ToolSurfaceControl {
     listed: Mutex<BTreeMap<String, String>>,
     calls: Arc<CallRecord>,
     settings: DeferralSettings,
+    /// Set when the Auto-discovery tools are bound, after the settings.
+    discovery: AtomicBool,
     plan: Mutex<Option<Arc<ToolPlan>>>,
     /// The plan of a run whose surface stays as it is, with the tool list it
     /// was made for ([`Self::frozen_plan`]).
@@ -151,6 +153,7 @@ impl ToolSurfaceControl {
             listed: Mutex::new(BTreeMap::new()),
             calls: Arc::new(CallRecord::default()),
             settings,
+            discovery: AtomicBool::new(false),
             plan: Mutex::new(None),
             frozen: Mutex::new(None),
             reads: FreeReads::default(),
@@ -374,6 +377,12 @@ impl ToolSurfaceControl {
         &self.calls
     }
 
+    /// The run has Auto-discovery in a mode after `legacy`: see
+    /// [`DeferralSettings::discovery`]. Called before the first request.
+    pub fn keep_discovery_direct(&self) {
+        self.discovery.store(true, Ordering::Release);
+    }
+
     /// The settings of the decision, with the operator's switch applied.
     #[must_use]
     pub fn settings(&self) -> DeferralSettings {
@@ -386,6 +395,7 @@ impl ToolSurfaceControl {
     pub fn settings_with_operator(&self, operator_send_all: bool) -> DeferralSettings {
         let mut settings = self.settings.clone();
         settings.send_all |= operator_send_all;
+        settings.discovery |= self.discovery.load(Ordering::Acquire);
         settings
     }
 

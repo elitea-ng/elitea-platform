@@ -2,6 +2,10 @@
 //! (ADR-0080): Main renders it in the biggest of three forms that fits 1,200
 //! tokens, and the form decides which of the three tools the model gets.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use serde_json::{Value, json};
+
 use super::orchestrator::{
     DESCRIBE_CAPABILITY_TOOL_NAME, LAUNCH_CAPABILITY_TOOL_NAME, SEARCH_CAPABILITIES_TOOL_NAME,
 };
@@ -11,6 +15,10 @@ use crate::protocol::elitea::runtime::v1::{CapabilityListFormV1, CapabilityListV
 pub(crate) const MAX_LIST_BYTES: usize = 4_800;
 /// The most rows one search answers in these modes; Main holds the same limit.
 pub(crate) const MAX_GOVERNED_SEARCH_ROWS: u32 = 8;
+
+/// What starts the text of a refusal at a limit; the model reads it as the
+/// result of its call and the run goes on.
+pub(crate) const LIMIT_REACHED: &str = "Limit reached: ";
 
 /// The preamble of these modes, at most 450 tokens of 4 bytes. It names no
 /// tool as always present, because the tools follow the form of the list.
@@ -55,6 +63,39 @@ pub(crate) struct CapabilityList {
     pub(crate) text: String,
     /// Every agent and pipeline the person can start is in the text.
     pub(crate) complete: bool,
+    /// Calls of `search_capabilities` and `describe_capability` in one turn.
+    pub(crate) searches: u32,
+    pub(crate) describes: u32,
+}
+
+/// Counts the calls of one tool in this run of the turn. Without a limit
+/// (`legacy`) every call passes.
+#[derive(Debug)]
+pub(crate) struct CallLimit {
+    limit: Option<u32>,
+    used: AtomicU32,
+}
+
+impl CallLimit {
+    pub(crate) const fn new(limit: Option<u32>) -> Self {
+        Self {
+            limit,
+            used: AtomicU32::new(0),
+        }
+    }
+
+    /// Takes one call, or answers the refusal the model reads.
+    pub(crate) fn take(&self, tool: &str) -> Result<(), Value> {
+        let Some(limit) = self.limit else {
+            return Ok(());
+        };
+        if self.used.fetch_add(1, Ordering::AcqRel) < limit {
+            return Ok(());
+        }
+        Err(json!({
+            "note": format!("{LIMIT_REACHED}no more calls of {tool} in this turn. Go on with what you have.")
+        }))
+    }
 }
 
 impl CapabilityList {
@@ -70,7 +111,12 @@ impl CapabilityList {
         if proto.text.is_empty() || proto.text.len() > MAX_LIST_BYTES {
             return Err("the orchestrator capability list is empty or exceeds 1,200 tokens");
         }
+        let Some(limits) = proto.limits.as_ref() else {
+            return Err("the orchestrator capability list has no limits");
+        };
         Ok(Self {
+            searches: limits.searches_per_turn,
+            describes: limits.describes_per_turn,
             form,
             text: proto.text.clone(),
             complete: proto.complete,

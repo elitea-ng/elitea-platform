@@ -315,6 +315,50 @@ fn a_kept_toolkit_stays_direct_until_the_next_one_does_not_fit() {
     assert!(!deferred.request.tools.contains_key("tool_00"));
 }
 
+/// The Auto-discovery tools stay direct only in a chat that has them under the
+/// new rules, next to the tools that are always direct (900 + 3 x 300 tokens).
+#[test]
+fn discovery_tools_are_direct_only_with_discovery() {
+    use crate::tool_deferral_tools::ToolSurfaceControl;
+    let discovery = [
+        "describe_capability",
+        "launch_capability",
+        "search_capabilities",
+    ];
+    let mut owned = big_tools();
+    owned.extend(
+        ["ask_user", "list_skills", "load_skill"]
+            .into_iter()
+            .chain(discovery)
+            .map(|name| (name.to_owned(), 40)),
+    );
+    let borrowed: Vec<(&str, usize)> = owned.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+    let request = request_of(&borrowed, true);
+    for name in discovery {
+        let tokens = tokens_of(name, &request.tools[name]);
+        assert!(tokens <= 300, "{name}: {tokens}");
+    }
+    for on in [false, true] {
+        let control = ToolSurfaceControl::pending(DeferralSettings::default());
+        if on {
+            control.keep_discovery_direct();
+        }
+        let deferred = defer_request(
+            request.clone(),
+            &big_groups(),
+            Some(WINDOW),
+            &control.settings_with_operator(false),
+        );
+        let plan = deferred.plan.expect("deferred");
+        for name in discovery {
+            assert_eq!(plan.is_deferred(name), !on, "{name} with discovery {on}");
+        }
+        assert!(!plan.is_deferred("ask_user"));
+        let direct = sum_tokens(&deferred.request, |name| is_always_direct(name, on));
+        assert!(direct <= if on { 1_800 } else { 900 }, "{direct}");
+    }
+}
+
 #[test]
 fn send_all_beats_what_the_author_keeps_ready() {
     let owned = big_tools();
@@ -963,10 +1007,10 @@ fn the_limits_hold_for_many_generated_surfaces() {
         assert!(sent <= all_tokens, "round {round}");
         // What always stays direct is within its limit, what is kept within
         // its share of the input.
-        let always = sum_tokens(&deferred.request, is_always_direct);
+        let always = sum_tokens(&deferred.request, |name| is_always_direct(name, false));
         assert!(always <= limits.direct_tokens, "round {round}");
         let kept = sum_tokens(&deferred.request, |name| {
-            !is_control_tool(name) && !is_always_direct(name)
+            !is_control_tool(name) && !is_always_direct(name, false)
         });
         assert!(kept <= window * limits.kept_percent / 100, "round {round}");
         // Every deferred name resolves through `call_tool`.

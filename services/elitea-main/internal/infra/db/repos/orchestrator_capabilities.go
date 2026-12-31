@@ -644,6 +644,12 @@ WHERE a.id = $1
 				return nil
 			}
 			if !hasReceiptRequest {
+				if refusal, err := conversationLaunchRefusal(ctx, tx, req); err != nil || refusal != nil {
+					if refusal != nil {
+						outcome = *refusal
+					}
+					return err
+				}
 				var newUsedSpawns int32
 				var newEpoch int64
 				err = tx.QueryRow(ctx, `
@@ -925,6 +931,13 @@ FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != ni
 				return nil
 			}
 
+			// A replay above is no new launch, so only a new one is counted.
+			if refusal, err := conversationLaunchRefusal(ctx, tx, req); err != nil || refusal != nil {
+				if refusal != nil {
+					outcome = *refusal
+				}
+				return err
+			}
 			// Compute allowed purposes strictly as operator policy ∩ parent receipt.
 			allowedPurposes := make([]string, 0, len(r.allowedPurposes))
 			for _, p := range r.allowedPurposes {
@@ -1243,6 +1256,41 @@ func replayOutcomeFromStoredDef(
 		AllowedPurposes:        replayPurposes,
 		DurableThreadSupported: true,
 	}, true
+}
+
+// conversationLaunchRefusal refuses a launch when the conversation of the run
+// has started MaxConversationLaunches agents and pipelines, counted from the
+// receipts. One call counts once, and never against itself: a run that is
+// delivered again or continued writes the receipt of the same call again.
+func conversationLaunchRefusal(
+	ctx context.Context, tx sqlExecutor, req agentexecutionapp.AdmitDelegatedLaunchRequest,
+) (*agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
+	if req.MaxConversationLaunches <= 0 {
+		return nil, nil
+	}
+	var launches int
+	if err := tx.QueryRow(ctx, `
+SELECT count(DISTINCT (launch.call_id, launch.batch_event_id, launch.ordinal))
+FROM elitea_runtime.agent_execution_jobs AS current_run
+JOIN elitea_runtime.agent_execution_jobs AS run ON run.client_stream_id = current_run.client_stream_id
+JOIN elitea_runtime.execution_delegated_launches AS launch
+  ON launch.execution_id = run.execution_id AND launch.generation = run.generation
+WHERE current_run.execution_id = $1
+  AND current_run.generation = $2
+  AND launch.resource_project_id = $3
+  AND NOT (launch.call_id = $4 AND launch.batch_event_id = $5 AND launch.ordinal = $6)`,
+		strings.TrimSpace(req.ParentExecutionID), int64(req.ParentGeneration), req.ProjectID,
+		req.CallID, req.BatchEventID, int32(req.Ordinal)).Scan(&launches); err != nil {
+		return nil, fmt.Errorf("count the launches of the conversation: %w", err)
+	}
+	if launches < req.MaxConversationLaunches {
+		return nil, nil
+	}
+	return &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+		RefusalCode: agentexecutionapp.LaunchRefusalBudgetExceeded,
+		RefusalMessage: agentexecutionapp.LimitReached + "this conversation can start no more agents or pipelines. " +
+			"Answer with what you have, or tell the person to start a new conversation.",
+	}, nil
 }
 
 func insertDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, receipt delegatedLaunchReceipt) error {

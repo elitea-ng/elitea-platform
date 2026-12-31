@@ -359,7 +359,24 @@ message CapabilityListV1 {
   // True when `text` names every agent and pipeline the actor can start, so
   // that there is nothing to search for.
   bool complete = 3;
-  reserved 4 to 15;
+  // What the turn may use of Auto-discovery. Main sets the root budget of the
+  // turn from it, also when a paused turn goes on.
+  DiscoveryLimitsV1 limits = 4;
+  reserved 5 to 15;
+}
+
+// The limits of one turn with Auto-discovery (ADR-0080).
+message DiscoveryLimitsV1 {
+  // Calls of search_capabilities; the worker counts them.
+  uint32 searches_per_turn = 1;
+  // Calls of describe_capability; the worker counts them.
+  uint32 describes_per_turn = 2;
+  uint32 launches_per_turn = 3;
+  // Tokens that all started agents and pipelines may use together.
+  uint64 child_tokens_per_turn = 4;
+  // Their cost, in millionths of one currency unit.
+  uint64 child_cost_micros_per_turn = 5;
+  reserved 6 to 15;
 }
 
 // The run's sub-agent policy (ADR-0050 decision 4).

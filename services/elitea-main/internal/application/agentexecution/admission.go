@@ -408,7 +408,8 @@ func (s *AdmissionService) Submit(
 	rootBudget := request.RootBudget.Clone()
 	if rootBudget == nil && request.Input != nil && request.Input.GetOrchestratorConfig().GetEnabled() {
 		if projectID, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID); ok {
-			rootBudget = DefaultRootBudget(executionID, projectID, createdAt)
+			rootBudget = DefaultRootBudget(executionID, projectID, createdAt).
+				WithDiscoveryLimits(request.Input.GetOrchestratorConfig().GetCapabilityList().GetLimits())
 		}
 	} else if rootBudget != nil && rootBudget.RootExecutionID == "" {
 		rootBudget.RootExecutionID = executionID

@@ -54,7 +54,8 @@ use super::orchestrator::{
 };
 use super::orchestrator_list::{GOVERNED_PREAMBLE, MAX_LIST_BYTES};
 use crate::protocol::elitea::runtime::v1::{
-    CapabilityListFormV1, CapabilityListV1, OrchestratorConfigV1, RootBudgetEnvelopeV1,
+    CapabilityListFormV1, CapabilityListV1, DiscoveryLimitsV1, OrchestratorConfigV1,
+    RootBudgetEnvelopeV1,
 };
 
 fn test_receipt(depth: u32) -> DelegatedLaunchReceipt {
@@ -375,6 +376,13 @@ fn listed_config(form: CapabilityListFormV1, complete: bool) -> OrchestratorConf
             form: form.into(),
             text: "<capability_index total=\"3\">\nagents: 3\n</capability_index>".to_owned(),
             complete,
+            limits: Some(DiscoveryLimitsV1 {
+                searches_per_turn: 4,
+                describes_per_turn: 6,
+                launches_per_turn: 3,
+                child_tokens_per_turn: 300_000,
+                child_cost_micros_per_turn: 5_000_000,
+            }),
         }),
     }
 }
@@ -432,12 +440,13 @@ async fn a_list_from_main_decides_the_prompt_and_the_tools() {
             let schema = tool.parameters_schema().expect("schema").to_string();
             assert!(!schema.contains("toolkit"), "{schema}");
         }
-        // The definitions fit the 900 tokens the mode counts for them.
-        let bytes: usize = sent
-            .iter()
-            .map(|tool| tool.declaration().to_string().len())
-            .sum();
-        assert!(bytes.div_ceil(4) <= 900, "{bytes} bytes of definitions");
+        // Each definition fits the 300 tokens the direct allowance has for it.
+        for tool in &sent {
+            let tokens = elitea_agent_runtime::tool_deferral::definition_tokens(
+                crate::transport::tool_surface::declaration_bytes(tool.name(), &tool.declaration()),
+            );
+            assert!(tokens <= 300, "{}: {tokens} tokens", tool.name());
+        }
     }
 }
 
@@ -448,6 +457,11 @@ fn a_list_that_main_does_not_send_is_refused() {
     unknown = listed_config(CapabilityListFormV1::Names, false);
     if let Some(list) = unknown.capability_list.as_mut() {
         list.text = "x".repeat(MAX_LIST_BYTES + 1);
+    }
+    assert!(OrchestratorConfig::from_proto(&unknown).is_err());
+    unknown = listed_config(CapabilityListFormV1::Names, false);
+    if let Some(list) = unknown.capability_list.as_mut() {
+        list.limits = None;
     }
     assert!(OrchestratorConfig::from_proto(&unknown).is_err());
 }
@@ -509,6 +523,86 @@ async fn a_listed_turn_gets_short_search_rows() {
             {"id": guid_text(43), "kind": "agent", "name": "Incident Writer", "trust": "untrusted"},
         ])
     );
+}
+
+/// The call over a limit is answered with a text and reaches no server; a
+/// `legacy` turn has no such limit.
+#[tokio::test]
+async fn searches_and_descriptions_stop_at_their_limits() {
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    for (list, name, arguments, limit) in [
+        (
+            config.capability_list.as_ref(),
+            "search_capabilities",
+            json!({"query": "x"}),
+            Some(4),
+        ),
+        (
+            config.capability_list.as_ref(),
+            "describe_capability",
+            json!({"kind": "agent", "id": guid_text(55)}),
+            Some(6),
+        ),
+        (None, "search_capabilities", json!({"query": "x"}), None),
+    ] {
+        let fake = FakeInternalTools::new("elmrt_tok").with_describe_capability(
+            pb::DescribeCapabilityResponseV1 {
+                id: guid_text(55),
+                kind: "agent".to_owned(),
+                ..pb::DescribeCapabilityResponseV1::default()
+            },
+        );
+        let toolset = listed_orchestrator_toolset(skill_answer_runtime(fake), list);
+        let tool = tool_named(&toolset, name).await;
+        for call in 1..=8 {
+            let answer = tool
+                .execute(Arc::new(SimpleToolContext::new("limit")), arguments.clone())
+                .await
+                .expect("a limit never fails the call");
+            assert_eq!(
+                answer.to_string().contains("Limit reached: "),
+                limit.is_some_and(|limit| call > limit),
+                "{name} call {call}: {answer}"
+            );
+        }
+    }
+}
+
+/// In a listed turn the answer that passed the token limit is kept with a
+/// note, and the next start is refused; `legacy` answers as before.
+#[tokio::test]
+async fn the_answer_that_passes_the_token_limit_is_kept() {
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    for listed in [false, true] {
+        let runtime = Arc::new(test_runtime_for_finalize());
+        let _toolset = listed_orchestrator_toolset(
+            Arc::clone(&runtime),
+            config.capability_list.as_ref().filter(|_| listed),
+        );
+        let value = super::orchestrator::finalize_launch_outcome(
+            &runtime,
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            "helper",
+            &["orchestrator".to_owned()],
+            Ok(OrchestratorLaunchOutcome::Completed {
+                output: "the paid answer".to_owned(),
+                tokens_used: 1_001,
+                cost_micros: 0,
+                parent_agent_path: vec![],
+            }),
+        )
+        .expect("a limit never fails the call");
+        let text = value.to_string();
+        assert_eq!(text.contains("the paid answer"), listed, "{text}");
+        assert_eq!(text.contains("Limit reached: "), listed, "{text}");
+        assert_eq!(text.contains("budget_exceeded"), !listed, "{text}");
+        assert!(runtime.budget.try_reserve_spawn(1, 0).is_err());
+    }
 }
 
 #[test]

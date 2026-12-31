@@ -219,7 +219,7 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	}
 	entries = catalogueCapabilities(entries, skillsAllowed)
 	if service.discoveryMode(ctx).Governed() {
-		return governedOrchestratorConfig(entries), nil
+		return governedOrchestratorConfig(entries, service.discovery.DiscoveryLimits(ctx)), nil
 	}
 	index, err := BuildCapabilityIndex(entries)
 	if err != nil {
@@ -336,6 +336,9 @@ type AdmitDelegatedLaunchRequest struct {
 	BatchEventID      string
 	Ordinal           uint32
 	ArgumentsSHA256   string
+	// MaxConversationLaunches is the most launches of the run's conversation;
+	// 0 (legacy) counts none.
+	MaxConversationLaunches int
 }
 
 // AdmitDelegatedLaunchOutcome describes whether the launch is admitted or refused.
@@ -482,6 +485,10 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 		return DescribeCapabilityOutcome{}, err
 	}
 	out.Trust = normalizeTrustState(out.Trust)
+	if s.governed(ctx) {
+		out.SpecJSON, out.Truncated = governedCapabilitySpec(out.SpecJSON)
+		return out, nil
+	}
 	if len(out.SpecJSON) > MaxDescribeCapabilityBytes {
 		wrapped, _ := json.Marshal(map[string]any{
 			"truncated":   true,
@@ -533,7 +540,15 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 			RefusalMessage: applicationcomposition.RuntimeMessage,
 		}, nil
 	}
-	return s.backend.AdmitDelegatedLaunch(ctx, req)
+	if !s.governed(ctx) {
+		return s.backend.AdmitDelegatedLaunch(ctx, req)
+	}
+	req.MaxConversationLaunches = s.discovery.DiscoveryLimits(ctx).LaunchesPerConversation
+	out, err := s.backend.AdmitDelegatedLaunch(ctx, req)
+	if err == nil && out.RefusalCode == LaunchRefusalBudgetExceeded && !strings.HasPrefix(out.RefusalMessage, LimitReached) {
+		out.RefusalMessage = LimitReached + "this turn can start no more agents or pipelines. Answer with what you have."
+	}
+	return out, err
 }
 
 // FilterAndRankCapabilities applies query/kind/tag filters and relevance sorting.

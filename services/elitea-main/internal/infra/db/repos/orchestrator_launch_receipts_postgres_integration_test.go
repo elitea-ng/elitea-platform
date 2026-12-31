@@ -679,4 +679,41 @@ func TestPostgresFanoutWakeBudgetCarryoverReplayAndHardening(t *testing.T) {
 	if err != nil || freshFull.Admitted || freshFull.RefusalCode != agentexecutionapp.LaunchRefusalBudgetExceeded {
 		t.Fatalf("expected fresh launch at full budget to fail with budget exceeded, got out=%+v err=%v", freshFull, err)
 	}
+
+	// 8. The launches of the conversation are counted over its turns, one call
+	// once, although the wake wrote the receipt of `http-1` again (ADR-0080).
+	w.exec(`INSERT INTO elitea_runtime.agent_execution_jobs (execution_id, generation, capability_id, input_bundle_id,
+			request_entry_id, client_stream_id, client_message_id, client_execution_generation, sio_event)
+		SELECT job.execution_id, job.generation, job.capability_id, job.input_bundle_id,
+			(SELECT min(entry_id) FROM elitea_runtime.input_bundle_entries AS entry WHERE entry.input_bundle_id = job.input_bundle_id),
+			$1::text, 'message-' || job.execution_id, '1', 'chat_predict'
+		FROM elitea_runtime.execution_jobs AS job WHERE job.execution_id = ANY ($2)
+		ON CONFLICT (execution_id, generation) DO UPDATE SET client_stream_id = EXCLUDED.client_stream_id`,
+		"conversation-limit", []string{e1Exec, e2Exec, e3Exec})
+	var receipts, calls int
+	if err := w.pool.QueryRow(ctx, `SELECT count(*), count(DISTINCT call_id) FROM elitea_runtime.execution_delegated_launches
+		WHERE execution_id = ANY ($1)`, []string{e1Exec, e2Exec, e3Exec}).Scan(&receipts, &calls); err != nil || receipts <= calls || calls < 2 {
+		t.Fatalf("fixture: %d receipts of %d calls, %v", receipts, calls, err)
+	}
+	limited := func(callID string, appNum uint64, kind string, ord uint32, limit int) agentexecutionapp.AdmitDelegatedLaunchOutcome {
+		t.Helper()
+		req := makeReq(e3Claim, appNum, kind, "", callID, ord)
+		req.MaxConversationLaunches = limit
+		out, err := orchRepo.AdmitDelegatedLaunch(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	w.exec(`UPDATE elitea_runtime.execution_root_budgets SET max_child_spawns = used_child_spawns + 2 WHERE root_execution_id = $1`, e3Exec)
+	if out := limited("one-too-many", 21, "agent", 9, calls); out.Admitted ||
+		out.RefusalCode != agentexecutionapp.LaunchRefusalBudgetExceeded || !strings.HasPrefix(out.RefusalMessage, agentexecutionapp.LimitReached) {
+		t.Fatalf("launch %d of %d: %+v", calls+1, calls, out)
+	}
+	if out := limited("http-1", 24, "pipeline", 1, 1); !out.Admitted {
+		t.Fatalf("the limit refused a launch that already ran: %+v", out)
+	}
+	if out := limited("one-too-many", 21, "agent", 9, calls+1); !out.Admitted {
+		t.Fatalf("launch %d of %d: %+v", calls+1, calls+1, out)
+	}
 }

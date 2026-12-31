@@ -45,6 +45,15 @@ pub const MAX_NOTED_NAME_CHARS: usize = 100;
 const OTHER_GROUP: &str = "other";
 /// Tools that stay direct when anything is deferred (decision 3).
 const ALWAYS_DIRECT_NAMES: [&str; 3] = ["ask_user", "list_skills", "load_skill"];
+/// The Auto-discovery tools: direct in a chat that has them under the rules of
+/// ADR-0080 ([`DeferralSettings::discovery`]), because the prompt names them.
+const DISCOVERY_NAMES: [&str; 3] = [
+    "describe_capability",
+    "launch_capability",
+    "search_capabilities",
+];
+/// What the direct tools may cost more in such a chat: 300 tokens a tool.
+const DISCOVERY_TOKENS: u64 = 900;
 /// Sign-in tools: one for each toolkit that waits for a sign-in.
 const ALWAYS_DIRECT_PREFIXES: [&str; 2] = ["authorize_", "mcp_authorize_"];
 
@@ -59,7 +68,8 @@ pub struct DeferralLimits {
     pub window_percent: u64,
     /// The most the index may cost.
     pub index_tokens: u64,
-    /// The most the always direct tools may cost.
+    /// The most the always direct tools may cost; Auto-discovery adds
+    /// 900 (300 for each of its three tools).
     pub direct_tokens: u64,
     /// The most the two extra tools may cost.
     pub extra_tools_tokens: u64,
@@ -88,6 +98,9 @@ pub struct DeferralSettings {
     /// Toolkits and modules the author keeps ready, in the order of the agent
     /// page. The first ones that fit the limit are kept.
     pub kept: Vec<String>,
+    /// The chat has Auto-discovery in a mode after `legacy`: its tools are
+    /// always direct too.
+    pub discovery: bool,
     /// The limits.
     pub limits: DeferralLimits,
 }
@@ -270,8 +283,9 @@ fn is_control_tool(name: &str) -> bool {
     name == READ_TOOLS || name == CALL_TOOL
 }
 
-fn is_always_direct(name: &str) -> bool {
+fn is_always_direct(name: &str, discovery: bool) -> bool {
     ALWAYS_DIRECT_NAMES.contains(&name)
+        || (discovery && DISCOVERY_NAMES.contains(&name))
         || ALWAYS_DIRECT_PREFIXES
             .iter()
             .any(|prefix| name.starts_with(prefix))
@@ -496,10 +510,17 @@ fn direct_names(
     settings: &DeferralSettings,
 ) -> (BTreeSet<String>, Vec<String>) {
     let limits = settings.limits;
+    let always = |name: &str| is_always_direct(name, settings.discovery);
+    let direct_tokens = limits.direct_tokens
+        + if settings.discovery {
+            DISCOVERY_TOKENS
+        } else {
+            0
+        };
     let mut direct = BTreeSet::new();
     let mut used = 0_u64;
     for (name, tokens) in candidates {
-        if is_always_direct(name) && used + tokens <= limits.direct_tokens {
+        if always(name) && used + tokens <= direct_tokens {
             used += tokens;
             direct.insert((*name).clone());
         }
@@ -522,7 +543,7 @@ fn direct_names(
             .filter(|(name, _)| {
                 !direct.contains(*name)
                     // An always direct tool has its own limit, not the share.
-                    && !is_always_direct(name)
+                    && !always(name)
                     && groups.get(*name).map_or(OTHER_GROUP, String::as_str) == group.as_str()
             })
             .collect();

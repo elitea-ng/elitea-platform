@@ -34,7 +34,7 @@ var capabilityListKinds = []struct{ kind, plural, heading string }{
 // that the turn is a plain model chat with no added token, when the actor sees
 // no agent and no pipeline. Skills alone do not need the Orchestrator: every
 // model chat has the skill tools.
-func governedOrchestratorConfig(entries []CapabilityEntry) *runtimev1.OrchestratorConfigV1 {
+func governedOrchestratorConfig(entries []CapabilityEntry, limits chatdiscovery.Limits) *runtimev1.OrchestratorConfigV1 {
 	listed := make([]CapabilityEntry, 0, len(entries))
 	launchable := 0
 	for _, entry := range entries {
@@ -50,6 +50,8 @@ func governedOrchestratorConfig(entries []CapabilityEntry) *runtimev1.Orchestrat
 	if launchable == 0 {
 		return nil
 	}
+	list := RenderCapabilityList(listed)
+	list.Limits = discoveryLimitsProto(limits)
 	return &runtimev1.OrchestratorConfigV1{
 		Enabled: true,
 		// The worker reads the list instead. Main reads the flag to bound the
@@ -57,7 +59,7 @@ func governedOrchestratorConfig(entries []CapabilityEntry) *runtimev1.Orchestrat
 		SearchOnlyMode:     true,
 		TotalCapabilities:  uint32(len(listed)),
 		MaxDelegationDepth: uint32(max(applicationcomposition.MaxAgentTiers, 1)),
-		CapabilityList:     RenderCapabilityList(listed),
+		CapabilityList:     list,
 	}
 }
 
