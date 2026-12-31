@@ -6,12 +6,12 @@ package skillpublish
 // whole version, not the instructions and the tags only:
 //
 //   - the name, instructions and tags of the version, written by insertVersion;
-//   - the presentation keys of its meta, for example the icon (presentationMeta);
+//   - the presentation keys of its meta, the icon (presentationMeta, an allow list);
 //   - the Agent Skills front matter, the run settings and the package files, with
 //     their blobs in the object store (repos.SkillVersionContent).
 //
-// The lineage keys of the meta (source_*, parent_*, published_by) are not copied.
-// Each copy writes its own.
+// The other keys of the meta, the lineage keys (source_*, parent_*, published_by)
+// among them, are not copied. Each copy writes its own lineage.
 
 import (
 	"context"
@@ -46,12 +46,24 @@ func isLineageKey(key string) bool {
 	return strings.HasPrefix(key, metaKeyPrefixSource) || strings.HasPrefix(key, metaKeyPrefixParent) || key == metaKeyPublishedBy
 }
 
-// presentationMeta is the meta of a version without its lineage keys: the keys a
-// copy keeps, for example `icon_meta`. It returns a new map.
+// presentationMetaKeys are the version meta keys that a copy carries: the keys
+// that the Catalog and the skill list show. It is an allow list, so a new
+// private key of a version never goes to the Catalog by default. A version
+// from an import can hold any key in its meta.
+var presentationMetaKeys = []string{
+	// metaKeyIcon is the icon of the skill, a {name, url} object.
+	metaKeyIcon,
+}
+
+// metaKeyIcon is the meta key of the icon of a skill version.
+const metaKeyIcon = "icon_meta"
+
+// presentationMeta is the part of the meta of a version that a copy keeps, for
+// example `icon_meta`. It returns a new map.
 func presentationMeta(meta map[string]any) map[string]any {
-	out := make(map[string]any, len(meta))
-	for key, value := range meta {
-		if !isLineageKey(key) {
+	out := make(map[string]any, len(presentationMetaKeys))
+	for _, key := range presentationMetaKeys {
+		if value, ok := meta[key]; ok {
 			out[key] = value
 		}
 	}
@@ -76,17 +88,23 @@ func (h *Handler) stageContent(ctx context.Context, fromProject string, versionI
 	if err != nil {
 		return repos.SkillVersionContent{}, err
 	}
+	return content, h.stageRead(ctx, fromProject, content, toProjects...)
+}
+
+// stageRead puts the blobs of content, already read, in the key space of each
+// target project.
+func (h *Handler) stageRead(ctx context.Context, fromProject string, content repos.SkillVersionContent, toProjects ...string) error {
 	// A copy inside the project still checks the limits, so the check does not
 	// depend on which target comes first.
 	if err := repos.StageSkillVersionContent(ctx, h.store, fromProject, fromProject, content); err != nil {
-		return repos.SkillVersionContent{}, err
+		return err
 	}
 	for _, to := range toProjects {
 		if err := repos.StageSkillVersionContent(ctx, h.store, fromProject, to, content); err != nil {
-			return repos.SkillVersionContent{}, err
+			return err
 		}
 	}
-	return content, nil
+	return nil
 }
 
 // contentFailureText is the status and the message that a copy which could not

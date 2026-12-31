@@ -315,8 +315,9 @@ func TestPublishRefusesAPackageThatCannotBeCopied(t *testing.T) {
 		extraFiles int
 		wantStatus int
 	}{
-		{name: "no object store", withStore: false, wantStatus: http.StatusServiceUnavailable},
-		{name: "a stored file is gone", withStore: true, dropBlobs: true, wantStatus: http.StatusGone},
+		// A file that cannot be read cannot be checked for secrets, so the gate stops the publish (400).
+		{name: "no object store", withStore: false, wantStatus: http.StatusBadRequest},
+		{name: "a stored file is gone", withStore: true, dropBlobs: true, wantStatus: http.StatusBadRequest},
 		{name: "a package over the file limit", withStore: true, extraFiles: tooManyFiles, wantStatus: http.StatusBadRequest},
 	}
 	for _, tc := range cases {

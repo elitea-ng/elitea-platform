@@ -265,11 +265,19 @@ func (h *Handler) publishBlocked(ctx context.Context, projectID string) bool {
 // contentHash pins everything the validation gate judged. Publishing with a
 // token whose hash no longer matches means the skill was edited after it
 // passed, so the token is refused and validation runs again.
-func contentHash(name, description, instructions string) string {
-	payload, _ := json.Marshal(map[string]string{
+//
+// The hash also covers the pin of the package files, the front matter and the
+// run settings (contentPin), and carries its own version. A token of the form
+// before this one never verifies, in either direction: a person who validated
+// on one release and publishes on the next validates again. During a rolling
+// upgrade two releases answer, so that person can meet this once.
+func contentHash(name, description, instructions, pin string) string {
+	payload, _ := json.Marshal(map[string]any{
+		"v":            contentHashVersion,
 		"name":         name,
 		"description":  description,
 		"instructions": instructions,
+		"content":      pin,
 	})
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])

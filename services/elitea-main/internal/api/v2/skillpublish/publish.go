@@ -109,22 +109,30 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The content of the version is read once. The gate judges it, the token pins
+	// it, and the copies write it, so what is checked is what is written.
+	review, err := h.readContentReview(ctx, projectID, row, !isAdminPublish)
+	if err != nil {
+		contentFailure(ctx, w, "publish: read", err)
+		return
+	}
+
 	// The validation gate. A caller who has just validated presents the token
 	// and skips it; anyone else validates inline and is refused on FAIL.
 	if !isAdminPublish {
 		if body.ValidationToken != "" {
 			if !h.verifyValidationToken(body.ValidationToken, row.VersionID.String(),
-				contentHash(row.SkillName, row.SkillDescription, row.Instructions)) {
+				contentHash(row.SkillName, row.SkillDescription, row.Instructions, review.pin)) {
 				writeJSON(w, http.StatusBadRequest, map[string]any{
 					"error": "validation_token_invalid",
-					"msg":   "Validation token is invalid or the skill changed after it was issued. Re-run /publish_skill_validate.",
+					"msg":   "Validation token is invalid or the skill changed after it was issued. Validate again with /publish_skill_validate.",
 				})
 				return
 			}
 			// A token minted before a secret was a critical finding still
 			// verifies (it signs the version and the content hash only), so
 			// the secret check runs again here (issue 4240).
-			if findings := secretFindings(row); len(findings) > 0 {
+			if findings := append(secretFindings(row), review.findings...); len(findings) > 0 {
 				writeJSON(w, http.StatusBadRequest, map[string]any{
 					"error":             "validation_token_invalid",
 					"msg":               "Skill failed pre-publish validation. Use /publish_skill_validate first.",
@@ -133,7 +141,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else {
-			result := h.validate(ctx, schema, row, body.VersionName, body.Category, activeCategories)
+			result := h.validate(ctx, schema, row, review, body.VersionName, body.Category, activeCategories)
 			if result.Status == "FAIL" {
 				writeJSON(w, http.StatusBadRequest, map[string]any{
 					"error":             "validation_token_invalid",
@@ -147,10 +155,10 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 
 	userID := actingUserID(ctx, row.AuthorID)
 	if isAdminPublish {
-		h.adminPublish(ctx, w, schema, row, body, activeCategories, userID)
+		h.adminPublish(ctx, w, schema, row, review.content, body, activeCategories, userID)
 		return
 	}
-	h.userPublish(ctx, w, projectID, schema, publicID, row, body, activeCategories, userID)
+	h.userPublish(ctx, w, projectID, schema, publicID, row, review.content, body, activeCategories, userID)
 }
 
 // publishedVersionCount counts what the catalog already carries for a skill —
@@ -235,14 +243,14 @@ func setDefaultVersionIfUnset(ctx context.Context, tx queryExecer, schema string
 }
 
 // adminPublish publishes in place, inside the public project.
-func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schema string, row skillVersionRow, body publishRequest, activeCategories []string, userID objectids.UserID) {
+func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schema string, row skillVersionRow, content repos.SkillVersionContent, body publishRequest, activeCategories []string, userID objectids.UserID) {
 	if !h.guardAdditionalPublish(ctx, w, schema, row.SkillID, body.VersionName) {
 		return
 	}
 
 	// The files and the settings of the version travel with it: the version
 	// is published in the project that holds it, so no blob moves.
-	content, err := h.stageContent(ctx, publicProjectID(), row.VersionID)
+	err := h.stageRead(ctx, publicProjectID(), content)
 	if err != nil {
 		contentFailure(ctx, w, "admin publish: stage", err)
 		return
@@ -304,7 +312,7 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 
 // userPublish snapshots the source version and copies it into the public
 // project's schema.
-func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projectID, schema, publicID string, row skillVersionRow, body publishRequest, activeCategories []string, userID objectids.UserID) {
+func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projectID, schema, publicID string, row skillVersionRow, content repos.SkillVersionContent, body publishRequest, activeCategories []string, userID objectids.UserID) {
 	publicQuoted := publicSchema()
 	sourceProject, _ := objectids.Param[objectids.ProjectID](projectID)
 	publicProject, _ := publicProjectTyped()
@@ -317,7 +325,7 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 	// The files and the settings of the version go to both copies. The blobs go
 	// to the key space of the catalog before the transaction, so no network call
 	// runs under a lock.
-	content, err := h.stageContent(ctx, projectID, row.VersionID, publicID)
+	err := h.stageRead(ctx, projectID, content, publicID)
 	if err != nil {
 		contentFailure(ctx, w, "publish: stage", err)
 		return
