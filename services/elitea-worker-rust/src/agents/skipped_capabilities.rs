@@ -42,6 +42,7 @@ pub(crate) const KIND_TOOL: &str = "tool";
 const REASON_INTERNAL_TOOL: &str = "this built-in capability is not available on this worker yet, so it was turned off for this agent";
 const REASON_APPLICATION: &str =
     "this attached agent type is not available as a tool on this worker yet, so it was left out";
+const REASON_APPLICATION_SUSPENDED: &str = "this agent is suspended, so it was left out";
 const REASON_APPLICATION_TOO_LARGE: &str = "this attached agent or pipeline is too large to load together with the other attachments, so it was left out";
 
 /// The `skipped_capabilities` value: `{"items": [...], "more": N}` (`more`
@@ -97,12 +98,16 @@ pub(crate) fn skipped_capabilities(
             KIND_APPLICATION,
             &bounded_label(&child.name),
             &bounded_label(&child.agent_type),
-            if child.too_large {
+            if child.suspended {
+                "application_child_suspended"
+            } else if child.too_large {
                 "application_child_too_large"
             } else {
                 "application_child_unsupported"
             },
-            if child.too_large {
+            if child.suspended {
+                REASON_APPLICATION_SUSPENDED
+            } else if child.too_large {
                 REASON_APPLICATION_TOO_LARGE
             } else {
                 REASON_APPLICATION
@@ -160,12 +165,31 @@ mod tests {
             agent_type: "agent".to_owned(),
             name: "big".to_owned(),
             too_large: true,
+            suspended: false,
         }];
         let value =
             skipped_capabilities(&[], InternalToolCatalog::empty(), &children).expect("a list");
         let entry = &items(&value)[0];
         assert_eq!(entry["reason_code"], "application_child_too_large");
         assert_eq!(entry["reason"], REASON_APPLICATION_TOO_LARGE);
+    }
+
+    #[test]
+    fn a_child_left_out_because_it_is_suspended_says_so() {
+        let children = vec![SkippedApplicationChild {
+            agent_type: "agent".to_owned(),
+            name: "stopped".to_owned(),
+            too_large: false,
+            suspended: true,
+        }];
+        let value =
+            skipped_capabilities(&[], InternalToolCatalog::empty(), &children).expect("a list");
+        let entry = &items(&value)[0];
+        assert_eq!(entry["reason_code"], "application_child_suspended");
+        assert_eq!(entry["reason"], REASON_APPLICATION_SUSPENDED);
+        // The notice names the agent and nothing of the suspension.
+        let text = entry.to_string();
+        assert!(!text.contains("scope") && !text.contains("suspension"));
     }
 
     #[test]
@@ -178,11 +202,13 @@ mod tests {
                 agent_type: "predict".to_owned(),
                 name: "b".to_owned(),
                 too_large: false,
+                suspended: false,
             },
             SkippedApplicationChild {
                 agent_type: "predict".to_owned(),
                 name: "b".to_owned(),
                 too_large: false,
+                suspended: false,
             },
         ];
         let value = skipped_capabilities(&[], catalog, &children).expect("a list");
@@ -218,6 +244,7 @@ mod tests {
                 agent_type: "pipeline".to_owned(),
                 name: format!("child-{index:03}"),
                 too_large: false,
+                suspended: false,
             })
             .collect();
         let catalog = InternalToolCatalog::from_values(Some(&json!(["swarm"]))).expect("names");
@@ -240,6 +267,7 @@ mod tests {
                 agent_type: "pipeline".to_owned(),
                 name: format!("{index:02}{}", "ж".repeat(200)),
                 too_large: false,
+                suspended: false,
             })
             .collect();
         let value =

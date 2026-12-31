@@ -86,6 +86,8 @@ export interface EntityMenuActions {
   readonly onExport?: () => void;
   readonly onDelete?: () => void;
   readonly onRunHistory?: () => void;
+  /** #4974 — the VERSION group's read-only comparison with a public version; given for a fork of a Marketplace listing only. */
+  readonly onComparePublic?: () => void;
 }
 
 export interface PublishMenuActions {
@@ -140,6 +142,7 @@ export function EntityLifecycleMenu({
         </Typography>
         <MenuEntry testId={`${testIdPrefix}-share-version-menuitem`} icon={<LinkOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.shareVersion', 'Share version link')} action={onShareVersion} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-compare-versions-menuitem`} icon={<DifferenceOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.compareVersions', 'Compare versions')} action={onCompareVersions} onClose={close} />
+        <MenuEntry testId={`${testIdPrefix}-compare-public-menuitem`} icon={<DifferenceOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.comparePublic', 'Compare to public version')} action={entityActions?.onComparePublic} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-fork-menuitem`} icon={<CallSplitOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.fork', 'Fork')} action={onFork} onClose={close} />
         {!isPublished && <DisabledPublishEntry testIdPrefix={testIdPrefix} actions={publishActions} />}
         <MenuEntry testId={`${testIdPrefix}-publish-menuitem`} icon={<PublicOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.publish', 'Publish')} action={isPublished ? undefined : publishActions?.onPublish} onClose={close} />

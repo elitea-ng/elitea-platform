@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserruntime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentproposal"
@@ -678,6 +679,13 @@ func (s *ContentServer) GetApplicationVersion(ctx context.Context, request *runt
 		switch {
 		case errors.Is(err, ErrContentUnauthorized):
 			code = codes.PermissionDenied
+		case errors.Is(err, safety.ErrExecutionSuspended):
+			// The claim was good and a suspension covers the agent: the worker
+			// leaves that sub-agent out and goes on (FailedPrecondition is
+			// answered by no other branch of this route). The message names
+			// nothing of the suspension.
+			s.logger.InfoContext(ctx, "a sub-agent is not served: a suspension covers it")
+			return nil, contentStatus(codes.FailedPrecondition)
 		case errors.Is(err, ErrContentNotFound):
 			// The claim was good and the agent/version pair was not. Kept
 			// distinct from PermissionDenied so an operator can tell a stale

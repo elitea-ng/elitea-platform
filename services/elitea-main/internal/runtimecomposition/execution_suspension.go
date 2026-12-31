@@ -65,7 +65,7 @@ func (s suspensionAgentAdmissionStore) AdmitAgentExecution(
 ) (executionapp.AdmissionOutcome, error) {
 	ctx, err := fence(ctx, s.gate, safety.Subject{
 		ProjectID:     projectOf(admission.Record.Job.ResourceProjectID),
-		ApplicationID: admission.ApplicationID(),
+		ApplicationID: admission.RunApplicationID(),
 	})
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err

@@ -10,6 +10,7 @@ import * as slice from './index';
  * conversation/index.test.ts`, `features/pipelines/index.test.ts`.
  */
 const PUBLIC_SURFACE = [
+  'ImportChatDialog',
   'ShareLinkDialog',
   'useArchiveConversation',
   'useConversationActivity',
