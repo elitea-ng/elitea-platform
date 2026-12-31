@@ -17,7 +17,7 @@ use adk_anthropic::{
     ContentBlockDeltaEvent, ContentBlockStartEvent, ContentBlockStopEvent, EffortLevel, ImageBlock,
     ImageMediaType, MessageCreateParams, MessageDeltaEvent, MessageParam, MessageRole,
     MessageStartEvent, MessageStreamEvent, Model, OutputConfig, OutputFormat, StopReason,
-    SystemPrompt, TextBlock, ThinkingBlock, ThinkingConfig, ThinkingDisplay, ToolParam,
+    SystemPrompt, TextBlock, ThinkingBlock, ThinkingConfig, ThinkingDisplay, ToolChoice, ToolParam,
     ToolResultBlock, ToolResultBlockContent, ToolUnionParam, ToolUseBlock,
 };
 use adk_rust::model::anthropic::AnthropicSchemaAdapter;
@@ -352,6 +352,7 @@ impl Llm for EliteaAnthropicModel {
             tools_sent = surface.sent,
             tool_definition_bytes = surface.bytes,
             streaming = stream,
+            step_limit_answer = super::openai_compatible_facade::tools_forbidden(&request),
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
             retryable = tracing::field::Empty,
@@ -653,6 +654,11 @@ fn encode_anthropic_body(
         config.format = Some(OutputFormat::json_schema(schema.clone()));
     }
     params.tools = anthropic_tools(&request.tools)?;
+    // #4929: the last permitted step of a run is an answer. The definitions
+    // stay, because the history holds tool calls (and may hold thinking).
+    if !request.tools.is_empty() && super::openai_compatible_facade::tools_forbidden(request) {
+        params.tool_choice = Some(ToolChoice::none());
+    }
     params.validate().map_err(|_| invalid_anthropic_request())?;
     let mut encoded = serde_json::to_vec(&params).map_err(|_| invalid_anthropic_request())?;
     if invocation.max_tokens.is_none()

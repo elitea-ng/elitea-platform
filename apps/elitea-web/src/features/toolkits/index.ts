@@ -58,8 +58,8 @@ export { ToolkitsControls } from './ui/toolkits-tab-bar/ToolkitsControls';
  * Budget note: 11 slots already spent by the block above (A4e, as landed at
  * the time this block was written — re-check before adding more). Only
  * `ToolkitEditor` (+ the 4 types a `deps`-wiring caller needs) plus
- * `DeleteToolkitButton`/`ExportToolkitButton` (standalone, page-composable,
- * no ambient dependency on the rest of this unit's internals) are exported
+ * `useDeleteToolkit`/`useExportToolkit` (the page's Delete and Export as menu
+ * actions, with no ambient dependency on the rest of this unit's internals) are exported
  * — 7 more, 18/20 total. `CreateToolkitButton`/`SaveToolkitButton` stay
  * intra-slice-only: their only real callers today are `ToolkitEditor`
  * (intra-slice, R-L3-legal) and `pages/toolkits/CreateToolkit.tsx` (below),
@@ -71,8 +71,8 @@ export { ToolkitsControls } from './ui/toolkits-tab-bar/ToolkitsControls';
  */
 export { ToolkitEditor } from './ui/ToolkitEditor';
 export type { ToolkitEditorDeps, ToolkitEditorParticipant } from './ui/ToolkitEditor';
-export { DeleteToolkitButton } from './ui/DeleteToolkitButton';
-export { ExportToolkitButton } from './ui/ExportToolkitButton';
+export { useDeleteToolkit } from './lib/hooks/useDeleteToolkit';
+export { useExportToolkit } from './lib/hooks/useExportToolkit';
 
 /**
  * Unit C6 additions (`useEditToolkit`/`useToolkitCreation`): fully ported,

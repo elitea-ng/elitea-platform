@@ -4242,6 +4242,145 @@ async fn a_run_without_the_grant_at_its_step_limit_still_fails() {
     }
 }
 
+fn answer_response() -> LlmResponse {
+    LlmResponse {
+        content: Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::Text {
+                text: "What I found so far.".to_owned(),
+            }],
+        }),
+        finish_reason: Some(FinishReason::Stop),
+        turn_complete: true,
+        ..LlmResponse::default()
+    }
+}
+
+/// Drive a run of 2 steps: a tool call, then `second`. Returns whether the
+/// run ended with an error, and the requests the model got.
+async fn run_two_steps(
+    grant: Option<UnattendedGrant>,
+    second: LlmResponse,
+) -> (bool, Vec<LlmRequest>, bool) {
+    let plan = granted_plan(grant, Some(2));
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let model = NoTextBoundModel {
+        model: Arc::new(RecordingSequencedLlm {
+            responses: Mutex::new(VecDeque::from([tool_call_response(), second])),
+            requests: Arc::clone(&requests),
+        }),
+    };
+    let tool: Arc<dyn Tool> = Arc::new(CountingTool {
+        calls: Arc::new(AtomicUsize::new(0)),
+        read_only: true,
+    });
+    let toolset: Arc<dyn Toolset> = Arc::new(BasicToolset::new("fixture-tools", vec![tool]));
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let mut assembled = assemble_ordinary_native_with_sessions(
+        model,
+        plan,
+        vec![toolset],
+        SensitiveToolCatalog::default(),
+        sessions,
+    )
+    .await
+    .expect("native assembly");
+    assembled
+        .project_start(Utc::now())
+        .expect("projected start");
+    let (mut native, mut projector, _completion) = assembled.start().expect("native start");
+    let mut ended_with_error = false;
+    loop {
+        match native.next_event().await {
+            Ok(Some(event)) => {
+                projector.project(&event).expect("projected event");
+            }
+            Ok(None) => break,
+            Err(_) => {
+                ended_with_error = true;
+                break;
+            }
+        }
+    }
+    let marked = projector_marks_the_answer(&mut projector);
+    let requests = requests.lock().expect("requests").clone();
+    (ended_with_error, requests, marked)
+}
+
+/// Whether the run's final `full_message` would carry `step_limit_answered`.
+fn projector_marks_the_answer(projector: &mut super::events::AgentEventProjector) -> bool {
+    projector.step_limit_answered_for_test()
+}
+
+struct RecordingSequencedLlm {
+    responses: Mutex<VecDeque<LlmResponse>>,
+    requests: Arc<Mutex<Vec<LlmRequest>>>,
+}
+
+#[async_trait]
+impl Llm for RecordingSequencedLlm {
+    fn name(&self) -> &'static str {
+        "fixture-model"
+    }
+
+    async fn generate_content(
+        &self,
+        request: LlmRequest,
+        _stream: bool,
+    ) -> adk_rust::Result<LlmResponseStream> {
+        self.requests.lock().expect("requests").push(request);
+        let response = self
+            .responses
+            .lock()
+            .expect("responses")
+            .pop_front()
+            .expect("a scripted response");
+        Ok(Box::pin(tokio_stream::iter([Ok(response)])))
+    }
+}
+
+#[tokio::test]
+async fn a_run_at_its_last_step_answers_without_tools_and_is_marked() {
+    let (ended_with_error, requests, marked) = run_two_steps(None, answer_response()).await;
+    assert!(!ended_with_error, "the run ends with an answer");
+    assert!(marked, "the final message says the limit was reached");
+    assert_eq!(requests.len(), 2);
+    let asked = |request: &LlmRequest| {
+        request.config.as_ref().is_some_and(|config| {
+            config
+                .extensions
+                .contains_key(adk_rust::agent::TOOL_CHOICE_EXTENSION)
+        })
+    };
+    assert!(!asked(&requests[0]));
+    assert!(asked(&requests[1]));
+    assert!(
+        requests[1].tools.contains_key("double"),
+        "the definitions stay in the request"
+    );
+}
+
+#[tokio::test]
+async fn a_run_that_cannot_answer_at_its_last_step_ends_as_before() {
+    let (ended_with_error, _, marked) = run_two_steps(None, tool_call_response()).await;
+    assert!(ended_with_error);
+    assert!(!marked);
+}
+
+#[tokio::test]
+async fn a_run_under_a_step_limit_grant_keeps_asking_for_tools_at_its_last_step() {
+    let grant = UnattendedGrant::fixture(&[], true);
+    let (_, requests, marked) = run_two_steps(Some(grant), tool_call_response()).await;
+    assert!(!marked);
+    assert!(requests.iter().all(|request| {
+        request.config.as_ref().is_none_or(|config| {
+            !config
+                .extensions
+                .contains_key(adk_rust::agent::TOOL_CHOICE_EXTENSION)
+        })
+    }));
+}
+
 /// One turn of `reader` with `history` (and its references), capturing the
 /// model's request.
 async fn reconciled_turn(

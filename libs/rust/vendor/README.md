@@ -120,6 +120,17 @@ to ask before a destructive `run_command` of a cloud workspace.
 the loop asks it at both places; its default is `requires_confirmation`. The
 worker's check of a webhook grant overrides it (ADR-0069 decision 14.2a).
 
+`answer_at_step_limit` (an answer when the steps are used up) adds an opt-in to
+`LlmAgentBuilder`. On the last permitted step of a run that has tool results, the
+loop appends one user message with the given instruction and sets the
+`elitea_tool_choice` extension of the request to `none`; the model routes keep the
+tool definitions and send `tool_choice: none`. A tool call in the reply is
+dropped, a reply with no text ends the run with the `Max iterations` error as
+before, and a reply with text is followed by one marker event
+(`elitea_step_limit_answer` in its provider metadata). Unset, nothing changes.
+The covering tests are in `services/elitea-worker-rust` (`agents/session_tests.rs`),
+because the tests of this crate are not built.
+
 `steering_source` (steering during execution) adds a `SteeringSource` to
 `LlmAgentBuilder`. The loop asks it at each safe point: after the tool results
 of a step are in the history and before the next model request. Each returned

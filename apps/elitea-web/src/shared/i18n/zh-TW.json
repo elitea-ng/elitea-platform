@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "組態",
   "pages.toolkits.editToolkit.copyLink": "複製連結",
   "pages.toolkits.editToolkit.copyLinkCopied": "已複製！",
+  "pages.toolkits.editToolkit.exportFailed": "無法匯出該工具包。",
   "pages.toolkits.editToolkit.indexesTab": "索引",
   "pages.toolkits.editToolkit.save": "儲存",
   "pages.toolkits.editToolkit.title": "編輯工具組",
@@ -12347,5 +12348,6 @@
   "shared.apiError.refused": "伺服器拒絕了要求（{{status}}）。請再試一次；如果仍然失敗，請聯絡支援人員。",
   "features.agentLifecycle.error.forkForbidden": "您無法在所選專案中建立內容。請向專案管理員申請建立權限，或選擇其他專案。",
   "features.agentLifecycle.fork.checking": "正在檢查您可以在哪些專案中建立內容。",
-  "features.agentLifecycle.fork.noProjects": "您無法在其他任何專案中建立內容，因此沒有可複製到的位置。"
+  "features.agentLifecycle.fork.noProjects": "您無法在其他任何專案中建立內容，因此沒有可複製到的位置。",
+  "features.agentLifecycle.fork.skillFiles": "副本包含此版本的指示、標籤、前置中繼資料與執行設定。套件檔案不會被複製：如需移轉，請匯出該技能後再匯入。"
 }
