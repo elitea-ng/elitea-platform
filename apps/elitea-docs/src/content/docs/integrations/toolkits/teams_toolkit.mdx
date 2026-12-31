@@ -45,6 +45,18 @@ The write permissions are not selected in a new credential. For **Read and write
 
 **Send chat message** and **Send channel message** ask a person for approval before each message. An approval policy or an "always allow" choice does not remove this question.
 
+The question names the target in words, not only by its ID. When the agent uses an ID, it must also give the name, and the tool compares it with the real one before it sends. If they are different, nothing is sent and the agent gets the real name.
+
+| Target | What the question shows |
+|---|---|
+| Channel | The team name and the channel name |
+| Group chat | Its topic, or the other people if it has no topic |
+| 1:1 chat | The email of the other person |
+
+For more than 20 people the question shows how many there are for each domain, such as `18 at contoso.com`.
+
+To read the target, the send tools use permissions of **Read only**: `Chat.Read` for a chat, `Team.ReadBasic.All` and `Channel.ReadBasic.All` for a channel. If one is missing, nothing is sent and the error names it.
+
 A message is sent once. If Microsoft gives no clear answer, the tool does not send it again: it says that the message may or may not be sent, and where to look.
 
 ## Available tools

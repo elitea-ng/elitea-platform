@@ -343,6 +343,19 @@
           "title": "Channel",
           "type": "string"
         },
+        "channel_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Display name of the channel, as list_channels returned it. Required when channel is an ID: it is shown to the person who approves the call and must match the channel. Example: 'General'",
+          "title": "Channel Name"
+        },
         "html": {
           "default": false,
           "description": "If True, message is HTML (<b>, <i>, <a>, <br>, ...); otherwise plain text. Example: html=True with message='<b>Deploy done</b><br>See <a href=\"https://wiki/x\">notes</a>'",
@@ -418,6 +431,19 @@
           "description": "Team ID or exact team display name (see list_teams). Example: 'Engineering'",
           "title": "Team",
           "type": "string"
+        },
+        "team_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Display name of the team, as list_teams returned it. Required when team is an ID: it is shown to the person who approves the call and must match the team. Example: 'Engineering'",
+          "title": "Team Name"
         }
       },
       "required": [
@@ -440,7 +466,7 @@
             }
           ],
           "default": null,
-          "description": "Existing chat: chat ID (19:...), exact group chat topic, or a person's email. Omit when using recipients. Examples: '19:abc...@thread.v2', 'Launch team', 'anna@contoso.com'",
+          "description": "Existing chat: chat ID (19:...), exact group chat topic, or a person's email. Omit it to choose the chat by recipients. With a chat ID, topic or recipients is required. Examples: '19:abc...@thread.v2', 'Launch team', 'anna@contoso.com'",
           "title": "Chat"
         },
         "html": {
@@ -501,7 +527,7 @@
             }
           ],
           "default": null,
-          "description": "People to message (emails). One person: your 1:1 chat. Several: the group chat with exactly these members (created if it does not exist). Only chooses the chat, it does not @mention anyone. Example: ['anna@contoso.com', 'ben@contoso.com']",
+          "description": "People to message (emails). One person: your 1:1 chat. Several: the group chat with exactly these members (created if it does not exist). Only chooses the chat, it does not @mention anyone. With the ID of a chat without a topic: everybody else in the chat, shown to the person who approves the call; it must match. For more than 20 people, give the number for each domain, for example ['18 at contoso.com', '4 at fabrikam.com']. Example: ['anna@contoso.com', 'ben@contoso.com']",
           "title": "Recipients"
         },
         "topic": {
@@ -514,7 +540,7 @@
             }
           ],
           "default": null,
-          "description": "Group chat name, used when a new group chat is created. Example: 'Release 4.2 coordination'",
+          "description": "Group chat name. With a chat ID: the topic of that chat, as list_chats returned it; it is shown to the person who approves the call and must match. Without chat: the name of a new group chat. Example: 'Release 4.2 coordination'",
           "title": "Topic"
         }
       },

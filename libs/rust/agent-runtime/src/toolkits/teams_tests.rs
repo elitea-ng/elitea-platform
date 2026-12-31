@@ -97,6 +97,33 @@ fn toolset(transport: Arc<dyn GraphTransport>) -> MaterializedDelegatedToolset {
     build_over("team chat", config(&names, &tokens()), &policy(), transport).expect("a toolset")
 }
 
+/// What `chat` as an ID is compared with before a send.
+fn chat_with_topic() -> Reply {
+    (
+        200,
+        json!({"id": CHAT, "chatType": "group", "topic": "Release"}),
+    )
+}
+
+fn named_team() -> Reply {
+    (200, json!({"id": TEAM, "displayName": "Platform"}))
+}
+
+fn named_channel() -> Reply {
+    (200, json!({"id": CHANNEL, "displayName": "General"}))
+}
+
+fn to_chat() -> Value {
+    json!({"chat": CHAT, "topic": "Release", "message": "hi"})
+}
+
+fn to_channel() -> Value {
+    json!({
+        "team": TEAM, "team_name": "Platform",
+        "channel": CHANNEL, "channel_name": "General", "message": "hi",
+    })
+}
+
 async fn call(graph: &Arc<MockGraph>, tool: &str, arguments: Value) -> Result<Value, AdkError> {
     run(&toolset(graph.clone()).toolset, tool, arguments).await
 }
@@ -319,8 +346,11 @@ async fn two_channels_of_one_name_need_an_id() {
 // Chats
 // ---------------------------------------------------------------------------
 
+fn member(id: &str, name: &str) -> Value {
+    json!({"userId": id, "displayName": name, "email": format!("{name}@contoso.com")})
+}
+
 fn chats() -> Value {
-    let member = |id: &str, name: &str| json!({"userId": id, "displayName": name, "email": format!("{name}@contoso.com")});
     json!([
         {
             "id": CHAT, "chatType": "group", "topic": "Release",
@@ -469,7 +499,7 @@ async fn addresses_of_the_wrong_kind_never_reach_graph() {
         ("list_chats", json!({"limit": 0}), "at least 1"),
         (
             "send_chat_message",
-            json!({"chat": CHAT, "recipients": ["anna@contoso.com"], "message": "x"}),
+            json!({"chat": "Release", "recipients": ["anna@contoso.com"], "message": "x"}),
             "not both",
         ),
     ] {
@@ -565,8 +595,8 @@ fn sent() -> Reply {
 
 #[tokio::test]
 async fn a_plain_message_is_sent_as_text() {
-    let graph = MockGraph::new(vec![sent()]);
-    let arguments = json!({"chat": CHAT, "message": "a < b\nc"});
+    let graph = MockGraph::new(vec![chat_with_topic(), sent()]);
+    let arguments = json!({"chat": CHAT, "topic": "release", "message": "a < b\nc"});
     let result = call(&graph, "send_chat_message", arguments)
         .await
         .expect("sent");
@@ -574,7 +604,7 @@ async fn a_plain_message_is_sent_as_text() {
     assert_eq!(result["message_id"], "77");
     assert_eq!(result["chat_id"], CHAT);
     assert_eq!(
-        body(&graph, 0),
+        body(&graph, 1),
         json!({"body": {"contentType": "text", "content": "a < b\nc\n\nGenerated with Elitea AI"}})
     );
 }
@@ -582,15 +612,23 @@ async fn a_plain_message_is_sent_as_text() {
 #[tokio::test]
 async fn a_personal_chat_id_is_an_id_and_never_an_email() {
     let id = format!("19:{ANNA}_{ME}@unq.gbl.spaces");
-    let graph = MockGraph::new(vec![sent()]);
-    let arguments = json!({"chat": id, "message": "hi"});
+    let graph = MockGraph::new(vec![
+        (
+            200,
+            json!({"id": id, "chatType": "oneOnOne", "topic": null}),
+        ),
+        me(),
+        list(&json!([member(ME, "me"), member(ANNA, "anna")])),
+        sent(),
+    ]);
+    let arguments = json!({"chat": id, "recipients": ["Anna@contoso.com"], "message": "hi"});
     call(&graph, "send_chat_message", arguments)
         .await
         .expect("sent");
     let calls = graph.calls();
-    assert_eq!(calls.len(), 1);
-    assert!(calls[0].starts_with("POST ") && calls[0].ends_with("/messages"));
-    assert!(calls[0].contains("@unq.gbl.spaces"), "{calls:?}");
+    assert_eq!(calls.len(), 4);
+    assert!(calls[3].starts_with("POST ") && calls[3].ends_with("/messages"));
+    assert!(calls[3].contains("@unq.gbl.spaces"), "{calls:?}");
 
     for crafted in [
         "19:x@unq.gbl.spaces/../../me",
@@ -614,15 +652,134 @@ async fn a_personal_chat_id_is_an_id_and_never_an_email() {
     }
 }
 
+/// The call sends nothing, and the error says what the target really is.
+async fn sends_nothing(replies: Vec<Reply>, tool: &str, arguments: Value, says: &str) {
+    let graph = MockGraph::new(replies);
+    let error = refusal(&graph, tool, arguments).await;
+    assert!(error.message.contains(says), "{says}: {error}");
+    assert_eq!(posts(&graph), 0);
+}
+
+#[tokio::test]
+async fn a_chat_id_needs_the_real_topic_or_the_real_people_beside_it() {
+    let tool = "send_chat_message";
+    for arguments in [
+        json!({"chat": CHAT, "message": "hi"}),
+        json!({"chat": CHAT, "topic": "Launch", "message": "hi"}),
+    ] {
+        sends_nothing(vec![chat_with_topic()], tool, arguments, "\"Release\"").await;
+    }
+
+    let no_topic = || {
+        vec![
+            (200, json!({"id": CHAT, "chatType": "group", "topic": null})),
+            me(),
+            list(&json!([
+                member(ME, "me"),
+                member(ANNA, "anna"),
+                member(BEN, "ben")
+            ])),
+        ]
+    };
+    for recipients in [
+        json!([]),
+        json!(["anna@contoso.com"]),
+        json!(["anna@contoso.com", "eve@contoso.com"]),
+    ] {
+        let arguments = json!({"chat": CHAT, "recipients": recipients, "message": "hi"});
+        let real = "anna@contoso.com, ben@contoso.com";
+        sends_nothing(no_topic(), tool, arguments, real).await;
+    }
+    let arguments = json!({"chat": CHAT, "topic": "Release", "message": "hi"});
+    sends_nothing(no_topic(), tool, arguments, "has no topic").await;
+
+    let mut replies = no_topic();
+    replies.push(sent());
+    let graph = MockGraph::new(replies);
+    let arguments = json!({
+        "chat": CHAT, "message": "hi",
+        "recipients": ["ben@contoso.com", "anna@contoso.com"],
+    });
+    call(&graph, tool, arguments).await.expect("sent");
+    assert_eq!(posts(&graph), 1);
+}
+
+#[tokio::test]
+async fn many_people_of_a_chat_are_named_by_domain() {
+    let mut members: Vec<Value> = (0..20)
+        .map(|n| json!({"userId": format!("u{n}"), "email": format!("p{n}@contoso.com")}))
+        .collect();
+    members.push(json!({"userId": "guest", "email": "guest@fabrikam.com"}));
+    members.push(member(ME, "me"));
+    let graph = MockGraph::new(vec![
+        (200, json!({"id": CHAT, "chatType": "group", "topic": null})),
+        me(),
+        page(&members),
+        sent(),
+    ]);
+    let arguments = json!({
+        "chat": CHAT, "message": "hi",
+        "recipients": ["20 at contoso.com", "1 at fabrikam.com"],
+    });
+    call(&graph, "send_chat_message", arguments)
+        .await
+        .expect("sent");
+    assert_eq!(posts(&graph), 1);
+}
+
+#[tokio::test]
+async fn a_team_or_channel_id_needs_its_real_name_beside_it() {
+    let tool = "send_channel_message";
+    for (argument, given, says) in [
+        ("team_name", Value::Null, "\"Platform\""),
+        ("team_name", json!("Sales"), "\"Platform\""),
+        ("channel_name", Value::Null, "\"General\""),
+        ("channel_name", json!("News"), "\"General\""),
+    ] {
+        let mut arguments = to_channel();
+        arguments[argument] = given;
+        let replies = vec![named_team(), named_channel()];
+        sends_nothing(replies, tool, arguments, says).await;
+    }
+    // The person who approves reads both names, so both must be true.
+    let teams = list(&json!([{"id": TEAM, "displayName": "Platform"}]));
+    let mut arguments = to_channel();
+    arguments["team"] = json!("Platform");
+    arguments["team_name"] = json!("Sales");
+    sends_nothing(vec![teams], tool, arguments, "\"Platform\"").await;
+}
+
+#[tokio::test]
+async fn nothing_the_person_reads_is_only_an_id() {
+    let tool = "send_chat_message";
+    let by_id = json!({"recipients": [ANNA], "message": "hi"});
+    sends_nothing(Vec::new(), tool, by_id, "must be emails").await;
+    let two_names = json!({"chat": "Release", "topic": "Launch", "message": "hi"});
+    sends_nothing(Vec::new(), tool, two_names, "already names the chat").await;
+}
+
+#[tokio::test]
+async fn a_target_that_may_not_be_read_names_the_permission() {
+    for (tool, arguments, permission) in [
+        ("send_chat_message", to_chat(), "Chat.Read"),
+        ("send_channel_message", to_channel(), "Team.ReadBasic.All"),
+    ] {
+        let replies = vec![graph_error(403, "Forbidden")];
+        sends_nothing(replies, tool, arguments, permission).await;
+    }
+}
+
 #[tokio::test]
 async fn a_mention_makes_the_message_html_with_its_text_escaped() {
     let graph = MockGraph::new(vec![
         anna(),
         person(BEN, "Ben <Ops>", "ben@contoso.com"),
+        chat_with_topic(),
         sent(),
     ]);
     let arguments = json!({
         "chat": CHAT,
+        "topic": "Release",
         "message": "a < b\n@[anna@contoso.com] look",
         "mentions": ["ben@contoso.com", "anna@contoso.com"],
         "importance": "high",
@@ -630,7 +787,7 @@ async fn a_mention_makes_the_message_html_with_its_text_escaped() {
     call(&graph, "send_chat_message", arguments)
         .await
         .expect("sent");
-    let body = body(&graph, 2);
+    let body = body(&graph, 3);
     assert_eq!(
         body["body"]["content"],
         "<at id=\"0\">Ben &lt;Ops&gt;</at> a &lt; b<br><at id=\"1\">Anna Lee</at> look<br><br>Generated with Elitea AI"
@@ -686,11 +843,12 @@ async fn a_group_is_found_by_its_exact_members_or_created() {
 
 #[tokio::test]
 async fn an_unclear_answer_to_a_send_is_never_followed_by_a_second_send() {
-    for (tool, arguments) in [
-        ("send_chat_message", json!({"chat": CHAT, "message": "hi"})),
+    for (tool, arguments, target) in [
+        ("send_chat_message", to_chat(), vec![chat_with_topic()]),
         (
             "send_channel_message",
-            json!({"team": TEAM, "channel": CHANNEL, "message": "hi"}),
+            to_channel(),
+            vec![named_team(), named_channel()],
         ),
     ] {
         let unclear = |error: &AdkError| {
@@ -698,11 +856,13 @@ async fn an_unclear_answer_to_a_send_is_never_followed_by_a_second_send() {
             assert!(!error.retry.should_retry);
         };
         for status in [500, 503, 504] {
-            let graph = MockGraph::new(vec![graph_error(status, "x")]);
+            let mut replies = target.clone();
+            replies.push(graph_error(status, "x"));
+            let graph = MockGraph::new(replies);
             unclear(&refusal(&graph, tool, arguments.clone()).await);
             assert_eq!(posts(&graph), 1, "{tool} {status}");
         }
-        let lost = toolset(Silent::after(Vec::new(), true));
+        let lost = toolset(Silent::after(target, true));
         let error = run(&lost.toolset, tool, arguments).await;
         unclear(&error.expect_err("no clear answer"));
     }
@@ -738,9 +898,8 @@ async fn a_failed_send_names_the_group_it_created() {
 
 #[tokio::test]
 async fn a_success_that_cannot_be_read_is_still_a_success() {
-    let graph = MockGraph::new(vec![(201, json!("{\"id\": \"7"))]);
-    let arguments = json!({"chat": CHAT, "message": "hi"});
-    let result = call(&graph, "send_chat_message", arguments)
+    let graph = MockGraph::new(vec![chat_with_topic(), (201, json!("{\"id\": \"7"))]);
+    let result = call(&graph, "send_chat_message", to_chat())
         .await
         .expect("sent");
     assert_eq!(result["status"], "sent");
@@ -749,10 +908,13 @@ async fn a_success_that_cannot_be_read_is_still_a_success() {
 
 #[tokio::test(start_paused = true)]
 async fn a_throttled_send_waits_as_long_as_graph_asks() {
-    let graph = MockGraph::new(vec![graph_error(429, "TooManyRequests"), sent()]);
+    let graph = MockGraph::new(vec![
+        chat_with_topic(),
+        graph_error(429, "TooManyRequests"),
+        sent(),
+    ]);
     let start = tokio::time::Instant::now();
-    let arguments = json!({"chat": CHAT, "message": "hi"});
-    call(&graph, "send_chat_message", arguments)
+    call(&graph, "send_chat_message", to_chat())
         .await
         .expect("sent");
     assert!(start.elapsed() >= Duration::from_secs(1));
@@ -761,31 +923,32 @@ async fn a_throttled_send_waits_as_long_as_graph_asks() {
 
 #[tokio::test]
 async fn a_reply_goes_to_its_thread_and_has_no_subject() {
-    let graph = MockGraph::new(vec![sent()]);
-    let arguments = json!({
-        "team": TEAM, "channel": CHANNEL, "message": "hi",
-        "subject": "Release", "reply_to_message_id": "1727085300123",
-    });
+    let graph = MockGraph::new(vec![named_team(), named_channel(), sent()]);
+    let mut arguments = to_channel();
+    arguments["subject"] = json!("Release");
+    arguments["reply_to_message_id"] = json!("1727085300123");
     let result = call(&graph, "send_channel_message", arguments)
         .await
         .expect("sent");
     assert_eq!(result["thread_id"], "1727085300123");
-    assert!(graph.calls()[0].ends_with("/messages/1727085300123/replies"));
-    assert_eq!(body(&graph, 0).get("subject"), None);
+    assert!(graph.calls()[2].ends_with("/messages/1727085300123/replies"));
+    assert_eq!(body(&graph, 2).get("subject"), None);
 }
 
 #[tokio::test]
 async fn refusals_name_the_permission_or_the_place_to_look() {
-    let chat = json!({"chat": CHAT, "message": "hi"});
-    let post = json!({"team": TEAM, "channel": CHANNEL, "message": "hi"});
-    for (code, tool, arguments, says) in [
+    let chat = (to_chat(), vec![chat_with_topic()]);
+    let post = (to_channel(), vec![named_team(), named_channel()]);
+    for (code, tool, (arguments, target), says) in [
         (403, "send_chat_message", &chat, "ChatMessage.Send"),
         (403, "send_channel_message", &post, "ChannelMessage.Send"),
         (404, "send_chat_message", &chat, "list_chats"),
         (404, "send_channel_message", &post, "list_channels"),
         (413, "send_chat_message", &chat, "too long"),
     ] {
-        let graph = MockGraph::new(vec![graph_error(code, "x")]);
+        let mut replies = target.clone();
+        replies.push(graph_error(code, "x"));
+        let graph = MockGraph::new(replies);
         let error = refusal(&graph, tool, arguments.clone()).await;
         assert!(error.message.contains(says), "{code}: {error}");
         assert_eq!(posts(&graph), 1);

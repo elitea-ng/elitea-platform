@@ -9,7 +9,8 @@ use serde_json::Value;
 
 use super::catalogue::tool_args_schema;
 use super::client::{
-    ChatFilter, ChatTarget, ChatView, Message, MessageFilter, Search, TeamsClient, too_slow,
+    ChannelTarget, ChatFilter, ChatTarget, ChatView, Message, MessageFilter, Search, TeamsClient,
+    too_slow,
 };
 use crate::toolkits::families::microsoft_delegated::arguments::Arguments;
 use crate::toolkits::families::microsoft_delegated::config::DelegatedToolkitConfig;
@@ -61,13 +62,13 @@ const TOOLS: &[ToolSpec] = &[
         name: "send_chat_message",
         effect: true,
         action: "send the chat message",
-        description: "Send a Teams chat message as the signed-in person, to an existing chat (chat) or to people by email (recipients): one person is the 1:1 chat, several are the group chat with exactly those members, created if needed. Returns message_id and chat_id. To @mention somebody, which notifies them, write @[email] in the message: 'Thanks @[anna@contoso.com], can you review this?'. A plain '@name' notifies nobody. People in mentions who are not in the text are tagged at the start. importance 'high' marks the message Important; 'urgent' notifies again every 2 minutes for 20 minutes. Leave it out for an ordinary message. It is sent once: after an unclear answer, read the chat before you send again.",
+        description: "Send a Teams chat message as the signed-in person, to an existing chat (chat) or to people by email (recipients): one person is the 1:1 chat, several are the group chat with exactly those members, created if needed. With a chat ID, give the topic of the chat too, or the recipients if it has none. Returns message_id and chat_id. To @mention somebody, which notifies them, write @[email] in the message: 'Thanks @[anna@contoso.com], can you review this?'. A plain '@name' notifies nobody. People in mentions who are not in the text are tagged at the start. importance 'high' marks the message Important; 'urgent' notifies again every 2 minutes for 20 minutes. Leave it out for an ordinary message. It is sent once: after an unclear answer, read the chat before you send again.",
     },
     ToolSpec {
         name: "send_channel_message",
         effect: true,
         action: "send the channel message",
-        description: "Post a message to a Teams channel as the signed-in person, or reply to a post with reply_to_message_id. Returns message_id and thread_id. To @mention somebody, which notifies them, write @[email] in the message: 'Release is out, @[anna@contoso.com] please verify'. A plain '@name' notifies nobody. People in mentions who are not in the text are tagged at the start. importance 'high' marks the post Important. Leave it out for an ordinary post. It is sent once: after an unclear answer, look in the channel before you send again.",
+        description: "Post a message to a Teams channel as the signed-in person, or reply to a post with reply_to_message_id. With an ID as team or channel, give team_name or channel_name too. Returns message_id and thread_id. To @mention somebody, which notifies them, write @[email] in the message: 'Release is out, @[anna@contoso.com] please verify'. A plain '@name' notifies nobody. People in mentions who are not in the text are tagged at the start. importance 'high' marks the post Important. Leave it out for an ordinary post. It is sent once: after an unclear answer, look in the channel before you send again.",
     },
 ];
 
@@ -186,15 +187,11 @@ async fn read(client: &TeamsClient, tool: &str, arguments: &Arguments) -> Result
 
 async fn send_to_chat(client: &TeamsClient, arguments: &Arguments) -> Result<Value, Failure> {
     let recipients = people(arguments, "recipients")?;
-    let target = match (text(arguments, "chat"), recipients.is_empty()) {
-        (Some(chat), true) => ChatTarget::Chat(chat),
-        (None, false) => ChatTarget::People(recipients, text(arguments, "topic")),
-        (Some(_), false) => {
-            return Err(Failure::Input(
-                "give chat or recipients, not both: the message goes to one chat".to_owned(),
-            ));
-        }
-        (None, true) => {
+    let topic = text(arguments, "topic");
+    let target = match text(arguments, "chat") {
+        Some(chat) => ChatTarget::Chat(chat, topic, recipients),
+        None if !recipients.is_empty() => ChatTarget::People(recipients, topic),
+        None => {
             return Err(Failure::Input(
                 "give chat (a chat ID or topic) or recipients (emails)".to_owned(),
             ));
@@ -208,10 +205,12 @@ async fn send_to_chat(client: &TeamsClient, arguments: &Arguments) -> Result<Val
 async fn send_to_channel(client: &TeamsClient, arguments: &Arguments) -> Result<Value, Failure> {
     client
         .send_channel_message(
-            (
-                required(arguments, "team")?,
-                required(arguments, "channel")?,
-            ),
+            &ChannelTarget {
+                team: required(arguments, "team")?,
+                team_name: text(arguments, "team_name"),
+                channel: required(arguments, "channel")?,
+                channel_name: text(arguments, "channel_name"),
+            },
             text(arguments, "subject"),
             arguments.text("reply_to_message_id"),
             &message(arguments)?,

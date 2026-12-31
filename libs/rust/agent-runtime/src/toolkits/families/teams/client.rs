@@ -4,7 +4,7 @@
 //! [`MAX_MESSAGES`] messages looked at, and an answer of at most
 //! [`MAX_ANSWER_BYTES`]. What was cut is always said in the answer.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -21,6 +21,9 @@ use crate::toolkits::families::microsoft_delegated::config::is_address;
 use crate::toolkits::families::microsoft_delegated::graph::{
     GraphAccount, Predicate, graph_url, item_id, odata_text, when_unclear,
 };
+use crate::toolkits::families::microsoft_delegated::named::{
+    People, check_title, compare_people, wrong_people,
+};
 use crate::toolkits::families::microsoft_delegated::toolset::Failure;
 use crate::toolkits::families::microsoft_graph_common::{
     Collected, GRAPH_ORIGIN, GraphError, GraphErrorKind,
@@ -32,6 +35,8 @@ const CHAT_UNCLEAR: &str = "Microsoft Teams gave no clear answer when the chat w
 const MAX_TEAMS: usize = 1_000;
 pub(in crate::toolkits) const MAX_CHATS: usize = 500;
 const MAX_MESSAGES: usize = 1_000;
+/// The most people of a chat compared before a send.
+const MAX_MEMBERS: usize = 1_000;
 const SEARCH_PAGE: usize = 25;
 const MAX_SEARCH_PAGES: usize = 20;
 const MAX_SUMMARY_CHARS: usize = 1_000;
@@ -123,8 +128,19 @@ pub(super) struct Message<'a> {
 
 /// Where `send_chat_message` sends.
 pub(super) enum ChatTarget<'a> {
-    Chat(&'a str),
+    /// A chat, its topic, and the people in it. The person who approves the
+    /// message cannot read an ID, so with one the topic or the people are
+    /// compared with the real chat.
+    Chat(&'a str, Option<&'a str>, Vec<&'a str>),
     People(Vec<&'a str>, Option<&'a str>),
+}
+
+/// Where `send_channel_message` sends. An ID needs the name beside it.
+pub(super) struct ChannelTarget<'a> {
+    pub(super) team: &'a str,
+    pub(super) team_name: Option<&'a str>,
+    pub(super) channel: &'a str,
+    pub(super) channel_name: Option<&'a str>,
 }
 
 /// The point after which a message is new.
@@ -993,6 +1009,58 @@ impl TeamsClient {
         }
     }
 
+    /// Refuse when the topic, or the people, given beside a chat ID are not
+    /// those of the chat.
+    async fn check_chat(
+        &self,
+        id: &str,
+        topic: Option<&str>,
+        people: &[&str],
+    ) -> Result<(), Failure> {
+        let chat = self
+            .get(&["chats", id], &[], permission::CHATS, WRONG_CHAT)
+            .await?;
+        let real = chat["topic"].as_str().map(str::trim);
+        let real = real.filter(|topic| !topic.is_empty());
+        if real.is_some() {
+            if topic.is_some() || people.is_empty() {
+                check_title("topic", topic.unwrap_or_default(), "chat", real)?;
+            }
+            if people.is_empty() {
+                return Ok(());
+            }
+        } else if topic.is_some() {
+            return Err(Failure::Input(
+                "the chat has no topic, so nothing was sent. Leave topic out and name everybody else in the chat with recipients".to_owned(),
+            ));
+        }
+        let me = self.me().await?.id.clone();
+        let members = self
+            .list(
+                &["chats", id, "members"],
+                &[],
+                (permission::CHATS, WRONG_CHAT),
+                (MAX_MEMBERS, MAX_MEMBERS),
+                None,
+            )
+            .await?;
+        if members.has_more {
+            return Err(Failure::Input(format!(
+                "the chat has more than {MAX_MEMBERS} people, so nothing was sent. Name it by its topic"
+            )));
+        }
+        let real: BTreeSet<String> = members
+            .items
+            .iter()
+            .filter(|member| lower(member, "userId") != me.to_lowercase())
+            .map(member_name)
+            .collect();
+        match compare_people(people, &real) {
+            People::Same => Ok(()),
+            People::Without(_) | People::Others => Err(wrong_people("recipients", &real)),
+        }
+    }
+
     pub(super) async fn send_chat_message(
         &self,
         target: &ChatTarget<'_>,
@@ -1000,9 +1068,34 @@ impl TeamsClient {
     ) -> Result<Value, Failure> {
         let payload = self.message(message, None).await?;
         let (chat_id, chat_created) = match target {
-            ChatTarget::Chat(chat) if is_email(chat) => self.chat_with(&[*chat], None).await?,
-            ChatTarget::Chat(chat) => (self.chat_id(chat).await?, false),
-            ChatTarget::People(people, topic) => self.chat_with(people, *topic).await?,
+            ChatTarget::Chat(chat, topic, people) if is_thread_id("chat", chat)? => {
+                let id = self.chat_id(chat).await?;
+                self.check_chat(&id, *topic, people).await?;
+                (id, false)
+            }
+            ChatTarget::Chat(_, _, people) if !people.is_empty() => {
+                return Err(Failure::Input(
+                    "give chat or recipients, not both: the message goes to one chat. Only a chat ID takes recipients beside it".to_owned(),
+                ));
+            }
+            // What the question showed as the topic must not be another chat.
+            ChatTarget::Chat(chat, Some(topic), _)
+                if topic.to_lowercase() != chat.to_lowercase() =>
+            {
+                return Err(Failure::Input(
+                    "give topic only with a chat ID or for a new group chat: chat already names the chat".to_owned(),
+                ));
+            }
+            ChatTarget::Chat(chat, ..) if is_email(chat) => self.chat_with(&[*chat], None).await?,
+            ChatTarget::Chat(chat, ..) => (self.chat_id(chat).await?, false),
+            ChatTarget::People(people, topic) => {
+                if people.iter().any(|who| !is_email(who)) {
+                    return Err(Failure::Input(
+                        "recipients must be emails: the person who approves the message cannot read an ID".to_owned(),
+                    ));
+                }
+                self.chat_with(people, *topic).await?
+            }
         };
         let sent = self
             .send(
@@ -1033,9 +1126,28 @@ impl TeamsClient {
         ]))
     }
 
+    /// Refuse when the name given beside the ID of a team or a channel is
+    /// not its name.
+    async fn check_name(
+        &self,
+        path: &[&str],
+        (argument, given): (&str, Option<&str>),
+        thing: &str,
+        (needs, wrong_address): (&str, &str),
+    ) -> Result<(), Failure> {
+        let query = [("$select", "id,displayName")];
+        let real = self.get(path, &query, needs, wrong_address).await?;
+        check_title(
+            argument,
+            given.unwrap_or_default(),
+            thing,
+            real["displayName"].as_str(),
+        )
+    }
+
     pub(super) async fn send_channel_message(
         &self,
-        (team, channel): (&str, &str),
+        target: &ChannelTarget<'_>,
         subject: Option<&str>,
         reply_to: Option<&str>,
         message: &Message<'_>,
@@ -1046,8 +1158,24 @@ impl TeamsClient {
         // A reply has no subject of its own.
         let subject = subject.filter(|_| reply_to.is_none());
         let payload = self.message(message, subject).await?;
-        let team_id = self.team_id(team).await?;
-        let channel_id = self.channel_id(&team_id, channel).await?;
+        let team_id = self.team_id(target.team).await?;
+        let given = ("team_name", target.team_name);
+        if is_guid(target.team) {
+            let path = ["teams", team_id.as_str()];
+            self.check_name(&path, given, "team", (permission::TEAMS, WRONG_TEAM))
+                .await?;
+        } else {
+            same_name(given, "team", target.team)?;
+        }
+        let channel_id = self.channel_id(&team_id, target.channel).await?;
+        let given = ("channel_name", target.channel_name);
+        if is_thread_id("channel", target.channel)? {
+            let path = ["teams", &team_id, "channels", &channel_id];
+            let needs = (permission::CHANNELS, WRONG_CHANNEL);
+            self.check_name(&path, given, "channel", needs).await?;
+        } else {
+            same_name(given, "channel", target.channel)?;
+        }
         let mut path = vec!["teams", &team_id, "channels", &channel_id, "messages"];
         if let Some(id) = reply_to {
             path.extend([id, "replies"]);
@@ -1101,6 +1229,26 @@ impl TeamsClient {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/// A second name beside a name must be the same one.
+fn same_name(
+    (argument, given): (&str, Option<&str>),
+    thing: &str,
+    name: &str,
+) -> Result<(), Failure> {
+    given.map_or(Ok(()), |given| {
+        check_title(argument, given, thing, Some(name))
+    })
+}
+
+/// A member of a chat as the question before a send shows them.
+fn member_name(member: &Value) -> String {
+    ["email", "displayName", "userId"]
+        .into_iter()
+        .map(|name| lower(member, name))
+        .find(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| "somebody without a name".to_owned())
+}
 
 /// What decides whether a message of the window is returned.
 struct Selection<'a> {
