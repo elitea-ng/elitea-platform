@@ -37,6 +37,7 @@ export const integrationsTab: NavTab = {
         { kind: 'page', slug: 'integrations/toolkits/jira_toolkit', title: 'Jira' },
         { kind: 'page', slug: 'integrations/toolkits/analyse_jira_toolkit', title: 'Jira analysis' },
         { kind: 'page', slug: 'integrations/toolkits/openapi_toolkit', title: 'OpenAPI' },
+        { kind: 'page', slug: 'integrations/toolkits/outlook_toolkit', title: 'Outlook' },
         { kind: 'page', slug: 'integrations/toolkits/postman_toolkit', title: 'Postman' },
         { kind: 'page', slug: 'integrations/toolkits/powerpoint_toolkit', title: 'PowerPoint' },
         { kind: 'page', slug: 'integrations/toolkits/qtest_toolkit', title: 'QTest' },

@@ -53,6 +53,10 @@
       "create_issue": {"format": "plain", "text_parameters": ["issue_json#/fields/description"]},
       "add_comments": {"format": "plain", "text_parameters": ["comment"]}
     },
+    "outlook": {
+      "send_mail": {"format": "plain", "text_parameters": ["body"]},
+      "reply_to_message": {"format": "plain", "text_parameters": ["body"]}
+    },
     "salesforce": {
       "create_case": {"format": "plain", "text_parameters": ["description"]},
       "update_case": {"format": "plain", "text_parameters": ["description"]}

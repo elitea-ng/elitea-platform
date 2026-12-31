@@ -2959,6 +2959,81 @@
     "title": "openapi",
     "type": "object"
   },
+  "outlook": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "check_connection_supported": false,
+      "extra_categories": [
+        "microsoft",
+        "email",
+        "mail",
+        "communication"
+      ],
+      "has_function_validators": false,
+      "icon_url": "outlook.svg",
+      "label": "Outlook"
+    },
+    "name_required": true,
+    "properties": {
+      "access": {
+        "enum": [
+          "read_only",
+          "read_write"
+        ],
+        "title": "Access",
+        "type": "string",
+        "ui_component": "toolkit_access"
+      },
+      "outlook_configuration": {
+        "$ref": "#/$defs/outlook",
+        "configuration_types": [
+          "outlook"
+        ]
+      },
+      "selected_tools": {
+        "args_schemas": {
+          "check_new_messages": {
+            "type": "object"
+          },
+          "delete_message": {
+            "type": "object"
+          },
+          "find_new_messages": {
+            "type": "object"
+          },
+          "get_message": {
+            "type": "object"
+          },
+          "get_thread_messages": {
+            "type": "object"
+          },
+          "list_folders": {
+            "type": "object"
+          }
+        },
+        "items": {
+          "enum": [
+            "list_messages",
+            "get_message",
+            "send_mail",
+            "reply_to_message",
+            "mark_as_read",
+            "list_folders"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
+        "type": "array"
+      }
+    },
+    "required": [
+      "outlook_configuration"
+    ],
+    "title": "outlook",
+    "type": "object"
+  },
   "postman": {
     "metadata": {
       "check_connection_supported": true,

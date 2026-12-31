@@ -132,6 +132,7 @@ var rustNativeToolTypes = []string{
 	"keycloak",
 	"memory",
 	"openapi",
+	"outlook",
 	"postman",
 	"pptx",
 	"qtest",

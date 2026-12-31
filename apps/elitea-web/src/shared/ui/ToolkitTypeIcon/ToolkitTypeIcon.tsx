@@ -56,6 +56,7 @@ import { GplacesIcon } from '../icons/gplaces-icon';
 import { JiraIcon } from '../icons/jira-icon';
 import { JsonIcon } from '../icons/json-icon';
 import { LlmIcon } from '../icons/llm-icon';
+import { MailIcon } from '../icons/mail-icon';
 import { McpIcon } from '../icons/mcp-icon';
 import { MemoryIcon } from '../icons/memory-icon';
 import { OllamaIcon } from '../icons/ollama-icon';
@@ -107,6 +108,7 @@ const TOOLKIT_TYPE_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   ollama: OllamaIcon,
   open_api: CodeIcon,
   openapi: CodeIcon,
+  outlook: MailIcon,
   pipeline: FlowIcon,
   postman: PostmanIcon,
   pptx: PptxIcon,

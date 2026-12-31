@@ -1,0 +1,722 @@
+{
+  "args_schemas": {
+    "check_new_messages": {
+      "properties": {
+        "after_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Message ID; messages received after this message are 'new'. Use an ID returned by a previous call (e.g. latest_message_id, or message_id returned by send_mail). If both since and after_message_id are given, the later point wins. Example: 'AAMkAGI2...'",
+          "title": "After Message Id"
+        },
+        "folder": {
+          "default": "inbox",
+          "description": "Well-known name (inbox, sentitems, etc.), folder path such as 'Inbox/Projects', folder ID, or 'all' for the whole mailbox",
+          "title": "Folder",
+          "type": "string"
+        },
+        "latest_limit": {
+          "default": 5,
+          "description": "How many of the latest messages (id, from, subject, time) to list; 0 = only the counts. Example: 3",
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Latest Limit",
+          "type": "integer"
+        },
+        "recipients": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Recipient or distribution list email addresses to match (To or Cc). Example: ['team-dl@contoso.com']",
+          "title": "Recipients"
+        },
+        "senders": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sender email addresses to match (From). Example: ['anna@contoso.com']",
+          "title": "Senders"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 8601 UTC timestamp (e.g. 2026-09-23T10:15:00Z). Messages received after it are 'new'. Pass the 'watermark' returned by a previous call. Example: '2026-09-23T10:15:00Z' If since and after_message_id are omitted, 'new' means unread.",
+          "title": "Since"
+        }
+      },
+      "title": "CheckNewMessages",
+      "type": "object"
+    },
+    "delete_message": {
+      "properties": {
+        "message_id": {
+          "description": "The unique identifier of the message to delete (id from list_messages). Example: 'AAMkAGI2...'",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "permanent": {
+          "default": false,
+          "description": "If True, permanently delete (cannot be undone). If False, move to Deleted Items. Example: False unless the user explicitly asks to erase it",
+          "title": "Permanent",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "title": "DeleteMessage",
+      "type": "object"
+    },
+    "find_new_messages": {
+      "properties": {
+        "after_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Message ID; messages received after this message are 'new'. Use an ID returned by a previous call (e.g. latest_message_id, or message_id returned by send_mail). If both since and after_message_id are given, the later point wins. Example: 'AAMkAGI2...'",
+          "title": "After Message Id"
+        },
+        "folder": {
+          "default": "inbox",
+          "description": "Well-known name (inbox, sentitems, etc.), folder path such as 'Inbox/Projects', folder ID, or 'all' for the whole mailbox",
+          "title": "Folder",
+          "type": "string"
+        },
+        "include_ids": {
+          "default": false,
+          "description": "Include conversationId of each message. Example: True when get_thread_messages will be called next",
+          "title": "Include Ids",
+          "type": "boolean"
+        },
+        "include_preview": {
+          "default": true,
+          "description": "Include a short body preview of each message. Example: False for a subjects-only overview",
+          "title": "Include Preview",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 25,
+          "description": "Maximum messages to return. Example: 10",
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "max_recipients": {
+          "default": 5,
+          "description": "Maximum To and Cc recipients listed per message (default 5); to_more / cc_more give the number left out. Example: 100 to see everyone on a mass mail",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Max Recipients",
+          "type": "integer"
+        },
+        "only_new": {
+          "default": true,
+          "description": "Return only new messages. Set False to return all matching messages, each flagged with is_new. Example: False to see recent context around the new ones",
+          "title": "Only New",
+          "type": "boolean"
+        },
+        "preview_chars": {
+          "default": 200,
+          "description": "Maximum characters of each body preview (default 200, Graph provides at most 255). Example: 80",
+          "maximum": 255,
+          "minimum": 1,
+          "title": "Preview Chars",
+          "type": "integer"
+        },
+        "recipients": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Recipient or distribution list email addresses to match (To or Cc). Example: ['team-dl@contoso.com']",
+          "title": "Recipients"
+        },
+        "senders": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Sender email addresses to match (From). Example: ['anna@contoso.com']",
+          "title": "Senders"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 8601 UTC timestamp (e.g. 2026-09-23T10:15:00Z). Messages received after it are 'new'. Pass the 'watermark' returned by a previous call. Example: '2026-09-23T10:15:00Z'",
+          "title": "Since"
+        },
+        "unread_only": {
+          "default": false,
+          "description": "Only return unread messages",
+          "title": "Unread Only",
+          "type": "boolean"
+        }
+      },
+      "title": "FindNewMessages",
+      "type": "object"
+    },
+    "get_message": {
+      "properties": {
+        "body_format": {
+          "default": "text",
+          "description": "'text' (default) returns a plain-text body, much smaller than 'html'; use 'html' only when markup matters, e.g. to copy a formatted table",
+          "enum": [
+            "text",
+            "html"
+          ],
+          "title": "Body Format",
+          "type": "string"
+        },
+        "include_body": {
+          "default": true,
+          "description": "Include message body in response. Example: False to read only headers, recipients and flags",
+          "title": "Include Body",
+          "type": "boolean"
+        },
+        "max_body_chars": {
+          "default": 8000,
+          "description": "Maximum characters of the body (default 8000, 0 = no limit). A cut body sets body_truncated and body_total_chars. Example: 0 to read a long newsletter in full",
+          "maximum": 500000,
+          "minimum": 0,
+          "title": "Max Body Chars",
+          "type": "integer"
+        },
+        "max_recipients": {
+          "default": 5,
+          "description": "Maximum To and Cc recipients listed per message (default 5); to_more / cc_more give the number left out. Example: 100 to see everyone on a mass mail",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Max Recipients",
+          "type": "integer"
+        },
+        "message_id": {
+          "description": "The unique identifier of the message (the id from list_messages / find_new_messages). Example: 'AAMkAGI2...'",
+          "title": "Message Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "title": "GetMessage",
+      "type": "object"
+    },
+    "get_thread_messages": {
+      "properties": {
+        "after_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Message ID; messages received after this message are 'new'. Use an ID returned by a previous call (e.g. latest_message_id, or message_id returned by send_mail). If both since and after_message_id are given, the later point wins. Example: 'AAMkAGI2...' Also identifies the thread when message_id/conversation_id are omitted.",
+          "title": "After Message Id"
+        },
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Conversation ID of the thread (conversation_id returned by send_mail / reply_to_message, or conversationId with include_ids). Example: 'AAQkAGI2...'",
+          "title": "Conversation Id"
+        },
+        "include_body": {
+          "default": false,
+          "description": "Include the new (non-quoted) part of each message body. Example: True to read what each person added",
+          "title": "Include Body",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum messages to return (newest are kept). Example: 10",
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "max_body_chars": {
+          "default": 2000,
+          "description": "With include_body, maximum characters of each message body (default 2000, 0 = no limit); cut bodies are flagged with body_truncated. Example: 500 for short summaries",
+          "maximum": 500000,
+          "minimum": 0,
+          "title": "Max Body Chars",
+          "type": "integer"
+        },
+        "max_recipients": {
+          "default": 5,
+          "description": "Maximum To and Cc recipients listed per message (default 5); to_more / cc_more give the number left out. Example: 100 to see everyone on a mass mail",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Max Recipients",
+          "type": "integer"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of any message in the thread (id from list_messages / find_new_messages). Example: 'AAMkAGI2...'",
+          "title": "Message Id"
+        },
+        "only_new": {
+          "default": false,
+          "description": "Return only new messages of the thread (combine with since or after_message_id). Example: True to read just the replies since your last message",
+          "title": "Only New",
+          "type": "boolean"
+        },
+        "preview_chars": {
+          "default": 200,
+          "description": "Maximum characters of each body preview (default 200, Graph provides at most 255). Example: 80",
+          "maximum": 255,
+          "minimum": 1,
+          "title": "Preview Chars",
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 8601 UTC timestamp (e.g. 2026-09-23T10:15:00Z). Messages received after it are 'new'. Pass the 'watermark' returned by a previous call. Example: '2026-09-23T10:15:00Z'",
+          "title": "Since"
+        }
+      },
+      "title": "GetThreadMessages",
+      "type": "object"
+    },
+    "list_folders": {
+      "description": "List mail folders including nested subfolders",
+      "properties": {
+        "depth": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many levels below the start to include; 1 = direct children only. Default: all levels. Example: 1",
+          "title": "Depth"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Maximum number of folders to return. The response says when results were truncated. Example: 50",
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "name_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Case-insensitive text the folder path must contain. Example: 'project'",
+          "title": "Name Contains"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only list folders below this one: folder path such as 'Inbox/Projects', display name, folder ID or well-known name. Default: the whole mailbox. Example: 'Inbox'",
+          "title": "Parent"
+        },
+        "sort_by": {
+          "default": "path",
+          "description": "'path' = alphabetical tree order; 'unread' or 'total' = folders with the most unread/total messages first. Example: 'unread' to find folders needing attention",
+          "enum": [
+            "path",
+            "unread",
+            "total"
+          ],
+          "title": "Sort By",
+          "type": "string"
+        }
+      },
+      "title": "ListFolders",
+      "type": "object"
+    },
+    "list_messages": {
+      "properties": {
+        "folder": {
+          "default": "inbox",
+          "description": "Well-known name (inbox, sentitems, drafts, etc.), folder path such as 'Inbox/Projects', folder ID from list_folders, or 'all' for the whole mailbox. Example: 'Inbox/Projects'",
+          "title": "Folder",
+          "type": "string"
+        },
+        "include_ids": {
+          "default": false,
+          "description": "Include conversationId of each message. Example: True when get_thread_messages will be called next",
+          "title": "Include Ids",
+          "type": "boolean"
+        },
+        "include_preview": {
+          "default": true,
+          "description": "Include a short body preview of each message. Example: False for a subjects-only overview",
+          "title": "Include Preview",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of messages to return. Example: 10",
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "max_recipients": {
+          "default": 5,
+          "description": "Maximum To and Cc recipients listed per message (default 5); to_more / cc_more give the number left out. Example: 100 to see everyone on a mass mail",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Max Recipients",
+          "type": "integer"
+        },
+        "preview_chars": {
+          "default": 200,
+          "description": "Maximum characters of each body preview (default 200, Graph provides at most 255). Example: 80",
+          "maximum": 255,
+          "minimum": 1,
+          "title": "Preview Chars",
+          "type": "integer"
+        },
+        "search": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "KQL search query to filter messages. Example: 'from:anna@contoso.com subject:invoice'",
+          "title": "Search"
+        },
+        "unread_only": {
+          "default": false,
+          "description": "Only return unread messages",
+          "title": "Unread Only",
+          "type": "boolean"
+        }
+      },
+      "title": "ListMessages",
+      "type": "object"
+    },
+    "mark_as_read": {
+      "properties": {
+        "is_read": {
+          "default": true,
+          "description": "Mark as read (True) or unread (False). Example: False to flag a message for later",
+          "title": "Is Read",
+          "type": "boolean"
+        },
+        "message_id": {
+          "description": "The unique identifier of the message",
+          "title": "Message Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id"
+      ],
+      "title": "MarkAsRead",
+      "type": "object"
+    },
+    "move_message": {
+      "properties": {
+        "destination_folder": {
+          "description": "Destination folder: well-known name, folder path such as 'Inbox/Projects', or folder ID. Example: 'archive'",
+          "title": "Destination Folder",
+          "type": "string"
+        },
+        "message_id": {
+          "description": "The unique identifier of the message to move (id from list_messages). Example: 'AAMkAGI2...'",
+          "title": "Message Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message_id",
+        "destination_folder"
+      ],
+      "title": "MoveMessage",
+      "type": "object"
+    },
+    "reply_to_message": {
+      "properties": {
+        "body": {
+          "description": "Reply body content. Example: 'Thanks, I will review it today.'",
+          "title": "Body",
+          "type": "string"
+        },
+        "message_id": {
+          "description": "The unique identifier of the message to reply to (id from list_messages / find_new_messages). Example: 'AAMkAGI2...'",
+          "title": "Message Id",
+          "type": "string"
+        },
+        "reply_all": {
+          "default": false,
+          "description": "Reply to all recipients (To and Cc) instead of only the sender. Example: True for a team thread",
+          "title": "Reply All",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "message_id",
+        "body"
+      ],
+      "title": "ReplyToMessage",
+      "type": "object"
+    },
+    "search_messages": {
+      "properties": {
+        "folder": {
+          "default": "inbox",
+          "description": "Folder to search in: well-known name, folder path such as 'Inbox/Projects', folder ID, or 'all' for the whole mailbox. Example: 'all'",
+          "title": "Folder",
+          "type": "string"
+        },
+        "limit": {
+          "default": 25,
+          "description": "Maximum results to return. Example: 10",
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "query": {
+          "description": "KQL search query, e.g. 'from:john@example.com subject:report', 'to:team-dl@example.com', 'received>=2026-09-01 budget'. Dates in KQL have day precision only; for exact 'new since' checks use find_new_messages instead.",
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "SearchMessages",
+      "type": "object"
+    },
+    "send_mail": {
+      "properties": {
+        "bcc": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of BCC recipient email addresses (hidden from other recipients). Example: ['archive@contoso.com']",
+          "title": "Bcc"
+        },
+        "body": {
+          "description": "Email body content. Example: 'Hi Anna,\\n\\nthe report is attached. Thanks!'",
+          "title": "Body",
+          "type": "string"
+        },
+        "cc": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of CC recipient email addresses. Example: ['manager@contoso.com']",
+          "title": "Cc"
+        },
+        "html": {
+          "default": false,
+          "description": "If True, body is treated as HTML content. Example: True with body='<p>Hi <b>Anna</b></p>'",
+          "title": "Html",
+          "type": "boolean"
+        },
+        "subject": {
+          "description": "Email subject line. Example: 'Q3 report'",
+          "title": "Subject",
+          "type": "string"
+        },
+        "to": {
+          "description": "List of recipient email addresses. Example: ['anna@contoso.com', 'ben@contoso.com']",
+          "items": {
+            "type": "string"
+          },
+          "title": "To",
+          "type": "array"
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body"
+      ],
+      "title": "SendMail",
+      "type": "object"
+    }
+  },
+  "metadata": {
+    "categories": [
+      "office"
+    ],
+    "check_connection_supported": false,
+    "extra_categories": [
+      "microsoft",
+      "email",
+      "mail",
+      "communication"
+    ],
+    "has_function_validators": false,
+    "icon_url": "outlook.svg",
+    "label": "Outlook"
+  },
+  "properties": {
+    "outlook_configuration": {
+      "configuration_types": [
+        "outlook"
+      ]
+    }
+  },
+  "settings": {
+    "properties": {
+      "outlook_configuration": {
+        "$ref": "#/$defs/OutlookConfiguration",
+        "configuration_types": [
+          "outlook"
+        ],
+        "description": "Select the credentials used to connect this toolkit to Outlook.\n\n**Project credentials** are shared with the project team.\n**Private credentials** are visible only to you."
+      },
+      "selected_tools": {
+        "default": [],
+        "items": {
+          "enum": [
+            "list_messages",
+            "get_message",
+            "send_mail",
+            "reply_to_message",
+            "mark_as_read",
+            "list_folders",
+            "move_message",
+            "delete_message",
+            "search_messages",
+            "check_new_messages",
+            "find_new_messages",
+            "get_thread_messages"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
+        "type": "array"
+      }
+    },
+    "required": [
+      "outlook_configuration"
+    ],
+    "title": "outlook",
+    "type": "object"
+  }
+}

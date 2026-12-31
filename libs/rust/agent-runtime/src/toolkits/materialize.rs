@@ -48,7 +48,7 @@ use super::families::index_tools::{
 };
 use super::families::jira;
 use super::families::memory::{MemoryToolName, MemoryToolsetError, build_memory_toolset};
-use super::families::microsoft_delegated::config::DelegatedConfigError;
+use super::families::microsoft_delegated::config::{DelegatedConfigError, DelegatedToolkitConfig};
 use super::families::microsoft_delegated::toolset::DelegatedToolsetError;
 use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
@@ -59,7 +59,7 @@ use super::families::testrail;
 use super::families::xray_cloud;
 use super::families::{
     aha, artifact, azure, azure_search, bitbucket, browser, carrier, elastic, figma, gcp, github,
-    gitlab, gitlab_org, google_places, keycloak, kubernetes, openapi, postman, rally,
+    gitlab, gitlab_org, google_places, keycloak, kubernetes, openapi, outlook, postman, rally,
     report_portal, salesforce, service_now, sharepoint, slack, sonar, web, yagmail, zephyr,
     zephyr_squad,
 };
@@ -1078,6 +1078,7 @@ fn family_tool_catalog(tool_type: &str) -> Option<Vec<(&'static str, bool)>> {
             .iter()
             .map(|tool| (tool.as_str(), false))
             .collect(),
+        "outlook" => outlook::tools::tool_catalog(),
         "postman" => postman::tools::tool_catalog(),
         #[cfg(feature = "toolkit-office")]
         "pptx" => pptx::schema::tool_catalog(),
@@ -1687,6 +1688,23 @@ async fn materialize_family(
         let materialized =
             sharepoint::tools::build_sharepoint_toolset(name, config, policy, office)
                 .map_err(|error| sharepoint_toolset_materialization_error(error.code()))?;
+        return Ok((
+            Arc::new(materialized.toolset),
+            materialized.delegated_authorization,
+        ));
+    }
+    if reference.tool_type() == "outlook" {
+        let config = DelegatedToolkitConfig::parse(
+            "outlook",
+            name,
+            "outlook_configuration",
+            settings,
+            delegated_tokens,
+        )
+        .map_err(delegated_config_error)?
+        .with_toolkit_id(reference.tool_id());
+        let materialized = outlook::tools::build_outlook_toolset(name, config, policy)
+            .map_err(delegated_toolset_error)?;
         return Ok((
             Arc::new(materialized.toolset),
             materialized.delegated_authorization,
@@ -2953,6 +2971,10 @@ mod materialize_matrix_tests {
                 // and the readers and upload still need the Office host.
                 "sharepoint",
                 json!({"sharepoint_configuration": {"client_id": "client-id", "client_secret": "secret", "site_url": "https://tenant.sharepoint.com/sites/default", "oauth_discovery_endpoint": "https://login.example.test/.well-known/openid-configuration", "configuration_uuid": "00000000-0000-4000-8000-000000000123", "scopes": ["Sites.Read.All"]}, "site_path": "teams/project"}),
+            ),
+            (
+                "outlook",
+                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Mail.Read"]}}),
             ),
         ];
         if cfg!(feature = "toolkit-delta-lake") {

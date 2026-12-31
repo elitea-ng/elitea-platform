@@ -422,6 +422,20 @@
       "get_memory": "read",
       "search_memory": "read"
     },
+    "outlook": {
+      "check_new_messages": "read",
+      "delete_message": "delete",
+      "find_new_messages": "read",
+      "get_message": "read",
+      "get_thread_messages": "read",
+      "list_folders": "read",
+      "list_messages": "read",
+      "mark_as_read": "write",
+      "move_message": "write",
+      "reply_to_message": "external_send",
+      "search_messages": "read",
+      "send_mail": "external_send"
+    },
     "postman": {
       "delete_collection": "delete",
       "delete_folder": "delete",

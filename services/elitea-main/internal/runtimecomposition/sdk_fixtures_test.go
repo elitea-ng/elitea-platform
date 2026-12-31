@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/rustonly"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/sdkfixture"
 )
@@ -64,11 +65,27 @@ func TestNativeToolkitTypesMatchTheirCapturedUpstreamFixtures(t *testing.T) {
 			t.Errorf("fixture %s has no new_types entry in rust_only_toolkit_tools.json", file)
 			continue
 		}
+		withoutPlatformAccess(t, fixture.Type, entry.Settings)
 		if diffs := fixture.DiffToolkit(entry.Settings, entry.ArgsSchemas); len(diffs) != 0 {
 			t.Errorf("%s drifted from %s@%s:\n%s", fixture.Type, fixture.Upstream.Repo,
 				fixture.Upstream.Commit[:8], strings.Join(diffs, "\n"))
 		}
 	}
+}
+
+// withoutPlatformAccess removes the one settings field that is this platform's
+// and not the SDK's: the access setting of the types in toolkit-access-v1.json.
+// A type of that contract must serve it.
+func withoutPlatformAccess(t *testing.T, toolkitType string, settings map[string]any) {
+	t.Helper()
+	if toolkitaccess.Valid(toolkitType, map[string]any{"access": "not a choice"}) {
+		return // The type has no access setting: any value passes.
+	}
+	properties, _ := settings["properties"].(map[string]any)
+	if _, served := properties["access"]; !served {
+		t.Errorf("%s has access rules and does not serve the access setting", toolkitType)
+	}
+	delete(properties, "access")
 }
 
 // The first worked example: the tavily toolkit type is in the served catalogue
