@@ -12,6 +12,9 @@ import (
 func TestMetricFamiliesAreWhatRenderWrites(t *testing.T) {
 	m := newWriteBackMetrics()
 	m.setConsumerInfo(&jetstream.ConsumerInfo{NumAckPending: 1, NumRedelivered: 2})
+	attached := NewStatus()
+	attached.set(StateAttached, 1, nil)
+	m.status.Store(attached)
 	written := map[string]string{}
 	for _, line := range strings.Split(m.render(), "\n") {
 		if rest, ok := strings.CutPrefix(line, "# TYPE "); ok {

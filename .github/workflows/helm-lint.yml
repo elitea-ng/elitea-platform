@@ -213,6 +213,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-notification-retention.sh
 
+      # Dedup ledger retention (ADR-0078, issue 4872): the delta stream's age
+      # reaches the scheduler.
+      - name: The delta stream age reaches the scheduler
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-processed-events-setting.sh
+
       - name: The chart edge publishes /healthz with no authenticating filter
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-edge-healthz.sh

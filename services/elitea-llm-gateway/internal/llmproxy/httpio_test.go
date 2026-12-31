@@ -183,8 +183,10 @@ func TestOpenAIErrorBody_DoesNotEchoUpstreamBody(t *testing.T) {
 		// Messages bifrost extracted from a STRUCTURED provider error are the
 		// tenant's own useful diagnostics; sanitising them too would be a
 		// regression in its own right.
-		const parsed = "You exceeded your current quota, please check your plan and billing details."
-		body := openAIErrorBody(bErr(429, "insufficient_quota", "insufficient_quota", parsed))
+		// A provider's quota refusal (scope "provider") is the one exception:
+		// its text is not forwarded at all (budget_scope_field_test.go).
+		const parsed = "The model is overloaded, please retry in a moment."
+		body := openAIErrorBody(bErr(503, "overloaded_error", "", parsed))
 		if body.Error.Message != parsed {
 			t.Fatalf("parsed provider message was mangled: got %q, want %q", body.Error.Message, parsed)
 		}

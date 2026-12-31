@@ -730,6 +730,8 @@ export default function table(ctx) {
           AUDIT_RETENTION_DAYS: "365",
           SYNC_TOMBSTONE_RETENTION_DAYS: "97",
           NOTIFICATION_RETENTION_DAYS: "90",
+          ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: "72h",
+          PRICE_SYNC_LITELLM_MAX_BYTES: "16777216",
         },
         dependsOn: [
           { name: "elitea-upgrade", condition: "completed" },

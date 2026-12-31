@@ -664,3 +664,35 @@ func TestMeteredSettleLogsTheProviderDuration(t *testing.T) {
 		})
 	}
 }
+
+// A hold that is older than the admission lifetime frees its share, and a
+// younger one keeps it (ADR-0075, issue 4850). The lifetime is 10 minutes; the
+// test shortens it, because the point is that the expiry reaches the degraded
+// counters, not how long the timer is.
+func TestAnExpiredAdmissionFreesItsShare(t *testing.T) {
+	if meteredAdmissionTTL != 10*time.Minute {
+		t.Fatalf("meteredAdmissionTTL = %s; the documentation says 10 minutes", meteredAdmissionTTL)
+	}
+	gate := &reservingGate{scopedBudgetChecker: newScopedChecker(allow(), allow()), degraded: failmode.NewDegradedCounters()}
+	h := newMeteredHandler(gate, defaultMeteredPrices())
+	h.meteredTTL = 80 * time.Millisecond
+
+	holds := failmode.NewHolds()
+	req := meteredRequest(t, "/llm/v1/metered/admit", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", admitBody("tavily", "web_search"))
+	rec := httptest.NewRecorder()
+	h.MeteredAdmit(rec, req.WithContext(failmode.WithHolds(req.Context(), holds)))
+	holds.End()
+	if held := gate.degraded.Held("project:42"); held != 5 {
+		t.Fatalf("held after the admit = %d, want 5 while the admission is young", held)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for gate.degraded.Held("project:42") != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the share is still held after the admission expired: %d", gate.degraded.Held("project:42"))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if h.meteredHolds.len() != 0 {
+		t.Fatal("the expired admission is still registered")
+	}
+}

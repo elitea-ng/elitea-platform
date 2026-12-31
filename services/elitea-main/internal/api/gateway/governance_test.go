@@ -670,3 +670,26 @@ func TestGovernanceBodyStrictDecode(t *testing.T) {
 		})
 	}
 }
+
+// A write of a budget row names only the monthly period; the gateway counts
+// the calendar month and nothing else (ADR-0075, issue 4850).
+func TestAWriteOfANonMonthlyBudgetPeriodIsRefused(t *testing.T) {
+	for _, period := range []string{"daily", "weekly", "yearly", "fortnightly"} {
+		row := GovernanceRow{Type: "budget", Name: "b", Data: map[string]any{"budget": map[string]any{"period": period, "limit_usd": 1.0}}}
+		if err := validateGovernanceRow(row); err == nil {
+			t.Errorf("period %q was accepted", period)
+		}
+	}
+	for name, data := range map[string]map[string]any{
+		"monthly": {"budget": map[string]any{"period": "monthly", "limit_usd": 1.0}},
+		"absent":  {"budget": map[string]any{"limit_usd": 1.0}},
+		"flat":    {"period": "monthly", "limit_usd": 1.0},
+	} {
+		if err := validateGovernanceRow(GovernanceRow{Type: "budget", Name: "b", Data: data}); err != nil {
+			t.Errorf("%s was refused: %v", name, err)
+		}
+	}
+	if err := validateGovernanceRow(GovernanceRow{Type: "budget", Name: "b", Data: map[string]any{"period": "weekly"}}); err == nil {
+		t.Error("the flat shape with weekly was accepted")
+	}
+}

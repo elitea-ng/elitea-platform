@@ -1,11 +1,16 @@
 package pricesync
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"strconv"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestParseLiteLLMSkipsAndAliases(t *testing.T) {
@@ -329,3 +334,86 @@ func TestNewLiteLLMSourceDefaultURL(t *testing.T) {
 }
 
 func isURLErr(err error) bool { return err != nil }
+
+// A server that sends 100 MiB: Fetch stops at the cap, answers the typed
+// error, and does not read the rest (ADR-0078, issue 4876). Memory is bounded
+// by the cap: the body is read through a limit reader, never whole.
+func TestLiteLLMFetchStopsAtTheSizeCap(t *testing.T) {
+	const total = 100 << 20
+	var written atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// No Content-Length: the client cannot refuse it up front.
+		chunk := bytes.Repeat([]byte(" "), 64<<10)
+		for sent := 0; sent < total; sent += len(chunk) {
+			n, err := w.Write(chunk)
+			written.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+
+	src := NewLiteLLMSource(srv.URL, srv.Client())
+	src.MaxBytes = 1 << 20
+	before := heapInUse()
+	_, err := src.Fetch(context.Background())
+	if !errors.Is(err, ErrBodyTooLarge) {
+		t.Fatalf("Fetch error = %v, want ErrBodyTooLarge", err)
+	}
+	if grown := heapInUse() - before; grown > 32<<20 {
+		t.Fatalf("the heap grew by %d bytes while reading a 100 MiB body with a 1 MiB cap", grown)
+	}
+	// The server was not drained: the client closed the connection long before
+	// 100 MiB went out (socket buffers hold a few MiB at most).
+	time.Sleep(50 * time.Millisecond)
+	if got := written.Load(); got >= total/2 {
+		t.Fatalf("the server wrote %d of %d bytes: the client kept reading past the cap", got, total)
+	}
+}
+
+func heapInUse() uint64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
+}
+
+// A body announced as too long is refused before a byte is read; a body of
+// exactly the cap is accepted; one byte more is refused.
+func TestLiteLLMFetchCapEdges(t *testing.T) {
+	sheet := `{"gpt-4o": {"litellm_provider": "openai", "input_cost_per_token": 0.0000025}}`
+	for name, tc := range map[string]struct {
+		max      int64
+		announce bool
+		wantErr  bool
+	}{
+		"exactly the cap":      {max: int64(len(sheet)), wantErr: false},
+		"one byte over":        {max: int64(len(sheet)) - 1, wantErr: true},
+		"announced too large":  {max: int64(len(sheet)) - 1, announce: true, wantErr: true},
+		"default cap is 16MiB": {max: 0, wantErr: false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if tc.announce {
+				w.Header().Set("Content-Length", strconv.Itoa(len(sheet)))
+			}
+			_, _ = w.Write([]byte(sheet))
+		}))
+		src := NewLiteLLMSource(srv.URL, srv.Client())
+		src.MaxBytes = tc.max
+		got, err := src.Fetch(context.Background())
+		srv.Close()
+		if tc.wantErr {
+			if !errors.Is(err, ErrBodyTooLarge) {
+				t.Errorf("%s: error = %v, want ErrBodyTooLarge", name, err)
+			}
+			continue
+		}
+		if err != nil || len(got) != 1 {
+			t.Errorf("%s: got %v, %v", name, got, err)
+		}
+	}
+	if (&LiteLLMSource{}).maxBytes() != 16<<20 {
+		t.Error("the default cap is not 16 MiB")
+	}
+}

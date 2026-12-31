@@ -282,7 +282,18 @@ func (c *Consumer) processBatch(ctx context.Context, msgs []Message) {
 }
 
 // applyGroup applies one coalesced key-group and settles its messages.
+//
+// A stop (ctx ended, SIGTERM) never cuts a transaction in the middle: a group
+// that has not begun is handed back at once (releaseUnstarted), and a group that
+// has begun runs to its end under its own timeout, so it is either committed
+// and acked or rolled back by the database and not acked (ADR-0078, issue
+// 4874). Either way the stream keeps what was not acked, and the dedup claim
+// in the same transaction keeps a redelivery from adding a delta twice.
 func (c *Consumer) applyGroup(ctx context.Context, items []decoded) {
+	if ctx.Err() != nil {
+		c.releaseUnstarted(items)
+		return
+	}
 	deltas := make([]BudgetDelta, len(items))
 	for i, it := range items {
 		deltas[i] = it.delta
@@ -300,7 +311,9 @@ func (c *Consumer) applyGroup(ctx context.Context, items []decoded) {
 			c.logger.Debug("budgetwriteback: in-progress ack failed", "event_id", it.delta.EventID, "err", err)
 		}
 	}
-	applyCtx, cancel := context.WithTimeout(ctx, applyTimeout)
+	// Detached from ctx's cancellation on purpose (see above); bounded by
+	// applyTimeout, which is below the shutdown wait.
+	applyCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), applyTimeout)
 	outcome, err := c.store.Apply(applyCtx, deltas)
 	cancel()
 	class, permanent := permanentApplyFailure(err)
@@ -353,6 +366,18 @@ func (c *Consumer) applyGroup(ctx context.Context, items []decoded) {
 		c.nakAll(items)
 	default:
 		c.ackAll(items)
+	}
+}
+
+// releaseUnstarted hands back messages whose group was not begun because the
+// consumer is stopping: a bare Nak redelivers them at once to the next
+// consumer (the restarted pod, or another replica), without waiting for the
+// AckWait. Nothing was written for them, so nothing can be counted twice.
+func (c *Consumer) releaseUnstarted(items []decoded) {
+	for _, it := range items {
+		if err := it.msg.Nak(); err != nil {
+			c.logger.Debug("budgetwriteback: releasing an unstarted delta failed; its ack wait returns it", "event_id", it.delta.EventID, "err", err)
+		}
 	}
 }
 

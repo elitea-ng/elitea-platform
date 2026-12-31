@@ -179,3 +179,42 @@ func TestSweepRemovesOnlyExpiredTombstonesInEveryTenant(t *testing.T) {
 		t.Fatalf("notification tombstones left = %d, want 1", notificationsLeft)
 	}
 }
+
+// With a limit of one table per pass, three passes empty the two tenants and
+// the notification table, whatever their order (ADR-0078, issue 4876).
+func TestPassesWithATableLimitReachEveryTable(t *testing.T) {
+	pool := newSyncPool(t)
+	ctx := context.Background()
+	for _, schema := range []string{tenantOne, tenantTwo} {
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_sync_tombstones (kind, entity_id, deleted_at)
+			VALUES ('conversation', '00000000-0000-4000-8000-000000000001', now() - interval '200 days')`, schema)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweeper, _, err := New(pool, func(context.Context) bool { return false }, Config{MaxTablesPerPass: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := int64(0)
+	for pass := 0; pass < 3; pass++ {
+		stats, err := sweeper.Sweep(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range stats.Deleted {
+			deleted += n
+		}
+	}
+	if deleted != 2 {
+		t.Fatalf("three passes deleted %d expired tombstones, want 2", deleted)
+	}
+	for _, schema := range []string{tenantOne, tenantTwo} {
+		var left int
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s.chat_sync_tombstones`, schema)).Scan(&left); err != nil {
+			t.Fatal(err)
+		}
+		if left != 0 {
+			t.Errorf("%s still holds %d expired tombstones after three passes of one table", schema, left)
+		}
+	}
+}
