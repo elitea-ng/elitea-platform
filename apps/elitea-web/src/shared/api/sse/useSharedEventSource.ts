@@ -22,6 +22,7 @@
 import { useEffect, useRef } from 'react';
 
 import { getNativeTransport, type EventSourceLike } from '../nativeTransport';
+import { outageRetryDelayMs, streamReconnectDelayMs } from './resume';
 
 type Handlers = Readonly<Record<string, (event: MessageEvent) => void>>;
 
@@ -38,7 +39,11 @@ interface Subscriber {
 }
 
 interface SharedSource {
-  readonly source: EventSourceLike;
+  /** The open connection; replaced by a new one after the browser closed it for good (`readyState` 2). */
+  source: EventSourceLike;
+  /** Consecutive closed sources since one last opened: the step of the backoff. */
+  attempt: number;
+  reopenTimer: ReturnType<typeof setTimeout> | undefined;
   /** Mount order: the first subscriber of a channel handles its frames. */
   readonly subscribers: Subscriber[];
   /** The event names the source already listens to. */
@@ -50,32 +55,68 @@ const sources = new Map<string, SharedSource>();
 // The loops below iterate over a copy of the subscribers: a handler may
 // unmount a component, which removes its subscriber meanwhile.
 
-function openSource(url: string): SharedSource | null {
+function createSource(url: string): EventSourceLike | null {
   const nativeFactory = getNativeTransport()?.createEventSource;
   if (nativeFactory === undefined && typeof EventSource === 'undefined') return null;
-  const source: EventSourceLike = nativeFactory?.(url) ?? new EventSource(url, { withCredentials: true });
-  const shared: SharedSource = { source, subscribers: [], listening: new Set() };
+  return nativeFactory?.(url) ?? new EventSource(url, { withCredentials: true });
+}
+
+function dispatch(shared: SharedSource, name: string, event: MessageEvent): void {
+  const handled = new Set<string>();
+  for (const subscriber of shared.subscribers.slice()) {
+    const handler = subscriber.handlers.current[name];
+    if (handler === undefined || handled.has(subscriber.channel)) continue;
+    handled.add(subscriber.channel);
+    handler(event);
+  }
+}
+
+function attach(shared: SharedSource, name: string): void {
+  shared.source.addEventListener(name, (event) => dispatch(shared, name, event));
+}
+
+/**
+ * Wire one source to its shared record. A source that reports `readyState` 2
+ * (CLOSED) is dead for good: the browser never retries it (a rejected stream
+ * answers an HTTP status, which per spec ends the connection). Left in the map
+ * it would keep every subscriber of the URL on a connection that never
+ * delivers again, so it is replaced here by a new one, after the backoff of
+ * the chat stream (full jitter, a ladder and then a long wait).
+ */
+function wire(url: string, shared: SharedSource, source: EventSourceLike): void {
+  shared.source = source;
   source.addEventListener('open', (event) => {
+    shared.attempt = 0;
     for (const subscriber of shared.subscribers.slice()) subscriber.options.current.onOpen?.(event);
   });
   source.addEventListener('error', (event) => {
     for (const subscriber of shared.subscribers.slice()) subscriber.options.current.onError?.(event, source.readyState);
+    if (source.readyState !== 2 || shared.source !== source || shared.reopenTimer !== undefined) return;
+    shared.attempt += 1;
+    shared.reopenTimer = setTimeout(() => {
+      shared.reopenTimer = undefined;
+      if (sources.get(url) !== shared) return;
+      const next = createSource(url);
+      if (next === null) return;
+      shared.source.close(); // already closed by the browser; this releases it
+      wire(url, shared, next);
+      for (const name of shared.listening) attach(shared, name);
+    }, streamReconnectDelayMs(shared.attempt) ?? outageRetryDelayMs());
   });
+}
+
+function openSource(url: string): SharedSource | null {
+  const source = createSource(url);
+  if (source === null) return null;
+  const shared: SharedSource = { source, attempt: 0, reopenTimer: undefined, subscribers: [], listening: new Set() };
+  wire(url, shared, source);
   return shared;
 }
 
 function listen(shared: SharedSource, name: string): void {
   if (shared.listening.has(name)) return;
   shared.listening.add(name);
-  shared.source.addEventListener(name, (event) => {
-    const handled = new Set<string>();
-    for (const subscriber of shared.subscribers.slice()) {
-      const handler = subscriber.handlers.current[name];
-      if (handler === undefined || handled.has(subscriber.channel)) continue;
-      handled.add(subscriber.channel);
-      handler(event);
-    }
-  });
+  attach(shared, name);
 }
 
 /**
@@ -101,10 +142,14 @@ export function useSharedEventSource(url: string | null | undefined, channel: st
     const subscriber: Subscriber = { channel, handlers: handlersRef, options: optionsRef };
     shared.subscribers.push(subscriber);
     for (const name of eventNamesKey === '' ? [] : eventNamesKey.split('\u0000')) listen(shared, name);
+    // A follower that joins a connection already open never sees its `open`
+    // event: tell it once, so "the stream is up" is known to every follower.
+    if (shared.source.readyState === 1) optionsRef.current.onOpen?.(new Event('open'));
     return () => {
       const index = shared.subscribers.indexOf(subscriber);
       if (index !== -1) shared.subscribers.splice(index, 1);
       if (shared.subscribers.length === 0) {
+        clearTimeout(shared.reopenTimer);
         shared.source.close();
         if (sources.get(url) === shared) sources.delete(url);
       }
