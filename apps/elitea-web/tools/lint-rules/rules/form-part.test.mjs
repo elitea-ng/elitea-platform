@@ -56,7 +56,7 @@ add(
   mui('Autocomplete, TextField', '<Autocomplete renderInput={(q) => <TextField {...q} />} />'),
   ['mui-field'],
 );
-add('a search field is counted by search-input', mui('TextField', '<TextField type="search" />'));
+add('a search field is for search-input', mui('TextField', '<TextField type="search" />'));
 add('a search field that is a list too', mui('TextField', '<TextField select type="search" />'));
 add('a search field in slotProps', mui('TextField', "<TextField slotProps={{ htmlInput: { type: 'search' } }} />"));
 
@@ -75,6 +75,7 @@ for (const jsx of [
 for (const tag of ['select', 'textarea', 'input'])
   add(`raw: component="${tag}"`, mui('Box', `<Box component="${tag}" />`), ['raw-field']);
 add("raw: component={'select'}", mui('Box', "<Box component={'select' as const} />"), ['raw-field']);
+add('raw: a search field by component', mui('Box', '<Box component="input" type="search" />'), ['raw-field']);
 for (const type of [
   'file',
   'checkbox',
@@ -90,6 +91,7 @@ for (const type of [
 ]) {
   add(`not a text field: type="${type}"`, draw('', `<input type="${type}" />`));
 }
+add('not a text field in capitals', draw('', '<input type="Checkbox" />'));
 add('not a text field in a template', draw('', '<input type={`checkbox`} />'));
 add('an input with no type', draw('', '<input type={undefined} />'), ['raw-field']);
 add('not a text field on both sides', draw('', "<input type={p.many ? 'checkbox' : 'radio'} />"));
@@ -98,7 +100,7 @@ add('a component from a condition', mui('Box', "<Box component={p.many ? 'select
 add('raw: in shared/ui', draw('', '<select />'), [], 'src/shared/ui/part');
 
 const SECTION =
-  "import { Autocomplete, Box, Paper, Stack, Typography } from '@mui/material'; import { InputBase } from '@/shared/ui/InputBase'; import { MultiSelect as Many } from '@/shared/ui/MultiSelect';";
+  "import { Autocomplete, Box, Paper, Stack, Typography } from '@mui/material'; import { InputBase } from '@/shared/ui/InputBase'; import { MultiSelect as Many } from '@/shared/ui/MultiSelect'; import { FormSection as Section } from '@/shared/ui/form-section'; import * as UI from '@/shared/ui';";
 const HEADING = '<Typography component="h3">Owner</Typography>';
 const section = (open, inside, close = open) => draw(SECTION, `<${open}>${inside}</${close}>`);
 const TWO = '<InputBase /><Many />';
@@ -119,6 +121,25 @@ add(
 );
 add('a comment before the heading', section('Box', `{/* the owner */}${HEADING}${TWO}`), ['form-section-copy']);
 add('a heading in a template', section('Box', HEADING.replace('"h3"', '{`h3`}') + TWO), ['form-section-copy']);
+add('shared fields of a namespace', section('Box', `${HEADING}<UI.InputBase /><UI.SingleSelect />`), [
+  'form-section-copy',
+]);
+for (const part of ['Section', 'UI.FormSection'])
+  add(`fields in ${part}`, section('Paper', `${HEADING}<${part} title="A">${TWO}</${part}>`));
+add('one field beside a FormSection', section('Box', `${HEADING}<InputBase /><Section>${TWO}</Section>`));
+add('two fields beside a FormSection', section('Box', `${HEADING}${TWO}<Section>${TWO}</Section>`), [
+  'form-section-copy',
+]);
+add('a section in a block with a heading', section('Box', `${HEADING}<Box>${HEADING}${TWO}</Box>`), [
+  'form-section-copy',
+]);
+add('two sections in a block', section('Box', HEADING + `<Box>${HEADING}${TWO}</Box>`.repeat(2)), [
+  'form-section-copy',
+  'form-section-copy',
+]);
+add('inner blocks with one field each', section('Box', HEADING + `<Box>${HEADING}<InputBase /></Box>`.repeat(2)), [
+  'form-section-copy',
+]);
 add('one field is not a section', section('Box', `${HEADING}<InputBase />`));
 add('a list item is not a section', section('Box component="li"', HEADING + TWO, 'Box'));
 add('a page title is not a section heading', section('Box', HEADING.replace('h3', 'h1') + TWO));
@@ -129,6 +150,13 @@ add(
   'a type-only shared import',
   draw(
     "import { Box, Typography } from '@mui/material'; import type { InputBase } from '@/shared/ui/InputBase';",
+    `<Box>${HEADING}<InputBase /><InputBase /></Box>`,
+  ),
+);
+add(
+  'a type in a shared import',
+  draw(
+    "import { Box, Typography } from '@mui/material'; import { type InputBase } from '@/shared/ui/InputBase';",
     `<Box>${HEADING}<InputBase /><InputBase /></Box>`,
   ),
 );
