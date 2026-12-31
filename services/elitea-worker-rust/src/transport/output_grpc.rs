@@ -1516,7 +1516,7 @@ impl OutputGrpcSession {
     /// Like [`Self::send`], but the frame goes to the wire before its spool
     /// write when Main acknowledges within a short delay (#4841). The spool
     /// write happens at the latest after that delay, on any error, or at the
-    /// next frame; see [`DeferredFrame`] for what a crash in the window costs.
+    /// next frame; see `DeferredFrame` for what a crash in the window costs.
     ///
     /// # Errors
     ///
