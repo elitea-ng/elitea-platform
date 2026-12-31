@@ -317,9 +317,11 @@ func TestTenantsTakeTurnsWhenOnePlaceIsFreePerPass(t *testing.T) {
 		}
 		now = now.Add(10 * time.Minute)
 	}
-	for i, project := range h.start.admittedProjects() {
-		if want := objectids.ProjectIDFromTestNumber(int64(i + 1)); project != want {
-			t.Errorf("pass %d started a run of %s, want %s: the tenants take turns", i+1, project, want)
+	pass := uint64(0)
+	for _, project := range h.start.admittedProjects() {
+		pass++
+		if want := objectids.ProjectIDFromTestNumber(pass); project != want {
+			t.Errorf("pass %d started a run of %s, want %s: the tenants take turns", pass, project, want)
 		}
 	}
 }
