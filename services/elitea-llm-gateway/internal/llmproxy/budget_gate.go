@@ -116,6 +116,10 @@ const (
 	// field, so its type/code contract above does not change.
 	budgetScopeFieldProject = "project"
 	budgetScopeFieldMember  = "member"
+	// budgetScopeFieldProvider marks a 402 the model provider answered with
+	// its own quota or billing refusal (issue #4904). It is NOT a budget of
+	// this platform: a client shows provider text and no link to a usage page.
+	budgetScopeFieldProvider = "provider"
 )
 
 // perImageFallbackNano is the flat per-image ESTIMATE in nano-USD. It is the

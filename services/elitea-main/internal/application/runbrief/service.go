@@ -22,7 +22,8 @@ const ClaimLapse = 30 * time.Second
 
 // MaxBriefAttempts bounds the model calls for one chain's brief in one
 // process: a transport error leaves the brief pending for a later
-// EnsureBrief, and the last attempt's error freezes it failed.
+// EnsureBrief, and the last attempt's error freezes it failed. A budget or
+// quota refusal (HTTP 402) freezes it at once.
 const MaxBriefAttempts = 3
 
 // ErrNoModelPlane is a call before the model plane is composed (or on a
@@ -267,14 +268,25 @@ func (s *Service) writeBrief(ctx context.Context, chain ChainBrief, request stri
 	return chain, nil
 }
 
+// budgetRefusal is an error that says the gateway refused the call for a
+// budget or quota (HTTP 402). predict.GatewayStatusError is one. A refusal
+// does not change by asking again in the next seconds, so it is not retried.
+type budgetRefusal interface {
+	BudgetRefused() bool
+}
+
 // final reports whether a brief error freezes the brief failed: an invalid
-// answer, the call timeout, or the last of MaxBriefAttempts transport
-// errors. ErrNoModelPlane never does.
+// answer, the call timeout, a budget or quota refusal (HTTP 402, issue 4903),
+// or the last of MaxBriefAttempts transport errors. ErrNoModelPlane never
+// does.
 func (s *Service) final(root string, err error) bool {
+	var refusal budgetRefusal
 	switch {
 	case errors.Is(err, ErrNoModelPlane):
 		return false
 	case errors.Is(err, ErrInvalidBrief), errors.Is(err, context.DeadlineExceeded):
+		return true
+	case errors.As(err, &refusal) && refusal.BudgetRefused():
 		return true
 	}
 	s.mu.Lock()

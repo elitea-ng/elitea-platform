@@ -3,6 +3,7 @@ package runbrief
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
@@ -230,6 +231,26 @@ func TestEnsureBriefRetriesATransportErrorUpToThreeAttempts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, unattended.BriefFailed, chain.State)
 	require.Len(t, completer.calls(), MaxBriefAttempts)
+}
+
+// refusedByBudget is the shape of predict.GatewayStatusError for a 402.
+type refusedByBudget struct{}
+
+func (refusedByBudget) Error() string       { return "gateway answered 402" }
+func (refusedByBudget) BudgetRefused() bool { return true }
+
+// A budget or quota refusal (HTTP 402) freezes the brief failed after ONE
+// call: asking again in the next seconds gets the same answer and spends a
+// call that is refused again (issue 4903). The test above pins that a
+// transport error keeps its three attempts.
+func TestEnsureBriefAfterABudgetRefusalFailsAtOnce(t *testing.T) {
+	completer := &fakeCompleter{err: fmt.Errorf("predict: %w", refusedByBudget{})}
+	store := pendingStore(unattended.OriginDesktop)
+	service := newTestService(completer, store, fakeSettings{})
+	chain, _, err := service.EnsureBrief(t.Context(), testRoot, "r")
+	require.NoError(t, err)
+	require.Equal(t, unattended.BriefFailed, chain.State)
+	require.Len(t, completer.calls(), 1)
 }
 
 func TestEnsureBriefWithoutAModelPlaneStaysPending(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -16,7 +17,7 @@ import (
 // A provider's own quota refusal and the gate's project refusal share
 // type=budget_exceeded and code=insufficient_quota. The workers name the
 // refusing budget from error.scope only, so the gate must set it and a
-// provider-origin refusal must not.
+// provider-origin refusal says "provider".
 func TestBudgetRefusalScopeFieldNamesOnlyTheGate(t *testing.T) {
 	type refusal struct {
 		Error struct {
@@ -61,9 +62,38 @@ func TestBudgetRefusalScopeFieldNamesOnlyTheGate(t *testing.T) {
 		})
 	}
 
-	t.Run("provider quota refusal carries no scope", func(t *testing.T) {
-		raw, err := json.Marshal(openAIErrorBody(bErr(http.StatusTooManyRequests, "insufficient_quota", "insufficient_quota",
-			"You exceeded your current quota, please check your plan and billing details.")))
+	// A refusal the model provider answered (its own quota or billing) says
+	// "provider", so no client sends the person to a usage page of this
+	// platform (issue #4904). It keeps the shared type and code.
+	t.Run("provider quota refusal carries the provider scope", func(t *testing.T) {
+		const upstream = "provider API error: {\"error\":\"quota exhausted for key sk-live-abc123\"}"
+		for _, status := range []int{http.StatusPaymentRequired, http.StatusTooManyRequests} {
+			raw, err := json.Marshal(openAIErrorBody(bErr(status, "insufficient_quota", "insufficient_quota", upstream)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got refusal
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Error.Type != "budget_exceeded" || got.Error.Code != "insufficient_quota" {
+				t.Fatalf("status %d: type/code = %q/%q, want the shared budget contract", status, got.Error.Type, got.Error.Code)
+			}
+			if got.Error.Scope == nil || *got.Error.Scope != "provider" {
+				t.Fatalf("status %d: error.scope = %v, want provider; body %s", status, got.Error.Scope, raw)
+			}
+			if strings.Contains(string(raw), "sk-live-abc123") {
+				t.Fatalf("status %d: the provider's own text left the gateway: %s", status, raw)
+			}
+		}
+	})
+
+	// An error the gateway itself produced (Bifrost's own error) is not a
+	// provider answer, whatever its status.
+	t.Run("a gateway-origin 402 is not marked as the provider", func(t *testing.T) {
+		e := bErr(http.StatusPaymentRequired, "budget_exceeded", "insufficient_quota", "refused")
+		e.IsBifrostError = true
+		raw, err := json.Marshal(openAIErrorBody(e))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,11 +101,8 @@ func TestBudgetRefusalScopeFieldNamesOnlyTheGate(t *testing.T) {
 		if err := json.Unmarshal(raw, &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Error.Type != "budget_exceeded" || got.Error.Code != "insufficient_quota" {
-			t.Fatalf("type/code = %q/%q, want the shared budget contract", got.Error.Type, got.Error.Code)
-		}
 		if got.Error.Scope != nil {
-			t.Fatalf("a provider refusal carries error.scope=%q; body %s", *got.Error.Scope, raw)
+			t.Fatalf("a gateway-origin refusal carries error.scope=%q; body %s", *got.Error.Scope, raw)
 		}
 	})
 

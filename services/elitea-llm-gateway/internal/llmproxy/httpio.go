@@ -274,14 +274,26 @@ func (h *Handler) writeOpenAIErrorContext(ctx context.Context, w http.ResponseWr
 func openAIErrorBody(bErr *schemas.BifrostError) openAIError {
 	status, errType, code := statusAndType(bErr)
 	message := ""
+	accountReason := false
 	if bErr.Error != nil {
 		if r, ok := gatewaycodes.LookupAccountReason(bErr.Error.Message); ok {
 			message = r.Message
+			accountReason = true
 		} else {
 			message = sanitiseUpstreamMessage(bErr.Error.Message, status)
 		}
 	}
-	return openAIError{Error: openAIErrorFields{Message: message, Type: errType, Code: code}}
+	// A 402 the MODEL PROVIDER answered (its own quota or billing) says so, so
+	// no client sends the person to a usage page of this platform for a limit
+	// that lives in the provider's account (issue #4904). The refusals the
+	// gateway decides itself carry "project" or "member" from writeBudgetRefusal
+	// and never come through here. The message stays the sanitised one: the
+	// provider's text is not forwarded.
+	scope := ""
+	if status == http.StatusPaymentRequired && !bErr.IsBifrostError && !accountReason {
+		scope = budgetScopeFieldProvider
+	}
+	return openAIError{Error: openAIErrorFields{Message: message, Type: errType, Code: code, Scope: scope}}
 }
 
 // rawUpstreamBodyPrefix is the marker bifrost/core puts in front of an upstream
