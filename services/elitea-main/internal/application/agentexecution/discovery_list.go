@@ -13,10 +13,17 @@ import (
 
 const (
 	// CapabilityListTokens is the most the list in the prompt may take,
-	// estimated as bytes / 4. There is no limit on the number of entries.
+	// estimated as bytes / 4 and capabilityIDTokens for each id. There is no
+	// limit on the number of entries.
 	CapabilityListTokens = 1200
 	// CapabilityListBytes is the same limit in bytes, which the worker checks.
 	CapabilityListBytes = CapabilityListTokens * 4
+	// capabilityIDTokens is what a GUID costs in a prompt. Its 36 characters
+	// are hardly ever whole words, so bytes / 4 would count 9: a list of names
+	// alone was then two thirds dearer than its estimate.
+	capabilityIDTokens = 22
+	// capabilityIDExtraBytes is what the estimate adds to the bytes of an id.
+	capabilityIDExtraBytes = capabilityIDTokens*4 - 36
 	// capabilityLineRunes is the longest line beside a name.
 	capabilityLineRunes = 120
 )
@@ -83,8 +90,7 @@ func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1
 		runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_LINES,
 		runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_NAMES,
 	} {
-		text := renderNamedCapabilities(sorted, unlisted, form == runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_LINES)
-		if len(text) <= CapabilityListBytes {
+		if text, fits := renderNamedCapabilities(sorted, unlisted, form == runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_LINES); fits {
 			return &runtimev1.CapabilityListV1{Form: form, Text: text, Complete: unlisted == 0}
 		}
 	}
@@ -101,8 +107,11 @@ func leftToSearch(entry CapabilityEntry) bool {
 	return entry.Kind != "skill" && chatdiscovery.WeakDescription(entry.Name, entry.Summary)
 }
 
-func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool) string {
+// renderNamedCapabilities is the list with names, and whether it fits
+// CapabilityListTokens.
+func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool) (string, bool) {
 	var out strings.Builder
+	left := CapabilityListBytes // less what the ids cost beyond their bytes
 	fmt.Fprintf(&out, "<capability_index total=\"%d\">\n", len(sorted))
 	for _, group := range capabilityListKinds {
 		first := true
@@ -116,6 +125,7 @@ func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool)
 			}
 			if entry.Kind != "skill" {
 				out.WriteString(entry.ID.String() + " ")
+				left -= capabilityIDExtraBytes
 			}
 			out.WriteString(escapeCapabilityText(oneLine(entry.Name)))
 			if entry.Trust == "untrusted" {
@@ -125,8 +135,8 @@ func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool)
 				out.WriteString(": " + escapeCapabilityText(truncateUTF8Runes(oneLine(entry.Summary), capabilityLineRunes)))
 			}
 			out.WriteByte('\n')
-			if out.Len() > CapabilityListBytes {
-				return out.String() // too long already
+			if out.Len() > left {
+				return "", false
 			}
 		}
 	}
@@ -134,7 +144,7 @@ func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool)
 		fmt.Fprintf(&out, "Not listed: %d more agents or pipelines. Find them with search_capabilities.\n", unlisted)
 	}
 	out.WriteString("</capability_index>")
-	return out.String()
+	return out.String(), out.Len() <= left
 }
 
 func renderCapabilityCounts(sorted []CapabilityEntry) string {

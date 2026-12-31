@@ -28,16 +28,17 @@ func listItems(count int) []CapabilityEntry {
 	return items
 }
 
-// Each form is used up to the last entry that fits 1,200 tokens (bytes / 4),
-// and one more entry gives the next form. No number of entries is a limit.
+// Each form is used up to the last entry that fits 1,200 tokens (bytes / 4, and
+// 22 for an id), and one more entry gives the next form. No number of entries is a limit.
 func TestCapabilityListTakesTheBiggestFormThatFits(t *testing.T) {
 	t.Parallel()
 	last := map[runtimev1.CapabilityListFormV1]int{}
 	previous := formLines
 	for count := 1; count <= 200; count++ {
 		list := RenderCapabilityList(listItems(count))
-		if len(list.GetText()) > CapabilityListTokens*4 {
-			t.Fatalf("%d items: %d bytes", count, len(list.GetText()))
+		ids := strings.Count(list.GetText(), "00000000-")
+		if tokens := (len(list.GetText())-36*ids)/4 + 22*ids; tokens > CapabilityListTokens {
+			t.Fatalf("%d items: %d tokens", count, tokens)
 		}
 		if list.GetForm() < previous {
 			t.Fatalf("%d items went back to %s", count, list.GetForm())
@@ -48,7 +49,7 @@ func TestCapabilityListTakesTheBiggestFormThatFits(t *testing.T) {
 			t.Fatalf("%d items: %d named, complete %v", count, named, list.GetComplete())
 		}
 	}
-	if last[formLines] < 21 || last[formNames] <= 64 || last[formCounts] != 200 {
+	if last[formLines] < 21 || last[formNames] < 40 || last[formCounts] != 200 {
 		t.Fatalf("last count per form = %v", last)
 	}
 	for form, over := range map[runtimev1.CapabilityListFormV1]string{formLines: "one line more", formNames: "one name more"} {

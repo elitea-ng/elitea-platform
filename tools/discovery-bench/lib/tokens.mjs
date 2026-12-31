@@ -9,8 +9,8 @@ import { isGoverned, renderGovernedTurn } from './governed.mjs';
 import { estimateTokens, estimateToolTokens, renderTurn } from './render.mjs';
 
 export const TOKEN_SIZES = [5, 50, 500, 5000];
-/** In the governed modes the list is dearest just before it goes from names to counts, which is at about 80 items. */
-export const GOVERNED_TOKEN_SIZES = [5, 50, 80, 500, 5000];
+/** In the governed modes the list is dearest just before it goes from names to counts, which is at 48 items for the default seed (a test holds it). */
+export const GOVERNED_TOKEN_SIZES = [5, 48, 50, 500, 5000];
 export const tokenSizes = (mode) => (isGoverned(mode) ? GOVERNED_TOKEN_SIZES : TOKEN_SIZES);
 const PROBE = 'Hello.';
 

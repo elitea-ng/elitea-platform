@@ -569,7 +569,7 @@ test('governed: a turn searches by words, reads short rows, and a call over its 
   const turn = renderGovernedTurn(entriesOf(catalogue));
   assert.equal(seen[0].messages[0].content, turn.system);
   assert.deepEqual(seen[0].tools, turn.tools);
-  assert.equal(t.discovery.form, 'names');
+  assert.equal(t.discovery.form, 'counts');
   const answers = seen.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content);
   const found = JSON.parse(answers[0]);
   assert.ok(found.items.length <= 8 && found.items.some((row) => row.id === refund.id));
@@ -606,7 +606,9 @@ test('governed: the token figure has the size at which the list is dearest, noth
   const measured = await measureTokens({ mode: 'governed', kinds: ['agent', 'pipeline'] });
   assert.deepEqual(measured.rows.map((row) => row.size), GOVERNED_TOKEN_SIZES);
   assert.equal(measured.nothing, 0);
-  assert.equal(tokenMeasures(measured).added_tokens_on.value, measured.rows[2].total);
+  const formAt = (size) => buildList(entriesOf(generateCatalogue({ seed: SEED, size, kinds: ['agent', 'pipeline'] })))?.form;
+  assert.deepEqual([formAt(48), formAt(49)], ['names', 'counts'], 'the size at which the list is dearest');
+  assert.equal(tokenMeasures(measured).added_tokens_on.value, measured.rows[1].total);
   const recall = measureRecall({ size: 5000, count: 20, ...GOVERNED });
   assert.ok(recall.search_recall_good.value >= 0.95 && recall.search_recall_all.value >= 0.8);
 });

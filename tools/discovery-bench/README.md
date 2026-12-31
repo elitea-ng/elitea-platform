@@ -47,7 +47,7 @@ over the mark is reported as "pass, interval reaches the mark".
 | Missing sign-in, answers that say what to do | Jobs whose answer names a way forward (sign in, connect, credentials, settings) | 100 % |
 | Toolkit task fidelity | Jobs in which the brief given to the toolkit holds every fact of the earlier chat | at least 85 % |
 | Search recall in the first 8 rows, 5,000 items | Share of queries (the need in words, and the name as a person remembers it) for which the item is among the first 8 rows. Two figures: items with good descriptions, and all items | at least 95 %, and 80 % |
-| Added tokens per turn | Prompt tokens that the preamble, the list and the tools add, the most over the sizes 5, 50, 500 and 5,000 (in the governed modes also 80, just before the list goes from names to counts) | at most 2,750 |
+| Added tokens per turn | Prompt tokens that the preamble, the list and the tools add, the most over the sizes 5, 50, 500 and 5,000 (in the governed modes also 48, just before the list goes from names to counts) | at most 2,750 |
 | Added tokens when discovery is off or there is nothing to find | The same for a chat with discovery off, and for a project with no item | 0 |
 | Added tokens of a toolkit launch | The prompt of the toolkit's child run | at most 12,000 |
 | Added time to first token, a turn with no launch | Difference of the p50 and of the p95 of the time to the first word, discovery on against off, in pairs of the same question | at most 300 ms (p50), 800 ms (p95); proposed |

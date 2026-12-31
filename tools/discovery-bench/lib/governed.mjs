@@ -28,6 +28,8 @@ export function governedSurface() {
 }
 
 export const MAX_LIST_BYTES = 4800;
+/** What the estimate adds to the 36 bytes of an id, so that it counts 22 tokens. */
+const ID_EXTRA_BYTES = 22 * 4 - 36;
 export const MAX_LINE_CHARS = 120;
 export const MAX_SEARCH_ROWS = 8;
 export const MAX_SEARCH_BYTES = 2048;
@@ -101,13 +103,14 @@ function renderCounts(sorted) {
   return `${out}Find agents and pipelines with search_capabilities.\n</capability_index>`;
 }
 
-/** RenderCapabilityList of Main: the biggest of the three forms that fits 1,200 tokens (bytes / 4). */
+/** RenderCapabilityList of Main: the biggest of the three forms that fits 1,200 tokens (bytes / 4, and 22 for each id). */
 export function renderList(entries) {
   const sorted = [...entries].sort((a, b) => byBytes(a.kind, b.kind) || byBytes(a.name, b.name) || byBytes(a.id, b.id));
   const unlisted = sorted.filter(leftOut).length;
+  const ids = sorted.filter((e) => e.kind !== 'skill' && !leftOut(e)).length;
   for (const form of ['lines', 'names']) {
     const text = renderNamed(sorted, unlisted, form === 'lines');
-    if (Buffer.byteLength(text) <= MAX_LIST_BYTES) return { form, text, complete: unlisted === 0, listed: sorted.filter((e) => !leftOut(e)) };
+    if (Buffer.byteLength(text) + ids * ID_EXTRA_BYTES <= MAX_LIST_BYTES) return { form, text, complete: unlisted === 0, listed: sorted.filter((e) => !leftOut(e)) };
   }
   return { form: 'counts', text: renderCounts(sorted), complete: false, listed: [] };
 }
