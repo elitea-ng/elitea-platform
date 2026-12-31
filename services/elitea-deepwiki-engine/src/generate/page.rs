@@ -438,7 +438,8 @@ async fn embed_sections(
         Err(error) if error == EngineError::cancelled() => return Err(error),
         Err(error) => {
             return Ok(Some(format!(
-                "The page's sections could not be embedded, so wiki search matches its words only: {error}"
+                "The page's sections could not be embedded, so wiki search matches its words only: {}",
+                crate::generate::person_text(&error)
             )));
         }
     };

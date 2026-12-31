@@ -36,8 +36,11 @@ impl std::fmt::Debug for Embedder {
     }
 }
 
-fn is_stop(error: &EngineError) -> bool {
-    *error == EngineError::cancelled()
+/// An error that ends the question or the build: the stop line, or a refusal
+/// by the budget or the model provider, which the next call would meet too.
+#[must_use]
+pub fn ends_the_run(error: &EngineError) -> bool {
+    *error == EngineError::cancelled() || crate::llm::refusal_text::halts(error)
 }
 
 impl Embedder {
@@ -51,7 +54,8 @@ impl Embedder {
     ///
     /// # Errors
     ///
-    /// The stop line.
+    /// The stop line, or a refusal by the budget or the model provider: the
+    /// next call would meet it too, so the run ends and says why.
     pub async fn documents(
         &self,
         texts: &[String],
@@ -67,7 +71,7 @@ impl Embedder {
                         .map(|v| v.into_iter().map(f64::from).collect())
                         .collect(),
                 )),
-                Err(error) if is_stop(&error) => Err(error),
+                Err(error) if ends_the_run(&error) => Err(error),
                 Err(error) => {
                     tracing::warn!(error = %error, "embedding failed; continuing without vectors");
                     Ok(None)
@@ -80,7 +84,7 @@ impl Embedder {
     ///
     /// # Errors
     ///
-    /// The stop line.
+    /// The stop line, or a refusal ([`Embedder::documents`]).
     pub async fn query(
         &self,
         text: &str,
@@ -108,7 +112,7 @@ fn cosine(a: &[f64], b: &[f64]) -> f64 {
 ///
 /// # Errors
 ///
-/// The stop line.
+/// The stop line, or a refusal ([`Embedder::documents`]).
 pub async fn filter(
     embedder: &Embedder,
     query: &str,

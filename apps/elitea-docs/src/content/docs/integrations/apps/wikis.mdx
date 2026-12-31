@@ -97,3 +97,7 @@ DeepWiki runs on the deployment's engine sidecar, not the Rust/Python agent work
 <Note>
 "Service stopped while the invocation was running" means the replica running the generation stopped before the run finished: a rollout, a node drain, or (on older charts, or with the CPU autoscaling source and `cpuScaleIn` on) a scale-in. The run is not resumed; start it again. A generation publishes the wiki only at the end, so a run that is cut off leaves no partial wiki. An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest generation.
 </Note>
+
+<Note>
+When the model service refuses a call for good, a generation or a question stops at the first refusal and says whose limit it was, instead of showing the technical text: "Your budget in this project is exhausted" (the member's budget), "The shared model budget of this project is exhausted" (the project's budget), or "The model provider refused the request because of its own quota or billing" (the provider's account). The same sentences appear in the chat and the apps. A refused call is not asked again, because a repeat cannot succeed before someone raises the limit or fixes the account, so no further page or question step spends time on it. Ask an administrator to raise the budget or check the provider account, then start again.
+</Note>

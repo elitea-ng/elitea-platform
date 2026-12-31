@@ -104,6 +104,16 @@ fn runtime(message: impl Into<String>) -> EngineError {
     EngineError::new(ErrorType::Runtime, message)
 }
 
+/// What a person reads of a failed model call that the run goes on past: the
+/// sentence of a refusal by the budget or the model provider, else the
+/// error's own text.
+pub(crate) fn person_text(error: &EngineError) -> String {
+    crate::llm::refusal_text::refusal_within(error).map_or_else(
+        || error.to_string(),
+        |refusal| crate::llm::refusal_text::sentence(refusal).to_owned(),
+    )
+}
+
 fn value_error(message: impl Into<String>) -> EngineError {
     EngineError::new(ErrorType::Value, message)
 }
@@ -780,7 +790,8 @@ impl Pipeline<'_> {
                     report_error(
                         result,
                         &format!(
-                            "The wiki's sections could not be embedded, so wiki search matches words only: {error}"
+                            "The wiki's sections could not be embedded, so wiki search matches words only: {}",
+                            person_text(&error)
                         ),
                     );
                     context.thinking("Embedding the wiki sections failed; wiki search is lexical for this version");

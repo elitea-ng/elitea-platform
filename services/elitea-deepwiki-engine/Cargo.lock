@@ -712,6 +712,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "elitea-engine-core",
+ "elitea-faults",
  "elitea-llm-wire",
  "elitea-model-rpc",
  "elitea-trace-grpc",

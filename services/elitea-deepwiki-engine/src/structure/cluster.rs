@@ -49,7 +49,7 @@
 
 use super::centrality::CentralGraph;
 use super::index::PlannerIndex;
-use super::model::{self, ChatModel, NotAString, is_cancelled, truthy, truthy_str, user_request};
+use super::model::{self, ChatModel, NotAString, ends_planning, truthy, truthy_str, user_request};
 use super::parse::naming_json;
 use super::prompts;
 use super::spec::{PageSpec, SectionSpec, WikiStructureSpec};
@@ -128,7 +128,7 @@ impl ClusterSettings {
 /// Why a section's naming failed outright (Python's exception out of
 /// `_name_macro_cluster`): the section gets the fallback.
 enum SectionFailure {
-    /// Stop: not a naming failure.
+    /// Stop, or a refusal that ends planning: not a naming failure.
     Cancelled(EngineError),
     /// Anything Python's `except Exception` caught.
     Failed(String),
@@ -563,7 +563,7 @@ impl<'a> ClusterPlanner<'a> {
         for (micro_id, user) in prompts_by_page {
             let parsed = match self.ask(model, prompts::PAGE_NAMING_SYSTEM, user).await {
                 Ok(answer) => naming_json(&answer),
-                Err(error) if is_cancelled(&error) => {
+                Err(error) if ends_planning(&error) => {
                     return Err(SectionFailure::Cancelled(error));
                 }
                 Err(error) => {
@@ -630,7 +630,7 @@ impl<'a> ClusterPlanner<'a> {
                 };
                 Ok(Some(object))
             }
-            Err(error) if is_cancelled(&error) => Err(SectionFailure::Cancelled(error)),
+            Err(error) if ends_planning(&error) => Err(SectionFailure::Cancelled(error)),
             Err(error) => {
                 tracing::warn!("Section-from-pages naming failed for macro {macro_id}: {error}");
                 self.gaps.section(macro_id);
@@ -676,7 +676,7 @@ impl<'a> ClusterPlanner<'a> {
         .map_err(|e| SectionFailure::Cancelled(super::template_error(&e)))?;
         let parsed = match self.ask(model, prompts::BATCHED_NAMING_SYSTEM, user).await {
             Ok(answer) => naming_json(&answer),
-            Err(error) if is_cancelled(&error) => return Err(SectionFailure::Cancelled(error)),
+            Err(error) if ends_planning(&error) => return Err(SectionFailure::Cancelled(error)),
             Err(error) => {
                 tracing::warn!(
                     "Batched naming failed for macro {macro_id}: {error}; falling back to multi-call naming"
@@ -1116,7 +1116,7 @@ impl<'a> ClusterPlanner<'a> {
 }
 
 fn failure(error: &EngineError) -> SectionFailure {
-    if is_cancelled(error) {
+    if ends_planning(error) {
         SectionFailure::Cancelled(error.clone())
     } else {
         SectionFailure::Failed(error.to_string())

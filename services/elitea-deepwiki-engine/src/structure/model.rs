@@ -54,11 +54,12 @@ pub fn user_request(messages: Vec<ChatMessage>) -> ChatRequest {
     }
 }
 
-/// Whether `error` is the stop line. A stopped call ends planning; any
-/// other failure of a naming call is one Python caught and replaced.
+/// Whether `error` ends planning: the stop line, or a refusal by the budget
+/// or the model provider that the next naming call would meet too. Any other
+/// failure of a naming call is one Python caught and replaced.
 #[must_use]
-pub fn is_cancelled(error: &EngineError) -> bool {
-    *error == EngineError::cancelled()
+pub fn ends_planning(error: &EngineError) -> bool {
+    *error == EngineError::cancelled() || crate::llm::refusal_text::halts(error)
 }
 
 /// Python truthiness of a JSON value.
@@ -198,5 +199,24 @@ mod tests {
         assert_eq!(truthy_str(Some(&json!(""))), Ok(None));
         assert_eq!(truthy_str(Some(&json!(5))), Err(NotAString));
         assert_eq!(truthy_str(Some(&json!("x"))), Ok(Some("x".to_owned())));
+    }
+
+    #[test]
+    fn a_refusal_that_no_retry_changes_ends_planning_like_a_stop() {
+        assert!(ends_planning(&EngineError::cancelled()));
+        for head in [
+            "The member model budget is exhausted",
+            "The project model budget is exhausted",
+            "The provider model quota is exhausted",
+        ] {
+            let refused = EngineError::new(
+                ErrorType::Value,
+                format!("{head}: HTTP 402 for model 'm': spent"),
+            );
+            assert!(ends_planning(&refused), "{head}");
+        }
+        // A busy or failing model is a naming call Python replaced.
+        let busy = EngineError::new(ErrorType::Runtime, "Chat inference failed: HTTP 502");
+        assert!(!ends_planning(&busy));
     }
 }

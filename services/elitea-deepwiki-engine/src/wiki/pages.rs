@@ -328,6 +328,9 @@ impl<S: PageSearch + 'static> PageGenerator<S> {
                 None,
             )),
             Err(error) if self.stop.is_requested() => Err(error),
+            // A refusal by the budget or the model provider is the same for
+            // every other page: the build ends here, and no page asks again.
+            Err(error) if crate::llm::refusal_text::halts(&error) => Err(error),
             Err(error) => {
                 self.think(format!(
                     "I am on phase page_generation\nPage failed: {}\nError: {}",
@@ -426,7 +429,10 @@ async fn blocking<T: Send + 'static>(
 ///
 /// # Errors
 ///
-/// Only a stop request; a failing page is a failed page.
+/// A stop request, or a refusal that no retry can change (the budget or the
+/// model provider's quota is spent, the credential was refused): the build
+/// ends at the first one, and no other page asks the model again. Any other
+/// failing page is a failed page.
 pub async fn generate_pages<S: PageSearch + 'static>(
     generator: Arc<PageGenerator<S>>,
     structure: &WikiStructureSpec,

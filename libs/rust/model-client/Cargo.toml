@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 elitea-engine-core = { path = "../engine-core" }
+# The registered sentences a person reads for a refused call
+# (`refusal_text`); the engine sidecars link it already.
+elitea-faults = { path = "../faults" }
 # The /llm caller contract the agent worker shares: routes, headers,
 # refusal codes, the SSE splitter, usage and tool-call assembly.
 elitea-llm-wire = { path = "../llm-wire" }

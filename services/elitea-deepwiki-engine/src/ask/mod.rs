@@ -657,6 +657,9 @@ pub async fn run_agent<S: IndexStore, M: Model>(
     let outcome = match agent::run(spec, model, store, embedder, context).await {
         Ok(outcome) => outcome,
         Err(error) => {
+            // The person reads the sentence of a refusal by the platform's
+            // budget or the model provider, in the step and in the failure.
+            let error = crate::llm::refusal_text::in_plain_words(error);
             if error != EngineError::cancelled() {
                 let title = if spec.mode == Mode::Ask {
                     "Ask Failed"
