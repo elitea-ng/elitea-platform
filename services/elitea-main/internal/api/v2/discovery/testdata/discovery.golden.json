@@ -1,6 +1,6 @@
 {
   "server_version": "9.0",
-  "client_contract": "2.7",
+  "client_contract": "2.6",
   "deployment_kind": "self_hosted",
   "display_name": "Acme AI",
   "brand_pack_url": "https://ai.example.com/api/v2/branding/pack.json?v=248fad2d0f89de48a250c45b2154ac5749a186c6e19f927058c1c33a2d2c274a",
