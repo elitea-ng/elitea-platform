@@ -236,6 +236,9 @@ func (h *Handler) classifyStorageError(ctx context.Context, op string, err error
 		h.logInternal(ctx, op, err)
 		return code, op
 	}
+	if code == "multipart_not_available" {
+		return code, "this file cannot be uploaded in parts: create a new transfer grant and send the whole file to its url"
+	}
 	return code, err.Error()
 }
 

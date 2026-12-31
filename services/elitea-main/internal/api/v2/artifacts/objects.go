@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
 
 const (
@@ -74,6 +75,10 @@ func storageErrorCode(err error) string {
 		return "TooLarge"
 	case errors.Is(err, storage.ErrPreconditionFailed):
 		return "PreconditionFailed"
+	case errors.Is(err, encstore.ErrMultipartNotAvailable):
+		// Before ErrNotSupported, which it also is: a client reads this code and
+		// starts again with a new grant, whose url is the upload route of Elitea.
+		return "multipart_not_available"
 	case errors.Is(err, storage.ErrNotSupported):
 		return "NotImplemented"
 	default:
@@ -85,7 +90,7 @@ func statusForCode(code string) int {
 	switch code {
 	case "NotFound":
 		return http.StatusNotFound
-	case "AlreadyExists":
+	case "AlreadyExists", "multipart_not_available":
 		return http.StatusConflict
 	case "AccessDenied":
 		return http.StatusForbidden
