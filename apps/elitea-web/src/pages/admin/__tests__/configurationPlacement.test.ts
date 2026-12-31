@@ -155,7 +155,7 @@ describe('Agent rules keeps its tabs short', () => {
   it('gives every section of the server a tab, and no tab more than six', () => {
     // The group word of each section is in the server's table; the golden list holds the ids and the page.
     const source = readFileSync(join(process.cwd(), '../../services/elitea-main/internal/api/v2/admin/config_schemas.go'), 'utf8');
-    const groups = Object.fromEntries([...source.matchAll(/"(\w+)":\s+policyGroup(Limits|Approvals|Content|Runtime),/g)].map((found) => [found[1], found[2]?.toLowerCase()]));
+    const groups: Readonly<Record<string, string | undefined>> = Object.fromEntries([...source.matchAll(/"(\w+)":\s+policyGroup(Limits|Approvals|Content|Runtime),/g)].map((found): [string, string | undefined] => [String(found[1]), found[2]?.toLowerCase()]));
     expect(Object.keys(groups).length).toBeGreaterThan(10);
     const sections = GOLDEN.sections
       .filter((section) => homeOf(section) === 'agent-rules')
