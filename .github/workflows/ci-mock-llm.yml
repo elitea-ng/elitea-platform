@@ -9,6 +9,10 @@ name: CI — Mock LLM
 #
 # The tests use the standard library only (unittest + http.server), so the job
 # installs nothing.
+#
+# `loadgen` is the second half of the load test's building blocks (ADR-0074
+# S0a): tools/loadgen is a Go module of its own, outside go.work, so no job of
+# ci-go.yml ever builds it and it is tested and linted here with GOWORK=off.
 
 on:
   # Called by ci.yml, which owns the PR tiers and the path filter
@@ -35,6 +39,14 @@ jobs:
         with:
           # The mock's image is python:3.12-slim (deploy/mock-llm/Containerfile).
           python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      # The capacity script of the load mode: its counting and percentile maths.
+      - name: Capacity script tests
+        working-directory: deploy/mock-llm
+        run: node --test capacity-check.test.mjs
       - name: Unit tests
         working-directory: deploy/mock-llm
         # `shell: bash` runs with -o pipefail, so a failing test fails the
@@ -46,3 +58,43 @@ jobs:
         run: |
           python -m unittest discover -p 'test_*.py' -v 2>&1 | tee unittest.log
           grep -Eq '^Ran [1-9][0-9]* tests? in' unittest.log
+
+  loadgen:
+    name: Loadgen tests and lint
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    env:
+      # A module of its own: never resolve the parent workspace.
+      GOWORK: "off"
+      GOMAXPROCS: "4"
+    defaults:
+      run:
+        working-directory: tools/loadgen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/eng-runner-env
+      - uses: actions/setup-go@v7
+        with:
+          # The module has no dependencies, so there is no module cache to keep.
+          cache: false
+          go-version-file: tools/loadgen/go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Tests (with the race detector)
+        # -count=1: the fake installation is the point of these tests, and a
+        # cached pass would prove nothing about a changed tool.
+        run: go test -race -count=1 ./...
+      # PINNED as ci-go.yml and ci-gateway.yml pin it.
+      - name: Install golangci-lint
+        working-directory: .
+        env:
+          GOLANGCI_LINT_VERSION: "2.15.0"
+          GOLANGCI_LINT_SHA256: 9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/install-golangci-lint.sh "${GOLANGCI_LINT_VERSION}" "${GOLANGCI_LINT_SHA256}" "${RUNNER_TEMP}/golangci-lint-bin"
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          install-mode: none
+          verify: false
+          skip-save-cache: ${{ !(github.ref == 'refs/heads/main' && github.event_name != 'pull_request') }}
+          working-directory: tools/loadgen
