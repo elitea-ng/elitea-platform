@@ -755,11 +755,12 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-rust.yml` | `code-runner` |
 | `ci-doc-extractor.yml` | `extractor` |
 | `ci-deepwiki-engine.yml` | `serde-order`, `engine` (with the Go host against the binary) |
-| `ci-mock-llm.yml` | `unit` |
+| `ci-mock-llm.yml` | `unit`, `loadgen` (`tools/loadgen`: vet, race tests, lint, with `GOWORK=off`) |
 | `ci-code-runner-adapters.yml` | `adapters` (Deno from `denoland/setup-deno`) |
 | `ci-deepwiki-conformance.yml` | `fixtures` |
 | `ci-web.yml` | `storybook`, `desktop-journeys` (Chromium from the image's `/ms-playwright`; a hosted run installs it) |
 | `ci-governed-scale.yml` | `scale` (PostgreSQL and NATS as processes) |
+| `ci-mock-llm-capacity.yml` | `capacity` (by hand: 1,200 mock streams, one process and replicas) |
 | `ci-web-mutation.yml`, `codeql.yml`, `docs-pages.yml` | `mutation-spotcheck`, `analyze` (Node and `file(1)` installed per leg; see Security scanners), `build-and-deploy` |
 | `publish.yml`, `release-retention.yml`, `ci-image-cleanup.yml` | `release`, `prune`; `admin`, `prune`; `prune`, `actions-cache` |
 | `desktop-package.yml` | `linux` (the AppImage and the `.deb`: the image has the Tauri build libraries and xvfb; no FUSE, so linuxdeploy runs extracted; appimagetool's `file(1)`, which the image lacks, comes from Ubuntu noble's packages pinned by SHA-256 and unpacked in the job) |
