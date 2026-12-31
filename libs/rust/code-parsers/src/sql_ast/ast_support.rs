@@ -169,6 +169,24 @@ impl<'a> SqlBuildCtx<'a> {
         }
     }
 
+    /// Whether no more declarations are stored. A caller that builds a name per
+    /// item asks first, so that it does not copy a name for a fact that is refused.
+    pub(crate) fn declarations_full(&mut self) -> bool {
+        let count = u32::try_from(self.result.fact_count()).unwrap_or(u32::MAX);
+        let (limit, full) = if count >= self.limits.max_facts_per_file {
+            (LimitHit::MaxFactsPerFile, true)
+        } else if self.est_bytes >= self.limits.max_result_bytes {
+            (LimitHit::MaxResultBytes, true)
+        } else {
+            (LimitHit::MaxResultBytes, false)
+        };
+        if full {
+            self.result.record_limit_hit(limit);
+            self.result.dropped.declarations = self.result.dropped.declarations.saturating_add(1);
+        }
+        full
+    }
+
     pub(crate) fn push_decl(&mut self, mut decl: SqlDeclaration) -> Option<u32> {
         let count = u32::try_from(self.result.fact_count()).unwrap_or(u32::MAX);
         if count >= self.limits.max_facts_per_file {

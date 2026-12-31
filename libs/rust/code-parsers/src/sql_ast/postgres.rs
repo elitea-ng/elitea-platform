@@ -151,6 +151,8 @@ pub(crate) struct PgSessionState {
     pub(crate) pre_tx_context: Option<StatementContext>,
     pub(crate) pre_local_context: Option<StatementContext>,
     pub(crate) tx_start: Option<(usize, usize)>,
+    /// Where the first savepoint of the open transaction began.
+    pub(crate) savepoint_start: Option<(usize, usize)>,
 }
 
 struct PgCtx<'a, 'b, 'c> {
@@ -199,21 +201,8 @@ fn parse_pg_inner(
     }
 
     if chunk.len() > ctx.limits.max_statement_bytes {
-        if !already_split {
-            let segs = split_pg_top_level_semis(chunk);
-            if segs.len() > 1 {
-                for (s, e) in segs {
-                    parse_pg_inner(
-                        ctx,
-                        slice_str(chunk, s, e),
-                        chunk_base + s,
-                        pg_state,
-                        session,
-                        true,
-                    );
-                }
-                return;
-            }
+        if try_split_pg_batch_on_semis(ctx, chunk, chunk_base, pg_state, session, already_split) {
+            return;
         }
         if check_bulk_insert_limit(
             AsRef::<[u8]>::as_ref(chunk),
@@ -265,21 +254,8 @@ fn parse_pg_inner(
 
     let root = tree.root_node();
     if root.has_error() {
-        if !already_split {
-            let segs = split_pg_top_level_semis(chunk);
-            if segs.len() > 1 {
-                for (s, e) in segs {
-                    parse_pg_inner(
-                        ctx,
-                        slice_str(chunk, s, e),
-                        chunk_base + s,
-                        pg_state,
-                        session,
-                        true,
-                    );
-                }
-                return;
-            }
+        if try_split_pg_batch_on_semis(ctx, chunk, chunk_base, pg_state, session, already_split) {
+            return;
         }
         push_pg_skipped(ctx, chunk, chunk_base, session, SkipReason::SyntaxError);
         return;
@@ -293,6 +269,35 @@ fn parse_pg_inner(
         chunk_base,
     };
     walk_source_file(&mut pctx, root);
+}
+
+/// Reads a chunk statement by statement when it did not parse as a whole.
+fn try_split_pg_batch_on_semis(
+    ctx: &mut SqlBuildCtx<'_>,
+    chunk: &str,
+    chunk_base: usize,
+    pg_state: &mut PgSessionState,
+    session: &mut ParseSession<'_>,
+    already_split: bool,
+) -> bool {
+    if already_split {
+        return false;
+    }
+    let segs = split_pg_top_level_semis(chunk);
+    if segs.len() <= 1 {
+        return false;
+    }
+    for (s, e) in segs {
+        parse_pg_inner(
+            ctx,
+            slice_str(chunk, s, e),
+            chunk_base + s,
+            pg_state,
+            session,
+            true,
+        );
+    }
+    true
 }
 
 fn split_pg_top_level_semis(chunk: &str) -> Vec<(usize, usize)> {
@@ -950,6 +955,7 @@ fn apply_pg_tx(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>) {
             }
             pctx.pg_state.pre_tx_context = None;
             pctx.pg_state.tx_start = None;
+            pctx.pg_state.savepoint_start = None;
             pctx.pg_state.in_tx = false;
         }
     } else if (has_kw_kind(stmt, "kw_rollback") || has_kw_kind(stmt, "kw_abort"))
@@ -964,7 +970,26 @@ fn apply_pg_tx(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>) {
             pctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
         }
         pctx.pg_state.pre_local_context = None;
+        pctx.pg_state.savepoint_start = None;
         pctx.pg_state.in_tx = false;
+    } else if (has_kw_kind(stmt, "kw_rollback") || has_kw_kind(stmt, "kw_abort"))
+        && (has_kw_kind(stmt, "kw_savepoint") || has_kw_kind(stmt, "kw_to"))
+        && pctx.pg_state.in_tx
+    {
+        // `ROLLBACK TO SAVEPOINT` undoes what was created since the savepoint,
+        // so those facts are not certain; what came before it stands.
+        if let Some((d0, desc0)) = pctx.pg_state.savepoint_start.or(pctx.pg_state.tx_start) {
+            pctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+        }
+    } else if has_kw_kind(stmt, "kw_savepoint")
+        && !has_kw_kind(stmt, "kw_release")
+        && pctx.pg_state.in_tx
+        && pctx.pg_state.savepoint_start.is_none()
+    {
+        pctx.pg_state.savepoint_start = Some((
+            pctx.build.result.declarations.len(),
+            pctx.build.result.descriptions.len(),
+        ));
     }
 }
 
@@ -1035,12 +1060,17 @@ fn collect_var_values(pctx: &PgCtx<'_, '_, '_>, parent: Node<'_>, out: &mut Vec<
         if inner.kind() == "Sconst" {
             let raw = raw_node_text(pctx.chunk, inner);
             if let Some((decoded, rel_s, rel_e)) = unescape_sql_string_literal(raw) {
+                // `SET search_path = ''` names no schema.
+                if decoded.is_empty() {
+                    continue;
+                }
                 let (s, _) = byte_bounds(inner);
                 let span =
                     span_range_in_chunk(pctx.build.lines, pctx.chunk_base, s + rel_s, s + rel_e);
+                // A string keeps its case: it is not folded like a bare word.
                 out.push(NameSegment::Identifier(NamePart {
                     text: decoded,
-                    quoted: false,
+                    quoted: true,
                     span,
                 }));
                 continue;
@@ -1469,6 +1499,9 @@ fn extract_pg_column_def(
     stmt_idx: u32,
     stmt_span: SqlSpan,
 ) {
+    if pctx.build.declarations_full() {
+        return;
+    }
     let Some(name_node) = find_direct_child(col_node, "ColId") else {
         return;
     };
@@ -1744,6 +1777,13 @@ fn extract_pg_table_constraint(
         let cert = cname
             .as_ref()
             .map_or(Certainty::Certain, |n| Certainty::Certain.with_name(n));
+        // `PRIMARY KEY USING INDEX ix` and `EXCLUDE (...)` name no column list here:
+        // a key with no columns is not a fact that is proven.
+        let cert = if own_columns.is_empty() && k != SqlDeclKind::CheckConstraint {
+            Certainty::Uncertain(UncertaintyReason::UnsupportedConstruct)
+        } else {
+            cert
+        };
         let mut d = make_decl(
             stmt_idx,
             pctx.session.current_section,
@@ -3159,7 +3199,14 @@ fn apply_pg_alter_cmd(
     }
     if has_kw_kind(ch, "kw_add") {
         if let Some(col_def) = find_direct_child(ch, "columnDef") {
+            let before = pctx.build.result.declarations.len();
             extract_pg_column_def(pctx, col_def, table_name, alter_id, stmt_idx, stmt_span);
+            // `ADD COLUMN IF NOT EXISTS`: the clause is on the command, not the column.
+            if has_kw_kind(ch, "kw_exists") {
+                for d in pctx.build.result.declarations.iter_mut().skip(before) {
+                    d.placement.if_exists_clause = true;
+                }
+            }
             return true;
         }
         if let Some(tc) = find_direct_child(ch, "TableConstraint") {
@@ -3333,7 +3380,9 @@ fn extract_pg_rename_trigger(
     };
     let old_name = parse_pg_object_name(pctx, *old_trig);
     let new_name = parse_pg_object_name(pctx, *new_trig);
-    let cert = Certainty::Certain.with_name(&old_name);
+    // A trigger name is unique only on its table, and the fact keeps no table:
+    // it cannot be linked with certainty.
+    let cert = Certainty::Uncertain(UncertaintyReason::UnsupportedConstruct);
     let mut d = make_decl(
         stmt_idx,
         pctx.session.current_section,
@@ -3625,17 +3674,23 @@ fn extract_pg_drop_func(
     };
     let mut stack = vec![stmt];
     let mut funcs = Vec::new();
+    let mut targets = 0usize;
     while let Some(cur) = stack.pop() {
         let mut cursor = cur.walk();
         for ch in cur.named_children(&mut cursor) {
             if ch.kind() == "func_name" {
                 funcs.push(ch);
             } else {
+                if ch.kind() == "function_with_argtypes" {
+                    targets += 1;
+                }
                 stack.push(ch);
             }
         }
     }
-    if funcs.is_empty() {
+    // `DROP FUNCTION a(int), b`: a target written without a parenthesis has no
+    // `func_name`; the statement is not read rather than read without it.
+    if funcs.is_empty() || targets > funcs.len() {
         return false;
     }
     funcs.sort_by_key(|n| byte_bounds(*n).0);

@@ -10,10 +10,10 @@ use super::dialect::{dialect_provenance_name, recognize_dialect, rules_for_diale
 use super::model::{
     Certainty, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, DroppedCounts, EnclosingScope,
     LimitHit, MigrationSection, NamePart, NameSegment, OrmFramework, ParserProvenance, Placeholder,
-    PlaceholderStyle, SQL_RESULT_SCHEMA_VERSION, SQL_RULES_VERSION, SkipReason, SqlDeclKind,
-    SqlDeclaration, SqlDescription, SqlFileParseResult, SqlName, SqlOrigin, SqlParseOptions,
-    SqlSpan, StatementContext, StatementCounts, UncertaintyReason, estimate_base_envelope_bytes,
-    estimate_decl_bytes, estimate_desc_bytes,
+    PlaceholderStyle, SQL_RESULT_SCHEMA_VERSION, SQL_RULES_VERSION, SkipReason, SkippedStatement,
+    SqlDeclKind, SqlDeclaration, SqlDescription, SqlFileParseResult, SqlName, SqlOrigin,
+    SqlParseOptions, SqlSpan, StatementContext, StatementCounts, UncertaintyReason,
+    estimate_base_envelope_bytes, estimate_decl_bytes, estimate_desc_bytes,
 };
 use super::splitter::{LineIndex, slice_str};
 use crate::limits;
@@ -154,6 +154,8 @@ struct ExtractCtx<'a> {
     total_facts: u32,
     hit_max_bytes: bool,
     hit_max_facts: bool,
+    /// A statement deeper than the limit was left out (not the whole file).
+    hit_depth: bool,
 }
 
 impl ExtractCtx<'_> {
@@ -898,6 +900,9 @@ fn split_dot_literal(
     }
 }
 
+/// The most dotted parts of a foreign-key string that are read.
+const MAX_FK_STRING_SEGMENTS: usize = 4;
+
 fn split_const_fk_string(
     ctx: &ExtractCtx<'_>,
     text: &str,
@@ -910,6 +915,11 @@ fn split_const_fk_string(
     let mut idx = 0usize;
     while idx < bytes.len() {
         if bytes[idx] == b'.' {
+            // `schema.table.column` has at most three parts; a longer dotted
+            // string is not a reference to read.
+            if out.len() >= MAX_FK_STRING_SEGMENTS {
+                return None;
+            }
             if idx > seg_start {
                 out.push((
                     NameSegment::Identifier(NamePart {
@@ -2306,6 +2316,9 @@ fn collect_core_table_args<'a>(ctx: &ExtractCtx<'_>, args_node: Node<'a>) -> Cor
         has_sa_evidence: false,
     };
     for ch in named_children_vec(args_node) {
+        if ctx.timed_out() {
+            break;
+        }
         if ch.kind() == "keyword_argument" {
             if let (Some(k), Some(v)) = (
                 ch.child_by_field_name("name"),
@@ -2573,6 +2586,9 @@ fn resolve_inherited_schema(
 fn collect_class_body_state(ctx: &ExtractCtx<'_>, body: Node<'_>) -> ClassBodyState {
     let mut state = ClassBodyState::new();
     for stmt in named_children_vec(body) {
+        if ctx.timed_out() {
+            break;
+        }
         let stmt_span = ctx.node_span(stmt);
         let inner = if stmt.kind() == "expression_statement" {
             let Some(ch) = stmt.named_child(0) else {
@@ -2688,6 +2704,10 @@ fn extract_class_result(
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over the statements of a module"
+)]
 fn walk_module_items(
     ctx: &mut ExtractCtx<'_>,
     node: Node<'_>,
@@ -2715,6 +2735,17 @@ fn walk_module_items(
             }
             break;
         }
+        let depth_cap = ctx
+            .sql_opts
+            .limits
+            .max_tree_depth
+            .min(limits::MAX_TREE_DEPTH);
+        if limits::tree_depth(child) > depth_cap {
+            // Only this statement is left out; the names it assigns are unknown.
+            ctx.hit_depth = true;
+            poison_assigned_names(ctx.src, child, &mut ctx.env, 0);
+            continue;
+        }
         match child.kind() {
             "import_statement" | "import_from_statement" => {
                 observe_import_stmt(ctx.src, child, &mut ctx.env);
@@ -2722,6 +2753,9 @@ fn walk_module_items(
             "if_statement" | "try_statement" | "for_statement" | "while_statement"
             | "with_statement" | "match_statement" => {
                 poison_assigned_names(ctx.src, child, &mut ctx.env, 0);
+                if holds_model_definition(ctx.src, child) {
+                    out.push(unread_block_result(ctx, child));
+                }
             }
             "class_definition" => {
                 let outer_span = ctx.node_span(child);
@@ -2785,6 +2819,41 @@ fn walk_module_items(
     }
 }
 
+/// Whether a compound statement (`if`, `try`, `with`, ...) holds a class or a
+/// `Table(...)` call: a model written there is not read.
+fn holds_model_definition(src: &str, root: Node<'_>) -> bool {
+    let mut stack = vec![root];
+    while let Some(cur) = stack.pop() {
+        match cur.kind() {
+            "class_definition" => return true,
+            "call"
+                if cur
+                    .child_by_field_name("function")
+                    .and_then(|f| callee_short_name(src, f))
+                    == Some("Table") =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+        let mut cursor = cur.walk();
+        stack.extend(cur.named_children(&mut cursor));
+    }
+    false
+}
+
+/// The result that says a model block was not read: a statement was skipped.
+fn unread_block_result(ctx: &ExtractCtx<'_>, node: Node<'_>) -> SqlFileParseResult {
+    let mut res = limit_hit_result(ctx.file_path, ctx.sql_opts, LimitHit::MaxTreeDepth);
+    res.limits_hit.clear();
+    res.skipped.push(SkippedStatement {
+        statement_idx: 0,
+        span: ctx.node_span(node),
+        reason: SkipReason::UnsupportedDialectConstruct,
+    });
+    res
+}
+
 fn limit_hit_result(
     file_path: &str,
     sql_opts: &SqlParseOptions,
@@ -2830,6 +2899,7 @@ fn limit_hit_result(
 /// exact raw UTF-8 byte spans into `input`. Files exceeding [`super::model::SqlLimits::max_file_bytes`],
 /// tree depth limits, or parse time return a single result recording the triggered [`LimitHit`].
 #[must_use]
+#[allow(clippy::too_many_lines, reason = "one pass over a model file")]
 pub fn extract_sqlalchemy_sql(
     file_path: &str,
     input: &str,
@@ -2840,6 +2910,13 @@ pub fn extract_sqlalchemy_sql(
             file_path,
             sql_opts,
             LimitHit::MaxFileBytes,
+        )];
+    }
+    if LineIndex::table_bytes(input) > sql_opts.limits.max_result_bytes {
+        return vec![limit_hit_result(
+            file_path,
+            sql_opts,
+            LimitHit::MaxResultBytes,
         )];
     }
     // The clock starts before the Python parse, which is bounded by it too.
@@ -2864,8 +2941,7 @@ pub fn extract_sqlalchemy_sql(
         Err(_) => return Vec::new(),
     };
     let root = tree.root_node();
-    let depth_cap = sql_opts.limits.max_tree_depth.min(limits::MAX_TREE_DEPTH);
-    if limits::too_deep(root) || limits::tree_depth(root) > depth_cap {
+    if limits::too_deep(root) {
         return vec![limit_hit_result(
             file_path,
             sql_opts,
@@ -2884,6 +2960,7 @@ pub fn extract_sqlalchemy_sql(
         total_facts: 0,
         hit_max_bytes: false,
         hit_max_facts: false,
+        hit_depth: false,
     };
 
     let mut results = Vec::new();
@@ -2897,6 +2974,17 @@ pub fn extract_sqlalchemy_sql(
                 file_path,
                 sql_opts,
                 LimitHit::MaxResultBytes,
+            ));
+        }
+    }
+    if ctx.hit_depth {
+        if let Some(last) = results.last_mut() {
+            last.record_limit_hit(LimitHit::MaxTreeDepth);
+        } else {
+            results.push(limit_hit_result(
+                file_path,
+                sql_opts,
+                LimitHit::MaxTreeDepth,
             ));
         }
     }
