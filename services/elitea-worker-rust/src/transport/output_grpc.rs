@@ -4836,8 +4836,8 @@ pub(crate) mod tests {
             root,
             acknowledgements,
             wrote,
+            shutdown: _shutdown,
             task,
-            ..
         } = deferred_run().await;
         wrote.notified().await;
         assert_eq!(spooled_entries(&root), 0);
