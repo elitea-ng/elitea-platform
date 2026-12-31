@@ -17,6 +17,7 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
 use std::{
+    future::Future,
     net::SocketAddr,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
@@ -427,15 +428,21 @@ pub async fn run_profiles(paths: &[PathBuf]) -> Result<(), StartupError> {
         })
         .collect::<Result<Vec<_>, StartupError>>()?;
     let mut tasks = tokio::task::JoinSet::new();
+    let gate = ListenerGate::new(&endpoints);
     for (config, compiled) in configs {
-        tasks.spawn(run_config(config, compiled));
+        tasks.spawn(run_config(config, compiled, gate.clone()));
     }
     for config in workspace_profiles {
-        tasks.spawn(super::workspace_run_profile::run(config, shutdown_signal()));
+        tasks.spawn(super::workspace_run_profile::run(
+            config,
+            gate.clone(),
+            shutdown_signal(),
+        ));
     }
     for config in browser_profiles {
         tasks.spawn(super::browser_session_profile::run(
             config,
+            gate.clone(),
             shutdown_signal(),
         ));
     }
@@ -472,7 +479,9 @@ pub async fn run(path: &Path) -> Result<(), StartupError> {
         serde_json::from_slice(&raw).map_err(|_| StartupError("parse configuration"))?;
     config.validate()?;
     let compiled = config.compiled_profile()?;
-    run_config(config, compiled).await
+    let _ = STARTED.set(Instant::now());
+    let gate = ListenerGate::single(config.listen_address);
+    run_config(config, compiled, gate).await
 }
 
 /// When the supervisor began to start its profiles: the zero of the start-up
@@ -484,6 +493,68 @@ fn millis_since(started: Option<Instant>, now: Instant) -> u64 {
     started.map_or(0, |at| {
         u64::try_from(now.saturating_duration_since(at).as_millis()).unwrap_or(u64::MAX)
     })
+}
+
+/// Brings the listeners of one supervisor up in an order that makes the
+/// readiness probe true (#4879). The chart probes the port of the first
+/// profile only, so that port is bound LAST: when it answers, every other
+/// listener is bound already. The others bind as soon as their own start-up
+/// is done and then wait, so no profile takes a connection before all are
+/// bound.
+#[derive(Clone)]
+pub struct ListenerGate {
+    barrier: Arc<tokio::sync::Barrier>,
+    probed_port: u16,
+    listeners: usize,
+}
+
+impl ListenerGate {
+    /// The gate of the given `(owner, port)` endpoints; the first is probed.
+    fn new(endpoints: &[(&str, u16)]) -> Self {
+        Self {
+            barrier: Arc::new(tokio::sync::Barrier::new(endpoints.len().max(1))),
+            probed_port: endpoints.first().map_or(0, |endpoint| endpoint.1),
+            listeners: endpoints.len().max(1),
+        }
+    }
+
+    /// The gate of a supervisor with one profile.
+    fn single(address: SocketAddr) -> Self {
+        Self::new(&[("", address.port())])
+    }
+
+    /// Bind `address` in the gate's order and say so.
+    ///
+    /// # Errors
+    ///
+    /// The port cannot be bound.
+    pub async fn bind(&self, address: SocketAddr) -> Result<tokio::net::TcpListener, StartupError> {
+        self.in_order(address.port() == self.probed_port, bind_listener(address))
+            .await
+    }
+
+    /// `bind` for the probed listener runs after every other one has run; for
+    /// any other, it runs now and its result is held until all have run.
+    async fn in_order<T>(
+        &self,
+        probed: bool,
+        bind: impl Future<Output = Result<T, StartupError>>,
+    ) -> Result<T, StartupError> {
+        if probed {
+            self.barrier.wait().await;
+            let bound = bind.await?;
+            tracing::info!(
+                event = "sandbox_listeners_bound",
+                listeners = self.listeners,
+                since_start_ms = millis_since(STARTED.get().copied(), Instant::now()),
+                "Every sandbox listener takes connections; the pod can be ready"
+            );
+            return Ok(bound);
+        }
+        let bound = bind.await?;
+        self.barrier.wait().await;
+        Ok(bound)
+    }
 }
 
 /// Bind the listener and say so. The line and `sandbox_shutdown_finished`
@@ -505,6 +576,7 @@ async fn bind_listener(address: SocketAddr) -> Result<tokio::net::TcpListener, S
 async fn run_config(
     config: Config,
     compiled: Option<Arc<super::compiled_snapshot::SnapshotProfile>>,
+    gate: ListenerGate,
 ) -> Result<(), StartupError> {
     let read = |path: &Path, limit, private, label| {
         read_regular_file(path, limit, private, label)
@@ -564,7 +636,7 @@ async fn run_config(
     } else {
         supervisor
     };
-    let listener = bind_listener(config.listen_address).await?;
+    let listener = gate.bind(config.listen_address).await?;
     let service = SupervisorService::new(verifier, Arc::new(supervisor));
     let service = if let Some(content) = content {
         service.with_dependency_content(content)
@@ -801,6 +873,64 @@ mod tests {
     use super::*;
     const EXAMPLE: &str =
         include_str!("../../../../deploy/runtime/sandbox-supervisor.example.json");
+
+    /// The readiness probe reads the first profile's port, so that port is
+    /// bound after every other listener, and no listener is released before
+    /// all of them are bound (#4879).
+    #[tokio::test]
+    async fn the_probed_listener_is_bound_last_and_none_is_released_early() {
+        let gate = ListenerGate::new(&[("code", 9460), ("workspace", 9470), ("browser", 9471)]);
+        let log = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let one = |name: &'static str, probed: bool, bind_after: Duration| {
+            let gate = gate.clone();
+            let log = Arc::clone(&log);
+            async move {
+                let bound = {
+                    let log = Arc::clone(&log);
+                    async move {
+                        tokio::time::sleep(bind_after).await;
+                        log.lock().unwrap().push(format!("bound {name}"));
+                        Ok::<_, StartupError>(name)
+                    }
+                };
+                let listener = gate.in_order(probed, bound).await.unwrap();
+                log.lock().unwrap().push(format!("released {listener}"));
+            }
+        };
+        // The probed profile is ready first, the others take longer.
+        tokio::join!(
+            one("code", true, Duration::ZERO),
+            one("workspace", false, Duration::from_millis(30)),
+            one("browser", false, Duration::from_millis(60)),
+        );
+        let log = log.lock().unwrap().clone();
+        let at = |entry: &str| log.iter().position(|line| line == entry).expect(entry);
+        assert!(at("bound code") > at("bound workspace"), "{log:?}");
+        assert!(at("bound code") > at("bound browser"), "{log:?}");
+        for released in ["released workspace", "released browser"] {
+            assert!(at(released) > at("bound browser"), "{released}: {log:?}");
+            assert!(at(released) > at("bound workspace"), "{released}: {log:?}");
+        }
+        assert_eq!(log.len(), 6);
+    }
+
+    /// A supervisor with one profile waits for nobody.
+    #[tokio::test]
+    async fn a_single_listener_is_bound_at_once() {
+        let gate = ListenerGate::single("127.0.0.1:9460".parse().unwrap());
+        let bound = gate
+            .in_order(true, async { Ok::<_, StartupError>(7_u8) })
+            .await
+            .unwrap();
+        assert_eq!(bound, 7);
+    }
+
+    #[test]
+    fn the_first_endpoint_is_the_probed_one() {
+        let gate = ListenerGate::new(&[("code", 9460), ("browser", 9471)]);
+        assert_eq!(gate.probed_port, 9460);
+        assert_eq!(gate.listeners, 2);
+    }
 
     #[test]
     fn the_start_up_time_is_counted_from_the_noted_start() {

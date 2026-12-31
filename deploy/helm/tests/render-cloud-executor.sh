@@ -96,8 +96,8 @@ assert 'checksum/workspace-profile' in supervisor['metadata']['annotations']
 deployment = named['Deployment', 'elitea-sandbox-supervisor']['spec']
 assert deployment['replicas'] == 1 and deployment['strategy'] == dict(type='Recreate'), deployment
 container = pod['containers'][0]
-assert container['startupProbe'] == dict(tcpSocket=dict(port='profile-0'), periodSeconds=1, failureThreshold=300), container['startupProbe']
-assert container['readinessProbe'] == dict(tcpSocket=dict(port='profile-0'), periodSeconds=2, failureThreshold=6), container['readinessProbe']
+assert container['startupProbe'] == dict(tcpSocket=dict(port='profile-0'), periodSeconds=1, timeoutSeconds=3, failureThreshold=300), container['startupProbe']
+assert container['readinessProbe'] == dict(tcpSocket=dict(port='profile-0'), periodSeconds=2, timeoutSeconds=3, failureThreshold=10), container['readinessProbe']
 assert pod['terminationGracePeriodSeconds'] == 25
 sources = pod['volumes'][0]['projected']['sources']
 assert pod['volumes'][0]['projected']['defaultMode'] == 0o440

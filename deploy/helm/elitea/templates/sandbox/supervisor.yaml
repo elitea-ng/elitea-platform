@@ -247,20 +247,26 @@ spec:
           {{- end }}
           # The gap of a restart is the time no pod is Ready (#4879), and the
           # Kubernetes default period of 10 s adds, on average, five of it to a
-          # listener that is up in about a second. The startup probe asks every
-          # second until the first profile listens (up to five minutes, as long
-          # as the old unbounded wait never was a limit), then the readiness
-          # probe asks every 2 s and takes 12 s of refusals to withdraw the pod.
+          # listener that is up in about a second. The probed port is the first
+          # profile's, and the supervisor binds that one LAST: when it answers,
+          # every profile listens. The startup probe asks every second (up to
+          # 300 times: a supervisor that has bound nothing after five minutes
+          # is restarted by the kubelet, where it used to wait for ever), then
+          # the readiness probe asks every 2 s and takes 20 s of refusals or
+          # 3 s timeouts, ten in a row, to withdraw the pod: one slow answer
+          # on a busy node does not take a working supervisor out of service.
           startupProbe:
             tcpSocket:
               port: profile-0
             periodSeconds: 1
+            timeoutSeconds: 3
             failureThreshold: 300
           readinessProbe:
             tcpSocket:
               port: profile-0
             periodSeconds: 2
-            failureThreshold: 6
+            timeoutSeconds: 3
+            failureThreshold: 10
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
