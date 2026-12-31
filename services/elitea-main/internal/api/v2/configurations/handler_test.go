@@ -592,8 +592,8 @@ func TestAvailableServesPinnedRegistrySnapshot(t *testing.T) {
 	// (ADR-0047).
 	// The natively defined types (outlook, teams, ms_graph, dataverse; ADR-0057)
 	// are counted by the registry, so the next one does not edit this test.
-	if want := 61 + len(configurationapp.NativeConfigurationTypes()); len(types) != want {
-		t.Errorf("expected the 51 pinned entries, the five web providers, cloud_executor, worker_egress, ai_disclosure, browser, computer_use and the native types (%d), got %d", want, len(types))
+	if want := 62 + len(configurationapp.NativeConfigurationTypes()); len(types) != want {
+		t.Errorf("expected the 51 pinned entries, the five web providers, cloud_executor, worker_egress, ai_disclosure, browser, computer_use, chat_discovery and the native types (%d), got %d", want, len(types))
 	}
 	if got := found["computer_use"].Section; got != "project_settings" {
 		t.Errorf("computer_use section = %q, want project_settings", got)

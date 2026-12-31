@@ -27,13 +27,13 @@ const ProjectSettingsEditPermission = "models.project_settings.edit"
 // caller the guarded-type rule refuses, on every implementation of the routes.
 const projectSettingsPermissionMessage = "this setting needs the project settings permission"
 
-// guardedProjectSettingTypes are the five guarded settings. The central
-// override's allowlist (adminaccess.GuardedSettingTypes) names the same five;
+// guardedProjectSettingTypes are the six guarded settings. The central
+// override's allowlist (adminaccess.GuardedSettingTypes) names the same six;
 // project_settings_central_test.go fails when the two lists differ.
 var guardedProjectSettingTypes = []string{
 	configurationapp.CloudExecutorConfigurationType, configurationapp.WorkerEgressConfigurationType,
 	configurationapp.AIDisclosureConfigurationType, configurationapp.BrowserConfigurationType,
-	configurationapp.ComputerUseConfigurationType,
+	configurationapp.ComputerUseConfigurationType, configurationapp.ChatDiscoveryConfigurationType,
 }
 
 // projectSettingsWriteForbidden reports a write of a type that needs the

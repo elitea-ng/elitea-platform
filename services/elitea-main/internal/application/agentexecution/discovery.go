@@ -12,8 +12,9 @@ import (
 type DiscoveryGate interface {
 	// DiscoveryMode is the installation's release guard.
 	DiscoveryMode(ctx context.Context) chatdiscovery.Mode
-	// Forbidden is true when the installation ended Auto-discovery.
-	Forbidden(ctx context.Context) bool
+	// Off is true when Auto-discovery is switched off for the project: by the
+	// installation or by the project's administrator. It holds in every mode.
+	Off(ctx context.Context, projectID objectids.ProjectID) bool
 }
 
 // WithDiscovery attaches the discovery gate, in the same after-construction
@@ -35,10 +36,10 @@ func (service *CurrentApplicationStartService) discoveryMode(ctx context.Context
 }
 
 // discoveryOff is true when something switched Auto-discovery off for this
-// turn, whatever the request field says: the installation forbids it. The
-// project and item switches join it in the stories that add them.
-func (service *CurrentApplicationStartService) discoveryOff(ctx context.Context, _ objectids.ProjectID) bool {
-	return service.discovery != nil && service.discovery.Forbidden(ctx)
+// turn, whatever the request field says: the installation forbids it or the
+// project administrator switched it off.
+func (service *CurrentApplicationStartService) discoveryOff(ctx context.Context, projectID objectids.ProjectID) bool {
+	return service.discovery != nil && service.discovery.Off(ctx, projectID)
 }
 
 // automatedOrchestratorRefused is true for a request that asks an automated
