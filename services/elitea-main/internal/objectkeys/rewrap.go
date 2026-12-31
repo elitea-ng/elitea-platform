@@ -97,6 +97,36 @@ func TargetKeyID(ctx context.Context, target objcrypt.RootWrapper) (string, erro
 	return wrapped.RootKeyID, nil
 }
 
+// ProbeTarget is TargetKeyID and one more step: it opens the probe key again and
+// compares it. The command shows the key id only for a root that has just been
+// seen to wrap and unwrap, so a root that cannot open what it wraps is found
+// before anything is moved.
+func ProbeTarget(ctx context.Context, target objcrypt.RootWrapper) (string, error) {
+	project, err := objectids.ParseProjectID(uuid.NewString())
+	if err != nil {
+		return "", err
+	}
+	key := make([]byte, objcrypt.KeySize)
+	if _, err := rand.Read(key); err != nil {
+		return "", err
+	}
+	defer clear(key)
+	ref := objcrypt.KeyRef{Project: project, Version: 1}
+	wrapped, err := target.Wrap(ctx, ref, key)
+	if err != nil {
+		return "", fmt.Errorf("objectkeys: wrap a probe key under the target: %w", err)
+	}
+	opened, err := target.Unwrap(ctx, ref, wrapped)
+	if err != nil {
+		return "", fmt.Errorf("objectkeys: open the probe key under the target: %w", err)
+	}
+	defer clear(opened)
+	if subtle.ConstantTimeCompare(opened, key) != 1 {
+		return "", errors.New("objectkeys: the target opened the probe key as other bytes")
+	}
+	return wrapped.RootKeyID, nil
+}
+
 type storedKey struct {
 	id       string
 	ref      objcrypt.KeyRef

@@ -16,14 +16,16 @@ import (
 type probeRoot struct {
 	id  string
 	err error
+	key *[]byte // what was wrapped last, which Unwrap gives back
 }
 
 func (p probeRoot) KeyID() string { return p.id }
-func (p probeRoot) Wrap(context.Context, objcrypt.KeyRef, []byte) (objcrypt.WrappedKey, error) {
+func (p probeRoot) Wrap(_ context.Context, _ objcrypt.KeyRef, key []byte) (objcrypt.WrappedKey, error) {
+	*p.key = append([]byte(nil), key...)
 	return objcrypt.WrappedKey{RootKeyID: p.id, Ciphertext: []byte("x")}, p.err
 }
 func (p probeRoot) Unwrap(context.Context, objcrypt.KeyRef, objcrypt.WrappedKey) ([]byte, error) {
-	return nil, p.err
+	return append([]byte(nil), *p.key...), p.err
 }
 
 func rewrapSet(root objcrypt.RootWrapper) rootset.Set {
@@ -55,7 +57,7 @@ func TestRewrapArguments(t *testing.T) {
 
 // Nothing is moved until the operator has seen the key and has given it back.
 func TestRewrapShowsTheTargetKeyAndWaitsForTheConfirmation(t *testing.T) {
-	roots := rewrapSet(probeRoot{id: "arn:aws:kms:eu-west-1:111122223333:key/abcd"})
+	roots := rewrapSet(probeRoot{id: "arn:aws:kms:eu-west-1:111122223333:key/abcd", key: new([]byte)})
 	var stdout, stderr bytes.Buffer
 	// No database: the command must stop before it needs one.
 	code := storageEncryptionRewrap(context.Background(), nil, roots, rewrapRequest{to: "awskms", batch: 50}, &stdout, &stderr)
@@ -86,6 +88,6 @@ func TestRewrapExitCodesNameWhatToDo(t *testing.T) {
 
 	// The probe itself failing is reported with the same codes, before any prompt.
 	var stdout, stderr bytes.Buffer
-	roots := rewrapSet(probeRoot{err: objectroots.NewError(objectroots.ErrUnreachable, "awskms", "wrap", "x", 503, "")})
+	roots := rewrapSet(probeRoot{key: new([]byte), err: objectroots.NewError(objectroots.ErrUnreachable, "awskms", "wrap", "x", 503, "")})
 	require.Equal(t, 3, storageEncryptionRewrap(context.Background(), nil, roots, rewrapRequest{to: "awskms", dryRun: true}, &stdout, &stderr))
 }

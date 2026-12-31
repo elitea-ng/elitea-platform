@@ -56,8 +56,8 @@ bao write "auth/${auth}/config" \
 # The root of the file encryption's project keys (ADR-0063, provider transit):
 # a derived, non-exportable AES key on a Transit mount, and a role that may
 # encrypt and decrypt with that one key and do nothing else. Nothing in this
-# stack uses it until ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE=elitea-object-store
-# and ELITEA_OBJECT_ENCRYPTION_ROOT=transit are set on elitea-main.
+# stack wraps keys with it: deploy/docker-compose.governed.yml sets
+# ELITEA_OBJECT_ENCRYPTION_ROOT=transit and the role below on elitea-main.
 if ! bao secrets list -format=json | grep -q '"transit/"'; then
   bao secrets enable -path=transit transit
 fi

@@ -151,7 +151,7 @@ func runStorageEncryptionWith(ctx context.Context, args []string, lookup func(st
 
 func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots rootset.Set, req rewrapRequest, stdout, stderr io.Writer) int {
 	target, _ := roots.Root(req.to)
-	keyID, err := objectkeys.TargetKeyID(ctx, target)
+	keyID, err := objectkeys.ProbeTarget(ctx, target)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: "+err.Error())
 		return rewrapExit(err)

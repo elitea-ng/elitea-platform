@@ -28,6 +28,10 @@ Everything here is off unless you configure it. With nothing set, the ring is th
 - **Clock.** AWS signatures and the federated tokens of all three clouds are only valid when the clock of the node is within a few minutes of the real time. A node with a wrong clock shows as `refused`, not as an outage: run time synchronisation on the nodes.
 - **Metrics.** `elitea_object_key_root_requests_total` (by `provider`, `op` and `outcome`: `ok`, `unreachable`, `refused` or `error`) and `elitea_object_key_root_request_duration_seconds`.
 
+## Try Transit on a local stack
+
+The test overlay `deploy/docker-compose.governed.yml` starts an OpenBao in development mode (in memory, with TLS) and creates the Transit key, its policy and the login role `elitea-object-store`. It sets `ELITEA_OBJECT_ENCRYPTION_ROOT=transit` and `ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE=elitea-object-store` on elitea-main, so project keys that this stack makes are wrapped by OpenBao. The overlay does **not** switch file encryption on. `ELITEA_OBJECT_ENCRYPTION=on` does that, and the overlay leaves it as it is. To check that the root works, run `elitea-main storage-encryption rewrap --to transit --dry-run` in the elitea-main container: it wraps a probe key under Transit, opens it again and prints the key id. The overlay is for tests only; its OpenBao loses everything when it stops.
+
 ## Network: the egress guard and private endpoints
 
 Every request to a root goes through the same outbound guard as other calls of elitea-main, to the one host that you configured, over https. **No HTTP proxy is used** for these calls, and a redirect is never followed.

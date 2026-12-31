@@ -194,3 +194,30 @@ func TestTheOnlyKeyOfAGroupThatDoesNotOpenIsDamagedAndNotFatal(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.Damaged, 1)
 }
+
+// echoRoot wraps by remembering the key and opens it as it was, or as other bytes.
+type echoRoot struct {
+	key   *[]byte
+	other bool
+}
+
+func (echoRoot) KeyID() string { return "echo:v1" }
+func (r echoRoot) Wrap(_ context.Context, _ objcrypt.KeyRef, key []byte) (objcrypt.WrappedKey, error) {
+	*r.key = append([]byte(nil), key...)
+	return objcrypt.WrappedKey{RootKeyID: "echo:v1", Ciphertext: []byte("x")}, nil
+}
+func (r echoRoot) Unwrap(context.Context, objcrypt.KeyRef, objcrypt.WrappedKey) ([]byte, error) {
+	out := append([]byte(nil), *r.key...)
+	if r.other {
+		out[0] ^= 1
+	}
+	return out, nil
+}
+
+func TestProbeTargetWrapsAndOpensTheProbe(t *testing.T) {
+	id, err := ProbeTarget(context.Background(), echoRoot{key: new([]byte)})
+	require.NoError(t, err)
+	require.Equal(t, "echo:v1", id)
+	_, err = ProbeTarget(context.Background(), echoRoot{key: new([]byte), other: true})
+	require.Error(t, err, "a root that opens its own probe as other bytes is not shown as ready")
+}
