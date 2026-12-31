@@ -280,12 +280,12 @@ mod tests {
                 "kubernetes_integration_healthcheck",
                 ToolCategory::Read,
             ),
-            ("github", "create_issue", ToolCategory::Write),
+            ("github", "trigger_workflow", ToolCategory::Write),
             ("unknown_kit", "anything", ToolCategory::Write),
         ] {
             assert_eq!(tool_category(toolkit, None, tool), want, "{toolkit}.{tool}");
         }
-        assert!(declared_category("github", "create_issue").is_none());
+        assert!(declared_category("github", "trigger_workflow").is_none());
         assert_eq!(ToolCategory::DEFAULT, ToolCategory::Write);
     }
 
@@ -398,6 +398,61 @@ mod tests {
                 "export_pdf",
             ],
         ),
+        // S5b: GitHub, GitLab, Bitbucket.
+        (
+            "github",
+            &[],
+            &[
+                "apply_git_patch",
+                "apply_git_patch_from_file",
+                "create_branch",
+                "create_file",
+                "create_issue",
+                "create_issue_on_project",
+                "create_milestone",
+                "create_pull_request",
+                "set_active_branch",
+                "update_file",
+                "update_issue",
+                "update_issue_on_project",
+                "update_milestone",
+            ],
+        ),
+        (
+            "gitlab",
+            &[],
+            &[
+                "create_branch",
+                "create_pull_request",
+                "create_file",
+                "update_file",
+                "append_file",
+                "set_active_branch",
+            ],
+        ),
+        (
+            "gitlab_org",
+            &[],
+            &[
+                "create_branch",
+                "set_active_branch",
+                "create_pull_request",
+                "create_file",
+                "update_file",
+                "append_file",
+            ],
+        ),
+        (
+            "bitbucket",
+            &[],
+            &[
+                "create_branch",
+                "create_pull_request",
+                "create_file",
+                "update_file",
+                "set_active_branch",
+            ],
+        ),
     ];
 
     /// Tools that notify people, publish, remove, take a raw request or call
@@ -432,6 +487,8 @@ mod tests {
                 "get_entity_content",
             ],
         ),
+        ("github", &["trigger_workflow"]),
+        ("bitbucket", &["close_pull_request"]),
         ("xlsx", &["delete_sheet", "clear_range"]),
         (
             "pptx",

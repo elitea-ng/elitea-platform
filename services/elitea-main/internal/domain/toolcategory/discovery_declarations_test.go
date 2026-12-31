@@ -42,6 +42,21 @@ var discoveryDeclarations = map[string]struct{ read, write []string }{
 			"render_preview", "export_pdf",
 		},
 	},
+	// S5b: GitHub, GitLab, Bitbucket.
+	"github": {write: []string{
+		"apply_git_patch", "apply_git_patch_from_file", "create_branch", "create_file", "create_issue",
+		"create_issue_on_project", "create_milestone", "create_pull_request", "set_active_branch",
+		"update_file", "update_issue", "update_issue_on_project", "update_milestone",
+	}},
+	"gitlab": {write: []string{
+		"create_branch", "create_pull_request", "create_file", "update_file", "append_file", "set_active_branch",
+	}},
+	"gitlab_org": {write: []string{
+		"create_branch", "set_active_branch", "create_pull_request", "create_file", "update_file", "append_file",
+	}},
+	"bitbucket": {write: []string{
+		"create_branch", "create_pull_request", "create_file", "update_file", "set_active_branch",
+	}},
 }
 
 // Every tool of the table resolves to the category the story gave it, and
@@ -75,8 +90,10 @@ func TestToolsThatAskByDesignStayUndeclared(t *testing.T) {
 		"inventory_search": {
 			"investigate", "read_file", "search_code", "get_entity_content",
 		},
-		"xlsx": {"delete_sheet", "clear_range"},
-		"pptx": {"delete_slide", "fill_template", "translate_presentation"},
+		"github":    {"trigger_workflow"},
+		"bitbucket": {"close_pull_request"},
+		"xlsx":      {"delete_sheet", "clear_range"},
+		"pptx":      {"delete_slide", "fill_template", "translate_presentation"},
 	} {
 		for _, name := range names {
 			if Declared(toolkit, name) || Of(toolkit, name) != Default {
