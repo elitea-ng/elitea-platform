@@ -86,6 +86,8 @@ function handlers() {
     http.get(`${BASE}/configurations/models/${PROJECT}`, () =>
       HttpResponse.json({ items: [{ id: 'model-1', name: 'model-1', project_id: PROJECT, default: true }] }),
     ),
+    // Auto-discovery is available: unpinned, the generated mock answers at random, and an unavailable one hides the toggle.
+    http.get(`${BASE}/elitea_core/runtime_capabilities`, () => HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], chat_discovery: { available: true } })),
     // The attach control's allow-list (#940 A15). It is NOT noise-suppression:
     // an unanswered request here is indistinguishable from a deployment that
     // served an EMPTY list, which disables attachments entirely — the exact

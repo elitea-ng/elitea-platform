@@ -44,6 +44,7 @@ const OTHER_GROUP = 'other';
 const GROUP_OF_MOVED: Readonly<Record<string, string>> = {
   guardrails: 'runtime',
   circuit_breaker: 'limits',
+  chat_discovery: 'limits',
   agent_publishing: 'content',
   skill_publishing: 'content',
 };
