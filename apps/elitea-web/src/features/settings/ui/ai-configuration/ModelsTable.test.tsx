@@ -79,14 +79,14 @@ describe('ModelsTable', () => {
     renderWithQueryAndTheme(
       <ModelsTable providerKey="k" providerName="X" rows={[row({ shadowedBy: { name: 'gpt-4o-main', shared: false } })]} actions={actions()} canSetDefault checkingId={undefined} />,
     );
-    expect(screen.getByTestId('model-shadowed-m1')).toHaveTextContent('Not used. gpt-4o-main holds this name instead.');
+    expect(screen.getByTestId('model-shadowed-m1')).toHaveTextContent('Not used in this project. gpt-4o-main holds this name instead.');
   });
 
   it('names a platform model as the platform\'s', () => {
     renderWithQueryAndTheme(
       <ModelsTable providerKey="k" providerName="X" rows={[row({ shadowedBy: { name: 'gpt-4o-main', shared: true } })]} actions={actions()} canSetDefault checkingId={undefined} />,
     );
-    expect(screen.getByTestId('model-shadowed-m1')).toHaveTextContent('Not used. gpt-4o-main of the platform holds this name instead.');
+    expect(screen.getByTestId('model-shadowed-m1')).toHaveTextContent('Not used in this project. gpt-4o-main of the platform holds this name instead.');
   });
 
   it('draws a model that is used without a note', () => {
