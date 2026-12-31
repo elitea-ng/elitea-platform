@@ -27,14 +27,19 @@ import { readFileSync } from 'node:fs';
 const PACKAGE = '@mui/icons-material';
 const MAP_URL = new URL('../../../src/shared/ui/icons/mui-pairs.json', import.meta.url);
 
-/** MUI icon → { icon, rotate? }. Read once per oxlint process. */
-const PAIRS = new Map(Object.entries(JSON.parse(readFileSync(MAP_URL, 'utf8'))));
+/**
+ * MUI icon → { icon, rotate? }. Read at the first message and once per oxlint
+ * process: a run that does not use this rule loads the plugin too, and must not
+ * need the file (as `brandDurations` does for tokens.json).
+ */
+let pairs;
+const pairsOf = () => (pairs ??= new Map(Object.entries(JSON.parse(readFileSync(MAP_URL, 'utf8')))));
 
 /** `close-icon` → `CloseIcon`: the one export of the module (icons.smoke.test.tsx holds it). */
 const exportName = (moduleName) => moduleName.replace(/(?:^|-)([a-z0-9])/g, (_, first) => first.toUpperCase());
 
 function message(muiIcon) {
-  const pair = PAIRS.get(muiIcon);
+  const pair = pairsOf().get(muiIcon);
   if (!pair) {
     return `[mui-icon] ${muiIcon} has no pair in shared/ui/icons: add the icon to shared/ui/icons and its row to mui-pairs.json there`;
   }
@@ -68,8 +73,10 @@ export const muiIcon = {
       ImportDeclaration(node) {
         const specifiers = node.specifiers.filter((spec) => spec.importKind !== 'type');
         if (node.importKind === 'type' || specifiers.length === 0) return;
-        const named = specifiers.every((spec) => spec.type === 'ImportSpecifier');
-        check(node, named ? specifiers.map((spec) => nameOf(spec.imported)) : null);
+        // A namespace is all of the package; a default beside named ones does not hide them.
+        const named = specifiers.filter((spec) => spec.type === 'ImportSpecifier');
+        const all = specifiers.some((spec) => spec.type === 'ImportNamespaceSpecifier') || named.length === 0;
+        check(node, all ? null : named.map((spec) => nameOf(spec.imported)));
       },
       ExportNamedDeclaration(node) {
         const specifiers = node.specifiers.filter((spec) => spec.exportKind !== 'type');

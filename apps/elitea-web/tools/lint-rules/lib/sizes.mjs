@@ -40,7 +40,7 @@ const FUNCTION_RE = /[\w-]\(/;
  */
 export function writtenPx(kind, key, value, context) {
   if (typeof value === 'number') {
-    const fraction = context === 'sx' && FRACTION_KEY_RE.test(key) && value <= 1;
+    const fraction = context === 'sx' && FRACTION_KEY_RE.test(camel(key)) && value <= 1;
     return context && value > 0 && !fraction ? value : undefined;
   }
   if (kind === 'raw-size' && FUNCTION_RE.test(value)) return undefined;
@@ -56,7 +56,7 @@ export function fixFor(kind, key, value, px, context) {
   if (kind === 'border-width') {
     // A width alone has no style there, and the border disappears: the message writes the whole value.
     let whole;
-    if (typeof value === 'number') whole = context === 'sx' && WHOLE_BORDER_KEY_RE.test(key) ? `${value}px solid` : undefined;
+    if (typeof value === 'number') whole = context === 'sx' && WHOLE_BORDER_KEY_RE.test(camel(key)) ? `${value}px solid` : undefined;
     else if (!/width$/i.test(key) && /\s/.test(value.trim())) whole = value.trim();
     if (!whole) return `use ${widthName(px)} ${FROM}`;
     let done = false;

@@ -42,6 +42,7 @@ const CASES = [
   ['an icon of the set', "import { CloseIcon } from '@/shared/ui/icons/close-icon';\nexport { CloseIcon };", FOO, []],
   ['a helper of the package is not an icon', "import createSvgIcon from '@mui/icons-material/utils/createSvgIcon';\nexport { createSvgIcon };", FOO, []],
   ['the type of an icon, with no type keyword', "import { SvgIconComponent } from '@mui/icons-material';\nexport const a = {} as { icon: SvgIconComponent };", FOO, []],
+  ['a default beside named icons of the barrel', "import Every, { Close, Delete } from '@mui/icons-material';\nexport { Every, Close, Delete };", FOO, [CLOSE, DELETE]],
   ['an import with no name', "import '@mui/icons-material/Close';", FOO, []],
   ['another package with the same start', "import A from '@mui/icons-material-extra/Close';\nexport { A };", FOO, []],
   // Known limit: a dynamic import is not seen.
