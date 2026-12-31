@@ -253,8 +253,8 @@ const accordionSx: SxProps<Theme> = (theme: Theme) => ({
 const fieldContainerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.75rem',
-  marginTop: '0.5rem',
+  gap: 1.5,
+  marginTop: 1,
 };
 
 const toggleRowSx: SxProps<Theme> = {
@@ -263,5 +263,5 @@ const toggleRowSx: SxProps<Theme> = {
 };
 
 const labelSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
 });

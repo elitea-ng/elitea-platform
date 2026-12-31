@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useCallback, useId, useState } from 'react';
 
 import Box from '@mui/material/Box';
+import MuiInputBase, { type InputBaseProps as MuiInputBaseProps } from '@mui/material/InputBase';
 import type { SxProps, Theme } from '@mui/material/styles';
 import MuiTextField, { type TextFieldProps } from '@mui/material/TextField';
 
@@ -31,9 +32,11 @@ export interface InputBaseExpandOptions {
   maxRows?: number;
 }
 
-/** @public shared/ui component API — consumed once a features/widgets/pages caller exists (none does yet in this pass). */
+/** @public The field with an underline or, with `outlined`, a border and the label above it. */
 export interface InputBaseProps
   extends Omit<TextFieldProps, 'variant' | 'label' | 'multiline' | 'minRows' | 'maxRows' | 'onCopy'> {
+  /** The other two forms are {@link InputBaseShapeProps}. */
+  shape?: undefined;
   label?: ReactNode;
   /** Renders `label` (string labels only) with an info-icon tooltip next to it. */
   tooltipDescription?: ReactNode;
@@ -64,6 +67,37 @@ export interface InputBaseProps
   onFullScreen?: () => void;
   containerSx?: SxProps<Theme>;
 }
+
+/**
+ * The field that screens draw with a plain MUI `TextField`: a border with the label in it. Every `TextField` prop
+ * works as there, so a screen that moves from `TextField` keeps its pixels. `fullWidth` and `size` are the caller's.
+ */
+interface FramedInputProps
+  extends Omit<
+    TextFieldProps,
+    'variant' | 'label' | 'multiline' | 'minRows' | 'maxRows' | 'select' | 'children' | 'onCopy'
+  > {
+  shape: 'framed';
+  label?: ReactNode;
+  /** Presence alone makes the field multiline; it grows with its text up to `maxRows`. */
+  expand?: Pick<InputBaseExpandOptions, 'minRows' | 'maxRows'>;
+}
+
+/** The field with no border, no label and no helper text, for a place that draws its own frame. */
+interface BareInputProps
+  extends Omit<
+    MuiInputBaseProps,
+    'inputProps' | 'slotProps' | 'slots' | 'components' | 'componentsProps' | 'multiline' | 'minRows' | 'maxRows'
+  > {
+  shape: 'bare';
+  /** Not drawn: the accessible name of the field. */
+  label?: string;
+  /** The attributes of the `<input>`, in the same place as in the other shapes. */
+  slotProps?: { htmlInput?: MuiInputBaseProps['inputProps'] };
+}
+
+/** @public The shapes that draw what screens draw with MUI today (ADR-0062, Amendment 5, item 3). */
+export type InputBaseShapeProps = FramedInputProps | BareInputProps;
 
 const containerStyles = {
   position: 'relative' as const,
@@ -175,7 +209,28 @@ function mergeSlotProps(slotProps: TextFieldProps['slotProps'], labelledBy: stri
   return { ...slotProps, htmlInput: { 'aria-labelledby': labelledBy, ...own } };
 }
 
-export function InputBase({
+function FramedInput({ shape: _shape, expand, ...rest }: FramedInputProps): ReactNode {
+  return (
+    <MuiTextField
+      {...rest}
+      variant="outlined"
+      multiline={expand !== undefined}
+      minRows={expand?.minRows}
+      maxRows={expand?.maxRows}
+    />
+  );
+}
+
+function BareInput({ shape: _shape, label, slotProps, ...rest }: BareInputProps): ReactNode {
+  return (
+    <MuiInputBase
+      {...rest}
+      inputProps={{ ...(label !== undefined ? { 'aria-label': label } : {}), ...slotProps?.htmlInput }}
+    />
+  );
+}
+
+function LabelledInput({
   label,
   tooltipDescription,
   actions,
@@ -255,4 +310,16 @@ export function InputBase({
       />
     </Box>
   );
+}
+
+/**
+ * A text field in one of three forms. With no `shape` it is the field with an underline, or with the label above its
+ * border (`outlined`), and the toolbar of actions. `shape="framed"` draws the MUI outlined field and `shape="bare"`
+ * the MUI field with no frame; the type refuses `outlined`, `actions` and the other props that these two do not draw.
+ * A field keeps one `shape`: a change of it draws a new field, and the focus is lost.
+ */
+export function InputBase(props: InputBaseProps | InputBaseShapeProps): ReactNode {
+  if (props.shape === 'framed') return <FramedInput {...props} />;
+  if (props.shape === 'bare') return <BareInput {...props} />;
+  return <LabelledInput {...props} />;
 }

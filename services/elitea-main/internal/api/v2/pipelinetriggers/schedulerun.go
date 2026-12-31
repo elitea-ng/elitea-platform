@@ -44,6 +44,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -66,7 +67,7 @@ const (
 // platform with thousands of schedules would not. Reaching the bound is
 // reported rather than hidden: the remaining rows stay due, because nothing
 // stamped them, and the next pass takes them.
-const maxSchedulesPerTick = 256
+var maxSchedulesPerTick = 256
 
 // TickResult reports what one pass did. Every field is a count of a DECISION,
 // so a caller can tell "nothing was due" from "everything was suppressed".
@@ -78,7 +79,59 @@ type TickResult struct {
 	Skipped    int
 	Failed     int
 	Truncated  bool
+	// CapacityRefused: the platform answered "no capacity" for a run. The
+	// schedules of that kind were left for the next pass, nothing was stamped
+	// for them, and the job asks for a retry with jitter (ADR-0078, issue
+	// 4875).
+	CapacityRefused bool
+	// NotStarted is the number of due schedules the pass examined and did not
+	// start (skipped, failed or refused). It is the metric
+	// pipeline_schedule_due_not_started.
+	NotStarted int
+
+	// permanent counts the due schedules whose last answer was a skip that
+	// does not clear by itself (see permanentSkip). They have a budget of
+	// their own, so they cannot use up the one of the schedules that run.
+	permanent int
+	// deferred counts the schedules left for the next pass without asking,
+	// because a run of the same kind was refused for capacity in this pass.
+	deferred int
+	// refusedKinds holds the target kinds the platform refused for capacity.
+	refusedKinds map[string]bool
+	// resumeAfter is the cursor for the next pass when a run was refused for
+	// capacity: the tenant before the first refused one, or the refused tenant
+	// itself when it already started a run in this pass (the others are next).
+	resumeAfter string
 }
+
+// noteFirstRefusal sets resumeAfter for the tenant in which the pass met its
+// first capacity refusal.
+func (r *TickResult) noteFirstRefusal(before, tenant string, startedInTenant bool) {
+	r.resumeAfter = before
+	if startedInTenant {
+		r.resumeAfter = tenant
+	}
+}
+
+// permanentSkip reports whether a schedule's last answer was a skip that stays
+// until somebody changes something: the author lost the permission, the
+// version is gone, or the mandate is unusable. Such a schedule is due at every
+// pass and never starts; it must not use up the budget of the others.
+func permanentSkip(lastResult *string) bool {
+	if lastResult == nil {
+		return false
+	}
+	switch *lastResult {
+	case resultSkippedAuth, resultSkippedMissing,
+		resultSkippedMandateRequired, resultSkippedMandateUnusable, resultSkippedMandateScope:
+		return true
+	}
+	return false
+}
+
+// healthyBudgetUsed is the number of examined schedules that count against
+// maxSchedulesPerTick.
+func (r *TickResult) healthyBudgetUsed() int { return r.Considered - r.permanent - r.deferred }
 
 // RunDueSchedules performs one pass.
 func (h *Handler) RunDueSchedules(ctx context.Context, now time.Time) (TickResult, error) {
@@ -91,20 +144,44 @@ func (h *Handler) RunDueSchedules(ctx context.Context, now time.Time) (TickResul
 		result.Suppressed = true
 		return result, nil
 	}
-	schemas, err := h.scheduleTenants(ctx)
+	tenants, err := h.scheduleTenants(ctx)
 	if err != nil {
 		return result, err
 	}
-	result.Tenants = len(schemas)
-	for _, tenant := range schemas {
-		if result.Considered >= maxSchedulesPerTick {
+	result.Tenants = len(tenants)
+
+	// The pass starts after the tenant the last cut-off pass finished and wraps
+	// around (schedulecursor.go): tenants that come late in name order get their
+	// turn even while the first ones keep their due schedules (a run that is
+	// refused is not stamped, so it stays due).
+	after := h.loadScheduleCursor(ctx)
+	finished := after // the last tenant whose due schedules were all examined
+	fullVisits := 0
+	stoppedIn := ""
+	for _, tenant := range rotateAfter(tenants, after) {
+		if result.healthyBudgetUsed() >= maxSchedulesPerTick {
 			result.Truncated = true
 			break
 		}
 		if err := ctx.Err(); err != nil {
-			return result, err
+			return result, err // the cursor stays where it was: nothing is skipped for good
 		}
-		h.runTenantSchedules(ctx, tenant, now, &result)
+		refusedBefore, dispatchedBefore := result.CapacityRefused, result.Dispatched
+		complete := h.runTenantSchedules(ctx, tenant, now, &result)
+		if result.CapacityRefused && !refusedBefore {
+			result.noteFirstRefusal(finished, tenant.Name, result.Dispatched > dispatchedBefore)
+		}
+		if !complete {
+			stoppedIn = tenant.Name
+			break
+		}
+		finished = tenant.Name
+		fullVisits++
+	}
+	result.NotStarted = result.Considered - result.Dispatched
+	recordScheduleDueNotStarted(ctx, result.NotStarted)
+	if next := nextScheduleCursor(finished, stoppedIn, fullVisits, &result); next != after {
+		h.saveScheduleCursor(ctx, next)
 	}
 	return result, nil
 }
@@ -113,6 +190,9 @@ func (h *Handler) RunDueSchedules(ctx context.Context, now time.Time) (TickResul
 type scheduleTenant struct {
 	ProjectID objectids.ProjectID
 	Schema    string
+	// Name is the schema's catalogue name; the tenants are in its order and the
+	// cursor of the pass is one of these names.
+	Name string
 }
 
 // scheduleTenants finds the tenant schemas that actually HOLD the table.
@@ -159,33 +239,61 @@ SELECT namespace.nspname
 		if err != nil {
 			continue
 		}
-		tenants = append(tenants, scheduleTenant{ProjectID: projectID, Schema: schema})
+		tenants = append(tenants, scheduleTenant{ProjectID: projectID, Schema: schema, Name: name})
 	}
 	return tenants, rows.Err()
 }
 
+// runTenantSchedules examines the due schedules of one tenant. It reports
+// whether it examined all of them: false when the pass ran out of its budget
+// inside this tenant.
 func (h *Handler) runTenantSchedules(
 	ctx context.Context, tenant scheduleTenant, now time.Time, result *TickResult,
-) {
+) bool {
 	schedules, err := h.activeSchedules(ctx, tenant.Schema)
 	if err != nil {
 		// One tenant's failure is not the platform's. Recorded and stepped
 		// over; the rows stay due because nothing stamped them.
 		h.log().Error("pipelinetriggers: list active schedules",
 			"project_id", tenant.ProjectID, "err", err)
-		return
+		return true
 	}
+	// The schedules that run come first; the ones that have been skipped for a
+	// reason that stays are examined after them, from a start that moves every
+	// minute, so the same first rows never use up the pass and every one of them
+	// is looked at again within a few minutes (they may have been repaired).
+	var healthy, stuck []scheduleRow
 	for _, schedule := range schedules {
-		if result.Considered >= maxSchedulesPerTick {
-			result.Truncated = true
-			return
-		}
 		if !timeToRun(schedule, now) {
 			continue
+		}
+		if permanentSkip(schedule.LastResult) {
+			stuck = append(stuck, schedule)
+		} else {
+			healthy = append(healthy, schedule)
+		}
+	}
+	if len(stuck) > 1 {
+		start := int(now.Unix()/60) % len(stuck)
+		stuck = append(append([]scheduleRow(nil), stuck[start:]...), stuck[:start]...)
+	}
+	for _, schedule := range healthy {
+		if result.healthyBudgetUsed() >= maxSchedulesPerTick {
+			result.Truncated = true
+			return false
 		}
 		result.Considered++
 		h.fireSchedule(ctx, tenant, schedule, now, result)
 	}
+	for _, schedule := range stuck {
+		if result.permanent >= maxSchedulesPerTick {
+			break
+		}
+		result.Considered++
+		result.permanent++
+		h.fireSchedule(ctx, tenant, schedule, now, result)
+	}
+	return true
 }
 
 // timeToRun is elitea-scheduler's rule, unchanged: a row that has never run is
@@ -219,6 +327,14 @@ func timeToRun(schedule scheduleRow, now time.Time) bool {
 func (h *Handler) fireSchedule(
 	ctx context.Context, tenant scheduleTenant, schedule scheduleRow, now time.Time, result *TickResult,
 ) {
+	if result.refusedKinds[schedule.TargetKind] {
+		// A run of this kind was refused for capacity in this pass: asking
+		// again would meet the same answer. Nothing is written; the schedule
+		// stays due and the retry of the job takes it.
+		result.deferred++
+		result.Skipped++
+		return
+	}
 	started := time.Now()
 	record := func(outcome, detail, executionID string) {
 		if err := h.recordScheduleOutcome(
@@ -346,6 +462,26 @@ func (h *Handler) fireSchedule(
 			"project_id", tenant.ProjectID, "schedule_id", schedule.ID, "err", err)
 		result.Failed++
 		record(resultFailed, "the schedule's `input` is not valid run input", "")
+	case errors.Is(err, executionapp.ErrAdmissionCapacityExhausted):
+		// The platform has no room for a run of this kind now (ADR-0078, issue
+		// 4875). The pass goes on, because a schedule of another kind may still
+		// start; the schedules of this kind are left for the next pass without
+		// asking again (the top of fireSchedule). The job retries with jitter. last_run is NOT stamped (recordSchedule
+		// Outcome moves it only on a dispatch), so the schedule is due again,
+		// once, when capacity returns. The outcome row says why; no audit event,
+		// because the attempt is repeated within seconds and a refusal for
+		// capacity is not a decision about this schedule.
+		result.Skipped++
+		result.CapacityRefused = true
+		if result.refusedKinds == nil {
+			result.refusedKinds = map[string]bool{}
+		}
+		result.refusedKinds[schedule.TargetKind] = true
+		if recordErr := h.recordScheduleOutcome(ctx, tenant.Schema, schedule.ID, resultFailed,
+			"skipped: the platform has no capacity for a new run; it is tried again shortly", "", now); recordErr != nil {
+			h.log().Error("pipelinetriggers: record schedule outcome",
+				"project_id", tenant.ProjectID, "schedule_id", schedule.ID, "err", recordErr)
+		}
 	case err != nil:
 		h.log().Error("pipelinetriggers: scheduled run failed",
 			"project_id", tenant.ProjectID, "schedule_id", schedule.ID, "err", err)
@@ -357,6 +493,20 @@ func (h *Handler) fireSchedule(
 	}
 }
 
+// previousRunActiveSQL names the source as a LITERAL: the partial index of
+// tenant 0286 (chat_conversations_pipeline_schedule_idx) has that predicate,
+// and a bound parameter would hide it from the planner in a reused plan.
+const previousRunActiveSQL = `
+SELECT EXISTS (
+    SELECT 1
+      FROM %[1]s.chat_message_group AS response
+      JOIN %[1]s.chat_conversations AS conversation
+        ON conversation.id = response.conversation_id
+     WHERE conversation.source = 'pipeline_trigger'
+       AND conversation.meta ->> 'schedule_id' = $1
+       AND response.is_streaming
+)`
+
 // previousRunActive reports whether this schedule's last run is still going.
 //
 // It reads the CHAT PROJECTION — a response group with `is_streaming` still
@@ -367,16 +517,7 @@ func (h *Handler) fireSchedule(
 // failed run as forever active and would suppress the schedule for good.
 func (h *Handler) previousRunActive(ctx context.Context, schema string, scheduleID objectids.ObjectID) (bool, error) {
 	var active bool
-	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT EXISTS (
-    SELECT 1
-      FROM %[1]s.chat_message_group AS response
-      JOIN %[1]s.chat_conversations AS conversation
-        ON conversation.id = response.conversation_id
-     WHERE conversation.source = $1
-       AND conversation.meta ->> 'schedule_id' = $2
-       AND response.is_streaming
-)`, schema), TriggerConversationSource, scheduleID.String()).Scan(&active)
+	err := h.pool.QueryRow(ctx, fmt.Sprintf(previousRunActiveSQL, schema), scheduleID.String()).Scan(&active)
 	if err != nil {
 		return false, err
 	}

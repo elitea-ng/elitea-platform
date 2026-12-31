@@ -31,6 +31,7 @@ import (
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/jackc/pgx/v5"
 )
 
 var (
@@ -1382,5 +1383,388 @@ nodes:
 		t.Fatalf("unblocked ScopedAgent agent_native Code visit + intent failed: %v", err)
 	}
 
+	waitNoAdvisoryLocks(t, r.w)
+}
+
+func TestDirectFanoutCodeOn0152Depth1AndNestedRealPathPostgres(t *testing.T) {
+	const rootYAML = `entry_point: each
+state:
+  items: list
+  out: str
+nodes:
+  - id: each
+    type: map
+    worker: shout
+    source: items
+    item: entity
+    index: item_index
+    outputs: [out]
+    max_items: 4
+    transition: gather
+  - id: shout
+    type: code
+    language: python
+    code: '1'
+    input: [entity, item_index]
+    output: [out]
+  - id: gather
+    type: parallel
+    branches: [{id: left, node: par_code}]
+    transition: delegate
+  - id: par_code
+    type: code
+    language: python
+    code: '2'
+    input: []
+    output: [out]
+  - id: delegate
+    type: agent
+    tool: child_pipe
+    transition: END
+`
+	const childYAML = `entry_point: inner_map
+state:
+  items: list
+  out: str
+nodes:
+  - id: inner_map
+    type: map
+    worker: inner_code
+    source: items
+    item: entity
+    index: item_index
+    outputs: [out]
+    max_items: 4
+  - id: inner_code
+    type: code
+    language: python
+    code: '3'
+    input: [entity, item_index]
+    output: [out]
+  - id: inner_unowned
+    type: code
+    language: python
+    code: '4'
+    input: []
+    output: [out]
+    transition: END
+`
+	childApp := objectids.ApplicationIDFromTestNumber(211)
+	childVer := objectids.ApplicationVersionIDFromTestNumber(221)
+	appTool := func(alias string, appID objectids.ApplicationID, verID objectids.ApplicationVersionID) map[string]any {
+		return map[string]any{"type": "application", "toolkit_name": alias, "settings": map[string]any{"application_id": appID, "application_version_id": verID}}
+	}
+	r := newRealPathWorldWithVersion(t, effectsParent, effectsClaim2, 3, rootYAML, []map[string]any{
+		appTool("child_pipe", childApp, childVer),
+	})
+	var project objectids.ProjectID
+	if err := r.w.pool.QueryRow(t.Context(), `SELECT resource_project_id FROM elitea_runtime.execution_jobs WHERE execution_id=$1`, r.claim.ExecutionID).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo, err := NewExecutionChildScopesRepository(r.w.pool, nil, []scope.Purpose{scope.CodeRecovery})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := storage.NewRuntimeSavedChildCatalogSource(scopesRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo = scopesRepo.WithSavedChildCatalog(catalog)
+	sources, err := NewCodeDefinitionSourceAdapter(scopesRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.repo.sources = sources
+
+	var rootSrc scope.SourceDefinition
+	if err := scopesRepo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
+		original, err := readSavedChildClaim(t.Context(), tx, r.claim)
+		if err != nil {
+			return err
+		}
+		rootSrc, err = scopesRepo.readOriginalRootSourceUnderOriginalAccess(t.Context(), tx, original)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rootDigest := rootSrc.Reference.SourceDefinitionSHA256
+	childRaw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": childYAML})
+	childDigest := scope.FrozenDefinitionDigest(project, childApp, childVer, childRaw)
+	if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), r.claim, childApp, childVer, childDigest, childRaw, childRaw); err != nil {
+		t.Fatal(err)
+	}
+
+	submitDirect := func(activation int, thread, nodeID, instructions, cfg, preparedInput, mapNode string, scopeRef scope.Reference) error {
+		scopeBytes, _ := json.Marshal(scopeRef)
+		yamlSHA := code.Digest([]byte(instructions))
+		policy, err := storage.OriginalSavedCodePolicy(instructions, yamlSHA, nodeID)
+		if err != nil {
+			return fmt.Errorf("policy(%s): %w", nodeID, err)
+		}
+		decl, err := storage.MatchOriginalSavedCodeConfiguration(policy, cfg)
+		if err != nil {
+			return fmt.Errorf("match(%s): %w", nodeID, err)
+		}
+		src := "1"
+		switch nodeID {
+		case "par_code":
+			src = "2"
+		case "inner_code":
+			src = "3"
+		}
+		prepared := []byte(fmt.Sprintf(`{"revision":1,"language":"python","source":%q,"input":%s,"image_digest":"sha256:%s","policy_revision":"code-v1","timeout_seconds":10}`, src, preparedInput, strings.Repeat("9", 64)))
+		req := code.VisitRequest{
+			Schema:                        "elitea.sandbox.original-code-visit-request.v1",
+			ActivationID:                  fmt.Sprintf("%064x", 0xd100+activation),
+			NodeID:                        nodeID,
+			GraphThread:                   thread,
+			Step:                          1,
+			Attempt:                       1,
+			NodeDigest:                    hex.EncodeToString(decl.ConfigurationDigest[:]),
+			OwningYAMLSHA256:              yamlSHA,
+			ConfigurationBase64URL:        base64.RawURLEncoding.EncodeToString([]byte(cfg)),
+			PreWorkspacePreparedBase64URL: base64.RawURLEncoding.EncodeToString(prepared),
+			SavedChildScope:               scopeBytes,
+		}
+		visit, err := r.repo.RegisterOriginalCodeVisit(t.Context(), r.claim, req)
+		if err != nil {
+			return fmt.Errorf("visit(%s, map=%s): %w", nodeID, mapNode, err)
+		}
+		meta, err := storage.MatchCodePrepared(decl, []byte(cfg), prepared)
+		if err != nil {
+			return err
+		}
+		intent := code.IntentRequest{
+			Schema:             "elitea.sandbox.original-code-intent-request.v1",
+			OriginalVisit:      visit.OriginalVisit,
+			DispatchActivation: fmt.Sprintf("%064x", 0xe100+activation),
+			RequestDigest:      meta.Fingerprint,
+			SupervisorAudience: realPathAudience,
+			PreparedBase64URL:  base64.RawURLEncoding.EncodeToString(prepared),
+		}
+		_, err = r.repo.RegisterOriginalCodeIntent(t.Context(), r.claim, intent)
+		return err
+	}
+
+	// 1. Depth-1 direct map_item Code on 0152 (admits item + index via MapItemCodeInputPolicy).
+	mapWire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind: "map_item", ParentThreadID: r.root, ChildThreadID: "m1:direct-0",
+			NodeID: "each", OwnedNodeID: "shout", GraphStep: 1, Ordinal: 0,
+			ConfigSHA256: scope.Digest([]byte("cfg")), InputSHA256: scope.Digest([]byte("in")),
+			WorkerSHA256: scope.Digest([]byte("w")), SourceSHA256: scope.Digest([]byte("s")),
+			CatalogSHA256: scope.Digest([]byte("c")), AdmittedThreads: []string{"m1:direct-0"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: rootSrc.Reference.ApplicationID, VersionID: rootSrc.Reference.VersionID, FrozenDefinitionSHA256: rootDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members:  []scope.RequestedMember{{MemberPath: "", ThreadID: "m1:direct-0", FrozenDefinitionSHA256: rootDigest}},
+	})
+	if err != nil {
+		t.Fatalf("root direct map_item Code register: %v", err)
+	}
+	shoutCfg := `{"id":"shout","type":"code","language":"python","code":{"type":"fixed","value":"1"},"input":["entity","item_index"],"output":["out"],"structured_output":false,"debug":false,"transition":null}`
+	if err := submitDirect(1, "m1:direct-0", "shout", rootYAML, shoutCfg, `{"entity":{"k":1},"item_index":0}`, "each", mapWire.Reference()); err != nil {
+		t.Fatalf("root direct map_item Code visit+intent: %v", err)
+	}
+
+	// 2. Depth-1 direct parallel_branch Code on 0152.
+	parWire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind: "parallel_branch", ParentThreadID: r.root, ChildThreadID: "p1:direct-0",
+			NodeID: "gather", OwnedNodeID: "par_code", GraphStep: 2, Ordinal: 0,
+			ConfigSHA256: scope.Digest([]byte("pcfg")), InputSHA256: scope.Digest([]byte("pin")),
+			BranchesSHA256: scope.Digest([]byte("pbr")), CatalogSHA256: scope.Digest([]byte("pcat")),
+			AdmittedThreads: []string{"p1:direct-0"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: rootSrc.Reference.ApplicationID, VersionID: rootSrc.Reference.VersionID, FrozenDefinitionSHA256: rootDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members:  []scope.RequestedMember{{MemberPath: "", ThreadID: "p1:direct-0", FrozenDefinitionSHA256: rootDigest}},
+	})
+	if err != nil {
+		t.Fatalf("root direct parallel_branch Code register: %v", err)
+	}
+	parCfg := `{"id":"par_code","type":"code","language":"python","code":{"type":"fixed","value":"2"},"input":[],"output":["out"],"structured_output":false,"debug":false,"transition":null}`
+	if err := submitDirect(2, "p1:direct-0", "par_code", rootYAML, parCfg, `{}`, "", parWire.Reference()); err != nil {
+		t.Fatalf("root direct parallel_branch Code visit+intent: %v", err)
+	}
+
+	// 3. Nested direct map_item Code inside S1 (agent_graph) -> S2 (map_item).
+	s1Thread := r.root + "/delegate"
+	batch, call, argsDigest := "batch-del", "call-del", scope.Digest([]byte("args-del"))
+	lineage, _ := json.Marshal(struct {
+		Schema    string `json:"schema"`
+		Batch     string `json:"original_batch_event_id"`
+		Ordinal   uint32 `json:"original_ordinal"`
+		Call      string `json:"parent_call_id"`
+		Tool      string `json:"tool_name"`
+		Arguments string `json:"arguments_digest"`
+	}{"elitea.pipeline.tool-call.v1", batch, 1, call, storage.SavedApplicationCallName(childApp, childVer), argsDigest})
+	s1Wire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind: "agent_graph", ParentThreadID: r.root, ChildThreadID: s1Thread,
+			NodeID: "delegate", GraphStep: 3, Ordinal: 1,
+			OriginalInvocationID: "inv-del", OriginalCallID: call,
+			OriginalBatchSHA256:    scope.Digest([]byte(batch)),
+			OriginalLineageWireB64: base64.StdEncoding.EncodeToString(lineage),
+			InputSHA256:            argsDigest,
+			CatalogSHA256:          scope.Digest([]byte("cat-del")),
+			AdmittedThreads:        []string{s1Thread},
+		},
+		Selected: scope.SavedSelector{ApplicationID: childApp, VersionID: childVer, FrozenDefinitionSHA256: childDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members:  []scope.RequestedMember{{MemberPath: "", ThreadID: s1Thread, FrozenDefinitionSHA256: childDigest}},
+	})
+	if err != nil {
+		t.Fatalf("S1 delegate register: %v", err)
+	}
+	s1Ref := s1Wire.Reference()
+	s2Wire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &s1Ref,
+		Family: scope.OriginalFamily{
+			Kind: "map_item", ParentThreadID: s1Thread, ChildThreadID: "m1:nested-0",
+			NodeID: "inner_map", OwnedNodeID: "inner_code", GraphStep: 4, Ordinal: 0,
+			ConfigSHA256: scope.Digest([]byte("ncfg")), InputSHA256: scope.Digest([]byte("nin")),
+			WorkerSHA256: scope.Digest([]byte("nw")), SourceSHA256: scope.Digest([]byte("ns")),
+			CatalogSHA256: scope.Digest([]byte("ncat")), AdmittedThreads: []string{"m1:nested-0"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: childApp, VersionID: childVer, FrozenDefinitionSHA256: childDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members:  []scope.RequestedMember{{MemberPath: "", ThreadID: "m1:nested-0", FrozenDefinitionSHA256: childDigest}},
+	})
+	if err != nil {
+		t.Fatalf("S2 nested direct map_item Code register: %v", err)
+	}
+	innerCfg := `{"id":"inner_code","type":"code","language":"python","code":{"type":"fixed","value":"3"},"input":["entity","item_index"],"output":["out"],"structured_output":false,"debug":false,"transition":null}`
+	if err := submitDirect(3, "m1:nested-0", "inner_code", childYAML, innerCfg, `{"entity":"ok","item_index":0}`, "inner_map", s2Wire.Reference()); err != nil {
+		t.Fatalf("S2 nested direct map_item Code visit+intent: %v", err)
+	}
+
+	// 4. Negative: unowned sibling node rejected by S2 direct scope.
+	unownedCfg := `{"id":"inner_unowned","type":"code","language":"python","code":{"type":"fixed","value":"4"},"input":[],"output":["out"],"structured_output":false,"debug":false,"transition":"END"}`
+	if err := submitDirect(4, "m1:nested-0", "inner_unowned", childYAML, unownedCfg, `{}`, "", s2Wire.Reference()); !refusedRegistration(err) {
+		t.Fatalf("unowned sibling under S2 direct scope got %v, want refusal", err)
+	}
+	waitNoAdvisoryLocks(t, r.w)
+}
+
+func TestPostgresSavedChildNestedCatalogLockOrderHasZeroDeadlocks(t *testing.T) {
+	const rootYAML = `entry_point: delegate
+nodes:
+  - id: delegate
+    type: agent
+    tool: child_pipe
+    transition: END
+`
+	const childYAML = `entry_point: inner_code
+nodes:
+  - id: inner_code
+    type: code
+    language: python
+    code: '1'
+    input: []
+    output: [out]
+    transition: END
+`
+	childApp := objectids.ApplicationIDFromTestNumber(231)
+	childVer := objectids.ApplicationVersionIDFromTestNumber(241)
+	r := newRealPathWorldWithVersion(t, effectsParent, effectsClaim2, 3, rootYAML, []map[string]any{
+		{"type": "application", "toolkit_name": "child_pipe", "settings": map[string]any{"application_id": childApp, "application_version_id": childVer}},
+	})
+	var project objectids.ProjectID
+	if err := r.w.pool.QueryRow(t.Context(), `SELECT resource_project_id FROM elitea_runtime.execution_jobs WHERE execution_id=$1`, r.claim.ExecutionID).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo, err := NewExecutionChildScopesRepository(r.w.pool, nil, []scope.Purpose{scope.CodeRecovery})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := storage.NewRuntimeSavedChildCatalogSource(scopesRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo = scopesRepo.WithSavedChildCatalog(catalog)
+
+	childRaw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": childYAML})
+	childDigest := scope.FrozenDefinitionDigest(project, childApp, childVer, childRaw)
+	if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), r.claim, childApp, childVer, childDigest, childRaw, childRaw); err != nil {
+		t.Fatal(err)
+	}
+
+	const iterations = 40
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errCh := make(chan error, iterations*2)
+	toolName := storage.SavedApplicationCallName(childApp, childVer)
+
+	// Contender 1: RegisterSavedChild for an uncached child pipeline so Phase 2
+	// invokes ReadFrozenSavedChildVersion in its own pooled Serializable tx.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < iterations; i++ {
+			batch := fmt.Sprintf("lock-batch-%d", i)
+			call := fmt.Sprintf("lock-call-%d", i)
+			argsDigest := scope.Digest([]byte(fmt.Sprintf("lock-args-%d", i)))
+			lineage, _ := json.Marshal(struct {
+				Schema    string `json:"schema"`
+				Batch     string `json:"original_batch_event_id"`
+				Ordinal   uint32 `json:"original_ordinal"`
+				Call      string `json:"parent_call_id"`
+				Tool      string `json:"tool_name"`
+				Arguments string `json:"arguments_digest"`
+			}{"elitea.pipeline.tool-call.v1", batch, 1, call, toolName, argsDigest})
+			childThread := r.root + "/delegate"
+			if _, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+				SchemaVersion: scope.Schema,
+				Family: scope.OriginalFamily{
+					Kind: "agent_graph", ParentThreadID: r.root, ChildThreadID: childThread,
+					NodeID: "delegate", GraphStep: uint64(i + 1), Ordinal: 1,
+					OriginalInvocationID: fmt.Sprintf("inv-%d", i), OriginalCallID: call,
+					OriginalBatchSHA256:    scope.Digest([]byte(batch)),
+					OriginalLineageWireB64: base64.StdEncoding.EncodeToString(lineage),
+					InputSHA256:            argsDigest,
+					CatalogSHA256:          scope.Digest([]byte(fmt.Sprintf("cat-%d", i))),
+					AdmittedThreads:        []string{childThread},
+				},
+				Selected: scope.SavedSelector{ApplicationID: childApp, VersionID: childVer, FrozenDefinitionSHA256: childDigest},
+				Purposes: []scope.Purpose{scope.CodeRecovery},
+				Members:  []scope.RequestedMember{{MemberPath: "", ThreadID: childThread, FrozenDefinitionSHA256: childDigest}},
+			}); err != nil {
+				errCh <- fmt.Errorf("iter %d RegisterSavedChild: %w", i, err)
+				return
+			}
+		}
+	}()
+
+	// Contender 2: codeAccessSQL (FOR UPDATE OF j,c,ws,command) on the same run.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < iterations; i++ {
+			err := r.repo.shared.WithinTx(t.Context(), pgx.TxOptions{IsoLevel: pgx.Serializable, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+				var a codeAccess
+				return tx.QueryRow(t.Context(), codeAccessSQL, r.claim.ClaimID, r.claim.ExecutionID, int64(r.claim.Generation), effectsWorkload, r.claim.FenceToken, "RUNNING").Scan(
+					&a.tenant, &a.project, &a.projection, &a.actor, &a.response, &a.inputBundle, &a.peer, &a.attempt, &a.epoch, &a.desired, &a.mode, &a.input, &a.digest, &a.now, &a.lease, &a.deadline,
+				)
+			})
+			if err != nil {
+				errCh <- fmt.Errorf("iter %d codeAccessSQL: %w", i, err)
+				return
+			}
+		}
+	}()
+
+	close(start)
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
 	waitNoAdvisoryLocks(t, r.w)
 }

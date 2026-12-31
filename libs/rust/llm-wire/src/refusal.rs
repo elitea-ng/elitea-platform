@@ -16,12 +16,16 @@ use serde_json::Value;
 /// Which ceiling a 402 names. Only a `budget_exceeded` error is a budget
 /// refusal of this platform; its `scope` decides, and an older gateway that
 /// sends no scope is known by `code: member_budget_exceeded`. A provider's
-/// own quota refusal (no scope, or another scope) is
-/// [`BudgetScope::Unscoped`].
+/// own quota refusal names itself: the gateway sends `scope: "provider"`
+/// ([`BudgetScope::Provider`]); an older gateway sends no scope, and that,
+/// like any other scope, is [`BudgetScope::Unscoped`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetScope {
     Member,
     Project,
+    /// The model provider's own quota or billing refused the call; no
+    /// ceiling of this platform did.
+    Provider,
     Unscoped,
 }
 
@@ -43,6 +47,7 @@ pub fn budget_scope(body: &[u8]) -> BudgetScope {
                 Some(BudgetScope::Member)
             }
             (Some("project"), _) => Some(BudgetScope::Project),
+            (Some("provider"), _) => Some(BudgetScope::Provider),
             _ => None,
         }
     };
@@ -199,6 +204,7 @@ impl Refusal {
             Self::RateLimited => "model_gateway.rate_limited",
             Self::BudgetExhausted(BudgetScope::Member) => "model_gateway.member_budget_exhausted",
             Self::BudgetExhausted(BudgetScope::Project) => "model_gateway.project_budget_exhausted",
+            Self::BudgetExhausted(BudgetScope::Provider) => "model_gateway.provider_quota_refused",
             Self::BudgetExhausted(BudgetScope::Unscoped) => "model_gateway.budget_exhausted",
             Self::Conflict => "model_gateway.conflict",
             Self::Unavailable => "model_gateway.unavailable",
@@ -478,7 +484,23 @@ mod tests {
         );
         assert_eq!(
             scope(r#"{"error":{"type":"budget_exceeded","scope":"provider"}}"#),
+            BudgetScope::Provider
+        );
+        // A scope this build does not know is unscoped, as no scope is.
+        assert_eq!(
+            scope(r#"{"error":{"type":"budget_exceeded","scope":"team"}}"#),
             BudgetScope::Unscoped
+        );
+        assert_eq!(
+            scope(r#"{"error":{"type":"insufficient_quota","scope":"provider"}}"#),
+            BudgetScope::Unscoped
+        );
+        assert_eq!(
+            refusal_code(
+                402,
+                br#"{"error":{"type":"budget_exceeded","scope":"provider"}}"#
+            ),
+            "model_gateway.provider_quota_refused"
         );
         assert_eq!(
             scope(r#"{"error":{"type":"insufficient_quota","scope":"member"}}"#),

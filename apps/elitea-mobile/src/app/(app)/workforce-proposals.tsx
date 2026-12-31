@@ -1,7 +1,6 @@
-import { RefreshControl } from 'react-native';
 
 import { proposalsErrorText, useMarketplaceProposals } from '@/api/queries/workforce';
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { MarketplaceProposalsView } from '@/features/workforce/MarketplaceProposalsView';
 import { useWorkforceAvailable } from '@/features/workforce/useWorkforceAvailable';
 import { useShareOut } from '@/security/policy';
@@ -14,7 +13,6 @@ import { useWorkspaceInfo } from '@/state/workspaceInfo';
  * agent manager's list (the server answers 403 to anyone else).
  */
 export default function WorkforceProposalsScreen() {
-  const { colors } = useDesign();
   const projectId = useSession((s) => s.projectId);
   const workspace = useWorkspaceInfo();
   const supported = useWorkforceAvailable();
@@ -31,7 +29,7 @@ export default function WorkforceProposalsScreen() {
       rows={proposals.data ?? []}
       selectable={selectable}
       onRetry={() => void proposals.refetch()}
-      refreshControl={<RefreshControl refreshing={proposals.isRefetching} onRefresh={() => void proposals.refetch()} tintColor={colors.accent} />}
+      refreshControl={<PullRefresh refetch={proposals.refetch} />}
     />
   );
 }

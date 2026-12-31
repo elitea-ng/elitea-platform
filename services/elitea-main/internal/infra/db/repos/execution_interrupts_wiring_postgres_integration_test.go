@@ -119,22 +119,67 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key).Scan(&
 	}
 }
 
+func TestFrameIngestAcceptsOrderedMultiMemberCard(t *testing.T) {
+	h := newInterruptHarnessIn(t, auditedProject)
+	response := h.newResponse()
+	outerCallID := "fo1_" + strings.Repeat("11", 32)
+	innerCallID := "fo1_" + strings.Repeat("ab", 32)
+	key, nested := h.card("fanout-interrupt-card-v1.json", func(c map[string]any) {
+		c["parent_agent_name"] = "Inner"
+		c["parent_agent_call_id"] = innerCallID
+		c["parent_agent_path"] = []any{
+			map[string]any{"call_id": outerCallID, "name": "Outer", "sibling_ordinal": 2},
+			map[string]any{"call_id": innerCallID, "name": "Inner", "sibling_ordinal": 1},
+		}
+	})
+	if err := h.ingest(h.pendingFrame(response, nested, nil)); err != nil {
+		t.Fatalf("ordered multi-member card refused: %v", err)
+	}
+	var frontier []byte
+	var state string
+	if err := h.pool.QueryRow(t.Context(), `SELECT state, frontier::text FROM elitea_runtime.execution_interrupts
+WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key).Scan(&state, &frontier); err != nil {
+		t.Fatal(err)
+	}
+	if state != "PENDING" || !strings.Contains(string(frontier), `"child_thread": "`+innerCallID+`"`) || !strings.Contains(string(frontier), `"ordinal": 1`) {
+		t.Fatalf("unexpected nested frontier: state=%s frontier=%s", state, frontier)
+	}
+}
+
 func TestFrameIngestRefusesWhatIsNotAMemberCard(t *testing.T) {
 	h := newInterruptHarnessIn(t, auditedProject)
 	response := h.newResponse()
 	other := h.newResponse()
 	_, coordinator := h.card("fanout-interrupt-card-v1.coordinator.json", nil)
 	_, member := h.card("fanout-interrupt-card-v1.json", nil)
-	_, twoMembers := h.card("fanout-interrupt-card-v1.json", func(c map[string]any) {
+	_, leafMismatch := h.card("fanout-interrupt-card-v1.json", func(c map[string]any) {
+		callID := "fo1_" + strings.Repeat("ab", 32)
 		path := c["parent_agent_path"].([]any)
-		c["parent_agent_path"] = append(path, map[string]any{"call_id": "fo1_" + strings.Repeat("ab", 32), "name": "Second", "sibling_ordinal": 1})
+		c["parent_agent_path"] = append(path, map[string]any{"call_id": callID, "name": "Second", "sibling_ordinal": 2})
+		c["parent_agent_call_id"] = callID
+		c["parent_agent_name"] = "Second"
+	})
+	_, duplicateMember := h.card("fanout-interrupt-card-v1.json", func(c map[string]any) {
+		path := c["parent_agent_path"].([]any)
+		first := path[0].(map[string]any)["call_id"].(string)
+		c["parent_agent_path"] = append(path, map[string]any{"call_id": first, "name": "Dup", "sibling_ordinal": 1})
+		c["parent_agent_call_id"] = first
+		c["parent_agent_name"] = "Dup"
+	})
+	_, coordWithMember := h.card("fanout-interrupt-card-v1.coordinator.json", func(c map[string]any) {
+		callID := "fo1_" + strings.Repeat("cd", 32)
+		c["parent_agent_path"] = []any{map[string]any{"call_id": callID, "name": "Outer", "sibling_ordinal": 1}}
+		c["parent_agent_call_id"] = callID
+		c["parent_agent_name"] = "Outer"
 	})
 	wrongMessage := h.pendingFrame(response, member, nil)
 	wrongMessage.BrowserData = bytes.Replace(wrongMessage.BrowserData, []byte(response), []byte(other), 1)
 	for name, frame := range map[string]outputapp.NodeEventFrame{
 		"coordinator card until root pauses move": h.pendingFrame(response, coordinator, nil),
 		"legacy pause member on the same frame":   h.pendingFrame(response, member, map[string]any{"hitl_interrupts": []any{}}),
-		"two member tiers":                        h.pendingFrame(response, twoMembers, nil),
+		"leaf member ordinal mismatch":            h.pendingFrame(response, leafMismatch, nil),
+		"duplicate member call id":                h.pendingFrame(response, duplicateMember, nil),
+		"fo1 tier on coordinator card":            h.pendingFrame(response, coordWithMember, nil),
 		"another response's message id":           wrongMessage,
 		"invalid card":                            h.pendingFrame(response, []byte(`{"schema":"elitea.pipeline.fanout-interrupt-card.v1"}`), nil),
 	} {

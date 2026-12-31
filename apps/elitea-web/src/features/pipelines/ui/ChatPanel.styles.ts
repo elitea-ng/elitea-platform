@@ -24,7 +24,7 @@ export const legacyContainerSx = (isSmallWindow: boolean, collapsed: boolean, di
   display: display ?? 'flex',
   flexDirection: 'row',
   boxSizing: 'border-box',
-  gap: '0.75rem',
+  gap: 1.5,
 });
 
 export const resizeHandleSx: SxProps<Theme> = (theme: Theme) => ({
@@ -46,11 +46,11 @@ export const resizeHandleSx: SxProps<Theme> = (theme: Theme) => ({
     width: '0.1875rem',
     height: '2rem',
     borderRadius: theme.vars.shape.radiusSm,
-    backgroundColor: theme.vars.palette.border.lines,
+    backgroundColor: theme.vars.palette.role.border,
     transition: 'background-color 0.15s ease',
   },
   '&:hover::after': {
-    backgroundColor: theme.vars.palette.primary.main,
+    backgroundColor: theme.vars.palette.role.primary,
   },
 });
 
@@ -65,7 +65,7 @@ export const chatContentSx = (isSmallWindow: boolean): SxProps<Theme> => ({
   flex: 1,
   minHeight: 0,
   overflowY: isSmallWindow ? 'visible' : 'auto',
-  gap: '0.75rem',
+  gap: 1.5,
   boxSizing: 'border-box',
 });
 
@@ -73,10 +73,10 @@ export const topBarSx = (isSmallWindow: boolean, hidden: boolean, isOnDemand: bo
   display: !hidden ? 'flex' : 'none',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '0.5rem',
+  gap: 1,
   width: '100%',
   minHeight: '1.75rem',
-  marginTop: isOnDemand ? '0.25rem' : undefined,
+  marginTop: isOnDemand ? 0.5 : undefined,
   paddingLeft: isOnDemand || isSmallWindow ? '0' : '2.25rem',
 });
 
@@ -85,13 +85,13 @@ export const controlsContainerSx = (isSmallWindow: boolean, hasActiveConversatio
   flex: 1,
   alignItems: 'center',
   justifyContent: 'flex-end',
-  marginRight: !isSmallWindow && hasActiveConversationId ? '0.25rem' : '0',
-  gap: '0.5rem',
+  marginRight: !isSmallWindow && hasActiveConversationId ? 0.5 : '0',
+  gap: 1,
 });
 
 export const closeDividerSx: SxProps<Theme> = (theme: Theme) => ({
-  marginY: '0.25rem',
-  borderColor: theme.vars.palette.border.lines,
+  marginY: 0.5,
+  borderColor: theme.vars.palette.role.border,
 });
 
 export const closeButtonSx: SxProps<Theme> = (theme: Theme) => ({

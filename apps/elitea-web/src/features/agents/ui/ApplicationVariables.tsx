@@ -90,7 +90,6 @@ export function ApplicationVariables({ variables, onChangeVariable, sx }: Applic
           <Box sx={listSx}>
             <Typography
               variant="bodySmall"
-              color="text.secondary"
             >
               {/*
                 No literal double braces in this copy on purpose: i18next
@@ -135,6 +134,6 @@ const accordionSx: SxProps<Theme> = (theme: Theme) => ({
 const listSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.75rem',
-  marginTop: '0.5rem',
+  gap: 1.5,
+  marginTop: 1,
 };

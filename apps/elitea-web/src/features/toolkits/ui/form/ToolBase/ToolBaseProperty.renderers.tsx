@@ -44,7 +44,7 @@ const infoIconWrapperSx = {
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  marginLeft: '0.25rem',
+  marginLeft: 0.5,
   verticalAlign: 'middle',
   marginBottom: '0.35rem',
 };
@@ -142,9 +142,9 @@ export function ObjectField({
   );
 }
 
-const objectFieldBoxSx = { padding: '0 0.75rem', marginTop: '1rem' };
-const objectFieldLabelSx = { display: 'inline-flex', alignItems: 'center', marginBottom: '0.5rem' };
-const accordionContainerSx = { display: 'flex', flexDirection: 'column' as const, marginTop: '0.5rem' };
+const objectFieldBoxSx = { py: 0, px: 1.5, marginTop: 2 };
+const objectFieldLabelSx = { display: 'inline-flex', alignItems: 'center', marginBottom: 1 };
+const accordionContainerSx = { display: 'flex', flexDirection: 'column' as const, marginTop: 1 };
 
 export interface BooleanFieldProps {
   readonly checked: boolean;
@@ -182,7 +182,7 @@ export function BooleanField({ checked, label, description, required, disabled, 
   );
 }
 
-const checkboxBoxSx = { marginTop: '0.75rem', marginBottom: '0.75rem' };
+const checkboxBoxSx = { marginTop: 1.5, marginBottom: 1.5 };
 const formControlLabelSx = { height: '2rem', marginLeft: 0 };
 const checkboxLabelSx = { display: 'inline-flex', alignItems: 'center' };
 
@@ -231,7 +231,7 @@ export function EnumSelectField({ label, description, required, value, options, 
 
 const enumFieldContainerSx = { position: 'relative' as const };
 const enumInfoIconSx = { position: 'absolute' as const, top: '0.5rem', right: '0.5rem' };
-const selectSx = { marginTop: '0.5rem' };
+const selectSx = { marginTop: 1 };
 
 export interface CodeLanguageFieldProps {
   readonly label: string;

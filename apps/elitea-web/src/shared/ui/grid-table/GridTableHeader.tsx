@@ -34,10 +34,10 @@ export interface GridTableHeaderProps<Row> {
 /**
  * The header bar of a `GridTable`. Ported from
  * `apps/elitea-ui/src/[fsd]/entities/grid-table/ui/GridTableHeader.jsx`:
- * a `2.25rem` bar on `role.hover` with a `role.border` outline, `labelMedium`
- * labels and a short divider between the cells.
+ * a `2.25rem` header with `labelMedium` labels.
  *
  * Deviations from the baseline:
+ *  - No fill, outline or dividers: one `role.border` rule under the header.
  *  - The sort control is a real button and the cell carries `aria-sort`, so
  *    the keyboard sorts and a screen reader hears the order.
  *  - The sort icon says the direction (issue 2050, as `EntityListHeaderCell`
@@ -69,7 +69,7 @@ export function GridTableHeader<Row>({
             />
           </Box>
         )}
-        {columns.map((column, index) => {
+        {columns.map((column) => {
           const active = sort?.field === column.field;
           const sortable = column.sortable === true && onSort !== undefined;
           const ariaSort = sortable ? ariaSortOf(active ? sort?.direction : undefined) : undefined;
@@ -86,7 +86,7 @@ export function GridTableHeader<Row>({
               scope="col"
               aria-sort={ariaSort}
               data-testid={testIdPrefix === undefined ? undefined : `${testIdPrefix}-column-header-${column.field}`}
-              sx={headerCellSx(column.align === 'right', index < columns.length - 1)}
+              sx={headerCellSx(column.align === 'right')}
             >
               {sortable ? (
                 <Box
@@ -138,9 +138,7 @@ function headerSx(gridTemplateColumns: string): SxProps<Theme> {
     alignItems: 'stretch',
     width: '100%',
     minHeight: TABLE_HEADER_HEIGHT,
-    backgroundColor: theme.vars.palette.role.hover,
-    border: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
-    borderRadius: theme.vars.shape.radiusMd,
+    borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     overflow: 'hidden',
   });
 }
@@ -152,30 +150,17 @@ const checkboxCellSx: SxProps<Theme> = {
   padding: 0.5,
 };
 
-function headerCellSx(alignEnd: boolean, divided: boolean): SxProps<Theme> {
-  return (theme: Theme) => ({
-    position: 'relative',
+function headerCellSx(alignEnd: boolean): SxProps<Theme> {
+  return {
     display: 'flex',
     alignItems: 'center',
     justifyContent: alignEnd ? 'flex-end' : 'flex-start',
     paddingY: 0.5,
-    // The same start as the cell text under it (a cell is padded 2).
-    paddingX: 2,
+    // The same start as the cell text under it (a cell is padded 1).
+    paddingX: 1,
     minWidth: 0,
     overflow: 'hidden',
-    ...(divided && {
-      '&::after': {
-        content: '""',
-        position: 'absolute',
-        right: 0,
-        top: '50%',
-        transform: 'translateY(-50%)',
-        width: '0.0625rem',
-        height: '1.25rem',
-        backgroundColor: theme.vars.palette.role.border,
-      },
-    }),
-  });
+  };
 }
 
 const sortButtonSx: SxProps<Theme> = (theme: Theme) => ({

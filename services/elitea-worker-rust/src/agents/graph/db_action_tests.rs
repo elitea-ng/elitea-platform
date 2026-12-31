@@ -1927,6 +1927,7 @@ impl ParallelChildCheckpointerFactory for DbFanoutAuthority {
             admitted_threads: BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer: store,
+            parallel_authority: None,
             node_recovery: Some(journals),
             tool_pipelines: None,
         })

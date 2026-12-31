@@ -9,8 +9,9 @@
 //!   families via RAII [`ThreadReservationGuard`] leases. Reservations are
 //!   all-or-nothing and idempotent on overlapping re-admission/replay; settled
 //!   fan-outs release their leases while parked fan-outs pin their threads
-//!   via [`RunFanoutBudget::retain_parked_threads`] for the remainder of the
-//!   in-process run.
+//!   via [`RunFanoutBudget::retain_parked_threads`] or
+//!   [`RunFanoutBudget::retain_parked_occurrence`] until the occurrence settles
+//!   or joins.
 //! - **Global depth tracking:** tracks `fanout_depth` and `composition_depth`
 //!   against [`MAX_AGENT_PATH_TIERS`] (`6`), with an RAII [`DepthGuard`] for
 //!   live active fan-outs.
@@ -56,10 +57,25 @@ struct ActiveCodeDemand {
     lanes: u32,
 }
 
+/// Key identifying one parked fan-out occurrence within a run.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ParkedOccurrenceKey {
+    pub owner_thread: String,
+    pub node_id: String,
+    pub step: u64,
+}
+
+#[derive(Default)]
+struct ParkedOccurrence {
+    child_roots: BTreeSet<String>,
+    live_threads: BTreeSet<String>,
+}
+
 #[derive(Default)]
 struct BudgetState {
     live_threads: BTreeMap<String, usize>,
     parked_threads: BTreeSet<String>,
+    parked_occurrences: BTreeMap<ParkedOccurrenceKey, ParkedOccurrence>,
     open_interrupts: usize,
     active_fanouts: usize,
     max_fanout_depth: usize,
@@ -169,22 +185,203 @@ impl RunFanoutBudget {
         Ok(guards)
     }
 
-    /// Pin a parked fan-out's thread IDs as live for the remainder of this
-    /// in-process run so sibling fan-outs continue to count them against
-    /// [`MAX_CHILD_THREADS`] after the parked node returns. Each valid ID is
-    /// pinned at most once.
-    pub fn retain_parked_threads<'a>(&self, thread_ids: impl IntoIterator<Item = &'a str>) {
+    /// Atomically pin a parked fan-out's thread IDs as live so sibling
+    /// fan-outs continue to count them against [`MAX_CHILD_THREADS`]. Each
+    /// valid ID is pinned at most once. On any invalid ID or cap overflow,
+    /// nothing is mutated.
+    ///
+    /// Returns the number of newly pinned thread IDs.
+    ///
+    /// # Errors
+    ///
+    /// [`RunBudgetError::InvalidThreadId`] for an empty, oversized, or
+    /// control-character ID, or [`RunBudgetError::ChildThreadLimit`] when
+    /// pinning new threads would push live threads past [`MAX_CHILD_THREADS`].
+    pub fn retain_parked_threads<'a>(
+        &self,
+        thread_ids: impl IntoIterator<Item = &'a str>,
+    ) -> Result<usize, RunBudgetError> {
         let mut state = self.lock();
+        let mut to_pin: BTreeSet<String> = BTreeSet::new();
+        let mut new_distinct = 0_usize;
         for thread_id in thread_ids {
-            if !is_valid_thread_id(thread_id) || state.parked_threads.contains(thread_id) {
+            if !is_valid_thread_id(thread_id) {
+                return Err(RunBudgetError::InvalidThreadId);
+            }
+            if state.parked_threads.contains(thread_id) || !to_pin.insert(thread_id.to_owned()) {
                 continue;
             }
-            let already_live = state.live_threads.contains_key(thread_id);
-            if already_live || state.live_threads.len() < MAX_CHILD_THREADS {
-                state.parked_threads.insert(thread_id.to_owned());
-                *state.live_threads.entry(thread_id.to_owned()).or_insert(0) += 1;
+            if !state.live_threads.contains_key(thread_id) {
+                new_distinct = new_distinct.saturating_add(1);
             }
         }
+        if state.live_threads.len().saturating_add(new_distinct) > MAX_CHILD_THREADS {
+            return Err(RunBudgetError::ChildThreadLimit);
+        }
+        let pinned = to_pin.len();
+        for thread_id in to_pin {
+            state.parked_threads.insert(thread_id.clone());
+            *state.live_threads.entry(thread_id).or_insert(0) += 1;
+        }
+        Ok(pinned)
+    }
+
+    /// Release previously pinned parked thread IDs (idempotent on absent or
+    /// duplicate IDs). Never decrements live [`ThreadReservationGuard`] counts.
+    /// Returns the number of pins removed.
+    pub fn unretain_parked_threads<'a>(
+        &self,
+        thread_ids: impl IntoIterator<Item = &'a str>,
+    ) -> usize {
+        let mut state = self.lock();
+        let mut released = 0_usize;
+        for thread_id in thread_ids {
+            if state.parked_threads.remove(thread_id) {
+                decrement_live_thread(&mut state.live_threads, thread_id);
+                released = released.saturating_add(1);
+            }
+        }
+        released
+    }
+
+    /// Atomically pin a parked fan-out occurrence's child roots and live
+    /// threads under `key`. Re-parking the same `key` merges any newly added
+    /// threads without double-counting already-pinned ones. On any error,
+    /// nothing is mutated.
+    ///
+    /// # Errors
+    ///
+    /// [`RunBudgetError::InvalidThreadId`] for an invalid owner, node ID, root,
+    /// or thread ID, or [`RunBudgetError::ChildThreadLimit`] when the
+    /// occurrence table or live thread ledger would exceed
+    /// [`MAX_CHILD_THREADS`].
+    pub fn retain_parked_occurrence(
+        &self,
+        key: ParkedOccurrenceKey,
+        child_roots: impl IntoIterator<Item = String>,
+        live_threads: impl IntoIterator<Item = String>,
+    ) -> Result<usize, RunBudgetError> {
+        if !is_valid_thread_id(&key.owner_thread)
+            || key.node_id.is_empty()
+            || key.node_id.len() > MAX_THREAD_ID_BYTES
+            || key.node_id.chars().any(char::is_control)
+        {
+            return Err(RunBudgetError::InvalidThreadId);
+        }
+        let mut roots_dedup = BTreeSet::new();
+        for root in child_roots {
+            if !is_valid_thread_id(&root) {
+                return Err(RunBudgetError::InvalidThreadId);
+            }
+            roots_dedup.insert(root);
+        }
+        let mut live_dedup = BTreeSet::new();
+        for thread_id in live_threads {
+            if !is_valid_thread_id(&thread_id) {
+                return Err(RunBudgetError::InvalidThreadId);
+            }
+            live_dedup.insert(thread_id);
+        }
+        let mut state = self.lock();
+        let is_new_key = !state.parked_occurrences.contains_key(&key);
+        if is_new_key && state.parked_occurrences.len() >= MAX_CHILD_THREADS {
+            return Err(RunBudgetError::ChildThreadLimit);
+        }
+        let existing_live = state.parked_occurrences.get(&key);
+        let mut to_add = Vec::new();
+        let mut new_distinct = 0_usize;
+        for thread_id in live_dedup {
+            if existing_live.is_some_and(|entry| entry.live_threads.contains(&thread_id)) {
+                continue;
+            }
+            if !state.live_threads.contains_key(&thread_id) {
+                new_distinct = new_distinct.saturating_add(1);
+            }
+            to_add.push(thread_id);
+        }
+        if state.live_threads.len().saturating_add(new_distinct) > MAX_CHILD_THREADS {
+            return Err(RunBudgetError::ChildThreadLimit);
+        }
+        let added_count = to_add.len();
+        {
+            let entry = state.parked_occurrences.entry(key).or_default();
+            entry.child_roots.extend(roots_dedup);
+            for thread_id in &to_add {
+                entry.live_threads.insert(thread_id.clone());
+            }
+        }
+        for thread_id in to_add {
+            *state.live_threads.entry(thread_id).or_insert(0) += 1;
+        }
+        Ok(added_count)
+    }
+
+    /// Release the pinned live threads held by parked occurrence `key`.
+    /// Idempotent when `key` is absent. Returns the number of thread pins
+    /// removed.
+    pub fn unretain_parked_occurrence(&self, key: &ParkedOccurrenceKey) -> usize {
+        let mut state = self.lock();
+        release_parked_occurrence_locked(&mut state, key)
+    }
+
+    /// Find all parked occurrences transitively owned by any thread in
+    /// `ancestor_roots` (matching exact equality or `"{root}/"` prefix so
+    /// sibling IDs sharing a non-delimited prefix never collide).
+    ///
+    /// Does not mutate state; callers unretain matched keys via
+    /// [`Self::unretain_parked_occurrences`] strictly after durable settlement
+    /// commits.
+    #[must_use]
+    pub fn descendant_parked_occurrences(
+        &self,
+        ancestor_roots: &[String],
+    ) -> (Vec<ParkedOccurrenceKey>, Vec<String>) {
+        let state = self.lock();
+        if ancestor_roots.is_empty() || state.parked_occurrences.is_empty() {
+            return (Vec::new(), Vec::new());
+        }
+        let mut frontier: BTreeSet<String> = ancestor_roots.iter().cloned().collect();
+        let mut matched_keys: BTreeSet<ParkedOccurrenceKey> = BTreeSet::new();
+        let mut extra_roots: BTreeSet<String> = BTreeSet::new();
+        loop {
+            let mut progressed = false;
+            for (key, entry) in &state.parked_occurrences {
+                if matched_keys.contains(key) {
+                    continue;
+                }
+                let owned = frontier
+                    .iter()
+                    .any(|root| is_thread_equal_or_descendant(&key.owner_thread, root));
+                if owned {
+                    matched_keys.insert(key.clone());
+                    for root in &entry.child_roots {
+                        extra_roots.insert(root.clone());
+                        if frontier.insert(root.clone()) {
+                            progressed = true;
+                        }
+                    }
+                }
+            }
+            if !progressed {
+                break;
+            }
+        }
+        (
+            matched_keys.into_iter().collect(),
+            extra_roots.into_iter().collect(),
+        )
+    }
+
+    /// Release pinned live threads held by all parked occurrences in `keys`.
+    /// Idempotent on absent or duplicate keys. Returns total thread pins
+    /// removed.
+    pub fn unretain_parked_occurrences(&self, keys: &[ParkedOccurrenceKey]) -> usize {
+        let mut state = self.lock();
+        let mut released = 0_usize;
+        for key in keys {
+            released = released.saturating_add(release_parked_occurrence_locked(&mut state, key));
+        }
+        released
     }
 
     /// Distinct thread IDs currently live (active or parked) in this run.
@@ -400,7 +597,37 @@ fn insert_code_demand(state: &mut BudgetState, items: u32, item_time: Duration, 
 }
 
 fn is_valid_thread_id(thread_id: &str) -> bool {
-    !thread_id.is_empty() && thread_id.len() <= MAX_THREAD_ID_BYTES
+    !thread_id.is_empty()
+        && thread_id.len() <= MAX_THREAD_ID_BYTES
+        && !thread_id.chars().any(char::is_control)
+}
+
+fn decrement_live_thread(live_threads: &mut BTreeMap<String, usize>, thread_id: &str) {
+    if let Some(count) = live_threads.get_mut(thread_id) {
+        if *count <= 1 {
+            live_threads.remove(thread_id);
+        } else {
+            *count -= 1;
+        }
+    }
+}
+
+fn release_parked_occurrence_locked(state: &mut BudgetState, key: &ParkedOccurrenceKey) -> usize {
+    let Some(entry) = state.parked_occurrences.remove(key) else {
+        return 0;
+    };
+    let released = entry.live_threads.len();
+    for thread_id in entry.live_threads {
+        decrement_live_thread(&mut state.live_threads, &thread_id);
+    }
+    released
+}
+
+fn is_thread_equal_or_descendant(candidate: &str, ancestor: &str) -> bool {
+    candidate == ancestor
+        || candidate
+            .strip_prefix(ancestor)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// RAII lease keeping one or more thread IDs live in [`RunFanoutBudget`].
@@ -428,13 +655,7 @@ impl Drop for ThreadReservationGuard {
         }
         let mut state = self.budget.lock();
         for thread in self.threads.drain(..) {
-            if let Some(count) = state.live_threads.get_mut(&thread) {
-                if *count <= 1 {
-                    state.live_threads.remove(&thread);
-                } else {
-                    *count -= 1;
-                }
-            }
+            decrement_live_thread(&mut state.live_threads, &thread);
         }
     }
 }
@@ -623,9 +844,19 @@ mod tests {
         let parked_guard = budget
             .reserve_threads_guarded(parked_ids.iter().map(String::as_str))
             .expect("64 parked threads fit");
-        budget.retain_parked_threads(parked_ids.iter().map(String::as_str));
+        assert_eq!(
+            budget
+                .retain_parked_threads(parked_ids.iter().map(String::as_str))
+                .expect("64 parked threads fit"),
+            64
+        );
         // Pinning again is idempotent (does not double-count or panic).
-        budget.retain_parked_threads(parked_ids.iter().map(String::as_str));
+        assert_eq!(
+            budget
+                .retain_parked_threads(parked_ids.iter().map(String::as_str))
+                .expect("idempotent re-pin"),
+            0
+        );
         drop(parked_guard);
         assert_eq!(budget.thread_count(), 65);
 
@@ -779,5 +1010,147 @@ mod tests {
         drop(wide);
         drop(narrow);
         assert_eq!(budget.active_code_fanouts(), 0);
+    }
+
+    #[test]
+    fn retain_and_unretain_parked_threads_enforce_control_chars_and_atomic_cap() {
+        let budget = Arc::new(RunFanoutBudget::new());
+        assert_eq!(
+            budget
+                .reserve_thread_guarded("bad\nid")
+                .expect_err("control char rejected"),
+            RunBudgetError::InvalidThreadId
+        );
+        assert_eq!(
+            budget
+                .retain_parked_threads(["ok-thread", "bad\x00id"])
+                .expect_err("control char fails atomically"),
+            RunBudgetError::InvalidThreadId
+        );
+        assert_eq!(budget.thread_count(), 0);
+
+        let full: Vec<String> = (0..MAX_CHILD_THREADS).map(|i| format!("t-{i}")).collect();
+        let guard = budget
+            .reserve_threads_guarded(full.iter().map(String::as_str))
+            .expect("129 live threads fit");
+        // Already-live thread pins cleanly at cap without increasing count.
+        assert_eq!(
+            budget
+                .retain_parked_threads(["t-0"])
+                .expect("already-live thread pins at cap"),
+            1
+        );
+        assert_eq!(budget.thread_count(), MAX_CHILD_THREADS);
+        // Unreserved new thread fails atomically at cap (never silently skips).
+        assert_eq!(
+            budget
+                .retain_parked_threads(["t-1", "t-overflow"])
+                .expect_err("130th thread refused atomically"),
+            RunBudgetError::ChildThreadLimit
+        );
+        assert_eq!(budget.thread_count(), MAX_CHILD_THREADS);
+        assert!(!budget.contains_thread("t-overflow"));
+        assert_eq!(
+            budget.unretain_parked_threads(["t-1"]),
+            0,
+            "failed retain must not insert t-1"
+        );
+
+        // Unretain decrements only parked pin; live guard keeps t-0 alive.
+        assert_eq!(budget.unretain_parked_threads(["t-0", "t-0"]), 1);
+        assert_eq!(budget.thread_count(), MAX_CHILD_THREADS);
+        assert!(budget.contains_thread("t-0"));
+        assert_eq!(budget.unretain_parked_threads(["t-0"]), 0);
+
+        // Re-pin t-0 and drop guard: t-0 stays pinned until unretained.
+        assert_eq!(budget.retain_parked_threads(["t-0"]).expect("re-pin"), 1);
+        drop(guard);
+        assert_eq!(budget.thread_count(), 1);
+        assert!(budget.contains_thread("t-0"));
+        assert_eq!(budget.unretain_parked_threads(["t-0"]), 1);
+        assert_eq!(budget.thread_count(), 0);
+    }
+
+    #[test]
+    fn parked_occurrence_lifecycle_and_prefix_safe_transitive_discovery() {
+        let budget = Arc::new(RunFanoutBudget::new());
+        let f1_key = ParkedOccurrenceKey {
+            owner_thread: "root".to_owned(),
+            node_id: "f1".to_owned(),
+            step: 1,
+        };
+        let f2_key = ParkedOccurrenceKey {
+            owner_thread: "p1:abc/agent".to_owned(),
+            node_id: "f2".to_owned(),
+            step: 2,
+        };
+        let f3_key = ParkedOccurrenceKey {
+            owner_thread: "m1:def/agent".to_owned(),
+            node_id: "f3".to_owned(),
+            step: 3,
+        };
+        let sibling_key = ParkedOccurrenceKey {
+            owner_thread: "p1:abcdef/agent".to_owned(),
+            node_id: "sib".to_owned(),
+            step: 2,
+        };
+
+        let guard = budget
+            .reserve_threads_guarded(["p1:abc", "m1:def", "m1:ghi", "p1:abcdef", "m1:sib"])
+            .expect("reserve");
+        assert_eq!(
+            budget
+                .retain_parked_occurrence(
+                    f1_key.clone(),
+                    ["p1:abc".to_owned()],
+                    ["p1:abc".to_owned()]
+                )
+                .expect("park f1"),
+            1
+        );
+        // Re-parking same key merges newly admitted /pt1: thread without double-counting p1:abc.
+        assert_eq!(
+            budget
+                .retain_parked_occurrence(
+                    f1_key.clone(),
+                    ["p1:abc".to_owned()],
+                    ["p1:abc".to_owned(), "p1:abc/pt1:x".to_owned()],
+                )
+                .expect("re-park f1"),
+            1
+        );
+        assert_eq!(budget.thread_count(), 6);
+        budget
+            .retain_parked_occurrence(f2_key.clone(), ["m1:def".to_owned()], ["m1:def".to_owned()])
+            .expect("park f2");
+        budget
+            .retain_parked_occurrence(f3_key.clone(), ["m1:ghi".to_owned()], ["m1:ghi".to_owned()])
+            .expect("park f3");
+        budget
+            .retain_parked_occurrence(
+                sibling_key.clone(),
+                ["m1:sib".to_owned()],
+                ["m1:sib".to_owned()],
+            )
+            .expect("park sibling");
+        drop(guard);
+        // `p1:abcdef` was not pinned by any parked occurrence, so only 5 remain.
+        assert_eq!(budget.thread_count(), 5);
+
+        // Descendant walk from p1:abc finds f2 and f3 transitively, never p1:abcdef.
+        let (keys, roots) = budget.descendant_parked_occurrences(&["p1:abc".to_owned()]);
+        assert_eq!(keys, vec![f3_key.clone(), f2_key.clone()]);
+        assert_eq!(roots, vec!["m1:def".to_owned(), "m1:ghi".to_owned()]);
+        // Walk does not mutate state until Postgres commits.
+        assert_eq!(budget.thread_count(), 5);
+
+        assert_eq!(budget.unretain_parked_occurrences(&keys), 2);
+        assert_eq!(budget.unretain_parked_occurrences(&keys), 0);
+        assert_eq!(budget.thread_count(), 3);
+        assert!(budget.contains_thread("m1:sib"));
+
+        assert_eq!(budget.unretain_parked_occurrence(&f1_key), 2);
+        assert_eq!(budget.unretain_parked_occurrence(&sibling_key), 1);
+        assert_eq!(budget.thread_count(), 0);
     }
 }

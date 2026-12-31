@@ -132,7 +132,7 @@ const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
+    gap: 2,
   },
   section: {
     display: 'flex',
@@ -146,7 +146,7 @@ const styles = {
     width: '48%',
   },
   inputContainer: {
-    padding: '0rem',
-    margin: '0rem',
+    padding: 0,
+    margin: 0,
   },
 };

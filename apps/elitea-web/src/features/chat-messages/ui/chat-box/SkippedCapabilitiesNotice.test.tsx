@@ -23,6 +23,32 @@ describe('skipped capabilities notice', () => {
     expect(notice).toHaveTextContent('4 more not shown.');
   });
 
+  // The Web search module is left out when no provider is usable at the send: the worker's sentence for a toolkit
+  // without its credential would send the person looking for a credential they never chose.
+  it('says "No search provider is connected" for the Web search module, not the credential sentence', () => {
+    const module = { kind: 'toolkit', name: 'web_search', type: 'web', reason_code: 'toolkit.credential_unavailable', reason: 'the credential this toolkit uses was deleted or is not shared with you: select an available credential in the toolkit' };
+    renderWithTheme(<ApplicationAnswer answer={{ ...base, responseMetadata: { skipped_capabilities: { items: [module] } } }} messageId={base.id} />);
+    const notice = screen.getByTestId('skipped-capabilities-notice');
+    expect(notice).toHaveTextContent('Some tools were not available in this reply');
+    expect(notice).toHaveTextContent('Web search: No search provider is connected.');
+    expect(notice).not.toHaveTextContent('credential');
+  });
+
+  it('says the module is not allowed here when the platform or the project does not allow the web toolkit type', () => {
+    const module = { kind: 'toolkit', name: 'web_search_not_allowed', type: 'web', reason_code: 'toolkit.credential_unavailable', reason: 'the credential this toolkit uses was deleted or is not shared with you' };
+    renderWithTheme(<ApplicationAnswer answer={{ ...base, responseMetadata: { skipped_capabilities: { items: [module] } } }} messageId={base.id} />);
+    const notice = screen.getByTestId('skipped-capabilities-notice');
+    expect(notice).toHaveTextContent('Web search: Web search is not allowed in this project.');
+    expect(notice).not.toHaveTextContent('credential');
+    expect(notice).not.toHaveTextContent('No search provider');
+  });
+
+  it('keeps the worker’s sentence for a toolkit of the web type a person attached under another name', () => {
+    const own = { kind: 'toolkit', name: 'my-search', type: 'web', reason_code: 'toolkit.credential_unavailable', reason: 'the credential this toolkit uses was deleted' };
+    renderWithTheme(<ApplicationAnswer answer={{ ...base, responseMetadata: { skipped_capabilities: { items: [own] } } }} messageId={base.id} />);
+    expect(screen.getByTestId('skipped-capabilities-notice')).toHaveTextContent('Toolkit my-search (web): the credential this toolkit uses was deleted.');
+  });
+
   it('names a left-out tool of a built toolkit that the turn called', () => {
     const tool = { kind: 'tool', name: 'github.create_file', type: 'github', reason_code: 'unsupported_tool_selection', reason: 'this tool is not available on this worker yet, so it was left out' };
     const call = { type: 'tool', name: 'create_file', status: 'error', isError: true };

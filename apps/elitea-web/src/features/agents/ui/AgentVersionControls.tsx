@@ -135,7 +135,7 @@ export interface AgentVersionControlsProps {
     | undefined;
 }
 
-const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
+const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
 
 export function AgentVersionControls({
   applicationId,

@@ -201,6 +201,8 @@ func (g *Guard) Transport() *http.Transport {
 	t.DialContext = g.dialContext
 	t.DialTLSContext = nil
 	t.MaxResponseHeaderBytes = MaxResponseHeaderBytes
+	// net/http keeps 2 idle connections per host unless told otherwise.
+	t.MaxIdleConnsPerHost = int(idlePerHost.Load())
 	return t
 }
 

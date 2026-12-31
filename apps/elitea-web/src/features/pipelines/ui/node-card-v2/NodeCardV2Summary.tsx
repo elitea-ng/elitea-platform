@@ -16,15 +16,17 @@ export interface NodeCardV2SummaryProps {
 const rootSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
+  gap: 0.5,
   width: '100%',
   minWidth: 0,
-  padding: '0.75rem 1rem 0',
+  pt: 1.5,
+  px: 2,
+  pb: 0,
   boxSizing: 'border-box',
 };
 
 const notConfiguredSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.warning.main,
+  color: theme.vars.palette.role.warning,
 });
 
 export const NodeCardV2Summary = memo(function NodeCardV2Summary({
@@ -40,11 +42,11 @@ export const NodeCardV2Summary = memo(function NodeCardV2Summary({
         </Typography>
       ) : (
         <>
-          <Typography variant="bodySmall" color="text.secondary" noWrap data-testid="pipeline-node-v2-summary-primary">
+          <Typography variant="bodySmall" noWrap data-testid="pipeline-node-v2-summary-primary">
             {primary || '—'}
           </Typography>
           {secondary ? (
-            <Typography variant="bodySmall" color="text.primary" noWrap data-testid="pipeline-node-v2-summary-secondary">
+            <Typography variant="bodySmall" noWrap data-testid="pipeline-node-v2-summary-secondary">
               {secondary}
             </Typography>
           ) : null}

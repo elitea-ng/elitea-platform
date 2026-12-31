@@ -29,6 +29,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -91,6 +93,10 @@ type Config struct {
 	Interval          time.Duration
 	BatchSize         int
 	MaxBatchesPerPass int
+	// MaxTablesPerPass bounds the tables one pass finishes; 0 means all of
+	// them. A pass that stops at the bound, or at its time limit, resumes after
+	// the last table it finished (see Sweeper.lastKey).
+	MaxTablesPerPass int
 }
 
 // Stats is one pass's result.
@@ -110,6 +116,16 @@ type Sweeper struct {
 	cfg    Config
 	logger *slog.Logger
 	now    func() time.Time
+
+	// lastKey is the sort key of the last table a pass finished. The next pass
+	// starts with the first table after it and wraps around, so that a pass
+	// that is cut short (its time limit, MaxTablesPerPass) does not leave the
+	// tables at the end of the name order without a turn for ever. It is kept
+	// in memory on purpose: a restart starts at the first table, as every pass
+	// did before, and nothing is lost by that (ADR-0078, issue 4876). Held rows
+	// are not touched by the delete, whatever the order.
+	mu      sync.Mutex
+	lastKey string
 }
 
 // New builds a sweeper. A window below MinimumRetentionDays (including 0) is
@@ -158,7 +174,13 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 	if err != nil {
 		return stats, err
 	}
+	tables = s.rotate(tables)
+	finishedTables := 0
 	for _, table := range tables {
+		if s.cfg.MaxTablesPerPass > 0 && finishedTables >= s.cfg.MaxTablesPerPass {
+			stats.Drained = false
+			break
+		}
 		quoted := table.Sanitize()
 		statement := fmt.Sprintf(deleteBatchSQL, quoted, quoted)
 		drained := false
@@ -177,8 +199,46 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 			}
 		}
 		stats.Drained = stats.Drained && drained
+		finishedTables++
+		s.remember(table)
+	}
+	// Every table was finished: the next pass starts at the beginning.
+	if finishedTables == len(tables) {
+		s.remember(nil)
 	}
 	return stats, nil
+}
+
+// tableKey orders the tables: by schema name, as the listing query does. The
+// notification table's schema is "centry".
+func tableKey(table pgx.Identifier) string { return table[0] }
+
+// rotate returns the tables in the order of this pass: the ones after the last
+// finished table first, then the ones up to it.
+func (s *Sweeper) rotate(tables []pgx.Identifier) []pgx.Identifier {
+	sort.SliceStable(tables, func(i, j int) bool { return tableKey(tables[i]) < tableKey(tables[j]) })
+	s.mu.Lock()
+	after := s.lastKey
+	s.mu.Unlock()
+	if after == "" {
+		return tables
+	}
+	start := sort.Search(len(tables), func(i int) bool { return tableKey(tables[i]) > after })
+	if start == 0 || start == len(tables) {
+		return tables
+	}
+	return append(append(make([]pgx.Identifier, 0, len(tables)), tables[start:]...), tables[:start]...)
+}
+
+// remember records the last finished table; nil clears it.
+func (s *Sweeper) remember(table pgx.Identifier) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if table == nil {
+		s.lastKey = ""
+		return
+	}
+	s.lastKey = tableKey(table)
 }
 
 func (s *Sweeper) tables(ctx context.Context) ([]pgx.Identifier, error) {

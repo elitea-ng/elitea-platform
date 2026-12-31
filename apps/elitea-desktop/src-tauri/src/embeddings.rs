@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use elitea_llm_wire::headers::{EXECUTION_HEADER, PROJECT_HEADER};
-use elitea_llm_wire::refusal::{Refusal, refusal_code};
+use elitea_llm_wire::refusal::{BudgetScope, Refusal, refusal_code};
 use elitea_llm_wire::route::EMBEDDINGS_ROUTE;
 use elitea_local_embed::candle_backend::{CandleEmbedder, DevicePreference};
 use elitea_local_embed::catalog::{self, ModelSpec};
@@ -467,6 +467,15 @@ pub async fn embed_remote_with(
             .map_err(|_| remote("the answer was cut off".into()))?;
         if !(200..300).contains(&status) {
             let code = refusal_code(status, &bytes);
+            // The provider's own quota is no budget of the platform: it is not
+            // "the project's budget is used up" and no budget state, so a
+            // person is told to ask an administrator about the provider
+            // account, and the next poll tries again once it is fixed.
+            if code == Refusal::BudgetExhausted(BudgetScope::Provider).code() {
+                return Err(remote(format!(
+                    "the model provider refused the request because of its own quota or billing; ask an administrator to check the provider account (HTTP {status})"
+                )));
+            }
             return Err(match Refusal::from_status(status) {
                 Some(Refusal::BudgetExhausted(_)) => {
                     EmbedError::BudgetExhausted(format!("{code} (HTTP {status})"))
@@ -1151,6 +1160,44 @@ mod tests {
             "a 402 is its own state, not a generic failure: {refused}"
         );
         assert!(matches!(narrow, EmbedError::Shape(_)), "{narrow}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_refusal_by_the_provider_is_no_budget_state() {
+        let server = serve(|_| {
+            Res::json(
+                402,
+                &json!({"error": {"type": "budget_exceeded", "code": "insufficient_quota", "scope": "provider"}}),
+            )
+        })
+        .await;
+        let app = tempfile::tempdir().unwrap();
+        let deps = RemoteDeps {
+            http: SharedHttp::new("test"),
+            credentials: Arc::new(Signed(server.origin.clone())),
+            workspaces: Arc::new(WorkspaceStore::new(app.path().to_owned())),
+            runtime: tokio::runtime::Handle::current(),
+        };
+        let embedder = RemoteEmbedder {
+            deps,
+            project_id: guid(1),
+            model: "m".into(),
+            dim: 4,
+        };
+        let refused =
+            tokio::task::spawn_blocking(move || embedder.embed_documents(&["x"]).err().unwrap())
+                .await
+                .unwrap();
+        assert!(
+            !matches!(refused, EmbedError::BudgetExhausted(_)),
+            "{refused}"
+        );
+        let text = refused.to_string();
+        assert!(
+            text.contains("model provider") && text.contains("provider account"),
+            "{text}"
+        );
+        assert!(!text.contains("budget"), "{text}");
     }
 
     #[test]

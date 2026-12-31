@@ -8178,3 +8178,1635 @@ async fn postgres_a_saved_pipeline_parallel_branch_whose_agent_calls_a_pipeline_
     )
     .await;
 }
+
+// ---------------------------------------------------------------------------
+// Wave C1 (PR 6a) E2E PG18 proofs
+// ---------------------------------------------------------------------------
+
+struct CollectedRun {
+    members: Vec<Value>,
+    card_frames: Vec<Value>,
+    parked_frames: Vec<Value>,
+    nested_texts: Vec<String>,
+}
+
+async fn run_collecting_detailed(
+    mut invocation: AssembledNativeAgentInvocation<PipelineAgentCompletion>,
+) -> Result<CollectedRun, String> {
+    invocation
+        .project_start(timestamp(1))
+        .expect("pipeline browser start");
+    let (mut run, mut projector, completion) = invocation.start().expect("pipeline start");
+    let mut members = Vec::new();
+    let mut card_frames = Vec::new();
+    let mut parked_frames = Vec::new();
+    let mut nested_texts = Vec::new();
+    while let Some(event) = run.next_event().await.map_err(|error| {
+        format!(
+            "{error} {:?} {:?}",
+            error.upstream_code(),
+            error.upstream_message_for_tests()
+        )
+    })? {
+        for frame in projector
+            .project(&event)
+            .map_err(|error| error.to_string())?
+        {
+            let metadata: Value =
+                serde_json::from_slice(&frame.response_metadata).unwrap_or_default();
+            let text = String::from_utf8_lossy(&frame.content).into_owned();
+            if !text.is_empty() {
+                nested_texts.push(text);
+            }
+            let legacy = frame.r#type == "mcp_authorization_required"
+                || (frame.r#type == "agent_hitl_interrupt"
+                    && (metadata.get("fanout_parked_v1").is_none()
+                        || metadata.get("hitl_interrupts").is_some()
+                        || metadata.get("hitl_interrupt").is_some()));
+            assert!(
+                !legacy,
+                "a legacy pause frame inside a fan-out: {} {metadata}",
+                frame.r#type
+            );
+            if frame.r#type == "agent_interrupt_pending" {
+                card_frames.push(metadata);
+            } else if frame.r#type == "agent_hitl_interrupt" {
+                parked_frames.push(metadata);
+            } else if frame.r#type == "agent_fanout_member" {
+                members.push(metadata["fanout_member_status_v1"].clone());
+            }
+        }
+    }
+    completion
+        .select()
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(CollectedRun {
+        members,
+        card_frames,
+        parked_frames,
+        nested_texts,
+    })
+}
+
+fn is_valid_fo1_call_id(call_id: &str) -> bool {
+    let Some(hex_part) = call_id.strip_prefix("fo1_") else {
+        return false;
+    };
+    hex_part.len() == 64
+        && hex_part
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn assert_card_fo1_hierarchy(card: &Value, expected_fo1_tiers: usize) {
+    let path = card["parent_agent_path"]
+        .as_array()
+        .expect("parent_agent_path array");
+    assert!(
+        path.len() <= elitea_agent_runtime::graph::fanout_budget::MAX_AGENT_PATH_TIERS,
+        "path exceeds MAX_AGENT_PATH_TIERS: {path:?}"
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    let mut fo1_tiers = Vec::new();
+    for tier in path {
+        let call_id = tier["call_id"].as_str().expect("tier call_id");
+        if call_id.starts_with("fo1_") {
+            assert!(
+                is_valid_fo1_call_id(call_id),
+                "malformed fo1_ call_id: {call_id}"
+            );
+            assert!(
+                seen.insert(call_id.to_owned()),
+                "duplicate fo1_ call_id in path: {path:?}"
+            );
+            let ordinal = tier["sibling_ordinal"]
+                .as_u64()
+                .expect("fo1_ tier sibling_ordinal");
+            assert!(
+                (1..=elitea_agent_runtime::graph::fanout_budget::MAX_FANOUT_ORDINAL as u64)
+                    .contains(&ordinal),
+                "sibling_ordinal out of range: {ordinal}"
+            );
+            fo1_tiers.push((call_id.to_owned(), ordinal));
+        }
+    }
+    assert_eq!(
+        fo1_tiers.len(),
+        expected_fo1_tiers,
+        "expected {expected_fo1_tiers} fo1_ tiers, got {path:?}"
+    );
+    let member_ordinal = card["fanout_v1"]["ordinal"]
+        .as_u64()
+        .expect("fanout_v1 ordinal");
+    let leaf = path.last().expect("non-empty path");
+    assert_eq!(
+        fo1_tiers.last().map(|(_, ordinal)| *ordinal),
+        Some(member_ordinal),
+        "leaf sibling_ordinal must match fanout_v1.ordinal: {card}"
+    );
+    assert_eq!(card["parent_agent_call_id"], leaf["call_id"]);
+    assert_eq!(card["parent_agent_name"], leaf["name"]);
+}
+
+fn nested_parallel_outer_request() -> super::super::request::AgentExecutionRequest {
+    let mut request = mixed_request("continue");
+    let yaml = "state:\n  left: str\n  right: str\n  joined: list\n  messages: list\nentry_point: outer_gather\nnodes:\n  - id: outer_gather\n    type: parallel\n    branches: [{id: left, node: left_call}, {id: right, node: right_call}]\n    max_concurrency: 1\n    wait: all\n    on_error: continue\n    output: [joined]\n    transition: END\n  - id: left_call\n    type: agent\n    tool: release-agent\n    input_mapping:\n      task: {type: fixed, value: 'Run nested parallel'}\n    output: [left]\n  - id: right_call\n    type: agent\n    tool: direct-flow\n    input_mapping:\n      task: {type: fixed, value: 'Run answering sibling'}\n    output: [right]\n";
+    request.payload.application["version_details"]["instructions"] = json!(yaml);
+    request
+}
+
+fn nested_parallel_outer_wake() -> super::super::request::AgentExecutionRequest {
+    let mut request = nested_parallel_outer_request();
+    request.payload.user_input = super::super::request::UserInput::Text(String::new());
+    request.payload.meta.insert(
+        crate::agents::graph::fanout_wake::FANOUT_WAKE_META_KEY.to_owned(),
+        json!({"schema": "elitea.pipeline.fanout-wake.v1",
+            "response_message_id": "10000000-0000-4000-8000-000000000043",
+            "decision_revision": 1,
+            "parked_execution_id": EXECUTION,
+            "parked_generation": GENERATION}),
+    );
+    request
+}
+
+fn nested_inner_parallel_pipeline() -> Value {
+    json!({
+        "agent_type": "pipeline",
+        "instructions": "state:\n  input: str\n  messages: list\n  alpha: str\n  beta: str\n  joined: list\nentry_point: inner_gather\nnodes:\n  - id: inner_gather\n    type: parallel\n    branches: [{id: alpha, node: ask_alpha}, {id: beta, node: say_beta}]\n    max_concurrency: 1\n    wait: all\n    on_error: continue\n    output: [joined]\n    transition: END\n  - id: ask_alpha\n    type: llm\n    input_mapping:\n      task: {type: fixed, value: 'ASK-ALPHA'}\n    input: [messages]\n    output: [alpha]\n    tool_names:\n      ask_user: [\"ask_user\"]\n  - id: say_beta\n    type: llm\n    input_mapping:\n      task: {type: fixed, value: 'SAY-BETA'}\n    input: [messages]\n    output: [beta]\n",
+        "meta": {"internal_tools": ["ask_user"]},
+        "variables": [],
+        "tools": [],
+        "llm_settings": null
+    })
+}
+
+async fn latest_joined_for_like(pool: &sqlx::PgPool, pattern: &str) -> Option<Vec<Value>> {
+    let state = sqlx::query_scalar::<_, String>(
+        "SELECT state FROM elitea_runtime.agent_graph_checkpoints \
+         WHERE thread_id LIKE $1 AND state LIKE '%\"joined\"%' \
+         ORDER BY save_ordinal DESC LIMIT 1",
+    )
+    .bind(pattern)
+    .fetch_optional(pool)
+    .await
+    .expect("read joined checkpoint")?;
+    let state: Value = serde_json::from_str(&state).expect("joined state JSON");
+    state["joined"].as_array().cloned()
+}
+
+fn assert_alpha_paused_beta_ended_with_two_fo1_tiers(parked: &CollectedRun) -> String {
+    assert_eq!(
+        parked.card_frames.len(),
+        1,
+        "outer runner must not emit a duplicate card frame: {:?}",
+        parked.card_frames
+    );
+    assert!(
+        parked
+            .members
+            .iter()
+            .any(|m| m["fanout_v1"]["member"] == "alpha" && m["status"] == "paused"),
+        "{:?}",
+        parked.members
+    );
+    assert!(
+        parked
+            .members
+            .iter()
+            .any(|m| m["fanout_v1"]["member"] == "beta" && m["status"] == "end"),
+        "{:?}",
+        parked.members
+    );
+    let card = &parked.card_frames[0]["interrupt_card_v1"];
+    assert_eq!(card["kind"], "ask_user");
+    assert_eq!(card["fanout_v1"]["member"], "alpha");
+    assert_eq!(card["fanout_v1"]["ordinal"], 1);
+    assert_card_fo1_hierarchy(card, 2);
+    let inner_key = card["interrupt_key"]
+        .as_str()
+        .expect("inner interrupt_key")
+        .to_owned();
+    assert_eq!(parked.parked_frames.len(), 1, "{:?}", parked.parked_frames);
+    let pending_keys: Vec<&str> = parked.parked_frames[0]["fanout_parked_v1"]["pending"]
+        .as_array()
+        .expect("fanout_parked_v1.pending")
+        .iter()
+        .filter_map(|entry| entry["interrupt_key"].as_str())
+        .collect();
+    assert_eq!(pending_keys, vec![inner_key.as_str()]);
+    inner_key
+}
+
+async fn assert_pt1_threads_with_inline_branches(pool: &sqlx::PgPool) -> String {
+    let pt_threads = nested_tool_threads(pool).await;
+    let pt_roots: Vec<&String> = pt_threads
+        .iter()
+        .filter(|thread| {
+            thread.starts_with("p1:")
+                && thread
+                    .split_once("/pt1:")
+                    .is_some_and(|(_, suffix)| !suffix.contains('/'))
+        })
+        .collect();
+    assert_eq!(pt_roots.len(), 1, "pt1 root threads: {pt_threads:?}");
+    let pt_root = pt_roots[0];
+    assert!(
+        pt_threads.contains(&format!("{pt_root}/ask_alpha"))
+            && pt_threads.contains(&format!("{pt_root}/say_beta")),
+        "expected admitted inline LLM branch threads under /pt1:: {pt_threads:?}"
+    );
+    pt_root.clone()
+}
+
+fn assert_direct_fanout_code_registrations(recorded: &RecordedCodeScopeMain) {
+    let regs = recorded
+        .registrations
+        .lock()
+        .expect("registrations lock")
+        .clone();
+    let direct_regs: Vec<(Value, Value)> = regs
+        .iter()
+        .filter(|(wire, _)| {
+            wire["schema_version"]
+                == crate::agents::pipeline::saved_child_scope_provider::SAVED_CHILD_SCOPE_SCHEMA
+                && wire["family"]["kind"] == "parallel_branch"
+        })
+        .cloned()
+        .collect();
+    assert_eq!(
+        direct_regs.len(),
+        2,
+        "expected 2 direct 0152 registrations: {regs:?}"
+    );
+    let mut registered_nodes = std::collections::BTreeSet::new();
+    let mut registered_refs = std::collections::BTreeSet::new();
+    for (wire, scope_ref) in &direct_regs {
+        let node = wire["family"]["owned_node_id"]
+            .as_str()
+            .expect("owned_node_id");
+        registered_nodes.insert(node.to_owned());
+        assert_eq!(wire["purposes"], json!(["code_recovery"]), "{wire}");
+        assert!(
+            wire["family"]["child_thread_id"]
+                .as_str()
+                .is_some_and(|thread| thread.starts_with("p1:")),
+            "{wire}"
+        );
+        registered_refs.insert(scope_ref.to_string());
+    }
+    assert_eq!(
+        registered_nodes,
+        std::collections::BTreeSet::from(["py_a".to_owned(), "py_b".to_owned()])
+    );
+    let visits = recorded.visits.lock().expect("visits lock").clone();
+    assert_eq!(visits.len(), 2, "expected 2 code visits: {visits:?}");
+    for visit in &visits {
+        assert!(
+            registered_refs.contains(&visit["saved_child_scope"].to_string()),
+            "visit must name its registered 0152 scope_ref: {visit} not in {registered_refs:?}"
+        );
+    }
+}
+
+async fn assert_nested_parallel_recovered(
+    pool: &sqlx::PgPool,
+    ledger: &crate::agents::graph::fanout_test_ledger::TestLedger,
+    inner_key: &str,
+    completed: &CollectedRun,
+    woken_captured: &CapturedModelRequests,
+) {
+    assert!(
+        completed.card_frames.is_empty(),
+        "no card re-raised after decision: {:?}",
+        completed.card_frames
+    );
+    assert_eq!(
+        model_requests(woken_captured),
+        1,
+        "only alpha resumes; beta and right never re-run"
+    );
+    let acks = ledger.acks();
+    let applied_count = acks
+        .iter()
+        .filter(|(key, result)| {
+            key == inner_key
+                && matches!(
+                    result,
+                    elitea_agent_runtime::graph::fanout::runner::AckResult::Applied { .. }
+                )
+        })
+        .count();
+    assert_eq!(
+        applied_count, 1,
+        "inner card decision applied once: {acks:?}"
+    );
+    let inner_joined = latest_joined_for_like(pool, "p1:%")
+        .await
+        .expect("inner joined checkpoint");
+    assert_eq!(inner_joined.len(), 2, "inner join: {inner_joined:?}");
+    let outer_joined = joined(pool).await.expect("outer joined checkpoint");
+    assert_eq!(outer_joined.len(), 2, "outer join: {outer_joined:?}");
+}
+
+async fn assert_tool_pipeline_parked(pool: &sqlx::PgPool, parked: &CollectedRun) -> String {
+    let inner_key = assert_alpha_paused_beta_ended_with_two_fo1_tiers(parked);
+    let _ = assert_pt1_threads_with_inline_branches(pool).await;
+    let pending_meta_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM elitea_runtime.agent_session_events \
+         WHERE event_payload LIKE '%' || $1 || '%'",
+    )
+    .bind(crate::agents::events::PIPELINE_TOOL_PENDING_METADATA_KEY)
+    .fetch_one(pool)
+    .await
+    .expect("check PIPELINE_TOOL_PENDING_METADATA_KEY");
+    assert_eq!(
+        pending_meta_rows, 0,
+        "FANOUT_PARKED_SCHEMA must not persist PIPELINE_TOOL_PENDING_METADATA_KEY"
+    );
+    inner_key
+}
+
+/// Wave C1 proof 1: outer `Parallel` invokes a saved child pipeline whose
+/// inner `Parallel` pauses on `ask_user`, emitting one card frame with two
+/// ordered unique `fo1_` tiers and no outer duplicate. After answering and
+/// losing a wake claim mid-flight, reclaim applies the decision once and
+/// joins inner then outer cleanly.
+#[tokio::test(flavor = "current_thread")]
+async fn postgres_nested_parallel_in_saved_child_pauses_with_two_fo1_tiers_recovers_and_joins() {
+    const WAKE_EXECUTION: &str = "execution-nested-fanout-wake";
+    let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
+        eprintln!("SKIP: set ELITEA_TEST_DATABASE_URL for Wave C1 nested fan-out PG18 proof");
+        return;
+    };
+    let db = IsolatedPostgres::create(&url).await;
+    install_schema(&db.pool).await;
+    let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
+    let initial_outcomes = vec![
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "ASK-ALPHA",
+            response: pipeline_ask_user_call_response(),
+        },
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "SAY-BETA",
+            response: pipeline_text_response("beta done"),
+        },
+    ];
+    let (first, first_captured) = assembler_with(
+        &db.pool,
+        initial_outcomes,
+        nested_inner_parallel_pipeline(),
+        answering_pipeline(),
+    );
+    let request = nested_parallel_outer_request();
+    let invocation = first
+        .with_fanout_decisions_for_tests(ledger.client(1))
+        .assemble(claim(&request, 1))
+        .await
+        .unwrap_or_else(|error| panic!("assemble nested fan-out: {error}"));
+    let parked = run_collecting_detailed(invocation)
+        .await
+        .expect("nested Parallel parks cleanly");
+    assert_eq!(model_requests(&first_captured), 2);
+    let inner_key = assert_alpha_paused_beta_ended_with_two_fo1_tiers(&parked);
+
+    ledger.decide(&inner_key, "answer", Some("cobalt"));
+
+    let (lost, lost_captured) = assembler_with(
+        &db.pool,
+        vec![TestModelGatewayOutcome::Pending],
+        nested_inner_parallel_pipeline(),
+        answering_pipeline(),
+    );
+    let wake = nested_parallel_outer_wake();
+    let lost_invocation = lost
+        .with_fanout_decisions_for_tests(ledger.client(2))
+        .assemble(AuthorizedNativeAssembly::from_authorized(
+            &wake,
+            test_runtime_context_authority(),
+            test_session_authority_for_reclaim(WAKE_EXECUTION, GENERATION, 2),
+            Arc::new(TestStateWriterLease::current()),
+            AuthorizedNativeCommandBinding::fixture_for_execution(WAKE_EXECUTION),
+        ))
+        .await
+        .unwrap_or_else(|error| panic!("assemble wake before crash: {error}"));
+    lose_at_first_model_request(lost_invocation, &lost_captured).await;
+    assert_eq!(model_requests(&lost_captured), 1);
+
+    let (woken, woken_captured) = assembler_with(
+        &db.pool,
+        vec![TestModelGatewayOutcome::ResponseForRequest {
+            marker: "cobalt",
+            response: pipeline_text_response("alpha cobalt done"),
+        }],
+        nested_inner_parallel_pipeline(),
+        answering_pipeline(),
+    );
+    let woken = woken.with_fanout_decisions_for_tests(ledger.client(3));
+    let recovered_invocation = recovered(&woken, &wake, WAKE_EXECUTION, 3)
+        .await
+        .unwrap_or_else(|error| panic!("recover nested fan-out wake: {error}"));
+    let completed = run_collecting_detailed(recovered_invocation)
+        .await
+        .expect("recovered wake joins inner then outer");
+    assert_nested_parallel_recovered(&db.pool, &ledger, &inner_key, &completed, &woken_captured)
+        .await;
+    db.pool.close().await;
+}
+
+fn tool_pipeline_with_parallel(with_hitl: bool) -> Value {
+    let mut pipeline = helper_pipeline();
+    let alpha_node = if with_hitl {
+        "  - id: ask_alpha\n    type: llm\n    input_mapping:\n      task: {type: fixed, value: 'TOOL-ASK-ALPHA'}\n    input: [messages]\n    output: [alpha]\n    tool_names:\n      ask_user: [\"ask_user\"]\n"
+    } else {
+        "  - id: ask_alpha\n    type: llm\n    input_mapping:\n      task: {type: fixed, value: 'TOOL-SAY-ALPHA'}\n    input: [messages]\n    output: [alpha]\n"
+    };
+    pipeline["instructions"] = json!(format!(
+        "state:\n  input: str\n  messages: list\n  alpha: str\n  beta: str\n  joined: list\nentry_point: inner_gather\nnodes:\n  - id: inner_gather\n    type: parallel\n    branches: [{{id: alpha, node: ask_alpha}}, {{id: beta, node: say_beta}}]\n    max_concurrency: 1\n    wait: all\n    on_error: continue\n    output: [joined]\n    transition: END\n{alpha_node}  - id: say_beta\n    type: llm\n    input_mapping:\n      task: {{type: fixed, value: 'TOOL-SAY-BETA'}}\n    input: [messages]\n    output: [beta]\n"
+    ));
+    pipeline["meta"] = if with_hitl {
+        json!({"internal_tools": ["ask_user"]})
+    } else {
+        json!({})
+    };
+    pipeline
+}
+
+fn tool_pipeline_outer_request() -> super::super::request::AgentExecutionRequest {
+    let mut req = nested_parallel_outer_request();
+    req.payload.application["version_details"]["tools"][0]["agent_type"] = json!("agent");
+    req
+}
+
+fn tool_pipeline_outer_wake() -> super::super::request::AgentExecutionRequest {
+    let mut req = nested_parallel_outer_wake();
+    req.payload.application["version_details"]["tools"][0]["agent_type"] = json!("agent");
+    req
+}
+
+fn delegating_agent_for_app_7_8() -> (Value, String) {
+    let mut agent = pipeline_delegating_agent();
+    agent["tools"][0]["settings"] = json!({
+        "application_id": "00000000-0000-0000-0000-000000000007",
+        "application_version_id": "00000000-0000-0000-0000-000000000008"
+    });
+    let tool_name = crate::agents::application_tools::application_tool_name((
+        ApplicationId::from_test_number(7),
+        ApplicationVersionId::from_test_number(8),
+    ));
+    (agent, tool_name)
+}
+
+async fn run_tool_pipeline_parallel_happy_path(url: &str) {
+    let db = IsolatedPostgres::create(url).await;
+    install_schema(&db.pool).await;
+    let (agent, helper_tool) = delegating_agent_for_app_7_8();
+    let outcomes = vec![
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "Run nested parallel",
+            response: nested_agent_call_response_for(
+                &helper_tool,
+                "call_tool_happy",
+                "Run nested parallel",
+            ),
+        },
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "TOOL-SAY-ALPHA",
+            response: pipeline_text_response("happy alpha"),
+        },
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "TOOL-SAY-BETA",
+            response: pipeline_text_response("happy beta"),
+        },
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "happy alpha",
+            response: pipeline_text_response("outer happy done"),
+        },
+    ];
+    let mut config = test_model_gateway_config();
+    config.response_header_timeout = Duration::from_secs(60);
+    let runtime = saved_runtime_on(
+        outcomes,
+        agent,
+        Some(answering_pipeline()),
+        Some(tool_pipeline_with_parallel(false)),
+        config,
+    );
+    let (assembler, captured) = assembler_on(&db.pool, runtime, pipeline_connector());
+    let req = tool_pipeline_outer_request();
+    let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
+    let invocation = assembler
+        .with_fanout_decisions_for_tests(ledger.client(1))
+        .assemble(claim(&req, 1))
+        .await
+        .unwrap_or_else(|error| panic!("assemble happy /pt1: fan-out: {error:?}"));
+    let done = run_collecting_detailed(invocation)
+        .await
+        .expect("happy /pt1: Parallel completes");
+    assert!(done.card_frames.is_empty(), "{:?}", done.card_frames);
+    assert_eq!(model_requests(&captured), 4);
+    assert!(
+        done.nested_texts
+            .iter()
+            .any(|text| text.contains("outer happy done")),
+        "{:?}",
+        done.nested_texts
+    );
+    let pt_threads = nested_tool_threads(&db.pool).await;
+    let pt_roots: Vec<&String> = pt_threads
+        .iter()
+        .filter(|thread| {
+            thread.starts_with("p1:")
+                && thread
+                    .split_once("/pt1:")
+                    .is_some_and(|(_, suffix)| !suffix.contains('/'))
+        })
+        .collect();
+    assert_eq!(pt_roots.len(), 1, "pt1 root threads: {pt_threads:?}");
+    let pt_root = pt_roots[0];
+    assert!(
+        pt_threads.contains(&format!("{pt_root}/ask_alpha"))
+            && pt_threads.contains(&format!("{pt_root}/say_beta")),
+        "expected admitted inline LLM branch threads under /pt1:: {pt_threads:?}"
+    );
+    let nested_p1_count: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT thread_id) FROM elitea_runtime.agent_graph_checkpoints \
+         WHERE thread_id LIKE 'p1:%' AND thread_id <> $1 AND thread_id NOT LIKE '%/pt1:%'",
+    )
+    .bind(pt_root.split("/pt1:").next().unwrap_or_default())
+    .fetch_one(&db.pool)
+    .await
+    .expect("count nested p1 threads");
+    assert!(
+        nested_p1_count >= 2,
+        "expected nested p1: branch threads under /pt1:, got {nested_p1_count}"
+    );
+    db.pool.close().await;
+}
+
+/// Wave C1 proof 2: durable `/pt1:` tool pipeline containing a `Parallel` runs
+/// both the happy path and the HITL pause/resume path. Inner `FANOUT_PARKED_SCHEMA`
+/// propagates without writing `PIPELINE_TOOL_PENDING_METADATA_KEY`, and answering
+/// the decision resumes and completes both `/pt1:` and the outer pipeline.
+#[tokio::test(flavor = "current_thread")]
+async fn postgres_durable_tool_pipeline_with_parallel_completes_and_resumes_hitl() {
+    let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
+        eprintln!("SKIP: set ELITEA_TEST_DATABASE_URL for Wave C1 /pt1: fan-out PG18 proof");
+        return;
+    };
+    run_tool_pipeline_parallel_happy_path(&url).await;
+
+    let db = IsolatedPostgres::create(&url).await;
+    install_schema(&db.pool).await;
+    let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
+    let (agent, helper_tool) = delegating_agent_for_app_7_8();
+    let pause_outcomes = vec![
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "Run nested parallel",
+            response: nested_agent_call_response_for(
+                &helper_tool,
+                "call_tool_hitl",
+                "Run nested parallel",
+            ),
+        },
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "TOOL-ASK-ALPHA",
+            response: pipeline_ask_user_call_response(),
+        },
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "TOOL-SAY-BETA",
+            response: pipeline_text_response("beta done"),
+        },
+    ];
+    let mut config = test_model_gateway_config();
+    config.response_header_timeout = Duration::from_secs(60);
+    let runtime = saved_runtime_on(
+        pause_outcomes,
+        agent.clone(),
+        Some(answering_pipeline()),
+        Some(tool_pipeline_with_parallel(true)),
+        config.clone(),
+    );
+    let (first, first_captured) = assembler_on(&db.pool, runtime, pipeline_connector());
+    let req = tool_pipeline_outer_request();
+    let invocation = first
+        .with_fanout_decisions_for_tests(ledger.client(1))
+        .assemble(claim(&req, 1))
+        .await
+        .unwrap_or_else(|error| panic!("assemble HITL /pt1: fan-out: {error:?}"));
+    let parked = run_collecting_detailed(invocation)
+        .await
+        .expect("HITL /pt1: Parallel parks cleanly");
+    assert_eq!(model_requests(&first_captured), 3);
+    let inner_key = assert_tool_pipeline_parked(&db.pool, &parked).await;
+
+    ledger.decide(&inner_key, "answer", Some("emerald"));
+
+    let resume_outcomes = vec![
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "emerald",
+            response: pipeline_text_response("alpha emerald done"),
+        },
+        TestModelGatewayOutcome::ResponseForRequest {
+            marker: "alpha emerald done",
+            response: pipeline_text_response("outer emerald complete"),
+        },
+    ];
+    let resume_runtime = saved_runtime_on(
+        resume_outcomes,
+        agent,
+        Some(answering_pipeline()),
+        Some(tool_pipeline_with_parallel(true)),
+        config,
+    );
+    let (second, second_captured) = assembler_on(&db.pool, resume_runtime, pipeline_connector());
+    let wake = tool_pipeline_outer_wake();
+    let wake_invocation = second
+        .with_fanout_decisions_for_tests(ledger.client(2))
+        .assemble(claim(&wake, 2))
+        .await
+        .unwrap_or_else(|error| panic!("assemble /pt1: wake: {error:?}"));
+    let completed = run_collecting_detailed(wake_invocation)
+        .await
+        .expect("resumed /pt1: tool pipeline and outer pipeline complete");
+    assert!(
+        completed.card_frames.is_empty(),
+        "{:?}",
+        completed.card_frames
+    );
+    assert_eq!(model_requests(&second_captured), 2);
+    assert!(
+        completed
+            .nested_texts
+            .iter()
+            .any(|text| text.contains("outer emerald complete")),
+        "{:?}",
+        completed.nested_texts
+    );
+    let inner_joined = latest_joined_for_like(&db.pool, "p1:%")
+        .await
+        .expect("inner /pt1: Parallel joined checkpoint");
+    assert_eq!(inner_joined.len(), 2, "{inner_joined:?}");
+    let outer_joined = joined(&db.pool).await.expect("outer joined checkpoint");
+    assert_eq!(outer_joined.len(), 2, "{outer_joined:?}");
+    db.pool.close().await;
+}
+
+// ---------------------------------------------------------------------------
+// Wave C1 proof 3: direct fan-out Code below root (0152 scope registration)
+// ---------------------------------------------------------------------------
+
+#[derive(Default)]
+struct RecordedCodeScopeMain {
+    registrations: std::sync::Mutex<Vec<(Value, Value)>>,
+    visits: std::sync::Mutex<Vec<Value>>,
+    next_scope_id: std::sync::atomic::AtomicU64,
+}
+
+struct DirectFanoutCodeContent {
+    child_details: Value,
+    recorded: Arc<RecordedCodeScopeMain>,
+}
+
+#[tonic::async_trait]
+impl crate::transport::input_content::content_fake::ContentFake for DirectFanoutCodeContent {
+    async fn get_elitea_client_token(
+        &self,
+        _request: tonic::Request<
+            crate::protocol::elitea::runtime::v1::GetEliteaClientTokenRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::GetEliteaClientTokenResponseV1>,
+        tonic::Status,
+    > {
+        let context_json = serde_json::to_vec(&json!({
+            "schema_version": "elitea.runtime.elitea-client-token.v1",
+            "project_id": "00000000-0000-0000-0000-000000000017",
+            "token": "ephemeral-code-fanout-token"
+        }))
+        .expect("token json");
+        Ok(tonic::Response::new(
+            crate::protocol::elitea::runtime::v1::GetEliteaClientTokenResponseV1 { context_json },
+        ))
+    }
+
+    async fn get_application_version(
+        &self,
+        request: tonic::Request<
+            crate::protocol::elitea::runtime::v1::GetApplicationVersionRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::GetApplicationVersionResponseV1>,
+        tonic::Status,
+    > {
+        let inner = request.into_inner();
+        if inner.application_id == "00000000-0000-0000-0000-000000000003"
+            && inner.version_id == "00000000-0000-0000-0000-000000000004"
+        {
+            let version_json = serde_json::to_vec(&json!({
+                "schema_version": "elitea.runtime.application-version.v1",
+                "project_id": "00000000-0000-0000-0000-000000000017",
+                "application_id": "00000000-0000-0000-0000-000000000003",
+                "version_id": "00000000-0000-0000-0000-000000000004",
+                "version_details": self.child_details,
+                "frozen_definition_sha256": sha256_hex_json(&self.child_details)
+            }))
+            .expect("version json");
+            return Ok(tonic::Response::new(
+                crate::protocol::elitea::runtime::v1::GetApplicationVersionResponseV1 {
+                    version_json,
+                },
+            ));
+        }
+        Err(tonic::Status::unavailable("unknown fixture version"))
+    }
+
+    async fn register_saved_child_scope(
+        &self,
+        request: tonic::Request<
+            crate::protocol::elitea::runtime::v1::RegisterSavedChildScopeRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::RegisterSavedChildScopeResponseV1>,
+        tonic::Status,
+    > {
+        let bytes = request.into_inner().registration_json;
+        let wire: Value = serde_json::from_slice(&bytes)
+            .map_err(|_| tonic::Status::invalid_argument("registration_json"))?;
+        let seq = self
+            .recorded
+            .next_scope_id
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        let scope_ref = json!({
+            "scope_id": format!("{seq:064x}"),
+            "revision": 1,
+            "digest_sha256": sha256_hex_json(&wire),
+        });
+        self.recorded
+            .registrations
+            .lock()
+            .expect("registrations lock")
+            .push((wire, scope_ref.clone()));
+        Ok(tonic::Response::new(
+            crate::protocol::elitea::runtime::v1::RegisterSavedChildScopeResponseV1 {
+                scope_ref_json: serde_json::to_vec(&scope_ref).expect("scope_ref json"),
+            },
+        ))
+    }
+
+    async fn register_code_visit(
+        &self,
+        request: tonic::Request<crate::protocol::elitea::runtime::v1::RegisterCodeVisitRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::RegisterCodeVisitResponseV1>,
+        tonic::Status,
+    > {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+        let inner = request.into_inner();
+        let execution = inner
+            .scope
+            .as_ref()
+            .map(|scope| scope.execution_id.clone())
+            .unwrap_or_default();
+        let generation = inner.scope.as_ref().map_or(0, |scope| scope.generation);
+        let body: Value = serde_json::from_slice(&inner.visit_json)
+            .map_err(|_| tonic::Status::invalid_argument("visit_json"))?;
+        self.recorded
+            .visits
+            .lock()
+            .expect("visits lock")
+            .push(body.clone());
+        let pre = URL_SAFE_NO_PAD
+            .decode(
+                body["pre_workspace_prepared_job_json_base64url"]
+                    .as_str()
+                    .ok_or_else(|| tonic::Status::invalid_argument("prepared job"))?,
+            )
+            .map_err(|_| tonic::Status::invalid_argument("prepared job base64"))?;
+        let visit_json = serde_json::to_vec(&json!({
+            "schema": "elitea.sandbox.original-code-visit-response.v1",
+            "original_visit": {
+                "visit_id": "1".repeat(64),
+                "revision": 1,
+                "digest_sha256": "2".repeat(64),
+            },
+            "execution_id": execution,
+            "original_generation": generation,
+            "activation_id": body["activation_id"],
+            "attempt": body["attempt"],
+            "node_digest": body["node_digest"],
+            "pre_workspace_prepared_sha256": crate::sandbox::code_recovery::sha256(&pre),
+        }))
+        .expect("visit response json");
+        Ok(tonic::Response::new(
+            crate::protocol::elitea::runtime::v1::RegisterCodeVisitResponseV1 { visit_json },
+        ))
+    }
+
+    async fn register_code_intent(
+        &self,
+        _request: tonic::Request<crate::protocol::elitea::runtime::v1::RegisterCodeIntentRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::RegisterCodeIntentResponseV1>,
+        tonic::Status,
+    > {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+        let response_json = serde_json::to_vec(&json!({
+            "schema": "elitea.sandbox.original-code-intent-response.v1",
+            "intent": {
+                "schema": "elitea.sandbox.original-code-intent-signed.v1",
+                "key_id": "intent-key",
+                "claims_base64url": URL_SAFE_NO_PAD.encode(b"{}"),
+                "signature_base64url": URL_SAFE_NO_PAD.encode([0_u8; 64]),
+            },
+        }))
+        .expect("intent response json");
+        Ok(tonic::Response::new(
+            crate::protocol::elitea::runtime::v1::RegisterCodeIntentResponseV1 { response_json },
+        ))
+    }
+}
+
+struct DirectFanoutFakeControl;
+
+#[tonic::async_trait]
+impl crate::protocol::elitea::runtime::v1::runtime_control_service_server::RuntimeControlService
+    for DirectFanoutFakeControl
+{
+    async fn authorize_sandbox_job(
+        &self,
+        _request: tonic::Request<
+            crate::protocol::elitea::runtime::v1::AuthorizeSandboxJobRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::AuthorizeSandboxJobResponseV1>,
+        tonic::Status,
+    > {
+        Ok(tonic::Response::new(
+            crate::protocol::elitea::runtime::v1::AuthorizeSandboxJobResponseV1 {
+                grant: Some(
+                    crate::protocol::elitea::runtime::v1::SignedSandboxJobGrantV1 {
+                        key_id: "grant-key".into(),
+                        claims_bytes: b"claims".to_vec(),
+                        signature: vec![0; 64],
+                    },
+                ),
+                rejection: None,
+            },
+        ))
+    }
+    async fn authorize_rust_compiled_snapshot(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::AuthorizeRustCompiledSnapshotRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::AuthorizeRustCompiledSnapshotResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn claim_command(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::ClaimCommandRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::ClaimCommandResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn begin_execution(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::BeginExecutionRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::BeginExecutionResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn authorize_invocation(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::AuthorizeInvocationRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::AuthorizeInvocationResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn authorize_agent_model_checkpoint(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::AuthorizeAgentModelCheckpointRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::AuthorizeAgentModelCheckpointResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn renew_lease(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::RenewLeaseRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::RenewLeaseResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn claim_steering_messages(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::ClaimSteeringMessagesRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::ClaimSteeringMessagesResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn observe_desired_state(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::ObserveDesiredStateRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::ObserveDesiredStateResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn prepare_settlement(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::PrepareSettlementRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::PrepareSettlementResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn report_egress_summary(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::ReportEgressSummaryRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::ReportEgressSummaryResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn report_run_steps(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::ReportRunStepsRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::ReportRunStepsResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn mint_delegation_assertion(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::MintDelegationAssertionRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::MintDelegationAssertionResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn report_browser_session(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::ReportBrowserSessionRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::ReportBrowserSessionResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn report_ephemeral_agents(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::ReportEphemeralAgentsRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::ReportEphemeralAgentsResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn remove_index(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::RemoveIndexRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::RemoveIndexResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+}
+
+struct DirectFanoutFakeSupervisor;
+
+#[tonic::async_trait]
+impl
+    crate::protocol::elitea::runtime::v1::sandbox_supervisor_service_server::SandboxSupervisorService
+    for DirectFanoutFakeSupervisor
+{
+    type FetchSkillScriptOutputsStream = tokio_stream::wrappers::ReceiverStream<
+        Result<crate::protocol::elitea::runtime::v1::FetchSkillScriptOutputsResponseV1, tonic::Status>,
+    >;
+    async fn fetch_skill_script_outputs(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::FetchSkillScriptOutputsRequestV1>,
+    ) -> Result<tonic::Response<Self::FetchSkillScriptOutputsStream>, tonic::Status> {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn submit_sandbox_job(
+        &self,
+        request: tonic::Request<crate::protocol::elitea::runtime::v1::SubmitSandboxJobRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::SubmitSandboxJobResponseV1>,
+        tonic::Status,
+    > {
+        let input = serde_json::from_slice::<Value>(&request.get_ref().prepared_job_json)
+            .ok()
+            .and_then(|job| job.get("input").cloned())
+            .unwrap_or_default();
+        let stdout = json!({"revision": 1, "result": format!("ran:{input}")}).to_string();
+        let result_json = serde_json::to_vec(&json!({
+            "revision": 1,
+            "status": "completed",
+            "exit_code": 0,
+            "stdout": stdout,
+            "stderr": ""
+        }))
+        .expect("result json");
+        Ok(tonic::Response::new(
+            crate::protocol::elitea::runtime::v1::SubmitSandboxJobResponseV1 {
+                status: crate::protocol::elitea::runtime::v1::SandboxJobStatusV1::Completed.into(),
+                result_json,
+                failure_code: String::new(),
+                cleanup_pending: false,
+                failure_detail: String::new(),
+            },
+        ))
+    }
+    async fn cancel_sandbox_job(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::CancelSandboxJobRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::CancelSandboxJobResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn lookup_sandbox_dependencies(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::LookupSandboxDependenciesRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::LookupSandboxDependenciesResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn submit_rust_compiled_snapshot(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::SubmitRustCompiledSnapshotRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::SubmitRustCompiledSnapshotResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn publish_rust_compiled_snapshot(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::PublishRustCompiledSnapshotRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::PublishRustCompiledSnapshotResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn hydrate_sandbox_dependencies(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::HydrateSandboxDependenciesRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::HydrateSandboxDependenciesResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn prepare_sandbox_dependencies(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::PrepareSandboxDependenciesRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::PrepareSandboxDependenciesResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn publish_sandbox_dependencies(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::PublishSandboxDependenciesRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::PublishSandboxDependenciesResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn hydrate_sandbox_workspace(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::HydrateSandboxWorkspaceRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::HydrateSandboxWorkspaceResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn code_owner_recovery_read(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::CodeOwnerRecoveryReadRequestV1>,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::CodeOwnerRecoveryReadResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn code_owner_recovery_seal_no_effect(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::CodeOwnerRecoverySealNoEffectRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::CodeOwnerRecoverySealNoEffectResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn code_platform_owner_read_retained_runtime(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::CodePlatformOwnerReadRetainedRuntimeRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::CodePlatformOwnerReadRetainedRuntimeResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn code_platform_owner_read_pending_call(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::CodePlatformOwnerReadPendingCallRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<
+            crate::protocol::elitea::runtime::v1::CodePlatformOwnerReadPendingCallResponseV1,
+        >,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+    async fn code_platform_owner_publish_reply(
+        &self,
+        _: tonic::Request<
+            crate::protocol::elitea::runtime::v1::CodePlatformOwnerPublishReplyRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::CodePlatformOwnerPublishReplyResponseV1>,
+        tonic::Status,
+    > {
+        Err(tonic::Status::unimplemented("fixture"))
+    }
+}
+
+fn saved_child_code_parallel_pipeline() -> Value {
+    let mut pipeline = direct_effect_pipeline();
+    pipeline["instructions"] = json!(
+        "state:\n  input: str\n  messages: list\n  detail: str\n  joined: list\nentry_point: gather\nnodes:\n  - id: gather\n    type: parallel\n    branches: [{id: left, node: py_a}, {id: right, node: py_b}]\n    max_concurrency: 1\n    wait: all\n    on_error: continue\n    output: [joined]\n    transition: END\n  - id: py_a\n    type: code\n    language: python\n    code: 'return 1'\n    input: [input]\n    output: [detail]\n  - id: py_b\n    type: code\n    language: python\n    code: 'return 2'\n    input: [input]\n    output: [detail]\n"
+    );
+    pipeline
+}
+
+async fn start_direct_fanout_code_runtime(
+    pool: &sqlx::PgPool,
+    child_details: Value,
+) -> (
+    Arc<PlatformClient>,
+    Arc<crate::agents::graph::CodeRuntimeFactory>,
+    Arc<RecordedCodeScopeMain>,
+) {
+    use crate::protocol::elitea::runtime::v1::runtime_control_service_server::RuntimeControlServiceServer;
+    use crate::protocol::elitea::runtime::v1::sandbox_supervisor_service_server::SandboxSupervisorServiceServer;
+
+    let recorded = Arc::new(RecordedCodeScopeMain::default());
+    let runtime_context = RuntimeContextClient::with_rpc(
+        DirectFanoutCodeContent {
+            child_details: child_details.clone(),
+            recorded: Arc::clone(&recorded),
+        },
+        RuntimeContextConfig {
+            origin: "https://content.internal".to_owned(),
+            deadline: Duration::from_secs(5),
+            max_response_bytes: 32 * 1_024,
+            max_application_response_bytes: 1_024 * 1_024,
+            max_attachment_response_bytes: 1_024 * 1_024,
+            max_artifact_response_bytes: 2 * 1_024 * 1_024,
+        },
+    )
+    .expect("direct fan-out runtime context");
+    let platform = Arc::new(PlatformClient::new(Arc::new(runtime_context)));
+    let content = Arc::new(
+        crate::transport::InputContentClient::with_original_code_visit_fixture_rpc_deadline(
+            DirectFanoutCodeContent {
+                child_details,
+                recorded: Arc::clone(&recorded),
+            },
+            Duration::from_secs(5),
+        ),
+    );
+    let control_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let control_addr = control_listener.local_addr().unwrap();
+    tokio::spawn(
+        tonic::transport::Server::builder()
+            .add_service(RuntimeControlServiceServer::new(DirectFanoutFakeControl))
+            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(
+                control_listener,
+            )),
+    );
+    let supervisor_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let supervisor_addr = supervisor_listener.local_addr().unwrap();
+    tokio::spawn(
+        tonic::transport::Server::builder()
+            .add_service(SandboxSupervisorServiceServer::new(
+                DirectFanoutFakeSupervisor,
+            ))
+            .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(
+                supervisor_listener,
+            )),
+    );
+    let control = Arc::new(
+        crate::protocol::control::AgentControlClient::from_channel(
+            tonic::transport::Endpoint::from_shared(format!("http://{control_addr}"))
+                .unwrap()
+                .connect_lazy(),
+            crate::transport::control_grpc::ControlGrpcConfig {
+                deadline: Duration::from_secs(5),
+                workload_session_id: "workload-1".into(),
+                producer_id: "worker-1".into(),
+            },
+        )
+        .unwrap(),
+    );
+    let config: crate::config::SandboxRuntimeConfig = serde_json::from_value(json!({
+        "language": "python",
+        "target": "sandbox.internal:9446",
+        "audience": "sandbox-python",
+        "image_digest": format!("sha256:{}", "a".repeat(64)),
+        "policy_revision": "isolated-v1",
+        "timeout_seconds": 30
+    }))
+    .unwrap();
+    let sandbox_client = crate::sandbox::client::SandboxClient::from_channel(
+        tonic::transport::Endpoint::from_shared(format!("http://{supervisor_addr}"))
+            .unwrap()
+            .connect_lazy(),
+        config.audience.clone(),
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    let factory = Arc::new(
+        crate::agents::graph::CodeRuntimeFactory::new(
+            control,
+            vec![(config, sandbox_client, None)],
+            pool.clone(),
+        )
+        .with_code_intents(content),
+    );
+    (platform, factory, recorded)
+}
+
+async fn install_code_dispatch_schema(pool: &sqlx::PgPool) {
+    for migration in [
+        include_str!(
+            "../../../elitea-main/migrations/agentstate/0007_sandbox_dispatch_journal.sql"
+        ),
+        include_str!(
+            "../../../elitea-main/migrations/agentstate/0014_sandbox_dispatch_submission_marker.sql"
+        ),
+    ] {
+        sqlx::raw_sql(migration)
+            .execute(pool)
+            .await
+            .expect("apply dispatch journal migration");
+    }
+    crate::test_agentstate::install_session_state(pool).await;
+}
+
+/// Wave C1 proof 3: a saved child pipeline containing a `Parallel` with direct
+/// `Code` branches compiles without `CodeBelowRoot`, binds
+/// `RegisteredSavedChildScopeProvider::for_direct_fanout_child` (`0152` scope),
+/// executes both branches against the loopback sandbox supervisor on PG18, and
+/// joins cleanly.
+#[tokio::test(flavor = "current_thread")]
+async fn postgres_direct_fanout_code_below_root_registers_0152_scope_and_joins() {
+    let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
+        eprintln!("SKIP: set ELITEA_TEST_DATABASE_URL for Wave C1 direct fan-out Code PG18 proof");
+        return;
+    };
+    let db = IsolatedPostgres::create(&url).await;
+    install_schema(&db.pool).await;
+    install_code_dispatch_schema(&db.pool).await;
+
+    let (platform, factory, recorded) =
+        start_direct_fanout_code_runtime(&db.pool, saved_child_code_parallel_pipeline()).await;
+    let (model_gateway, captured) =
+        test_model_gateway_client(Vec::new(), test_model_gateway_config()).expect("model gateway");
+    let (assembler, _) = assembler_on(
+        &db.pool,
+        (
+            platform,
+            Arc::new(ModelFacade::from_gateway(model_gateway)),
+            captured,
+        ),
+        pipeline_connector(),
+    );
+    let assembler = assembler
+        .with_sandbox(Some(factory))
+        .with_fanout_decisions_for_tests(
+            crate::agents::graph::fanout_test_ledger::TestLedger::new().client(1),
+        );
+    let mut request = saved_code_request();
+    let root_yaml = request.payload.application["version_details"]["instructions"]
+        .as_str()
+        .expect("root yaml")
+        .to_owned();
+    request.payload.application.insert(
+        "source_definition".to_owned(),
+        json!({
+            "application_id": "00000000-0000-0000-0000-000000000001",
+            "version_id": "00000000-0000-0000-0000-000000000002",
+            "source_definition_sha256": sha256_hex_json(&json!(root_yaml)),
+        }),
+    );
+    let invocation = assembler
+        .assemble(claim(&request, 1).with_sandbox_for_tests(Arc::new(
+            crate::protocol::control::ClaimBoundSandboxAuthority::original_code_visit_conformance_fixture(),
+        )))
+        .await
+        .unwrap_or_else(|error| panic!("assemble direct fan-out Code below root: {error}"));
+    let members = run_to_end(invocation)
+        .await
+        .expect("direct fan-out Code branches execute and join cleanly");
+    assert!(
+        members
+            .iter()
+            .any(|m| m["fanout_v1"]["member"] == "left" && m["status"] == "end"),
+        "left branch completed: {members:?}"
+    );
+    assert!(
+        members
+            .iter()
+            .any(|m| m["fanout_v1"]["member"] == "right" && m["status"] == "end"),
+        "right branch completed: {members:?}"
+    );
+    assert_direct_fanout_code_registrations(&recorded);
+    let child_joined = latest_joined_for_like(&db.pool, "%/delegate")
+        .await
+        .expect("saved child joined checkpoint");
+    assert_eq!(child_joined.len(), 2, "{child_joined:?}");
+    db.pool.close().await;
+}
+
+struct SingleCardSource {
+    card: elitea_agent_runtime::graph::fanout::runner::FetchedDecision,
+    acks: std::sync::Mutex<Vec<elitea_agent_runtime::graph::fanout::runner::AckResult>>,
+}
+
+#[async_trait::async_trait]
+impl elitea_agent_runtime::graph::fanout::runner::DecisionSource for SingleCardSource {
+    async fn fetch(
+        &self,
+    ) -> Result<
+        elitea_agent_runtime::graph::fanout::runner::DecisionBatch,
+        elitea_agent_runtime::graph::fanout::runner::DecisionError,
+    > {
+        Ok(elitea_agent_runtime::graph::fanout::runner::DecisionBatch {
+            decisions: vec![self.card.clone()],
+            decision_revision: 1,
+        })
+    }
+
+    async fn ack(
+        &self,
+        _decision: &elitea_agent_runtime::graph::fanout::runner::FetchedDecision,
+        result: &elitea_agent_runtime::graph::fanout::runner::AckResult,
+    ) -> Result<(), elitea_agent_runtime::graph::fanout::runner::DecisionError> {
+        self.acks.lock().expect("acks lock").push(result.clone());
+        Ok(())
+    }
+}
+
+async fn seed_pt1_parallel_occurrence(
+    root: &crate::state::PostgresCheckpointer,
+    ledger_thread: &str,
+    pt1_thread: &str,
+) {
+    use crate::agents::graph::ParallelChildOrigin;
+    use crate::agents::graph::tool_pipeline_threads::TOOL_LEDGER_KEY;
+
+    let writers = root
+        .activate_children_with_origin_for_test(
+            vec![
+                root.child_authority_for_test(ledger_thread.to_owned())
+                    .expect("ledger authority"),
+                root.child_authority_for_test(pt1_thread.to_owned())
+                    .expect("pt1 authority"),
+            ],
+            Some("exec-restore"),
+        )
+        .await
+        .expect("activate ledger and pt1 writers");
+    let mut ledger_cp = adk_rust::graph::Checkpoint::new(
+        ledger_thread,
+        std::collections::HashMap::from([(
+            TOOL_LEDGER_KEY.to_owned(),
+            json!([{"thread": pt1_thread, "definition_sha256": null}]),
+        )]),
+        0,
+        Vec::new(),
+    );
+    ledger_cp.checkpoint_id = "ledger-1".to_owned();
+    writers[0].save(&ledger_cp).await.expect("save ledger row");
+
+    let mut pt1_cp = adk_rust::graph::Checkpoint::new(
+        pt1_thread,
+        std::collections::HashMap::new(),
+        1,
+        vec!["inner_parallel".to_owned()],
+    );
+    pt1_cp.checkpoint_id = "pt1-occ-1".to_owned();
+    pt1_cp.metadata.insert(
+        crate::agents::graph::OCCURRENCE_KEY.to_owned(),
+        json!({
+            "origin": ParallelChildOrigin {
+                execution_id: "exec-restore".to_owned(),
+                generation: 1,
+            },
+            "children": ["p1:grandchild"],
+        }),
+    );
+    writers[1]
+        .save(&pt1_cp)
+        .await
+        .expect("save pt1 occurrence row");
+}
+
+async fn assert_pt1_restore_guard_buffers_stale_ack(pt1_thread: &str) {
+    use elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub;
+    use elitea_agent_runtime::graph::fanout::runner::{AckResult, DecisionSource, FetchedDecision};
+    use std::sync::{Arc, Mutex};
+
+    let card = FetchedDecision {
+        interrupt_key: "ik-grandchild".to_owned(),
+        request_id: "int-grandchild".to_owned(),
+        revision: 1,
+        decision_sha256: "0".repeat(64),
+        action: "approve".to_owned(),
+        value: None,
+        credential_ref: None,
+    };
+    let source = Arc::new(SingleCardSource {
+        card: card.clone(),
+        acks: Mutex::new(Vec::new()),
+    });
+    let hub = Arc::new(DecisionHub::new(source.clone() as Arc<dyn DecisionSource>));
+    let outer_handle = hub
+        .register_runner_for_thread(Some("root-restore"))
+        .expect("outer runner");
+    let _guard = hub
+        .reserve_nested_restore(pt1_thread.to_owned())
+        .expect("reserve nested pt1 restore");
+    outer_handle.mark_ready();
+    let _ = outer_handle.fetch().await.expect("outer fetch");
+    outer_handle
+        .ack(&card, &AckResult::Stale)
+        .await
+        .expect("outer stale vote buffered");
+    assert!(
+        source.acks.lock().expect("acks").is_empty(),
+        "live grandchild decision must not be acknowledged Stale while pt1 restore guard is held"
+    );
+    let inner_handle = hub
+        .register_runner_for_thread(Some(pt1_thread))
+        .expect("inner pt1 runner registers and clears guard");
+    inner_handle.set_live_keys(["ik-grandchild".to_owned()]);
+    inner_handle.mark_ready();
+    let inner_batch = inner_handle.fetch().await.expect("inner fetch");
+    assert_eq!(inner_batch.decisions.len(), 1);
+    inner_handle
+        .ack(
+            &card,
+            &AckResult::Applied {
+                child_checkpoint_id: "cp-grandchild".to_owned(),
+            },
+        )
+        .await
+        .expect("inner apply ack");
+    assert_eq!(
+        *source.acks.lock().expect("acks"),
+        vec![AckResult::Applied {
+            child_checkpoint_id: "cp-grandchild".to_owned(),
+        }]
+    );
+}
+
+/// Mid-run crash restore of `Parallel -> ScopedAgent -> /pt1: -> Parallel`:
+/// `persisted_tool_pipeline_fanout_threads` discovers the dynamic `/pt1:`
+/// occurrence thread from `<member>/pt1=ledger`, and `DecisionHub` holds
+/// `any_initializing()` true until the inner runner registers so a live
+/// decided grandchild card is never acknowledged `Stale` and applies cleanly.
+#[tokio::test(flavor = "current_thread")]
+async fn mid_run_restore_reserves_guard_for_persisted_pt1_parallel_occurrence() {
+    use crate::agents::graph::tool_pipeline_threads::{
+        TOOL_LEDGER_SEGMENT, ToolPipelineAdmission as _,
+    };
+    use crate::state::PostgresCheckpointer;
+    use std::sync::Arc;
+
+    let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
+        eprintln!(
+            "SKIP: set ELITEA_TEST_DATABASE_URL for mid_run_restore_reserves_guard_for_persisted_pt1_parallel_occurrence"
+        );
+        return;
+    };
+    let db = IsolatedPostgres::create(&url).await;
+    install_schema(&db.pool).await;
+    let root_authority = crate::state::CheckpointWriterAuthority::new(
+        "tenant-1".to_owned(),
+        elitea_object_ids::ProjectId::from_test_number(1),
+        elitea_object_ids::ProjectId::from_test_number(1),
+        "agent.execute.application.v1",
+        [0x33; 32],
+        "root-restore".to_owned(),
+        "exec-restore".to_owned(),
+        1,
+        "claim-1".to_owned(),
+        1,
+        1,
+        chrono::Utc::now().timestamp_micros(),
+        "ws-1".to_owned(),
+        "worker-1".to_owned(),
+        [0x44; 32],
+    )
+    .expect("root authority");
+    let root = PostgresCheckpointer::activate(
+        db.pool.clone(),
+        root_authority,
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+    )
+    .await
+    .expect("activate root");
+    let member_root = "p1:branch0";
+    let member_agent = "p1:branch0/agent";
+    let ledger_thread = format!("{member_root}{TOOL_LEDGER_SEGMENT}");
+    let pt1_thread = format!("{member_agent}/pt1:{}", "A".repeat(43));
+    seed_pt1_parallel_occurrence(&root, &ledger_thread, &pt1_thread).await;
+    let member_family = Arc::new(
+        root.with_application_paths(&[member_root.to_owned(), member_agent.to_owned()])
+            .await
+            .expect("activate member family"),
+    );
+
+    let member_threads: std::collections::BTreeSet<String> =
+        [member_root.to_owned(), member_agent.to_owned()]
+            .into_iter()
+            .collect();
+    let discovered = member_family
+        .persisted_tool_pipeline_fanout_threads(&member_threads)
+        .await
+        .expect("discover persisted pt1 fan-out threads");
+    assert_eq!(discovered, vec![pt1_thread.clone()]);
+
+    assert_pt1_restore_guard_buffers_stale_ack(&pt1_thread).await;
+    db.pool.close().await;
+}

@@ -292,24 +292,25 @@ func nonEmptyJSONArray(value []byte) bool {
 	return json.Unmarshal(value, &decoded) == nil && len(decoded) > 0
 }
 
+// validJSONKind reports whether value is one valid JSON document whose top
+// level is an object (prefix '{') or an array (prefix '['). A valid document
+// starts, after its optional whitespace, with the byte of its kind, so the
+// check needs no decode.
 func validJSONKind(value []byte, prefix byte) bool {
+	if prefix != '{' && prefix != '[' {
+		return false
+	}
 	if len(value) == 0 || !json.Valid(value) {
 		return false
 	}
-	var decoded any
-	if json.Unmarshal(value, &decoded) != nil {
-		return false
+	for _, c := range value {
+		switch c {
+		case ' ', '\t', '\r', '\n':
+			continue
+		}
+		return c == prefix
 	}
-	switch prefix {
-	case '{':
-		_, ok := decoded.(map[string]any)
-		return ok
-	case '[':
-		_, ok := decoded.([]any)
-		return ok
-	default:
-		return false
-	}
+	return false
 }
 
 func validAgentUserInput(value []byte) bool {

@@ -4,8 +4,8 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.2
- * operations sha256:  f40c983fcaba0eecf802b479e13018cd21511e1c03ff080af0329ed527b1c5c8
+ * client contract:    2.5
+ * operations sha256:  896e83234a5d550ab01462378f0420a72f5c553f8749eede1bed67eb1962a346
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -582,6 +582,31 @@ export interface paths {
          *     a published/embedded version exists (:639-644).
          */
         delete: operations["deleteApplication"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/elitea_core/application/prompt_lib/{project_id}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update top-level application metadata
+         * @description NOTE(W2): internal/api/v2/applications/handler.go:486-613 — responds
+         *     201 (writeJSON StatusCreated at :612), not 200.
+         */
+        put: operations["editApplication"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1838,9 +1863,12 @@ export interface paths {
          *       a chat send to an application participant runs that version, and a
          *       participant without one cannot be targeted by a send.
          *     - `toolkit`: `entity_meta.id` and `entity_meta.project_id`, as above.
-         *       A conversation that holds a toolkit AND an agent is refused at send
-         *       time with 422 (`agent_chat.sql`); a toolkit belongs in a model
-         *       (ad-hoc) conversation.
+         *       A conversation may hold a toolkit AND an agent (since #3591): each
+         *       turn of the agent then gets the conversation's toolkits on top of
+         *       the tools of its version, a toolkit the version already holds only
+         *       once. A toolkit that is deleted, of another project, or not a
+         *       toolkit refuses the send with 422 `toolkit_invalid`; that is the
+         *       only refusal for the pair.
          *     - `llm`: `entity_meta.model_name`.
          *     - `dummy`: no keys.
          *
@@ -3406,6 +3434,34 @@ export interface components {
             /** @description The attachment view of the SAME rows `items` carries. The two halves are built from one row set and cannot disagree. */
             skills?: components["schemas"]["ApplicationSkillAttachment"][];
         };
+        /** @description NOTE(W2): Update response map, internal/api/v2/applications/handler.go:575-611. */
+        ApplicationUpdatedResponse: {
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            icon: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id: string;
+            version_details?: components["schemas"]["ApplicationVersionDetail"];
+        };
+        ApplicationUpdateRequest: {
+            description?: string;
+            icon?: string;
+            name?: string;
+            version?: {
+                /** Format: uuid */
+                id: string;
+                instructions?: string;
+                name?: string;
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
         /** @description NOTE(W2): union of the version-detail maps the handlers emit. Field presence varies by endpoint (hence the minimal required set): fetchVersionDetails always adds created_at/agent_type/instructions/ welcome_message/llm_settings/meta/conversation_starters/ pipeline_settings/author_id/author/tools/tags/variables (internal/api/v2/applications/handler.go). The application and version create paths return that same stored pipeline-settings and tag state. The author object contains id, email, and name from auth_core__user. UpdateVersion emits a smaller subset without created_at, author, or tools. Fork adds is_forked and omits pipeline_settings. The import detail map has no is_forked and omits created_at, but carries meta, variables, and tags from the canonical stores. Public application details omit variables, created_at, author, and is_forked. Empty-vs-missing: instructions and welcome_message are always present as "" when the DB column is NULL (COALESCE / pointer deref to "" in applications/handler.go). */
         ApplicationVersionDetail: {
             agent_type?: string;
@@ -3665,12 +3721,17 @@ export interface components {
              */
             enabled: boolean;
             /**
-             * @description Where the enforced limit came from. The reference had a third
-             *     value, `default`, for a platform-wide fallback; this platform
-             *     has none.
+             * @description Where the enforced limit came from. `explicit` is the scope's
+             *     own limit. `governance_default` is the platform default budget,
+             *     which holds a project that has no limit of its own: the limit
+             *     is then `effective_limit`, it counts per project and not per
+             *     person, and a default stored with a period other than monthly
+             *     counts as monthly. `unlimited` means no limit is enforced.
+             *     Only project reads report `governance_default`; a member's
+             *     limit is `explicit` or `unlimited`.
              * @enum {string}
              */
-            limit_source: "explicit" | "unlimited";
+            limit_source: "explicit" | "governance_default" | "unlimited";
             /** @description The AUTHORED ceiling in USD. Null means none was set. */
             monthly_limit?: number | null;
             /** @description Null when the scope is unlimited or the limit is zero. */
@@ -6656,7 +6717,10 @@ export interface components {
             updated_at: string;
         };
         UsageDailyEntry: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Billed requests, model calls and metered tool operations together.
+             */
             api_requests: number;
             /** Format: int64 */
             completion_tokens: number;
@@ -6693,7 +6757,7 @@ export interface components {
         UsageDimensions: {
             /**
              * Format: int64
-             * @description Billed requests in the period.
+             * @description Billed requests in the period, model calls and metered tool operations together.
              */
             api_requests?: number;
             /** Format: int64 */
@@ -6729,7 +6793,10 @@ export interface components {
             usage_events_available: boolean;
         };
         UsageModelEntry: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Billed requests, model calls and metered tool operations together.
+             */
             api_requests: number;
             /** Format: int64 */
             completion_tokens: number;
@@ -8062,6 +8129,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["400"];
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+        };
+    };
+    editApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated application */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationUpdatedResponse"];
+                };
             };
             400: components["responses"]["400"];
             401: components["responses"]["401"];

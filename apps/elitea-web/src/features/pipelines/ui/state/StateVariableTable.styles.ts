@@ -15,11 +15,11 @@ export const deleteButtonSx: SxProps<Theme> = { marginLeft: 0 };
 export const gridWrapperSx: SxProps<Theme> = (theme: Theme) => ({
   width: '100%',
   '& .actions': {
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
     justifyContent: 'center',
   },
   '& .textPrimary': {
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
   },
   [`& .${gridClasses.cell}.error`]: {
     borderBottom: `.0625rem solid ${theme.vars.palette.border.error}`,
@@ -36,7 +36,7 @@ export const gridSx: SxProps<Theme> = (theme: Theme) => ({
     },
     [`&.${gridClasses['cell--editing']}`]: {
       backgroundColor: 'transparent',
-      borderBottom: `.0625rem solid ${theme.vars.palette.primary.main}`,
+      borderBottom: `.0625rem solid ${theme.vars.palette.role.primary}`,
     },
   },
 });

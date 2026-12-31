@@ -42,6 +42,21 @@ export function renderWithTheme(ui: ReactElement): RenderResult {
 }
 
 /**
+ * The markup of `ui` with the ids React made numbered in their order, so two renders compare by `toBe`. The class names
+ * stay as they are: Emotion makes them from the styles, so equal markup is equal styles too.
+ */
+export function markupOf(ui: ReactElement): string {
+  const view = renderWithTheme(ui);
+  const seen: string[] = [];
+  const markup = view.container.innerHTML.replace(/_r_[0-9a-z]+_|:r[0-9a-z]+:/g, (id) => {
+    if (!seen.includes(id)) seen.push(id);
+    return `id${seen.indexOf(id)}`;
+  });
+  view.unmount();
+  return markup;
+}
+
+/**
  * Converts a `rem` length to the `px` string `getComputedStyle` now reports.
  *
  * **Why this exists (jsdom 29 → 30).** jsdom@29 echoed the SPECIFIED value back

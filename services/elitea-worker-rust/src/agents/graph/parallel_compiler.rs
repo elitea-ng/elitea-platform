@@ -80,10 +80,27 @@ pub(crate) struct ParallelCompilerBinding {
     run_budget: Arc<RunFanoutBudget>,
     /// Enclosing fan-out depth (0 at run root).
     fanout_depth: usize,
-    /// Enclosing application composition depth (0 at run root).
+    /// Total composition depth observed at this binding:
+    /// `enclosing_composition_depth + local_scope_depth`.
     composition_depth: usize,
+    /// Composition depth inherited from enclosing hops before the current
+    /// graph root or `/pt1:` rebase.
+    enclosing_composition_depth: usize,
+    /// Fan-out-owned Agent node segments already accounted for in `fanout_depth`
+    /// so `scope_depth(&application_scope_path)` does not double-count them.
+    owned_scope_segments: usize,
     /// The run's root session (none: a saved Agent member's pause cannot be resumed).
     root_session: Option<Arc<dyn RootSessionSource>>,
+}
+
+tokio::task_local! {
+    /// Active fan-out member's compiler binding so `ScopedAgent` forwards it
+    /// to durable `/pt1:` tool pipelines on the same branch.
+    static MEMBER_PARALLEL_BINDING: Arc<ParallelCompilerBinding>;
+}
+
+pub(crate) fn current_member_parallel_binding() -> Option<Arc<ParallelCompilerBinding>> {
+    MEMBER_PARALLEL_BINDING.try_with(Clone::clone).ok()
 }
 
 fn scope_depth(path: &str) -> usize {
@@ -130,6 +147,8 @@ impl ParallelCompilerBinding {
             run_budget,
             fanout_depth,
             composition_depth,
+            enclosing_composition_depth: composition_depth,
+            owned_scope_segments: 0,
             root_session: None,
         }
     }
@@ -152,6 +171,8 @@ impl ParallelCompilerBinding {
     pub(crate) fn rebased(&self, authority: Arc<dyn ParallelCheckpointAuthority>) -> Arc<Self> {
         Arc::new(Self {
             root_session: self.root_session.clone(),
+            enclosing_composition_depth: self.enclosing_composition_depth,
+            owned_scope_segments: self.owned_scope_segments,
             ..Self::bound(
                 authority,
                 self.deadline,
@@ -164,13 +185,112 @@ impl ParallelCompilerBinding {
         })
     }
 
+    /// Binding passed to a fan-out child branch: advances `fanout_depth` and
+    /// records one owned Agent segment so `application_scope_path` does not
+    /// double-count it against `composition_depth`.
+    pub(crate) fn for_fanout_child(&self, fanout_depth: usize) -> Arc<Self> {
+        Arc::new(Self {
+            root_session: self.root_session.clone(),
+            enclosing_composition_depth: self.enclosing_composition_depth,
+            owned_scope_segments: self.owned_scope_segments.saturating_add(1),
+            ..Self::bound(
+                Arc::clone(&self.authority),
+                self.deadline,
+                Arc::clone(&self.cancellation),
+                self.decision_hub.clone(),
+                Arc::clone(&self.run_budget),
+                fanout_depth,
+                self.composition_depth,
+            )
+        })
+    }
+
+    /// Rebase this binding onto a durable `/pt1:` tool pipeline family. Since
+    /// `/pt1:` restarts `application_scope_path` at `""`, advance
+    /// `enclosing_composition_depth` by the current composition depth plus one
+    /// hop and reset `owned_scope_segments` to `0`.
+    pub(crate) fn for_tool_pipeline(
+        &self,
+        authority: Arc<dyn ParallelCheckpointAuthority>,
+    ) -> Arc<Self> {
+        let local_depth = self
+            .composition_depth
+            .saturating_sub(self.enclosing_composition_depth);
+        let next_enclosing = self
+            .enclosing_composition_depth
+            .saturating_add(local_depth)
+            .saturating_add(1);
+        Arc::new(Self {
+            root_session: self.root_session.clone(),
+            enclosing_composition_depth: next_enclosing,
+            owned_scope_segments: 0,
+            ..Self::bound(
+                authority,
+                self.deadline,
+                Arc::clone(&self.cancellation),
+                self.decision_hub.clone(),
+                Arc::clone(&self.run_budget),
+                self.fanout_depth,
+                next_enclosing,
+            )
+        })
+    }
+
+    /// Rebase this binding onto a durable tool pipeline at an explicit
+    /// `enclosing_composition_depth` (e.g. `1` for `/pt1:` or `/orch-v1:`,
+    /// `2` for `/orch-v1:.../pt1:`).
+    pub(crate) fn for_tool_pipeline_at_depth(
+        &self,
+        authority: Arc<dyn ParallelCheckpointAuthority>,
+        enclosing_composition_depth: usize,
+    ) -> Arc<Self> {
+        let next_enclosing = enclosing_composition_depth.max(self.enclosing_composition_depth);
+        Arc::new(Self {
+            root_session: self.root_session.clone(),
+            enclosing_composition_depth: next_enclosing,
+            owned_scope_segments: 0,
+            ..Self::bound(
+                authority,
+                self.deadline,
+                Arc::clone(&self.cancellation),
+                self.decision_hub.clone(),
+                Arc::clone(&self.run_budget),
+                self.fanout_depth,
+                next_enclosing,
+            )
+        })
+    }
+
     /// The run's fan-out latch; the run's durable Stop fires it.
     pub(crate) fn cancellation(&self) -> Arc<FanoutCancellation> {
         Arc::clone(&self.cancellation)
     }
 
+    /// Reserve a restore guard for a persisted nested fan-out occurrence
+    /// thread on the run's shared `DecisionHub` before starting a wake Runner.
+    pub(crate) fn reserve_nested_restore(
+        &self,
+        owner_thread: String,
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+        elitea_agent_runtime::graph::fanout::decision_hub::RunnerLimitExceeded,
+    > {
+        let Some(hub) = self.decision_hub.as_ref() else {
+            return Ok(None);
+        };
+        hub.reserve_nested_restore(owner_thread).map(Some)
+    }
+
     pub(crate) fn parent_checkpointer(&self) -> Arc<dyn Checkpointer> {
         self.authority.clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn check_composition_depth_for_test(
+        &self,
+    ) -> Result<(), elitea_agent_runtime::graph::fanout::run_budget::RunBudgetError> {
+        self.run_budget
+            .check_depth(self.fanout_depth, self.composition_depth)
     }
 
     #[cfg(test)]
@@ -397,8 +517,15 @@ impl PipelineDefinition {
                 })?,
             None => Arc::clone(&binding.authority),
         };
+        let local_depth = scope_depth(&runtimes.application_scope_path)
+            .saturating_sub(binding.owned_scope_segments);
+        let composition_depth = binding
+            .enclosing_composition_depth
+            .saturating_add(local_depth);
         let bound = Arc::new(ParallelCompilerBinding {
             root_session: binding.root_session.clone(),
+            enclosing_composition_depth: binding.enclosing_composition_depth,
+            owned_scope_segments: binding.owned_scope_segments,
             ..ParallelCompilerBinding::bound(
                 authority,
                 binding.deadline,
@@ -406,7 +533,7 @@ impl PipelineDefinition {
                 binding.decision_hub.clone(),
                 Arc::clone(&binding.run_budget),
                 binding.fanout_depth,
-                scope_depth(&runtimes.application_scope_path),
+                composition_depth,
             )
         });
         let parent: Arc<dyn Checkpointer> = bound.occurrence.clone();
@@ -526,7 +653,7 @@ impl PipelineDefinition {
             .map_err(|_| {
                 PipelineConfigurationError::Invalid("the fan-out exceeds the maximum nesting depth")
             })?;
-        let factory = self.build_fanout_branches(owned, runtimes, binding)?;
+        let factory = self.build_fanout_branches(owned, runtimes, binding, fanout_depth)?;
         let runtime = Arc::new(AdkParallelBranchRuntime::new(
             binding.authority.clone(),
             factory,
@@ -561,11 +688,14 @@ impl PipelineDefinition {
         owned: BTreeMap<String, OwnedBranch>,
         runtimes: &PipelineNodeRuntimes,
         binding: &ParallelCompilerBinding,
+        fanout_depth: usize,
     ) -> Result<Arc<CompilerParallelBranches>, PipelineConfigurationError> {
+        let has_recovery =
+            runtimes.node_recovery.is_some() || runtimes.direct_tool_recovery.is_some();
         let mut node_settings = BTreeMap::new();
         for branch in owned.values() {
             if let Some(admitted) = self.settings.get(branch.id()) {
-                if runtimes.node_recovery.is_none()
+                if !has_recovery
                     && matches!(
                         branch,
                         OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_)
@@ -579,6 +709,9 @@ impl PipelineDefinition {
             }
         }
         let saved_code = saved_code_languages(owned.values(), runtimes);
+        let below_root = !runtimes.application_scope_path.is_empty()
+            || runtimes.saved_child_scope_provider().is_some()
+            || runtimes.saved_http_owner().is_some();
         Ok(Arc::new(CompilerParallelBranches {
             owned,
             node_settings,
@@ -586,7 +719,8 @@ impl PipelineDefinition {
             resolver: runtimes.application.clone(),
             llm: runtimes.llm.clone(),
             code: runtimes.code.clone(),
-            code_recovery: runtimes.node_recovery.is_some(),
+            code_recovery: has_recovery,
+            below_root,
             saved_code,
             http_action: runtimes.http_action_binding(),
             db_action: runtimes.db_action_binding(),
@@ -603,6 +737,8 @@ impl PipelineDefinition {
             execution_id: runtimes.execution_id(),
             execution_deadline: Some(fanout_execution_deadline(runtimes, binding)),
             run_budget: Arc::clone(&binding.run_budget),
+            binding: binding.for_fanout_child(fanout_depth),
+            composition_definitions: runtimes.composition_definitions().cloned(),
         }))
     }
 
@@ -692,7 +828,7 @@ impl PipelineDefinition {
             .map_err(|_| {
                 PipelineConfigurationError::Invalid("the fan-out exceeds the maximum nesting depth")
             })?;
-        let factory = self.build_fanout_branches(owned, runtimes, binding)?;
+        let factory = self.build_fanout_branches(owned, runtimes, binding, fanout_depth)?;
         let worker_digest = factory
             .owned_definition_digest(&crate::agents::graph::ParallelBranchDefinition::map_item(
                 0,
@@ -847,7 +983,7 @@ fn require_http_runtime<'a>(
         .ok_or(PipelineConfigurationError::Unsupported(
             "HTTP Request execution requires a claim-scoped HTTP action runtime",
         ))?;
-    if runtimes.node_recovery.is_none() {
+    if runtimes.node_recovery.is_none() && runtimes.direct_tool_recovery.is_none() {
         return Err(PipelineConfigurationError::Unsupported(
             "HTTP Request execution requires a current fenced durable writer",
         ));
@@ -897,7 +1033,7 @@ fn require_db_runtime<'a>(
         .ok_or(PipelineConfigurationError::Unsupported(
             "DB Action execution requires a claim-scoped DB action runtime",
         ))?;
-    if runtimes.node_recovery.is_none() {
+    if runtimes.node_recovery.is_none() && runtimes.direct_tool_recovery.is_none() {
         return Err(PipelineConfigurationError::Unsupported(
             "DB Action execution requires a current fenced durable writer",
         ));
@@ -1046,51 +1182,11 @@ fn reject_nested_parallel(
     runtimes: &PipelineNodeRuntimes,
 ) -> Result<(), PipelineConfigurationError> {
     reject_agent_calling_pipeline(owned, runtimes)?;
-    // R4: a fan-out below the run root (inside a saved child pipeline) binds
-    // its children to the root's visit scope only; its Code children would be
-    // refused at run time, so they are refused here, by name (W3-2b).
-    if !runtimes.application_scope_path.is_empty()
-        && let Some(code) = owned.values().find_map(|branch| match branch {
-            OwnedBranch::Code(child) => Some(child.node.id().to_owned()),
-            _ => None,
-        })
-    {
-        return Err(PipelineConfigurationError::FanoutChildUnsupported {
-            node: code,
-            refusal: FanoutChildRefusal::CodeBelowRoot,
-        });
-    }
-    // Only an Agent branch runs a saved composition; an LLM branch has none.
-    let owned = owned
-        .iter()
-        .filter_map(|(key, branch)| match branch {
-            OwnedBranch::Agent(node) => Some((key.clone(), node)),
-            OwnedBranch::Llm(_)
-            | OwnedBranch::StateModifier(_)
-            | OwnedBranch::Code(_)
-            | OwnedBranch::Http(_)
-            | OwnedBranch::Db(_)
-            | OwnedBranch::Toolkit(_) => None,
-        })
-        .collect::<BTreeMap<_, _>>();
-    // W3-2b + 5d-3 + 5e-4: a saved pipeline with Code, HTTP, or DB runs as a
-    // member; its HTTP and DB nodes bind Main's registered saved-child scope
-    // (`NestedHttp` / `NestedDb`, 0152).
-    if let Some(definitions) = runtimes.composition_definitions() {
-        for node in owned.values() {
-            // Keyed relative to the pipeline these runtimes compile (PM-2).
-            let path = node.id().to_owned();
-            let descendants = format!("{path}/");
-            if definitions.iter().any(|(key, definition)| {
-                (key == &path || key.starts_with(&descendants)) && definition.has_fanout_nodes()
-            }) {
-                return Err(PipelineConfigurationError::FanoutChildUnsupported {
-                    node: node.id().to_owned(),
-                    refusal: FanoutChildRefusal::ContainsParallel,
-                });
-            }
-        }
-    }
+    // Wave C: pipeline roots and `/pt1:` tool pipelines admit direct `Code`
+    // fan-out children below root via Main's 0152 saved-child scope registry,
+    // and nested `Parallel`/`Map` inside Agent branches up to depth 6.
+    // Non-graph roots (`!is_graph_path()`) stay refused via `refuse_child_parallel`
+    // until PR 6b.
     Ok(())
 }
 
@@ -1329,6 +1425,9 @@ struct CompilerParallelBranches {
     /// Whether the run journals its Code attempts (node recovery on): a
     /// Code child then journals through its branch family's writer.
     code_recovery: bool,
+    /// True when compiled below the run root (saved child pipeline or `/pt1:`),
+    /// where direct `Code` fan-out binds Main's `0152` saved-child scope.
+    below_root: bool,
     /// Q2 (W3-2b): the Code nodes of the saved pipeline each Agent child
     /// runs, by the Agent node's id (language, platform client; each once).
     saved_code: BTreeMap<String, Vec<(CodeLanguage, bool)>>,
@@ -1356,6 +1455,11 @@ struct CompilerParallelBranches {
     execution_deadline: Option<tokio::time::Instant>,
     /// Shared run-wide budget for sibling/outer active Code fan-out demand.
     run_budget: Arc<RunFanoutBudget>,
+    /// Enclosing compiler binding (already incremented for child fan-outs).
+    binding: Arc<ParallelCompilerBinding>,
+    /// Composition definitions keyed relative to this pipeline (used to bind
+    /// nested fan-out Agent branches with `ApplicationNode::new_in_fanout`).
+    composition_definitions: Option<BTreeMap<String, PipelineDefinition>>,
 }
 
 impl CompilerParallelBranches {
@@ -1620,6 +1724,7 @@ impl CompilerParallelBranches {
             .add_node(execution.wrap_node(BranchFrontierNode {
                 node: Box::new(node),
                 checkpointer: Arc::clone(&checkpointer),
+                parallel_binding: None,
             }))
             .add_edge(START, definition.id())
             .add_edge(definition.id(), END)
@@ -1686,6 +1791,56 @@ impl CompilerParallelBranches {
     /// branch family's fenced writer, scoped to the child's visit, and its
     /// Main visits name the child's owner scope (C1). It shares the run's
     /// Code runtime, so every attempt passes W3-1 admission and slots.
+    fn code_child_scope_provider(
+        &self,
+        definition: &CodeNodeDefinition,
+        execution: &ParallelBranchExecution,
+    ) -> Result<Arc<dyn SavedChildScopeProvider>, GraphError> {
+        let unavailable =
+            |message: &str| GraphError::InvalidGraph(format!("graph.fanout.code_child: {message}"));
+        if !self.below_root {
+            return Ok(Arc::new(
+                super::super::fanout_code_child::FanoutCodeChildScopeProvider::for_branch(
+                    execution,
+                    definition.id(),
+                )?,
+            ));
+        }
+        let (registrar, root_identity) = self
+            .saved_child_registrar
+            .as_ref()
+            .zip(self.root_source_identity.as_ref())
+            .ok_or_else(|| unavailable("the saved-child scope authority is unavailable"))?;
+        let ordinal = u32::try_from(execution.branch_ordinal())
+            .map_err(|_| unavailable("the branch ordinal is out of range"))?;
+        let mut purposes = vec![SavedChildPurpose::CodeRecovery];
+        if definition.debug() {
+            purposes.push(SavedChildPurpose::CodeDebug);
+        }
+        if definition.has_workspace() {
+            purposes.push(SavedChildPurpose::CodeWorkspace);
+        }
+        if definition.platform_client() {
+            purposes.push(SavedChildPurpose::PlatformBroker);
+        }
+        Ok(Arc::new(
+            RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+                Arc::clone(registrar),
+                self.parent_scope_provider.clone(),
+                root_identity,
+                execution.is_map_item(),
+                execution.activation_node_id(),
+                definition.id(),
+                execution.activation_step(),
+                ordinal,
+                execution.activation_root_thread_id(),
+                execution.branch_thread_id(),
+                &definition.validated_digest(),
+                purposes,
+            ),
+        ))
+    }
+
     fn compile_code_branch(
         &self,
         child: &CodeChild,
@@ -1704,11 +1859,8 @@ impl CompilerParallelBranches {
             let journals = execution
                 .node_recovery()
                 .ok_or_else(|| unavailable("the branch's node journal is unavailable"))?;
-            let scope = super::super::fanout_code_child::FanoutCodeChildScopeProvider::for_branch(
-                execution,
-                definition.id(),
-            )?;
-            let runtime = runtime.bind_saved_child_scope(Arc::new(scope))?;
+            let scope = self.code_child_scope_provider(definition, execution)?;
+            let runtime = runtime.bind_saved_child_scope(scope)?;
             let body = CodeNode::new(definition.clone(), child.types.clone(), runtime)?
                 .with_events(
                     self.events
@@ -2485,12 +2637,37 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             ))
         };
         let frontier = Arc::clone(&checkpointer);
-        let node = ApplicationNode::new(
-            definition.clone(),
-            self.state_types.clone(),
-            resolver.as_ref(),
-            checkpointer,
-        )
+        let child_has_fanout = self.composition_definitions.as_ref().is_some_and(|defs| {
+            let path = definition.id();
+            let descendants = format!("{path}/");
+            defs.iter().any(|(key, def)| {
+                (key == path || key.starts_with(&descendants)) && def.has_fanout_nodes()
+            })
+        });
+        let node = if child_has_fanout {
+            let parent = execution.parallel_authority().ok_or_else(|| {
+                GraphError::InvalidGraph(
+                    "the nested fan-out checkpoint authority is unavailable".to_owned(),
+                )
+            })?;
+            ApplicationNode::new_in_fanout(
+                definition.clone(),
+                self.state_types.clone(),
+                resolver.as_ref(),
+                checkpointer,
+                ChildFanout {
+                    binding: Arc::clone(&self.binding),
+                    parent,
+                },
+            )
+        } else {
+            ApplicationNode::new(
+                definition.clone(),
+                self.state_types.clone(),
+                resolver.as_ref(),
+                checkpointer,
+            )
+        }
         .map_err(|_| {
             GraphError::InvalidGraph(
                 "the fixed Parallel Agent participant is unavailable".to_owned(),
@@ -2535,6 +2712,7 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             .add_node(execution.wrap_node(BranchFrontierNode {
                 node: Box::new(node),
                 checkpointer: frontier,
+                parallel_binding: Some(Arc::clone(&self.binding)),
             }))
             .add_edge(START, definition.id())
             .add_edge(definition.id(), END)
@@ -2602,6 +2780,15 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
                 "a Code, HTTP, or DB child has no pause card".to_owned(),
             ));
         }
+        if let Some(nested) = super::super::parallel_cards::nested_fanout_cards(pause) {
+            return Ok(nested
+                .into_iter()
+                .map(|card| ParallelPauseCard {
+                    interrupt_id: card.interrupt_id,
+                    tool_call_id: String::new(),
+                })
+                .collect());
+        }
         Ok(vec![super::super::parallel_cards::child_card(pause)?.card])
     }
 
@@ -2611,6 +2798,59 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
         pause: &ParallelBranchPause,
         decisions: &[ParallelDecision],
     ) -> Result<State, GraphError> {
+        if super::super::parallel_cards::is_nested_fanout_pause(pause) {
+            if !super::super::parallel_cards::is_nested_fanout_tool_pause(pause) {
+                return Ok(State::new());
+            }
+            let OwnedBranch::Agent(definition) = self.definition(branch)? else {
+                return Err(parallel_decision_refused(
+                    "a nested fan-out tool pause requires an Agent branch",
+                ));
+            };
+            let participant = self
+                .resolver()?
+                .resolve_node(
+                    definition.id(),
+                    definition.selection(),
+                    Arc::clone(&pause.checkpointer),
+                )
+                .map_err(|_| {
+                    GraphError::InvalidGraph(
+                        "the fixed Parallel Agent participant is unavailable".to_owned(),
+                    )
+                })?;
+            let crate::agents::graph::application::ResolvedApplicationParticipant::ScopedAgent {
+                scope,
+                ..
+            } = &participant
+            else {
+                return Err(parallel_decision_refused(
+                    "the member's Agent is not a scoped Agent",
+                ));
+            };
+            let (application_call_id, routes) =
+                super::super::parallel_cards::nested_fanout_tool_routes(pause)?;
+            let session = self
+                .root_session
+                .as_ref()
+                .ok_or_else(|| parallel_decision_refused("the run's root session is unavailable"))?
+                .root_session()
+                .await?;
+            let events = session.events().all();
+            scope
+                .applications
+                .install_scope_member_fanout_wake(&events, &application_call_id, &routes)
+                .await
+                .map_err(|error| {
+                    parallel_decision_refused(&format!(
+                        "the member's fan-out wake could not be installed ({})",
+                        error
+                            .cause()
+                            .map_or("invalid_configuration", |cause| cause.code())
+                    ))
+                })?;
+            return Ok(crate::agents::graph::resume::PipelineResume::empty().into_state());
+        }
         let definition = match self.definition(branch)? {
             OwnedBranch::Agent(definition) => definition,
             OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_) => {
@@ -2913,6 +3153,7 @@ impl Node for DbBranchNode {
 struct BranchFrontierNode {
     node: Box<dyn Node>,
     checkpointer: Arc<dyn Checkpointer>,
+    parallel_binding: Option<Arc<ParallelCompilerBinding>>,
 }
 
 #[async_trait]
@@ -2948,7 +3189,14 @@ impl Node for BranchFrontierNode {
             );
             self.checkpointer.save(&frontier).await?;
         }
-        self.node.execute(context).await
+        match &self.parallel_binding {
+            Some(binding) => {
+                MEMBER_PARALLEL_BINDING
+                    .scope(Arc::clone(binding), self.node.execute(context))
+                    .await
+            }
+            None => self.node.execute(context).await,
+        }
     }
 }
 

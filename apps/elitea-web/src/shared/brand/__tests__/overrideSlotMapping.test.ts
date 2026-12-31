@@ -428,7 +428,8 @@ describe('MuiChip — slot-to-token wiring', () => {
   /**
    * The radius must NOT be lifted with `&&`. Two ported components carry the
    * baseline's own per-chip radius in their `sx`, and `sx` loses to a
-   * doubled-class selector — the `.Mui-*` specificity trap.
+   * doubled-class selector — the `.Mui-*` specificity trap. A nested rule
+   * with no weight of its own wins too: it is written after the `sx`.
    */
   it('does not raise its own specificity over a call site sx', () => {
     const rootStyle = muiChip.styleOverrides?.root;

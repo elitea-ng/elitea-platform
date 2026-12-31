@@ -22,6 +22,7 @@ import {
   type HitlDecision,
   type PauseTarget,
 } from '@/features/chat/pauses/continueBodies';
+import { isSecretArg } from '@/features/chat/pauses/secretArgs';
 import type { HitlInterrupt, TurnPause } from '@/features/chat/toolActivity';
 import { MONOSPACE_FONT } from '@/features/markdown/Markdown';
 import { useShareOut } from '@/security/policy';
@@ -284,7 +285,7 @@ function InterruptBody({
           {interrupt.message}
         </Text>
       ) : null}
-      {interrupt.toolArgs ? <MaskedArgs args={interrupt.toolArgs} /> : null}
+      {interrupt.toolArgs ? <ToolArgs args={interrupt.toolArgs} /> : null}
       {isAskUser(interrupt) ? (
         <AskUser interrupt={interrupt} disabled={disabled} onAnswer={(value) => onDecide({ interrupt, action: 'answer', value })} />
       ) : decided ? (
@@ -327,41 +328,67 @@ function InterruptBody({
   );
 }
 
-/** Tool arguments, masked until a value is tapped (they may be sensitive). */
-export function MaskedArgs({ args }: { args: Record<string, unknown> }) {
-  const palette = usePalette();
-  const [open, setOpen] = useState(false);
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
-  const shareOut = useShareOut();
-  const keys = Object.keys(args).slice(0, 50);
+/**
+ * What the tool is asked to do: every argument with its value, so nobody approves a call they
+ * cannot see. A value that holds a secret (`isSecretArg`) stays hidden until it is tapped, and a
+ * long one shows its start and opens with a tap.
+ */
+export function ToolArgs({ args }: { args: Record<string, unknown> }) {
+  const [all, setAll] = useState(false);
+  const { colors } = useDesign();
+  const keys = Object.keys(args);
   if (keys.length === 0) return null;
+  const shown = all ? keys : keys.slice(0, ARGS_SHOWN);
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={styles.disclosure}>
-        <Text maxFontSizeMultiplier={FONT_SCALE.body} style={[styles.subtitle, { color: palette.accent }]}>
-          Arguments ({keys.length})
-        </Text>
-        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} color={palette.accent} weight="semibold" />
-      </Pressable>
-      {open
-        ? keys.map((key) => {
-            const raw = args[key];
-            const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
-            return (
-              <Pressable
-                key={key}
-                accessibilityRole="button"
-                accessibilityLabel={revealed[key] ? `${key}: ${text}` : `${key}, hidden. Tap to show.`}
-                onPress={() => setRevealed((r) => ({ ...r, [key]: !r[key] }))}>
-                <Text maxFontSizeMultiplier={FONT_SCALE.body} selectable={shareOut && revealed[key]} style={[styles.arg, { color: palette.text }]}>
-                  {key}: {revealed[key] ? text : '••••••'}
-                </Text>
-              </Pressable>
-            );
-          })
-        : null}
+      {shown.map((key) => (
+        <ToolArg key={key} name={key} value={args[key]} />
+      ))}
+      {shown.length < keys.length ? (
+        <Pressable accessibilityRole="button" onPress={() => setAll(true)} style={styles.disclosure}>
+          <Text maxFontSizeMultiplier={FONT_SCALE.body} style={[styles.subtitle, { color: colors.accent }]}>
+            Show {keys.length - shown.length} more
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
+}
+
+const ARGS_SHOWN = 8;
+/** A value past this is cut, and says so. */
+const VALUE_SHOWN = 280;
+
+function ToolArg({ name, value }: { name: string; value: unknown }) {
+  const { colors } = useDesign();
+  const shareOut = useShareOut();
+  const [open, setOpen] = useState(false);
+  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
+  const secret = isSecretArg(name, value);
+  const long = text.length > VALUE_SHOWN;
+  const body = (
+    <Text maxFontSizeMultiplier={FONT_SCALE.body} selectable={shareOut && (open || !secret)} style={[styles.arg, { color: colors.textPrimary }]}>
+      {name}: {argText(text, secret, open)}
+    </Text>
+  );
+  if (!secret && !long) return body;
+  const closedLabel = secret ? `${name}, hidden. Tap to show.` : `${name}: ${argText(text, false, false)} Tap to show all.`;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={open ? `${name}: ${text}` : closedLabel} onPress={() => setOpen((v) => !v)}>
+      {body}
+      {open ? null : (
+        <Text maxFontSizeMultiplier={FONT_SCALE.body} style={[styles.subtitle, { color: colors.accent }]}>
+          {secret ? 'Show' : `Show all ${text.length} characters`}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+function argText(text: string, secret: boolean, open: boolean): string {
+  if (open) return text;
+  if (secret) return '••••••';
+  return text.length > VALUE_SHOWN ? `${text.slice(0, VALUE_SHOWN)}…` : text;
 }
 
 function AskUser({ interrupt, disabled, onAnswer }: { interrupt: HitlInterrupt; disabled: boolean; onAnswer: (value: unknown) => void }) {

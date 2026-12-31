@@ -141,5 +141,7 @@ export function usageLine(u: UsageSummary): string {
 export function totalsLine(u: UsageSummary): string | null {
   if (u.totals === null) return null;
   const n = (v: number) => v.toLocaleString('en-US');
-  return `${n(u.totals.tokens)} tokens · ${n(u.totals.requests)} ${u.totals.requests === 1 ? 'request' : 'requests'}`;
+  // A request is a model call or a metered tool operation (a web search, a page read), so the line says so.
+  const noun = u.totals.requests === 1 ? 'request' : 'requests';
+  return `${n(u.totals.tokens)} tokens · ${n(u.totals.requests)} ${noun} (model calls and tools)`;
 }

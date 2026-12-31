@@ -63,11 +63,11 @@ function buildFieldSx(isOpen: boolean, disabled: boolean): SxProps<Theme> {
     textAlign: 'left',
     paddingBlock: theme.spacing(0.5),
     paddingInline: theme.spacing(1.5),
-    borderBottom: `0.0625rem solid ${isOpen ? theme.vars.palette.primary.main : theme.vars.palette.border.lines}`,
+    borderBottom: `0.0625rem solid ${isOpen ? theme.vars.palette.role.primary : theme.vars.palette.role.border}`,
     cursor: disabled ? 'default' : 'pointer',
     outline: 'none',
     '&:hover': disabled ? {} : { borderBottomColor: theme.vars.palette.border.hover },
-    '&:focus-visible': { borderBottomColor: theme.vars.palette.primary.main },
+    '&:focus-visible': { borderBottomColor: theme.vars.palette.role.primary },
   });
 }
 
@@ -80,7 +80,7 @@ function buildValueSx(disabled: boolean): SxProps<Theme> {
     flex: 1,
     minWidth: 0,
     color: disabled
-      ? theme.vars.palette.text.primary
+      ? theme.vars.palette.role.textMuted
       : theme.vars.palette.text.select.selected.primary,
   });
 }

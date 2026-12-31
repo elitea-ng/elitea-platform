@@ -21,6 +21,8 @@ type fakeModelRow struct {
 	// shared is the row's `shared` column. It defaults to false, which is what
 	// an ordinary project-owned row carries.
 	shared bool
+	// id is the row's id, selected for the duplicate-name warning.
+	id string
 	// section and type are the row's configuration coordinates. The ZERO VALUE
 	// means the chat pair (`llm`/`llm_model`), so a test that does not care
 	// about sections reads as it did before the resolver admitted more than one.
@@ -262,13 +264,14 @@ func (it *fakeModelRowsIter) Next() bool {
 
 func (it *fakeModelRowsIter) Scan(dest ...any) error {
 	row := it.rows[it.i-1]
-	// queryScope() scans (title string, data []byte, shared bool) in that order.
-	if len(dest) != 3 {
+	// queryScope() scans (title string, data []byte, shared bool, id string).
+	if len(dest) != 4 {
 		return errors.New("unexpected scan arity")
 	}
 	*dest[0].(*string) = row.title
 	*dest[1].(*[]byte) = row.data
 	*dest[2].(*bool) = row.shared
+	*dest[3].(*string) = row.id
 	return nil
 }
 

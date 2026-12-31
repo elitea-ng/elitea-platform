@@ -20,16 +20,35 @@ type verifyStep struct{}
 
 func (verifyStep) Name() string { return "verify" }
 
+// Units: the saved definitions and the shared tables are one unit, each project is
+// one unit of its own. A transaction keeps every lock it took until it ends, and a
+// database with about 1,000 projects has about 200 tables in each: one transaction
+// over all of them asks for more locks than max_locks_per_transaction gives. A
+// unit that finds a problem fails and is not recorded, so a resumed run asks it
+// again.
 func (verifyStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
-	return []Unit{{Key: "all", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
-		return verify(ctx, tx, env)
-	}}}, nil
+	units := []Unit{{Key: "all", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		return verifyShared(ctx, tx, env)
+	}}}
+	projects, err := projectNumbers(ctx, env.Pool)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range projects {
+		schema, err := projectSchema(n)
+		if err != nil {
+			return nil, err
+		}
+		units = append(units, Unit{Key: projectKey(n), Group: groupProject, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+			return nil, verifyProject(ctx, tx, env, schema)
+		}})
+	}
+	return units, nil
 }
 
 const maxProblems = 25
 
-func verify(ctx context.Context, tx pgx.Tx, env *Env) (map[string]any, error) {
-	var problems []string
+func verifyShared(ctx context.Context, tx pgx.Tx, env *Env) (map[string]any, error) {
 	rows, err := tx.Query(ctx, `SELECT kind || ' ' || schema_name || '.' || name || ': ' || COALESCE(error, 'not restored') FROM elitea_switch.saved WHERE restored_at IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -45,22 +64,85 @@ func verify(ctx context.Context, tx pgx.Tx, env *Env) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range env.Plan.Shared {
-		problems = append(problems, verifyTable(ctx, tx, t, t.Schema)...)
-	}
-	for _, n := range projects {
-		schema, err := projectSchema(n)
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range env.Plan.Project {
-			problems = append(problems, verifyTable(ctx, tx, t, schema)...)
-		}
+	problems, err := verifySharedTables(ctx, tx, env.Plan.Shared)
+	if err != nil {
+		return nil, err
 	}
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNumberLeft, strings.Join(first(problems), "; "))
 	}
 	return map[string]any{"projects": len(projects)}, nil
+}
+
+func verifyProject(ctx context.Context, tx pgx.Tx, env *Env, schema string) error {
+	catalog, err := readCatalog(ctx, tx, schema, env.Plan.Project)
+	if err != nil {
+		return err
+	}
+	var problems []string
+	for _, t := range env.Plan.Project {
+		problems = append(problems, verifyTable(ctx, tx, t, schema, catalog)...)
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%w: %s", ErrNumberLeft, strings.Join(first(problems), "; "))
+	}
+	return nil
+}
+
+// verifySharedTables verifies tables that are not of a project, each in its own
+// schema, in the order of the list.
+func verifySharedTables(ctx context.Context, tx pgx.Tx, tables []*Table) ([]string, error) {
+	bySchema := map[string][]*Table{}
+	for _, t := range tables {
+		bySchema[t.Schema] = append(bySchema[t.Schema], t)
+	}
+	catalogs := map[string]tableCatalog{}
+	for schema, list := range bySchema {
+		catalog, err := readCatalog(ctx, tx, schema, list)
+		if err != nil {
+			return nil, err
+		}
+		catalogs[schema] = catalog
+	}
+	var problems []string
+	for _, t := range tables {
+		problems = append(problems, verifyTable(ctx, tx, t, t.Schema, catalogs[t.Schema])...)
+	}
+	return problems, nil
+}
+
+// tableCatalog is the tables of one schema that exist, and the type of each of
+// their columns, read with one query.
+type tableCatalog struct {
+	tables map[string]bool
+	types  map[string]string // "table.column"
+}
+
+func readCatalog(ctx context.Context, tx pgx.Tx, schema string, tables []*Table) (tableCatalog, error) {
+	names := make([]string, len(tables))
+	for i, t := range tables {
+		names[i] = t.Name
+	}
+	rows, err := tx.Query(ctx, `
+SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
+  FROM pg_namespace AS n
+  JOIN pg_class AS c ON c.relnamespace = n.oid AND c.relname = ANY ($2::text[]) AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+  JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+ WHERE n.nspname = $1`, schema, names)
+	if err != nil {
+		return tableCatalog{}, err
+	}
+	defer rows.Close()
+	catalog := tableCatalog{tables: map[string]bool{}, types: map[string]string{}}
+	for rows.Next() {
+		var table, column, typ string
+		if err := rows.Scan(&table, &column, &typ); err != nil {
+			return tableCatalog{}, err
+		}
+		catalog.tables[table] = true
+		catalog.types[table+"."+column] = typ
+	}
+	return catalog, rows.Err()
 }
 
 func first(s []string) []string {
@@ -72,21 +154,19 @@ func first(s []string) []string {
 
 // verifyTable reads PostgreSQL's own opinion: the type of each column, and
 // jsonpath over each JSON path, which is a second reading of the path.
-func verifyTable(ctx context.Context, tx pgx.Tx, t *Table, schema string) []string {
+func verifyTable(ctx context.Context, tx pgx.Tx, t *Table, schema string, catalog tableCatalog) []string {
 	qualified := t.Qualified(schema)
 	var problems []string
-	if exists, err := tableExists(ctx, tx, qualified); err != nil {
-		return []string{err.Error()}
-	} else if !exists {
+	if !catalog.tables[t.Name] {
 		return nil
 	}
 	for _, c := range t.Columns {
 		ident := pgx.Identifier{c.Column}.Sanitize()
 		switch c.Class {
 		case ClassScalar, ClassArray:
-			var typ string
-			if err := tx.QueryRow(ctx, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2`, qualified, c.Column).Scan(&typ); err != nil {
-				problems = append(problems, fmt.Sprintf("%s.%s: %v", qualified, c.Column, err))
+			typ, ok := catalog.types[t.Name+"."+c.Column]
+			if !ok {
+				problems = append(problems, fmt.Sprintf("%s.%s: %v", qualified, c.Column, pgx.ErrNoRows))
 			} else if typ != convertedType(c.Type) {
 				problems = append(problems, fmt.Sprintf("%s.%s has the type %s (%v)", qualified, c.Column, typ, ErrWrongType))
 			}

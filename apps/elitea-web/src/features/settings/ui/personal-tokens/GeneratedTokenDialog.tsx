@@ -177,16 +177,19 @@ const getStyles = (): {
   dialog: {
     display: 'flex',
     flexDirection: 'column',
-    padding: '1rem 1.5rem',
+    py: 2,
+    px: 3,
     alignItems: 'center',
-    gap: '1rem',
+    gap: 2,
   },
   dialogContent: (theme) => ({
     width: '31.25rem',
     borderTopLeftRadius: 'var(--el-shape-radiusSm, 4px)',
     borderTopRightRadius: 'var(--el-shape-radiusSm, 4px)',
     background: theme.vars.palette.background.secondary,
-    padding: '1rem 1.5rem 0',
+    pt: 2,
+    px: 3,
+    pb: 0,
     overflowX: 'hidden',
   }),
   dialogActions: (theme) => ({
@@ -194,7 +197,9 @@ const getStyles = (): {
     borderBottomLeftRadius: 'var(--el-shape-radiusSm, 4px)',
     borderBottomRightRadius: 'var(--el-shape-radiusSm, 4px)',
     background: theme.vars.palette.background.secondary,
-    padding: '0 1.5rem 1rem',
+    pt: 0,
+    px: 3,
+    pb: 2,
     justifyContent: 'flex-end',
   }),
   header: {
@@ -204,7 +209,7 @@ const getStyles = (): {
     alignItems: 'center',
   },
   title: (theme) => ({
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
   }),
   closeButton: (theme) => ({
     cursor: 'pointer',
@@ -213,8 +218,9 @@ const getStyles = (): {
   warningContainer: (theme) => ({
     display: 'flex',
     alignItems: 'flex-start',
-    gap: '0.5rem',
-    padding: '0.5rem 0.75rem',
+    gap: 1,
+    py: 1,
+    px: 1.5,
     borderColor: theme.vars.palette.border.attention,
     backgroundColor: theme.vars.palette.background.attention,
     borderRadius: 'var(--el-shape-radiusSm, 4px)',
@@ -226,12 +232,13 @@ const getStyles = (): {
     flexShrink: 0,
   }),
   tokenBox: (theme) => ({
-    marginTop: '1rem',
-    padding: '0.5rem 0.75rem',
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    marginTop: 2,
+    py: 1,
+    px: 1.5,
+    borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
   }),
   tokenName: {
-    marginBottom: '0.25rem',
+    marginBottom: 0.5,
   },
   tokenScrollBox: {
     maxHeight: '3rem',

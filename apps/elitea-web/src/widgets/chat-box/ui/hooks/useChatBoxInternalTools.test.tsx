@@ -148,6 +148,54 @@ describe('a new chat inherits the Default Modules for chats (#3717)', () => {
     expect(edit).not.toHaveBeenCalled();
   });
 
+  describe('Web search, which is off for everyone until a person stores a true under v1’s key', () => {
+    const capabilities = (webSearch: boolean) =>
+      server.use(http.get('/api/v2/elitea_core/runtime_capabilities', () => HttpResponse.json({
+        worker: 'rust', internal_tools: { image_generation: false, swarm: false, web_search: webSearch }, hidden_toolkit_types: [],
+      })));
+
+    it('starts on, with no click, and is sent with the first message when the person stored a true and a provider is connected', async () => {
+      personalization = { default_web_search_enabled: true };
+      capabilities(true);
+      const { result } = await mount(newChat);
+      await waitFor(() => expect(enabled(result, 'web_search')).toBe(true));
+      expect(await result.current.getInternalToolsForSend()).toEqual(['web_search']);
+      expect(edit).not.toHaveBeenCalled();
+    });
+
+    it('starts off for everybody else, and is not sent', async () => {
+      personalization = { default_ask_user_enabled: true };
+      capabilities(true);
+      const { result } = await mount(newChat);
+      await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));
+      expect(enabled(result, 'web_search')).toBe(false);
+      expect(await result.current.getInternalToolsForSend()).toEqual(['ask_user']);
+    });
+
+    it('says the toolkit type is not allowed, not that no provider is connected, when the platform or project forbids it', async () => {
+      personalization = { default_web_search_enabled: true };
+      server.use(http.get('/api/v2/elitea_core/runtime_capabilities', () => HttpResponse.json({
+        worker: 'rust', internal_tools: { image_generation: false, swarm: false, web_search: false },
+        internal_tool_reasons: { web_search: 'toolkit_type_not_allowed' }, hidden_toolkit_types: [],
+      })));
+      const { result } = await mount(newChat);
+      await waitFor(() => expect(result.current.internalToolsButtonTools.find((tool) => tool.key === 'web_search')?.unavailableReason).toBe('Web search is not allowed in this project'));
+      expect(enabled(result, 'web_search')).toBe(false);
+      expect(await result.current.getInternalToolsForSend()).toEqual([]);
+    });
+
+    it('is neither on nor sent while no search provider is connected, whatever the profile says, and says why', async () => {
+      personalization = { default_web_search_enabled: true };
+      capabilities(false);
+      const { result } = await mount(newChat);
+      await waitFor(() => expect(result.current.internalToolsButtonTools.find((tool) => tool.key === 'web_search')?.unavailableReason).toBe('No search provider is connected'));
+      expect(enabled(result, 'web_search')).toBe(false);
+      expect(await result.current.getInternalToolsForSend()).toEqual([]);
+      act(() => result.current.handleInternalToolChange('web_search', true));
+      expect(await result.current.getInternalToolsForSend()).toEqual([]);
+    });
+  });
+
   it('a send before the profile is read waits for the defaults instead of losing them (issue 3935)', async () => {
     personalization = { default_ask_user_enabled: true, default_pyodide_enabled: true };
     const read = deferred();

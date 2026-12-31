@@ -53,6 +53,9 @@ func TestRunUpgradeUsage(t *testing.T) {
 	require.Contains(t, errOut.String(), "usage: elitea-migrate upgrade")
 	errOut.Reset()
 	require.Equal(t, upgrade.ExitUsage, runUpgrade([]string{"open", "now"}, &out, &errOut))
+	for _, bad := range [][]string{{"start"}, {"start", "x"}, {"start", "-1"}, {"start", "0", "1"}} {
+		require.Equal(t, upgrade.ExitUsage, runUpgrade(bad, &out, &errOut), "%v", bad)
+	}
 	errOut.Reset()
 	require.Equal(t, upgrade.ExitOK, runUpgrade([]string{"help"}, &out, &errOut))
 	require.Contains(t, errOut.String(), "mapping-export")
@@ -97,6 +100,13 @@ func TestEveryCommandRunsItsOwnParts(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out, "Window table")
 	require.True(t, w.Called("DB.Swap"))
+
+	w.Reset()
+	_, err = run("start")
+	require.NoError(t, err)
+	require.True(t, w.Called("Opener.Start.0"))
+	require.False(t, w.Called("Opener.Open"), "start is not the open step")
+	require.False(t, w.Called("Fence.Probe"), "start makes and uses only its own parts")
 
 	w.Reset()
 	out, err = run("open")

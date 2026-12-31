@@ -642,6 +642,7 @@ pub fn final_refusal(error: &EngineError) -> Option<FinalRefusal> {
         return Some(FinalRefusal::Budget(match head {
             "The member model budget is exhausted" => BudgetScope::Member,
             "The project model budget is exhausted" => BudgetScope::Project,
+            "The provider model quota is exhausted" => BudgetScope::Provider,
             _ => BudgetScope::Unscoped,
         }));
     }
@@ -799,6 +800,7 @@ impl Call<'_> {
                 let which = match budget_scope(body) {
                     BudgetScope::Member => "member model budget",
                     BudgetScope::Project => "project model budget",
+                    BudgetScope::Provider => "provider model quota",
                     BudgetScope::Unscoped => "model budget",
                 };
                 EngineError::new(
@@ -1148,6 +1150,13 @@ mod tests {
                 br#"{"error": {"type": "budget_exceeded", "scope": "member", "message": "spent"}}"#
             ),
             Some(FinalRefusal::Budget(BudgetScope::Member))
+        );
+        assert_eq!(
+            status(
+                402,
+                br#"{"error": {"type": "budget_exceeded", "scope": "provider", "message": "spent"}}"#
+            ),
+            Some(FinalRefusal::Budget(BudgetScope::Provider))
         );
         assert_eq!(
             status(402, b"{}"),

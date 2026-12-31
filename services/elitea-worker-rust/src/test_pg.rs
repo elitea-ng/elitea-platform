@@ -102,7 +102,10 @@ impl TestConnectOptions {
 /// Parses a test database URL. The one sanctioned parse in test code: the
 /// guard refuses a raw `PgConnectOptions` parse there.
 pub(crate) fn connect_options(url: &str) -> Result<TestConnectOptions, sqlx::Error> {
-    url.parse().map(TestConnectOptions)
+    // The options of the production pool (unnamed statements only), so the
+    // suite runs the statements the way a worker behind `PgBouncer` sends them.
+    url.parse::<PgConnectOptions>()
+        .map(|options| TestConnectOptions(crate::state::pool::connect_options(options)))
 }
 
 /// `PgPoolOptions` for tests. Every connection runs `SET TimeZone` before it
@@ -158,13 +161,17 @@ pub(crate) fn pool_options() -> TestPoolOptions {
 
 fn raw_pool_options() -> PgPoolOptions {
     let statement = set_time_zone_statement(&time_zone());
-    PgPoolOptions::new().after_connect(move |connection, _| {
-        let statement = statement.clone();
-        Box::pin(async move {
-            connection.execute(sqlx::AssertSqlSafe(statement)).await?;
-            Ok(())
-        })
-    })
+    // The production pool's checkout rule (no test round trip for a
+    // connection in use), with the zone hook on top.
+    crate::state::pool::pool_options(5, Duration::from_secs(30)).after_connect(
+        move |connection, _| {
+            let statement = statement.clone();
+            Box::pin(async move {
+                connection.execute(sqlx::AssertSqlSafe(statement)).await?;
+                Ok(())
+            })
+        },
+    )
 }
 
 /// One test connection in the test session time zone, for a test that needs

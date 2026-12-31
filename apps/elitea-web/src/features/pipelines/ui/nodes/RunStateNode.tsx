@@ -211,7 +211,7 @@ function negativeButtonSvgStyle(status: string, theme: Theme): Record<string, un
   return {
     width: '1rem',
     height: '1rem',
-    '&:hover': { path: { fill: theme.vars.palette.text.secondary } },
+    '&:hover': { path: { fill: theme.vars.palette.role.text } },
   };
 }
 
@@ -234,7 +234,7 @@ function runNodeStyles(status: string, selected: boolean, isRefusal: boolean): R
     wrapper: (theme: Theme) => ({
       padding: theme.spacing(0.375, 0.75),
       borderRadius: theme.vars.shape.radiusMd,
-      border: `.0625rem solid ${selected ? theme.vars.palette.background.button.primary.disabled : theme.vars.palette.border.lines}`,
+      border: `.0625rem solid ${selected ? theme.vars.palette.background.button.primary.disabled : theme.vars.palette.role.border}`,
       background: selected ? theme.vars.palette.background.dataGrid.main : theme.vars.palette.background.tabPanel,
       height: theme.spacing(2.25),
       display: 'flex',
@@ -247,7 +247,7 @@ function runNodeStyles(status: string, selected: boolean, isRefusal: boolean): R
         background: theme.vars.palette.background.dataGrid.main,
       },
     }),
-    runName: (theme: Theme) => ({ color: theme.vars.palette.text.secondary }),
+    runName: (theme: Theme) => ({ color: theme.vars.palette.role.text }),
     statusIcon: (theme: Theme) => ({
       display: 'flex',
       justifyContent: 'flex-start',

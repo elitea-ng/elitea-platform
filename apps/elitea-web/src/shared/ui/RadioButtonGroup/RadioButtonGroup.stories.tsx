@@ -1,3 +1,5 @@
+import FormLabel from '@mui/material/FormLabel';
+import Typography from '@mui/material/Typography';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 
@@ -59,5 +61,37 @@ export const NavigatesWithArrowKeys: Story = {
     await expect(first).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     await expect(args.onChange).toHaveBeenCalledWith('b');
+  },
+};
+
+/** One option under another, small, named by the heading over it, with a note under an option. */
+export const Column: Story = {
+  render: () => (
+    <>
+      <FormLabel id="hire-mode">How to hire</FormLabel>
+      <RadioButtonGroup
+        direction="column"
+        size="small"
+        aria-labelledby="hire-mode"
+        defaultValue="install"
+        onChange={fn()}
+        items={[
+          { value: 'install', label: 'Install', after: <Typography variant="bodySmall">Pinned to this version</Typography> },
+          { value: 'fork', label: 'Fork', description: 'An editable copy', info: 'It remembers its version' },
+          { value: 'link', label: 'Link', disabled: true },
+        ]}
+      />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const group = within(within(canvasElement).getByRole('radiogroup', { name: 'How to hire' }));
+    const install = group.getByRole('radio', { name: 'Install' });
+    const fork = group.getByRole('radio', { name: 'Fork An editable copy' });
+    await expect(fork.getBoundingClientRect().top).toBeGreaterThan(install.getBoundingClientRect().bottom);
+    // The button is level with the first line of its label, also with a description under it.
+    const middle = (element: HTMLElement) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+    await expect(Math.abs(middle(fork) - middle(group.getByText('Fork')))).toBeLessThan(2);
+    await userEvent.click(fork);
+    await expect(fork).toBeChecked();
   },
 };

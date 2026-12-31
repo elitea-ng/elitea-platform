@@ -117,7 +117,7 @@ describe('IndexListItem', () => {
     // Pre-fix (`isSelected` checked first): this would be
     // `var(--el-palette-action-selected)` instead — the plain "selected"
     // style winning outright and the error/stale indicator disappearing.
-    expect(cssText).toMatch(/border:\s*\.0625rem solid var\(--el-palette-error-main/);
+    expect(cssText).toMatch(/border:\s*\.0625rem solid var\(--el-palette-role-dangerFill/);
     expect(cssText).toMatch(/background:\s*var\(--el-palette-error-light/);
   });
 

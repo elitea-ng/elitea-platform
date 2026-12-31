@@ -15,7 +15,7 @@ export default memo(function CodePreviewEmpty() {
   return (
     <Box sx={styles.emptyStateContainer}>
       <Box>
-        <Typography variant="bodyMedium" color="text.secondary" sx={styles.emptyStateTitle}>
+        <Typography variant="bodyMedium" sx={styles.emptyStateTitle}>
           {t('ai-configuration.codePreview.empty.title', 'Select a LLM Model to see Code examples')}
         </Typography>
         <Box sx={styles.emptyStateSubtitleContainer}>
@@ -38,8 +38,8 @@ function getStyles() {
       padding: '2.5rem 1.25rem',
       textAlign: 'center',
     },
-    emptyStateTitle: { marginBottom: '1rem' },
-    emptyStateSubtitleContainer: { marginTop: '1rem' },
+    emptyStateTitle: { marginBottom: 2 },
+    emptyStateSubtitleContainer: { marginTop: 2 },
     emptyStateSubtitle: { lineHeight: 1.8, display: 'block', whiteSpace: 'normal' },
   };
 }

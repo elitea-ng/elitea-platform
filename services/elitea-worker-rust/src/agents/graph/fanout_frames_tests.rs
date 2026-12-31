@@ -202,7 +202,11 @@ fn agent_path_tiers_limit_and_limit_plus_one() {
             tier("Sub2", None),
             tier("Sub3", None),
             tier("Sub4", None),
-            tier("Member", Some(1)),
+            AgentPathTier {
+                call_id: member_call_id("member-1"),
+                name: "Member".to_owned(),
+                sibling_ordinal: Some(1),
+            },
         ],
     };
     assert!(member_status_event(&member(), &six, MemberLifecycle::End).is_ok());
@@ -214,7 +218,11 @@ fn agent_path_tiers_limit_and_limit_plus_one() {
             tier("Sub3", None),
             tier("Sub4", None),
             tier("Deeper", None),
-            tier("Member", Some(1)),
+            AgentPathTier {
+                call_id: member_call_id("member-1"),
+                name: "Member".to_owned(),
+                sibling_ordinal: Some(1),
+            },
         ],
     };
     assert!(member_status_event(&member(), &seven, MemberLifecycle::End).is_err());
@@ -422,4 +430,113 @@ fn fanout_summary_tracker_counts_transitions_and_preserves_total() {
     assert_eq!(metadata["fanout_v1"]["destination"], "results");
     assert_eq!(metadata["fanout_v1"]["max_concurrency"], 4);
     assert_eq!(metadata["fanout_summary_v1"]["failed"], 1);
+}
+
+#[test]
+fn check_hierarchy_enforces_ordered_unique_fo1_tiers_and_leaf_ordinal_coherence() {
+    let outer = member_call_id("p1:outer-thread");
+    let inner = member_call_id("m1:inner-thread");
+    let member = FanoutMemberV1 {
+        activation: "0123456789abcdef".to_owned(),
+        destination: None,
+        join: None,
+        kind: "map",
+        max_concurrency: None,
+        member: "b0".to_owned(),
+        node: "inner_map".to_owned(),
+        ordinal: 2,
+        total: 4,
+    };
+
+    // Valid nested 2-fo1_ hierarchy: outer ordinal 1, leaf ordinal 2 matching member.ordinal.
+    let valid = MemberHierarchy {
+        path: vec![
+            AgentPathTier {
+                call_id: outer.clone(),
+                name: "outer_branch".to_owned(),
+                sibling_ordinal: Some(1),
+            },
+            AgentPathTier {
+                call_id: inner.clone(),
+                name: "inner_worker".to_owned(),
+                sibling_ordinal: Some(2),
+            },
+        ],
+    };
+    check_hierarchy(&valid, Some(&member)).expect("ordered unique multi-fo1 accepted");
+
+    // Outer matches member.ordinal (2) but leaf does not (3) -> refused.
+    let wrong_leaf = MemberHierarchy {
+        path: vec![
+            AgentPathTier {
+                call_id: outer.clone(),
+                name: "outer_branch".to_owned(),
+                sibling_ordinal: Some(2),
+            },
+            AgentPathTier {
+                call_id: inner.clone(),
+                name: "inner_worker".to_owned(),
+                sibling_ordinal: Some(3),
+            },
+        ],
+    };
+    assert!(check_hierarchy(&wrong_leaf, Some(&member)).is_err());
+
+    // Duplicate fo1_ call_id -> refused.
+    let duplicate = MemberHierarchy {
+        path: vec![
+            AgentPathTier {
+                call_id: outer.clone(),
+                name: "outer_branch".to_owned(),
+                sibling_ordinal: Some(1),
+            },
+            AgentPathTier {
+                call_id: outer.clone(),
+                name: "dup".to_owned(),
+                sibling_ordinal: Some(2),
+            },
+        ],
+    };
+    assert!(check_hierarchy(&duplicate, Some(&member)).is_err());
+
+    // Malformed fo1_ digest -> refused.
+    let malformed = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: "fo1_nothex".to_owned(),
+            name: "bad".to_owned(),
+            sibling_ordinal: Some(2),
+        }],
+    };
+    assert!(check_hierarchy(&malformed, Some(&member)).is_err());
+
+    // All-zero fo1_ digest -> refused.
+    let all_zero = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: format!("fo1_{}", "0".repeat(64)),
+            name: "zero".to_owned(),
+            sibling_ordinal: Some(2),
+        }],
+    };
+    assert!(check_hierarchy(&all_zero, Some(&member)).is_err());
+
+    // Coordinator card (member == None) with any fo1_ tier -> refused.
+    let coord = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: inner,
+            name: "inner".to_owned(),
+            sibling_ordinal: Some(2),
+        }],
+    };
+    assert!(check_hierarchy(&coord, None).is_err());
+    assert!(check_hierarchy(&MemberHierarchy { path: Vec::new() }, None).is_ok());
+
+    // Missing fo1_ tier on member card -> refused.
+    let non_fo1 = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: "pipeline-v2:call-1".to_owned(),
+            name: "agent".to_owned(),
+            sibling_ordinal: Some(2),
+        }],
+    };
+    assert!(check_hierarchy(&non_fo1, Some(&member)).is_err());
 }

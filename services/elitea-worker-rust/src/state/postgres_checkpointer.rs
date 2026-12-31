@@ -21,8 +21,7 @@ use zeroize::Zeroizing;
 use super::StateWriterLease;
 
 mod application_children;
-#[cfg(test)]
-pub(in crate::state) use application_children::ApplicationCheckpointers;
+pub(crate) use application_children::ApplicationCheckpointers;
 mod child_batch;
 mod fanout_children;
 mod node_attempts;
@@ -996,6 +995,19 @@ RETURNING writer_claim_id, budget_origin_execution_id
         let serialized = SerializedCheckpoint::new(checkpoint, self.limits)?;
         note_payload_bytes(serialized.total_bytes);
         let mut transaction = begin_transaction(&self.pool).await?;
+        // Enforce Level 0 (run_root FOR SHARE) -> Level 1 (writer FOR UPDATE)
+        // -> Level 2 (sorted child writers FOR UPDATE) before mutating or
+        // settling any nested fan-out writer row.
+        if self.scope.authority.thread_id != self.run_root_thread_id
+            && matches!(self.root_fence, JournalRootFence::None)
+        {
+            Self::verify_root_fence(
+                &mut transaction,
+                &self.scope.authority,
+                &JournalRootFence::CheckpointRoot(self.run_root_thread_id.clone()),
+            )
+            .await?;
+        }
         self.lock_current_writer(&mut transaction, WriterLock::Exclusive)
             .await?;
 
@@ -1397,9 +1409,56 @@ LIMIT 1
             .map_err(storage_error)?
         };
         note_round_trip();
-        let checkpoint = row.map(|row| self.decode_row(&row)).transpose()?;
+        let checkpoint = row
+            .map(|row| Self::decode_row_for_scope(&row, &self.scope, self.limits))
+            .transpose()?;
         self.commit_current(transaction).await?;
         Ok(checkpoint)
+    }
+
+    /// Read the latest checkpoint row for `thread_id` within this writer's
+    /// tenant, project, capability, family, and definition scope without
+    /// activating a writer row or acquiring row locks.
+    pub(super) async fn load_latest_checkpoint_readonly(
+        &self,
+        thread_id: &str,
+    ) -> Result<Option<Checkpoint>, PostgresCheckpointError> {
+        let authority = self.scope.authority.for_thread(thread_id.to_owned())?;
+        let scope = CheckpointScope { authority };
+        // A short read-only transaction: with unnamed statements the Parse and
+        // the Bind travel with a Sync between them, and a transaction pooler
+        // may change the backend in between outside a transaction.
+        let mut transaction = begin_transaction(&self.pool).await?;
+        let row = sqlx::query(
+            r"
+SELECT checkpoint_id, thread_id, state, step, pending_nodes, metadata,
+       created_at, created_at_rfc3339, cleared_interrupt, attempts, child_ledger, payload_bytes
+FROM elitea_runtime.agent_graph_checkpoints
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND checkpoint_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+ORDER BY save_ordinal DESC
+LIMIT 1
+            ",
+        )
+        .bind(&scope.authority.tenant_id)
+        .bind(scope.authority.resource_project_id.as_uuid())
+        .bind(scope.authority.projection_project_id.as_uuid())
+        .bind(scope.authority.capability_id)
+        .bind(CHECKPOINT_FAMILY)
+        .bind(scope.authority.definition_digest.as_slice())
+        .bind(&scope.authority.thread_id)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+        note_round_trip();
+        transaction.rollback().await.map_err(storage_error)?;
+        row.map(|row| Self::decode_row_for_scope(&row, &scope, self.limits))
+            .transpose()
     }
 
     async fn list_checkpoints(&self) -> Result<Vec<Checkpoint>, PostgresCheckpointError> {
@@ -1660,6 +1719,14 @@ WHERE checkpoint.tenant_id = $1
         &self,
         row: &sqlx::postgres::PgRow,
     ) -> Result<Checkpoint, PostgresCheckpointError> {
+        Self::decode_row_for_scope(row, &self.scope, self.limits)
+    }
+
+    fn decode_row_for_scope(
+        row: &sqlx::postgres::PgRow,
+        scope: &CheckpointScope,
+        limits: CheckpointLimits,
+    ) -> Result<Checkpoint, PostgresCheckpointError> {
         let checkpoint_id = row
             .try_get::<String, _>("checkpoint_id")
             .map_err(storage_error)?;
@@ -1710,8 +1777,8 @@ WHERE checkpoint.tenant_id = $1
             attempts,
             child_ledger,
         };
-        self.scope.require_thread(&checkpoint.thread_id)?;
-        SerializedCheckpoint::new(&checkpoint, self.limits)
+        scope.require_thread(&checkpoint.thread_id)?;
+        SerializedCheckpoint::new(&checkpoint, limits)
             .map_err(|_| PostgresCheckpointError::CorruptStoredState)?;
         Ok(checkpoint)
     }
@@ -2284,12 +2351,15 @@ async fn begin_bounded(
     pool: &PgPool,
 ) -> Result<Transaction<'static, Postgres>, PostgresCheckpointError> {
     // The statement is formatted from two duration constants, never input.
-    pool.begin_with(sqlx::AssertSqlSafe(
-        super::postgres_session::bounded_begin_statement(
+    // `pool::begin` sends it as one simple query and begins again on a dead
+    // connection (ADR-0074).
+    crate::state::pool::begin(
+        pool,
+        &super::postgres_session::bounded_begin_statement(
             super::postgres_session::WRITER_LOCK_TIMEOUT,
             super::postgres_session::IDLE_TRANSACTION_TIMEOUT,
         ),
-    ))
+    )
     .await
     .map_err(storage_error)
 }

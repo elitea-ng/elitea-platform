@@ -26,11 +26,15 @@ pub(crate) async fn prepare_static_application_resume(
     events: &[Event],
     decisions: Vec<StaticToolDecision>,
     applications: &ApplicationToolPresentationCatalog,
-    coordinator: &ApplicationResumeCoordinator,
-    delegate: Arc<dyn Llm>,
-    journal: &super::super::dispatch_journal::DispatchJournal,
-    parent_agent: &str,
+    target: RootApplicationResumeTarget<'_>,
 ) -> Result<PreparedNestedApplicationResume, NativeAgentAssemblyError> {
+    let RootApplicationResumeTarget {
+        coordinator,
+        delegate,
+        journal,
+        parent_agent,
+        sensitive_tools,
+    } = target;
     let (resumes, ids) = build_static_application_resumes(events, decisions, applications)?;
     let batch = application_replay_batch(&resumes, &ids)?;
     // C0 (#4112): a mixed root's calls held by the pipeline's pause run once
@@ -46,7 +50,8 @@ pub(crate) async fn prepare_static_application_resume(
     let calls = merged_replay_calls(&resumes, &held)?;
     let batch = batch.with_held(&held);
     let parallel = held.is_empty() && !coordinator.turn_hold().is_mixed_root();
-    let run_config = super::super::turn_hold::confirm_held(application_run_config(), &held);
+    let run_config =
+        confirm_held_for_sensitive_tools(application_run_config(), &held, sensitive_tools);
     coordinator
         .turn_hold()
         .install(parent_agent, held, Some(journal))
@@ -54,6 +59,8 @@ pub(crate) async fn prepare_static_application_resume(
     coordinator.install_root(resumes).await?;
     let user_content = nested_resume_user_content(&ids);
     Ok(PreparedNestedApplicationResume {
+        #[cfg(test)]
+        replay_batch: batch.clone(),
         model: Arc::new(ApplicationReplayModel {
             delegate,
             state: AtomicU8::new(REPLAY_APPLICATIONS_PENDING),
@@ -175,6 +182,7 @@ fn insert_static_request(
             || builder.pipeline.is_some()
             || builder.pipeline_descendants.is_some()
             || builder.pipeline_static.is_some()
+            || builder.pipeline_fanout_wake.is_some()
             || builder.retained.is_some()
             || builder.retained_pipeline.is_some()
         {
@@ -226,6 +234,7 @@ fn insert_static_scope_request(
         if builder.decision.is_some()
             || builder.pipeline.is_some()
             || builder.pipeline_static.is_some()
+            || builder.pipeline_fanout_wake.is_some()
             || builder.retained.is_some()
             || builder.retained_pipeline.is_some()
         {
@@ -470,5 +479,156 @@ mod tests {
         assert_eq!(prepared.checkpoint.thread_id(), "conversation/outer-call");
         assert_eq!(resume_interrupt_ids(&resumes).unwrap(), selected);
         assert_eq!(serde_json::to_vec(&events).unwrap(), before);
+    }
+
+    async fn test_journal() -> crate::agents::dispatch_journal::DispatchJournal {
+        use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
+        let sessions = Arc::new(InMemorySessionService::new());
+        sessions
+            .create(CreateRequest {
+                app_name: "elitea-agent-v1".to_owned(),
+                user_id: "user-1".to_owned(),
+                session_id: Some("session-root-resume".to_owned()),
+                state: std::collections::HashMap::new(),
+            })
+            .await
+            .unwrap();
+        crate::agents::dispatch_journal::DispatchJournal::new(
+            sessions,
+            adk_rust::AdkIdentity::new(
+                adk_rust::AppName::new("elitea-agent-v1").unwrap(),
+                adk_rust::UserId::new("user-1").unwrap(),
+                adk_rust::SessionId::new("session-root-resume").unwrap(),
+            ),
+            crate::agents::dispatch_journal::DispatchOwner::new("exec-1", 1),
+            crate::agents::dispatch_journal::DispatchAbort::default(),
+        )
+    }
+
+    fn untrusted_act_catalog(tool_name: &str) -> SensitiveToolCatalog {
+        use elitea_agent_runtime::disclosure::DisclosurePolicy;
+        use elitea_agent_runtime::preamble::ContentControls;
+        use elitea_agent_runtime::untrusted::UntrustedReads;
+        let policy = ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+            .unwrap()
+            .with_content_controls(Arc::new(ContentControls::new(
+                "",
+                0,
+                (*DisclosurePolicy::worker_default()).clone(),
+                UntrustedReads::new(true),
+            )));
+        let entry_policy = policy
+            .untrusted_act_tool_in("slack", "Slack", None, tool_name)
+            .expect("untrusted_act candidate");
+        SensitiveToolCatalog::fixture(tool_name, entry_policy, false).unwrap()
+    }
+
+    fn root_mixed_batch_event() -> Event {
+        let mut original = Event::with_id("root-mixed-batch", "parent-inv");
+        original.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        original.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![
+                Part::FunctionCall {
+                    name: "saved_one".to_owned(),
+                    args: json!({"task": "work"}),
+                    id: Some("call-child".to_owned()),
+                    thought_signature: None,
+                },
+                Part::FunctionCall {
+                    name: "safe_tool".to_owned(),
+                    args: json!({"k": "v"}),
+                    id: Some("call-safe".to_owned()),
+                    thought_signature: None,
+                },
+                Part::FunctionCall {
+                    name: "send_message".to_owned(),
+                    args: json!({"text": "hi"}),
+                    id: Some("call-gated".to_owned()),
+                    thought_signature: None,
+                },
+            ],
+        });
+        original
+    }
+
+    fn assert_safe_confirmed_and_gated_excluded(run_config: &adk_rust::RunConfig) {
+        assert_eq!(
+            run_config.tool_confirmation_decisions.get("call-safe"),
+            Some(&adk_rust::ToolConfirmationDecision::Approve)
+        );
+        assert!(
+            !run_config
+                .tool_confirmation_decisions
+                .contains_key("call-gated")
+        );
+        assert!(
+            !run_config
+                .tool_confirmation_fingerprints
+                .contains_key("call-gated")
+        );
+    }
+
+    #[tokio::test]
+    async fn root_resumes_skip_preconfirm_for_untrusted_act_gate_tools() {
+        let original = root_mixed_batch_event();
+        let sensitive = untrusted_act_catalog("send_message");
+        assert_eq!(
+            sensitive.untrusted_act_tool_names().collect::<Vec<_>>(),
+            vec!["send_message"]
+        );
+
+        // 1. Static root resume.
+        let (_, _, pause_event, decision) = static_pause_fixture(&original, 0, "before");
+        let mut catalog = ApplicationToolPresentationCatalog::default();
+        catalog
+            .insert(
+                "saved_one".to_owned(),
+                "saved_one".to_owned(),
+                "pipeline".to_owned(),
+            )
+            .unwrap();
+        let journal = test_journal().await;
+        let coordinator = ApplicationResumeCoordinator::default();
+        let prepared_static = prepare_static_application_resume(
+            &[original, pause_event],
+            vec![decision],
+            &catalog,
+            RootApplicationResumeTarget {
+                coordinator: &coordinator,
+                delegate: Arc::new(adk_rust::model::MockLlm::new("delegate")),
+                journal: &journal,
+                parent_agent: "root-agent",
+                sensitive_tools: &sensitive,
+            },
+        )
+        .await
+        .unwrap();
+        assert_safe_confirmed_and_gated_excluded(&prepared_static.run_config);
+
+        // 2. Nested root resume helper (shared by both root resume paths).
+        let held = vec![
+            crate::agents::turn_hold::HeldCall {
+                call_id: "call-safe".to_owned(),
+                tool_name: "safe_tool".to_owned(),
+                arguments: json!({"k": "v"}),
+                ordinal: 2,
+                outcome: crate::agents::turn_hold::HeldCallOutcome::Run,
+                decision_invocation_id: "parent-inv".to_owned(),
+                interrupt_id: "int-1".to_owned(),
+            },
+            crate::agents::turn_hold::HeldCall {
+                call_id: "call-gated".to_owned(),
+                tool_name: "send_message".to_owned(),
+                arguments: json!({"text": "hi"}),
+                ordinal: 3,
+                outcome: crate::agents::turn_hold::HeldCallOutcome::Run,
+                decision_invocation_id: "parent-inv".to_owned(),
+                interrupt_id: "int-1".to_owned(),
+            },
+        ];
+        let nested_cfg =
+            confirm_held_for_sensitive_tools(application_run_config(), &held, &sensitive);
+        assert_safe_confirmed_and_gated_excluded(&nested_cfg);
     }
 }

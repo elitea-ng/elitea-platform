@@ -32,6 +32,8 @@ Every Elitea workload either has an autoscaler or is a singleton for a stated re
 
 Every KEDA ScaledObject also has a **CPU trigger** (`targetCPUUtilizationPercentage`, 70 % by default). The HPA that KEDA makes takes the larger of the two, so the component still scales when Prometheus or the database cannot be read.
 
+The elitea-main autoscaler holds a scale-down back for 300 seconds (`main.autoscaling.behavior.scaleDown.stabilizationWindowSeconds`), so a short drop in load does not remove pods that the next wave has to rebuild. Scale-up is unchanged. Set `main.autoscaling.behavior: null` to render no behavior. `main.goMemLimitPercent` (default `0`, off) sets Go's soft memory limit to that percent of `main.resources.limits.memory`, in whole `Gi` or `Mi`, so the collector works harder before the kernel's OOM killer acts; `values-gke.yaml` sets 75. The limit counts only the memory the Go runtime manages, and the PDF engine keeps its compiled code outside it, so leave room: do not go above 75 without measuring a PDF load.
+
 A CPU HPA without metrics-server reports `FailedGetResourceMetric` and holds the Deployment at `minReplicas`. That is the old fixed count, not an outage. Turn an autoscaler off with `<component>.autoscaling.enabled: false`; the Deployment then runs `replicaCount`.
 
 While an autoscaler owns a Deployment, the chart renders **no `replicas:` field** on it. A value there would be written back by every `helm upgrade` and every Argo CD sync, snap the fleet to `replicaCount`, and leave the autoscaler to scale it out again.
@@ -90,6 +92,26 @@ A gRPC client keeps one HTTP/2 connection and sends every call on it. Behind a C
 | the worker, the engines → elitea-vector | ClusterIP `elitea-vector` | `ELITEA_VECTOR_MAX_CONNECTION_AGE_SECONDS`, 300 s |
 
 At its maximum age a connection closes gracefully: the calls on it finish, and the next call opens a new connection. The worker and the engines are Rust clients that dial the ClusterIP Service of elitea-vector: each new connection goes to a replica that kube-proxy selects, so their load spreads over the replicas within a few connection ages. The certificates do not change: elitea-main still checks the ClusterIP Service name (`ELITEA_DEEPWIKI_SERVER_NAME`, `ELITEA_INVENTORY_SERVER_NAME`, `ELITEA_VECTOR_GRPC_SERVER_NAME`).
+
+### A vector pod that stops answering, and how long a withdrawn right still works
+
+The Rust clients of elitea-vector (the worker and the engines) send an HTTP/2 ping every 10 seconds on their connection, also while no call is running, and drop the connection when the ping is not answered within 5 seconds. A pod that disappears without closing its sockets (a lost node, a dropped route) is therefore noticed in about 15 seconds, and the next call opens a new connection. Without the ping a client could wait for the operating system's own timeout, which is many minutes.
+
+elitea-vector asks elitea-main about every token and keeps the answer for a short time. The answer of a token that carries a right that can be withdrawn is kept for **5 seconds at most**: a worker claim token, and a callback token that was minted for a person. The answer of the platform's own callback token (it has no person) is kept for `ELITEA_VECTOR_INTROSPECTION_CACHE_MAX_SECONDS` (60 s by default, 300 s at most). A refusal is kept for 5 seconds. When elitea-main cannot answer, the call fails with `UNAVAILABLE`.
+
+### The memory of the vector service: message size, parallel upserts and threads
+
+An upsert batch needs a small multiple of its own size in memory while elitea-vector turns it into points and sends it to Qdrant. Three settings keep that inside the pod's memory limit (512 MiB in the default chart values):
+
+| Chart value | Variable | Default | Meaning |
+|---|---|---|---|
+| `vector.limits.maxMessageBytes` | `ELITEA_VECTOR_MAX_MESSAGE_BYTES` | 16777216 (16 MiB) | The largest request message the service decodes, so the largest upsert batch. 1 to 67108864. A larger message is refused and the error names the limit. |
+| `vector.limits.maxParallelUpserts` | `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` | 8 | Upsert batches worked on at once in one replica, 1 to 1024. Another batch waits up to 30 seconds for its turn and is then refused with `RESOURCE_EXHAUSTED`. The client library of the worker and the engines sends the whole upsert again, up to four more times with a growing pause, and stops at once when the call is cancelled. Sending a point twice changes nothing, because its id comes from its identity. |
+| `vector.workerThreads` | `TOKIO_WORKER_THREADS` | not set | The threads of the async runtime. Not set, the runtime uses the number of CPUs the container sees; set it when the CPU limit is much lower than the node. |
+
+The Rust clients (the worker and the engines) cut their batches at 512 points or 8 MiB, whichever comes first, so they stay under the default. Search responses are not limited by `ELITEA_VECTOR_MAX_MESSAGE_BYTES`. Memory of the text of a point is held once for the stored payload and once for the text index; the request's own copy is reused for the payload.
+
+A hybrid search that applies no score cut-off no longer makes elitea-vector read the dense vector of every hit from Qdrant: about 6 KB per hit at 1536 dimensions, so about 600 KB per search of 100 hits. The ranking and the scores of the results do not change.
 
 ## Preconditions: KEDA and a custom metrics adapter
 
@@ -188,6 +210,12 @@ With the shipped defaults, every autoscaler at its ceiling: main 8 × 44 = 352, 
 
 `values-gke.yaml` sizes for a Cloud SQL instance with 4 vCPU and 16 GB. Cloud SQL sets `max_connections` from memory, and from 15 GB up to 30 GB the value is **500**. The arithmetic, also in the file: main 3 × 44 = 132, gateway 3 × 8 = 24, scheduler 2 × 4 = 8, DeepWiki host 3 × 5 = 15, DeepWiki engine 3 × 16 = 48, Inventory host 3 × 3 = 9, Inventory engine 3 × 8 = 24, worker 4 × 8 = 32. That totals **292** of the 475 available. If you set the flag yourself, state that number in `postgresql.maxConnections`.
 
+### The worker's AgentState connections
+
+The worker's AgentState pool sends every statement unnamed, so it works behind PgBouncer in transaction mode (`pool_mode = transaction`) as well as straight to the server. A connection that was used in the last 5 seconds is handed out without a test round trip; one that was idle longer is tested first, and a dead one is replaced. A transaction that finds its connection closed (a database failover, a reset by a proxy) is begun again on another connection. Only the statement that begins a transaction is sent again, never a statement inside it.
+
+To see whether the pool is the limit, read the worker's `db_pool_acquire_wait_seconds` histogram (the time a session or checkpoint transaction waited for a free connection) together with `db_pool_acquired_connections` and `db_pool_idle_connections`. A tail of the histogram near `limits.agentstate_acquire_timeout_millis` means the pool is too small for the runs that write at the same time: raise `limits.agentstate_max_connections` (and the connection budget above) or the PgBouncer pool.
+
 ## Per-replica capacity
 
 | Component | Cap per replica | Setting |
@@ -199,6 +227,41 @@ With the shipped defaults, every autoscaler at its ceiling: main 8 × 44 = 352, 
 | Inventory | no slot limit; ingestions of one graph run one at a time (an engine lock) | `ELITEA_INVENTORY_POOL_SIZE` (its database pool) |
 
 The fleet's capacity is the cap times the replica ceiling. 1000 concurrent agent flows need about 1000 live streams: four elitea-main replicas at 256 each.
+
+### Streams between the worker and elitea-main
+
+The worker streams the output of each run to elitea-main over one connection to its output listener, one stream per running delivery. The same holds for the control and content listeners. How many streams one connection may run at once is a setting of elitea-main:
+
+| Listener | Setting | Default |
+|---|---|---|
+| Output | `main.runtime.grpc.outputMaxStreams` | 32 |
+| Control | `main.runtime.grpc.controlMaxStreams` | 32 |
+| Content | `main.runtime.grpc.contentMaxStreams` | 16 |
+
+Each is a whole number from 1 to 256. The rule is:
+
+```text
+outputMaxStreams >= worker.runtime.limits.delivery_max_concurrency
+```
+
+With the defaults, one worker runs 32 deliveries and all 32 stream at the same time. The chart refuses a delivery cap above the Output limit, and the worker refuses to start with one. The worker's security signals use a second connection of their own, so they never take a stream that a run needs. The three limits together may hold at most a quarter of `main.resources.requests.memory` (each stream can hold one request of up to 64 KiB); the chart refuses a combination above that. A connection that reaches its age of 30 minutes is not cut: elitea-main asks the worker to open a new one, and the runs on the old one finish.
+
+### The command queue and its limits
+
+A started agent run waits as a row in PostgreSQL until elitea-main publishes it to the NATS command stream, and the worker pulls it from there. Two things decide how fast a burst of runs gets through.
+
+- **Publishing.** Each elitea-main pod publishes in passes. A pass that fills a whole batch (64 commands) is followed by the next one at once, and a newly admitted run wakes the publisher on the same pod without waiting for the next poll. Only a pass that is not full waits for the poll interval (250 ms). With several pods, each pod leases the one command it is about to publish for five seconds, so pods take different commands instead of offering the same ones. A publish that outlasts its lease is safe: another pod may offer the command again, and the broker keeps one.
+- **The stream.** A route's stream holds up to `natsBootstrap.runtime.<route>.maxMsgs` live commands (default 1024, at most 1,000,000) and `maxBytes` (default 64 MiB, a number of bytes or a number with KiB, MiB, GiB or TiB). A full stream refuses the publish and the command stays in PostgreSQL, so the limits shape the burst the broker holds, not what is lost. `maxPending` and `maxWaiting` set the same for the consumers. The default install needs no change. To raise `maxMsgs` for a large installation, raise `maxBytes` with it (a command is at most 64 KiB, so 16384 messages need 1 GiB at the limit) and make sure the NATS file store is big enough: the render adds up the reserved bytes of every stream and refuses a sum larger than the file store (`nats.config.jetstream.fileStore`, 10 Gi by default).
+
+`maxWaiting` is fixed when a consumer is created. `deploy/helm/elitea/NATS.md` lists the steps to raise it on a running install.
+
+### Admission limit and queue age
+
+Each agent capability has a limit on the runs that may be active at once (`1` to `4096`; the default is set by the install). A start that finds the capability full is answered at once with `503` and `Retry-After: 1` (`execution.capacity_busy`), before any state of the conversation is loaded, so a burst at the limit costs a few small reads and not a full start. A start with a key that was already admitted is never refused: it is replayed. The reservation in PostgreSQL stays the one decision that counts, and it reads at most as many rows as the limit allows, however many runs have finished.
+
+To change the limit, roll the new value with the chart and then run `elitea-admission-ctl set` to move the stored value; the two must agree, or a start answers with a policy mismatch.
+
+The metric `admission_queue_age_seconds{capability}` on the metrics port is the age in seconds of the oldest admitted run whose command has not been published yet, `0` when none waits. It is read from the database, cached for five seconds, and the same on every pod, so alert on `max()`. A value that stays above a few seconds means the publisher or the command stream is behind: see the stream limits above.
 
 ## High availability
 
@@ -217,6 +280,12 @@ helm upgrade --install elitea oci://ghcr.io/elitea-ng/charts/elitea -n elitea \
 Each workload that can run more than one replica gets two **soft** topology spread constraints, over zones and then over nodes (`whenUnsatisfiable: ScheduleAnyway`). Soft on purpose: a single-zone or single-node cluster still schedules every replica. `<component>.topologySpreadConstraints` replaces them, and `scaling.topologySpread.enabled: false` turns them off everywhere.
 
 A PodDisruptionBudget (`minAvailable: 1`) is rendered only where the component's **floor** is above one replica: `autoscaling.minReplicas`, else `replicaCount`. Over a single replica it would block every voluntary eviction for good: `kubectl drain`, a node-pool upgrade, the cluster autoscaler. With the defaults, elitea-main, elitea-web, elitea-vector, the LLM gateway and the scheduler have one. DeepWiki, Inventory, the worker and the OTel collector get one when you raise their floor to two.
+
+### Taking pods away from the agent worker
+
+Every worker pod that goes away drains for up to `limits.shutdown_timeout_millis` and then drops the turns that are still running, so the fleet gives pods up slowly. Both the KEDA ScaledObject and the CPU HorizontalPodAutoscaler carry a scale-down policy: in each `worker.autoscaling.scaleDownPeriodSeconds` (60) the fleet loses at most `scaleDownMaxPods` pods (1) **and** at most `scaleDownMaxPercent` percent of its pods (25), whichever is fewer (`selectPolicy: Min`). Scale-up is not slowed. The chart refuses a pod count below 1, a percentage outside 1 to 100 and a period outside 1 to 1800 seconds.
+
+The worker pod also carries `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, so the cluster autoscaler does not move it to pack nodes. Node upgrades and `kubectl drain` still evict it, and the pod then drains as above. Set `worker.safeToEvict: true` to leave the annotation out. The chart refuses a `worker.terminationGracePeriodSeconds` below the drain time plus 15 seconds and names the setting that is too small.
 
 ## Drain and grace periods
 
@@ -265,10 +334,14 @@ fleet total       ≤ cap + the cost above its reservation of each request in fl
 
 A request's cost is known only after it runs. So each request admitted while NATS is down reserves a fixed amount against its replica's share, and gives it back after its real cost is billed. The reservations on one replica never total more than its share, so concurrent requests cannot all pass against the same spend. Set the reservation at or above the cost of your largest request, and the fleet total is at most the cap. A request that costs more than its reservation adds the difference. A reservation goes back only after the request's cost is billed: a client that disconnects does not free it early.
 
-A share smaller than the reservation admits nothing, and that replica refuses every request for the budget until NATS returns. With the default cap (10% of the hard limit) and the default reservation, a replica admits while the hard limit is at least N USD, where N is `LLM_BUDGET_EXPECTED_REPLICAS` (4 USD with the chart default of 4). Keep the reservation at or below cap ÷ N.
+A share smaller than the reservation admits nothing, and that replica refuses every request for the budget until NATS returns. The reservation is never cut to the share, because that would admit past the cap. When `LLM_BUDGET_NATS_DEGRADED_CAP_USD` is set, the chart does the same arithmetic as the gateway, in whole nano-USD, and refuses to render when the cap divided by the replica ceiling is below the reservation. The message names the cap, the replica count, the share and the reservation. The gateway logs the same condition once at start, and still starts. A request admitted while NATS was down whose settle never reaches the replica frees its reservation after 10 minutes, which is the lifetime of a metered admission. With the default cap (10% of the hard limit) and the default reservation, a replica admits while the hard limit is at least N USD, where N is `LLM_BUDGET_EXPECTED_REPLICAS` (4 USD with the chart default of 4). Keep the reservation at or below cap ÷ N.
 
 The share rounds down to the nano-USD, so the shares together never go above the cap. A replica exactly at its share refuses. A cap smaller than the replica count, in nano-USD, gives a share of 0: that replica then refuses every request for the budget until NATS returns. Below the soft-alert threshold this cap applies; above it, each replica gets the same share of the budget that remains. More replicas give a smaller share each. To keep a per-replica share as you add replicas, raise `llmGateway.env.LLM_BUDGET_NATS_DEGRADED_CAP_USD` with the replica count.
 
 A replica that starts during an outage gets no share: it cannot reach NATS, so it refuses every spend request with 503 until NATS returns. So the replicas that were running when the outage began are the only ones that spend. A live realtime session keeps its reservation until it ends. When other spend fills the share, the session's next budget check refuses, and the session closes, as it does for any exhausted budget.
 
 The gateway refuses to start when `LLM_BUDGET_EXPECTED_REPLICAS` is set to anything but a whole number of 1 or more, written with digits only (`+3`, `007`, `0`, an empty value, spaces and text are refused; unset it for 1). If that number is below the real fleet, every replica spends a share meant for fewer, and the fleet overspends while it is degraded. The chart **derives** it from the gateway's replica ceiling: `autoscaling.maxReplicas` while autoscaling (4 by default), else `replicaCount`. Leave it unset. An explicit value below the ceiling is refused, and one above it is accepted. While fewer replicas run than the ceiling, the fleet spends less than the cap in degraded mode, never more.
+
+## Notification streams
+
+Every signed-in browser tab keeps one notification stream open to one elitea-main pod. Each stream costs a connection and a goroutine of that pod. Two settings cap them per pod: `notifications.sse.maxStreams` (default 64) and `notifications.sse.maxStreamsPerUser` (default 4, at most `maxStreams`). A cluster admits `maxStreams` times its replicas. A stream past a cap is refused with a `429` and the browser tries again later, so raise `maxStreams` with the number of people you expect per pod, and keep `maxStreamsPerUser` at the number of tabs one person reasonably has open. The chart refuses a per-person cap above the pod cap, and so does elitea-main at start.

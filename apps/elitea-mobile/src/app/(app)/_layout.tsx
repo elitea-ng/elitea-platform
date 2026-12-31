@@ -6,7 +6,8 @@ import { Button, sheetOptions } from '@/ui';
 import { useQuickActions } from '@/features/quickActions/useQuickActions';
 import { useWidgetSnapshot } from '@/features/surfaces/useWidgetSnapshot';
 import { useAppIntentHandler } from '@/features/intents/useAppIntentHandler';
-import { workspaceHeaderOptions } from '@/features/workspaces/workspaceHeader';
+import { solidHeaderOptions, workspaceHeaderOptions, workspaceTitleBeside } from '@/features/workspaces/workspaceHeader';
+import { noteStack, stackRoutes } from '@/linking/openSheets';
 import { useSelfIdentityRefresh } from '@/state/selfIdentity';
 import { useTelemetryNotice } from '@/telemetry/useTelemetryNotice';
 
@@ -38,10 +39,19 @@ export default function AppLayout() {
   return (
     // Every signed-in screen names the active workspace's host in its header. The tabs carry
     // their own stacks (and headers); a thread, an agent page and the sheets sit above them.
-    <Stack screenOptions={workspaceHeaderOptions}>
+    <Stack screenOptions={workspaceHeaderOptions} screenListeners={{ state: (event) => noteStack(stackRoutes(event.data)) }}>
       {/* Its title is the back label of every screen above the tabs. */}
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
-      <Stack.Screen name="c/[id]" options={{ title: 'Conversation' }} />
+      {/* Its list is inverted: the system's blur at the edges of a scroll view would cover all of it. */}
+      <Stack.Screen
+        name="c/[id]"
+        options={{
+          title: 'Conversation',
+          ...solidHeaderOptions(design),
+          ...workspaceTitleBeside(210),
+          scrollEdgeEffects: { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' },
+        }}
+      />
       <Stack.Screen name="projects" options={{ title: 'Projects', ...switcher }} />
       <Stack.Screen name="workspaces" options={{ title: 'Workspaces', ...switcher }} />
       {/* Rename a chat (client contract 1.4): a sheet with Cancel and Save in its bar (§4.10). */}
@@ -53,6 +63,7 @@ export default function AppLayout() {
         name="new"
         options={{
           title: 'New chat',
+          ...solidHeaderOptions(design),
           presentation: 'modal',
           headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
         }}
@@ -66,6 +77,10 @@ export default function AppLayout() {
           headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
         }}
       />
+      {/* One of my agents, from Marketplace: start a chat or change its text. */}
+      <Stack.Screen name="my-agent/[id]" options={{ title: 'Agent' }} />
+      {/* Settings is no tab: the avatar at the top left of every tab opens it, with a Back button. */}
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="archived" options={{ title: 'Archived chats' }} />
       <Stack.Screen name="memory" options={{ title: 'Memory' }} />
@@ -82,7 +97,7 @@ export default function AppLayout() {
       <Stack.Screen name="about" options={{ title: 'About' }} />
       {/* An agent from Discover opens as a sheet over the catalogue (docs/screens.md §6), at full
           height: its one action, Start chat, follows a description of any length (S5). */}
-      <Stack.Screen name="discover/[id]" options={{ title: 'Agent', ...switcher, ...sheetOptions(design, 'detail') }} />
+      <Stack.Screen name="discover/[id]" options={{ title: '', ...switcher, ...sheetOptions(design, 'detail') }} />
     </Stack>
   );
 }

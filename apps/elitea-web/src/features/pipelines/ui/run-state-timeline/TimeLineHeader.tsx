@@ -58,13 +58,11 @@ export const TimeLineHeader = memo(function TimeLineHeader({
       <Box sx={timelineCurrentStepSx}>
         <Typography
           variant="subtitle"
-          color="text.primary"
         >
           {t('pipelines.flowEditor.state.timelineStep', 'Timeline step:')}
         </Typography>
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
         >
           {currentStepName}
         </Typography>

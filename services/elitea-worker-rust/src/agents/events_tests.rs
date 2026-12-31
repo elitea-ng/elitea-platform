@@ -3866,9 +3866,11 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
         ordinal: 1,
         total: 1,
     };
+    let member_call_id = format!("fo1_{}", "a1".repeat(32));
+    let member_tool_key = format!("fanout-member:{member_call_id}");
     let hierarchy = MemberHierarchy {
         path: vec![AgentPathTier {
-            call_id: "fo1_member".to_owned(),
+            call_id: member_call_id,
             name: "worker_llm".to_owned(),
             sibling_ordinal: Some(1),
         }],
@@ -3903,12 +3905,12 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
     assert_eq!(start_projected[2]["type"], "partial_message");
     assert_eq!(start_projected[3]["type"], "partial_message");
     assert_eq!(
-        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+        start_projected[3]["response_metadata"]["tool_calls"][member_tool_key.as_str()]["metadata"]
             ["node_type"],
         "fanout_member"
     );
     assert_eq!(
-        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+        start_projected[3]["response_metadata"]["tool_calls"][member_tool_key.as_str()]["metadata"]
             ["fanout_v1"]["join"],
         "append"
     );
@@ -3928,7 +3930,7 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
     assert_eq!(end_projected[2]["type"], "partial_message");
     assert_eq!(end_projected[3]["type"], "partial_message");
     assert_eq!(
-        end_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["finish_reason"],
+        end_projected[3]["response_metadata"]["tool_calls"][member_tool_key.as_str()]["finish_reason"],
         "stop"
     );
     assert_eq!(
@@ -4132,7 +4134,7 @@ fn fanout_summary_failed_and_cancelled_emit_safe_error_strings() {
     };
     let hierarchy = MemberHierarchy {
         path: vec![AgentPathTier {
-            call_id: "fo1_fail".to_owned(),
+            call_id: format!("fo1_{}", "b2".repeat(32)),
             name: "branch_0".to_owned(),
             sibling_ordinal: Some(1),
         }],
@@ -4866,4 +4868,275 @@ fn the_cards_of_the_two_tools_keep_their_names() {
         deferral_card_arguments("call_tool", json!({"name": "x", "arguments": {"a": 1}})),
         json!({"a": 1})
     );
+}
+
+#[test]
+fn root_fanout_parked_emits_single_interrupt_without_parent_path_or_hitl_interrupts() {
+    use super::application_tools::{
+        ROOT_FANOUT_PARK_METADATA_KEY, RootFanoutParkReceipt, RootFanoutToolRoute,
+    };
+    use super::events::ApplicationToolGuardCatalogs;
+
+    let mut apps = ApplicationToolPresentationCatalog::default();
+    apps.insert_runtime(
+        "elitea_agent_000000000000000000000031".to_owned(),
+        "Fanout Pipeline".to_owned(),
+        "pipeline".to_owned(),
+        "pipeline".to_owned(),
+        ApplicationToolPresentationCatalog::default(),
+        ApplicationToolGuardCatalogs::default().with_fanout(true),
+    )
+    .expect("insert pipeline");
+    assert!(apps.has_fanout_descendant());
+
+    let mut projector = AgentEventProjector::with_tool_catalogs(
+        AgentEventProjectionContext::fixture(json!({})),
+        super::sensitive_tools::SensitiveToolCatalog::default(),
+        apps,
+    )
+    .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    projector
+        .project(&delegation_call(
+            "root-fanout-call",
+            "elitea_agent_000000000000000000000031",
+            "call-fanout-1",
+        ))
+        .expect("root call");
+
+    let receipt = RootFanoutParkReceipt {
+        schema: ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+        parked_execution_id: "a".repeat(32),
+        parked_generation: 2,
+        routes: vec![RootFanoutToolRoute {
+            application_call_id: "call-fanout-1".to_owned(),
+            container_invocation_id: "invocation-1".to_owned(),
+            parent_call_id: "call-fanout-1".to_owned(),
+            branch: "root".to_owned(),
+            thread_id: "conv/pt1:abc".to_owned(),
+            interrupt_id: "int-1".to_owned(),
+        }],
+        fanout_parked_v1: json!({
+            "schema": super::graph::FANOUT_PARKED_SCHEMA,
+            "decision_revision_seen": 3,
+            "pending": [{"interrupt_key": "k".repeat(64), "interrupt_id": "int-1"}],
+        }),
+    };
+    let mut park_event = Event::with_id("park-1", "invocation-1");
+    park_event.branch = super::events::APPLICATION_BRANCH_ROOT.to_owned();
+    park_event.timestamp = timestamp(1);
+    park_event.provider_metadata.insert(
+        ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+        serde_json::to_string(&receipt).expect("encode park receipt"),
+    );
+    let projected: Vec<_> = projector
+        .project(&park_event)
+        .expect("project park")
+        .into_iter()
+        .collect();
+    assert_eq!(projected.len(), 1);
+    let frame = &projected[0];
+    assert_eq!(frame.r#type, "agent_hitl_interrupt");
+    let metadata: Value =
+        serde_json::from_slice(&frame.response_metadata).expect("decode response metadata");
+    assert!(metadata.get("fanout_parked_v1").is_some(), "{metadata}");
+    assert!(metadata.get("hitl_interrupts").is_none(), "{metadata}");
+    assert!(metadata.get("parent_agent_path").is_none(), "{metadata}");
+    assert_eq!(metadata["fanout_parked_v1"]["decision_revision_seen"], 3);
+
+    // Mismatched active tool ID fails closed.
+    let mut bad_apps = ApplicationToolPresentationCatalog::default();
+    bad_apps
+        .insert_runtime(
+            "elitea_agent_000000000000000000000031".to_owned(),
+            "Fanout Pipeline".to_owned(),
+            "pipeline".to_owned(),
+            "pipeline".to_owned(),
+            ApplicationToolPresentationCatalog::default(),
+            ApplicationToolGuardCatalogs::default().with_fanout(true),
+        )
+        .expect("insert");
+    let mut bad_projector = AgentEventProjector::with_tool_catalogs(
+        AgentEventProjectionContext::fixture(json!({})),
+        super::sensitive_tools::SensitiveToolCatalog::default(),
+        bad_apps,
+    )
+    .expect("projector");
+    bad_projector.start(timestamp(0)).expect("start");
+    bad_projector
+        .project(&delegation_call(
+            "root-fanout-call",
+            "elitea_agent_000000000000000000000031",
+            "different-call-id",
+        ))
+        .expect("call");
+    let Err(err) = bad_projector.project(&park_event) else {
+        panic!("mismatched active tool ID must fail closed");
+    };
+    assert_eq!(err.code(), AgentEventProjectionErrorCode::InvalidState);
+}
+
+fn fanout_park_projector() -> AgentEventProjector {
+    use super::events::ApplicationToolGuardCatalogs;
+    let mut apps = ApplicationToolPresentationCatalog::default();
+    apps.insert_runtime(
+        "elitea_agent_000000000000000000000031".to_owned(),
+        "Fanout Pipeline".to_owned(),
+        "pipeline".to_owned(),
+        "pipeline".to_owned(),
+        ApplicationToolPresentationCatalog::default(),
+        ApplicationToolGuardCatalogs::default().with_fanout(true),
+    )
+    .expect("insert pipeline");
+    apps.insert_runtime(
+        "elitea_agent_000000000000000000000032".to_owned(),
+        "Saved Helper".to_owned(),
+        "agent".to_owned(),
+        "gpt-5".to_owned(),
+        ApplicationToolPresentationCatalog::default(),
+        ApplicationToolGuardCatalogs::default(),
+    )
+    .expect("insert helper");
+    let mut projector = AgentEventProjector::with_tool_catalogs(
+        AgentEventProjectionContext::fixture(json!({})),
+        super::sensitive_tools::SensitiveToolCatalog::default(),
+        apps,
+    )
+    .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    projector
+}
+
+fn fanout_park_event(
+    receipt: &super::application_tools::RootFanoutParkReceipt,
+    branch: &str,
+    with_content: bool,
+) -> Event {
+    let mut park_event = Event::with_id("park-mixed", "invocation-1");
+    park_event.branch = branch.to_owned();
+    park_event.timestamp = timestamp(2);
+    if with_content {
+        park_event.llm_response.content = Some(Content::new("model").with_text("forged"));
+    }
+    park_event.provider_metadata.insert(
+        super::application_tools::ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+        serde_json::to_string(receipt).expect("encode receipt"),
+    );
+    park_event
+}
+
+fn sample_fanout_park_receipt() -> super::application_tools::RootFanoutParkReceipt {
+    use super::application_tools::{
+        ROOT_FANOUT_PARK_METADATA_KEY, RootFanoutParkReceipt, RootFanoutToolRoute,
+    };
+    RootFanoutParkReceipt {
+        schema: ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+        parked_execution_id: "a".repeat(32),
+        parked_generation: 2,
+        routes: vec![RootFanoutToolRoute {
+            application_call_id: "call-fanout-1".to_owned(),
+            container_invocation_id: "invocation-1".to_owned(),
+            parent_call_id: "call-fanout-1".to_owned(),
+            branch: format!("{}.application_1", super::events::APPLICATION_BRANCH_ROOT),
+            thread_id: "conv/pt1:abc".to_owned(),
+            interrupt_id: "int-1".to_owned(),
+        }],
+        fanout_parked_v1: json!({
+            "schema": super::graph::FANOUT_PARKED_SCHEMA,
+            "decision_revision_seen": 3,
+            "pending": [{"interrupt_key": "k".repeat(64), "interrupt_id": "int-1"}],
+        }),
+    }
+}
+
+#[test]
+fn project_root_fanout_parked_accepts_mixed_turn_and_rejects_mismatched_receipts() {
+    let receipt = sample_fanout_park_receipt();
+    let root = super::events::APPLICATION_BRANCH_ROOT;
+    let mixed_calls = event(
+        "mixed-call-1",
+        1,
+        false,
+        false,
+        vec![
+            Part::FunctionCall {
+                name: "elitea_agent_000000000000000000000031".to_owned(),
+                args: json!({"task": "run"}),
+                id: Some("call-fanout-1".to_owned()),
+                thought_signature: None,
+            },
+            Part::FunctionCall {
+                name: "regular_tool".to_owned(),
+                args: json!({"q": "x"}),
+                id: Some("call-reg-2".to_owned()),
+                thought_signature: None,
+            },
+        ],
+    );
+    let mut mixed_reg = fanout_park_projector();
+    mixed_reg.project(&mixed_calls).expect("mixed calls");
+    assert_eq!(
+        mixed_reg
+            .project(&fanout_park_event(&receipt, root, false))
+            .expect("mixed regular turn must project")
+            .into_iter()
+            .count(),
+        1
+    );
+
+    let mut mixed_app = fanout_park_projector();
+    mixed_app
+        .project(&event(
+            "mixed-call-2",
+            1,
+            false,
+            false,
+            vec![
+                Part::FunctionCall {
+                    name: "elitea_agent_000000000000000000000031".to_owned(),
+                    args: json!({"task": "run"}),
+                    id: Some("call-fanout-1".to_owned()),
+                    thought_signature: None,
+                },
+                Part::FunctionCall {
+                    name: "elitea_agent_000000000000000000000032".to_owned(),
+                    args: json!({"task": "follow"}),
+                    id: Some("call-app-2".to_owned()),
+                    thought_signature: None,
+                },
+            ],
+        ))
+        .expect("mixed app calls");
+    assert_eq!(
+        mixed_app
+            .project(&fanout_park_event(&receipt, root, false))
+            .expect("mixed app turn must project")
+            .into_iter()
+            .count(),
+        1
+    );
+
+    let mut mismatched_pending = receipt.clone();
+    mismatched_pending.fanout_parked_v1["pending"][0]["interrupt_id"] = json!("int-other");
+    let mut dup_pending = receipt.clone();
+    dup_pending.fanout_parked_v1["pending"] = json!([
+        {"interrupt_key": "1".repeat(64), "interrupt_id": "int-1"},
+        {"interrupt_key": "2".repeat(64), "interrupt_id": "int-1"}
+    ]);
+    let mut non_app_route = receipt.clone();
+    non_app_route.routes[0].application_call_id = "call-reg-2".to_owned();
+    for (bad, branch, with_content) in [
+        (&mismatched_pending, root, false),
+        (&dup_pending, root, false),
+        (&non_app_route, root, false),
+        (&receipt, "non-root-branch", false),
+        (&receipt, root, true),
+    ] {
+        let mut p = fanout_park_projector();
+        p.project(&mixed_calls).expect("calls");
+        assert_eq!(
+            projection_error(p.project(&fanout_park_event(bad, branch, with_content))).code(),
+            AgentEventProjectionErrorCode::InvalidState
+        );
+    }
 }

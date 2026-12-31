@@ -22,6 +22,12 @@ export interface IntentHandoff {
   agent: { projectId: ObjectId; agentId: ObjectId } | null;
   prefill: string | null;
   then?: ThenAction | null;
+  /**
+   * The first message of a new chat, typed by the user and sent by their own tap on Send in
+   * /new: the new conversation sends it once, when it opens. Only `handOffFirstMessage` sets it
+   * (no URL, intent or other app can: `handOff` never copies it).
+   */
+  first?: string;
 }
 
 /** A hand-over is used within seconds; an older one is gone. */
@@ -35,6 +41,28 @@ export function handOff(handoff: IntentHandoff, now: number = Date.now()): strin
   const then = handoff.then ? { then: handoff.then } : {};
   handoffs.set(id, { handoff: { agent: handoff.agent, prefill: handoff.prefill, ...then }, at: now });
   return id;
+}
+
+/**
+ * The hand-over for a conversation /new just created for the user's first message: the text goes
+ * out once when it opens (`takeFirstMessage`), and is never put in the composer by this route.
+ * Called only from the Send handler of New chat.
+ */
+export function handOffFirstMessage(text: string, now: number = Date.now()): string {
+  const id = handOff({ agent: null, prefill: null }, now);
+  const entry = handoffs.get(id);
+  if (entry) entry.handoff = { ...entry.handoff, first: text };
+  return id;
+}
+
+/** The first message, once: a second call (Back, then forward; a remount) gets null. */
+export function takeFirstMessage(id: unknown): string | null {
+  if (typeof id !== 'string') return null;
+  const entry = handoffs.get(id);
+  const text = entry?.handoff.first;
+  if (!entry || text === undefined) return null;
+  entry.handoff = withoutKeys(entry.handoff, 'first');
+  return text;
 }
 
 /** The hand-over under `id`, or null (unknown, expired, not a string: a URL someone else built). */
@@ -60,7 +88,13 @@ export function markAgentStarted(id: unknown): void {
 export function markThenDone(id: unknown): void {
   if (typeof id !== 'string') return;
   const entry = handoffs.get(id);
-  if (entry) entry.handoff = { agent: entry.handoff.agent, prefill: entry.handoff.prefill };
+  if (entry) entry.handoff = withoutKeys(entry.handoff, 'then');
+}
+
+function withoutKeys(handoff: IntentHandoff, ...keys: (keyof IntentHandoff)[]): IntentHandoff {
+  const kept = { ...handoff };
+  for (const key of keys) delete kept[key];
+  return kept;
 }
 
 export function clearHandoffs(): void {

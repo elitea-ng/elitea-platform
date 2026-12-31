@@ -5,8 +5,9 @@ import type { Notification } from '@/api/queries/notifications';
 import { SwipeToDelete, type SwipeRowA11y } from '@/components/SwipeToDelete';
 import { useDesign } from '@/design/DesignProvider';
 import { groupChatsByDate } from '@/features/chats/sections';
+import { groupNotifications, type InboxGroup } from '@/features/notifications/notificationGroups';
 import { describeNotification, notificationLabel, type FilterOption, type NotificationFilter, type NotificationTarget } from '@/features/notifications/notificationModel';
-import { Chip, EmptyState, hitTarget, Icon, IconTile, ListSection, pressedOverlay, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
+import { Button, Chip, EmptyState, hitTarget, Icon, IconTile, ListSection, pressedOverlay, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
 import type { ObjectId } from '@/api/ids';
 
 /** What the inbox needs of one notification. */
@@ -28,10 +29,13 @@ export interface NotificationsViewProps {
   filters: readonly FilterOption[];
   filter: NotificationFilter;
   onFilter: (next: NotificationFilter) => void;
-  /** Opens what a row names: a conversation (mentions) or a security signal. */
-  onOpen: (row: InboxRow, target: NotificationTarget) => void;
-  /** Dismisses a row (client contract 1.3, live list only); null: rows cannot be swiped. */
-  onDismiss: ((row: InboxRow) => Promise<boolean>) | null;
+  /** Opens what a row names: a conversation or a security signal; null: the row names nothing, the tap only marks it as read. */
+  onOpen: (group: InboxGroup, target: NotificationTarget | null) => void;
+  /** Dismisses a row, with all the notifications it stands for (client contract 1.3, live list only); null: rows cannot be swiped. */
+  onDismiss: ((group: InboxGroup) => Promise<boolean>) | null;
+  /** "Mark all as read" and "Clear all" above the list; null hides one. */
+  onMarkAllRead?: (() => void) | null;
+  onClearAll?: (() => void) | null;
   onRetry: () => void;
   /** Above the list (the offline notice). */
   header?: ReactElement;
@@ -43,9 +47,11 @@ export interface NotificationsViewProps {
  * Yesterday, Previous 7 days, Earlier), each row with its type symbol in a tinted circle, the
  * title (emphasized while unread, with an accent dot AND "unread" in its label, never colour
  * alone), the server's one-line detail and the age. A row that opens a conversation has the
- * link role and a chevron; one that does not has no press state at all (X12). Swipe left
+ * link role and a chevron; one that does not is a button while it is unread (a tap marks it as
+ * read) and has no press state at all once read (X12). Swipe left
  * dismisses (also the row's accessibility action). Type filter chips sit above the list.
- * "Mark all as read" is the navigation bar's action (the route sets it). The route and the
+ * "Mark all as read" and "Clear all" are text buttons above the list. Equal notifications share one
+ * row with their number (`groupNotifications`). The route and the
  * `__DEV__` preview both render this (D2).
  */
 export function NotificationsView({
@@ -57,6 +63,8 @@ export function NotificationsView({
   onFilter,
   onOpen,
   onDismiss,
+  onMarkAllRead = null,
+  onClearAll = null,
   onRetry,
   header,
   refreshControl,
@@ -66,7 +74,7 @@ export function NotificationsView({
   const sections = useMemo(
     () =>
       groupChatsByDate(
-        rows.map((row) => ({ row, updated_at: row.created_at })),
+        groupNotifications(rows).map((group) => ({ group, updated_at: group.latest.created_at })),
         now,
       ),
     [rows, now],
@@ -125,14 +133,23 @@ export function NotificationsView({
         <>
           {header}
           {chips}
+          {onMarkAllRead || onClearAll ? (
+            <View style={[styles.bulk, { paddingHorizontal: margin }]}>
+              {onMarkAllRead ? <Button title="Mark all as read" variant="plain" size="small" onPress={onMarkAllRead} testID="notifications-mark-all" /> : null}
+              <View style={styles.flex} />
+              {onClearAll ? <Button title="Clear all" variant="destructivePlain" size="small" onPress={onClearAll} testID="notifications-clear-all" /> : null}
+            </View>
+          ) : null}
         </>
       }
       ListEmptyComponent={empty}
       renderItem={({ item: section }) => (
         <ListSection title={section.title} style={[styles.section, { marginHorizontal: margin }]}>
-          {section.data.map(({ row }) => (
-            <SwipeToDelete key={row.id} actionLabel="Dismiss" onDelete={onDismiss ? () => onDismiss(row) : null} testID={`notification-${row.id}`}>
-              {(a11y) => <NotificationRow row={row} a11y={a11y} onOpen={onOpen} />}
+          {section.data.map(({ group }) => (
+            <SwipeToDelete key={group.latest.id} actionLabel="Dismiss" onDelete={onDismiss ? () => onDismiss(group) : null} testID={`notification-${group.latest.id}`}>
+              {(a11y) => (
+                <NotificationRow row={group.latest} count={group.rows.length} a11y={a11y} onOpen={(_, target) => onOpen(group, target)} />
+              )}
             </SwipeToDelete>
           ))}
         </ListSection>
@@ -142,13 +159,13 @@ export function NotificationsView({
 }
 
 /** One inbox row; see `NotificationsView`. */
-export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: SwipeRowA11y; onOpen: (row: InboxRow, target: NotificationTarget) => void }) {
+export function NotificationRow({ row, count = 1, a11y, onOpen }: { row: InboxRow; count?: number; a11y?: SwipeRowA11y; onOpen: (row: InboxRow, target: NotificationTarget | null) => void }) {
   const design = useDesign();
   const { colors } = design;
   const view = describeNotification(row);
   const unread = !row.is_seen;
   const ref = view.target;
-  const label = notificationLabel(view, row.age, unread);
+  const label = notificationLabel(view, row.age, unread, count);
   const leading = (
     <View style={styles.leading}>
       <View style={[styles.dot, { backgroundColor: unread ? colors.dot : 'transparent' }]} />
@@ -164,6 +181,7 @@ export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: S
   const title = (
     <Text variant="body" emphasized={unread} numberOfLines={design.accessibilityLayout ? undefined : 2}>
       {view.title}
+      {count > 1 ? ` (${count})` : ''}
     </Text>
   );
   const detail = view.detail ? (
@@ -198,7 +216,7 @@ export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: S
         {chevron}
       </View>
     );
-  if (ref === null) {
+  if (ref === null && !unread) {
     return (
       <View {...a11y} accessible accessibilityLabel={label} style={{ backgroundColor: colors.surface }}>
         {body(false)}
@@ -208,9 +226,9 @@ export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: S
   return (
     <Pressable
       {...a11y}
-      accessibilityRole="link"
+      accessibilityRole={ref === null ? 'button' : 'link'}
       accessibilityLabel={label}
-      accessibilityHint={ref.kind === 'signal' ? 'Opens the security signal' : 'Opens the conversation'}
+      accessibilityHint={ref === null ? 'Marks it as read' : ref.kind === 'signal' ? 'Opens the security signal' : 'Opens the conversation'}
       android_ripple={ripple(design)}
       onPress={() => onOpen(row, ref)}
       style={{ backgroundColor: colors.surface }}>
@@ -220,6 +238,7 @@ export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: S
 }
 
 const styles = StyleSheet.create({
+  bulk: { flexDirection: 'row', alignItems: 'center' },
   grow: { flexGrow: 1 },
   list: { paddingBottom: 24 },
   loading: { padding: 32 },

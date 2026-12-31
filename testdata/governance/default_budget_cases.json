@@ -1,0 +1,1912 @@
+{
+ "comment": "One table of cases for the default budget of a project that has no budget row of its own. The gateway reads it in internal/policy (Compile, DefaultBudget, LimitNanoUSD) and elitea-main in internal/api/v2/budgets (selectPlatformDefault); the two must answer alike, because the Budgets API reports the limit the gateway enforces. A row is as gateway.governance_config holds it, in the order the gateway reads it (section, type, name); `data` is any JSON, and one that is not an object counts as empty, as the gateway reads it. `want.ok` is whether a limit applies (the gateway's ceiling in nano-USD is above zero); the rest is read only when it does.",
+ "cases": [
+  {
+   "name": "no rows",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a global rule is the default of a project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 200
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 200,
+    "limit_nano": 200000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a disabled rule is no rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": false,
+     "data": {
+      "budget": {
+       "limit_usd": 200
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a disabled rule, then an enabled one",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": false,
+     "data": {
+      "budget": {
+       "limit_usd": 100
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 50
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 50,
+    "limit_nano": 50000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a rule of another type is no budget",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "rate_limit",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 9
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a rule for the project beats a rule for every project, project rule first",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 1000
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a rule for the project beats a rule for every project, project rule last",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 1000
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a rule of another project does not select",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000008"
+       ]
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a rule of another project, then a global one",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000008"
+       ]
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "the first rule of the same width wins",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 9
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an unlimited rule of the project beats a limited global rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 100
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "is_unlimited": true
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a limited rule of the project beats an unlimited global rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "is_unlimited": true
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a rule flagged unlimited imposes no limit whatever its ceiling",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "is_unlimited": true
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a rule with no ceiling is unlimited and blocks a later global rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "period": "monthly"
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "data that is an empty object is a global unlimited rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {}
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "data that is not an object is a global unlimited rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": "not an object"
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "data that is a list is a global unlimited rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": [
+      1,
+      2
+     ]
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "data that is null is a global unlimited rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": null
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a ceiling written as text",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": "12.5"
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 12.5,
+    "limit_nano": 12500000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a ceiling written as text with spaces",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": " 7 "
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 7,
+    "limit_nano": 7000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a negative ceiling is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": -1
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a ceiling of zero is no limit",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 0
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a ceiling under half a nano-dollar is no limit",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 1e-12
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a ceiling of one nano-dollar",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 1e-09
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 1e-09,
+    "limit_nano": 1,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "9.2 billion is the biggest ceiling that fits",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 9200000000.0
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 9200000000.0,
+    "limit_nano": 9200000000000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a ceiling over 9.2 billion is no limit",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 9300000000.0
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a ceiling that is NaN is no limit and is the rule that was chosen",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": "NaN"
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a ceiling that is a boolean is no ceiling",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": true
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "an alert of 0 is 80",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": 0
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an alert of 1",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": 1
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 1,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an alert of 100",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": 100
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 100,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an alert of 55.9 is 55",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": 55.9
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 55,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an alert of 0.5 is 80",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": 0.5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an alert written as text",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": "60"
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 60,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a negative alert is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": -1
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an alert over 100 is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "soft_alert_pct": 101
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an unknown period is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "period": "hourly"
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a daily rule counts as monthly",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 40,
+       "period": "daily"
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 40,
+    "limit_nano": 40000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a weekly rule counts as monthly",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 40,
+       "period": "weekly"
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 40,
+    "limit_nano": 40000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a yearly rule counts as monthly",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 40,
+       "period": "yearly"
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 40,
+    "limit_nano": 40000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "the fail mode of the rule is reported",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "nats_fail_mode": "fail_closed"
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": "fail_closed"
+   }
+  },
+  {
+   "name": "an unknown fail mode is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10,
+       "nats_fail_mode": "maybe"
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "scope fields at the top level select the project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "project_ids": [
+       "00000000-0000-0000-0000-000000000007"
+      ],
+      "limit_usd": 10
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 1000
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "scope fields at the top level of another project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "project_ids": [
+       "00000000-0000-0000-0000-000000000008"
+      ],
+      "limit_usd": 10
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "budget fields at the top level beside an empty budget object",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {},
+      "limit_usd": 5
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an empty scope object leaves the scope to the top level",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {},
+      "project_ids": [
+       "00000000-0000-0000-0000-000000000008"
+      ],
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": false
+   }
+  },
+  {
+   "name": "a scope object wins over the top level",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      },
+      "project_ids": [
+       "00000000-0000-0000-0000-000000000008"
+      ],
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a budget that is not an object leaves the fields to the top level",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": "x",
+      "limit_usd": 5
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "100 project ids including the project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000100",
+        "00000000-0000-0000-0000-000000000101",
+        "00000000-0000-0000-0000-000000000102",
+        "00000000-0000-0000-0000-000000000103",
+        "00000000-0000-0000-0000-000000000104",
+        "00000000-0000-0000-0000-000000000105",
+        "00000000-0000-0000-0000-000000000106",
+        "00000000-0000-0000-0000-000000000107",
+        "00000000-0000-0000-0000-000000000108",
+        "00000000-0000-0000-0000-000000000109",
+        "00000000-0000-0000-0000-000000000110",
+        "00000000-0000-0000-0000-000000000111",
+        "00000000-0000-0000-0000-000000000112",
+        "00000000-0000-0000-0000-000000000113",
+        "00000000-0000-0000-0000-000000000114",
+        "00000000-0000-0000-0000-000000000115",
+        "00000000-0000-0000-0000-000000000116",
+        "00000000-0000-0000-0000-000000000117",
+        "00000000-0000-0000-0000-000000000118",
+        "00000000-0000-0000-0000-000000000119",
+        "00000000-0000-0000-0000-000000000120",
+        "00000000-0000-0000-0000-000000000121",
+        "00000000-0000-0000-0000-000000000122",
+        "00000000-0000-0000-0000-000000000123",
+        "00000000-0000-0000-0000-000000000124",
+        "00000000-0000-0000-0000-000000000125",
+        "00000000-0000-0000-0000-000000000126",
+        "00000000-0000-0000-0000-000000000127",
+        "00000000-0000-0000-0000-000000000128",
+        "00000000-0000-0000-0000-000000000129",
+        "00000000-0000-0000-0000-000000000130",
+        "00000000-0000-0000-0000-000000000131",
+        "00000000-0000-0000-0000-000000000132",
+        "00000000-0000-0000-0000-000000000133",
+        "00000000-0000-0000-0000-000000000134",
+        "00000000-0000-0000-0000-000000000135",
+        "00000000-0000-0000-0000-000000000136",
+        "00000000-0000-0000-0000-000000000137",
+        "00000000-0000-0000-0000-000000000138",
+        "00000000-0000-0000-0000-000000000139",
+        "00000000-0000-0000-0000-000000000140",
+        "00000000-0000-0000-0000-000000000141",
+        "00000000-0000-0000-0000-000000000142",
+        "00000000-0000-0000-0000-000000000143",
+        "00000000-0000-0000-0000-000000000144",
+        "00000000-0000-0000-0000-000000000145",
+        "00000000-0000-0000-0000-000000000146",
+        "00000000-0000-0000-0000-000000000147",
+        "00000000-0000-0000-0000-000000000148",
+        "00000000-0000-0000-0000-000000000149",
+        "00000000-0000-0000-0000-000000000150",
+        "00000000-0000-0000-0000-000000000151",
+        "00000000-0000-0000-0000-000000000152",
+        "00000000-0000-0000-0000-000000000153",
+        "00000000-0000-0000-0000-000000000154",
+        "00000000-0000-0000-0000-000000000155",
+        "00000000-0000-0000-0000-000000000156",
+        "00000000-0000-0000-0000-000000000157",
+        "00000000-0000-0000-0000-000000000158",
+        "00000000-0000-0000-0000-000000000159",
+        "00000000-0000-0000-0000-000000000160",
+        "00000000-0000-0000-0000-000000000161",
+        "00000000-0000-0000-0000-000000000162",
+        "00000000-0000-0000-0000-000000000163",
+        "00000000-0000-0000-0000-000000000164",
+        "00000000-0000-0000-0000-000000000165",
+        "00000000-0000-0000-0000-000000000166",
+        "00000000-0000-0000-0000-000000000167",
+        "00000000-0000-0000-0000-000000000168",
+        "00000000-0000-0000-0000-000000000169",
+        "00000000-0000-0000-0000-000000000170",
+        "00000000-0000-0000-0000-000000000171",
+        "00000000-0000-0000-0000-000000000172",
+        "00000000-0000-0000-0000-000000000173",
+        "00000000-0000-0000-0000-000000000174",
+        "00000000-0000-0000-0000-000000000175",
+        "00000000-0000-0000-0000-000000000176",
+        "00000000-0000-0000-0000-000000000177",
+        "00000000-0000-0000-0000-000000000178",
+        "00000000-0000-0000-0000-000000000179",
+        "00000000-0000-0000-0000-000000000180",
+        "00000000-0000-0000-0000-000000000181",
+        "00000000-0000-0000-0000-000000000182",
+        "00000000-0000-0000-0000-000000000183",
+        "00000000-0000-0000-0000-000000000184",
+        "00000000-0000-0000-0000-000000000185",
+        "00000000-0000-0000-0000-000000000186",
+        "00000000-0000-0000-0000-000000000187",
+        "00000000-0000-0000-0000-000000000188",
+        "00000000-0000-0000-0000-000000000189",
+        "00000000-0000-0000-0000-000000000190",
+        "00000000-0000-0000-0000-000000000191",
+        "00000000-0000-0000-0000-000000000192",
+        "00000000-0000-0000-0000-000000000193",
+        "00000000-0000-0000-0000-000000000194",
+        "00000000-0000-0000-0000-000000000195",
+        "00000000-0000-0000-0000-000000000196",
+        "00000000-0000-0000-0000-000000000197",
+        "00000000-0000-0000-0000-000000000198",
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "101 project ids is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000100",
+        "00000000-0000-0000-0000-000000000101",
+        "00000000-0000-0000-0000-000000000102",
+        "00000000-0000-0000-0000-000000000103",
+        "00000000-0000-0000-0000-000000000104",
+        "00000000-0000-0000-0000-000000000105",
+        "00000000-0000-0000-0000-000000000106",
+        "00000000-0000-0000-0000-000000000107",
+        "00000000-0000-0000-0000-000000000108",
+        "00000000-0000-0000-0000-000000000109",
+        "00000000-0000-0000-0000-000000000110",
+        "00000000-0000-0000-0000-000000000111",
+        "00000000-0000-0000-0000-000000000112",
+        "00000000-0000-0000-0000-000000000113",
+        "00000000-0000-0000-0000-000000000114",
+        "00000000-0000-0000-0000-000000000115",
+        "00000000-0000-0000-0000-000000000116",
+        "00000000-0000-0000-0000-000000000117",
+        "00000000-0000-0000-0000-000000000118",
+        "00000000-0000-0000-0000-000000000119",
+        "00000000-0000-0000-0000-000000000120",
+        "00000000-0000-0000-0000-000000000121",
+        "00000000-0000-0000-0000-000000000122",
+        "00000000-0000-0000-0000-000000000123",
+        "00000000-0000-0000-0000-000000000124",
+        "00000000-0000-0000-0000-000000000125",
+        "00000000-0000-0000-0000-000000000126",
+        "00000000-0000-0000-0000-000000000127",
+        "00000000-0000-0000-0000-000000000128",
+        "00000000-0000-0000-0000-000000000129",
+        "00000000-0000-0000-0000-000000000130",
+        "00000000-0000-0000-0000-000000000131",
+        "00000000-0000-0000-0000-000000000132",
+        "00000000-0000-0000-0000-000000000133",
+        "00000000-0000-0000-0000-000000000134",
+        "00000000-0000-0000-0000-000000000135",
+        "00000000-0000-0000-0000-000000000136",
+        "00000000-0000-0000-0000-000000000137",
+        "00000000-0000-0000-0000-000000000138",
+        "00000000-0000-0000-0000-000000000139",
+        "00000000-0000-0000-0000-000000000140",
+        "00000000-0000-0000-0000-000000000141",
+        "00000000-0000-0000-0000-000000000142",
+        "00000000-0000-0000-0000-000000000143",
+        "00000000-0000-0000-0000-000000000144",
+        "00000000-0000-0000-0000-000000000145",
+        "00000000-0000-0000-0000-000000000146",
+        "00000000-0000-0000-0000-000000000147",
+        "00000000-0000-0000-0000-000000000148",
+        "00000000-0000-0000-0000-000000000149",
+        "00000000-0000-0000-0000-000000000150",
+        "00000000-0000-0000-0000-000000000151",
+        "00000000-0000-0000-0000-000000000152",
+        "00000000-0000-0000-0000-000000000153",
+        "00000000-0000-0000-0000-000000000154",
+        "00000000-0000-0000-0000-000000000155",
+        "00000000-0000-0000-0000-000000000156",
+        "00000000-0000-0000-0000-000000000157",
+        "00000000-0000-0000-0000-000000000158",
+        "00000000-0000-0000-0000-000000000159",
+        "00000000-0000-0000-0000-000000000160",
+        "00000000-0000-0000-0000-000000000161",
+        "00000000-0000-0000-0000-000000000162",
+        "00000000-0000-0000-0000-000000000163",
+        "00000000-0000-0000-0000-000000000164",
+        "00000000-0000-0000-0000-000000000165",
+        "00000000-0000-0000-0000-000000000166",
+        "00000000-0000-0000-0000-000000000167",
+        "00000000-0000-0000-0000-000000000168",
+        "00000000-0000-0000-0000-000000000169",
+        "00000000-0000-0000-0000-000000000170",
+        "00000000-0000-0000-0000-000000000171",
+        "00000000-0000-0000-0000-000000000172",
+        "00000000-0000-0000-0000-000000000173",
+        "00000000-0000-0000-0000-000000000174",
+        "00000000-0000-0000-0000-000000000175",
+        "00000000-0000-0000-0000-000000000176",
+        "00000000-0000-0000-0000-000000000177",
+        "00000000-0000-0000-0000-000000000178",
+        "00000000-0000-0000-0000-000000000179",
+        "00000000-0000-0000-0000-000000000180",
+        "00000000-0000-0000-0000-000000000181",
+        "00000000-0000-0000-0000-000000000182",
+        "00000000-0000-0000-0000-000000000183",
+        "00000000-0000-0000-0000-000000000184",
+        "00000000-0000-0000-0000-000000000185",
+        "00000000-0000-0000-0000-000000000186",
+        "00000000-0000-0000-0000-000000000187",
+        "00000000-0000-0000-0000-000000000188",
+        "00000000-0000-0000-0000-000000000189",
+        "00000000-0000-0000-0000-000000000190",
+        "00000000-0000-0000-0000-000000000191",
+        "00000000-0000-0000-0000-000000000192",
+        "00000000-0000-0000-0000-000000000193",
+        "00000000-0000-0000-0000-000000000194",
+        "00000000-0000-0000-0000-000000000195",
+        "00000000-0000-0000-0000-000000000196",
+        "00000000-0000-0000-0000-000000000197",
+        "00000000-0000-0000-0000-000000000198",
+        "00000000-0000-0000-0000-000000000199",
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a project id that is not a GUID is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "7"
+       ]
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "the nil GUID as a project id is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 10
+      },
+      "scope": {
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000000"
+       ]
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "project_ids that is not a list is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "project_ids": "x"
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "project_ids that is null selects every project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "project_ids": null
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a provider scope never selects a project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "providers": [
+        "openai"
+       ]
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a model scope never selects a project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "models": [
+        "gpt"
+       ]
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "blank provider and model entries are no scope",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "providers": [
+        " ",
+        ""
+       ],
+       "models": []
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "an agent scope with a valid GUID is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "agent_ids": [
+        "00000000-0000-0000-0000-000000000009"
+       ],
+       "project_ids": [
+        "00000000-0000-0000-0000-000000000007"
+       ]
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a person scope with a valid GUID is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "user_ids": [
+        "00000000-0000-0000-0000-000000000010"
+       ]
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "a team scope with a valid GUID never selects",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "team_ids": [
+        "00000000-0000-0000-0000-000000000011"
+       ]
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "agent_ids that is not a list is a rejected rule",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "agent_ids": "x"
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    },
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "budget": {
+       "limit_usd": 5
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 5,
+    "limit_nano": 5000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "empty agent, person and team lists select the project",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "agent_ids": [],
+       "user_ids": [],
+       "team_ids": []
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  },
+  {
+   "name": "agent_ids that is null is no scope",
+   "project": "00000000-0000-0000-0000-000000000007",
+   "rows": [
+    {
+     "type": "budget",
+     "enabled": true,
+     "data": {
+      "scope": {
+       "agent_ids": null
+      },
+      "budget": {
+       "limit_usd": 10
+      }
+     }
+    }
+   ],
+   "want": {
+    "ok": true,
+    "limit_usd": 10,
+    "limit_nano": 10000000000,
+    "soft_alert_pct": 80,
+    "nats_fail_mode": ""
+   }
+  }
+ ]
+}

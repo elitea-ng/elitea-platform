@@ -51,10 +51,10 @@ function normalizeTestIdSegment(value: string): string {
 }
 
 function resolveBorderColor(theme: Theme, status: NodeCardV2Status, selected: boolean, isRunningPipeline: boolean): string {
-  if (status === 'running') return theme.vars.palette.primary.main;
-  if (status === 'error') return theme.vars.palette.error.main;
-  if (selected && !isRunningPipeline) return theme.vars.palette.primary.main;
-  if (status === 'needsConfiguration') return theme.vars.palette.warning.main;
+  if (status === 'running') return theme.vars.palette.role.primary;
+  if (status === 'error') return theme.vars.palette.role.dangerFill;
+  if (selected && !isRunningPipeline) return theme.vars.palette.role.primary;
+  if (status === 'needsConfiguration') return theme.vars.palette.role.warning;
   return theme.vars.palette.border.flowNode;
 }
 
@@ -82,7 +82,7 @@ function containerSx(
       backgroundColor: theme.vars.palette.background.tabPanel,
       transition: 'border-color 0.15s ease',
       cursor: 'pointer',
-      ...(hasHover ? { '&:hover': { borderColor: theme.vars.palette.primary.main } } : {}),
+      ...(hasHover ? { '&:hover': { borderColor: theme.vars.palette.role.primary } } : {}),
     };
   };
 }
@@ -92,7 +92,8 @@ function headerSx(isExpanded: boolean, type: string): SxProps<Theme> {
     width: '100%',
     display: 'flex',
     alignItems: 'center',
-    padding: '0.75rem 1rem',
+    py: 1.5,
+    px: 2,
     boxSizing: 'border-box',
     overflow: 'hidden',
     backgroundColor: getNodeColor(type, theme),

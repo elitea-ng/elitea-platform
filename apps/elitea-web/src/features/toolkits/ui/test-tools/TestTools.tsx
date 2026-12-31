@@ -323,7 +323,7 @@ const chatGridSx: SxProps<Theme> = ({ breakpoints }) => ({
   [breakpoints.down('lg')]: {
     height: '100vh',
     minHeight: '120vh',
-    marginBottom: '1.5rem',
+    marginBottom: 3,
   },
 });
 
@@ -367,11 +367,11 @@ const chatControlsBase = {
 function buildChatControlsSx(showAdvancedSettings: boolean): SxProps<Theme> {
   return ({ breakpoints }: Theme) => ({
     ...chatControlsBase,
-    [breakpoints.down('lg')]: { marginBottom: showAdvancedSettings ? '0rem' : '1.5rem' },
+    [breakpoints.down('lg')]: { marginBottom: showAdvancedSettings ? 0 : 3 },
   });
 }
 
-const controlButtonsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '.75rem' };
+const controlButtonsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
 
 // Baseline: `<ChatBodyContainer sx={...}>` (`apps/elitea-ui/src/components/
 // Chat/StyledComponents.jsx:28-43`) — the styled component's own base CSS
@@ -386,15 +386,15 @@ export const chatBodyContainerSx: SxProps<Theme> = ({ breakpoints, vars }) => ({
   alignSelf: 'stretch',
   position: 'relative',
   borderRadius: vars.shape.radiusLg,
-  border: `.0625rem solid ${vars.palette.border.lines}`,
+  border: `.0625rem solid ${vars.palette.role.border}`,
   background: vars.palette.background.eliteaDefault,
   boxSizing: 'border-box',
   overflow: 'hidden',
   [breakpoints.up('lg')]: { height: 'calc(100vh - 10rem)', overflow: 'hidden' },
-  [breakpoints.down('lg')]: { height: '100vh', minHeight: '100vh', marginBottom: '1.5rem', overflow: 'hidden' },
+  [breakpoints.down('lg')]: { height: '100vh', minHeight: '100vh', marginBottom: 3, overflow: 'hidden' },
 });
 
 const settingsGridSx: SxProps<Theme> = ({ breakpoints }) => ({
   maxHeight: '100%',
-  [breakpoints.down('lg')]: { height: '100vh', minHeight: '100vh', paddingBottom: '1.5rem' },
+  [breakpoints.down('lg')]: { height: '100vh', minHeight: '100vh', paddingBottom: 3 },
 });

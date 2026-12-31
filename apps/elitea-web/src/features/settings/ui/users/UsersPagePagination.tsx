@@ -31,7 +31,7 @@ export function UsersPagePagination({
 
   return (
     <Box sx={usersPageStyles.pagination}>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall">
         {t('shared.ui.settings.users.paginationInfo', 'Showing {{startRow}}–{{endRow}} of {{total}}', { startRow, endRow, total })}
       </Typography>
       <Box sx={usersPageStyles.pageSizeSelectContainer}>

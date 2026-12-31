@@ -345,6 +345,17 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	// The admin listener's address is checked now, with the public one, so a
+	// bad value stops the process before any work starts.
+	adminAddress, err := configuredAdminAddress(os.LookupEnv, publicAddress)
+	if err != nil {
+		return err
+	}
+	idlePerHost, err := egress.IdlePerHostFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	egress.SetIdlePerHost(idlePerHost)
 	bootstrapLegacySchema, err := developmentFlagsFromEnv(os.Getenv)
 	if err != nil {
 		return err
@@ -1617,10 +1628,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if repositoryErr != nil {
 			return fmt.Errorf("compose current notification events repository: %w", repositoryErr)
 		}
+		notificationStreamLimits, limitsErr := notificationsapi.StreamLimitsFromEnv(os.LookupEnv)
+		if limitsErr != nil {
+			return fmt.Errorf("configure notification streams: %w", limitsErr)
+		}
 		currentNotificationEvents, err = notificationsapi.NewCurrentNotificationEventsRoute(
 			notificationEventsRepository,
 			apiGroupAuth,
 			legacyrbac.NewPostgresResolver(pool),
+			notificationsapi.WithStreamLimits(notificationStreamLimits),
 		)
 		if err != nil {
 			return fmt.Errorf("compose current notification events route: %w", err)
@@ -2238,6 +2254,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return fmt.Errorf("compose the cloud executor adapters: %w", err)
 	}
 	var runtimeRoot *runtimecomposition.Runtime
+	// Closed by the readiness monitor after its first pass (OnFirstPass).
+	readinessFirstPass := make(chan struct{})
 	// One outage tracker per process (FU-299 C3): the readiness monitor
 	// reports a dependency lost here, and the runtime's background runners
 	// log their failures from that dependency at DEBUG meanwhile.
@@ -2879,6 +2897,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return fmt.Errorf("compose the delegation assertion mint: %w", mintErr)
 		}
 		runtimeRoot, err = runtimecomposition.New(ctx, runtimeConfig, runtimecomposition.Dependencies{
+			Ready:                            readinessFirstPass,
 			Outages:                          outages,
 			RuntimeRefusals:                  runtimeRefusalSignals(signalBuffer),
 			WorkerSignals:                    workerSignalStore(installedSecuritySignals.Load(), pool),
@@ -3808,6 +3827,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("configure web edge: %w", err)
 	}
+	webIdlePerHost, err := webedge.IdlePerHostFromEnv(os.LookupEnv)
+	if err != nil {
+		return fmt.Errorf("configure web edge: %w", err)
+	}
+	webedge.SetIdlePerHost(webIdlePerHost)
 	if webUpstream != nil {
 		logger.Info("browser edge enabled", "web_upstream", webUpstream.String())
 	}
@@ -3845,6 +3869,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return monitorErr
 	}
 	readinessMonitor.WithOutages(outages)
+	// The PDF engine's compile waits for this (runtimecomposition.Dependencies
+	// .Ready): the first readiness pass comes first.
+	readinessMonitor.OnFirstPass(func() { close(readinessFirstPass) })
 	// Logs each dependency's loss and recovery once per outage, also when
 	// nothing probes Main. It ends with run, before the deferred pool closes,
 	// so it never reads a pool Main closed on its way out as an outage.
@@ -3880,6 +3907,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// project with no deployment-wide image model reads it through
 	// GET /elitea_core/runtime_capabilities?project_id=.
 	var projectImageModels v2toolkits.ProjectImageModelSource
+	// The Web search module's availability (`web_search` of the same answer).
+	var projectWebSearch v2toolkits.ProjectWebSearchSource
 	// The project-own-LLM policy (issue 4234, 4235), stated only when
 	// Configurations is enabled: without it the setting does not exist.
 	var allowProjectOwnLLMs *bool
@@ -3895,6 +3924,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			}
 			projectImageModels = models
 		}
+		webSearch, webSearchErr := currentConfigurationsRoot.NewProjectWebSearch(pool)
+		if webSearchErr != nil {
+			return fmt.Errorf("compose the project web search answer: %w", webSearchErr)
+		}
+		projectWebSearch = webSearch
 	}
 	adminAssistant := adminmcp.NewAssistantSlot()
 	r := api.NewRouter(api.RouterConfig{
@@ -4020,6 +4054,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		WorkerImplementation:         workerImplementation,
 		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
 		ProjectImageModels:           projectImageModels,
+		ProjectWebSearch:             projectWebSearch,
 		AllowProjectOwnLLMs:          allowProjectOwnLLMs,
 		CodeSandboxLanguages:         codeSandboxLanguages,
 		// Readiness is the database (every pool), NATS and the runtime
@@ -4329,6 +4364,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 	slog.Info("starting server", "addr", srv.Addr, "runtime_enabled", runtimeRoot != nil)
 	servers := applicationServers{public: srv}
+	if adminAddress != "" {
+		// The probes' listener (ELITEA_ADMIN_ADDR): the same readiness
+		// checks as /readyz, a body that names no dependency.
+		slog.Info("starting admin listener", "addr", adminAddress)
+		servers.gate = &health.Gate{}
+		servers.admin = newAdminServer(adminAddress, health.Deps{
+			Checks:  readinessMonitor.Checks(),
+			Monitor: readinessMonitor,
+		}, servers.gate)
+	}
 	if platformSrv != nil {
 		slog.Info("starting platform gRPC listener", "addr", platformSrv.Addr())
 		servers.platform = platformSrv

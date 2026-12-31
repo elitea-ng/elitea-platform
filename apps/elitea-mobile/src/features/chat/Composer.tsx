@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FONT_SCALE } from '@/constants/typeScale';
 import { useDesign } from '@/design/DesignProvider';
-import { GlassSurface, haptic, hitSlopFor, Icon, IconButton, ramp, Text, uiPlatform } from '@/ui';
+import { GlassSurface, haptic, hitSlopFor, hitTarget, Icon, IconButton, ramp, Text, uiPlatform } from '@/ui';
 import {
   EVERYONE,
   deriveMentions,
@@ -83,6 +83,8 @@ export interface ComposerProps {
   dictation?: boolean;
   /** Start dictating once, on open (Home's "Dictate a message"). */
   autoDictate?: boolean;
+  /** Focus the input (the keyboard opens) when the composer appears: New chat. */
+  autoFocus?: boolean;
   /** Text the input starts with (Siri "Ask <agent>"); never sent until the user taps Send. */
   initialText?: string | null;
   /** The input's placeholder ("Message Research…"). */
@@ -170,6 +172,7 @@ export function Composer({
   dictation = false,
   autoDictate = false,
   initialText = null,
+  autoFocus = false,
   placeholder = 'Message',
   draft = null,
   unsentKey = null,
@@ -490,6 +493,7 @@ export function Composer({
           {leading}
           <TextInput
             ref={input}
+            autoFocus={autoFocus}
             value={text}
             selection={forcedSelection}
             onChangeText={(value) => {
@@ -575,23 +579,26 @@ const FOCUS_DELAY_MS = 150;
 
 /** The send / stop circle (§4.5): 36 pt visual, grown to the 44/48 touch target. */
 const SEND_SIZE = 36;
+/** The height of the row's icon buttons: everything in the row is centred on one line of it. */
+const CONTROL_SIZE = hitTarget();
+const INPUT_INSET = (CONTROL_SIZE - ramp.body.lineHeight) / 2;
 
 const styles = StyleSheet.create({
   bar: { paddingTop: 8, gap: 8 },
   box: { paddingHorizontal: 6, paddingVertical: 6, gap: 6 },
   accessory: { gap: 6, paddingHorizontal: 4, paddingTop: 2 },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, minHeight: 40 },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, minHeight: CONTROL_SIZE },
   input: {
     ...ramp.body,
     flex: 1,
-    minHeight: 36,
+    minHeight: CONTROL_SIZE,
     // About six lines of body text, then it scrolls (§4.5).
     maxHeight: 140,
     paddingHorizontal: 8,
-    paddingTop: 8,
-    paddingBottom: 8,
+    paddingTop: INPUT_INSET,
+    paddingBottom: INPUT_INSET,
   },
-  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: SEND_SIZE / 2, alignItems: 'center', justifyContent: 'center', marginStart: 2 },
+  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: SEND_SIZE / 2, alignItems: 'center', justifyContent: 'center', marginStart: 2, marginBottom: (CONTROL_SIZE - SEND_SIZE) / 2 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 },
   noticeText: { flexShrink: 1 },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },

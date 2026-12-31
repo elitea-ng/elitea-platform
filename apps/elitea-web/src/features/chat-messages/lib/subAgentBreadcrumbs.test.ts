@@ -220,6 +220,88 @@ describe('computeBreadcrumb — #5778 depth-3 per-tier numbering', () => {
 
     expect(map.get('b1-name-current')).toBe('Full Name resolver ▸ Name Resolver');
   });
+
+  it('numbers repeating nested fo1_ fan-out member tiers contiguously per parent prefix', () => {
+    const map = computeBreadcrumbs([
+      {
+        instanceKey: 'etl-worker-b',
+        agentPath: [
+          { name: 'ETL', call_id: 'c1' },
+          { name: 'Worker', call_id: 'fo1_b', sibling_ordinal: 3 },
+        ],
+      },
+      {
+        instanceKey: 'etl-worker-a',
+        agentPath: [
+          { name: 'ETL', call_id: 'c1' },
+          { name: 'Worker', call_id: 'fo1_a', sibling_ordinal: 1 },
+        ],
+      },
+      {
+        instanceKey: 'etl2-worker-solo',
+        agentPath: [
+          { name: 'ETL', call_id: 'c2' },
+          { name: 'Worker', call_id: 'fo1_only', sibling_ordinal: 1 },
+        ],
+      },
+      {
+        instanceKey: 'etl-non-fanout',
+        agentPath: [
+          { name: 'ETL', call_id: 'c1' },
+          { name: 'Worker', call_id: 'plain-call', sibling_ordinal: 2 },
+        ],
+      },
+    ]);
+
+    expect(map.get('etl-worker-a')).toBe('ETL (1) ▸ Worker (1)');
+    expect(map.get('etl-worker-b')).toBe('ETL (1) ▸ Worker (2)');
+    expect(map.get('etl2-worker-solo')).toBe('ETL (2) ▸ Worker');
+    expect(map.get('etl-non-fanout')).toBe('ETL (1) ▸ Worker');
+  });
+
+  it('orders nested fo1_ members by call_id when sibling_ordinal is absent and honors context entries', () => {
+    const pending = [
+      {
+        instanceKey: 'w2',
+        agentPath: [
+          { name: 'ETL', call_id: 'c1' },
+          { name: 'Worker', call_id: 'fo1_2' },
+        ],
+      },
+    ];
+    const context = [
+      ...pending,
+      {
+        instanceKey: 'w1',
+        agentPath: [
+          { name: 'ETL', call_id: 'c1' },
+          { name: 'Worker', call_id: 'fo1_1' },
+        ],
+      },
+    ];
+
+    expect(computeBreadcrumbs(pending, context).get('w2')).toBe('ETL ▸ Worker (2)');
+  });
+
+  it('handles missing or empty child call_id without throwing', () => {
+    const malformedTier = { name: 'Worker' } as unknown as { name: string; call_id: string };
+    const map = computeBreadcrumbs([
+      {
+        instanceKey: 'missing-id',
+        agentPath: [{ name: 'ETL', call_id: 'c1' }, malformedTier],
+      },
+      {
+        instanceKey: 'empty-id',
+        agentPath: [
+          { name: 'ETL', call_id: 'c1' },
+          { name: 'Worker', call_id: '' },
+        ],
+      },
+    ]);
+
+    expect(map.get('missing-id')).toBe('ETL ▸ Worker');
+    expect(map.get('empty-id')).toBe('ETL ▸ Worker');
+  });
 });
 
 describe('selectRichestAgentPath', () => {

@@ -289,3 +289,29 @@ func TestClientApplicationVersionAddressesPlatformMCPThroughARef(t *testing.T) {
 	require.Equal(t, 1, platforms, "internal_mcp selects the unified Elitea Builder server")
 	require.True(t, refs[ClientToolkitRef(identity, objectids.ToolkitIDFromTestNumber(0), "mcp_elitea_internal_builder")])
 }
+
+// The Web search module is made up when a cloud run starts. A desktop reaches a
+// cloud toolkit only through the toolkits saved in the version, so its
+// definition must hold neither the made-up toolkit nor the module's name, and
+// the same freeze for a cloud run (no marker) must hold the toolkit: the first
+// half is what the desktop path adds, the second shows the test would see it.
+func TestClientApplicationVersionHasNoWebSearchModuleToolkit(t *testing.T) {
+	t.Parallel()
+	details := strings.Replace(clientVersionStoredDetails, `["internal_mcp"]`, `["web_search"]`, 1)
+	require.NotEqual(t, clientVersionStoredDetails, details)
+	freezer := newClientVersionFreezer(t)
+	request := agentexecutionapp.CurrentApplicationVersionFreezeRequest{
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(details),
+	}
+	cloud, err := freezer.FreezeCurrentApplicationVersion(t.Context(), request)
+	require.NoError(t, err)
+	require.Contains(t, string(cloud), `"type":"web"`, "a cloud run gets the module's toolkit")
+
+	service, err := NewClientApplicationVersionService(clientVersionSource(details), freezer)
+	require.NoError(t, err)
+	resolved, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
+	require.NoError(t, err)
+	encoded := string(resolved.VersionDetails)
+	require.NotContains(t, encoded, `"type":"web"`)
+	require.NotContains(t, encoded, "web_search")
+}

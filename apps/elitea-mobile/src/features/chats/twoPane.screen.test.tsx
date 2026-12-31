@@ -130,12 +130,14 @@ describe('width classes', () => {
 });
 
 describe('Chats at compact width (phone)', () => {
-  it('is the phone stack: a large title, no detail column, and a tap pushes the chat', async () => {
+  it('is the phone stack: no title, no detail column, and a tap pushes the chat', async () => {
     await render(<ConversationsScreen />);
     await layOut(390);
     expect(screen.queryByTestId('chats-two-pane')).toBeNull();
     expect(screen.queryByTestId('thread-pane')).toBeNull();
-    expect(lastOptions().headerLargeTitle).toBe(true);
+    // Large text (this test's window): the project switcher is the list's first line, not in the bar.
+    expect(lastOptions().headerTitle).toBeUndefined();
+    expect(screen.getByRole('button', { name: /Switch project$/ })).toBeTruthy();
     const row = screen.getByRole('button', { name: /^Film club/ });
     // A row that navigates reads as a button, not as a selection.
     expect(row.props.accessibilityState?.selected).toBeUndefined();
@@ -154,7 +156,6 @@ describe('Chats at regular width (iPad)', () => {
     expect(screen.getByTestId('chats-list-pane')).toHaveStyle({ width: 369 });
     // Nothing chosen yet: an empty detail column with a way to start a chat.
     expect(screen.getByRole('header', { name: 'No chat selected' })).toBeTruthy();
-    expect(lastOptions().headerLargeTitle).toBe(false);
 
     await fireEvent.press(screen.getByRole('button', { name: /^Q3 planning/ }));
     expect(mockPush).not.toHaveBeenCalled();

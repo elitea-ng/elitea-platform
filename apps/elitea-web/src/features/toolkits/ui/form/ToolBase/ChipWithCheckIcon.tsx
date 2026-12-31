@@ -53,20 +53,20 @@ export function ChipWithCheckIcon({
 
 function chipLabelSx(warning: boolean, isSelected: boolean, disabled: boolean) {
   return (theme: Theme) => ({
-    gap: '0.5rem',
+    gap: 1,
     // oxlint-disable-next-line elitea/ad-hoc-radius -- baseline literal (10px): `apps/elitea-ui/src/components/ChipWithCheckIcon.jsx:29` pins `borderRadius: '10px'` on this one component, and no radius token is 10 (they are 4/8/16). This read `theme.vars.shape.radiusMd ?? '0.625rem'`, where the fallback was dead because `radiusMd` is defined, so the chip rendered 8px.
     borderRadius: '0.625rem',
-    px: '1rem',
-    py: '0.5rem',
+    px: 2,
+    py: 1,
     display: 'flex',
     flexDirection: 'row' as const,
     alignItems: 'center',
-    color: !disabled ? theme.vars.palette.text.secondary : theme.vars.palette.text.disabled,
+    color: !disabled ? theme.vars.palette.role.text : theme.vars.palette.text.disabled,
     background: warning
       ? theme.vars.palette.background.warningBkg
       : isSelected
         ? theme.vars.palette.split.pressed
         : theme.vars.palette.background.userInputBackground,
-    border: warning ? `1px solid ${theme.vars.palette.warning.main}` : undefined,
+    border: warning ? `1px solid ${theme.vars.palette.role.warning}` : undefined,
   });
 }

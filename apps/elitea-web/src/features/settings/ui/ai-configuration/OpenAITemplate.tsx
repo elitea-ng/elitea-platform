@@ -171,7 +171,7 @@ function getStyles(theme: ReturnType<typeof useTheme>) {
       top: '1rem',
       right: '1rem',
       display: 'flex',
-      gap: '0.5rem',
+      gap: 1,
       justifyContent: 'flex-end',
       alignItems: 'center',
     },

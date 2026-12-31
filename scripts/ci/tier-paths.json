@@ -27,6 +27,9 @@
         "scripts/ci/chart-schemas.mjs",
         "scripts/ci/chart-schemas.test.mjs",
         "scripts/ci/check-chart-deps.mjs",
+        "scripts/ci/pack-chart.mjs",
+        "scripts/ci/check-packed-chart.mjs",
+        "scripts/ci/pack-chart.test.mjs",
         "scripts/ci/otel-collector-mtls.mjs",
         "scripts/ci/otel-collector-mtls.test.mjs",
         "scripts/ci/otel-collector-validate.mjs",
@@ -131,6 +134,7 @@
       "tier": "fast",
       "paths": [
         "services/elitea-main/**",
+        "testdata/governance/**",
         "services/elitea-scheduler/**",
         "apps/elitea-web/src/entities/notification/model/types.ts",
         "apps/elitea-mobile/src/features/notifications/notificationModel.ts",
@@ -254,6 +258,7 @@
       "tier": "fast",
       "paths": [
         "services/elitea-llm-gateway/**",
+        "testdata/governance/**",
         ".github/workflows/ci-gateway.yml",
         "scripts/ci/check-authn-refusal-signals.mjs",
         "scripts/ci/check-authn-refusal-signals.exemptions.json",
@@ -924,6 +929,7 @@
         "libs/go/secretstrength/**",
         "libs/go/securitysignalclient/**",
         "docker-bake.hcl",
+        "scripts/ci/pack-chart.mjs",
         ".github/workflows/helm-install-smoke.yml",
         ".github/workflows/ci-build-once.yml",
         "scripts/ci/stack-images.mjs"
@@ -1009,6 +1015,7 @@
         "scripts/ci/upgrade-from-guid-*.mjs",
         "scripts/ci/guid-hidden-project*.mjs",
         "scripts/ci/guid-kind*.mjs",
+        "scripts/ci/pack-chart.mjs",
         "scripts/ci/guid-switch-seed.mjs",
         "scripts/ci/stack-images.mjs",
         ".github/workflows/ci-guid-upgrade.yml",

@@ -46,6 +46,7 @@ import { AnalyticsEstimateDay } from "./analyticsEstimateDay.zod";
 import { AnalyticsEstimateEvaluation } from "./analyticsEstimateEvaluation.zod";
 import { AnalyticsEstimateModel } from "./analyticsEstimateModel.zod";
 import { AnalyticsEstimateTool } from "./analyticsEstimateTool.zod";
+import { AnalyticsEstimateToolOperation } from "./analyticsEstimateToolOperation.zod";
 import { AnalyticsEstimateTotals } from "./analyticsEstimateTotals.zod";
 import { AnalyticsEstimateUser } from "./analyticsEstimateUser.zod";
 
@@ -87,6 +88,19 @@ export const AnalyticsUsageEstimate = zod
       ),
     by_model_truncated: zod.boolean(),
     by_user_truncated: zod.boolean(),
+    tool_cost_available: zod
+      .boolean()
+      .optional()
+      .describe(
+        "True when the request log records metered tool operations at all (shared migration 0174). It says nothing about whether the window holds any: see totals.tool_calls. The totals, the daily rows, the user rows and the agent rows include them; by_model does not, because a tool operation is not a model.\n",
+      ),
+    by_tool_operation: zod
+      .array(AnalyticsEstimateToolOperation)
+      .optional()
+      .describe(
+        "The tool spend per provider and operation, with the units each was billed in, capped at 100 rows. Absent when tool_cost_available is false. A refused call settles nothing and costs nothing; a search that is retried can be charged twice.\n",
+      ),
+    by_tool_operation_truncated: zod.boolean().optional(),
     agent_dimension_available: zod
       .boolean()
       .describe(
@@ -128,7 +142,7 @@ export const AnalyticsUsageEstimate = zod
     evaluation: AnalyticsEstimateEvaluation.optional(),
   })
   .describe(
-    "The dimensional half of the cost view, over gateway.llm_request_logs\n(shared migration 0099): one row per call, carrying the project, the\nuser, the provider, the model, the clock and the token counts.\n\nTokens here are RECORDED. Money here is DERIVED, by multiplying those\ntokens by the price catalogue in gateway.gateway_models, and it is\ntherefore an estimate. It is published under its own key so it cannot\nbe confused with kpis.total_cost, which is what the billing path\naccounted.\n",
+    "The dimensional half of the cost view, over gateway.llm_request_logs\n(shared migration 0099): one row per call, carrying the project, the\nuser, the provider, the model, the clock and the token counts.\n\nTokens here are RECORDED. Money here is DERIVED, by multiplying those\ntokens by the price catalogue in gateway.gateway_models, and it is\ntherefore an estimate. It is published under its own key so it cannot\nbe confused with kpis.total_cost, which is what the billing path\naccounted.\n\nMetered tool operations (web search, page reads, browser time) are in\nthe money too, at what the tool provider billed: tool_cost on the\ntotals, the daily, user and agent rows, and by_tool_operation per\nprovider and operation. A tool operation is not a model call and has\nno tokens.\n",
   );
 
 export type AnalyticsUsageEstimate = zod.input<typeof AnalyticsUsageEstimate>;

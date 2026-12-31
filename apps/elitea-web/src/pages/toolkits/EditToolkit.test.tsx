@@ -9,6 +9,7 @@ import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.m
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { PageChromeProvider, useShellCrumbs } from '@/shared/ui/page-chrome';
 import { server } from '@/test/setup';
 
@@ -247,6 +248,18 @@ describe('EditToolkit', () => {
     await screen.findByText('My GitHub');
     expect(screen.getByLabelText('export toolkit')).toBeInTheDocument();
     expect(screen.getByLabelText('delete entity')).toBeInTheDocument();
+  });
+
+  it('the action buttons of the toolbar stand one step of the scale apart (ADR-0062 stage 4)', async () => {
+    server.use(
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
+    );
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+
+    // The button stands in the span of its tooltip, and the span in the row.
+    const row = (await screen.findByLabelText('export toolkit')).parentElement?.parentElement;
+    expect(getComputedStyle(row as Element).gap).toBe(spacingStep(1));
   });
 
   /**

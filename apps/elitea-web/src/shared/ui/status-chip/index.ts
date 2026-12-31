@@ -1,5 +1,6 @@
 export { StatusChip } from './StatusChip';
 export { StatusDot } from './StatusDot';
+export { toneInk, toneSoftFill } from './tone';
 /** @public */
 export type { StatusChipProps, StatusChipVariant } from './StatusChip';
 /** @public */

@@ -15,17 +15,24 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/budgetwriteback"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/processedevents"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securitysignalretention"
 )
 
 // The hand-written families of the health port: a rename is a breaking
 // change for the chart's PrometheusRule and every dashboard.
 var schedulerHandWrittenGolden = map[string]string{
-	"budget_writeback_dropped_total":   "counter",
-	"budget_writeback_num_ack_pending": "gauge",
-	"budget_writeback_num_redelivered": "gauge",
+	"budget_writeback_dropped_total": "counter",
+	// ADR-0078 (issue 4874): written once the consumer is configured.
+	"budget_writeback_detached_seconds": "gauge",
+	"budget_writeback_num_ack_pending":  "gauge",
+	"budget_writeback_num_redelivered":  "gauge",
 	// ADR-0058 E0.16b (issue 2642).
 	"elitea_security_signal_partition_delete_unconfirmed_total": "counter",
+	// ADR-0078 (issue 4872): the dedup ledger's retention.
+	"elitea_processed_events_deleted_total":          "counter",
+	"elitea_processed_events_oldest_row_age_seconds": "gauge",
+	"elitea_processed_events_sweep_refused_total":    "counter",
 }
 
 // The server series, the same names as every other Go service's HTTP port.
@@ -160,6 +167,9 @@ func TestTheHealthPortServesTheServerSeries(t *testing.T) {
 	for name, kind := range securitysignalretention.MetricFamilies {
 		handWritten[name] = kind
 	}
+	for name, kind := range processedevents.MetricFamilies {
+		handWritten[name] = kind
+	}
 	if len(handWritten) != len(schedulerHandWrittenGolden) {
 		t.Fatalf("the hand-written families are %v, the golden list %v", handWritten, schedulerHandWrittenGolden)
 	}
@@ -175,7 +185,8 @@ func TestTheHealthPortServesTheServerSeries(t *testing.T) {
 		t.Error("the scrape lacks elitea_security_signal_partition_delete_unconfirmed_total")
 	}
 	for name := range types {
-		if (strings.HasPrefix(name, "budget_writeback_") || strings.HasPrefix(name, "elitea_security_signal_")) &&
+		if (strings.HasPrefix(name, "budget_writeback_") || strings.HasPrefix(name, "elitea_security_signal_") ||
+			strings.HasPrefix(name, "elitea_processed_events_")) &&
 			schedulerHandWrittenGolden[name] == "" {
 			t.Errorf("%s is not in the golden list", name)
 		}

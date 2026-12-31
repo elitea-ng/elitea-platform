@@ -220,6 +220,12 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            # The probes' listener (ELITEA_ADMIN_ADDR). Not on the Service, not
+            # on the Ingress; the kubelet reaches it by pod address, and the
+            # NetworkPolicy admits networkPolicies.probeFrom to it.
+            - name: admin
+              containerPort: {{ .Values.main.admin.port }}
+              protocol: TCP
             # elitea-main's /metrics (ELITEA_AUDIT_EXPORT_METRICS_ADDR): the SIEM
             # audit export's figures with an exporter set, and the runtime
             # safety figures (breaker trips, active suspensions) always.
@@ -316,6 +322,20 @@ spec:
               value: "true"
             {{- end }}
             {{- end }}
+            - name: ELITEA_ADMIN_ADDR
+              value: {{ printf ":%d" (.Values.main.admin.port | int) | quote }}
+            - name: ELITEA_NOTIFICATION_SSE_MAX_STREAMS
+              value: {{ (.Values.notifications | default dict).sse | default dict | dig "maxStreams" 64 | int | quote }}
+            - name: ELITEA_NOTIFICATION_SSE_MAX_PER_USER
+              value: {{ (.Values.notifications | default dict).sse | default dict | dig "maxStreamsPerUser" 4 | int | quote }}
+            - name: ELITEA_EGRESS_IDLE_PER_HOST
+              value: {{ .Values.main.egressIdlePerHost | default 32 | int | quote }}
+            {{- with include "elitea-main.goMemLimit" . }}
+            # main.goMemLimitPercent of main.resources.limits.memory, in bytes:
+            # the collector works harder before the kernel's OOM killer acts.
+            - name: GOMEMLIMIT
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .Values.main.fileConfig.brandPack.enabled }}
             - name: BRAND_PACK_PATH
               value: {{ .Values.main.fileConfig.brandPack.mountPath }}
@@ -327,18 +347,22 @@ spec:
             # elitea-main.webUpstream in templates/main/_helpers.tpl.
             - name: ELITEA_WEB_UPSTREAM
               value: {{ . | quote }}
+            - name: ELITEA_WEBEDGE_IDLE_PER_HOST
+              value: {{ $.Values.main.webEdgeIdlePerHost | default 256 | int | quote }}
             {{- end }}
           {{- /*
-            elitea-main answers /readyz and /startupz only to a probe inside
-            the container (their bodies name each dependency's state; #2955),
-            and a kubelet httpGet arrives from the node. So the startup and
-            readiness probes run the binary's own `-healthcheck <path>`, which
-            requests the path over loopback inside the container (the compose
-            healthcheck's mechanism), with or without the browser edge. The
-            liveness path, /healthz, is public and stays an httpGet.
+            Startup and readiness read elitea-main's admin listener
+            (ELITEA_ADMIN_ADDR, main.admin.port): 200 or 503 with a fixed body
+            that names no dependency. It is on no Service and no Ingress. The
+            public /readyz and /startupz stay container-local (their bodies
+            name each dependency's state; #2955), so a probe no longer starts
+            the binary inside the pod's CPU limit. Liveness stays on the
+            public /healthz.
           */}}
           startupProbe:
-            {{- include "elitea-main.healthcheckExec" (list . .Values.main.probes.startup.path) | nindent 12 }}
+            httpGet:
+              path: {{ .Values.main.probes.startup.path }}
+              port: admin
             initialDelaySeconds: {{ .Values.main.probes.startup.initialDelaySeconds }}
             periodSeconds: {{ .Values.main.probes.startup.periodSeconds }}
             timeoutSeconds: {{ .Values.main.probes.startup.timeoutSeconds | default 3 }}
@@ -348,10 +372,12 @@ spec:
               path: {{ .Values.main.probes.liveness.path }}
               port: http
             periodSeconds: {{ .Values.main.probes.liveness.periodSeconds }}
-            timeoutSeconds: {{ .Values.main.probes.liveness.timeoutSeconds | default 1 }}
+            timeoutSeconds: {{ .Values.main.probes.liveness.timeoutSeconds | default 3 }}
             failureThreshold: {{ .Values.main.probes.liveness.failureThreshold }}
           readinessProbe:
-            {{- include "elitea-main.healthcheckExec" (list . .Values.main.probes.readiness.path) | nindent 12 }}
+            httpGet:
+              path: {{ .Values.main.probes.readiness.path }}
+              port: admin
             periodSeconds: {{ .Values.main.probes.readiness.periodSeconds }}
             timeoutSeconds: {{ .Values.main.probes.readiness.timeoutSeconds | default 3 }}
             failureThreshold: {{ .Values.main.probes.readiness.failureThreshold }}

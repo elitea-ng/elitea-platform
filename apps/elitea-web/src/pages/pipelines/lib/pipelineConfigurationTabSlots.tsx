@@ -97,7 +97,7 @@ interface PipelineConfigurationTabBoundaryState {
   readonly hasError: boolean;
 }
 
-const boundaryFallbackSx: SxProps<Theme> = { padding: '1.5rem' };
+const boundaryFallbackSx: SxProps<Theme> = { padding: 3 };
 
 /**
  * Contains a crash inside the editor subtree so it cannot take the whole

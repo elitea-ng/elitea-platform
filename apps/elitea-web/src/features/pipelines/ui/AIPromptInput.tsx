@@ -118,15 +118,15 @@ export interface AIPromptInputProps {
 
 const containerSx: SxProps<Theme> = (theme) => ({
   width: '100%',
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusLg,
   padding: theme.spacing(1.5, 1.75),
-  background: theme.vars.palette.background.default,
+  background: theme.vars.palette.role.bg,
   display: 'flex',
   alignItems: 'center',
   gap: theme.spacing(2),
   '&:focus-within': {
-    borderColor: theme.vars.palette.primary.pressed,
+    borderColor: theme.vars.palette.role.primaryPressed,
   },
 });
 
@@ -152,7 +152,7 @@ const iconContainerSx: SxProps<Theme> = (theme) => ({
 });
 
 const textFieldInputSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   ...theme.typography.bodyMedium,
   padding: 0,
   '&::-webkit-scrollbar': { display: 'none' },
@@ -169,13 +169,13 @@ const buttonWrapperSx: SxProps<Theme> = { display: 'inline-block' };
 const sendButtonSx: SxProps<Theme> = (theme) => ({
   height: theme.spacing(3.5),
   width: theme.spacing(3.5),
-  backgroundColor: theme.vars.palette.primary.main,
+  backgroundColor: theme.vars.palette.role.primary,
   '&.Mui-disabled': {
     backgroundColor: theme.vars.palette.background.button.primary.disabled,
     '& svg': { fill: theme.vars.palette.icon.fill.send },
   },
   '&:hover': {
-    backgroundColor: theme.vars.palette.primary.main,
+    backgroundColor: theme.vars.palette.role.primary,
   },
 });
 

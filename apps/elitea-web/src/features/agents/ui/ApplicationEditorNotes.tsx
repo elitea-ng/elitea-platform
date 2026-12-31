@@ -81,6 +81,6 @@ const accordionSx: SxProps<Theme> = (theme: Theme) => ({
 const fieldContainerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.75rem',
-  marginTop: '0.5rem',
+  gap: 1.5,
+  marginTop: 1,
 };

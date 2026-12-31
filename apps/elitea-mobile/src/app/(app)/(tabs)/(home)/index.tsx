@@ -1,24 +1,24 @@
 import { router, Stack } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 
 import { flattenConversationPages, useConversations } from '@/api/queries/conversations';
+import type { ObjectId } from '@/api/ids';
 import { useDesign } from '@/design/DesignProvider';
-import { firstNameOf, HOME_RECENTS, HomeView, homeHeaderOptions, type HomeScroll } from '@/features/home/HomeView';
-import { handOff, type ThenAction } from '@/features/intents/intentHandoff';
+import { buildRecentRows } from '@/features/chats/chatListModel';
+import { useChatRowActions } from '@/features/chats/useChatRowActions';
+import { firstNameOf, HOME_RECENTS, HomeView, homeHeaderOptions, homeTitleWidth, type HomeScroll } from '@/features/home/HomeView';
+import { openSettings } from '@/features/home/HeaderAvatar';
+import { WithMessageBar } from '@/features/messageBar/DockedMessageBar';
 import { useNotificationCount } from '@/features/notifications/NotificationBell';
 import { useProjectLabel } from '@/features/projects/ProjectChip';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
-import { canDictateOnDevice } from '@/features/speech/dictation';
 import { useActiveWorkspace } from '@/features/workspaces/activeWorkspace';
-import { formatAge } from '@/lib/time';
+import { usePullRefresh } from '@/lib/usePullRefresh';
 import { useSelfProfile } from '@/state/selfIdentity';
-import { GradientBackground, uiPlatform } from '@/ui';
-
-/** Opens the agent picker; the new conversation then dictates or picks a file, once. */
-function newChatThen(then: ThenAction) {
-  router.push({ pathname: '/new', params: { intent: handOff({ agent: null, prefill: null, then }) } });
-}
+import { useConversationOverlay } from '@/sync/appConversationOps';
+import { bottomBarsClearance, GradientBackground, uiPlatform } from '@/ui';
 
 /** Home (docs/screens.md §2): the signed-in landing tab. */
 export default function HomeScreen() {
@@ -30,49 +30,56 @@ export default function HomeScreen() {
   const conversations = useConversations(selection.projectId);
   const unseen = useNotificationCount();
   const [scroll, setScroll] = useState<HomeScroll>('rest');
-  const [dictation] = useState(canDictateOnDevice);
   const headerHeight = useHeaderHeight();
-  const all = flattenConversationPages(conversations.data?.pages);
+  const { width } = useWindowDimensions();
+  const pull = usePullRefresh(conversations.refetch);
+  const openChat = (id: ObjectId) => router.push({ pathname: '/c/[id]', params: { id: String(id) } });
+  const overlay = useConversationOverlay(selection.projectId);
+  const { actions, hidden, toast } = useChatRowActions(selection.projectId, { onOpen: openChat });
+  const recents = buildRecentRows({ loaded: flattenConversationPages(conversations.data?.pages), overlay, hidden }).slice(0, HOME_RECENTS);
   const offline = conversations.data?.pages.some((page) => page.offline === true) ?? false;
   const loading = selection.projectId === null || conversations.isLoading;
   return (
     <GradientBackground>
-      <Stack.Screen
-        options={homeHeaderOptions(design, {
-          collapsed: scroll === 'collapsed',
-          scrolled: scroll !== 'rest',
-          userName: profile?.name ?? null,
-          avatarUri: null,
-          unseen,
-          onBell: () => router.push('/notifications'),
-          onAvatar: () => router.navigate('/settings'),
-        })}
-      />
-      <HomeView
-        firstName={firstNameOf(profile?.name)}
-        workspace={workspace}
-        project={project}
-        onWorkspace={() => router.push('/projects')}
-        offline={offline}
-        noProject={selection.noProject}
-        recents={loading && !selection.noProject ? null : all.slice(0, HOME_RECENTS).map((c) => ({ id: c.id, title: c.name, age: formatAge(c.updated_at) }))}
-        recentsFailed={conversations.error != null}
-        onRetry={() => void conversations.refetch()}
-        onOpenChat={(id) => router.push({ pathname: '/c/[id]', params: { id: String(id) } })}
-        onSeeAll={() => router.navigate('/chats')}
-        onNewChat={() => router.push('/new')}
-        onDiscover={() => router.navigate('/discover')}
-        onVoice={dictation ? () => newChatThen('dictate') : null}
-        onAttachPhoto={() => newChatThen('photos')}
-        onAttachFile={() => newChatThen('files')}
-        refreshing={conversations.isRefetching && !conversations.isFetchingNextPage}
-        onRefresh={() => void conversations.refetch()}
-        topInset={uiPlatform === 'android' ? headerHeight : 0}
-        scrollRestInset={uiPlatform === 'ios' ? headerHeight : 0}
-        onScrollState={(next) => {
-          if (next !== scroll) setScroll(next);
-        }}
-      />
+      <WithMessageBar>
+        <Stack.Screen
+          options={homeHeaderOptions(design, {
+            collapsed: scroll === 'collapsed',
+            scrolled: scroll !== 'rest',
+            userName: profile?.name ?? null,
+            avatarUri: null,
+            unseen,
+            onBell: () => router.push('/notifications'),
+            onAvatar: openSettings,
+            workspace: design.accessibilityLayout ? null : workspace,
+            project,
+            onWorkspace: () => router.push('/projects'),
+            titleMaxWidth: homeTitleWidth(width),
+          })}
+        />
+        <HomeView
+          firstName={firstNameOf(profile?.name)}
+          workspace={workspace}
+          project={project}
+          onWorkspace={() => router.push('/projects')}
+          offline={offline}
+          noProject={selection.noProject}
+          recents={loading && !selection.noProject ? null : recents}
+          recentsFailed={conversations.error != null}
+          onRetry={() => void conversations.refetch()}
+          onOpenChat={openChat}
+          onSeeAll={() => router.navigate('/chats')}
+          {...pull}
+          actions={actions}
+          bottomInset={bottomBarsClearance()}
+          topInset={uiPlatform === 'android' ? headerHeight : 0}
+          scrollRestInset={uiPlatform === 'ios' ? headerHeight : 0}
+          onScrollState={(next) => {
+            if (next !== scroll) setScroll(next);
+          }}
+        />
+        {toast}
+      </WithMessageBar>
     </GradientBackground>
   );
 }

@@ -29,7 +29,7 @@ export { useExecutionEventStream, useExecutionEvents } from './executionEvents';
  * before reopening, when to stop waiting, and how to ask the server for only
  * the frames this client missed.
  */
-export { streamReconnectDelayMs, withResumeCursor } from './resume';
+export { jitteredDelayMs, outageRetryDelayMs, streamReconnectDelayMs, withResumeCursor } from './resume';
 /**
  * Health of the always-on real-time channels, aggregated for the app shell's
  * connection indicator. Subscriptions report into it; the indicator reads it.

@@ -2098,7 +2098,28 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// platform.texts.manage for super_admin and admin: a write of an AI
 	// instruction (service_prompt) or a display setting (environment_settings)
 	// takes platform.texts.manage.
-	require.EqualValues(t, 452, Head(shared))
+	//
+	// 453: shared/0453_command_outbox_claim.sql, the nullable claimed_until
+	// column the agent publisher leases the rows it lists with, so Main
+	// replicas take different commands (ADR-0074, issue 4839).
+	// 454: shared/0454_agent_admission_bounded_count.sql, the admission guard
+	// counts up to the limit and stops (ADR-0074, issue 4840).
+	//
+	// 456: shared/0456_processed_event_ids_processed_at_index.sql, the index
+	// on gateway.processed_event_ids (processed_at) that the dedup ledger's
+	// retention sweep needs (issue 4872).
+	//
+	// 457: shared/0457_schedule_pass_cursor.sql, elitea_runtime.
+	// schedule_pass_cursors: where the next pipeline schedule pass starts, so
+	// a pass that is cut at its budget does not start at the same tenant again
+	// (issue 4875).
+	//
+	// 458: shared/0458_native_auth_retention_indexes.sql, the partial indexes the
+	// native sign-in retention sweeper reads (ADR-0078, issue 4877).
+	//
+	// 459: shared/0459_native_sessions_revoked_index.sql, the partial index of
+	// the sessions, in a file of its own after 0458.
+	require.EqualValues(t, 459, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2576,7 +2597,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 285: tenant/0285_keep_ready.sql, "Keep ready" on the link between a version and a
 	// toolkit (ADR-0073, issue 4812).
-	require.EqualValues(t, 285, Head(tenant))
+	// 286: tenant/0286_pipeline_trigger_conversation_indexes.sql, the partial
+	// indexes of the conversations that schedules and triggers made (ADR-0078,
+	// issue 4877).
+	require.EqualValues(t, 286, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
@@ -2605,7 +2629,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// run_root_thread_id, budget_origin_execution_id, and budget_settled_at plus a
 	// partial index on agent_graph_checkpoint_writers for live origin-scoped
 	// MAX_CHILD_THREADS checks.
+	// 22: agentstate/0022_session_capacity_counters.sql, the digest of a session
+	// event and the event count and stored bytes of a session, so that an event
+	// write neither compares the whole stored payload nor scans the session
+	// (ADR-0074, issue 4896).
+	// 23: agentstate/0023_drop_duplicate_descending_indexes.sql, drops the two
+	// descending indexes that repeat a UNIQUE constraint of the checkpoint and
+	// the session event tables (ADR-0074, issue 4838).
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 21, Head(agentState))
+	require.EqualValues(t, 23, Head(agentState))
 }

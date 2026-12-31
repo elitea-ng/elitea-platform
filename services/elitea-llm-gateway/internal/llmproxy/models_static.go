@@ -43,20 +43,21 @@ func (it *staticModelRowsIter) Next() bool {
 	return true
 }
 
-// Scan fills (title string, data []byte, shared bool) — the column order
+// Scan fills (title string, data []byte, shared bool, id string) — the column order
 // queryScope() expects. The data JSONB column is set to nil: because title is
 // always non-empty here, modelNames returns it as the id, and the provider
 // model name falls back to that same title (issue #317). shared is true so the
 // rows stay usable if a caller configures this static resolver with a public
 // project scope.
 func (it *staticModelRowsIter) Scan(dest ...any) error {
-	if len(dest) != 3 {
-		return fmt.Errorf("staticModelRowsIter: expected 3 scan destinations, got %d", len(dest))
+	if len(dest) != 4 {
+		return fmt.Errorf("staticModelRowsIter: expected 4 scan destinations, got %d", len(dest))
 	}
 	row := it.rows[it.i-1]
 	*dest[0].(*string) = row.title
 	*dest[1].(*[]byte) = nil // title is non-empty; data not needed
 	*dest[2].(*bool) = true
+	*dest[3].(*string) = "" // a static row has no id
 	return nil
 }
 

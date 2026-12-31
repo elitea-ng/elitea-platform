@@ -71,7 +71,7 @@ export interface ToolSelectProps {
 
 const defaultFilterTypes = (): boolean => true;
 
-const selectSx: SxProps<Theme> = { marginBottom: '0rem' };
+const selectSx: SxProps<Theme> = { marginBottom: 0 };
 
 interface ToolOption extends SingleSelectOption {
   readonly originalTool: PipelineToolEntry;

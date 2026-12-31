@@ -532,6 +532,14 @@ export const getGetAnalyticsCostsResponseMock = (
             faker.number.float({ fractionDigits: 2 }),
             undefined,
           ]),
+          tool_calls: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          tool_cost: faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            undefined,
+          ]),
         },
         by_model: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -581,6 +589,14 @@ export const getGetAnalyticsCostsResponseMock = (
             faker.number.float({ fractionDigits: 2 }),
             undefined,
           ]),
+          tool_calls: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          tool_cost: faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            undefined,
+          ]),
         })),
         daily: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
@@ -603,9 +619,39 @@ export const getGetAnalyticsCostsResponseMock = (
             faker.number.float({ fractionDigits: 2 }),
             undefined,
           ]),
+          tool_calls: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          tool_cost: faker.helpers.arrayElement([
+            faker.number.float({ fractionDigits: 2 }),
+            undefined,
+          ]),
         })),
         by_model_truncated: faker.datatype.boolean(),
         by_user_truncated: faker.datatype.boolean(),
+        tool_cost_available: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        by_tool_operation: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            provider: "tavily",
+            operation: "web_search",
+            unit: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            operations: faker.number.int(),
+            units: faker.number.int(),
+            cost: faker.number.float({ fractionDigits: 2 }),
+          })),
+          undefined,
+        ]),
+        by_tool_operation_truncated: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
         agent_dimension_available: faker.datatype.boolean(),
         attributed_agent_calls: faker.number.int(),
         unattributed_agent_calls: faker.number.int(),
@@ -630,6 +676,14 @@ export const getGetAnalyticsCostsResponseMock = (
               undefined,
             ]),
             total_cost: faker.helpers.arrayElement([
+              faker.number.float({ fractionDigits: 2 }),
+              undefined,
+            ]),
+            tool_calls: faker.helpers.arrayElement([
+              faker.number.int(),
+              undefined,
+            ]),
+            tool_cost: faker.helpers.arrayElement([
               faker.number.float({ fractionDigits: 2 }),
               undefined,
             ]),
@@ -699,6 +753,14 @@ export const getGetAnalyticsCostsResponseMock = (
                   faker.number.float({ fractionDigits: 2 }),
                   undefined,
                 ]),
+                tool_calls: faker.helpers.arrayElement([
+                  faker.number.int(),
+                  undefined,
+                ]),
+                tool_cost: faker.helpers.arrayElement([
+                  faker.number.float({ fractionDigits: 2 }),
+                  undefined,
+                ]),
               },
               undefined,
             ]),
@@ -720,6 +782,14 @@ export const getGetAnalyticsCostsResponseMock = (
                   faker.number.float({ fractionDigits: 2 }),
                   undefined,
                 ]),
+                tool_calls: faker.helpers.arrayElement([
+                  faker.number.int(),
+                  undefined,
+                ]),
+                tool_cost: faker.helpers.arrayElement([
+                  faker.number.float({ fractionDigits: 2 }),
+                  undefined,
+                ]),
               },
               undefined,
             ]),
@@ -738,6 +808,14 @@ export const getGetAnalyticsCostsResponseMock = (
                   undefined,
                 ]),
                 total_cost: faker.helpers.arrayElement([
+                  faker.number.float({ fractionDigits: 2 }),
+                  undefined,
+                ]),
+                tool_calls: faker.helpers.arrayElement([
+                  faker.number.int(),
+                  undefined,
+                ]),
+                tool_cost: faker.helpers.arrayElement([
                   faker.number.float({ fractionDigits: 2 }),
                   undefined,
                 ]),

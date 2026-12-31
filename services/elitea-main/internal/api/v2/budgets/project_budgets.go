@@ -353,7 +353,21 @@ func (h *Handler) projectBudget(ctx context.Context, projectID objectids.Project
 		}
 		resolved.NatsFailMode = storedFailMode
 	case errors.Is(err, pgx.ErrNoRows):
-		// No authored row: the defaults above stand.
+		// No authored row: the defaults above stand, and so does the platform
+		// default limit, which the gateway applies to exactly these projects.
+		rules, rulesErr := h.platformBudgetRules(ctx)
+		if rulesErr != nil {
+			return projectBudgetState{}, rulesErr
+		}
+		if limit, ok := selectPlatformDefault(rules, projectID); ok {
+			applyPlatformDefault(&resolved.budgetState, limit)
+			// The fail mode of the project is the rule's: there is no row of
+			// its own. Empty leaves the platform baseline, as null does.
+			if limit.failMode != "" {
+				mode := limit.failMode
+				resolved.NatsFailMode = &mode
+			}
+		}
 	default:
 		return projectBudgetState{}, fmt.Errorf("budgets: read project budget policy: %w", err)
 	}
@@ -712,6 +726,7 @@ SELECT p.id,
        limits.hard_limit_usd::text                                   AS monthly_limit,
        COALESCE(limits.enabled, false)                               AS enabled,
        (NOT COALESCE(limits.is_unlimited, true))                     AS enforced,
+       (limits.project_id IS NOT NULL)                               AS has_row,
        COALESCE(limits.soft_alert_pct, ` + globalWarningPctSQL + `, $1::smallint) AS warning_pct,
        COALESCE(accrued.accumulated_cost, 0)::text                   AS spend,
        (accrued.accumulated_cost IS NOT NULL)                        AS spend_available,
@@ -803,6 +818,11 @@ func (h *Handler) listProjectBudgets(
 	offsetPlaceholder := "$" + strconv.Itoa(len(args)+2)
 	args = append(args, params.limit, params.offset)
 
+	rules, err := h.platformBudgetRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	rows, err := h.pool.Query(ctx, projectBudgetPageSQL+where+`
 ORDER BY `+sortColumn+` `+direction+` NULLS LAST, p.id `+direction+`
 LIMIT `+limitPlaceholder+` OFFSET `+offsetPlaceholder, args...)
@@ -818,6 +838,7 @@ LIMIT `+limitPlaceholder+` OFFSET `+offsetPlaceholder, args...)
 			monthlyLimit   *string
 			enabled        bool
 			enforced       bool
+			hasRow         bool
 			warningPct     int
 			spend          string
 			spendAvailable bool
@@ -826,7 +847,7 @@ LIMIT `+limitPlaceholder+` OFFSET `+offsetPlaceholder, args...)
 		)
 		if err := rows.Scan(
 			&row.ProjectID, &row.Name, &row.IsPersonal, &row.OwnerName, &row.OwnerEmail,
-			&monthlyLimit, &enabled, &enforced, &warningPct, &spend, &spendAvailable, &remaining, &percentUsed,
+			&monthlyLimit, &enabled, &enforced, &hasRow, &warningPct, &spend, &spendAvailable, &remaining, &percentUsed,
 		); err != nil {
 			return nil, fmt.Errorf("budgets: scan project budget row: %w", err)
 		}
@@ -848,6 +869,13 @@ LIMIT `+limitPlaceholder+` OFFSET `+offsetPlaceholder, args...)
 		if enforced && monthlyLimit != nil {
 			row.EffectiveLimit = row.MonthlyLimit
 			row.LimitSource = limitSourceExplicit
+		}
+		// A project with no row of its own is held to the platform default,
+		// the same as its own page says (projectBudget).
+		if !hasRow {
+			if limit, ok := selectPlatformDefault(rules, row.ProjectID); ok {
+				applyPlatformDefault(&row.budgetState, limit)
+			}
 		}
 		// A personal project is really its owner's own budget, so it is
 		// labelled by identity rather than by the opaque project_user_N name

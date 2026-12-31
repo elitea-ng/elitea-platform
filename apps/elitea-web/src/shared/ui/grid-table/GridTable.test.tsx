@@ -156,9 +156,9 @@ describe('GridTable', () => {
   it('pads a cell on the spacing scale', () => {
     const { getAllByRole } = renderWithTheme(<Table />);
     const cell = getComputedStyle(getAllByRole('cell')[0] as HTMLElement);
-    // jsdom keeps the theme's value: steps 1 and 2 (8 and 16 px in comfortable
-    // density, 6 and 12 in compact); the theme writes step 1 without calc().
-    expect([cell.paddingTop, cell.paddingRight]).toEqual(['var(--el-spacing)', 'calc(2 * var(--el-spacing))']);
+    // jsdom keeps the theme's value: step 1 on each side (8 px in comfortable
+    // density, 6 in compact); the theme writes step 1 without calc().
+    expect([cell.paddingTop, cell.paddingRight]).toEqual(['var(--el-spacing)', 'var(--el-spacing)']);
   });
 });
 

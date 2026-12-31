@@ -28,7 +28,11 @@ import (
 // production adapter consumes the sole capture/registered-family owner after
 // CodeIntentRepository has locked and authenticated current access.
 type CodeDefinitionSourceReader interface {
-	readOriginalCodeSource(context.Context, sqlExecutor, string, uint64, codeAccess, json.RawMessage, string, string, string) (scope.SourceDefinition, error)
+	readOriginalCodeSource(context.Context, sqlExecutor, string, uint64, codeAccess, json.RawMessage, string, string, string) (scope.SourceDefinition, string, string, error)
+}
+
+func isDirectFanoutKind(kind string) bool {
+	return kind == "map_item" || kind == "parallel_branch"
 }
 
 type codeOwnerEvidenceReader interface {
@@ -189,61 +193,56 @@ func codeVisitRef(v originalCodeVisitRecord) (code.OriginalVisitRef, []byte, err
 	id := runtime.SnapshotHash("elitea.sandbox.original-code-visit.v1\x00", idRaw)
 	return code.OriginalVisitRef{VisitID: id, Revision: 1, DigestSHA256: code.Digest(raw)}, raw, nil
 }
-func (r *CodeIntentRepository) originalSource(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim, a codeAccess, v originalCodeVisitRecord, purpose string) (scope.SourceDefinition, error) {
+func (r *CodeIntentRepository) originalSource(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim, a codeAccess, v originalCodeVisitRecord, purpose string) (scope.SourceDefinition, string, string, error) {
 	if r == nil || r.sources == nil || !originalCodePurpose(purpose) || v.ExecutionID != claim.ExecutionID || v.Generation != claim.Generation || v.Tenant != a.tenant || v.Project != a.project || v.Projection != a.projection || v.Actor != a.actor || v.InputSHA256 != code.Digest(a.input) {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
-	source, err := r.sources.readOriginalCodeSource(ctx, tx, claim.ExecutionID, claim.Generation, a, v.Scope, purpose, v.Thread, v.Node)
+	source, directFanoutKind, directFanoutNodeID, err := r.sources.readOriginalCodeSource(ctx, tx, claim.ExecutionID, claim.Generation, a, v.Scope, purpose, v.Thread, v.Node)
 	if err != nil {
 		// R2: a dependency failure stays one (answered retryable, its stage
 		// kept); only a refusal becomes the Code authority refusal, keeping
 		// the step that refused it, for Main's fault line.
 		if !codeRefusal(err) {
-			return scope.SourceDefinition{}, err
+			return scope.SourceDefinition{}, "", "", err
 		}
 		var labelled *codeRegistrationStage
 		if errors.As(err, &labelled) {
-			return scope.SourceDefinition{}, staged(labelled.stage, code.ErrRejected)
+			return scope.SourceDefinition{}, "", "", staged(labelled.stage, code.ErrRejected)
 		}
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
 	if source.Reference.Validate() != nil || source.ResourceProjectID != a.project || source.ActorID != a.actorID || source.Reference.YAMLSHA256 != v.YAML || code.Digest([]byte(source.Instructions)) != v.YAML {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
 	verified, err := scope.DecodeSourceWire(source.CanonicalWire, source.PreRedemptionVersion, source.Reference, a.project, a.actorID)
 	if err != nil || verified.Instructions != source.Instructions {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
 	source = verified
 	// A zero reference is accepted only before initial capture. Stored visit decode
 	// requires a valid reference before this read, and exact reference replay.
 	if v.OwningSource != (scope.SourceReference{}) && v.OwningSource != source.Reference {
-		return scope.SourceDefinition{}, code.ErrRejected
+		return scope.SourceDefinition{}, "", "", code.ErrRejected
 	}
-	return source, nil
+	return source, directFanoutKind, directFanoutNodeID, nil
 }
 func (r *CodeIntentRepository) originalInstructions(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim, a codeAccess, v originalCodeVisitRecord, purpose string) (string, error) {
-	source, err := r.originalSource(ctx, tx, claim, a, v, purpose)
+	source, _, _, err := r.originalSource(ctx, tx, claim, a, v, purpose)
 	if err != nil {
 		return "", err
 	}
 	return source.Instructions, nil
 }
 func (r *CodeIntentRepository) originalPolicy(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim, a codeAccess, v originalCodeVisitRecord, purpose string) ([]byte, error) {
-	instructions, err := r.originalInstructions(ctx, tx, claim, a, v, purpose)
+	source, directFanoutKind, _, err := r.originalSource(ctx, tx, claim, a, v, purpose)
 	if err != nil {
 		return nil, err
 	}
-	var policy []byte
-	if _, ok := decodeFanoutCodeChildScope(v.Scope); ok {
-		policy, err = storage.SavedCodeDocumentFor(ctx, instructions).SavedCodePolicy(v.YAML, v.Node)
-	} else {
-		policy, err = storage.SavedCodeDocumentFor(ctx, instructions).RootSavedCodePolicy(v.YAML, v.Node)
+	doc := storage.SavedCodeDocumentFor(ctx, source.Instructions)
+	if isDirectFanoutKind(directFanoutKind) {
+		return doc.SavedCodePolicy(v.YAML, v.Node)
 	}
-	if err != nil {
-		return nil, err
-	}
-	return policy, nil
+	return doc.RootSavedCodePolicy(v.YAML, v.Node)
 }
 func (r *CodeIntentRepository) declaration(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim, a codeAccess, v originalCodeVisitRecord, purpose string) (storage.SavedCodeDeclaration, error) {
 	policy, err := r.originalPolicy(ctx, tx, claim, a, v, purpose)
@@ -274,16 +273,17 @@ func (r *CodeIntentRepository) RegisterOriginalCodeVisit(ctx context.Context, cl
 		v := originalCodeVisitRecord{Schema: "elitea.sandbox.original-code-visit-record.v1", ExecutionID: claim.ExecutionID, Generation: claim.Generation, Tenant: a.tenant, Project: a.project, Projection: a.projection, Actor: a.actor, InputSHA256: code.Digest(a.input), Activation: request.ActivationID, Node: request.NodeID, Thread: request.GraphThread, Step: request.Step, Attempt: request.Attempt, NodeDigest: request.NodeDigest, YAML: request.OwningYAMLSHA256, Scope: bytes.Clone(request.SavedChildScope)}
 		// Resolve the capture-owner reference before saved-policy comparison. Runtime
 		// version_details is never substituted for pre-redemption source authority.
-		source, err := r.originalSource(ctx, tx, claim, a, v, "code_recovery")
+		source, directFanoutKind, directFanoutNodeID, err := r.originalSource(ctx, tx, claim, a, v, "code_recovery")
 		if err != nil {
 			return staged("source", err)
 		}
 		v.OwningSource = source.Reference
+		doc := storage.SavedCodeDocumentFor(ctx, source.Instructions)
 		var policy []byte
-		if _, ok := decodeFanoutCodeChildScope(v.Scope); ok {
-			policy, err = storage.SavedCodeDocumentFor(ctx, source.Instructions).SavedCodePolicy(v.YAML, v.Node)
+		if isDirectFanoutKind(directFanoutKind) {
+			policy, err = doc.SavedCodePolicy(v.YAML, v.Node)
 		} else {
-			policy, err = storage.SavedCodeDocumentFor(ctx, source.Instructions).RootSavedCodePolicy(v.YAML, v.Node)
+			policy, err = doc.RootSavedCodePolicy(v.YAML, v.Node)
 		}
 		if err != nil {
 			return staged("policy", err)
@@ -297,7 +297,7 @@ func (r *CodeIntentRepository) RegisterOriginalCodeVisit(ctx context.Context, cl
 		if err != nil {
 			return staged("prepared", err)
 		}
-		inputPolicy, err := originalVisitInputPolicy(ctx, source.Instructions, v)
+		inputPolicy, err := originalVisitInputPolicy(ctx, source.Instructions, v, directFanoutKind, directFanoutNodeID)
 		if err != nil {
 			return staged("input_policy", err)
 		}
@@ -344,10 +344,10 @@ func (r *CodeIntentRepository) RegisterOriginalCodeVisit(ctx context.Context, cl
 // originalVisitInputPolicy is the saved input policy of the visit's Code node.
 // A Map item's Code worker also reads its item and index; the scope was
 // resolved against the run's root source in this same transaction.
-func originalVisitInputPolicy(ctx context.Context, instructions string, v originalCodeVisitRecord) (storage.SavedCodeInputPolicy, error) {
+func originalVisitInputPolicy(ctx context.Context, instructions string, v originalCodeVisitRecord, directFanoutKind, directFanoutNodeID string) (storage.SavedCodeInputPolicy, error) {
 	doc := storage.SavedCodeDocumentFor(ctx, instructions)
-	if child, ok := decodeFanoutCodeChildScope(v.Scope); ok && child.Kind == "map_item" {
-		return doc.MapItemCodeInputPolicy(v.YAML, v.Node, child.NodeID)
+	if directFanoutKind == "map_item" && directFanoutNodeID != "" {
+		return doc.MapItemCodeInputPolicy(v.YAML, v.Node, directFanoutNodeID)
 	}
 	return doc.SavedCodeInputPolicy(v.YAML, v.Node)
 }
@@ -496,7 +496,7 @@ func (r *CodeIntentRepository) RegisterOriginalCodeIntent(ctx context.Context, c
 			if r.workspace == nil {
 				return staged("workspace", code.ErrRejected)
 			}
-			if _, err = r.originalSource(ctx, tx, claim, a, v, "code_workspace"); err != nil {
+			if _, _, _, err = r.originalSource(ctx, tx, claim, a, v, "code_workspace"); err != nil {
 				return staged("workspace", err)
 			}
 			if err = r.workspace.VerifyOriginalCodeWorkspace(ctx, codeIntentTransaction{tx}, claim, original, parsed); err != nil {
@@ -507,7 +507,7 @@ func (r *CodeIntentRepository) RegisterOriginalCodeIntent(ctx context.Context, c
 			if !declaration.PlatformClient || r.broker == nil {
 				return staged("broker", code.ErrRejected)
 			}
-			if _, err = r.originalSource(ctx, tx, claim, a, v, "platform_broker"); err != nil {
+			if _, _, _, err = r.originalSource(ctx, tx, claim, a, v, "platform_broker"); err != nil {
 				return staged("broker", err)
 			}
 			if err = r.broker.VerifyOriginalCodeBroker(ctx, codeIntentTransaction{tx}, claim, original, parsed); err != nil {

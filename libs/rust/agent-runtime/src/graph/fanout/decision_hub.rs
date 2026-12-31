@@ -18,8 +18,9 @@
 //!    delivered to another runner or acknowledged `Stale`. Every fetch returns
 //!    at most [`MAX_FETCH_DECISIONS`] decisions (prioritizing owned decisions
 //!    over stale probes), leaving excess items in `entry.inbox`.
-//! 4. While any registered runner is `initializing`, unowned decisions are held
-//!    in a bounded `unrouted` buffer and `AckResult::Stale` is suppressed.
+//! 4. While any registered runner is `initializing` or any
+//!    [`NestedRestoreGuard`] is active, unowned decisions are held in a bounded
+//!    `unrouted` buffer and `AckResult::Stale` is suppressed.
 //! 5. When a nested runner exits with `RunnerOutcome::Parked`, its live keys
 //!    move into a bounded `handoff_keys` table bound to its explicit outer
 //!    runner id until the outer runner claims them in `settle()` or drops
@@ -37,10 +38,20 @@
 //!    for the key are still cleared once), keeping memory strictly bounded.
 //!    Re-encountering a later key simply re-runs `answered_pause` probing
 //!    across active runners before any `Stale` acknowledgement.
-//! 8. **Documented startup limit:** if an outer runner is already `ready` and a
-//!    nested child runner has not yet called `register_runner()`, a decision
-//!    for a previously-parked grandchild card is already covered by the outer
-//!    runner's restored live keys; an unparked card has not yet been emitted.
+//! 8. **Nested restore handoff and startup limit:** when an outer runner
+//!    restores a mid-run branch that holds an unjoined nested fan-out
+//!    occurrence, it acquires a [`NestedRestoreGuard`] via
+//!    [`DecisionHub::reserve_nested_restore`] before calling `mark_ready()`.
+//!    That holds unowned decisions in `unrouted` and suppresses
+//!    `AckResult::Stale` for both live unapplied and un-ACKed already-applied
+//!    grandchild decisions until the nested runner atomically takes over via
+//!    [`DecisionHub::register_runner_for_thread`]. If a nested occurrence
+//!    already joined after an earlier `AckResult::Applied` returned
+//!    [`DecisionError::Unavailable`] and then crashed, it will not re-enter on
+//!    restart, so that already-applied key may be acknowledged `Stale` (audit
+//!    ACK only, never affects live pauses or state). See invariants 6–7 for
+//!    bounded `MAX_ANSWERED_KEYS_PER_RUNNER` and full-inbox `skipped_full`
+//!    behavior.
 //!
 //! The internal `std::sync::Mutex` is never held across `.await`.
 
@@ -158,8 +169,12 @@ impl StaleProbe {
 
 struct HubState {
     next_runner_id: u64,
+    next_restore_guard_id: u64,
     latest_revision: u64,
     runners: BTreeMap<u64, RunnerEntry>,
+    /// Unjoined nested fan-out owner threads reserved before the outer runner
+    /// marks ready, atomically handed off on `register_runner_for_thread`.
+    pending_nested_restores: BTreeMap<u64, String>,
     /// Live or answered `interrupt_key` -> owning `runner_id`.
     key_owners: BTreeMap<String, u64>,
     /// Keys held between a nested runner parking and its outer runner settling,
@@ -177,8 +192,10 @@ impl Default for HubState {
     fn default() -> Self {
         Self {
             next_runner_id: 0,
+            next_restore_guard_id: 0,
             latest_revision: 0,
             runners: BTreeMap::new(),
+            pending_nested_restores: BTreeMap::new(),
             key_owners: BTreeMap::new(),
             handoff_keys: BoundedKeys::new(MAX_HANDOFF_KEYS),
             unrouted: BTreeMap::new(),
@@ -191,6 +208,7 @@ impl Default for HubState {
 impl HubState {
     fn any_initializing(&self) -> bool {
         self.runners.values().any(|entry| entry.initializing)
+            || !self.pending_nested_restores.is_empty()
     }
 
     fn is_protected(&self, key: &str) -> bool {
@@ -439,6 +457,21 @@ impl DecisionHub {
     /// [`RunnerLimitExceeded`] when [`MAX_REGISTERED_RUNNERS`] runners are
     /// already active.
     pub fn register_runner(self: &Arc<Self>) -> Result<RunnerDecisionHandle, RunnerLimitExceeded> {
+        self.register_runner_for_thread(None)
+    }
+
+    /// Register one active runner for `owner_thread`, atomically releasing any
+    /// matching [`NestedRestoreGuard`] entries under the same lock so
+    /// `any_initializing()` never dips to `false` during the handoff.
+    ///
+    /// # Errors
+    ///
+    /// [`RunnerLimitExceeded`] when [`MAX_REGISTERED_RUNNERS`] runners are
+    /// already active.
+    pub fn register_runner_for_thread(
+        self: &Arc<Self>,
+        owner_thread: Option<&str>,
+    ) -> Result<RunnerDecisionHandle, RunnerLimitExceeded> {
         let runner_id = {
             let mut state = self.lock();
             if state.runners.len() >= MAX_REGISTERED_RUNNERS {
@@ -447,12 +480,53 @@ impl DecisionHub {
             let id = state.next_runner_id;
             state.next_runner_id = state.next_runner_id.saturating_add(1);
             state.runners.insert(id, RunnerEntry::default());
+            if let Some(thread) = owner_thread {
+                state
+                    .pending_nested_restores
+                    .retain(|_, reserved| reserved != thread);
+            }
             id
         };
         Ok(RunnerDecisionHandle {
             hub: Arc::clone(self),
             runner_id,
         })
+    }
+
+    /// Hold `any_initializing()` true until a nested runner for `owner_thread`
+    /// registers via [`Self::register_runner_for_thread`] or the returned
+    /// [`NestedRestoreGuard`] drops (releasing buffered orphans cleanly).
+    ///
+    /// # Errors
+    ///
+    /// [`RunnerLimitExceeded`] when [`MAX_REGISTERED_RUNNERS`] nested restores
+    /// are already reserved.
+    pub fn reserve_nested_restore(
+        self: &Arc<Self>,
+        owner_thread: impl Into<String>,
+    ) -> Result<NestedRestoreGuard, RunnerLimitExceeded> {
+        let guard_id = {
+            let mut state = self.lock();
+            if state.pending_nested_restores.len() >= MAX_REGISTERED_RUNNERS {
+                return Err(RunnerLimitExceeded);
+            }
+            let id = state.next_restore_guard_id;
+            state.next_restore_guard_id = state.next_restore_guard_id.saturating_add(1);
+            state
+                .pending_nested_restores
+                .insert(id, owner_thread.into());
+            id
+        };
+        Ok(NestedRestoreGuard {
+            hub: Arc::clone(self),
+            guard_id,
+        })
+    }
+
+    /// Whether at least one [`NestedRestoreGuard`] is currently held.
+    #[must_use]
+    pub fn has_pending_nested_restores(&self) -> bool {
+        !self.lock().pending_nested_restores.is_empty()
     }
 
     #[cfg(test)]
@@ -553,6 +627,26 @@ fn record_answered(state: &mut HubState, runner_id: u64, key: &str) {
     }
 }
 
+/// RAII reservation keeping [`DecisionHub`] initializing while an unjoined
+/// nested fan-out branch restores and registers its runner.
+pub struct NestedRestoreGuard {
+    hub: Arc<DecisionHub>,
+    guard_id: u64,
+}
+
+impl Drop for NestedRestoreGuard {
+    fn drop(&mut self) {
+        let mut state = self.hub.lock();
+        if state
+            .pending_nested_restores
+            .remove(&self.guard_id)
+            .is_some()
+        {
+            state.flush_unrouted_when_ready();
+        }
+    }
+}
+
 /// One active runner's RAII registration in a [`DecisionHub`].
 ///
 /// Dropping this handle removes the runner's ownership, stale-probe votes, and
@@ -632,6 +726,18 @@ impl RunnerDecisionHandle {
         for key in keys {
             state.handoff_keys.insert(key, owner);
         }
+    }
+
+    /// Release handoff keys owned by this runner (for example after a
+    /// delegated nested fan-out branch settles or re-parks).
+    pub fn release_handoff_keys(&self, keys: &[String]) {
+        if keys.is_empty() {
+            return;
+        }
+        let mut state = self.hub.lock();
+        state.handoff_keys.retain(|(key, owner)| {
+            !(*owner == self.runner_id && keys.iter().any(|candidate| candidate == key))
+        });
     }
 }
 
@@ -1057,6 +1163,133 @@ mod tests {
         assert_eq!(
             runner.fetch().await.expect_err("lease lost propagates"),
             DecisionError::LeaseLost
+        );
+    }
+
+    #[tokio::test]
+    async fn nested_restore_guard_protects_live_and_applied_grandchild_decisions() {
+        for live_grandchild in [true, false] {
+            let ledger = MockLedger::new();
+            ledger.put("ik-outer");
+            ledger.put("ik-grandchild");
+            ledger.put("ik-orphan");
+            let hub = Arc::new(DecisionHub::new(ledger.clone()));
+
+            let outer = hub.register_runner().expect("outer");
+            let guard = hub
+                .reserve_nested_restore("p1:b0/agent")
+                .expect("reserve nested restore");
+            outer.set_live_keys(["ik-outer".to_owned()]);
+            outer.mark_ready();
+
+            let batch = outer.fetch().await.expect("outer fetch");
+            assert_eq!(
+                batch
+                    .decisions
+                    .iter()
+                    .map(|d| d.interrupt_key.as_str())
+                    .collect::<Vec<_>>(),
+                vec!["ik-outer"]
+            );
+            outer
+                .ack(&decision("ik-grandchild"), &AckResult::Stale)
+                .await
+                .expect("suppressed by nested restore guard");
+            outer
+                .ack(&decision("ik-orphan"), &AckResult::Stale)
+                .await
+                .expect("suppressed by nested restore guard");
+            assert_eq!(ledger.stale_acks(), Vec::<String>::new());
+
+            let inner = hub
+                .register_runner_for_thread(Some("p1:b0/agent"))
+                .expect("inner registers atomically");
+            {
+                let state = hub.lock();
+                assert_eq!(state.pending_nested_restores.len(), 0);
+                assert!(state.any_initializing(), "inner is still initializing");
+            }
+            drop(guard);
+
+            if live_grandchild {
+                inner.set_live_keys(["ik-grandchild".to_owned()]);
+            }
+            inner.mark_ready();
+
+            let inner_batch = inner.fetch().await.expect("inner fetch");
+            let inner_keys: Vec<_> = inner_batch
+                .decisions
+                .iter()
+                .map(|d| d.interrupt_key.as_str())
+                .collect();
+            assert!(inner_keys.contains(&"ik-grandchild"));
+            assert!(inner_keys.contains(&"ik-orphan"));
+
+            if live_grandchild {
+                outer
+                    .ack(&decision("ik-grandchild"), &AckResult::Stale)
+                    .await
+                    .expect("protected by inner live_keys");
+            } else {
+                inner
+                    .ack(
+                        &decision("ik-grandchild"),
+                        &AckResult::Applied {
+                            child_checkpoint_id: "inner-cp".to_owned(),
+                        },
+                    )
+                    .await
+                    .expect("inner claims already-applied probe");
+            }
+            outer
+                .ack(&decision("ik-orphan"), &AckResult::Stale)
+                .await
+                .expect("outer vote");
+            inner
+                .ack(&decision("ik-orphan"), &AckResult::Stale)
+                .await
+                .expect("inner vote");
+            assert_eq!(ledger.stale_acks(), vec!["ik-orphan".to_owned()]);
+        }
+    }
+
+    #[tokio::test]
+    async fn dropping_nested_restore_guard_flushes_orphans_and_enforces_cap() {
+        let ledger = MockLedger::new();
+        ledger.put("ik-orphan");
+        let hub = Arc::new(DecisionHub::new(ledger.clone()));
+        let outer = hub.register_runner().expect("outer");
+        let guard = hub.reserve_nested_restore("p1:b0/agent").expect("reserve");
+        outer.mark_ready();
+        let held = outer.fetch().await.expect("held while guard active");
+        assert_eq!(held.decisions, Vec::<FetchedDecision>::new());
+
+        drop(guard);
+        let flushed = outer.fetch().await.expect("flushed on drop");
+        assert_eq!(
+            flushed
+                .decisions
+                .iter()
+                .map(|d| d.interrupt_key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["ik-orphan"]
+        );
+        outer
+            .ack(&decision("ik-orphan"), &AckResult::Stale)
+            .await
+            .expect("acked once");
+        assert_eq!(ledger.stale_acks(), vec!["ik-orphan".to_owned()]);
+
+        let mut guards = Vec::new();
+        for idx in 0..MAX_REGISTERED_RUNNERS {
+            guards.push(
+                hub.reserve_nested_restore(format!("p1:b{idx}/agent"))
+                    .expect("within cap"),
+            );
+        }
+        assert_eq!(
+            hub.reserve_nested_restore("p1:overflow/agent").err(),
+            Some(RunnerLimitExceeded)
         );
     }
 }

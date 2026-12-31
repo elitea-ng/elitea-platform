@@ -42,7 +42,7 @@ describe('turnReducer over fixtures', () => {
 
   it('shows a tool status line while a tool runs', () => {
     const { state, history } = play('tool-call');
-    expect(history.some((s) => s.status === 'Using web_search…')).toBe(true);
+    expect(history.some((s) => s.status === 'Searching the web…')).toBe(true);
     expect(state).toMatchObject({ phase: 'done', status: null, content: 'Found two results.' });
   });
 
@@ -74,6 +74,22 @@ describe('turnReducer over fixtures', () => {
   ])('maps %s to the %s budget', (code, budget, text) => {
     const state = reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code, safe_message: 'raw', retryable: true } });
     expect(state.error).toEqual({ message: expect.stringMatching(text), retryable: false, budget });
+  });
+
+  it('shows the provider sentence, with no usage card, for a refusal by the model provider (#4904)', () => {
+    const state = reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_PROVIDER_QUOTA_REFUSED', safe_message: 'raw', retryable: true } });
+    expect(state.phase).toBe('failed');
+    expect(state.error).toEqual({
+      message: 'The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.',
+      retryable: false,
+      code: 'MODEL_PROVIDER_QUOTA_REFUSED',
+    });
+    expect(state.error?.budget).toBeUndefined();
+  });
+
+  it('keeps the budget text for a run that an older server recorded as MODEL_BUDGET_EXHAUSTED (#4904)', () => {
+    const state = reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_BUDGET_EXHAUSTED', safe_message: 'raw', retryable: false } });
+    expect(state.error).toEqual({ message: expect.stringMatching(/^The model budget is used up/), retryable: false, budget: 'unknown' });
   });
 
   it('shows the cap stop notice with the cap name for a CAP_REACHED failure (ADR-0058 E6.6)', () => {

@@ -63,6 +63,9 @@ type Handler struct {
 	// (metered.go). It is not part of the budget plane: it holds pins, not
 	// enforcement state.
 	meteredHolds *meteredHolds
+	// meteredTTL overrides meteredAdmissionTTL; zero is the 10 minutes. Set by
+	// tests that need an admission to expire.
+	meteredTTL time.Duration
 	// meteredSettled and meteredLedger answer a settle's duplicate flag.
 	meteredSettled *meteredSettledSet
 	meteredLedger  MeteredLedger

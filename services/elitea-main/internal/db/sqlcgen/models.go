@@ -519,6 +519,7 @@ type EliteaRuntimeCommandOutbox struct {
 	LastVisibilityAt             pgtype.Timestamptz `db:"last_visibility_at" json:"last_visibility_at"`
 	RefusalCode                  *string            `db:"refusal_code" json:"refusal_code"`
 	RefusalMessage               *string            `db:"refusal_message" json:"refusal_message"`
+	ClaimedUntil                 pgtype.Timestamptz `db:"claimed_until" json:"claimed_until"`
 }
 
 type EliteaRuntimeConfigurationLifecycleOutbox struct {

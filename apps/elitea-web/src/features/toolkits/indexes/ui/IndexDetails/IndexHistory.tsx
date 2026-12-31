@@ -111,7 +111,7 @@ function LocalHistorySortableHeader(props: { headerItems: readonly HeaderItem[];
         width: '100%',
         border: (theme) => `1px solid ${theme.vars.palette.divider}`,
         borderRadius: (theme) => theme.vars.shape.radiusMd,
-        marginBottom: '.5rem',
+        marginBottom: 1,
       }}
     >
       {headerItems.map((headerItem) => {
@@ -127,9 +127,10 @@ function LocalHistorySortableHeader(props: { headerItems: readonly HeaderItem[];
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'flex-start',
-              gap: '0.5rem',
+              gap: 1,
               margin: '.375rem 0rem',
-              padding: '0 1rem',
+              py: 0,
+              px: 2,
               cursor: 'pointer',
               border: 'none',
               background: 'transparent',
@@ -140,7 +141,6 @@ function LocalHistorySortableHeader(props: { headerItems: readonly HeaderItem[];
             <SortArrowsIcon />
             <Typography
               variant="labelMedium"
-              color="text.secondary"
             >
               {headerItem.label}
             </Typography>
@@ -165,8 +165,8 @@ const scrollableContentSx: SxProps<Theme> = { flex: 1, width: '100%', overflowY:
 const reportSx: SxProps<Theme> = (theme) => ({
   width: '100%',
   flexShrink: 0,
-  marginTop: '.5rem',
-  paddingTop: '.75rem',
+  marginTop: 1,
+  paddingTop: 1.5,
   borderTop: `.0625rem solid ${theme.vars.palette.divider}`,
 });
 
@@ -256,7 +256,8 @@ export function IndexHistory(props: IndexHistoryProps): ReactNode {
                 display: 'grid',
                 gridTemplateColumns: '0.5fr 1fr',
                 alignItems: 'center',
-                padding: '.5rem 1rem',
+                py: 1,
+                px: 2,
                 width: '100%',
                 cursor: 'pointer',
                 borderRadius: (theme) => theme.vars.shape.radiusMd,
@@ -265,14 +266,12 @@ export function IndexHistory(props: IndexHistoryProps): ReactNode {
             >
               <Typography
                 variant="bodyMedium"
-                color="text.secondary"
                 sx={{ width: '6.5rem' }}
               >
                 {eventLabel(history, historyItem)}
               </Typography>
               <Typography
                 variant="bodyMedium"
-                color="text.secondary"
               >
                 {formatHistoryTimestamp(historyItem.updated_on)}
               </Typography>

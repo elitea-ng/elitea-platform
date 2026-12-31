@@ -306,6 +306,16 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent"})
 	}
 
+	// The tags of the version go with it. The clone is what the catalogue, the
+	// Marketplace snapshot and a fork read, so a clone without them gave a
+	// fork without tags, and the fork then failed its own publish check (#4973).
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO %s.application_version_tag_association (version_id, tag_id)
+		SELECT $2, tag_id FROM %s.application_version_tag_association WHERE version_id = $1`, s, s), p.versionID, cloneID); err != nil {
+		slog.ErrorContext(ctx, "publish: copy the tags", "schema", s, "version_id", p.versionID, "error", err)
+		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent tags"})
+	}
+
 	// Clone entity_tool_mapping rows from source version to new published version.
 	// The copy keeps the source `entity_type` and `entity_id`: the clone above
 	// selects the source `application_id`, so the published version belongs to the

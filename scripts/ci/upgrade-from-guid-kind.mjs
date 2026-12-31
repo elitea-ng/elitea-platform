@@ -19,7 +19,7 @@ import { renameAddressChecks, renameBefore, renameDatabaseChecks } from "./upgra
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { KIND_IMAGE_TAGS, Report, background, gitTag, imageTag, logHas, must, parseArgs, parseJsonLog, redact, retagValues, retry, sh, sleep, stream, waitUntil } from "./guid-upgrade-lib.mjs";
+import { KIND_IMAGE_TAGS, Report, chooseChart, background, gitTag, imageTag, logHas, must, parseArgs, parseJsonLog, redact, retagValues, retry, sh, sleep, stream, waitUntil } from "./guid-upgrade-lib.mjs";
 import {
   CONVERSION_DATABASES, GUID_RELEASES, HEADS_SQL, ID_TABLES_SQL, NOT_PREPARED, convertedPathProblems, headProblems, idProblems, idsSql, isGuidRelease, outages, parseHeads, parseIds, patBearer, PAT_SECRET,
   restartCounts, restartsSince, treeHeads,
@@ -173,10 +173,12 @@ function publicProjectId() {
   return id;
 }
 
+let chartDir = "deploy/helm/elitea"; // chooseChart() may replace it by the packed copy
+
 function helmUpgrade(values, projectId, name) {
   return background(
     "helm",
-    ["--kube-context", CTX, "upgrade", RELEASE, "deploy/helm/elitea", "-n", NS, "-f", values, "--set-string", `main.env.ELITEA_AI_PROJECT_ID=${projectId}`, "--timeout", TIMEOUT],
+    ["--kube-context", CTX, "upgrade", RELEASE, chartDir, "-n", NS, "-f", values, "--set-string", `main.env.ELITEA_AI_PROJECT_ID=${projectId}`, "--timeout", TIMEOUT],
     join(LOGS, `helm-${name}.log`),
     { cwd: REPO },
   );
@@ -237,6 +239,7 @@ async function leg(report, collector) {
   console.log("== this commit's images and chart");
   loadNewImages();
   must("bash", [join(REPO, "deploy/helm/elitea/build-deps.sh")], { quiet: true });
+  chartDir = chooseChart(REPO, OUT);
   const values = writeNewValues();
   const projectId = publicProjectId();
 

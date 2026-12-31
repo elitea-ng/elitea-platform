@@ -73,7 +73,7 @@ function ParamRow({
       sx={{ alignItems: 'center' }}
       data-testid={`pipelines-db-stmt-${String(stmtIndex)}-param-${String(index)}`}
     >
-      <Typography variant="labelSmall" color="text.secondary" sx={{ minWidth: '2rem' }}>
+      <Typography variant="labelSmall" sx={{ minWidth: '2rem' }}>
         {placeholderLabel}
       </Typography>
       <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -137,7 +137,7 @@ export function DbStatementsEditor({
   return (
     <Stack spacing={1.5} data-testid="pipelines-db-statements-editor">
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="labelSmall" color="text.secondary">
+        <Typography variant="labelSmall">
           {t('pipelines.dbAction.statements', 'SQL statements')}
         </Typography>
         {canAddStatement && (
@@ -160,12 +160,12 @@ export function DbStatementsEditor({
           sx={{
             p: 1.5,
             borderRadius: ({ vars }) => vars.shape.radiusMd,
-            border: ({ vars }) => `0.0625rem solid ${vars.palette.border.lines}`,
+            border: ({ vars }) => `0.0625rem solid ${vars.palette.role.border}`,
           }}
           data-testid={`pipelines-db-statement-${String(sIndex)}`}
         >
           <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <Typography variant="labelSmall" color="text.secondary">
+            <Typography variant="labelSmall">
               {t('pipelines.dbAction.statementHeading', 'Statement {{index}}', { index: sIndex + 1 })}
             </Typography>
             {mode === 'write' && statements.length > 1 && (
@@ -200,7 +200,7 @@ export function DbStatementsEditor({
 
           <Stack spacing={1}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography variant="labelSmall" color="text.secondary">
+              <Typography variant="labelSmall">
                 {t('pipelines.dbAction.parameters', 'Bound parameters')}
               </Typography>
               {stmt.params.length < MAX_DB_PARAMS_PER_STATEMENT && (

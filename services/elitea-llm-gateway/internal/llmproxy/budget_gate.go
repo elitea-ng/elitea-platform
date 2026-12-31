@@ -116,6 +116,10 @@ const (
 	// field, so its type/code contract above does not change.
 	budgetScopeFieldProject = "project"
 	budgetScopeFieldMember  = "member"
+	// budgetScopeFieldProvider marks a 402 the model provider answered with
+	// its own quota or billing refusal (issue #4904). It is NOT a budget of
+	// this platform: a client shows provider text and no link to a usage page.
+	budgetScopeFieldProvider = "provider"
 )
 
 // perImageFallbackNano is the flat per-image ESTIMATE in nano-USD. It is the
@@ -517,6 +521,10 @@ func (h *Handler) admissionVerdictEstimate(ctx context.Context, model string, mo
 				scope:   budgetScopeFieldProject,
 			}
 		}
+		// What this admission read found is the "before" value of the soft-alert
+		// crossing when the request is billed: the bill does not read it again
+		// (ADR-0075, issue 4852).
+		failmode.HoldsFrom(ctx).RecordAdmission(budgetScopeProject, periodStart, dec)
 		v := h.memberVerdict(ctx, bp.gate, pid, periodStart, estimateNano)
 		v.budgeted = v.allow && dec.Budgeted
 		return v
@@ -645,6 +653,9 @@ func (h *Handler) memberVerdict(
 			code:    "nats_unavailable",
 		}
 	default:
+		// The member's "before" value for the soft alert of the bill; see the
+		// project admission above.
+		failmode.HoldsFrom(ctx).RecordAdmission(budgetScopeUser, periodStart, dec)
 		if estimateExceeds(dec, estimateNano) {
 			h.logger.Info("budget gate: estimate does not fit in the remaining member budget",
 				"project_id", projectID, "user_id", uid, "estimate_nano", estimateNano,
@@ -1052,7 +1063,7 @@ func (h *Handler) updateUsageUnits(
 		ReasoningTokens: ledgerReasoningTokens(ctx),
 	}
 
-	if h.spawnBillingGoroutine(bp, pid, userIDStr, periodStart, periodEnd, actualCost.TotalNanoUSD, dims, unpin, "") {
+	if h.spawnBillingGoroutine(bp, pid, userIDStr, periodStart, periodEnd, actualCost.TotalNanoUSD, dims, unpin, "", failmode.HoldsFrom(ctx)) {
 		handed = true
 		return billBilled
 	}
@@ -1156,7 +1167,7 @@ func (h *Handler) updateUsageDirectWith(
 		ExecutionID:    identityExecutionFromCtx(ctx),
 	}
 
-	if h.spawnBillingGoroutine(bp, pid, userIDStr, periodStart, periodEnd, costNano, dims, unpin, "") {
+	if h.spawnBillingGoroutine(bp, pid, userIDStr, periodStart, periodEnd, costNano, dims, unpin, "", failmode.HoldsFrom(ctx)) {
 		handed = true
 		return billBilled
 	}
@@ -1207,6 +1218,7 @@ func (h *Handler) spawnBillingGoroutine(
 	dims *failmode.UsageDimensions,
 	unpin func(),
 	callerEventID string,
+	admitted *failmode.Holds,
 ) bool {
 	scopeID := pid.String()
 	eventID, memberEventID := billingEventIDs(callerEventID)
@@ -1237,27 +1249,36 @@ func (h *Handler) spawnBillingGoroutine(
 		// before Done.
 		defer unpin()
 
-		// FIX #27: pre-increment snapshot, read here (detached goroutine) instead
-		// of on the request goroutine. Used only by the soft-alert crossing check
-		// below; never gates the request (admission already happened in checkBudget).
-		// It gets its OWN timeout budget, separate from billCtx below, so a
-		// slow/degraded read can never shrink the money-critical UpdateUsage
-		// call's deadline (gateway-review: sharing one budget across both would
-		// silently starve UpdateUsage under DB/NATS degradation).
-		alertCtx, alertCancel := context.WithTimeout(context.Background(), billingCtxTimeout)
-		preDec, preErr := bp.gate.CheckBudget(alertCtx, pid, budgetScopeProject, scopeID, periodStart, 0)
-		alertCancel()
+		// The "before" value of the soft-alert crossing is what THIS request's
+		// admission read found (ADR-0075, issue 4852): the admission already
+		// holds the accumulated spend and the global alert switch of that read,
+		// so the bill does not read the budget a second and third time. A bill
+		// that has no admission of its own in the same billing period (a metered
+		// settle, which is a later request; a request that crossed into a new
+		// month) reads the value here, in this goroutine, as before.
+		//
+		// The "after" value is still read fresh after the increment (trySoftAlert):
+		// the admission value cannot answer it, because the increment moved the
+		// counter. The global alert switch is read inside that fresh snapshot,
+		// on every bill, never cached across calls.
+		preDec, havePre := admitted.AdmissionOf(budgetScopeProject, periodStart)
+		var preErr error
+		if !havePre {
+			// It gets its OWN timeout budget, separate from billCtx below, so a
+			// slow/degraded read can never shrink the money-critical UpdateUsage
+			// call's deadline (gateway-review: sharing one budget across both would
+			// silently starve UpdateUsage under DB/NATS degradation).
+			alertCtx, alertCancel := context.WithTimeout(context.Background(), billingCtxTimeout)
+			preDec, preErr = bp.gate.CheckBudget(alertCtx, pid, budgetScopeProject, scopeID, periodStart, 0)
+			alertCancel()
+		}
 
-		// The MEMBER pre-increment snapshot (issue #510). Read it here, beside
-		// the project one and before any increment. A crossing is a comparison
-		// of the counter before this request with the counter after it. After
-		// the increment the "before" value is gone.
+		// The MEMBER "before" value (issue #510): the same rule. A crossing is a
+		// comparison of the counter before this request with the counter after
+		// it; after the increment the "before" value is gone, so it is taken
+		// from the admission, or read here when there is none.
 		//
-		// This is one more gate read for each request that bills a member. It
-		// costs the caller nothing: FIX #27 moved this whole block off the
-		// request goroutine, so the request has already been answered.
-		//
-		// Read it only when a member id resolved. A request with no member bills
+		// Needed only when a member id resolved. A request with no member bills
 		// no member scope, thus there is no member crossing to find.
 		var (
 			memberScopeID string
@@ -1266,13 +1287,17 @@ func (h *Handler) spawnBillingGoroutine(
 		)
 		if uid.Valid() {
 			memberScopeID = failmode.UserScopeID(pid, uid)
-			memberPreCtx, memberPreCancel := context.WithTimeout(context.Background(), billingCtxTimeout)
-			memberPreDec, memberPreErr = bp.gate.CheckBudget(memberPreCtx, pid, budgetScopeUser,
-				memberScopeID, periodStart, 0)
-			memberPreCancel()
-			if memberPreErr != nil {
-				h.logger.Warn("budget gate: member CheckBudget error before the increment; the member soft alert is skipped",
-					"project_id", pid, "user_id", uid, "err", memberPreErr)
+			var haveMemberPre bool
+			memberPreDec, haveMemberPre = admitted.AdmissionOf(budgetScopeUser, periodStart)
+			if !haveMemberPre {
+				memberPreCtx, memberPreCancel := context.WithTimeout(context.Background(), billingCtxTimeout)
+				memberPreDec, memberPreErr = bp.gate.CheckBudget(memberPreCtx, pid, budgetScopeUser,
+					memberScopeID, periodStart, 0)
+				memberPreCancel()
+				if memberPreErr != nil {
+					h.logger.Warn("budget gate: member CheckBudget error before the increment; the member soft alert is skipped",
+						"project_id", pid, "user_id", uid, "err", memberPreErr)
+				}
 			}
 		}
 

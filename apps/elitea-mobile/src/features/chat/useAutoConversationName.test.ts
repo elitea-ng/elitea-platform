@@ -1,4 +1,5 @@
-import { nameToReplace } from '@/features/chat/useAutoConversationName';
+import { firstMessageName, nameToReplace } from '@/features/chat/useAutoConversationName';
+import { NEW_CHAT_NAME } from '@/api/queries/models';
 import { gid } from '@/test/ids';
 
 const question = 'How do I rotate the TLS certificate of the LLM gateway without downtime?';
@@ -28,5 +29,17 @@ describe('nameToReplace', () => {
     expect(nameToReplace({ name: 'Ops helper', participants: [agent] } as never, [exchange[0]!, { role: 'assistant', text: '', isStreaming: true }])).toBeNull();
     expect(nameToReplace({ name: 'Ops helper', participants: [agent] } as never, [...exchange, { role: 'user', text: 'and then?', isStreaming: false }, exchange[1]!])).toBeNull();
     expect(nameToReplace(undefined, exchange)).toBeNull();
+  });
+});
+
+describe('nameToReplace — model chats', () => {
+  // The server gives a model participant a name of its own, never the model's.
+  const model = { id: gid(5), entity_name: 'dummy', entity_meta: {}, meta: { name: 'EliteA' } };
+
+  it('names a new model chat, and one that is called after its first message', () => {
+    expect(nameToReplace({ name: NEW_CHAT_NAME, participants: [model] } as never, exchange)).toBe(NEW_CHAT_NAME);
+    const name = firstMessageName(`  ${question}`);
+    expect(name).toBe(question.slice(0, 80));
+    expect(nameToReplace({ name, participants: [model] } as never, exchange)).toBe(name);
   });
 });

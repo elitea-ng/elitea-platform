@@ -2082,6 +2082,13 @@ type HybridSearchRequest struct {
 	PrefetchLimit uint32 `protobuf:"varint,9,opt,name=prefetch_limit,json=prefetchLimit,proto3" json:"prefetch_limit,omitempty"`
 	// score_threshold applies to the dense side only, before fusion.
 	ScoreThreshold *float32 `protobuf:"fixed32,10,opt,name=score_threshold,json=scoreThreshold,proto3,oneof" json:"score_threshold,omitempty"`
+	// skip_dense_score, when true, leaves ScoredPoint.dense_score unset and
+	// does not read the dense vector of each hit from Qdrant (about 6 KB a hit
+	// at 1536 dimensions). A caller that does not use dense_score (it applies
+	// no cut-off on it) sets it. False, the default, is the behaviour of every
+	// earlier client: every returned point carries dense_score. The ranking and
+	// the fused scores are the same either way.
+	SkipDenseScore bool `protobuf:"varint,11,opt,name=skip_dense_score,json=skipDenseScore,proto3" json:"skip_dense_score,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2186,11 +2193,19 @@ func (x *HybridSearchRequest) GetScoreThreshold() float32 {
 	return 0
 }
 
+func (x *HybridSearchRequest) GetSkipDenseScore() bool {
+	if x != nil {
+		return x.SkipDenseScore
+	}
+	return false
+}
+
 type HybridSearchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// points are ordered by fused score; ScoredPoint.score is the fused score
-	// and ScoredPoint.dense_score the cosine similarity (read by a second,
-	// exact dense query over the fused points' ids).
+	// and ScoredPoint.dense_score the cosine similarity (computed from the
+	// dense vector read with each point), unless the request set
+	// skip_dense_score.
 	Points        []*ScoredPoint `protobuf:"bytes,1,rep,name=points,proto3" json:"points,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4015,7 +4030,7 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\x06offset\x18\a \x01(\rR\x06offsetB\x12\n" +
 	"\x10_score_threshold\"G\n" +
 	"\x0eSearchResponse\x125\n" +
-	"\x06points\x18\x01 \x03(\v2\x1d.elitea.vector.v1.ScoredPointR\x06points\"\x9d\x03\n" +
+	"\x06points\x18\x01 \x03(\v2\x1d.elitea.vector.v1.ScoredPointR\x06points\"\xc7\x03\n" +
 	"\x13HybridSearchRequest\x12-\n" +
 	"\x05scope\x18\x01 \x01(\v2\x17.elitea.vector.v1.ScopeR\x05scope\x126\n" +
 	"\x05space\x18\x02 \x01(\v2 .elitea.vector.v1.EmbeddingSpaceR\x05space\x12\x16\n" +
@@ -4028,7 +4043,8 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"textWeight\x12%\n" +
 	"\x0eprefetch_limit\x18\t \x01(\rR\rprefetchLimit\x12,\n" +
 	"\x0fscore_threshold\x18\n" +
-	" \x01(\x02H\x00R\x0escoreThreshold\x88\x01\x01B\x12\n" +
+	" \x01(\x02H\x00R\x0escoreThreshold\x88\x01\x01\x12(\n" +
+	"\x10skip_dense_score\x18\v \x01(\bR\x0eskipDenseScoreB\x12\n" +
 	"\x10_score_threshold\"M\n" +
 	"\x14HybridSearchResponse\x125\n" +
 	"\x06points\x18\x01 \x03(\v2\x1d.elitea.vector.v1.ScoredPointR\x06points\"\xa7\x01\n" +

@@ -26,5 +26,9 @@ spec:
         target:
           type: Utilization
           averageUtilization: {{ .Values.main.autoscaling.targetMemoryUtilizationPercentage }}
+  {{- with .Values.main.autoscaling.behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end }}
 {{- end }}

@@ -562,3 +562,270 @@ fn a_span_opened_on_an_owned_task_stays_in_the_anchored_runs_trace() {
         });
     });
 }
+
+struct DrivenTaskMockLedger {
+    stale_acks: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl elitea_agent_runtime::graph::fanout::runner::DecisionSource for DrivenTaskMockLedger {
+    async fn fetch(
+        &self,
+    ) -> Result<
+        elitea_agent_runtime::graph::fanout::runner::DecisionBatch,
+        elitea_agent_runtime::graph::fanout::runner::DecisionError,
+    > {
+        Ok(elitea_agent_runtime::graph::fanout::runner::DecisionBatch {
+            decisions: vec![
+                elitea_agent_runtime::graph::fanout::runner::FetchedDecision {
+                    interrupt_key: "ik-nested-park".to_owned(),
+                    request_id: "req-1".to_owned(),
+                    revision: 1,
+                    decision_sha256: "00".repeat(32),
+                    action: "approve".to_owned(),
+                    value: None,
+                    credential_ref: None,
+                },
+            ],
+            decision_revision: 1,
+        })
+    }
+
+    async fn ack(
+        &self,
+        decision: &elitea_agent_runtime::graph::fanout::runner::FetchedDecision,
+        result: &elitea_agent_runtime::graph::fanout::runner::AckResult,
+    ) -> Result<(), elitea_agent_runtime::graph::fanout::runner::DecisionError> {
+        if matches!(
+            result,
+            elitea_agent_runtime::graph::fanout::runner::AckResult::Stale
+        ) {
+            self.stale_acks
+                .lock()
+                .unwrap()
+                .push(decision.interrupt_key.clone());
+        }
+        Ok(())
+    }
+}
+
+struct InnerParkingChildren {
+    members: Vec<(String, String)>,
+    permits: elitea_agent_runtime::graph::fanout::admission::ChildPermits,
+    saw_released: Arc<AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl elitea_agent_runtime::graph::fanout::runner::FanoutChildren for InnerParkingChildren {
+    fn members(&self) -> &[(String, String)] {
+        &self.members
+    }
+
+    async fn restore(
+        &self,
+    ) -> Result<
+        Vec<elitea_agent_runtime::graph::fanout::runner::RestoredChild>,
+        elitea_agent_runtime::graph::fanout::runner::FanoutRunError,
+    > {
+        Ok(vec![
+            elitea_agent_runtime::graph::fanout::runner::RestoredChild::Paused {
+                checkpoint_id: "inner-cp".to_owned(),
+                cards: vec![elitea_agent_runtime::graph::fanout::apply::CardIdentity {
+                    interrupt_key: "ik-nested-park".to_owned(),
+                    interrupt_id: "id-1".to_owned(),
+                    child_paused_checkpoint_id: "inner-cp".to_owned(),
+                }],
+                delegated_nested_fanout: false,
+            },
+        ])
+    }
+
+    async fn latest(
+        &self,
+        _child: usize,
+    ) -> Result<
+        elitea_agent_runtime::graph::fanout::apply::ChildCheckpointView,
+        elitea_agent_runtime::graph::fanout::runner::FanoutRunError,
+    > {
+        Ok(
+            elitea_agent_runtime::graph::fanout::apply::ChildCheckpointView::Paused {
+                checkpoint_id: "inner-cp".to_owned(),
+                interrupt_ids: vec!["id-1".to_owned()],
+            },
+        )
+    }
+
+    fn run(
+        &self,
+        _child: usize,
+        _decisions: Vec<elitea_agent_runtime::graph::fanout::runner::FetchedDecision>,
+    ) -> adk_rust::futures::future::BoxFuture<
+        'static,
+        elitea_agent_runtime::graph::fanout::runner::ChildRun,
+    > {
+        let permits = self.permits.clone();
+        let saw_released = Arc::clone(&self.saw_released);
+        Box::pin(async move {
+            saw_released.store(permits.available() == 0, Ordering::Release);
+            elitea_agent_runtime::graph::fanout::runner::ChildRun::Settled {
+                terminal: elitea_agent_runtime::graph::fanout::plan::ChildTerminal::Succeeded(
+                    serde_json::Map::new(),
+                ),
+                checkpoint_id: "inner-done".to_owned(),
+            }
+        })
+    }
+}
+
+struct OuterDrivenChildren {
+    members: Vec<(String, String)>,
+    permits: elitea_agent_runtime::graph::fanout::admission::ChildPermits,
+    hub: Arc<elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub>,
+    saw_released: Arc<AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl elitea_agent_runtime::graph::fanout::runner::FanoutChildren for OuterDrivenChildren {
+    fn members(&self) -> &[(String, String)] {
+        &self.members
+    }
+
+    async fn restore(
+        &self,
+    ) -> Result<
+        Vec<elitea_agent_runtime::graph::fanout::runner::RestoredChild>,
+        elitea_agent_runtime::graph::fanout::runner::FanoutRunError,
+    > {
+        Ok(vec![
+            elitea_agent_runtime::graph::fanout::runner::RestoredChild::Pending,
+        ])
+    }
+
+    async fn latest(
+        &self,
+        _child: usize,
+    ) -> Result<
+        elitea_agent_runtime::graph::fanout::apply::ChildCheckpointView,
+        elitea_agent_runtime::graph::fanout::runner::FanoutRunError,
+    > {
+        Ok(
+            elitea_agent_runtime::graph::fanout::apply::ChildCheckpointView::Running {
+                checkpoint_id: None,
+            },
+        )
+    }
+
+    fn run(
+        &self,
+        _child: usize,
+        _decisions: Vec<elitea_agent_runtime::graph::fanout::runner::FetchedDecision>,
+    ) -> adk_rust::futures::future::BoxFuture<
+        'static,
+        elitea_agent_runtime::graph::fanout::runner::ChildRun,
+    > {
+        let permits = self.permits.clone();
+        let hub = Arc::clone(&self.hub);
+        let saw_released = Arc::clone(&self.saw_released);
+        Box::pin(async move {
+            let mut task = DrivenTask::new(async move {
+                tokio::task::yield_now().await;
+                let released =
+                    elitea_agent_runtime::graph::fanout::admission::with_released_child_permit(
+                        async {
+                            assert_eq!(permits.available(), 1);
+                            true
+                        },
+                    )
+                    .await;
+                assert!(released);
+                let inner = Arc::new(InnerParkingChildren {
+                    members: vec![("i0".to_owned(), "leaf".to_owned())],
+                    permits: permits.clone(),
+                    saw_released,
+                });
+                let outcome = elitea_agent_runtime::graph::fanout::runner::FanoutRunner::new(
+                    inner,
+                    Arc::new(DrivenTaskMockLedger {
+                        stale_acks: std::sync::Mutex::new(Vec::new()),
+                    }),
+                    Arc::new(elitea_agent_runtime::graph::fanout::runner::NoEvents),
+                    permits,
+                    Arc::new(elitea_agent_runtime::graph::fanout::runner::FanoutStop::default()),
+                    elitea_agent_runtime::graph::fanout::runner::FanoutRunnerConfig {
+                        max_concurrency: 1,
+                        on_error: elitea_agent_runtime::graph::fanout::plan::OnError::Stop,
+                        deadline: None,
+                    },
+                )
+                .expect("inner runner")
+                .with_decision_hub(&hub)
+                .expect("inner hub")
+                .run()
+                .await
+                .expect("inner runner completes without permit deadlock");
+                assert!(matches!(
+                    outcome,
+                    elitea_agent_runtime::graph::fanout::runner::RunnerOutcome::Settled(_)
+                ));
+            });
+            (&mut task).await.expect("driven task succeeds");
+            elitea_agent_runtime::graph::fanout::runner::ChildRun::Settled {
+                terminal: elitea_agent_runtime::graph::fanout::plan::ChildTerminal::Succeeded(
+                    serde_json::Map::new(),
+                ),
+                checkpoint_id: "outer-done".to_owned(),
+            }
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn driven_task_carries_parent_hub_runner_and_active_child_permit() {
+    use elitea_agent_runtime::graph::fanout::admission::ChildPermits;
+    use elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub;
+    use elitea_agent_runtime::graph::fanout::plan::OnError;
+    use elitea_agent_runtime::graph::fanout::runner::{
+        FanoutRunner, FanoutRunnerConfig, FanoutStop, NoEvents, RunnerOutcome,
+    };
+
+    let ledger = Arc::new(DrivenTaskMockLedger {
+        stale_acks: std::sync::Mutex::new(Vec::new()),
+    });
+    let hub = Arc::new(DecisionHub::new(ledger.clone()));
+    let permits = ChildPermits::with_capacity(1);
+    let saw_released = Arc::new(AtomicBool::new(false));
+    let outer = Arc::new(OuterDrivenChildren {
+        members: vec![("o0".to_owned(), "nested".to_owned())],
+        permits: permits.clone(),
+        hub: Arc::clone(&hub),
+        saw_released: Arc::clone(&saw_released),
+    });
+    let outcome = tokio::time::timeout(
+        BOUND,
+        FanoutRunner::new(
+            outer,
+            Arc::new(DrivenTaskMockLedger {
+                stale_acks: std::sync::Mutex::new(Vec::new()),
+            }),
+            Arc::new(NoEvents),
+            permits.clone(),
+            Arc::new(FanoutStop::default()),
+            FanoutRunnerConfig {
+                max_concurrency: 1,
+                on_error: OnError::Stop,
+                deadline: None,
+            },
+        )
+        .expect("outer runner")
+        .with_decision_hub(&hub)
+        .expect("outer hub")
+        .run(),
+    )
+    .await
+    .expect("must not deadlock on permit cap 1 across DrivenTask")
+    .expect("outer runner settles");
+    assert!(matches!(outcome, RunnerOutcome::Settled(_)));
+    assert!(saw_released.load(Ordering::Acquire));
+    assert_eq!(permits.available(), 1);
+    assert_eq!(*ledger.stale_acks.lock().unwrap(), Vec::<String>::new());
+}

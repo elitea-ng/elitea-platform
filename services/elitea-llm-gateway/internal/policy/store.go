@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -105,6 +106,10 @@ type Store struct {
 	log *slog.Logger
 
 	snap atomic.Pointer[Snapshot]
+
+	// periodNoted holds the stored-period notices already logged.
+	periodMu    sync.Mutex
+	periodNoted map[string]struct{}
 
 	// interval is the poll period; 0 selects DefaultRefreshInterval.
 	interval time.Duration
@@ -279,9 +284,31 @@ func (s *Store) logSnapshot(snap *Snapshot) {
 			"id", r.ID, "type", r.Type, "name", r.Name, "reason", r.Reason)
 	}
 	for _, r := range d.Inert {
+		if strings.HasPrefix(r.Reason, PeriodNoticePrefix) {
+			// Enforced, as monthly. One warning for each row and each change of it.
+			if s.notePeriodOnce(r.ID + "|" + r.Reason) {
+				s.log.Warn("policy: a stored budget row with a period other than monthly is enforced as monthly",
+					"id", r.ID, "name", r.Name, "reason", r.Reason)
+			}
+			continue
+		}
 		s.log.Warn("policy: governance row loaded but can enforce nothing",
 			"id", r.ID, "type", r.Type, "name", r.Name, "reason", r.Reason)
 	}
+}
+
+// notePeriodOnce reports whether key was not seen before, and remembers it.
+func (s *Store) notePeriodOnce(key string) bool {
+	s.periodMu.Lock()
+	defer s.periodMu.Unlock()
+	if _, seen := s.periodNoted[key]; seen {
+		return false
+	}
+	if s.periodNoted == nil {
+		s.periodNoted = map[string]struct{}{}
+	}
+	s.periodNoted[key] = struct{}{}
+	return true
 }
 
 // Start runs the refresh loop until ctx is done. It performs the first load

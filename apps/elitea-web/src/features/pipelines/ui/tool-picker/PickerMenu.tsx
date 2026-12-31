@@ -52,7 +52,7 @@ function buildPaperSx(anchorWidth: number | undefined): SxProps<Theme> {
     display: 'flex',
     flexDirection: 'column',
     borderRadius: theme.vars.shape.radiusMd,
-    border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    border: `0.0625rem solid ${theme.vars.palette.role.border}`,
     backgroundColor: theme.vars.palette.background.paper,
   });
 }
@@ -61,7 +61,7 @@ const searchSx: SxProps<Theme> = (theme: Theme) => ({
   flexShrink: 0,
   borderRadius: theme.vars.shape.radiusSm,
   border: 'none',
-  borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
   backgroundColor: 'transparent',
   paddingBlock: theme.spacing(1.5),
   paddingInline: theme.spacing(2),
@@ -71,7 +71,7 @@ const createActionSx: SxProps<Theme> = (theme: Theme) => ({
   gap: theme.spacing(1.5),
   paddingBlock: theme.spacing(1),
   paddingInline: theme.spacing(2),
-  borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 const plusIconSx: SxProps<Theme> = {
@@ -124,7 +124,7 @@ function PickerMenuListBody<TItem extends PickerItem>({
   if (isError) {
     return (
       <Box sx={messageSx} data-testid={testId ? `${testId}-error` : undefined}>
-        <Typography variant="bodySmall" color="text.primary">
+        <Typography variant="bodySmall">
           {t('pipelines.toolPicker.loadError', 'Could not load the list.')}
         </Typography>
         <BaseBtn
@@ -160,7 +160,7 @@ function PickerMenuListBody<TItem extends PickerItem>({
       ) : null}
       {!isLoading && itemsCount === 0 ? (
         <Box sx={messageSx} data-testid={testId ? `${testId}-empty` : undefined}>
-          <Typography variant="bodySmall" color="text.primary">
+          <Typography variant="bodySmall">
             {emptyText}
           </Typography>
         </Box>
@@ -246,7 +246,7 @@ function PickerMenuInner<TItem extends PickerItem = PickerItem>({
           data-testid={action.testId}
         >
           <Box component={PlusIcon} sx={plusIconSx} />
-          <Typography variant="bodyMedium" color="text.secondary">
+          <Typography variant="bodyMedium">
             {action.label}
           </Typography>
         </ListItemButton>

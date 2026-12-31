@@ -116,6 +116,16 @@ type Monitor struct {
 	outages     *faults.Transitions  // shared with the runners' cycle reporters
 	lastConfirm time.Time            // the last check a runner's failure asked for
 	confirming  chan struct{}        // closed when the running confirmation ends
+	firstPass   func()               // called once, after Run's first evaluation
+}
+
+// OnFirstPass registers fn to run once, after Run has made its first
+// evaluation and applied it (whatever the result: a failing dependency is an
+// answer too). Work that should not compete with the first readiness checks
+// for CPU, such as compiling the PDF engine, starts from it.
+func (m *Monitor) OnFirstPass(fn func()) *Monitor {
+	m.firstPass = fn
+	return m
 }
 
 // WithOutages shares the monitor's outage state with outages, which the
@@ -180,6 +190,10 @@ func (m *Monitor) Run(ctx context.Context) {
 			return // a check cut short by shutdown is not an outage
 		}
 		m.Observe(evaluation)
+		if m.firstPass != nil {
+			m.firstPass()
+			m.firstPass = nil
+		}
 		select {
 		case <-ctx.Done():
 			return

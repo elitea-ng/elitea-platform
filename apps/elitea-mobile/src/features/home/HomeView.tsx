@@ -1,22 +1,23 @@
 import type { NativeStackNavigationOptions } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import { SwipeActions } from '@/components/SwipeActions';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import type { Design } from '@/design/resolve';
 import { useDesign } from '@/design/DesignProvider';
+import { ChatRowMenu, hasRowActions, rowActions, type ChatListItem, type ChatRowActions } from '@/features/chats/chatRowActions';
+import { UNTITLED } from '@/features/chats/ConversationRow';
 import { notificationBellAction } from '@/features/notifications/NotificationBell';
 import type { ActiveWorkspace } from '@/features/workspaces/activeWorkspace';
+import { HeaderAvatar } from '@/features/home/HeaderAvatar';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
 import {
-  ActionCard,
-  ArrowButton,
-  Avatar,
-  Chip,
-  ChipRow,
   EmptyState,
   GlassSurface,
   headerActionOptions,
   hitTarget,
+  Icon,
   ripple,
   Text,
   uiPlatform,
@@ -24,13 +25,6 @@ import {
   type UiPlatform,
 } from '@/ui';
 import type { ObjectId } from '@/api/ids';
-
-export interface RecentChat {
-  id: ObjectId;
-  title: string;
-  /** "9:41", "Yesterday", "Sep 28". */
-  age: string;
-}
 
 /** The first word of a profile name, for the greeting ("Alex Smith" → "Alex"). */
 export function firstNameOf(name: string | null | undefined): string | null {
@@ -48,7 +42,7 @@ export const HOME_TITLE_AFTER = 96;
 export const HOME_MATERIAL_AFTER = 1;
 
 /**
- * Where Home's header is: `rest` (transparent, no title), `scrolled` (the bar's material behind
+ * Where Home's header is: `rest` (transparent, no title), `scrolled` (the bar's ground behind
  * the avatar and bell, still no title) and `collapsed` (material and the inline "Home").
  */
 export type HomeScroll = 'rest' | 'scrolled' | 'collapsed';
@@ -70,12 +64,17 @@ export function homeScrollState(
   return 'rest';
 }
 
+/** The room between the avatar and the bell for the switcher, on a window of this width; a tablet's stays a pill. */
+export function homeTitleWidth(windowWidth: number): number {
+  return Math.min(320, Math.max(120, windowWidth - 2 * 80));
+}
+
 /**
  * Home's navigation bar (§4.1): transparent over the gradient, the user's avatar leading (opens
- * Settings) and the bell with its badge trailing (a native SF Symbol bar button with the system
- * badge on iOS 26, a 48 dp action with an in-frame badge on Android). The inline title "Home"
- * appears only once the greeting has scrolled away, like a collapsing large title; the bar's
- * material comes as soon as the content moves, so the pill never slides under a bare status bar.
+ * Settings), the workspace switcher in the middle, and the bell with its badge trailing (a native SF Symbol bar button with the system
+ * badge on iOS 26, a 48 dp action with an in-frame badge on Android). At accessibility text sizes
+ * the switcher does not fit the bar: it stands above the greeting, and the inline title "Home"
+ * appears once the greeting has scrolled away. The bar's material comes as soon as the content moves.
  */
 export function homeHeaderOptions(
   design: Pick<Design, 'colors'>,
@@ -87,37 +86,41 @@ export function homeHeaderOptions(
     unseen,
     onBell,
     onAvatar,
-  }: { collapsed: boolean; /** The content has moved off rest: the bar gets its material. Defaults to `collapsed`. */ scrolled?: boolean; userName: string | null; avatarUri: string | null; unseen: number; onBell: () => void; onAvatar: () => void },
+    workspace = null,
+    project = null,
+    onWorkspace,
+    titleMaxWidth,
+  }: { collapsed: boolean; /** The content has moved off rest: the bar gets its material. Defaults to `collapsed`. */ scrolled?: boolean; userName: string | null; avatarUri: string | null; unseen: number; onBell: () => void; onAvatar: () => void; /** The switcher in the middle of the bar; null: the inline "Home" instead. */ workspace?: ActiveWorkspace | null; project?: string | null; onWorkspace?: () => void; titleMaxWidth?: number },
   on: UiPlatform = uiPlatform,
 ): NativeStackNavigationOptions {
   return {
     title: 'Home',
-    headerTitle: collapsed ? 'Home' : '',
+    headerTitleAlign: 'center',
+    headerTitle: workspace
+      ? () => (
+          <WorkspacePillView
+            inBar
+            maxWidth={titleMaxWidth}
+            origin={workspace.origin}
+            image={workspace.logoMark}
+            brand={workspace.brand}
+            name={workspace.name}
+            project={project}
+            onPress={onWorkspace}
+          />
+        )
+      : collapsed
+        ? 'Home'
+        : '',
     headerTransparent: true,
     headerShadowVisible: false,
     headerLargeTitle: false,
-    headerBlurEffect: (scrolled || collapsed) && on === 'ios' ? 'systemChromeMaterial' : undefined,
-    headerStyle: on === 'android' ? { backgroundColor: scrolled || collapsed ? design.colors.background : 'transparent' } : undefined,
+    // The app's own ground, not the system's grey material: that reads as a block on a dark workspace.
+    headerStyle: { backgroundColor: scrolled || collapsed ? design.colors.background : 'transparent' },
     headerTitleStyle: { color: design.colors.textPrimary },
-    headerLeft: () => <HeaderAvatar name={userName} uri={avatarUri} onPress={onAvatar} />,
+    headerLeft: () => <HeaderAvatar testID="home-avatar" name={userName} uri={avatarUri} onPress={onAvatar} />,
     ...headerActionOptions([{ ...notificationBellAction(unseen), onPress: onBell }], design, on),
   };
-}
-
-function HeaderAvatar({ name, uri, onPress }: { name: string | null; uri: string | null; onPress: () => void }) {
-  const design = useDesign();
-  return (
-    <Pressable
-      testID="home-avatar"
-      accessibilityRole="button"
-      accessibilityLabel={name ? `${name}. Settings` : 'Settings'}
-      onPress={onPress}
-      android_ripple={ripple(design, true)}
-      hitSlop={4}
-      style={({ pressed }) => [styles.headerAvatar, { minHeight: hitTarget(), minWidth: hitTarget() }, pressed && uiPlatform === 'ios' ? styles.pressed : null]}>
-      <Avatar name={name ?? '?'} imageUri={uri} size={36} decorative />
-    </Pressable>
-  );
 }
 
 export interface HomeViewProps {
@@ -133,21 +136,19 @@ export interface HomeViewProps {
    */
   noProject?: boolean;
   /** Null while loading. */
-  recents: readonly RecentChat[] | null;
+  recents: readonly ChatListItem[] | null;
+  /** What a recent chat can do by swipe and long press: as on the Chats tab. */
+  actions?: ChatRowActions | null;
   recentsFailed: boolean;
   onRetry: () => void;
   onOpenChat: (id: ObjectId) => void;
   onSeeAll: () => void;
-  onNewChat: () => void;
-  onDiscover: () => void;
-  /** Dictation into a new chat; null where the device cannot dictate on-device. */
-  onVoice: (() => void) | null;
-  onAttachPhoto: () => void;
-  onAttachFile: () => void;
   refreshing: boolean;
   onRefresh: () => void;
   /** Android: the transparent top app bar's height (iOS adjusts the scroll insets itself). */
   topInset?: number;
+  /** Room at the end of the content for the bars over it (iOS 26's "Message…" accessory); see `bottomBarsClearance`. */
+  bottomInset?: number;
   /** iOS: the inset the system adds under the transparent bar (the header height); 0 on Android. */
   scrollRestInset?: number;
   onScrollState?: (state: HomeScroll) => void;
@@ -156,9 +157,9 @@ export interface HomeViewProps {
 /**
  * Home (docs/screens.md §2, the reference board's assistant home): the workspace pill (host
  * always visible, the project by name), the greeting with the user's first name in the accent,
- * a chip row (chat, mic, photo, file), four action cards (New chat, Discover, Dictate, Attach)
- * and the five most recent chats. On the pastel gradient; at accessibility sizes the cards become
- * one column and the chips wrap. No composer: the cards and chips are the entry points.
+ * and the five most recent chats. The "Message…" bar that opens New chat is above the tabs, not
+ * here (`src/features/messageBar`): it is on Home, Chats and Marketplace alike. On the pastel
+ * gradient. No composer here: New chat has it.
  */
 export function HomeView({
   firstName,
@@ -168,39 +169,25 @@ export function HomeView({
   offline,
   noProject = false,
   recents,
+  actions = null,
   recentsFailed,
   onRetry,
   onOpenChat,
   onSeeAll,
-  onNewChat,
-  onDiscover,
-  onVoice,
-  onAttachPhoto,
-  onAttachFile,
   refreshing,
   onRefresh,
   topInset = 0,
+  bottomInset = 0,
   scrollRestInset = 0,
   onScrollState,
 }: HomeViewProps) {
   const design = useDesign();
-  const { colors, accessibilityLayout } = design;
+  const { colors } = design;
   const margin = useLayoutMargin();
+  const [menu, setMenu] = useState<ChatListItem | null>(null);
   const onScroll = onScrollState
     ? (event: NativeSyntheticEvent<NativeScrollEvent>) => onScrollState(homeScrollState(event.nativeEvent, scrollRestInset))
     : undefined;
-  const cards = [
-    { key: 'new', title: 'New chat', icon: 'newChat' as const, hint: 'Pick an agent and start a chat', onPress: onNewChat },
-    { key: 'discover', title: 'Marketplace', icon: 'discover' as const, hint: "Opens the Marketplace: your workspace's published agents", onPress: onDiscover },
-    onVoice
-      ? { key: 'voice', title: 'Dictate a message', icon: 'mic' as const, hint: 'Pick an agent, then speak; the words are typed on this device', onPress: onVoice }
-      : null,
-    { key: 'attach', title: 'Ask about a file', icon: 'attach' as const, hint: 'Pick an agent, then a file to send with your question', onPress: onAttachFile },
-  ].filter((card) => card !== null);
-  const rows: (typeof cards)[] = [];
-  const perRow = accessibilityLayout ? 1 : 2;
-  for (let i = 0; i < cards.length; i += perRow) rows.push(cards.slice(i, i + perRow));
-
   return (
     <ScrollView
       testID="home"
@@ -208,9 +195,10 @@ export function HomeView({
       onScroll={onScroll}
       scrollEventThrottle={32}
       style={styles.flex}
-      contentContainerStyle={[styles.content, { paddingTop: topInset + 4 }]}
+      contentContainerStyle={[styles.content, { paddingTop: topInset + 4, paddingBottom: 32 + bottomInset }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} progressViewOffset={topInset} />}>
-      {workspace ? (
+      {/* In the bar (`homeHeaderOptions`), except at accessibility sizes: the bar cannot grow with the text. */}
+      {workspace && design.accessibilityLayout ? (
         <WorkspacePillView
           origin={workspace.origin}
           image={workspace.logoMark}
@@ -236,27 +224,6 @@ export function HomeView({
           <Text variant="display">What can I help with?</Text>
         </Text>
 
-        {noProject ? null : (
-          <>
-            <ChipRow>
-              <Chip label="Choose an agent" icon="agent" filled menu onPress={onNewChat} />
-              {onVoice ? <Chip label="Dictate" icon="mic" iconOnly onPress={onVoice} /> : null}
-              <Chip label="Ask about a photo" icon="image" iconOnly onPress={onAttachPhoto} />
-              <Chip label="Ask about a file" icon="attach" iconOnly onPress={onAttachFile} />
-            </ChipRow>
-
-            <View style={styles.grid}>
-              {rows.map((row) => (
-                <View key={row.map((c) => c.key).join('-')} style={styles.gridRow}>
-                  {row.map((card) => (
-                    <ActionCard key={card.key} testID={`home-card-${card.key}`} title={card.title} icon={card.icon} accessibilityHint={card.hint} onPress={card.onPress} />
-                  ))}
-                  {row.length < perRow ? <View style={styles.flex} /> : null}
-                </View>
-              ))}
-            </View>
-          </>
-        )}
       </View>
 
       {noProject ? (
@@ -290,33 +257,46 @@ export function HomeView({
           ) : recentsFailed && recents.length === 0 ? (
             <EmptyState mark="none" title="Couldn't load your chats" body="Check your connection and try again." action={{ title: 'Try again', onPress: onRetry }} />
           ) : recents.length === 0 ? (
-            // No action of its own (EH-4): the New chat card and the chips above already start one, and a
-            // button this low sat under the floating tab bar at rest.
-            <EmptyState mark="small" title="Ask me anything" body="Your chats show up here. Start one with New chat or your voice." />
+            // No action of its own (EH-4): the Message bar above the tabs starts one, and a button this
+            // low sat under the floating tab bar at rest.
+            <EmptyState mark="small" title="Ask me anything" body="Your chats show up here. Start one from the Message bar below." />
           ) : (
             <View style={styles.recents}>
               {recents.slice(0, HOME_RECENTS).map((chat) => (
-                <RecentRow key={chat.id} chat={chat} onPress={() => onOpenChat(chat.id)} />
+                <RecentRow key={chat.id} chat={chat} actions={actions} onPress={() => onOpenChat(chat.id)} onMenu={() => setMenu(chat)} />
               ))}
             </View>
           )}
         </View>
       )}
+      <ChatRowMenu row={menu} actions={actions} onClose={() => setMenu(null)} />
     </ScrollView>
   );
 }
 
-/** A "Recent chats" row (§4.4): glass, radius 16, a chat tile, the title and age, the arrow (visual). */
-function RecentRow({ chat, onPress }: { chat: RecentChat; onPress: () => void }) {
+/** A "Recent chats" row (§4.4): glass, radius 16, a chat tile, the title and age, the arrow (visual); the Chats tab's swipe and long press. */
+function RecentRow({ chat, actions, onPress, onMenu }: { chat: ChatListItem; actions: ChatRowActions | null; onPress: () => void; onMenu: () => void }) {
   const design = useDesign();
-  const title = chat.title || 'Untitled conversation';
+  const title = chat.name || UNTITLED;
+  const { pin, rename, archive, fork, remove } = rowActions(chat, actions);
+  const ios = uiPlatform === 'ios';
   return (
+    <SwipeActions
+      radius={design.radius.listRow}
+      trailingPrimary={archive}
+      trailing={ios || archive === null ? remove : null}
+      extra={[pin, rename, fork, !ios && archive !== null ? remove : null].filter((a) => a !== null)}>
+      {(a11y) => (
     <Pressable
       testID={`home-recent-${chat.id}`}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${chat.age}`}
       accessibilityHint="Opens the chat"
+      accessibilityActions={a11y.accessibilityActions}
+      onAccessibilityAction={a11y.onAccessibilityAction}
+      accessibilityState={a11y.accessibilityState}
       onPress={onPress}
+      onLongPress={hasRowActions(actions) ? onMenu : undefined}
       android_ripple={ripple(design)}
       style={({ pressed }) => (pressed && uiPlatform === 'ios' ? styles.pressed : null)}>
       <GlassSurface radius={design.radius.listRow} style={[styles.recent, { minHeight: Math.max(64, hitTarget()) }]}>
@@ -336,9 +316,11 @@ function RecentRow({ chat, onPress }: { chat: RecentChat; onPress: () => void })
             {chat.age}
           </Text>
         </View>
-        <ArrowButton size={36} />
+        {uiPlatform === 'ios' ? <Icon name="chevronRight" size={14} tone="tertiary" weight="semibold" /> : null}
       </GlassSurface>
     </Pressable>
+      )}
+    </SwipeActions>
   );
 }
 
@@ -346,8 +328,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { paddingBottom: 32, gap: 20 },
   section: { gap: 16 },
-  grid: { gap: 12 },
-  gridRow: { flexDirection: 'row', gap: 12 },
+  message: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   recentsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   recents: { gap: 10 },
   recent: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },

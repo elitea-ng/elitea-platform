@@ -35,6 +35,7 @@
 //!   admits the `fanout_wake` continuation that applies them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -62,6 +63,7 @@ use crate::graph::fanout_budget::{
 #[derive(Default)]
 pub struct FanoutStop {
     fired: AtomicBool,
+    drain_timed_out: AtomicBool,
     notify: Notify,
 }
 
@@ -74,6 +76,15 @@ impl FanoutStop {
     #[must_use]
     pub fn is_fired(&self) -> bool {
         self.fired.load(Ordering::Acquire)
+    }
+
+    pub fn mark_drain_timed_out(&self) {
+        self.drain_timed_out.store(true, Ordering::Release);
+    }
+
+    #[must_use]
+    pub fn drain_timed_out(&self) -> bool {
+        self.drain_timed_out.load(Ordering::Acquire)
     }
 
     pub async fn fired(&self) {
@@ -168,6 +179,9 @@ pub enum RestoredChild {
     Paused {
         checkpoint_id: String,
         cards: Vec<CardIdentity>,
+        /// True when the pause belongs to a nested fan-out occurrence whose
+        /// inner runner owns card frames, decision classification, and ACKs.
+        delegated_nested_fanout: bool,
     },
     Settled(ChildTerminal),
 }
@@ -182,6 +196,9 @@ pub enum ChildRun {
     Paused {
         checkpoint_id: String,
         cards: Vec<CardIdentity>,
+        /// True when the pause came from a nested fan-out occurrence whose
+        /// inner runner already emitted card frames and owns decision ACKs.
+        delegated_nested_fanout: bool,
     },
     LeaseLost,
     Cancelled,
@@ -322,8 +339,9 @@ enum Slot {
     Paused {
         cards: Vec<CardIdentity>,
         /// Decisions proven against this pause, waiting for the rest of the
-        /// child's cards.
+        /// child's cards (or any single decision when `delegated_nested_fanout`).
         ready: BTreeMap<String, FetchedDecision>,
+        delegated_nested_fanout: bool,
     },
     Done(ChildTerminal),
 }
@@ -370,6 +388,9 @@ struct Loop {
     slots: Vec<Slot>,
     /// Decisions delivered to a running child, acknowledged when it saves again.
     delivered: BTreeSet<String>,
+    /// Delegated nested fan-out keys handed back to this outer runner's
+    /// `handoff_keys` while the owning branch wakes, released after settle.
+    delegated_in_flight: BTreeMap<usize, Vec<String>>,
     /// Decisions for a child that is running: re-examined when it pauses.
     held: BTreeMap<String, FetchedDecision>,
     revision_seen: u64,
@@ -471,6 +492,7 @@ impl FanoutRunner {
         let mut state = Loop {
             slots: Vec::with_capacity(restored.len()),
             delivered: BTreeSet::new(),
+            delegated_in_flight: BTreeMap::new(),
             held: BTreeMap::new(),
             revision_seen: 0,
             fetched: false,
@@ -482,11 +504,18 @@ impl FanoutRunner {
         for (child, restored) in restored.into_iter().enumerate() {
             state.slots.push(match restored {
                 RestoredChild::Pending => Slot::Queued(Vec::new()),
-                RestoredChild::Paused { cards, .. } => {
-                    restored_cards.extend(cards.iter().map(|card| (child, card.clone())));
+                RestoredChild::Paused {
+                    cards,
+                    delegated_nested_fanout,
+                    ..
+                } => {
+                    if !delegated_nested_fanout {
+                        restored_cards.extend(cards.iter().map(|card| (child, card.clone())));
+                    }
                     Slot::Paused {
                         cards,
                         ready: BTreeMap::new(),
+                        delegated_nested_fanout,
                     }
                 }
                 RestoredChild::Settled(terminal) => Slot::Done(terminal),
@@ -588,15 +617,23 @@ impl FanoutRunner {
                     }
                 }
                 Some((child, delivered, run)) = running.next() => {
-                    if let Some(error) = self
+                    match self
                         .settle(&mut state, decision_handle.as_ref(), child, delivered, run)
-                        .await?
+                        .await
                     {
-                        return Err(self.drain_after_stop(running, waiting_permits, error).await);
+                        Ok(None) => {}
+                        Ok(Some(error)) | Err(error) => {
+                            return Err(self.drain_after_stop(running, waiting_permits, error).await);
+                        }
                     }
                 }
                 () = sleep_until_opt(tick_at), if armed => {
-                    let news = self.fetch_and_apply(&mut state, decision_handle.as_ref(), false).await?;
+                    let news = match self.fetch_and_apply(&mut state, decision_handle.as_ref(), false).await {
+                        Ok(news) => news,
+                        Err(error) => {
+                            return Err(self.drain_after_stop(running, waiting_permits, error).await);
+                        }
+                    };
                     if let Some(tick) = state.tick.as_mut() {
                         tick.after_fetch(Instant::now(), news);
                     }
@@ -754,19 +791,30 @@ impl FanoutRunner {
                 if failed && self.config.on_error == OnError::Stop {
                     state.admission_open = false;
                 }
+                if let Some(keys) = state.delegated_in_flight.remove(&child)
+                    && let Some(handle) = decision_handle
+                {
+                    handle.release_handoff_keys(&keys);
+                }
                 state.slots[child] = Slot::Done(terminal);
                 let held = std::mem::take(&mut state.held);
                 self.apply_decisions(state, decision_handle, held.into_values().collect())
                     .await?;
                 Ok(None)
             }
-            ChildRun::Paused { cards, .. } => {
+            ChildRun::Paused {
+                cards,
+                delegated_nested_fanout,
+                ..
+            } => {
                 if cards.is_empty() {
                     return Err(FanoutRunError::CorruptChild);
                 }
-                for card in &cards {
-                    if let Err(error) = self.events.card_opened(child, card).await {
-                        return Ok(Some(error));
+                if !delegated_nested_fanout {
+                    for card in &cards {
+                        if let Err(error) = self.events.card_opened(child, card).await {
+                            return Ok(Some(error));
+                        }
                     }
                 }
                 let status = MemberStatus::Paused {
@@ -778,9 +826,17 @@ impl FanoutRunner {
                 state.slots[child] = Slot::Paused {
                     cards,
                     ready: BTreeMap::new(),
+                    delegated_nested_fanout,
                 };
                 self.check_open_cards(state)?;
+                // Claim still-open nested cards into `live_keys` before
+                // releasing any decided keys left in `handoff_keys`.
                 sync_live_keys(state, decision_handle);
+                if let Some(keys) = state.delegated_in_flight.remove(&child)
+                    && let Some(handle) = decision_handle
+                {
+                    handle.release_handoff_keys(&keys);
+                }
                 // A new card resets the tick to 1 s.
                 state.tick = Some(Tick::reset(Instant::now()));
                 // Decisions held while it ran may answer the new pause.
@@ -890,7 +946,7 @@ impl FanoutRunner {
                 // Delivered to a running child; ACKed when it saves.
                 continue;
             }
-            let Some((child, card)) = find_card(state, &key) else {
+            let Some((child, card, delegated_nested_fanout)) = find_card(state, &key) else {
                 // Not an open card: an earlier, already answered pause of a
                 // child (ACK lost in a crash), or a foreign key.
                 match self.children.answered_pause(&key).await? {
@@ -916,6 +972,17 @@ impl FanoutRunner {
                 }
                 continue;
             };
+            if delegated_nested_fanout {
+                // The nested fan-out runner owns checkpoint classification and
+                // ACKs for inner cards; waking the branch on any decided card
+                // lets it apply the decision against the inner checkpoint.
+                if let Slot::Paused { ready, .. } = &mut state.slots[child]
+                    && ready.insert(key, decision).is_none()
+                {
+                    news = true;
+                }
+                continue;
+            }
             let latest = self.children.latest(child).await?;
             match classify(Some(&card), &latest) {
                 ApplyOutcome::Apply => {
@@ -948,27 +1015,9 @@ impl FanoutRunner {
                 }
             }
         }
-        // Resume every paused child whose cards are all decided.
-        for child in 0..state.slots.len() {
-            let Slot::Paused { cards, ready } = &mut state.slots[child] else {
-                continue;
-            };
-            if cards
-                .iter()
-                .all(|card| ready.contains_key(&card.interrupt_key))
-            {
-                let decisions = cards
-                    .iter()
-                    .filter_map(|card| ready.remove(&card.interrupt_key))
-                    .collect::<Vec<_>>();
-                for decision in &decisions {
-                    state.delivered.insert(decision.interrupt_key.clone());
-                }
-                state.slots[child] = Slot::Queued(decisions);
-                news = true;
-                live_changed = true;
-            }
-        }
+        let (resumed_news, resumed_live) = resume_ready_children(state, decision_handle);
+        news |= resumed_news;
+        live_changed |= resumed_live;
         if live_changed {
             self.check_open_cards(state)?;
             sync_live_keys(state, decision_handle);
@@ -1027,8 +1076,11 @@ impl FanoutRunner {
             while running.next().await.is_some() {}
         })
         .await;
-        if drained.is_err() && error == FanoutRunError::Cancelled {
-            return FanoutRunError::CancelCleanupExceeded;
+        if drained.is_err() {
+            self.stop.mark_drain_timed_out();
+            if error == FanoutRunError::Cancelled {
+                return FanoutRunError::CancelCleanupExceeded;
+            }
         }
         error
     }
@@ -1056,16 +1108,68 @@ fn is_park_boundary_action(action: &str) -> bool {
     matches!(action, "authorize" | "skip")
 }
 
-fn find_card(state: &Loop, key: &str) -> Option<(usize, CardIdentity)> {
+fn resume_ready_children(
+    state: &mut Loop,
+    decision_handle: Option<&RunnerDecisionHandle>,
+) -> (bool, bool) {
+    let mut news = false;
+    let mut live_changed = false;
+    for child in 0..state.slots.len() {
+        let Slot::Paused {
+            cards,
+            ready,
+            delegated_nested_fanout,
+        } = &mut state.slots[child]
+        else {
+            continue;
+        };
+        if *delegated_nested_fanout {
+            if !ready.is_empty() {
+                let card_keys: Vec<String> = cards
+                    .iter()
+                    .map(|card| card.interrupt_key.clone())
+                    .collect();
+                if let Some(handle) = decision_handle {
+                    handle.mark_parked_handoff(card_keys.iter().cloned(), Some(handle.runner_id()));
+                }
+                state.delegated_in_flight.insert(child, card_keys);
+                state.slots[child] = Slot::Queued(Vec::new());
+                news = true;
+                live_changed = true;
+            }
+        } else if cards
+            .iter()
+            .all(|card| ready.contains_key(&card.interrupt_key))
+        {
+            let decisions = cards
+                .iter()
+                .filter_map(|card| ready.remove(&card.interrupt_key))
+                .collect::<Vec<_>>();
+            for decision in &decisions {
+                state.delivered.insert(decision.interrupt_key.clone());
+            }
+            state.slots[child] = Slot::Queued(decisions);
+            news = true;
+            live_changed = true;
+        }
+    }
+    (news, live_changed)
+}
+
+fn find_card(state: &Loop, key: &str) -> Option<(usize, CardIdentity, bool)> {
     state
         .slots
         .iter()
         .enumerate()
         .find_map(|(child, slot)| match slot {
-            Slot::Paused { cards, .. } => cards
+            Slot::Paused {
+                cards,
+                delegated_nested_fanout,
+                ..
+            } => cards
                 .iter()
                 .find(|card| card.interrupt_key == key)
-                .map(|card| (child, card.clone())),
+                .map(|card| (child, card.clone(), *delegated_nested_fanout)),
             _ => None,
         })
 }
@@ -1103,6 +1207,19 @@ fn parent_hub_runner_id(hub: &Arc<DecisionHub>) -> Option<u64> {
         .try_with(|(parent_hub, runner_id)| Arc::ptr_eq(parent_hub, hub).then_some(*runner_id))
         .ok()
         .flatten()
+}
+
+/// Carry the enclosing fan-out runner identity into `future` across a
+/// `tokio::spawn` boundary so nested runners still hand off parked keys to
+/// their outer runner on the same [`DecisionHub`].
+pub fn carry_parent_hub_runner<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    let parent = PARENT_HUB_RUNNER.try_with(Clone::clone).ok();
+    async move {
+        match parent {
+            Some(parent) => PARENT_HUB_RUNNER.scope(parent, future).await,
+            None => future.await,
+        }
+    }
 }
 
 fn sync_live_keys(state: &Loop, decision_handle: Option<&RunnerDecisionHandle>) {

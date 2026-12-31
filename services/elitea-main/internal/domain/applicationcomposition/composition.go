@@ -449,8 +449,10 @@ type path struct {
 	// underAgent: a saved Agent lies on the path, so a pipeline below it runs
 	// as that Agent's tool, not as a subgraph of the root graph.
 	underAgent bool
-	// underBranch: the path runs inside a fixed Parallel branch.
-	underBranch bool
+	// underFanoutBranch: the path enters directly through a Parallel/Map branch
+	// Agent node under a pipeline root (cleared on non-fan-out Agent nodes and
+	// nested ordinary sub-agents).
+	underFanoutBranch bool
 }
 
 func (p path) with(id Identity, name string) path {
@@ -461,10 +463,10 @@ func (p path) with(id Identity, name string) path {
 }
 
 type memoKey struct {
-	id          Identity
-	underAgent  bool
-	underBranch bool
-	graphRoot   bool
+	id                Identity
+	underAgent        bool
+	underFanoutBranch bool
+	graphRoot         bool
 }
 
 type memoSummary struct {
@@ -631,12 +633,13 @@ func (w *walker) enterPipeline(p path, id Identity, child Version) (path, error)
 	if p.depth > MaxPipelineDepth {
 		return path{}, depthViolation(chain(p.trail, child.Name))
 	}
-	// FU-249: a Parallel runs in the started pipeline and in a saved pipeline it
-	// reaches through Agent nodes only (a subgraph of the root graph). As an
-	// agent's tool, or inside another Parallel's branch, it cannot run.
-	if child.ParallelNode != "" && (!p.graphRoot || p.underAgent || p.underBranch) {
+	// Pipeline roots and ordinary agents allow nested Parallel/Map nodes in
+	// child pipelines reached directly, through ordinary agents, or through
+	// a Parallel/Map branch Agent node. Only a non-fan-out Agent node inside
+	// a pipeline root stays refused in 1:1 parity with Worker admission.
+	if child.ParallelNode != "" && p.graphRoot && p.underAgent && !p.underFanoutBranch {
 		return path{}, violation(BoundNestedParallel, fmt.Sprintf(
-			"Pipeline %s has Parallel node %s, so it cannot run as a tool of an agent or inside a Parallel branch (%s). Run pipeline %s from a pipeline Agent node outside any Parallel branch, start it directly, or remove the attachment before saving.",
+			"Pipeline %s has Parallel node %s, so it cannot run as a tool of an agent (%s). Start pipeline %s directly or remove the attachment before saving.",
 			label(child.Name), label(child.ParallelNode), chain(p.trail, child.Name), label(child.Name)))
 	}
 	next, err := w.enter(p, id, child)
@@ -676,6 +679,9 @@ func (w *walker) checkCachedSummary(
 	if cached.hasPipeline && beforeEntry.depth+cached.maxPipelineOffset > MaxPipelineDepth {
 		return depthViolation(fullTrail(beforeEntry.trail, cached.deepestPipelineTrail))
 	}
+	if cached.hasCompositionSlot && afterEntry.depth+cached.maxCompositionSlot > MaxPipelineDepth {
+		return depthViolation(fullTrail(afterEntry.trail, cached.compositionSlotTrail))
+	}
 	if fromPipeline && cached.hasCompositionSlot && composition+cached.maxCompositionSlot >= MaxPipelineDepth {
 		return depthViolation(fullTrail(afterEntry.trail, cached.compositionSlotTrail))
 	}
@@ -696,7 +702,7 @@ func (w *walker) checkCachedSummary(
 	return nil
 }
 
-func mergeChildIntoAgent(agentName string, summary *memoSummary, child memoSummary) {
+func mergeChildIntoAgent(agentName string, summary *memoSummary, child memoSummary, childIsPipeline bool) {
 	if child.maxAgentTiers > 0 && 1+child.maxAgentTiers > summary.maxAgentTiers {
 		summary.maxAgentTiers = 1 + child.maxAgentTiers
 		summary.deepestAgentTrail = prependTrail(label(agentName), child.deepestAgentTrail)
@@ -705,6 +711,15 @@ func mergeChildIntoAgent(agentName string, summary *memoSummary, child memoSumma
 		summary.hasPipeline = true
 		summary.maxPipelineOffset = child.maxPipelineOffset
 		summary.deepestPipelineTrail = prependTrail(label(agentName), child.deepestPipelineTrail)
+	}
+	slotOffset := child.maxCompositionSlot
+	if childIsPipeline {
+		slotOffset++
+	}
+	if child.hasCompositionSlot && (!summary.hasCompositionSlot || slotOffset > summary.maxCompositionSlot) {
+		summary.hasCompositionSlot = true
+		summary.maxCompositionSlot = slotOffset
+		summary.compositionSlotTrail = prependTrail(label(agentName), child.compositionSlotTrail)
 	}
 	if child.maxScopes > summary.maxScopes {
 		summary.maxScopes = child.maxScopes
@@ -734,7 +749,7 @@ func (w *walker) walkAgent(ctx context.Context, agent Version, p path) (memoSumm
 		if err != nil {
 			return memoSummary{}, err
 		}
-		mergeChildIntoAgent(agent.Name, &summary, childSummary)
+		mergeChildIntoAgent(agent.Name, &summary, childSummary, child.Kind == KindPipeline)
 	}
 	return summary, nil
 }
@@ -751,7 +766,10 @@ func (w *walker) attach(ctx context.Context, agent Version, p path, attachment A
 		if err != nil {
 			return memoSummary{}, err
 		}
-		key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+		// An ordinary sub-agent attached to an Agent does not inherit fan-out
+		// branch context.
+		next.underFanoutBranch = false
+		key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underFanoutBranch: next.underFanoutBranch, graphRoot: next.graphRoot}
 		if cached, ok := w.memo[key]; ok {
 			if err := w.checkCachedSummary(ctx, cached, p, next, child, false, 0); err != nil {
 				return memoSummary{}, err
@@ -770,7 +788,7 @@ func (w *walker) attach(ctx context.Context, agent Version, p path, attachment A
 	if err != nil {
 		return memoSummary{}, err
 	}
-	key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+	key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underFanoutBranch: next.underFanoutBranch, graphRoot: next.graphRoot}
 	if cached, ok := w.memo[key]; ok {
 		if err := w.checkCachedSummary(ctx, cached, p, next, child, false, 0); err != nil {
 			return memoSummary{}, err
@@ -798,14 +816,14 @@ func (w *walker) attach(ctx context.Context, agent Version, p path, attachment A
 // walkPipeline follows a pipeline's Agent nodes, as a graph's assembly binds them.
 // composition is the saved-pipeline nesting below the nearest pipeline root or tool.
 func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, composition int) (memoSummary, error) {
-	if composition == MaxPipelineDepth && len(pipeline.AgentNodes) > 0 {
+	if (composition >= MaxPipelineDepth || p.depth > MaxPipelineDepth) && len(pipeline.AgentNodes) > 0 {
 		return memoSummary{}, depthViolation(strings.Join(append(append([]string(nil), p.trail...),
 			"Agent node "+label(pipeline.AgentNodes[0].ID)), " → "))
 	}
-	// PM-2: an inline LLM Parallel branch needs a checkpoint path one level
-	// below its pipeline, so at the deepest level it is refused as an Agent
-	// node is (the Worker's collect_paths refuses the same).
-	if composition == MaxPipelineDepth && pipeline.LLMBranches > 0 {
+	// Any Parallel or Map node needs a child checkpoint level below its
+	// pipeline, so past the deepest composition level it is refused regardless
+	// of branch node type or enclosing agent boundaries.
+	if (composition >= MaxPipelineDepth || p.depth > MaxPipelineDepth) && pipeline.ParallelNode != "" {
 		return memoSummary{}, depthViolation(strings.Join(append(append([]string(nil), p.trail...),
 			"Parallel node "+label(pipeline.ParallelNode)), " → "))
 	}
@@ -823,16 +841,21 @@ func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, com
 	if len(pipeline.AgentNodes) > 0 {
 		summary.hasCompositionSlot = true
 		summary.compositionSlotTrail = []string{"Agent node " + label(pipeline.AgentNodes[0].ID)}
-	} else if pipeline.LLMBranches > 0 {
+	} else if pipeline.ParallelNode != "" {
 		summary.hasCompositionSlot = true
 		summary.compositionSlotTrail = []string{"Parallel node " + label(pipeline.ParallelNode)}
 	}
-	bound := map[string]bool{}
+	type boundNodeKey struct {
+		alias  string
+		branch bool
+	}
+	bound := map[boundNodeKey]bool{}
 	for _, node := range pipeline.AgentNodes {
-		if bound[node.Alias] {
+		boundKey := boundNodeKey{alias: node.Alias, branch: node.Branch}
+		if bound[boundKey] {
 			continue
 		}
-		bound[node.Alias] = true
+		bound[boundKey] = true
 		attachment, ok := attached(pipeline, node.Alias)
 		if !ok {
 			continue
@@ -844,16 +867,16 @@ func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, com
 		if !ok {
 			continue
 		}
-		at := p
-		if node.Branch {
-			at.underBranch = true
-		}
 		if child.Kind == KindPipeline {
+			at := p
+			if node.Branch {
+				at.underFanoutBranch = true
+			}
 			next, err := w.enterPipeline(at, attachment.Identity, child)
 			if err != nil {
 				return memoSummary{}, err
 			}
-			key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+			key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underFanoutBranch: next.underFanoutBranch, graphRoot: next.graphRoot}
 			var childSummary memoSummary
 			if cached, ok := w.memo[key]; ok {
 				if err := w.checkCachedSummary(ctx, cached, at, next, child, true, composition+1); err != nil {
@@ -895,13 +918,14 @@ func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, com
 				"Agent node %s of pipeline %s runs agent %s past the allowed pipeline Agent-node levels (%s); at most %d levels are supported. Reduce the nesting before saving.",
 				label(node.ID), label(pipeline.Name), label(child.Name), chain(p.trail, child.Name), MaxOrdinaryGraphScopes))
 		}
-		scoped := at
+		scoped := p
 		scoped.scopes++
+		scoped.underFanoutBranch = node.Branch
 		next, err := w.enterAgent(scoped, attachment.Identity, child)
 		if err != nil {
 			return memoSummary{}, err
 		}
-		key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+		key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underFanoutBranch: next.underFanoutBranch, graphRoot: next.graphRoot}
 		var childSummary memoSummary
 		if cached, ok := w.memo[key]; ok {
 			if err := w.checkCachedSummary(ctx, cached, scoped, next, child, false, 0); err != nil {
@@ -924,6 +948,11 @@ func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, com
 			summary.hasPipeline = true
 			summary.maxPipelineOffset = 1 + childSummary.maxPipelineOffset
 			summary.deepestPipelineTrail = prependTrail(label(pipeline.Name), childSummary.deepestPipelineTrail)
+		}
+		if childSummary.hasCompositionSlot && (!summary.hasCompositionSlot || childSummary.maxCompositionSlot > summary.maxCompositionSlot) {
+			summary.hasCompositionSlot = true
+			summary.maxCompositionSlot = childSummary.maxCompositionSlot
+			summary.compositionSlotTrail = prependTrail(label(pipeline.Name), childSummary.compositionSlotTrail)
 		}
 		if 1+childSummary.maxScopes > summary.maxScopes {
 			summary.maxScopes = 1 + childSummary.maxScopes
@@ -1192,7 +1221,7 @@ func agentNodes(sequence *yaml.Node) (nodes []AgentNode, parallelNode string, ll
 		if isMap && mapWorker != "" {
 			branches[mapWorker] = true
 		}
-		if isParallel && parallelNode == "" && node.ID != "" {
+		if (isParallel || isMap) && parallelNode == "" && node.ID != "" {
 			parallelNode = node.ID
 		}
 		if isLLM && node.ID != "" {

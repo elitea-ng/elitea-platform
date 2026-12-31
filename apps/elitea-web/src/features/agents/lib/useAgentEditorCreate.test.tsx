@@ -239,6 +239,26 @@ describe('useAgentEditorCreate — Default Modules for agents (#3716)', () => {
     expect(result.current.isDirty).toBe(false);
   });
 
+  // A person who stored a true under v1's key gets Web search on a new agent with no click, once a provider is connected.
+  it('seeds Web search from a stored true only while a search provider is connected', async () => {
+    const stored = { ...getGetCurrentAuthorResponseMock(), personalization: { default_agent_web_search_enabled: true } };
+    for (const [connected, expected] of [[true, ['web_search']], [false, []]] as const) {
+      server.use(
+        http.get('/api/v2/social/author', () => HttpResponse.json(stored)),
+        http.get('/api/v2/elitea_core/runtime_capabilities', () => HttpResponse.json({
+          worker: 'rust', internal_tools: { image_generation: false, swarm: false, web_search: connected }, hidden_toolkit_types: [],
+        })),
+      );
+      const { result, unmount } = renderHookWithProviders(() => useAgentEditorCreate('p1'));
+      if (connected) await waitFor(() => expect(result.current.values.version_details?.meta?.['internal_tools']).toEqual(expected));
+      else {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        expect(result.current.values.version_details?.meta?.['internal_tools'] ?? []).toEqual(expected);
+      }
+      unmount();
+    }
+  });
+
   it('reads no defaults outside create mode', async () => {
     const { result } = renderHookWithProviders(() => useAgentEditorCreate('p1', false));
     await new Promise((resolve) => setTimeout(resolve, 50));

@@ -7,13 +7,19 @@ import { buildAgentCatalog, publishAgentCatalog } from '@/features/intents/agent
 import { handOff } from '@/features/intents/intentHandoff';
 import { isStaleInvocation, routeIntent, type IntentAction } from '@/features/intents/intentRouter';
 import { log } from '@/lib/log';
+import { closeSheets } from '@/linking/openSheets';
 import { usePolicy } from '@/security/policy';
 import { getSession, useSession } from '@/state/session';
 
 export type Navigate = (href: Href) => void;
 
+const openOverSheets: Navigate = (href) => {
+  closeSheets();
+  router.navigate(href);
+};
+
 /** Opens the screen an intent asks for; /new gets the agent and question in memory (intentHandoff.ts). */
-export function performIntent(action: IntentAction, navigate: Navigate = (href) => router.navigate(href)): void {
+export function performIntent(action: IntentAction, navigate: Navigate = openOverSheets): void {
   switch (action.kind) {
     case 'open':
       navigate(action.href);
@@ -35,7 +41,7 @@ export function performIntent(action: IntentAction, navigate: Navigate = (href) 
  */
 export async function handleInvocations(
   pending: readonly AppIntents.AppIntentInvocation[],
-  navigate: Navigate = (href) => router.navigate(href),
+  navigate: Navigate = openOverSheets,
   remove: (id: string) => Promise<void> = AppIntents.removePendingInvocationAsync,
   now: () => number = Date.now,
 ): Promise<void> {

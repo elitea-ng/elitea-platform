@@ -43,6 +43,13 @@ export function buildChatRows({
   return [...pinned, ...rest].map((row) => toItem(row, now, null, localWork));
 }
 
+/** Home's recent chats: the loaded rows in their order (pinned ones too), the queued actions applied. */
+export function buildRecentRows({ loaded, overlay, hidden }: { loaded: readonly ConversationSummary[]; overlay: ReadonlyMap<ObjectId, ConversationOverlay>; hidden: ReadonlySet<ObjectId> }): ChatListItem[] {
+  return applyOverlay(loaded, overlay)
+    .filter((row) => !hidden.has(row.id) && row.is_archived !== true)
+    .map((row) => toItem(row));
+}
+
 function toItem(
   row: Pick<ConversationSummary, 'id' | 'name' | 'updated_at' | 'is_pinned'> & { workspace_executor?: string } & ActivityRowFields,
   now?: number,

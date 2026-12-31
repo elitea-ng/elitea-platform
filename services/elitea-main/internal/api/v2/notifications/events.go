@@ -48,9 +48,14 @@ func NewCurrentNotificationEventsRoute(
 	reader notificationapp.EventReader,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
+	routeOptionList ...RouteOption,
 ) (*CurrentNotificationEventsRoute, error) {
 	if reader == nil || permissions == nil {
 		return nil, ErrInvalidCurrentNotificationEventsRoute
+	}
+	options := routeOptions{limits: DefaultStreamLimits()}
+	for _, option := range routeOptionList {
+		option(&options)
 	}
 	// PrincipalValidator and FormSessions are optional — when nil
 	// the auth middleware falls back to session-cookie verification, which is
@@ -69,7 +74,7 @@ func NewCurrentNotificationEventsRoute(
 	stream := &currentNotificationEventsHandler{
 		reader:      reader,
 		permissions: permissions,
-		admission:   newCurrentNotificationAdmission(64, 4),
+		admission:   newCurrentNotificationAdmission(options.limits.MaxStreams, options.limits.MaxPerUser),
 	}
 	endpoint := apimw.Auth(authConfig)(http.HandlerFunc(stream.serve))
 	router := chi.NewRouter()

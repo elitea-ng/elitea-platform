@@ -54,6 +54,8 @@ type fDeploy struct {
 	// readyAfter: the number of reads before the Deployment reports ready.
 	readyAfter int
 	reads      int
+	// images are the images of the pod template's containers.
+	images []string
 }
 type fCron struct {
 	labels  map[string]string
@@ -73,6 +75,8 @@ type fPod struct {
 type fScaled struct {
 	labels map[string]string
 	annot  map[string]string
+	// target is the Deployment this ScaledObject scales (spec.scaleTargetRef).
+	target string
 }
 
 func inst(rel string, extra ...string) map[string]string {
@@ -279,7 +283,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var items []any
 		for n, s := range f.scaled {
 			if matches(s.labels, sel) {
-				items = append(items, map[string]any{"metadata": meta(n, s.labels, map[string]any{"annotations": s.annot})})
+				items = append(items, map[string]any{"metadata": meta(n, s.labels, map[string]any{"annotations": s.annot}),
+					"spec": map[string]any{"scaleTargetRef": map[string]any{"name": s.target}}})
 			}
 		}
 		f.ok(w, map[string]any{"items": items})
@@ -319,10 +324,14 @@ func (f *fakeAPI) deployJSON(n string, d *fDeploy) map[string]any {
 	if d.reads >= d.readyAfter {
 		ready = d.replicas
 	}
+	containers := []any{}
+	for _, img := range d.images {
+		containers = append(containers, map[string]any{"name": "c", "image": img})
+	}
 	return map[string]any{
 		"metadata": meta(n, d.labels, map[string]any{"generation": 2}),
 		"spec": map[string]any{"replicas": d.replicas,
-			"template": map[string]any{"metadata": map[string]any{"labels": d.tmpl}}},
+			"template": map[string]any{"metadata": map[string]any{"labels": d.tmpl}, "spec": map[string]any{"containers": containers}}},
 		"status": map[string]any{"readyReplicas": ready, "updatedReplicas": ready, "observedGeneration": 2},
 	}
 }
@@ -776,7 +785,7 @@ func TestKubeOpenScalesToTheNewManifestAndWaits(t *testing.T) {
 	require.Equal(t, 3, f.replicas("elitea-main"))
 	require.Equal(t, 2, f.replicas("elitea-worker"), "the manifest wins over the saved count of 3")
 	require.Equal(t, 1, f.replicas("elitea-new"))
-	require.Equal(t, 1, f.replicas("elitea-web"), "a Deployment the manifest does not name goes back to the saved count")
+	require.Equal(t, 0, f.replicas("elitea-web"), "a Deployment the manifest does not name stays at zero: it may still be the old version")
 	f.mu.Lock()
 	require.False(t, f.cronjobs["session-renew"].suspend)
 	require.NotContains(t, f.scaled["worker"].annot, AnnotationKedaPause)

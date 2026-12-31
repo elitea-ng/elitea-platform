@@ -29,6 +29,11 @@ use zeroize::Zeroizing;
 
 use super::StateWriterLease;
 
+mod counters;
+pub(crate) use counters::probe_columns as probe_counter_columns;
+#[cfg(test)]
+pub(crate) use counters::{ColumnsProbe, probe_columns_once};
+
 const SESSION_FAMILY: &str = "adk-session.2.0.0.v1";
 const MAX_SHARED_STATE_BYTES: usize = 1024 * 1024;
 const MAX_STATE_BYTES: usize = 8 * 1024 * 1024;
@@ -124,8 +129,10 @@ pub(super) async fn begin_bounded(
     pool: &PgPool,
     limits: SessionLimits,
 ) -> Result<Transaction<'static, Postgres>, PostgresSessionError> {
-    // The statement is formatted from the configured duration limits, never input.
-    pool.begin_with(sqlx::AssertSqlSafe(limits.begin_statement()))
+    // The statement is formatted from the configured duration limits, never
+    // input. A transaction that finds a dead connection is begun once more
+    // (`pool::begin`); nothing was sent before the statement.
+    super::pool::begin(pool, &limits.begin_statement())
         .await
         .map_err(storage_error)
 }
@@ -238,22 +245,25 @@ pub(crate) struct ActiveSeed {
     pub(crate) too_large: bool,
 }
 
-/// Test-only: skip the stored-totals fast path of `ensure_event_capacity`, so
-/// a measurement can time the exact classification alone.
+// Test-only: skip the stored-totals fast path of `ensure_event_capacity`, so
+// a measurement can time the exact classification alone. The flag belongs to
+// the thread of the test that set it (a test runs on its own thread), so a
+// test that turns it off never changes what a test running beside it sees.
 #[cfg(test)]
-static CAPACITY_FAST_PATH_OFF: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    static CAPACITY_FAST_PATH_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 #[cfg(test)]
 fn capacity_fast_path_disabled() -> bool {
-    CAPACITY_FAST_PATH_OFF.load(std::sync::atomic::Ordering::Relaxed)
+    CAPACITY_FAST_PATH_OFF.get()
 }
 
 /// Test-only: turn the capacity fast path off until the guard drops, which
 /// restores the flag it found.
 #[cfg(test)]
 pub(crate) fn disable_capacity_fast_path() -> CapacityFastPathOff {
-    CapacityFastPathOff(CAPACITY_FAST_PATH_OFF.swap(true, std::sync::atomic::Ordering::Relaxed))
+    CapacityFastPathOff(CAPACITY_FAST_PATH_OFF.replace(true))
 }
 
 #[cfg(test)]
@@ -262,7 +272,7 @@ pub(crate) struct CapacityFastPathOff(bool);
 #[cfg(test)]
 impl Drop for CapacityFastPathOff {
     fn drop(&mut self) {
-        CAPACITY_FAST_PATH_OFF.store(self.0, std::sync::atomic::Ordering::Relaxed);
+        CAPACITY_FAST_PATH_OFF.set(self.0);
     }
 }
 
@@ -453,6 +463,9 @@ pub struct PostgresSessionService {
     state_writer_lease: Arc<dyn StateWriterLease>,
     parent: Option<Arc<Self>>,
     replay_equivalence: Option<fn(&mut Event)>,
+    /// Whether this writer keeps and reads the capacity counters and event
+    /// digests of agentstate migration 0022 (see `counters`).
+    counters: bool,
 }
 
 struct StoredSession {
@@ -645,6 +658,7 @@ impl PostgresSessionService {
             state_writer_lease: Arc::clone(&self.state_writer_lease),
             parent: self.parent.clone(),
             replay_equivalence: self.replay_equivalence,
+            counters: self.counters,
         }
     }
 
@@ -742,7 +756,16 @@ impl PostgresSessionService {
             state_writer_lease,
             parent,
             replay_equivalence: None,
+            counters: counters::columns_present(),
         })
+    }
+
+    /// Test-only: write and read like a worker that predates (`false`) or
+    /// knows (`true`) the counters of migration 0022.
+    #[cfg(test)]
+    pub(crate) fn with_counters(mut self, counters: bool) -> Self {
+        self.counters = counters;
+        self
     }
 
     /// Treat a re-send of an already stored event as that event when the two differ only in the
@@ -1392,12 +1415,42 @@ WHERE tenant_id = $1
         writer.limits = limits;
         let encoded = encode_event(candidate, writer.limits)?;
         let mut transaction = begin_bounded(&writer.pool, writer.limits).await?;
-        writer.lock_current_writer(&mut transaction, false).await?;
+        let next_ordinal = writer.lock_current_writer(&mut transaction, false).await?;
         let decision = writer
-            .ensure_event_capacity(&mut transaction, encoded.len(), candidate)
+            .ensure_event_capacity(&mut transaction, encoded.len(), candidate, next_ordinal)
             .await;
         transaction.rollback().await.map_err(storage_error)?;
         decision
+    }
+
+    /// Test-only: [`Self::capacity_decision`] as a worker that keeps the
+    /// counters (`true`) or one that predates them (`false`) decides it, and
+    /// the number of event rows the decision read.
+    #[cfg(test)]
+    pub(crate) async fn capacity_decision_reading(
+        &self,
+        candidate: &Event,
+        limits: SessionLimits,
+        counters: bool,
+    ) -> (Result<(), PostgresSessionError>, i64) {
+        let mut writer = self.owned();
+        writer.limits = limits;
+        writer.counters = counters;
+        let measured: Result<(Result<(), PostgresSessionError>, i64), PostgresSessionError> =
+            async {
+                let encoded = encode_event(candidate, writer.limits)?;
+                let mut transaction = begin_bounded(&writer.pool, writer.limits).await?;
+                let next_ordinal = writer.lock_current_writer(&mut transaction, false).await?;
+                let before = event_rows_read(&mut transaction).await?;
+                let decision = writer
+                    .ensure_event_capacity(&mut transaction, encoded.len(), candidate, next_ordinal)
+                    .await;
+                let after = event_rows_read(&mut transaction).await?;
+                transaction.rollback().await.map_err(storage_error)?;
+                Ok((decision, after - before))
+            }
+            .await;
+        measured.expect("measure the capacity decision")
     }
 
     /// The database this service's pool is connected to, for tests which tell
@@ -1422,24 +1475,17 @@ WHERE tenant_id = $1
         transaction: &mut Transaction<'_, Postgres>,
         event: &Event,
         encoded_event: &str,
+        digest: &[u8; 32],
     ) -> Result<bool, PostgresSessionError> {
-        let exact_existing = sqlx::query_scalar::<_, bool>(
-            r"
-SELECT event_payload = $11 AND event_timestamp = $12
-FROM elitea_runtime.agent_session_events
-WHERE tenant_id = $1
-  AND resource_project_id = $2
-  AND projection_project_id = $3
-  AND capability_id = $4
-  AND session_family = $5
-  AND definition_digest = $6
-  AND thread_id = $7
-  AND app_name = $8
-  AND user_id = $9
-  AND session_id = $10
-  AND event_id = $13
-            ",
-        )
+        // A stored row with a digest is compared by it (SHA-256 of the payload:
+        // equal digests are equal payloads), so the payload of up to 2 MiB is
+        // not read; a row without one (an earlier worker wrote it) is compared
+        // by its payload, as before.
+        let exact_existing = sqlx::query_scalar::<_, bool>(if self.counters {
+            DIGEST_EXISTING_EVENT_SQL
+        } else {
+            EXACT_EXISTING_EVENT_SQL
+        })
         .bind(&self.authority.tenant_id)
         .bind(self.authority.resource_project_id.as_uuid())
         .bind(self.authority.projection_project_id.as_uuid())
@@ -1453,6 +1499,7 @@ WHERE tenant_id = $1
         .bind(encoded_event)
         .bind(event.timestamp)
         .bind(&event.id)
+        .bind(digest.as_slice())
         .fetch_optional(&mut **transaction)
         .await
         .map_err(storage_error)?;
@@ -1497,16 +1544,17 @@ WHERE tenant_id = $1
         validate_state(&session_delta, self.limits)?;
 
         let mut transaction = begin_bounded(&self.pool, self.limits).await?;
-        self.lock_current_writer(&mut transaction, true).await?;
+        let next_ordinal = self.lock_current_writer(&mut transaction, true).await?;
+        let digest = counters::payload_digest(&encoded_event);
         if self
-            .is_already_stored(&mut transaction, &event, &encoded_event)
+            .is_already_stored(&mut transaction, &event, &encoded_event, &digest)
             .await?
         {
             self.commit_current(transaction).await?;
             return Ok(());
         }
 
-        self.ensure_event_capacity(&mut transaction, encoded_event.len(), &event)
+        self.ensure_event_capacity(&mut transaction, encoded_event.len(), &event, next_ordinal)
             .await?;
         let now = event.timestamp;
         upsert_app_state(
@@ -1527,13 +1575,16 @@ WHERE tenant_id = $1
         .await?;
         self.merge_session_state(&mut transaction, &session_delta, now)
             .await?;
-        let ordinal = self.allocate_event_ordinal(&mut transaction).await?;
+        let ordinal = self
+            .allocate_event_ordinal(&mut transaction, encoded_event.len())
+            .await?;
         insert_event(
             &mut transaction,
             &self.authority,
             &event,
             &encoded_event,
             ordinal,
+            self.counters.then_some(&digest),
         )
         .await?;
         self.commit_current(transaction).await?;
@@ -1545,51 +1596,29 @@ WHERE tenant_id = $1
         transaction: &mut Transaction<'_, Postgres>,
         candidate_bytes: usize,
         candidate: &Event,
+        next_ordinal: i64,
     ) -> Result<(), PostgresSessionError> {
         // Fast path (FU-287): the active events are a subset of the stored
         // ones, so stored totals within the caps prove the active ones are.
-        // This reads two integer columns per stored row and never parses a
-        // payload; only a session near a cap pays the full classification
-        // below, which applies the retirement rules exactly.
+        // The totals are the writer row's counters while they are exact
+        // (ADR-0074 S2b, `counters`): one row, whatever the length of the
+        // session. Otherwise they are counted from two integer columns per
+        // stored row, never parsing a payload. Only a session near a cap pays
+        // the full classification below, which applies the retirement rules
+        // exactly.
         #[cfg(test)]
         let fast_path = !capacity_fast_path_disabled();
         #[cfg(not(test))]
         let fast_path = true;
         if fast_path {
-            let (stored_events, stored_bytes) = sqlx::query_as::<_, (i64, i64)>(
-                r"
-    SELECT count(*), COALESCE(sum(payload_bytes), 0)::bigint
-    FROM elitea_runtime.agent_session_events
-    WHERE tenant_id = $1
-      AND resource_project_id = $2
-      AND projection_project_id = $3
-      AND capability_id = $4
-      AND session_family = $5
-      AND definition_digest = $6
-      AND thread_id = $7
-      AND app_name = $8
-      AND user_id = $9
-      AND session_id = $10",
-            )
-            .bind(&self.authority.tenant_id)
-            .bind(self.authority.resource_project_id.as_uuid())
-            .bind(self.authority.projection_project_id.as_uuid())
-            .bind(self.authority.capability_id)
-            .bind(SESSION_FAMILY)
-            .bind(self.authority.definition_digest.as_slice())
-            .bind(&self.authority.thread_id)
-            .bind(&self.authority.app_name)
-            .bind(&self.authority.user_id)
-            .bind(&self.authority.session_id)
-            .fetch_one(&mut **transaction)
-            .await
-            .map_err(storage_error)?;
-            if usize::try_from(stored_events).is_ok_and(|count| count < self.limits.max_events)
-                && usize::try_from(stored_bytes)
-                    .ok()
-                    .and_then(|bytes| bytes.checked_add(candidate_bytes))
-                    .is_some_and(|retained| retained <= self.limits.max_retained_event_bytes)
-            {
+            let fits = if self.counters {
+                self.totals_admit(transaction, candidate_bytes, next_ordinal)
+                    .await?
+            } else {
+                let (stored_events, stored_bytes) = self.stored_totals(transaction).await?;
+                self.totals_fit(stored_events, stored_bytes, candidate_bytes)
+            };
+            if fits {
                 return Ok(());
             }
         }
@@ -1632,39 +1661,38 @@ WHERE tenant_id = $1
     async fn allocate_event_ordinal(
         &self,
         transaction: &mut Transaction<'_, Postgres>,
+        payload_bytes: usize,
     ) -> Result<i64, PostgresSessionError> {
-        sqlx::query_scalar::<_, i64>(
-            r"
-UPDATE elitea_runtime.agent_session_writers
-SET next_event_ordinal = next_event_ordinal + 1
-WHERE tenant_id = $1
-  AND resource_project_id = $2
-  AND projection_project_id = $3
-  AND capability_id = $4
-  AND session_family = $5
-  AND definition_digest = $6
-  AND thread_id = $7
-  AND app_name = $8
-  AND user_id = $9
-  AND session_id = $10
-  AND next_event_ordinal < 9223372036854775807
-RETURNING next_event_ordinal - 1
-            ",
-        )
-        .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id.as_uuid())
-        .bind(self.authority.projection_project_id.as_uuid())
-        .bind(self.authority.capability_id)
-        .bind(SESSION_FAMILY)
-        .bind(self.authority.definition_digest.as_slice())
-        .bind(&self.authority.thread_id)
-        .bind(&self.authority.app_name)
-        .bind(&self.authority.user_id)
-        .bind(&self.authority.session_id)
-        .fetch_optional(&mut **transaction)
-        .await
-        .map_err(storage_error)?
-        .ok_or(PostgresSessionError::ResourceExhausted)
+        // With the counters, the event is counted in the same statement, but
+        // only while the counters are exact for this ordinal (`counters`): a
+        // counter that stands behind stays behind until a write counts again.
+        let sql = if self.counters {
+            ALLOCATE_COUNTED_ORDINAL_SQL
+        } else {
+            ALLOCATE_ORDINAL_SQL
+        };
+        let mut allocation = sqlx::query_scalar::<_, i64>(sql)
+            .bind(&self.authority.tenant_id)
+            .bind(self.authority.resource_project_id.as_uuid())
+            .bind(self.authority.projection_project_id.as_uuid())
+            .bind(self.authority.capability_id)
+            .bind(SESSION_FAMILY)
+            .bind(self.authority.definition_digest.as_slice())
+            .bind(&self.authority.thread_id)
+            .bind(&self.authority.app_name)
+            .bind(&self.authority.user_id)
+            .bind(&self.authority.session_id);
+        if self.counters {
+            allocation = allocation.bind(
+                i64::try_from(payload_bytes)
+                    .map_err(|_| PostgresSessionError::ResourceExhausted)?,
+            );
+        }
+        allocation
+            .fetch_optional(&mut **transaction)
+            .await
+            .map_err(storage_error)?
+            .ok_or(PostgresSessionError::ResourceExhausted)
     }
 
     async fn merge_session_state(
@@ -1673,6 +1701,14 @@ RETURNING next_event_ordinal - 1
         delta: &HashMap<String, Value>,
         updated_at: DateTime<Utc>,
     ) -> Result<(), PostgresSessionError> {
+        // An event without a session-state change (a user message, a model
+        // answer, a recovery marker) has nothing to merge: no `FOR UPDATE`
+        // read and no write of the session row. The event insert that follows
+        // still needs the session to exist (its foreign key), and the writer
+        // row lock the caller holds still fences the write.
+        if delta.is_empty() {
+            return Ok(());
+        }
         let row = sqlx::query(
             r"
 SELECT state
@@ -1784,6 +1820,12 @@ WHERE tenant_id = $1
         .await
         .map_err(storage_error)
         .map_err(PostgresSessionError::into_adk)?;
+        if self.counters {
+            // The events went with the session (the foreign key cascades).
+            self.reset_counters(&mut transaction)
+                .await
+                .map_err(PostgresSessionError::into_adk)?;
+        }
         self.commit_current(transaction)
             .await
             .map_err(PostgresSessionError::into_adk)?;
@@ -2013,21 +2055,15 @@ async fn insert_event(
     event: &Event,
     encoded_event: &str,
     ordinal: i64,
+    digest: Option<&[u8; 32]>,
 ) -> Result<(), PostgresSessionError> {
-    sqlx::query(
-        r"
-INSERT INTO elitea_runtime.agent_session_events (
-    tenant_id, resource_project_id, projection_project_id, capability_id,
-    session_family, definition_digest, thread_id, app_name, user_id,
-    session_id, event_id, event_ordinal, event_timestamp, event_payload,
-    writer_claim_id, writer_execution_id, writer_generation,
-    writer_claim_attempt, writer_lease_epoch
-) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-    $15, $16, $17, $18, $19
-)
-        ",
-    )
+    // The digest column exists from agentstate migration 0022; without it the
+    // statement is the one of the earlier releases.
+    let insert = sqlx::query(if digest.is_some() {
+        INSERT_EVENT_WITH_DIGEST_SQL
+    } else {
+        INSERT_EVENT_SQL
+    })
     .bind(&authority.tenant_id)
     .bind(authority.resource_project_id.as_uuid())
     .bind(authority.projection_project_id.as_uuid())
@@ -2046,10 +2082,23 @@ INSERT INTO elitea_runtime.agent_session_events (
     .bind(&authority.execution_id)
     .bind(authority.generation)
     .bind(authority.claim_attempt)
-    .bind(authority.lease_epoch)
-    .execute(&mut **transaction)
-    .await
-    .map_err(storage_error)?;
+    .bind(authority.lease_epoch);
+    let insert = match digest {
+        Some(digest) => insert.bind(digest.as_slice()),
+        None => insert,
+    };
+    insert
+        .execute(&mut **transaction)
+        .await
+        .map_err(|error| match &error {
+            // The session row is gone: the refusal the merge of a state change
+            // gives for the same case (`merge_session_state`), which an event
+            // without a state change no longer reaches.
+            sqlx::Error::Database(database) if database.code().as_deref() == Some("23503") => {
+                PostgresSessionError::InvalidScope
+            }
+            _ => storage_error(error),
+        })?;
     Ok(())
 }
 
@@ -2425,6 +2474,24 @@ fn bounded(value: &str, max_bytes: usize) -> bool {
     !value.is_empty() && value.len() <= max_bytes && !value.contains('\0')
 }
 
+/// Test-only: the rows of the event table this transaction has read so far
+/// (sequential and index fetches), from the transaction's own statistics.
+#[cfg(test)]
+async fn event_rows_read(
+    transaction: &mut Transaction<'_, Postgres>,
+) -> Result<i64, PostgresSessionError> {
+    sqlx::query_scalar::<_, i64>(
+        r"
+SELECT COALESCE(sum(COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0)), 0)::bigint
+FROM pg_stat_xact_user_tables
+WHERE relid = 'elitea_runtime.agent_session_events'::regclass
+        ",
+    )
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(storage_error)
+}
+
 fn storage_error(source: sqlx::Error) -> PostgresSessionError {
     match &source {
         sqlx::Error::Io(_)
@@ -2443,6 +2510,113 @@ fn storage_error(source: sqlx::Error) -> PostgresSessionError {
         _ => PostgresSessionError::StorageFailure { source },
     }
 }
+
+const INSERT_EVENT_SQL: &str = r"
+INSERT INTO elitea_runtime.agent_session_events (
+    tenant_id, resource_project_id, projection_project_id, capability_id,
+    session_family, definition_digest, thread_id, app_name, user_id,
+    session_id, event_id, event_ordinal, event_timestamp, event_payload,
+    writer_claim_id, writer_execution_id, writer_generation,
+    writer_claim_attempt, writer_lease_epoch
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+    $15, $16, $17, $18, $19
+)
+";
+
+const INSERT_EVENT_WITH_DIGEST_SQL: &str = r"
+INSERT INTO elitea_runtime.agent_session_events (
+    tenant_id, resource_project_id, projection_project_id, capability_id,
+    session_family, definition_digest, thread_id, app_name, user_id,
+    session_id, event_id, event_ordinal, event_timestamp, event_payload,
+    writer_claim_id, writer_execution_id, writer_generation,
+    writer_claim_attempt, writer_lease_epoch, payload_digest
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+    $15, $16, $17, $18, $19, $20
+)
+";
+
+const ALLOCATE_ORDINAL_SQL: &str = r"
+UPDATE elitea_runtime.agent_session_writers
+SET next_event_ordinal = next_event_ordinal + 1
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND session_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+  AND app_name = $8
+  AND user_id = $9
+  AND session_id = $10
+  AND next_event_ordinal < 9223372036854775807
+RETURNING next_event_ordinal - 1
+";
+
+/// [`ALLOCATE_ORDINAL_SQL`] and the count of the event (`$11` payload bytes),
+/// while the counters are exact for the ordinal being allocated. Every
+/// expression reads the row as it was before this statement.
+const ALLOCATE_COUNTED_ORDINAL_SQL: &str = r"
+UPDATE elitea_runtime.agent_session_writers
+SET next_event_ordinal = next_event_ordinal + 1,
+    event_count = CASE WHEN counted_through_ordinal = next_event_ordinal
+                       THEN event_count + 1 ELSE event_count END,
+    stored_bytes = CASE WHEN counted_through_ordinal = next_event_ordinal
+                        THEN stored_bytes + $11 ELSE stored_bytes END,
+    counted_through_ordinal = CASE WHEN counted_through_ordinal = next_event_ordinal
+                                   THEN next_event_ordinal + 1
+                                   ELSE counted_through_ordinal END
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND session_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+  AND app_name = $8
+  AND user_id = $9
+  AND session_id = $10
+  AND next_event_ordinal < 9223372036854775807
+RETURNING next_event_ordinal - 1
+";
+
+/// The stored event of an id, compared by its whole payload. `$14` is unused:
+/// both statements take the same 14 parameters.
+const EXACT_EXISTING_EVENT_SQL: &str = r"
+SELECT event_payload = $11 AND event_timestamp = $12 AND $14::bytea IS NOT NULL
+FROM elitea_runtime.agent_session_events
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND session_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+  AND app_name = $8
+  AND user_id = $9
+  AND session_id = $10
+  AND event_id = $13
+";
+
+/// The stored event of an id, compared by its digest when it has one (`$14`).
+const DIGEST_EXISTING_EVENT_SQL: &str = r"
+SELECT CASE WHEN payload_digest IS NULL THEN event_payload = $11
+            ELSE payload_digest = $14 END
+       AND event_timestamp = $12
+FROM elitea_runtime.agent_session_events
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND session_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+  AND app_name = $8
+  AND user_id = $9
+  AND session_id = $10
+  AND event_id = $13
+";
 
 const CURRENT_WRITER_SHARED_SQL: &str = r"
 SELECT writer.next_event_ordinal

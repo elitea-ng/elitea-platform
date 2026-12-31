@@ -41,6 +41,8 @@ var closedLabels = map[string][]string{
 	"gateway_credential_cache_hits_total":         nil,
 	"gateway_credential_cache_misses_total":       nil,
 	"gateway_credential_refusals_total":           {"code"},
+	// Issue #4851: the model rows hidden by an older row of one name.
+	"gateway_model_duplicate_names_total": nil,
 	// Issue #3515: the credential change events.
 	"gateway_credential_change_events_total": {"outcome"},
 	// Issue #3719: the plain-text credential rows the gateway selected.

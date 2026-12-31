@@ -33,6 +33,9 @@ COPY apps/elitea-web/scripts/brand-web.mjs ./scripts/
 COPY blueprints/ /build/blueprints/
 COPY scripts/blueprints/ /build/scripts/blueprints/
 COPY apps/elitea-web/scripts/vite-blueprints.mjs ./scripts/
+# The .gz files nginx serves with gzip_static (issue 4857): vite.config.ts's
+# elitea-precompress plugin.
+COPY apps/elitea-web/scripts/vite-precompress.mjs ./scripts/
 ARG ELITEA_BRAND=""
 ENV ELITEA_BRAND=${ELITEA_BRAND}
 # Vite's default publicDir — copied verbatim into dist/app. Holds the brand

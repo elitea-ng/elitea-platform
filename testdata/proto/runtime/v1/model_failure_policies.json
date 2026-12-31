@@ -32,6 +32,12 @@
     "retryable": false
   },
   {
+    "code": "MODEL_BUDGET_EXHAUSTED",
+    "public_code": "MODEL_PROVIDER_QUOTA_REFUSED",
+    "message": "The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.",
+    "retryable": false
+  },
+  {
     "code": "MODEL_REQUEST_REJECTED",
     "message": "The model service rejected this request. Check the selected model and its settings, or ask an administrator to inspect the execution logs.",
     "retryable": false

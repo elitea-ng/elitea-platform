@@ -1006,11 +1006,11 @@ func governanceSection() map[string]any {
 				"key":          "budget_period",
 				"type":         "string",
 				"title":        "Budget Period",
-				"description":  "The window over which the budget limit accumulates before resetting.",
+				"description":  "The window over which the budget limit accumulates before resetting. The gateway counts the calendar month (UTC), so the period is monthly.",
 				"path":         "budget.period",
 				"section":      "governance",
 				"default":      "monthly",
-				"enum":         []string{"daily", "weekly", "monthly", "yearly"},
+				"enum":         []string{"monthly"},
 				"visible_when": map[string]any{"field": "budget_is_unlimited", "value": false},
 			},
 			{

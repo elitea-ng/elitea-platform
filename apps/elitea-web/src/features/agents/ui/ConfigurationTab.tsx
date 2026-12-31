@@ -199,7 +199,6 @@ export function ConfigurationTab({
       <Box sx={errorContainerSx}>
         <Typography
           variant="labelMedium"
-          color="text.secondary"
         >
           {t('agents.configurationTab.loadError', 'Failed to load data! Please try refreshing the page.')}
         </Typography>
@@ -230,7 +229,7 @@ export function ConfigurationTab({
   return (
     <Grid
       sx={gridContainerSx}
-      columnSpacing="2rem"
+      columnSpacing={4}
       container
     >
       <Grid
@@ -281,10 +280,10 @@ const spinnerContainerSx: SxProps<Theme> = {
 };
 
 const gridContainerSx: SxProps<Theme> = {
-  paddingBottom: '1.5rem',
-  paddingTop: '0.75rem',
-  paddingRight: '1.5rem',
-  paddingLeft: '1.5rem',
+  paddingBottom: 3,
+  paddingTop: 1.5,
+  paddingRight: 3,
+  paddingLeft: 3,
   height: '100%',
 };
 
@@ -297,7 +296,7 @@ const rightGridItemSx: SxProps<Theme> = {
   height: '100%',
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.75rem',
+  gap: 1.5,
 };
 
 const historyButtonRowSx: SxProps<Theme> = {

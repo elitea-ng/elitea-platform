@@ -78,7 +78,8 @@ declare module '@mui/material/styles' {
    * the brand curve, from `MOTION_TOKENS` (see buildTheme.ts). Read them as
    * `theme.vars.brandMotion.*`: the variable is 0 under reduced motion. The
    * plain `theme.brandMotion.*` is not, so `Theme` does not declare it and a
-   * read of it is a type error.
+   * read of it is a type error. A transition of 0 s fires no `transitionend`:
+   * do not wait for that event to unmount a part or to move the focus.
    */
   interface BrandMotion {
     fast: string;
