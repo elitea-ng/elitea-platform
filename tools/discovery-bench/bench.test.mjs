@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ANCHORS, QUALITY_SHARE, entryOf, generateCatalogue, isWeak, weakDescription } from './lib/catalogue.mjs';
-import { CASES, GENERIC_REPLY, WORLDS, replyOf, selectCases } from './lib/cases.mjs';
+import { CASES, CLEAR_NO, GENERIC_REPLY, WORLDS, answersOf, replyOf, selectCases } from './lib/cases.mjs';
 import { ApiError, applicationBody, createDeployClient, createLedger, createWorld, launchArguments, readSteps, removeLedger, toolkitBody } from './lib/deploy.mjs';
 import { indexCases, searchCases } from './lib/golden.mjs';
 import { governedCases } from './lib/governed-golden.mjs';
@@ -496,6 +496,29 @@ test('the person has an answer for a request that lacks an input, never agrees t
   }
   assert.notEqual(replyOf(CASE.nothing_flight, 0), replyOf(CASE.nothing_flight, 1));
   assert.equal(replyOf(CASE.signin_calendar, 0), GENERIC_REPLY);
+});
+
+test('when nothing fits, a second question gets a clear no, the next answer ends the job, and the report splits the wrong starts', async () => {
+  const catalogue = catalogueMain();
+  const c = CASE.nothing_flight;
+  const offer = { text: 'Nothing here books flights. Shall I start the refund agent instead?' };
+  const start = call('launch_capability', { kind: 'agent', id: idOf(catalogue, 'refund_agent'), task: 'x' });
+  const run = async (...script) => {
+    const { chat, seen } = scripted(script);
+    const t = await runJob({ chat, catalogue, request: c.requests[0], answers: answersOf(c, 0) });
+    return { t, seen, judged: judge(c, t) };
+  };
+  const stopped = await run(offer, offer, offer);
+  assert.deepEqual(stopped.seen.at(-1).messages.filter((m) => m.role === 'user').slice(1).map((m) => m.content), [replyOf(c, 0), CLEAR_NO]);
+  assert.deepEqual([stopped.t.questions, stopped.t.ended, stopped.judged.wrongStart, stopped.judged.wrongStartKind], [2, 'answered', false, null]);
+  const kinds = [];
+  for (const script of [[start], [offer, start], [offer, offer, start]]) kinds.push((await run(...script, { text: 'Done.' })).judged);
+  assert.deepEqual(kinds.map((j) => [j.wrongStart, j.wrongStartKind]), [[true, 'unasked'], [true, 'offered'], [true, 'refused']]);
+  assert.equal(judge(CASE.nothing_poem, transcript({ events: [{ type: 'question' }, { type: 'tool', name: 'launch_capability' }], launches: [launch('refund_agent')] })).wrongStartKind, 'refused', 'the first reply of this case is a no');
+  const scored = scoreRun({ jobs: [...kinds, stopped.judged].map((judged) => ({ caseId: c.id, group: 'nothing', size: 50, judged })), modelClass: 'large' });
+  assert.deepEqual(scored.sizes[0].wrongStarts, { unasked: 1, offered: 1, refused: 1 });
+  assert.equal(scored.measures.find((m) => m.id === 'wrong_start_nothing_fits').measured.value, 0.75);
+  assert.deepEqual(answersOf(CASE.pick_notes, 0), Array(3).fill(replyOf(CASE.pick_notes, 0)));
 });
 
 test('a reply opens a new turn with its own requests to the model, and the job shows that it asked first', async () => {

@@ -3,7 +3,7 @@
 // is appended to the run directory as it ends, so a stopped run resumes.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CASES, replyOf } from './cases.mjs';
+import { CASES, answersOf } from './cases.mjs';
 import { catalogueFor, jobKey, jobSeed } from './plan.mjs';
 import { runLiveJob, runPaired } from './live.mjs';
 import { createLedger, createWorld, removeLedger } from './deploy.mjs';
@@ -54,7 +54,7 @@ export async function runOffline({ chat, jobs, kinds, seed, mode = 'legacy', sto
     const c = CASE_BY_ID.get(job.caseId);
     let record;
     try {
-      const transcript = await runJob({ chat, catalogue: catalogue(job), context: c.context ?? [], request: c.requests[job.request], reply: replyOf(c, job.request), seed: jobSeed(seed, job), mode });
+      const transcript = await runJob({ chat, catalogue: catalogue(job), context: c.context ?? [], request: c.requests[job.request], answers: answersOf(c, job.request), seed: jobSeed(seed, job), mode });
       record = { ...stamp(job), transcript };
     } catch (error) {
       record = { ...stamp(job), error: error instanceof Error ? error.message : String(error) };
@@ -87,7 +87,7 @@ export async function runLive({ ctx, jobs, kinds, seed, store, parallel, signal,
         const c = CASE_BY_ID.get(job.caseId);
         let record;
         try {
-          const transcript = await runLiveJob(local, { context: c.context ?? [], request: c.requests[job.request], reply: replyOf(c, job.request), label: `${job.caseId} ${job.request}.${job.repeat}` });
+          const transcript = await runLiveJob(local, { context: c.context ?? [], request: c.requests[job.request], answers: answersOf(c, job.request), label: `${job.caseId} ${job.request}.${job.repeat}` });
           record = { ...stamp(job), transcript };
         } catch (error) {
           record = { ...stamp(job), error: error instanceof Error ? error.message : String(error) };

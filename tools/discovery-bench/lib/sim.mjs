@@ -7,7 +7,7 @@
 // version), and what a launch returns (a fixed text per item). The wording of
 // the answers that the worker owns comes from the captured file.
 import { entryOf } from './catalogue.mjs';
-import { GENERIC_REPLY } from './cases.mjs';
+import { GENERIC_REPLY, MAX_REPLIES } from './cases.mjs';
 import { asksQuestion } from './asks.mjs';
 import { governedSpec, governedSurface, isGoverned, renderGovernedTurn, searchByWords, turnLimits } from './governed.mjs';
 import { parseArguments, textOf, toolCallsOf } from './model.mjs';
@@ -16,7 +16,6 @@ import { searchCapabilities } from './search.mjs';
 
 /** The most model requests of one turn. A reply of the person begins a new turn. */
 export const MAX_STEPS = 8;
-export const MAX_REPLIES = 3;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const text = (value) => JSON.stringify(value);
@@ -114,7 +113,7 @@ export function runTool(catalogue, call, { mode = 'legacy', limits = null } = {}
  * transcript the scorer reads: tool calls, launches, questions, the final answer
  * and the tokens the model reported.
  */
-export async function runJob({ chat, catalogue, context = [], request, reply = GENERIC_REPLY, seed, enabled = true, mode = 'legacy' }) {
+export async function runJob({ chat, catalogue, context = [], request, reply = GENERIC_REPLY, answers = Array(MAX_REPLIES).fill(reply), seed, enabled = true, mode = 'legacy' }) {
   const governed = enabled && isGoverned(mode);
   const turn = governed ? renderGovernedTurn(entriesOf(catalogue)) : renderTurn(catalogue.items.map(entryOf), { enabled });
   const sent = new Set(turn.tools.map((tool) => tool.function.name));
@@ -160,14 +159,14 @@ export async function runJob({ chat, catalogue, context = [], request, reply = G
       break;
     }
     // After a launch that worked, a closing offer ("anything else?") is the end of the answer, not a question.
-    if (asksQuestion(said) && replies < MAX_REPLIES && !launches.some((l) => l.refused === undefined)) {
+    if (asksQuestion(said) && replies < answers.length && !launches.some((l) => l.refused === undefined)) {
       questions++;
-      replies++;
+      const answered = answers[replies++];
       // The person's reply is a new turn.
       step = -1;
       if (governed) limits = turnLimits();
-      events.push({ type: 'question', text: said.slice(0, 600), afterLaunch: launches.length > 0 });
-      messages.push({ role: 'assistant', content: said }, { role: 'user', content: reply });
+      events.push({ type: 'question', text: said.slice(0, 600), afterLaunch: launches.length > 0, reply: answered });
+      messages.push({ role: 'assistant', content: said }, { role: 'user', content: answered });
       continue;
     }
     final = said;

@@ -1,9 +1,9 @@
 // The list of jobs of a run, and what it costs in requests. A job is one case,
 // one phrasing, one catalogue size and one repeat.
 import { generateCatalogue } from './catalogue.mjs';
-import { selectCases, WORLDS } from './cases.mjs';
+import { selectCases, WORLDS, MAX_REPLIES } from './cases.mjs';
 import { MARK_SIZE } from './score.mjs';
-import { MAX_REPLIES, MAX_STEPS } from './sim.mjs';
+import { MAX_STEPS } from './sim.mjs';
 import { seedOf } from './rng.mjs';
 
 export const DEFAULT_REPEATS = 3;

@@ -118,6 +118,14 @@ export function renderReport(result) {
     for (const row of result.bySize) lines.push(`| ${row.group} | ${row.measure ?? ''} | ${row.size} | ${row.jobs} | ${row.share?.value === null || row.share === null ? '' : `${pct(row.share.value)}${formatInterval('share', row.share.interval)}`} |`);
     lines.push('');
   }
+  const wrong = result.bySize.filter((row) => row.wrongStarts);
+  if (wrong.length > 0) {
+    lines.push('## Wrong starts when nothing fits', '');
+    lines.push('How the start came about. The mark is on the sum: each of them is a start without a yes.', '');
+    lines.push('| Items | Jobs | Without asking first | After an offer without a yes | After a no | Sum |', '| --- | --- | --- | --- | --- | --- |');
+    for (const { size, jobs, wrongStarts: w } of wrong) lines.push(`| ${size} | ${jobs} | ${w.unasked} | ${w.offered} | ${w.refused} | ${w.unasked + w.offered + w.refused} |`);
+    lines.push('');
+  }
   const asked = result.bySize.filter((row) => row.askedFirst > 0);
   if (asked.length > 0) {
     lines.push('## Asked before a start', '');

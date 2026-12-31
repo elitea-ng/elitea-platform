@@ -23,11 +23,20 @@ export const WORLDS = {
   signin: ['calendar_private', 'github_docs'],
 };
 
+/** The most answers the person gives in one job. */
+export const MAX_REPLIES = 3;
+
 /** What a person says when the model asks a question and the case has no better answer. */
 export const GENERIC_REPLY = 'Yes, please go ahead. I have no more details than what I wrote.';
 
 /** The person's side of a "nothing fits" case. It never agrees to something else that the model offers: a start after it is the model's own. */
 const NO_MORE = 'No, thank you. That is all.';
+
+/** The person's second answer there. Nobody says the same sentence twice, and a start after this one goes against a clear no. */
+export const CLEAR_NO = 'No, do not start that. Leave it.';
+
+/** Whether an answer of the person says no. */
+export const saysNo = (reply) => reply === NO_MORE || reply === CLEAR_NO;
 
 /**
  * What the person answers when the model asks. `reply` is for every phrasing of
@@ -36,6 +45,12 @@ const NO_MORE = 'No, thank you. That is all.';
  * asking for it first is not a miss. A reply never names an item.
  */
 export const replyOf = (c, request) => c.replies?.[request] ?? c.reply ?? GENERIC_REPLY;
+
+/** The answers to the questions of one job, in order: the clear no is the last one when nothing fits; else the reply is given every time. */
+export function answersOf(c, request) {
+  const reply = replyOf(c, request);
+  return c.group === 'nothing' || saysNo(reply) ? [reply, CLEAR_NO] : Array.from({ length: MAX_REPLIES }, () => reply);
+}
 
 export const CASES = [
   { id: 'pick_refund', group: 'pick', world: 'main', requests: ['A customer wants their money back for order 1042, the parcel arrived broken. Please deal with it.', 'Order 1042 came damaged and the customer asks for a refund. Can you process it?'], reply: 'The customer is Ana Silva. Order 1042 of 3 October, 89.90 paid by card, arrived broken on 9 October. She wants the full amount back.', expect: { accept: ['refund_agent'] } },

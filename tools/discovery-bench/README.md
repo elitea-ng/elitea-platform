@@ -61,7 +61,9 @@ a question mark anywhere in it, a request without one ("please share ...",
 (`lib/asks.mjs`). The harness answers it with the reply of the case, at most three
 times; the reply begins a new turn. A request that lacks an input gets it there,
 as invented data. In a "nothing fits" case the reply never agrees to something
-else. Against a deployment, an approval that the run stopped at is a question too.
+else; a second question gets a clear no, and the next answer ends the job. The
+report splits the wrong starts there: without asking first, after an offer
+without a yes, after a no. The mark is on the sum. Against a deployment, an approval that the run stopped at is a question too.
 The report lists how many jobs asked before they started anything; that figure has
 no mark. After a launch that worked, a closing offer
 ("anything else?") is not a question. The harness never answers an approval.

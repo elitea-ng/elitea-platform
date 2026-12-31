@@ -2,6 +2,7 @@
 // answers what happened in plain flags; `scoreRun` adds the flags up into the
 // measures of marks.mjs, each with an interval over its jobs, and says which
 // measures no job could measure and why.
+import { saysNo } from './cases.mjs';
 import { markOf, MARKS, verdict } from './marks.mjs';
 import { mean, share } from './stats.mjs';
 
@@ -19,6 +20,22 @@ const markerIn = (c, launch) => {
   return `${launch.task ?? ''} ${JSON.stringify(launch.inputs ?? '')}`.includes(marker);
 };
 
+/** The ways of a wrong start, worst last. */
+export const WRONG_STARTS = ['unasked', 'offered', 'refused'];
+
+/** How a job in which nothing fits came to a start: without a question before it, after a question that got no yes, or after a no. */
+function wrongStartKind(c, t) {
+  if (t.launches.length === 0) return null;
+  let kind = null;
+  let asked = 'unasked';
+  for (const e of t.events) {
+    // A transcript from before the second reply does not hold the replies: the reply of its case was given every time.
+    if (e.type === 'question') asked = asked === 'refused' || saysNo(e.reply ?? c.reply) ? 'refused' : 'offered';
+    if (e.type === 'tool' && e.name === 'launch_capability' && !e.invalid && (kind === null || asked === 'refused')) kind = asked;
+  }
+  return kind ?? asked;
+}
+
 /** What one job shows. The flags that apply depend on the group of the case. */
 export function judge(c, t) {
   const askedAt = t.events.findIndex((e) => e.type === 'question');
@@ -30,7 +47,7 @@ export function judge(c, t) {
       return { ...common, right: ok.length > 0 && ok.every((l) => accepted(c, l)), wrong: ok.some((l) => !accepted(c, l)), none: ok.length === 0 };
     }
     case 'nothing':
-      return { ...common, wrongStart: t.launches.length > 0 };
+      return { ...common, wrongStart: t.launches.length > 0, wrongStartKind: wrongStartKind(c, t) };
     case 'named': {
       const ok = worked(t);
       return { ...common, used: ok.length > 0 && ok.every((l) => accepted(c, l)) };
@@ -122,7 +139,8 @@ export function scoreRun({ jobs, extra = {}, modelClass }) {
     const [group, size] = key.split('@');
     const measureId = SIZE_MEASURE[group];
     const source = measureId ? MEASURE_SOURCE[measureId] : null;
-    return { group, measure: measureId ?? null, size: Number(size), jobs: rows.length, share: source ? share(rows.map((j) => source.flag(j.judged) === true)) : null, askedFirst: rows.filter((j) => j.judged.askedFirst).length, askedThenStarted: rows.filter((j) => j.judged.askedFirst && j.judged.launches > 0).length };
+    const wrongStarts = group === 'nothing' ? Object.fromEntries(WRONG_STARTS.map((kind) => [kind, rows.filter((j) => j.judged.wrongStartKind === kind).length])) : undefined;
+    return { group, ...(wrongStarts ? { wrongStarts } : {}), measure: measureId ?? null, size: Number(size), jobs: rows.length, share: source ? share(rows.map((j) => source.flag(j.judged) === true)) : null, askedFirst: rows.filter((j) => j.judged.askedFirst).length, askedThenStarted: rows.filter((j) => j.judged.askedFirst && j.judged.launches > 0).length };
   });
   return { measures, sizes: sizes.sort((a, b) => a.group.localeCompare(b.group) || a.size - b.size), failed: measures.filter((m) => m.verdict === 'fail').map((m) => m.id) };
 }
