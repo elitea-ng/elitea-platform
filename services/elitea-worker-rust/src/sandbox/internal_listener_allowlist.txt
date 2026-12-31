@@ -55,13 +55,11 @@ site | src/sandbox/service.rs | .add_service( | 1
 site | src/sandbox/service.rs | serve_with_incoming | 1
 site | src/sandbox/service.rs | TcpListenerStream | 1
 site | src/sandbox/service.rs | sandbox_supervisor_service_server | 1
-site | src/sandbox/browser_session_profile.rs | TcpListener::bind | 1
 site | src/sandbox/browser_session_profile.rs | Server::builder | 1
 site | src/sandbox/browser_session_profile.rs | .add_service( | 1
 site | src/sandbox/browser_session_profile.rs | serve_with_incoming | 1
 site | src/sandbox/browser_session_profile.rs | TcpListenerStream | 1
 site | src/sandbox/browser_session_service.rs | browser_session_service_server | 1
-site | src/sandbox/workspace_run_profile.rs | TcpListener::bind | 1
 site | src/sandbox/workspace_run_profile.rs | Server::builder | 1
 site | src/sandbox/workspace_run_profile.rs | .add_service( | 1
 site | src/sandbox/workspace_run_profile.rs | serve_with_incoming | 1
