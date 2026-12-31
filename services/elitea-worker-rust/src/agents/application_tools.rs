@@ -5243,26 +5243,8 @@ pub(crate) async fn materialize_application_tools(
                 continue;
             }
             Ok(AssembledApplication::Built(application)) => application,
-            Err(error) if is_composition_size(&error) && selected_aliases.is_none() => {
-                if state.skipped.len() < MAX_SKIPPED_APPLICATION_CHILDREN {
-                    state.skipped.push(SkippedApplicationChild {
-                        agent_type: crate::toolkits::bounded_label(&agent_type),
-                        name: crate::toolkits::bounded_label(&alias),
-                        too_large: true,
-                        suspended: false,
-                    });
-                }
-                continue;
-            }
-            Err(error) if is_suspended_child(&error) && selected_aliases.is_none() => {
-                if state.skipped.len() < MAX_SKIPPED_APPLICATION_CHILDREN {
-                    state.skipped.push(SkippedApplicationChild {
-                        agent_type: crate::toolkits::bounded_label(&agent_type),
-                        name: crate::toolkits::bounded_label(&alias),
-                        too_large: false,
-                        suspended: true,
-                    });
-                }
+            Err(error) if selected_aliases.is_none() && can_be_left_out(&error) => {
+                state.leave_out(&alias, &agent_type, &error);
                 continue;
             }
             Err(error) => return Err(error),
@@ -5348,6 +5330,18 @@ struct ApplicationAssemblyState<'a> {
 }
 
 impl ApplicationAssemblyState<'_> {
+    /// Names an attached agent that the run goes on without, and why.
+    fn leave_out(&mut self, alias: &str, agent_type: &str, error: &NativeAgentAssemblyError) {
+        if self.skipped.len() < MAX_SKIPPED_APPLICATION_CHILDREN {
+            self.skipped.push(SkippedApplicationChild {
+                agent_type: crate::toolkits::bounded_label(agent_type),
+                name: crate::toolkits::bounded_label(alias),
+                too_large: is_composition_size(error),
+                suspended: is_suspended_child(error),
+            });
+        }
+    }
+
     fn build(&mut self, reference: ApplicationReference, tier: usize) -> ApplicationFuture<'_> {
         Box::pin(async move {
             let identity = reference.identity;
@@ -6363,6 +6357,11 @@ pub(crate) fn is_suspended_child(error: &NativeAgentAssemblyError) -> bool {
     error
         .cause()
         .is_some_and(|cause| cause.code() == SUSPENDED_CHILD_CODE)
+}
+
+/// Whether a run goes on without the attached agent that failed with `error`.
+fn can_be_left_out(error: &NativeAgentAssemblyError) -> bool {
+    is_composition_size(error) || is_suspended_child(error)
 }
 
 /// The assembly error of a failed read of a sub-agent's definition: a
