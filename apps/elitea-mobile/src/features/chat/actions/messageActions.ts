@@ -4,7 +4,7 @@ import type { ChatMessage } from '@/features/chat/messageModel';
  * What the message actions sheet offers for one message (long-press, or the
  * "More" button under it). Pure: the screen passes what the workspace allows.
  *
- * - Copy, Copy code and Share need `allow_share_out` (client contract 1.3
+ * - Copy, Copy code, Select text and Share need `allow_share_out` (client contract 1.3
  *   policy; on by default, an enterprise admin can turn it off). With it off
  *   the sheet says why instead of offering them.
  * - Like / Dislike (with an optional comment) need client contract 1.3 and a
@@ -16,7 +16,7 @@ import type { ChatMessage } from '@/features/chat/messageModel';
  *   question or an answer: persisted, not streaming, not waiting for the user.
  */
 
-export type MessageActionKey = 'copy' | 'copy_text' | 'copy_code' | 'share' | 'read_aloud' | 'like' | 'dislike' | 'regenerate' | 'fork';
+export type MessageActionKey = 'copy' | 'copy_text' | 'copy_code' | 'select_text' | 'share' | 'read_aloud' | 'like' | 'dislike' | 'regenerate' | 'fork';
 
 export interface CodeBlock {
   /** The fence's info string (`python`), or null. */
@@ -91,7 +91,7 @@ export function planActions(message: Pick<ChatMessage, 'role' | 'text' | 'id' | 
     actions.push('copy');
     if (message.role === 'assistant') actions.push('copy_text');
     if (blocks.length > 0) actions.push('copy_code');
-    actions.push('share');
+    actions.push('select_text', 'share');
   }
   if (hasText && context.canSpeak) actions.push('read_aloud');
   const rateable = message.role === 'assistant' && message.id !== null && !message.isStreaming && context.contract13 && context.online;

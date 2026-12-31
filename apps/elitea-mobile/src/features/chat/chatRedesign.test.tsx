@@ -112,7 +112,7 @@ describe('answers and the live reply', () => {
     expect(screen.getByLabelText('You: Hello')).toBeTruthy();
   });
 
-  it('thinking: the typing dots and "Thinking…" for screen readers; streaming: the caret', async () => {
+  it('thinking: the typing dots and "Thinking…" for screen readers; streaming: the text', async () => {
     const view = await render(
       <LiveReply live={sampleLive('thinking')} author="Research" onRetry={jest.fn()} onReconnect={jest.fn()} onDismiss={jest.fn()} onOpenTool={jest.fn()} usageAvailable />,
     );
@@ -121,7 +121,7 @@ describe('answers and the live reply', () => {
     await view.rerender(
       <LiveReply live={sampleLive('streaming')} author="Research" onRetry={jest.fn()} onReconnect={jest.fn()} onDismiss={jest.fn()} onOpenTool={jest.fn()} usageAvailable />,
     );
-    expect(screen.getByTestId('streaming-caret', { includeHiddenElements: true })).toBeTruthy();
+    expect(await screen.findByText(/The Android/)).toBeTruthy();
     expect(screen.queryByText('Thinking…')).toBeNull();
   });
 

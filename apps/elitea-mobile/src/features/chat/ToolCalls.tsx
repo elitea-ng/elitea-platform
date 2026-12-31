@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-n
 
 import { DefaultAvatarGlyph } from '@/features/chat/DefaultAvatarGlyph';
 import { FONT_SCALE } from '@/constants/typeScale';
-import type { ToolStep } from '@/features/chat/toolActivity';
+import { isWebToolkitName, toolWords, type ToolStep } from '@/features/chat/toolActivity';
 import { useDesign } from '@/design/DesignProvider';
 import { Icon, pressedOverlay, ripple, Text, uiPlatform, type IconName, type TextTone } from '@/ui';
 
@@ -23,7 +23,8 @@ const SAVED_CHILD_TOOL_NAME = /^elitea_agent_(?:[0-9a-f]{24}|\d+_v_\d+)$/;
 /**
  * "<toolkit> · <tool>". The frames' `metadata.display_name` is the TOOLKIT's
  * display name (the SDK sets it per toolkit), so it names the toolkit when
- * present; the tool is always named by `tool_name`, as the web app does.
+ * present; the tool is always named by `tool_name`, as the web app does. The web toolkit's
+ * tools read as words ("Web search"), without the toolkit's name in front.
  */
 export function toolLabel(step: Pick<ToolStep, 'name' | 'displayName' | 'toolkit'> & Partial<Pick<ToolStep, 'inputs' | 'output'>>): string {
   const byModel = modelLoadedSkill(step);
@@ -34,7 +35,9 @@ export function toolLabel(step: Pick<ToolStep, 'name' | 'displayName' | 'toolkit
   // #4019: a saved child agent is called by its selector
   // (`elitea_agent_<24 hex digits>`), an internal id: name the agent.
   if (SAVED_CHILD_TOOL_NAME.test(step.name)) return `Agent: ${toolkit ?? 'saved agent'}`;
-  return toolkit ? `${toolkit} · ${step.name}` : step.name;
+  const words = toolWords(step.name);
+  const tool = words?.label ?? step.name;
+  return toolkit && !(words && isWebToolkitName(toolkit)) ? `${toolkit} · ${tool}` : tool;
 }
 
 /** A JSON object out of a step's text, or null. */

@@ -57,8 +57,8 @@ const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
-    padding: '1.5rem',
+    gap: 1,
+    padding: 3,
     maxWidth: '50rem',
     width: '100%',
   },

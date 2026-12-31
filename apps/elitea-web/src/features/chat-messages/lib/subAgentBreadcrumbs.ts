@@ -33,6 +33,20 @@ function rootIdentity(root: AgentPathTier): string {
   return root.call_id || JSON.stringify([ROOT_SCOPE, root.name, root.sibling_ordinal]);
 }
 
+function compareTierEntries(
+  [idA, tierA]: readonly [string, AgentPathTier],
+  [idB, tierB]: readonly [string, AgentPathTier],
+): number {
+  const ordinalA = tierA.sibling_ordinal || Number.MAX_SAFE_INTEGER;
+  const ordinalB = tierB.sibling_ordinal || Number.MAX_SAFE_INTEGER;
+  return ordinalA - ordinalB || idA.localeCompare(idB);
+}
+
+function tierRankMap(group: Map<string, AgentPathTier>): Map<string, number> {
+  const ordered = [...group.entries()].sort(compareTierEntries);
+  return new Map(ordered.map(([identity], index) => [identity, index + 1]));
+}
+
 function rootOrdinals(entries: readonly BreadcrumbEntry[]): Map<string, Map<string, number>> {
   const rootsByName = new Map<string, Map<string, AgentPathTier>>();
   for (const { agentPath } of entries) {
@@ -45,14 +59,49 @@ function rootOrdinals(entries: readonly BreadcrumbEntry[]): Map<string, Map<stri
   }
   const result = new Map<string, Map<string, number>>();
   rootsByName.forEach((roots, name) => {
-    const ordered = [...roots.entries()].sort(([idA, tierA], [idB, tierB]) => {
-      const ordinalA = tierA.sibling_ordinal || Number.MAX_SAFE_INTEGER;
-      const ordinalB = tierB.sibling_ordinal || Number.MAX_SAFE_INTEGER;
-      return ordinalA - ordinalB || idA.localeCompare(idB);
-    });
-    result.set(name, new Map(ordered.map(([identity], index) => [identity, index + 1])));
+    result.set(name, tierRankMap(roots));
   });
   return result;
+}
+
+function fanoutGroupKey(prefix: readonly AgentPathTier[], name: string): string {
+  const scope = prefix.map((tier) => [tier.name, rootIdentity(tier)]);
+  return JSON.stringify([scope, name]);
+}
+
+function isFanoutCallId(callId: unknown): callId is string {
+  return typeof callId === 'string' && callId.startsWith('fo1_');
+}
+
+function fanoutChildOrdinals(entries: readonly BreadcrumbEntry[]): Map<string, Map<string, number>> {
+  const groups = new Map<string, Map<string, AgentPathTier>>();
+  for (const { agentPath } of entries) {
+    for (let index = 1; index < agentPath.length; index += 1) {
+      const tier = agentPath[index];
+      if (!tier || !isFanoutCallId(tier.call_id)) continue;
+      const key = fanoutGroupKey(agentPath.slice(0, index), tier.name);
+      const group = groups.get(key) ?? new Map<string, AgentPathTier>();
+      groups.set(key, group);
+      if (!group.has(tier.call_id)) group.set(tier.call_id, tier);
+    }
+  }
+  const result = new Map<string, Map<string, number>>();
+  groups.forEach((group, key) => {
+    result.set(key, tierRankMap(group));
+  });
+  return result;
+}
+
+function formatChildTier(
+  tier: AgentPathTier,
+  prefix: readonly AgentPathTier[],
+  fanoutOrdinals: Map<string, Map<string, number>>,
+): string {
+  if (!isFanoutCallId(tier.call_id)) return tier.name;
+  const ranks = fanoutOrdinals.get(fanoutGroupKey(prefix, tier.name));
+  if (!ranks || ranks.size <= 1) return tier.name;
+  const rank = ranks.get(tier.call_id) ?? 1;
+  return `${tier.name} (${rank})`;
 }
 
 /** `instanceKey → label` for every entry with a non-empty path. */
@@ -60,7 +109,9 @@ export function computeBreadcrumbs(
   entries: readonly BreadcrumbEntry[],
   contextEntries: readonly BreadcrumbEntry[] = [],
 ): Map<string, string> {
-  const ordinals = rootOrdinals([...entries, ...contextEntries]);
+  const allEntries = [...entries, ...contextEntries];
+  const ordinals = rootOrdinals(allEntries);
+  const fanoutOrdinals = fanoutChildOrdinals(allEntries);
   const result = new Map<string, string>();
   for (const { instanceKey, agentPath } of entries) {
     const root = agentPath[0];
@@ -68,7 +119,10 @@ export function computeBreadcrumbs(
     const roots = ordinals.get(root.name);
     const ordinal = roots?.get(rootIdentity(root)) ?? 1;
     const head = roots && roots.size > 1 ? `${root.name} (${ordinal})` : root.name;
-    result.set(instanceKey, [head, ...agentPath.slice(1).map((tier) => tier.name)].join(BREADCRUMB_SEPARATOR));
+    const tail = agentPath.slice(1).map((tier, offset) =>
+      formatChildTier(tier, agentPath.slice(0, offset + 1), fanoutOrdinals),
+    );
+    result.set(instanceKey, [head, ...tail].join(BREADCRUMB_SEPARATOR));
   }
   return result;
 }

@@ -265,17 +265,14 @@ func (repo *ExecutionChildScopesRepository) prepareSavedChildRegistrationTx(ctx 
 			return scope.OwningDefinition{}, scope.Wire{}, err
 		}
 		// M1 / SEC-PR2-01: enforce ancestor MemberPath allowance across all kinds,
-		// require node allowance for graph/fan-out kinds, restrict nested
-		// agent_native registrations strictly to non-pipeline parents, and
-		// restrict nested orchestrator_launch strictly to orchestrator_launch parents.
+		// require node allowance for graph/fan-out kinds, and restrict nested
+		// orchestrator_launch strictly to orchestrator_launch parents.
 		if !parentMemberPathAllowed(parent) {
 			return scope.OwningDefinition{}, scope.Wire{}, scope.ErrDenied
 		}
 		switch request.Family.Kind {
 		case "agent_native":
-			if isPipeline, ok := savedChildIsPipeline(parent.PreRedemptionVersion); !ok || isPipeline {
-				return scope.OwningDefinition{}, scope.Wire{}, scope.ErrDenied
-			}
+			// Enforced unconditionally below for both root and nested parents.
 		case "orchestrator_launch":
 			if parent.Family.Kind != "orchestrator_launch" || parent.Family.DelegatedLaunch == nil || parent.MemberPath != "" {
 				return scope.OwningDefinition{}, scope.Wire{}, scope.ErrDenied
@@ -284,6 +281,11 @@ func (repo *ExecutionChildScopesRepository) prepareSavedChildRegistrationTx(ctx 
 			if !parent.AllowsNode(request.Family.NodeID) {
 				return scope.OwningDefinition{}, scope.Wire{}, scope.ErrDenied
 			}
+		}
+	}
+	if request.Family.Kind == "agent_native" {
+		if isPipeline, ok := savedChildIsPipeline(parent.PreRedemptionVersion); !ok || isPipeline {
+			return scope.OwningDefinition{}, scope.Wire{}, scope.ErrDenied
 		}
 	}
 	if parent.ThreadID != request.Family.ParentThreadID {
@@ -311,7 +313,7 @@ func (repo *ExecutionChildScopesRepository) prepareSavedChildRegistrationTx(ctx 
 			scope.Digest([]byte(receipt.BatchEventID)) != request.Family.OriginalBatchSHA256 ||
 			receipt.Ordinal != request.Family.Ordinal ||
 			receipt.ArgumentsSHA256 != request.Family.InputSHA256 ||
-			request.Family.ChildThreadID != scope.OrchestratorLaunchChildThread(parent.ThreadID, receipt.LaunchID, receipt.DigestSHA256) ||
+			!validOrchestratorLaunchChildThread(parent.ThreadID, receipt, request.Family.ChildThreadID) ||
 			int(receipt.Depth)+maxRequestedMemberDepth(request.Members) > scope.MaxMemberPathTiers {
 			return scope.OwningDefinition{}, scope.Wire{}, scope.ErrDenied
 		}
@@ -659,9 +661,9 @@ func verifyCapturedSavedToolFamily(root, parent scope.OwningDefinition, family s
 	if family.ChildThreadID == expectedStatic {
 		return nil
 	}
-	// Fan-out member Agent calling a saved pipeline tool runs on a durable
-	// `/pt1:` nested thread derived from the member Agent's thread + lineage.
-	if family.Kind == "agent_native" && parent.ThreadID != root.ThreadID {
+	// Root and fan-out member Agents calling a saved pipeline tool run on a
+	// durable `/pt1:` nested thread derived from the Agent's thread + lineage.
+	if family.Kind == "agent_native" {
 		expectedDurable := durableToolPipelineThread(parent.ThreadID, lineage.Batch, lineage.Ordinal, lineage.Call, lineage.Tool, lineage.Arguments)
 		if family.ChildThreadID == expectedDurable {
 			return nil

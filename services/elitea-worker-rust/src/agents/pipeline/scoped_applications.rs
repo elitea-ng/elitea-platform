@@ -684,21 +684,54 @@ pub(crate) fn checkpoint_thread_for_event(
     catalog: &PipelineCheckpointCatalog,
     event: &Event,
 ) -> Result<Option<String>, NativeAgentAssemblyError> {
-    let Some(receipt) = scope_for_catalog(root, catalog, event)? else {
-        return Ok(None);
-    };
-    let activation = receipt.activation;
-    let revision = if activation.scope.graph_path.is_empty() {
-        catalog.root.as_ref()
-    } else {
-        catalog.descendants.get(&activation.scope.graph_path)
-    };
-    if revision != activation.scope.saved_revision.as_ref()
-        || activation.scope.thread(root) != activation.checkpoint_thread_id
-    {
+    checkpoint_thread_for_event_with_registry(root, catalog, event, None)
+}
+
+/// Registry-aware variant of [`checkpoint_thread_for_event`] that accepts
+/// exact dynamic `p1:`/`m1:` branch descendants proven by `registry`.
+pub(crate) fn checkpoint_thread_for_event_with_registry(
+    root: &str,
+    catalog: &PipelineCheckpointCatalog,
+    event: &Event,
+    registry: Option<&crate::agents::graph::tool_pipeline_threads::ToolPipelineThreads>,
+) -> Result<Option<String>, NativeAgentAssemblyError> {
+    let scopes = event_scopes(event)?;
+    let had_scope = !scopes.is_empty();
+    let mut selected = None;
+    let mut family_roots = Vec::new();
+    if catalog.root.is_some() {
+        family_roots.push(root.to_owned());
+    }
+    for path in catalog.descendants.keys() {
+        family_roots.push(format!("{root}/{path}"));
+    }
+    for scope in scopes {
+        let activation = &scope.activation;
+        let revision = if activation.scope.graph_path.is_empty() {
+            catalog.root.as_ref()
+        } else {
+            catalog.descendants.get(&activation.scope.graph_path)
+        };
+        let matches_static = revision == activation.scope.saved_revision.as_ref()
+            && activation.scope.thread(root) == activation.checkpoint_thread_id;
+        let matches_dynamic = !matches_static
+            && registry.is_some_and(|reg| {
+                reg.allows_dynamic_fanout_descendant_from(
+                    family_roots.iter().cloned(),
+                    &activation.checkpoint_thread_id,
+                )
+            });
+        if (matches_static || matches_dynamic) && selected.replace(scope).is_some() {
+            return Err(invalid_scope());
+        }
+    }
+    if had_scope && selected.is_none() {
         return Err(invalid_scope());
     }
-    Ok(Some(activation.checkpoint_thread_id))
+    let Some(receipt) = selected else {
+        return Ok(None);
+    };
+    Ok(Some(receipt.activation.checkpoint_thread_id))
 }
 
 pub(crate) fn activation_for_catalog(

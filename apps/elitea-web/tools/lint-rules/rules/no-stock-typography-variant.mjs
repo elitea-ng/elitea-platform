@@ -36,7 +36,7 @@ const STOCK_VARIANTS = new Set([
 const isVariantKey = (name) => typeof name === 'string' && (name === 'variant' || name.endsWith('Variant'));
 
 const message = (what) =>
-  `R-T13: ${what} — MUI's stock typography variants are aliases; name one of the eight type-scale variants (shared/brand/typography.ts)`;
+  `R-T13: ${what} — MUI's stock typography variants are aliases; name one of the nine type-scale variants (shared/brand/typography.ts)`;
 
 function stringValue(node) {
   if (!node) return null;

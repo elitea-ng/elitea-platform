@@ -223,7 +223,7 @@ Set `native_client_policy.offline_retention_days` > 0 on the workspace first; wi
 
 ## 9a. Chats list: pin, rename, delete, offline search (issue #6, `src/db/search.ts`, `src/sync/conversationOps.ts`)
 
-- [ ] **FTS5 in the SQLCipher build.** On a dev build, open `/design-tabs/chats?q=nata`: the
+- [ ] **FTS5 in the SQLCipher build.** On a dev build, open `/design-tabs/search?q=nata`: the
       Lisbon chat is found by its message text, and the Metro log has `design preview search
       store` with a `cipher` version and `fts5: true`. (The real store's index is in the same
       file: the "SQLCipher is linked" check above also covers it.)

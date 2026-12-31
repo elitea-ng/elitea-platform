@@ -1,10 +1,12 @@
-import { Redirect, useGlobalSearchParams } from 'expo-router';
+import { Redirect, useGlobalSearchParams, useSegments } from 'expo-router';
 import { useState } from 'react';
 import { NativeTabs } from 'expo-router/native-tabs';
 
 import { DesignProvider, useDesign } from '@/design/DesignProvider';
 import { GALLERY_BRANDS, parseGalleryParams } from '@/features/designGallery/DesignGallery';
-import { nativeTabsProps } from '@/ui';
+import { MessageAccessoryContent } from '@/features/messageBar/MessageAccessory';
+import { MessageBarProvider } from '@/features/messageBar/MessageBarProvider';
+import { bottomAccessoryAvailable, nativeTabsProps } from '@/ui';
 
 /**
  * Development builds only: the signed-in shell with sample data (`/design-tabs`), so the native
@@ -27,25 +29,34 @@ export default function DesignTabsLayout() {
 
 function PreviewTabs() {
   const { colors } = useDesign();
+  const accessory = bottomAccessoryAvailable();
+  const onSearch = useSegments().includes('search');
   return (
-    <NativeTabs {...nativeTabsProps(colors)}>
-      <NativeTabs.Trigger name="home">
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="chats">
-        <NativeTabs.Trigger.Label>Chats</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} md="forum" />
-        <NativeTabs.Trigger.Badge>2</NativeTabs.Trigger.Badge>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="discover">
-        <NativeTabs.Trigger.Label>Marketplace</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'sparkle.magnifyingglass', selected: 'sparkle.magnifyingglass' }} md="explore" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="settings">
-        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} md="settings" />
-      </NativeTabs.Trigger>
-    </NativeTabs>
+    <MessageBarProvider preview>
+      <NativeTabs {...nativeTabsProps(colors)} unstable_nativeProps={{ ios: { bottomAccessoryHidden: onSearch } }}>
+        <NativeTabs.Trigger name="home">
+          <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="chats">
+          <NativeTabs.Trigger.Label>Chats</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} md="forum" />
+          <NativeTabs.Trigger.Badge>2</NativeTabs.Trigger.Badge>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="discover">
+          <NativeTabs.Trigger.Label>Marketplace</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'sparkle.magnifyingglass', selected: 'sparkle.magnifyingglass' }} md="explore" />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="search" role="search">
+          <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
+        </NativeTabs.Trigger>
+        {accessory ? (
+          <NativeTabs.BottomAccessory>
+            <MessageAccessoryContent />
+          </NativeTabs.BottomAccessory>
+        ) : null}
+      </NativeTabs>
+    </MessageBarProvider>
   );
 }

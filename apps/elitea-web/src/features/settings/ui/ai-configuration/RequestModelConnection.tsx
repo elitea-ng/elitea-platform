@@ -105,18 +105,18 @@ const contentSx = {
 const fieldWrapperSx = {
   display: 'flex',
   flexDirection: 'column' as const,
-  gap: '0.5rem',
+  gap: 1,
 };
 
 const actionsSx = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'flex-end',
-  gap: '0.5rem',
+  gap: 1,
 };
 
 function secondaryTextSx(theme: Theme) {
-  return { color: theme.vars.palette.text.secondary };
+  return { color: theme.vars.palette.role.text };
 }
 
 /** The dialog's own copy for the free-text field, which names a provider type or a model. */

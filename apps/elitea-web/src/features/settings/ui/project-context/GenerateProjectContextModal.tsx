@@ -140,14 +140,14 @@ export function GenerateProjectContextModal({
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '0.75rem',
-          padding: '2rem 0',
+          gap: 1.5,
+          py: 4,
+          px: 0,
         }}
       >
         <CircularProgress size={24} />
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
         >
           {t('entities.projectContext.generateModal.generating', 'Generating project context...')}
         </Typography>
@@ -175,7 +175,7 @@ export function GenerateProjectContextModal({
           slotProps={{ input: { disableUnderline: true } }}
         />
         {generateError && (
-          <Alert severity="error" sx={{ marginTop: '0.5rem' }}>
+          <Alert severity="error" sx={{ marginTop: 1 }}>
             {generateErrorMessage(generateError)}
           </Alert>
         )}

@@ -31,17 +31,15 @@ export default memo(function FieldWithCopy({ label, value, valueTestId }: FieldW
   }, [value]);
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       <Typography
         variant="bodySmall"
-        color="text.secondary"
         sx={{ flexShrink: 0 }}
       >
         {label}
       </Typography>
       <Typography
         variant="bodySmall"
-        color="text.primary"
         {...(valueTestId === undefined ? {} : { 'data-testid': valueTestId })}
         sx={{
           overflow: 'hidden',
