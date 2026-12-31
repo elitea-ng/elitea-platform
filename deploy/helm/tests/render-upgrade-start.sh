@@ -318,5 +318,27 @@ for label, want in (("verify_default", "true"), ("verify_off", "false")):
 PY
 if "$HELM" template elitea "$CHART" -f "$FIX/operator-values.yaml" --api-versions cert-manager.io/v1 --set upgrade.verifyImages=maybe >/dev/null 2>&1; then fail "upgrade.verifyImages=maybe is accepted"; else pass "upgrade.verifyImages takes only a boolean"; fi
 
+# ── 6. the CronJobs of the new manifest ──────────────────────────────────
+render renew "${KEDA[@]}" --set worker.runtimeSession.enabled=true --set worker.runtimeSession.renew.enabled=true
+python3 - "$WORK" <<'PY' && pass "ELITEA_UPGRADE_OPEN_CRONJOBS lists the rendered CronJobs that are not the upgrade's own" || fail "ELITEA_UPGRADE_OPEN_CRONJOBS"
+import json, sys
+work = sys.argv[1]
+def load(n): return [json.loads(l) for l in open(f"{work}/{n}.json") if l.strip()]
+def env(d):
+    s = d["spec"]
+    if d["kind"] == "CronJob": s = s["jobTemplate"]["spec"]
+    return {e["name"]: e.get("value") for c in s["template"]["spec"]["containers"] for e in c.get("env", [])}
+for label in ("verify_default", "verify_off", "noworker", "renew"):
+    docs = load(label)
+    if label == "renew":
+        assert any(d["kind"] == "CronJob" and d["metadata"]["name"].endswith("runtime-session-renew") for d in docs)
+    own = {d["metadata"]["name"] for d in docs if d["kind"] == "CronJob" and "upgrade" in d["metadata"]["name"]}
+    rendered = sorted(d["metadata"]["name"] for d in docs if d["kind"] == "CronJob" and d["metadata"]["name"] not in own)
+    for d in docs:
+        if d["kind"] in ("Job", "CronJob") and d["metadata"]["name"] in ("elitea-main-upgrade-open", "elitea-main-upgrade-open-by-hand"):
+            listed = sorted(json.loads(env(d)["ELITEA_UPGRADE_OPEN_CRONJOBS"]))
+            assert listed == rendered, (label, d["metadata"]["name"], listed, rendered)
+PY
+
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)" >&2; exit 1; fi
 echo "render-upgrade-start.sh: all checks passed"

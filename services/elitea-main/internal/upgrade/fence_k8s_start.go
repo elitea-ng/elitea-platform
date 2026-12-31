@@ -226,15 +226,7 @@ func (k *kubePlatform) start(ctx context.Context, env Env, saved []Item, wave in
 		if t.want == 0 {
 			continue
 		}
-		d, found, err := k.readDeployment(ctx, t.name)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if !found || (d.Spec.Replicas != nil && *d.Spec.Replicas >= t.want) {
-			continue
-		}
-		if err := k.scale(ctx, t.name, t.want); err != nil {
+		if err := k.raise(ctx, t.name, t.want); err != nil {
 			errs = append(errs, fmt.Errorf("scale %s to %d: %w", t.name, t.want, err))
 		}
 	}

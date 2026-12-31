@@ -26,13 +26,17 @@ func startRelease(t *testing.T) (*fakeAPI, *fence, Env, context.Context) {
 	f.scaled = map[string]*fScaled{
 		"elitea-web":    {labels: inst("rel"), annot: map[string]string{}, target: "elitea-web"},
 		"elitea-worker": {labels: inst("rel"), annot: map[string]string{}, target: "elitea-worker"},
+		// scales a Deployment that the new manifest does not name
+		"elitea-scheduler": {labels: inst("rel"), annot: map[string]string{}, target: "elitea-scheduler"},
 	}
+	f.cronjobs["retired-cron"] = &fCron{labels: inst("rel")}
 	for _, n := range []string{"elitea-main", "elitea-web", "elitea-worker", "elitea-scheduler", "elitea-pgbouncer"} {
 		f.deployments[n].images = []string{oldImage}
 	}
 	cfg := f.cfg(srv, tok)
 	cfg.OpenReplicas = map[string]int{"elitea-main": 2, "elitea-web": 1, "elitea-worker": 3}
 	cfg.OpenWaves = map[string]int{"elitea-worker": 1}
+	cfg.OpenCronJobs = map[string]bool{"session-renew": true}
 	cfg.OpenImages = map[string]string{"elitea-main": newImage, "elitea-web": newImage, "elitea-worker": newImage}
 	fe, _ := NewKubeFence(cfg)
 	fe2 := fastFence(fe)
@@ -71,7 +75,7 @@ func TestStartBringsUpOnlyItsWaveAndLiftsOnlyItsPauses(t *testing.T) {
 	require.Equal(t, 0, f.replicas("elitea-worker"), "wave 0 starts nothing of wave 1")
 	require.False(t, f.paused("elitea-web"), "the pause of a wave 0 ScaledObject is lifted")
 	require.True(t, f.paused("elitea-worker"), "the pause of the worker waits for its own wave")
-	require.Equal(t, 0, f.replicas("elitea-scheduler"), "a Deployment the start step does not name is left to the open step")
+	require.Equal(t, 0, f.replicas("elitea-scheduler"), "a Deployment that the manifest does not name is not started by a start step")
 
 	f.applied("elitea-worker")
 	require.NoError(t, fe.Start(ctx, env, 1))
@@ -176,7 +180,6 @@ func TestOpenAfterTheStartStepsOpensEverything(t *testing.T) {
 	require.NoError(t, fe.Start(ctx, env, 1))
 	require.NoError(t, fe.Open(ctx, env))
 	require.Equal(t, 3, f.replicas("elitea-worker"))
-	require.Equal(t, 1, f.replicas("elitea-scheduler"), "the open step starts what the waves did not")
 	require.False(t, f.paused("elitea-web"))
 }
 
@@ -279,5 +282,70 @@ func TestVerifyImagesEnvIsRead(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, cfg.SkipImageCheck)
 	_, err = read("maybe", true)
+	require.ErrorIs(t, err, ErrUsage)
+}
+
+// A Deployment that the new manifest does not name (the old name after a
+// fullnameOverride change, a component that is switched off, a prune that has not
+// run) may still carry the old image. It is not started, the autoscaler that
+// scales it stays paused, a CronJob that the manifest does not render stays
+// suspended, one WARN line names each, and the platform opens all the same.
+func TestOpenLeavesWhatTheManifestDoesNotRenderAtZeroPausedAndSuspended(t *testing.T) {
+	f, fe, env, ctx := startRelease(t)
+	f.applied("elitea-main", "elitea-web", "elitea-worker")
+	var out strings.Builder
+	env.Log = slog.New(slog.NewTextHandler(&out, nil))
+	require.NoError(t, fe.Start(ctx, env, 0))
+	require.NoError(t, fe.Start(ctx, env, 1))
+	require.NoError(t, fe.Open(ctx, env), "the platform opens")
+	require.NoError(t, fe.Health(ctx, env), "the final check does not wait for them")
+
+	require.Equal(t, 0, f.replicas("elitea-scheduler"), "a Deployment of the old name stays at zero")
+	require.Equal(t, 0, f.replicas("elitea-pgbouncer"))
+	require.True(t, f.paused("elitea-scheduler"), "its autoscaler stays paused")
+	f.mu.Lock()
+	require.True(t, f.cronjobs["retired-cron"].suspend, "a CronJob that is not rendered stays suspended")
+	require.False(t, f.cronjobs["session-renew"].suspend, "a CronJob of the manifest is unsuspended")
+	f.mu.Unlock()
+	require.False(t, f.paused("elitea-web"))
+	require.Equal(t, 2, f.replicas("elitea-main"))
+
+	log := out.String()
+	for _, name := range []string{"deployment=elitea-scheduler", "deployment=elitea-pgbouncer", "scaledobject=elitea-scheduler", "cronjob=retired-cron"} {
+		require.Contains(t, log, name)
+	}
+	require.Contains(t, log, "scale it up by hand")
+	require.Equal(t, 5, strings.Count(log, "level=WARN"), "one line each: two Deployments, two CronJobs and one ScaledObject: %s", log)
+}
+
+func TestOpenNeverLowersWhatAStartStepStartedAndAnAutoscalerRaised(t *testing.T) {
+	f, fe, env, ctx := startRelease(t)
+	f.applied("elitea-main", "elitea-web", "elitea-worker")
+	require.NoError(t, fe.Start(ctx, env, 0))
+	f.mu.Lock()
+	f.deployments["elitea-web"].replicas = 5
+	f.mu.Unlock()
+	require.NoError(t, fe.Open(ctx, env))
+	require.Equal(t, 5, f.replicas("elitea-web"), "the autoscaler's count stays")
+	require.Equal(t, 3, f.replicas("elitea-worker"), "what the open step starts comes up to the manifest")
+}
+
+func TestOpenCronJobsEnvIsRead(t *testing.T) {
+	read := func(v string, set bool) (KubeConfig, error) {
+		var cfg KubeConfig
+		err := readStartEnv(func(n string) (string, bool) { return v, set && n == EnvOpenCronJobs }, &cfg)
+		return cfg, err
+	}
+	cfg, err := read("", false)
+	require.NoError(t, err)
+	require.Nil(t, cfg.OpenCronJobs, "not said: every saved CronJob is unsuspended")
+	cfg, err = read(`[]`, true)
+	require.NoError(t, err)
+	require.NotNil(t, cfg.OpenCronJobs)
+	require.Empty(t, cfg.OpenCronJobs, "said, and there is none")
+	cfg, err = read(`["a","b"]`, true)
+	require.NoError(t, err)
+	require.True(t, cfg.OpenCronJobs["b"])
+	_, err = read(`{"a":1}`, true)
 	require.ErrorIs(t, err, ErrUsage)
 }

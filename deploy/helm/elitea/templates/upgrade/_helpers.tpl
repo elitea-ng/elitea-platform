@@ -165,6 +165,21 @@ argocd.argoproj.io/hook-delete-policy: {{ .argoPolicy }}
 {{- end }}
 
 {{- /*
+  elitea.upgrade.cronJobs — JSON list of the names of the CronJobs of this chart that
+  the new manifest renders, apart from the upgrade's own (they carry the exempt
+  label and the fence never touches them). The open step unsuspends only these: a
+  saved CronJob that is not in the list is not part of the new manifest (an old name,
+  a switched-off component) and stays suspended, because it may still be the old
+  version. render-upgrade-start.sh checks the list against the rendered CronJobs.
+*/ -}}
+{{- define "elitea.upgrade.cronJobs" -}}
+{{- $v := .Values -}}
+{{- $l := list -}}
+{{- if and $v.worker.enabled $v.worker.runtimeSession.enabled $v.worker.runtimeSession.renew.enabled }}{{- $l = append $l (printf "%s-runtime-session-renew" (include "elitea-worker.fullname" .)) }}{{- end -}}
+{{- $l | toJson -}}
+{{- end }}
+
+{{- /*
   elitea.upgrade.startPlan — JSON {"waves": {<name>: <wave>}, "images": {<name>:
   <image>}} for the start hooks (issue 4982). Every Deployment of
   elitea.upgrade.replicas has a wave: 0 for everything that Argo CD applies in
@@ -320,7 +335,7 @@ true
   second owner seam.
 */ -}}
 {{- define "elitea.upgrade.ownEnv" -}}
-{{- list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_LAST_STOP" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_OPEN_WAVES" "ELITEA_UPGRADE_OPEN_IMAGES" "ELITEA_UPGRADE_VERIFY_IMAGES" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" "DATABASE_OWNER_URL" | toJson -}}
+{{- list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_LAST_STOP" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_OPEN_WAVES" "ELITEA_UPGRADE_OPEN_IMAGES" "ELITEA_UPGRADE_VERIFY_IMAGES" "ELITEA_UPGRADE_OPEN_CRONJOBS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" "DATABASE_OWNER_URL" | toJson -}}
 {{- end }}
 
 {{- /*
@@ -508,6 +523,8 @@ true
   value: {{ (include "elitea.upgrade.startPlan" $ctx | fromJson).waves | toJson | quote }}
 - name: ELITEA_UPGRADE_OPEN_IMAGES
   value: {{ (include "elitea.upgrade.startPlan" $ctx | fromJson).images | toJson | quote }}
+- name: ELITEA_UPGRADE_OPEN_CRONJOBS
+  value: {{ include "elitea.upgrade.cronJobs" $ctx | quote }}
 - name: ELITEA_UPGRADE_VERIFY_IMAGES
   value: {{ ternary "true" "false" (ne (toString (dig "verifyImages" true ($v.upgrade | default dict))) "false") | quote }}
 - name: ELITEA_UPGRADE_EXEMPT

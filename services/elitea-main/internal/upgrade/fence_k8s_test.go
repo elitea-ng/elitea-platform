@@ -785,7 +785,7 @@ func TestKubeOpenScalesToTheNewManifestAndWaits(t *testing.T) {
 	require.Equal(t, 3, f.replicas("elitea-main"))
 	require.Equal(t, 2, f.replicas("elitea-worker"), "the manifest wins over the saved count of 3")
 	require.Equal(t, 1, f.replicas("elitea-new"))
-	require.Equal(t, 1, f.replicas("elitea-web"), "a Deployment the manifest does not name goes back to the saved count")
+	require.Equal(t, 0, f.replicas("elitea-web"), "a Deployment the manifest does not name stays at zero: it may still be the old version")
 	f.mu.Lock()
 	require.False(t, f.cronjobs["session-renew"].suspend)
 	require.NotContains(t, f.scaled["worker"].annot, AnnotationKedaPause)

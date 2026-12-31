@@ -1,6 +1,7 @@
 package upgrade_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -185,4 +186,34 @@ func TestEstimateCountsTheProjectsAndTheWaitForRuns(t *testing.T) {
 	more := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, Projects: 1055}, b)
 	require.Equal(t, less.Low, more.Low)
 	require.Equal(t, b.RunsDrain, more.Window-less.Window)
+}
+
+// The refusal compares the measured figure plus the whole wait for open runs with
+// the longest window. The slower figure is a margin for the Helm timeout; it is
+// not a reason to turn an installation away. About 1,900 projects take under three
+// hours at the measured rates and fit the default bound of four hours, although the
+// slower figure is over it.
+func TestTheRefusalUsesTheMeasuredFigurePlusTheWaitForRuns(t *testing.T) {
+	b := upgrade.DefaultBounds()
+	got := upgrade.EstimateWindow(upgrade.Survey{
+		DatabaseBytes: map[string]int64{"app": 6 << 30}, LargestUnits: []int64{200 << 20},
+		Projects: 1900, Objects: 100_000,
+	}, b)
+	require.Equal(t, got.Low+b.RunsDrain, got.Needed)
+	require.LessOrEqual(t, got.Needed, b.Window, "1,900 projects are accepted at the default bound")
+	require.Greater(t, got.Window, b.Window, "the slower figure is over the bound, and does not refuse")
+	require.Greater(t, got.Needed, upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, Projects: 1055}, b).Needed)
+}
+
+// After the swap the Helm timeout has room for the start steps and the open step.
+func TestTheHelmTimeoutHasRoomForTheStepsAfterTheSwap(t *testing.T) {
+	b := upgrade.DefaultBounds()
+	small := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 1 << 30}}, b)
+	require.Regexp(t, `^\d+m$`, small.HelmTimeout)
+	minutes, err := strconv.Atoi(strings.TrimSuffix(small.HelmTimeout, "m"))
+	require.NoError(t, err)
+	need := small.Window + b.PhaseA + 20*time.Minute
+	require.GreaterOrEqual(t, time.Duration(minutes)*time.Minute, need, "the window, the probes and 20 minutes after the swap")
+	require.Less(t, time.Duration(minutes)*time.Minute, need+5*time.Minute, "rounded up to five minutes and no more")
+	require.LessOrEqual(t, minutes, 60, "a small installation does not get a long timeout")
 }

@@ -17,8 +17,12 @@ import (
 // (each has its own schema to migrate and convert) and not the size of the
 // data. So the estimate is a range: the low figure takes the measured rates and
 // no wait for runs, and the high figure takes them one and a half times slower
-// and waits the whole time for open runs. The timeout and the refusal use the
-// high figure.
+// and waits the whole time for open runs. The Helm timeout and the log use the
+// high figure. The refusal does not: it compares the measured figure plus the
+// whole wait for runs (Needed) with the longest window. The high figure is a
+// margin for the timeout; refusing on it would turn away an installation that the
+// measured rates fit (about 1,900 projects fit the default bound of four hours,
+// and the high figure is over it from about 1,800).
 const (
 	// A server-side copy of objects, with many workers: 1 million an hour.
 	objectsPerSecond = 280
@@ -33,6 +37,14 @@ const (
 	// How much slower than the measured rates the high figure takes them.
 	slowerNumerator   = 3
 	slowerDenominator = 2
+	// Allowance after the swap, in the Helm timeout: the new manifests roll out,
+	// then the start step of wave 0, the start step of wave 1 and the open step
+	// each end in the normal case in about 5 minutes (pull, rollout, ready; the
+	// first install of the servers is the slow one), 15 minutes in all, and one of
+	// them may run once more (backoffLimit 1) for 5 more. It replaces the 10
+	// minutes that stood for the open step alone, so a small installation gets 10
+	// more minutes of timeout and no more: the rest of the sum is its window.
+	afterSwapAllowance = 20 * time.Minute
 	// Fixed work: stop, proofs, swap, open, checks, verify (2 min 44 s measured).
 	fixedWindow = 10 * time.Minute
 	// A copy may not exceed this many times the size of the original (2.5x).
@@ -48,9 +60,12 @@ type WindowEstimate struct {
 	// Low is the short end of the range: the measured rates, and no wait for
 	// open runs.
 	Low time.Duration
-	// Window is the long end, the one the timeout and the refusal use: the
+	// Window is the long end, the one the Helm timeout and the log use: the
 	// rates one and a half times slower, and the whole wait for open runs.
 	Window time.Duration
+	// Needed is what the refusal compares with the longest window: the measured
+	// figure (Low) plus the whole wait for open runs.
+	Needed time.Duration
 	// HelmTimeout is the --timeout that fits: the window, the probes and a
 	// margin, rounded up to five minutes. It is a string like "75m".
 	HelmTimeout string
@@ -97,10 +112,11 @@ func EstimateWindow(s Survey, b Bounds) WindowEstimate {
 	slower := func(d time.Duration) time.Duration { return d * slowerNumerator / slowerDenominator }
 	window := fixedWindow + copying + slower(migrations+conversion+stored) + b.RunsDrain
 
-	need := window + b.PhaseA + 10*time.Minute
+	need := window + b.PhaseA + afterSwapAllowance
 	minutes := int((need+5*time.Minute-1)/(5*time.Minute)) * 5
 	return WindowEstimate{
 		Low:            low,
+		Needed:         low + b.RunsDrain,
 		Window:         window,
 		HelmTimeout:    fmt.Sprintf("%dm", minutes),
 		DiskBytes:      disk,
@@ -109,7 +125,7 @@ func EstimateWindow(s Survey, b Bounds) WindowEstimate {
 }
 
 // Range is the estimate as people read it: "1h33m to 2h24m". The long end is
-// what the timeout and the refusal use.
+// what the Helm timeout uses.
 func (e WindowEstimate) Range() string {
 	return fmt.Sprintf("%s to %s", e.Low.Round(time.Minute), e.Window.Round(time.Minute))
 }
