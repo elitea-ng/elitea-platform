@@ -185,6 +185,9 @@
       "get_ui_tests": "read"
     },
     "confluence": {
+      "add_file_to_page": "write",
+      "create_page": "write",
+      "create_pages": "write",
       "delete_page": "delete",
       "get_page_attachments": "read",
       "get_page_id_by_title": "read",
@@ -200,7 +203,11 @@
       "search_pages": "read",
       "site_search": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_labels": "write",
+      "update_page_by_id": "write",
+      "update_page_by_title": "write",
+      "update_pages": "write"
     },
     "data_analysis": {
       "pandas_analyze_data": "code_execution",
@@ -210,6 +217,21 @@
       "get_table_schema": "read",
       "query_table": "read",
       "vector_search": "read"
+    },
+    "docx": {
+      "add_chart": "write",
+      "add_heading": "write",
+      "add_image": "write",
+      "add_paragraph": "write",
+      "add_table": "write",
+      "create_document": "write",
+      "export_pdf": "write",
+      "list_placeholders": "read",
+      "read_document": "read",
+      "render_page": "write",
+      "replace_placeholders": "write",
+      "set_paragraph_text": "write",
+      "set_table_cell": "write"
     },
     "elastic": {
       "search_elastic_index": "read"
@@ -323,20 +345,26 @@
     },
     "jira": {
       "add_comments": "external_send",
+      "add_file_to_issue_description": "write",
+      "create_issue": "write",
       "get_attachments_content": "read",
       "get_comments_with_image_descriptions": "read",
       "get_field_with_image_descriptions": "read",
       "get_remote_links": "read",
       "get_specific_field_info": "read",
+      "link_issues": "write",
       "list_comments": "read",
       "list_indexes": "read",
       "list_projects": "read",
+      "modify_labels": "write",
       "remove_index": "delete",
       "search_index": "read",
       "search_using_jql": "read",
+      "set_issue_status": "write",
       "stepback_search_index": "read",
       "stepback_summary_index": "read",
-      "update_comment_with_file": "external_send"
+      "update_comment_with_file": "external_send",
+      "update_issue": "write"
     },
     "kubernetes": {
       "kubernetes_integration_healthcheck": "read"
@@ -366,6 +394,26 @@
       "get_request_by_path": "read",
       "get_request_script": "read",
       "search_requests": "read"
+    },
+    "pptx": {
+      "add_bullets": "write",
+      "add_chart": "write",
+      "add_image": "write",
+      "add_slide": "write",
+      "add_table": "write",
+      "apply_theme": "write",
+      "create_presentation": "write",
+      "design_check": "read",
+      "export_pdf": "write",
+      "list_placeholders": "read",
+      "move_slide": "write",
+      "render_preview": "write",
+      "replace_placeholders": "write",
+      "set_notes": "write",
+      "set_table_cell": "write",
+      "set_text": "write",
+      "set_title": "write",
+      "to_markdown": "read"
     },
     "pyodide": {
       "run_code": "code_execution"
@@ -493,6 +541,23 @@
       "searchDocuments": "read",
       "stepbackSearch": "read",
       "stepbackSummary": "read"
+    },
+    "wiki_query": {
+      "list_wikis": "read"
+    },
+    "wikis_query": {
+      "read_wiki_page": "read",
+      "search_symbols": "read"
+    },
+    "xlsx": {
+      "add_chart": "write",
+      "add_sheet": "write",
+      "create_workbook": "write",
+      "list_sheets": "read",
+      "read_range": "read",
+      "rename_sheet": "write",
+      "sheet_to_markdown": "read",
+      "write_cells": "write"
     },
     "xray_cloud": {
       "get_test_step_attachments": "read",

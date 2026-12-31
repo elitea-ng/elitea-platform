@@ -316,6 +316,219 @@ mod tests {
         );
     }
 
+    /// ADR-0080: the tools that a chat can start through auto-discovery and
+    /// the category each story gave them, per toolkit type: the tools that
+    /// only read, then the tools that create or edit a record inside the
+    /// connected system. Each story adds its toolkit types.
+    const DISCOVERY: &[(&str, &[&str], &[&str])] = &[
+        // S5a: Atlassian, wikis, office.
+        (
+            "jira",
+            &[],
+            &[
+                "create_issue",
+                "update_issue",
+                "modify_labels",
+                "set_issue_status",
+                "link_issues",
+                "add_file_to_issue_description",
+            ],
+        ),
+        (
+            "confluence",
+            &[],
+            &[
+                "create_page",
+                "create_pages",
+                "update_page_by_id",
+                "update_page_by_title",
+                "update_pages",
+                "update_labels",
+                "add_file_to_page",
+            ],
+        ),
+        ("wikis_query", &["read_wiki_page", "search_symbols"], &[]),
+        ("wiki_query", &["list_wikis"], &[]),
+        (
+            "xlsx",
+            &["list_sheets", "read_range", "sheet_to_markdown"],
+            &[
+                "create_workbook",
+                "add_sheet",
+                "rename_sheet",
+                "write_cells",
+                "add_chart",
+            ],
+        ),
+        (
+            "docx",
+            &["read_document", "list_placeholders"],
+            &[
+                "create_document",
+                "add_heading",
+                "add_paragraph",
+                "set_paragraph_text",
+                "add_table",
+                "set_table_cell",
+                "add_image",
+                "add_chart",
+                "replace_placeholders",
+                "export_pdf",
+                "render_page",
+            ],
+        ),
+        (
+            "pptx",
+            &["list_placeholders", "design_check", "to_markdown"],
+            &[
+                "replace_placeholders",
+                "create_presentation",
+                "add_slide",
+                "move_slide",
+                "set_title",
+                "set_text",
+                "add_bullets",
+                "add_table",
+                "set_table_cell",
+                "add_chart",
+                "add_image",
+                "set_notes",
+                "apply_theme",
+                "render_preview",
+                "export_pdf",
+            ],
+        ),
+    ];
+
+    /// Tools that notify people, publish, remove, take a raw request or call
+    /// a model stay undeclared: they are on the "asks by design" list.
+    const ASKS_BY_DESIGN: &[(&str, &[&str])] = &[
+        ("jira", &["execute_generic_rq"]),
+        ("confluence", &["execute_generic_confluence"]),
+        (
+            "wikis_query",
+            &[
+                "ask",
+                "deep_research",
+                "search_wiki",
+                "search_code",
+                "read_source",
+            ],
+        ),
+        (
+            "wiki_query",
+            &[
+                "resolve_and_ask",
+                "resolve_and_deep_research",
+                "delete_wiki",
+            ],
+        ),
+        (
+            "inventory_search",
+            &[
+                "investigate",
+                "read_file",
+                "search_code",
+                "get_entity_content",
+            ],
+        ),
+        ("xlsx", &["delete_sheet", "clear_range"]),
+        (
+            "pptx",
+            &["delete_slide", "fill_template", "translate_presentation"],
+        ),
+    ];
+
+    #[test]
+    fn the_discovery_tools_resolve_to_their_declared_category() {
+        for (toolkit, reads, writes) in DISCOVERY {
+            for (tools, want) in [(reads, ToolCategory::Read), (writes, ToolCategory::Write)] {
+                for tool in *tools {
+                    assert_eq!(
+                        declared_category(toolkit, tool),
+                        Some(want),
+                        "{toolkit}.{tool}"
+                    );
+                    assert_eq!(tool_category(toolkit, None, tool), want, "{toolkit}.{tool}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_tools_that_ask_by_design_stay_undeclared() {
+        for (toolkit, tools) in ASKS_BY_DESIGN {
+            for tool in *tools {
+                assert!(
+                    declared_category(toolkit, tool).is_none(),
+                    "{toolkit}.{tool}"
+                );
+                assert_eq!(
+                    tool_category(toolkit, None, tool),
+                    ToolCategory::DEFAULT,
+                    "{toolkit}.{tool}"
+                );
+            }
+        }
+    }
+
+    /// Ordinary agents: a tool declared `write` asks exactly when it asked
+    /// as an undeclared tool, under every tier and every set of categories an
+    /// administrator can name. A tool declared `read` asks differently only
+    /// where the set names exactly one of `write` and `read`: it stops asking
+    /// under `write`, and starts under `read`.
+    #[test]
+    fn declaring_the_discovery_tools_changes_no_prompt_for_a_write_and_only_removes_one_for_a_read()
+    {
+        use crate::approval_policy::{ApprovalPolicy, RiskTier};
+
+        let mut policies = Vec::new();
+        for tier in RiskTier::ALL {
+            policies.push(ApprovalPolicy::adr_default(tier));
+            for mask in 0u32..(1 << ToolCategory::ALL.len()) {
+                let named = ToolCategory::ALL
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(index, _)| mask & (1 << index) != 0)
+                    .map(|(_, category)| category);
+                policies.push(ApprovalPolicy::new(tier, named));
+            }
+        }
+        for (toolkit, reads, writes) in DISCOVERY {
+            for policy in &policies {
+                let before = policy.rule_for(ToolCategory::DEFAULT);
+                for tool in *writes {
+                    let after = policy.rule_for(tool_category(toolkit, None, tool));
+                    assert_eq!(before, after, "{toolkit}.{tool}");
+                }
+                for tool in *reads {
+                    let after = policy.rule_for(tool_category(toolkit, None, tool));
+                    let names = |category: ToolCategory| policy.categories().contains(&category);
+                    let (write, read) = (names(ToolCategory::Write), names(ToolCategory::Read));
+                    // A policy that names `write` and not `read` stops asking;
+                    // one that names `read` and not `write` starts asking;
+                    // every other policy asks as before.
+                    match (write, read) {
+                        (true, false) => {
+                            assert!(before.is_some() && after.is_none(), "{toolkit}.{tool}");
+                        }
+                        (false, true) => {
+                            assert!(before.is_none() && after.is_some(), "{toolkit}.{tool}");
+                        }
+                        _ => assert_eq!(before.is_some(), after.is_some(), "{toolkit}.{tool}"),
+                    }
+                }
+            }
+        }
+        // The ADR defaults name neither `write` nor `read` at any tier, so no
+        // tool of the table changes a prompt under them.
+        for tier in RiskTier::ALL {
+            let policy = ApprovalPolicy::adr_default(tier);
+            assert!(policy.rule_for(ToolCategory::Write).is_none(), "{tier}");
+            assert!(policy.rule_for(ToolCategory::Read).is_none(), "{tier}");
+        }
+    }
+
     #[test]
     fn category_names_round_trip() {
         for category in ToolCategory::ALL {

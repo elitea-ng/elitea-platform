@@ -97,29 +97,16 @@ func TestEveryDeclarationNamesAKnownTool(t *testing.T) {
 		known[CanonicalKey("data_analysis")] = map[string]bool{}
 	}
 	known[CanonicalKey("data_analysis")][CanonicalKey("run_analysis_code")] = true
-	// A provider toolkit (inventory_search) is served through the provider
-	// bridge, not by the catalogue: its tools are the provider descriptor's.
-	var descriptor struct {
-		ProvidedToolkits []struct {
-			Name          string `json:"name"`
-			ProvidedTools []struct {
-				Name string `json:"name"`
-			} `json:"provided_tools"`
-		} `json:"provided_toolkits"`
-	}
-	rawDescriptor := repoFile(t, "services", "elitea-subapp-host", "internal", "apps", "inventory", "descriptor.json")
-	if err := json.Unmarshal(rawDescriptor, &descriptor); err != nil {
-		t.Fatal(err)
-	}
-	for _, toolkit := range descriptor.ProvidedToolkits {
-		if toolkit.Name != "inventory_search" {
-			continue
+	// A provider toolkit (inventory_search, wikis_query, wiki_query) is served
+	// through the provider bridge, not by the catalogue: its tools are the
+	// provider descriptor's.
+	for _, path := range [][]string{
+		{"services", "elitea-subapp-host", "internal", "apps", "inventory", "descriptor.json"},
+		{"services", "elitea-subapp-host", "internal", "apps", "deepwiki", "descriptor.json"},
+	} {
+		for toolkit, tools := range providedTools(t, repoFile(t, path...)) {
+			known[CanonicalKey(toolkit)] = tools
 		}
-		tools := map[string]bool{}
-		for _, tool := range toolkit.ProvidedTools {
-			tools[CanonicalKey(tool.Name)] = true
-		}
-		known[CanonicalKey(toolkit.Name)] = tools
 	}
 	for toolkit, tools := range declared {
 		for tool := range tools {
@@ -211,4 +198,36 @@ func TestDeclaredToolsAreTheContractsNames(t *testing.T) {
 	if got := DeclaredTools("no_such_toolkit"); len(got) != 0 {
 		t.Errorf("an unknown type lists %v", got)
 	}
+}
+
+// providedTools reads the toolkits a provider descriptor serves through the
+// bridge (inventory_search, wikis_query, wiki_query) and the canonical names
+// of their tools.
+func providedTools(t *testing.T, raw []byte) map[string]map[string]bool {
+	t.Helper()
+	var descriptor struct {
+		ProvidedToolkits []struct {
+			Name          string `json:"name"`
+			ProvidedTools []struct {
+				Name string `json:"name"`
+			} `json:"provided_tools"`
+		} `json:"provided_toolkits"`
+	}
+	if err := json.Unmarshal(raw, &descriptor); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]bool{}
+	for _, toolkit := range descriptor.ProvidedToolkits {
+		switch toolkit.Name {
+		case "inventory_search", "wikis_query", "wiki_query":
+		default:
+			continue
+		}
+		tools := map[string]bool{}
+		for _, tool := range toolkit.ProvidedTools {
+			tools[CanonicalKey(tool.Name)] = true
+		}
+		out[toolkit.Name] = tools
+	}
+	return out
 }
