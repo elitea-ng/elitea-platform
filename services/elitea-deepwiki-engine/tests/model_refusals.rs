@@ -485,11 +485,12 @@ async fn budget_runs_out_after(answered: usize) -> (Arc<AtomicUsize>, String) {
 /// sentence, and no page asks the model again once it is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
-    let (calls, base) = budget_runs_out_after(MAX_CONCURRENCY).await;
+    const WRITTEN: usize = 2;
+    let (calls, base) = budget_runs_out_after(WRITTEN).await;
     let dump = parity::load_dump(&golden()).expect("dump");
     let pages: usize = dump.structure.sections.iter().map(|s| s.pages.len()).sum();
     assert!(
-        pages > MAX_CONCURRENCY * 2,
+        pages > WRITTEN + MAX_CONCURRENCY,
         "the fixture has pages left over"
     );
     let generator = Arc::new(PageGenerator {
@@ -516,7 +517,7 @@ async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
         .iter()
         .filter(|p| p.status == elitea_deepwiki_engine::wiki::spec::PageStatus::Completed)
         .count();
-    assert_eq!(completed, MAX_CONCURRENCY, "the pages written are kept");
+    assert_eq!(completed, WRITTEN, "the pages written are kept");
     assert_eq!(
         generated.cut_short.as_deref(),
         Some(expected),
@@ -531,7 +532,7 @@ async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
     );
     let asked = calls.load(Ordering::SeqCst);
     assert!(
-        asked <= MAX_CONCURRENCY * 2,
+        asked <= WRITTEN + MAX_CONCURRENCY,
         "{asked} calls: no page asks again after the refusal"
     );
 }
