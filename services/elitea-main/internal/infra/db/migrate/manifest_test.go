@@ -2119,7 +2119,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 459: shared/0459_native_sessions_revoked_index.sql, the partial index of
 	// the sessions, in a file of its own after 0458.
-	require.EqualValues(t, 459, Head(shared))
+	//
+	// 470: shared/0470_tenant_clone_recipe.sql, the recipe that a new project is
+	// copied from, so its creation does not read the whole catalog (issue 5011).
+	require.EqualValues(t, 470, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

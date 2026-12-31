@@ -279,10 +279,13 @@ func TestAFailedCallLeavesNothing(t *testing.T) {
 		require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_id = $1`, guid), "no ledger row")
 	}
 
-	// A template that holds an object that cannot be copied: the call stops and says so.
+	// A template that holds an object that cannot be copied: recording its recipe
+	// stops and says so, and the recipe that is recorded stays.
+	recipe := scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.tenant_baseline_recipe()`)
 	exec(t, pool, `CREATE VIEW `+guidswitch.BaselineSchema+`.a_view AS SELECT 1 AS one`)
-	_, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, schema)
+	_, err := pool.Exec(ctx, `SELECT `+guidswitch.RecordRecipeFunction+`()`)
 	require.ErrorContains(t, err, "does not copy")
+	require.Equal(t, recipe, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.tenant_baseline_recipe()`))
 	nothing()
 	exec(t, pool, `DROP VIEW `+guidswitch.BaselineSchema+`.a_view`)
 
@@ -379,4 +382,166 @@ SELECT c.relname || ' ' || c.relkind::text || ' ' ||
 	for _, line := range rights(schema) {
 		require.True(t, strings.HasSuffix(line, " true"), line)
 	}
+}
+
+// emptyRecipeSQL puts the recipe function in the state before the recipe is
+// recorded: the copy then reads the catalog, as it did before migration 0470.
+const emptyRecipeSQL = `
+CREATE OR REPLACE FUNCTION elitea_runtime.tenant_baseline_recipe()
+RETURNS TABLE (o_ord integer, o_stmt text, o_guard_table text, o_guard_trigger text)
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+AS $r$ SELECT NULL::integer, NULL::text, NULL::text, NULL::text WHERE false $r$`
+
+// tableRights lists owner and privileges of every table and sequence of a schema.
+func tableRights(ctx context.Context, t *testing.T, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, schema string) []string {
+	t.Helper()
+	rows, err := q.Query(ctx, `SELECT c.relname || ' ' || c.relkind::text || ' ' || pg_get_userbyid(c.relowner) || ' ' || COALESCE(c.relacl::text, '')
+  FROM pg_class c WHERE c.relnamespace = $1::regnamespace AND c.relkind IN ('r', 'S') ORDER BY 1`, pgx.Identifier{schema}.Sanitize())
+	require.NoError(t, err)
+	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	return lines
+}
+
+// A project made from the recorded recipe is the project that the copy makes by
+// reading the catalog: the same catalog, rows, ledger and rights.
+func TestTheRecipeMakesTheProjectThatTheCatalogCopyMakes(t *testing.T) {
+	ctx := context.Background()
+	for name, build := range map[string]func(*testing.T) *pgxpool.Pool{"upgrade": switchedDatabase, "fresh install": freshInstallDatabase} {
+		t.Run(name, func(t *testing.T) {
+			pool := build(t)
+			require.Greater(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.tenant_baseline_recipe()`), 50, "the conversion records the recipe of the template")
+			// The recipe is what the producer says now: nothing in the template changed.
+			require.Equal(t,
+				column(t, pool, `SELECT o_ord || ' ' || o_stmt || ' ' || COALESCE(o_guard_table, '') || ' ' || COALESCE(o_guard_trigger, '') FROM elitea_runtime.tenant_baseline_recipe() ORDER BY o_ord`),
+				column(t, pool, `SELECT o_ord || ' ' || o_stmt || ' ' || COALESCE(o_guard_table, '') || ' ' || COALESCE(o_guard_trigger, '') FROM elitea_runtime.tenant_clone_statements($1, 'elitea_clone_target') ORDER BY o_ord`, guidswitch.BaselineSchema))
+
+			guid, fast := newProject(t, pool)
+
+			// The same project by the old path, in a transaction that is rolled back.
+			tx, err := pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+			_, err = tx.Exec(ctx, emptyRecipeSQL)
+			require.NoError(t, err)
+			slowGUID := "00000000-0000-4000-8000-0000000000aa"
+			slow := "p_" + strings.ReplaceAll(slowGUID, "-", "")
+			_, err = tx.Exec(ctx, `SELECT create_tenant_schema($1)`, slow)
+			require.NoError(t, err)
+
+			a, err := guidswitch.TenantFingerprint(ctx, tx, fast)
+			require.NoError(t, err)
+			b, err := guidswitch.TenantFingerprint(ctx, tx, slow)
+			require.NoError(t, err)
+			require.NotEmpty(t, a)
+			require.Empty(t, diffOf(a, b), "the catalogs differ")
+			require.Equal(t, tableRights(ctx, t, tx, fast), tableRights(ctx, t, tx, slow), "owner and rights differ")
+			var ledgerFast, ledgerSlow []string
+			for _, row := range []struct {
+				id  string
+				out *[]string
+			}{{guid, &ledgerFast}, {slowGUID, &ledgerSlow}} {
+				rows, err := tx.Query(ctx, `SELECT version || ' ' || name || ' ' || encode(checksum, 'hex') FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant' AND target_id = $1 ORDER BY version`, row.id)
+				require.NoError(t, err)
+				*row.out, err = pgx.CollectRows(rows, pgx.RowTo[string])
+				require.NoError(t, err)
+			}
+			require.NotEmpty(t, ledgerFast)
+			require.Equal(t, ledgerFast, ledgerSlow, "the ledger differs")
+			for _, s := range []string{fast, slow} {
+				var seeded int
+				require.NoError(t, tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s.chat_conversation_read_settings`, pgx.Identifier{s}.Sanitize())).Scan(&seeded))
+				require.Equal(t, 1, seeded, s)
+			}
+		})
+	}
+}
+
+func diffOf(a, b []string) []string {
+	have := map[string]int{}
+	for _, l := range a {
+		have[l]++
+	}
+	var out []string
+	for _, l := range b {
+		if have[l] > 0 {
+			have[l]--
+			continue
+		}
+		out = append(out, "only in the second: "+l)
+	}
+	for _, l := range a {
+		if have[l] > 0 {
+			have[l]--
+			out = append(out, "only in the first: "+l)
+		}
+	}
+	return out
+}
+
+// The point of the recipe: a new project does not read the catalog by namespace,
+// which has no index and so reads every row, one pass per query. The reads of
+// pg_class by a full scan are counted.
+func TestANewProjectDoesNotScanTheCatalog(t *testing.T) {
+	ctx := context.Background()
+	pool := switchedDatabase(t)
+	conn, err := pool.Acquire(ctx)
+	require.NoError(t, err)
+	defer conn.Release()
+	// Planner statistics of a small catalog would choose a full scan for any
+	// query; the numbers are compared with the old path, not with zero.
+	scans := func(f func()) int {
+		read := func() int {
+			_, err := conn.Exec(ctx, `SELECT pg_stat_force_next_flush()`)
+			require.NoError(t, err)
+			var n int
+			require.NoError(t, conn.QueryRow(ctx, `SELECT seq_scan FROM pg_stat_sys_tables WHERE relid = 'pg_catalog.pg_class'::regclass`).Scan(&n))
+			return n
+		}
+		before := read()
+		f()
+		return read() - before
+	}
+	create := func(name string) func() {
+		return func() {
+			_, err := conn.Exec(ctx, `SELECT create_tenant_schema($1)`, name)
+			require.NoError(t, err)
+		}
+	}
+	fast := scans(create("p_00000000000000000000000000000a01"))
+	_, err = conn.Exec(ctx, emptyRecipeSQL)
+	require.NoError(t, err)
+	slow := scans(create("p_00000000000000000000000000000a02"))
+	t.Logf("pg_class full scans: recipe %d, catalog copy %d", fast, slow)
+	require.Less(t, fast+8, slow, "the recipe reads pg_class by a full scan about as often as the catalog copy")
+}
+
+// An installation that is converted already gets the recipe, and the cheaper
+// check in create_tenant_schema, from the migration alone.
+func TestMigration0470RecordsTheRecipeOfAConvertedInstallation(t *testing.T) {
+	pool := switchedDatabase(t)
+	const oldGuard = "    IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = to_regnamespace(quote_ident(schema_name)) AND c.relkind = 'r') THEN\n        RETURN;\n    END IF;"
+	const newGuard = "    -- The catalog is read by namespace only when the schema exists: that read has no index.\n    IF to_regnamespace(quote_ident(schema_name)) IS NOT NULL THEN\n        IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = to_regnamespace(quote_ident(schema_name)) AND c.relkind = 'r') THEN\n            RETURN;\n        END IF;\n    END IF;"
+	definition := func() string {
+		return scalar[string](t, pool, `SELECT pg_get_functiondef('public.create_tenant_schema(text)'::regprocedure)`)
+	}
+	converted := definition()
+	require.Contains(t, converted, newGuard, "the conversion makes the function with the cheaper check")
+
+	// The state of an installation that converted before the migration existed.
+	exec(t, pool, emptyRecipeSQL)
+	exec(t, pool, strings.Replace(converted, newGuard, oldGuard, 1))
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.tenant_baseline_recipe()`))
+	require.Contains(t, definition(), oldGuard)
+
+	file, err := fs.ReadFile(platformmigrations.Files, "shared/0470_tenant_clone_recipe.sql")
+	require.NoError(t, err)
+	exec(t, pool, string(file))
+	exec(t, pool, string(file)) // and it is the same when it runs twice
+
+	require.Greater(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.tenant_baseline_recipe()`), 50)
+	require.Equal(t, converted, definition(), "the function is the one that the conversion makes")
+	assertNewProjectIsConverted(t, pool)
 }

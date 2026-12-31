@@ -5,11 +5,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The tenant baseline: how a project that is made after the switch gets the
@@ -92,7 +94,21 @@ import (
 const BaselineSchema = "elitea_tenant_baseline"
 
 // CloneFunction is the function that copies the structure of one tenant schema.
+//
+// The function and its helpers are made by the shared migration
+// 0470_tenant_clone_recipe.sql, which the step applies itself when the
+// installation has not run it yet, and which an installation that is converted
+// already gets from the migrator. The migration also explains the recipe: the statements that copy the template are read from the catalog once,
+// after the conversion copies it (RecordRecipeFunction), and a new project
+// runs them without reading the catalog again.
 const CloneFunction = "elitea_runtime.clone_tenant_structure"
+
+// recipeMigration is the shared migration that makes CloneFunction, the helpers
+// and RecordRecipeFunction.
+const recipeMigration = "shared/0470_tenant_clone_recipe.sql"
+
+// RecordRecipeFunction writes the recipe of the template (shared migration 0470).
+const RecordRecipeFunction = "elitea_runtime.record_tenant_baseline_recipe"
 
 // ScratchSchema is the schema of the project that the dry run builds and rolls
 // back. A project GUID has the version digit 4, so no project is named like it.
@@ -109,186 +125,6 @@ var ErrTenantLedgersDiffer = errors.New("guidswitch: the projects hold different
 // ErrNewProjectDiffers says that a project made by create_tenant_schema is not the
 // project that the baseline was copied from.
 var ErrNewProjectDiffers = errors.New("guidswitch: a new project does not have the catalog of a converted project")
-
-// cloneTenantStructureSQL is the function that copies a tenant schema without its
-// rows. It is general (any source and target), so the step uses it for the
-// template and create_tenant_schema uses it for every project.
-const cloneTenantStructureSQL = `
-CREATE OR REPLACE FUNCTION ` + CloneFunction + `(src text, dst text) RETURNS void
-LANGUAGE plpgsql
-SET search_path = pg_catalog, pg_temp
-AS $clone$
-DECLARE
-    src_oid oid := to_regnamespace(quote_ident(src));
-    r record;
-    checks text := current_setting('check_function_bodies');
-BEGIN
-    IF src_oid IS NULL THEN
-        RAISE EXCEPTION 'clone_tenant_structure: the schema % does not exist', src USING ERRCODE = '3F000';
-    END IF;
-    IF dst IS NULL OR dst = src THEN
-        RAISE EXCEPTION 'clone_tenant_structure: % is not a target schema', dst USING ERRCODE = '22023';
-    END IF;
-    IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = to_regnamespace(quote_ident(dst))) THEN
-        RAISE EXCEPTION 'clone_tenant_structure: the schema % is not empty', dst USING ERRCODE = '42P06';
-    END IF;
-    -- What this function cannot copy is refused, so a later migration that adds
-    -- such an object stops here and does not leave it out of new projects.
-    FOR r IN
-        SELECT 'an object of the kind ' || c.relkind::text || ': ' || c.relname AS what
-          FROM pg_class c
-         WHERE c.relnamespace = src_oid AND c.relkind NOT IN ('r', 'S', 'i')
-        UNION ALL
-        SELECT 'a table with options, row security, a replica identity, a parent or partitions: ' || c.relname
-          FROM pg_class c
-         WHERE c.relnamespace = src_oid AND c.relkind = 'r'
-           AND (c.reloptions IS NOT NULL OR c.relrowsecurity OR c.relreplident <> 'd' OR c.relispartition
-                OR EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = c.oid OR i.inhparent = c.oid))
-        UNION ALL
-        SELECT 'a policy on ' || c.relname FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE c.relnamespace = src_oid
-        UNION ALL
-        SELECT 'a rule on ' || c.relname FROM pg_rewrite w JOIN pg_class c ON c.oid = w.ev_class WHERE c.relnamespace = src_oid
-        UNION ALL
-        SELECT 'extended statistics ' || e.stxname FROM pg_statistic_ext e WHERE e.stxnamespace = src_oid
-        UNION ALL
-        SELECT 'the type ' || t.typname FROM pg_type t
-         WHERE t.typnamespace = src_oid AND t.typtype <> 'c' AND NOT (t.typtype = 'b' AND t.typcategory = 'A')
-        UNION ALL
-        SELECT 'a function that is not a plain function or procedure: ' || p.proname FROM pg_proc p
-         WHERE p.pronamespace = src_oid AND p.prokind NOT IN ('f', 'p')
-        UNION ALL
-        SELECT 'a privilege on the function ' || p.proname FROM pg_proc p WHERE p.pronamespace = src_oid AND p.proacl IS NOT NULL
-        UNION ALL
-        SELECT 'an index that is not valid: ' || c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-         WHERE c.relnamespace = src_oid AND NOT i.indisvalid
-        UNION ALL
-        SELECT 'a constraint of the kind ' || k.contype::text || ': ' || k.conname FROM pg_constraint k
-         WHERE k.connamespace = src_oid AND k.contype NOT IN ('p', 'u', 'x', 'c', 'f', 'n')
-        ORDER BY 1
-    LOOP
-        RAISE EXCEPTION 'clone_tenant_structure: % has %, which this function does not copy', src, r.what USING ERRCODE = '0A000';
-    END LOOP;
-
-    EXECUTE format('CREATE SCHEMA IF NOT EXISTS %I', dst);
-    PERFORM set_config('check_function_bodies', 'off', true);
-
-    -- Tables, with columns, comments, checks, NOT NULL constraints, defaults,
-    -- identity, storage and generated columns, copied as they are (not as text).
-    FOR r IN SELECT c.relname, c.relpersistence FROM pg_class c
-              WHERE c.relnamespace = src_oid AND c.relkind = 'r' ORDER BY c.relname LOOP
-        EXECUTE format('CREATE %s TABLE %I.%I (LIKE %I.%I INCLUDING COMMENTS INCLUDING CONSTRAINTS INCLUDING DEFAULTS INCLUDING GENERATED INCLUDING IDENTITY INCLUDING STORAGE INCLUDING COMPRESSION)',
-                       CASE r.relpersistence WHEN 'u' THEN 'UNLOGGED' ELSE '' END, dst, r.relname, src, r.relname);
-    END LOOP;
-
-    -- The sequences of the columns that keep a number (the sequence of an identity
-    -- column was made with its table).
-    FOR r IN
-        SELECT c.relname, s.seqtypid::regtype AS typ, s.seqstart, s.seqincrement, s.seqmin, s.seqmax, s.seqcache, s.seqcycle,
-               o.tbl, o.col
-          FROM pg_class c
-          JOIN pg_sequence s ON s.seqrelid = c.oid
-          LEFT JOIN LATERAL (SELECT t.relname AS tbl, a.attname AS col, d.deptype
-                               FROM pg_depend d
-                               JOIN pg_class t ON t.oid = d.refobjid
-                               JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
-                              WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
-                                AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')) o ON true
-         WHERE c.relnamespace = src_oid AND c.relkind = 'S' AND o.deptype IS DISTINCT FROM 'i'
-         ORDER BY c.relname
-    LOOP
-        EXECUTE format('CREATE SEQUENCE %I.%I AS %s INCREMENT BY %s MINVALUE %s MAXVALUE %s START WITH %s CACHE %s %s%s',
-                       dst, r.relname, r.typ, r.seqincrement, r.seqmin, r.seqmax, r.seqstart, r.seqcache,
-                       CASE WHEN r.seqcycle THEN 'CYCLE' ELSE 'NO CYCLE' END,
-                       CASE WHEN r.tbl IS NULL THEN '' ELSE format(' OWNED BY %I.%I.%I', dst, r.tbl, r.col) END);
-    END LOOP;
-
-    -- LIKE copied every default as it is (gen_random_uuid() and constants stay
-    -- exact); the ones that call nextval of a sequence still point at the source.
-    FOR r IN SELECT c.relname AS tbl, a.attname AS col, pg_get_expr(d.adbin, d.adrelid) AS expr
-               FROM pg_attrdef d
-               JOIN pg_class c ON c.oid = d.adrelid
-               JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
-              WHERE c.relnamespace = src_oid AND a.attgenerated = ''
-                AND EXISTS (SELECT 1 FROM pg_depend dep JOIN pg_class sq ON sq.oid = dep.refobjid AND sq.relkind = 'S'
-                             WHERE dep.classid = 'pg_attrdef'::regclass AND dep.objid = d.oid AND dep.refclassid = 'pg_class'::regclass)
-              ORDER BY c.relname, a.attnum LOOP
-        EXECUTE format('ALTER TABLE %I.%I ALTER COLUMN %I SET DEFAULT %s', dst, r.tbl, r.col, replace(r.expr, src, dst));
-    END LOOP;
-
-    -- Keys first, then the foreign keys that point at them (the checks and the
-    -- NOT NULL constraints came with LIKE, as the same expression). The names stay.
-    FOR r IN SELECT c.relname AS tbl, k.conname, pg_get_constraintdef(k.oid) AS def
-               FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid
-              WHERE c.relnamespace = src_oid AND k.contype IN ('p', 'u', 'x', 'f')
-              ORDER BY CASE k.contype WHEN 'f' THEN 1 ELSE 0 END, c.relname, k.conname LOOP
-        EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I %s', dst, r.tbl, r.conname, replace(r.def, src, dst));
-    END LOOP;
-
-    -- LIKE copies a check as a valid one. One that the source holds as NOT VALID
-    -- (it guards new rows only) is made again from its definition.
-    FOR r IN SELECT c.relname AS tbl, k.conname, pg_get_constraintdef(k.oid) AS def
-               FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid
-              WHERE c.relnamespace = src_oid AND k.contype = 'c' AND NOT k.convalidated ORDER BY c.relname, k.conname LOOP
-        EXECUTE format('ALTER TABLE %I.%I DROP CONSTRAINT %I', dst, r.tbl, r.conname);
-        EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I %s', dst, r.tbl, r.conname, replace(r.def, src, dst));
-    END LOOP;
-
-    FOR r IN SELECT pg_get_indexdef(i.indexrelid) AS def
-               FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
-              WHERE c.relnamespace = src_oid
-                AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))
-              ORDER BY 1 LOOP
-        EXECUTE replace(r.def, src, dst);
-    END LOOP;
-
-    FOR r IN SELECT p.oid FROM pg_proc p
-              WHERE p.pronamespace = src_oid
-                AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-              ORDER BY p.proname, pg_get_function_identity_arguments(p.oid) LOOP
-        EXECUTE replace(pg_get_functiondef(r.oid), src, dst);
-    END LOOP;
-
-    FOR r IN SELECT t.oid, t.tgname, t.tgenabled, c.relname AS tbl
-               FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-              WHERE c.relnamespace = src_oid AND NOT t.tgisinternal ORDER BY c.relname, t.tgname LOOP
-        -- A trigger that an event trigger of the database put on the new table is there already.
-        IF NOT EXISTS (SELECT 1 FROM pg_trigger x WHERE x.tgrelid = to_regclass(format('%I.%I', dst, r.tbl)) AND x.tgname = r.tgname) THEN
-            EXECUTE replace(pg_get_triggerdef(r.oid), src, dst);
-        END IF;
-        IF r.tgenabled <> 'O' THEN
-            EXECUTE format('ALTER TABLE %I.%I %s TRIGGER %I', dst, r.tbl,
-                           CASE r.tgenabled WHEN 'D' THEN 'DISABLE' WHEN 'R' THEN 'ENABLE REPLICA' WHEN 'A' THEN 'ENABLE ALWAYS' ELSE 'ENABLE' END, r.tgname);
-        END IF;
-    END LOOP;
-
-    -- Comments on the objects that LIKE does not carry (the comments on columns came with it).
-    FOR r IN SELECT format('COMMENT ON %s %I.%I IS %L',
-                           CASE c.relkind WHEN 'r' THEN 'TABLE' WHEN 'S' THEN 'SEQUENCE' ELSE 'INDEX' END, dst, c.relname, d.description) AS stmt
-               FROM pg_description d JOIN pg_class c ON c.oid = d.objoid
-              WHERE d.classoid = 'pg_class'::regclass AND d.objsubid = 0 AND c.relnamespace = src_oid
-              ORDER BY c.relname LOOP
-        EXECUTE r.stmt;
-    END LOOP;
-    FOR r IN SELECT format('COMMENT ON CONSTRAINT %I ON %I.%I IS %L', k.conname, dst, c.relname, d.description) AS stmt
-               FROM pg_description d JOIN pg_constraint k ON k.oid = d.objoid JOIN pg_class c ON c.oid = k.conrelid
-              WHERE d.classoid = 'pg_constraint'::regclass AND c.relnamespace = src_oid ORDER BY c.relname, k.conname LOOP
-        EXECUTE r.stmt;
-    END LOOP;
-    FOR r IN SELECT format('COMMENT ON TRIGGER %I ON %I.%I IS %L', t.tgname, dst, c.relname, d.description) AS stmt
-               FROM pg_description d JOIN pg_trigger t ON t.oid = d.objoid JOIN pg_class c ON c.oid = t.tgrelid
-              WHERE d.classoid = 'pg_trigger'::regclass AND c.relnamespace = src_oid ORDER BY c.relname, t.tgname LOOP
-        EXECUTE r.stmt;
-    END LOOP;
-    FOR r IN SELECT format('COMMENT ON %s %I.%I(%s) IS %L', CASE p.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END,
-                           dst, p.proname, pg_get_function_identity_arguments(p.oid), d.description) AS stmt
-               FROM pg_description d JOIN pg_proc p ON p.oid = d.objoid
-              WHERE d.classoid = 'pg_proc'::regclass AND p.pronamespace = src_oid ORDER BY p.proname LOOP
-        EXECUTE r.stmt;
-    END LOOP;
-
-    PERFORM set_config('check_function_bodies', checks, true);
-END
-$clone$`
 
 // tenantMigration is one tenant migration of the ledger.
 type tenantMigration struct {
@@ -316,8 +152,11 @@ BEGIN
     END IF;
     -- A second call for the same project waits here, and then finds the schema built.
     PERFORM pg_advisory_xact_lock(hashtextextended('create_tenant_schema:' || schema_name, 0));
-    IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = to_regnamespace(quote_ident(schema_name)) AND c.relkind = 'r') THEN
-        RETURN;
+    -- The catalog is read by namespace only when the schema exists: that read has no index.
+    IF to_regnamespace(quote_ident(schema_name)) IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = to_regnamespace(quote_ident(schema_name)) AND c.relkind = 'r') THEN
+            RETURN;
+        END IF;
     END IF;
 
     PERFORM ` + CloneFunction + `('` + BaselineSchema + `', schema_name);
@@ -491,16 +330,34 @@ func buildTenantBaseline(ctx context.Context, tx pgx.Tx, canon CanonicalRow) (ma
 		}
 	}
 
-	for _, statement := range []string{
-		cloneTenantStructureSQL,
-		`DROP SCHEMA IF EXISTS ` + BaselineSchema + ` CASCADE`,
-	} {
-		if _, err := tx.Exec(ctx, statement); err != nil {
-			return nil, fmt.Errorf("prepare the tenant baseline: %w", err)
-		}
+	// The copy function and the recipe are made by the shared migration 0470. A
+	// conversion can run before that migration has (the installation is at an older
+	// head, and the later migrations follow the switch), so the step applies the
+	// file itself; the migrator applies it again later, and it is the same when it
+	// runs twice. Its lock timeout is for its own statements only.
+	var lockTimeout string
+	if err := tx.QueryRow(ctx, `SELECT current_setting('lock_timeout')`).Scan(&lockTimeout); err != nil {
+		return nil, err
+	}
+	recipeSQL, err := fs.ReadFile(platformmigrations.Files, recipeMigration)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", recipeMigration, err)
+	}
+	if _, err := tx.Exec(ctx, string(recipeSQL)); err != nil {
+		return nil, fmt.Errorf("apply %s: %w", recipeMigration, err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, lockTimeout); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `DROP SCHEMA IF EXISTS `+BaselineSchema+` CASCADE`); err != nil {
+		return nil, fmt.Errorf("prepare the tenant baseline: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `SELECT `+CloneFunction+`($1, $2)`, referenceSchema, BaselineSchema); err != nil {
 		return nil, fmt.Errorf("copy %s to %s: %w", referenceSchema, BaselineSchema, err)
+	}
+	var statements int
+	if err := tx.QueryRow(ctx, `SELECT `+RecordRecipeFunction+`()`).Scan(&statements); err != nil {
+		return nil, fmt.Errorf("record the recipe of %s: %w", BaselineSchema, err)
 	}
 	if _, err := tx.Exec(ctx, createTenantSchemaSQL(reference)); err != nil {
 		return nil, fmt.Errorf("replace create_tenant_schema: %w", err)
@@ -514,7 +371,7 @@ func buildTenantBaseline(ctx context.Context, tx pgx.Tx, canon CanonicalRow) (ma
 	if err := dryRunNewProject(ctx, tx, referenceSchema); err != nil {
 		return nil, err
 	}
-	return map[string]any{"copied from": referenceSchema, "tenant migrations": len(reference)}, nil
+	return map[string]any{"copied from": referenceSchema, "tenant migrations": len(reference), "recipe statements": statements}, nil
 }
 
 // dryRunNewProject builds a project with create_tenant_schema inside a savepoint
