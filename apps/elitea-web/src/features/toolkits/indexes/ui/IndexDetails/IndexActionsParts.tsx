@@ -97,7 +97,7 @@ interface ScheduleSwitchProps {
 function ScheduleSwitch(props: ScheduleSwitchProps): ReactNode {
   const { enabled, schedulingTooltipMessage, scheduleConfigMessage, onToggle, onOpenModal } = props;
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '.5rem', padding: '0 .75rem', borderRight: (theme) => `1px solid ${theme.vars.palette.divider}` }}>
+    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, py: 0, px: 1.5, borderRight: (theme) => `1px solid ${theme.vars.palette.divider}` }}>
       <Tooltip title={schedulingTooltipMessage ?? ''}>
         <Box component="span">
           <BaseSwitch
@@ -110,7 +110,6 @@ function ScheduleSwitch(props: ScheduleSwitchProps): ReactNode {
 
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
       >
         {t('features.toolkits.indexActions.schedule', 'Schedule')}
       </Typography>

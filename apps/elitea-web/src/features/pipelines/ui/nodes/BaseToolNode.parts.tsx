@@ -30,7 +30,7 @@ const mcpHintSx: SxProps<Theme> = (theme: Theme) => ({
   padding: theme.spacing(0.75, 1.25),
   borderRadius: theme.vars.shape.radiusMd,
   backgroundColor: theme.vars.palette.status.onModeration,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   width: '100%',
   boxSizing: 'border-box',
 });

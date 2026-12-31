@@ -274,7 +274,6 @@ export function ToolCustom({
       >
         <Typography
           variant="labelMedium"
-          color="text.primary"
           component="div"
           sx={labelSx}
         >
@@ -309,7 +308,7 @@ export function ToolCustom({
 
 const containerSx: SxProps<Theme> = { height: 'calc(100% - 1.75rem)' };
 const formControlSx: SxProps<Theme> = { width: '100%', height: '100%', position: 'relative' };
-const labelSx: SxProps<Theme> = { display: 'block', margin: '1rem 0 0.5rem 0.75rem', fontWeight: '400' };
+const labelSx: SxProps<Theme> = { display: 'block', mt: 2, mr: 0, mb: 1, ml: 1.5, fontWeight: '400' };
 const copyButtonSx: SxProps<Theme> = { marginLeft: '1.25rem', position: 'absolute', top: '0.75rem', right: '0.5rem' };
 const editorContainerSx = (hasError: boolean): SxProps<Theme> => (theme: Theme) => ({
   width: '100%',
@@ -318,7 +317,7 @@ const editorContainerSx = (hasError: boolean): SxProps<Theme> => (theme: Theme) 
   height: `calc(100% - ${!hasError ? '2.875rem' : '4.25rem'})`,
   overflow: 'auto',
   flexDirection: 'column',
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   boxSizing: 'border-box',
   borderRadius: theme.vars.shape.radiusMd,
 });

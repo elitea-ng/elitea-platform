@@ -309,7 +309,7 @@ const accordionSx: SxProps<Theme> = (theme: Theme) => ({
 const wrapperSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
+  gap: 1,
 };
 
 const editActionsSx: SxProps<Theme> = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center' };

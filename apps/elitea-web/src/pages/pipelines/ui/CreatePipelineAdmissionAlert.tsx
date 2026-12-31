@@ -11,8 +11,8 @@ import { t } from '@/shared/i18n';
 
 type PipelineGraphAdmission = ReturnType<typeof useLivePipelineGraphAdmission>;
 
-const alertSx: SxProps<Theme> = { width: '100%', boxSizing: 'border-box', marginBottom: '1rem' };
-const listSx: SxProps<Theme> = { margin: '0.25rem 0 0', paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' };
+const alertSx: SxProps<Theme> = { width: '100%', boxSizing: 'border-box', marginBottom: 2 };
+const listSx: SxProps<Theme> = { mt: 0.5, mx: 0, mb: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: 0.5 };
 
 export interface CreatePipelineAdmissionAlertProps {
   readonly admission: PipelineGraphAdmission;

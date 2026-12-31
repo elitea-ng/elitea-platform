@@ -18,7 +18,7 @@ export interface NodeDeprecationBannerProps {
 const contentSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
+  gap: 0.5,
   minWidth: 0,
 };
 

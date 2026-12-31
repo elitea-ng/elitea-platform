@@ -35,18 +35,19 @@ export interface CommonInterruptSettingsProps {
   readonly disabled?: boolean | undefined;
 }
 
-const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.5rem', width: '100%', flexDirection: 'row' };
+const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 1, width: '100%', flexDirection: 'row' };
 
 function switchLabelSx(theme: Theme) {
   return {
     width: '13.375rem',
     height: '2rem',
     borderRadius: theme.vars.shape.radiusMd,
-    marginLeft: '0rem',
-    marginRight: '0rem',
-    padding: '0.25rem 0.5rem',
+    marginLeft: 0,
+    marginRight: 0,
+    py: 0.5,
+    px: 1,
     justifyContent: 'flex-start',
-    gap: '0.5rem',
+    gap: 1,
     background: theme.vars.palette.background.userInputBackground,
   };
 }

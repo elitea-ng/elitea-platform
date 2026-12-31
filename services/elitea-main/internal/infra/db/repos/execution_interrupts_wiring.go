@@ -44,15 +44,8 @@ var legacyPauseMembers = []string{"hitl_interrupt", "hitl_interrupts", "authoriz
 // frame and its card commit together; any refusal refuses the frame. Other
 // frame types are ignored.
 func projectExecutionInterrupt(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame, claimID string) error {
-	var event struct {
-		Type                string                     `json:"type"`
-		StreamID            string                     `json:"stream_id"`
-		MessageID           string                     `json:"message_id"`
-		ExecutionGeneration string                     `json:"execution_generation"`
-		SIOEvent            string                     `json:"sio_event"`
-		ResponseMetadata    map[string]json.RawMessage `json:"response_metadata"`
-	}
-	if json.Unmarshal(frame.BrowserData, &event) != nil {
+	event, err := frame.Envelope()
+	if err != nil {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
 	if event.Type != interruptPendingEventType {

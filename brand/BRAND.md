@@ -49,7 +49,7 @@ Four colours, taken from the mark in layer order, and each one has exactly one j
 
 ### One colour, one job
 
-- **Indigo is the single primary action colour in both themes**: buttons, primary actions, selected states, toggles on. White text on it is 5.97:1. Indigo is a fill: as text, an icon or a thin edge on a surface, use `primaryText` (Indigo itself on light; on dark the same hue made lighter, `#7E91FF`, 5.66:1 or better on every surface).
+- **Indigo is the single primary action colour in both themes**: buttons, primary actions, the selected item of a menu or of navigation, toggles on. White text on it is 5.97:1. Indigo is a fill: as text, an icon or a thin edge on a surface, use `primaryText` (Indigo itself on light; on dark the same hue made lighter, `#7E91FF`, 5.66:1 or better on every surface). A selected row of data, in a table or a list, is neutral, not Indigo, so the coloured statuses on it stay readable.
 - **Cyan is the dark-theme signal**: links, active navigation, focus rings on Ink (8.92:1). On light, the signal role is Indigo and cyan appears only inside the mark.
 - **Violet is the AI accent only**: model badges, AI feature markers, assistant presence. Never buttons, never large fills. Text in the AI role uses `aiText`.
 - **Orange is the dot only**: a notification dot or a live/run marker. At most one per view. Counts and badges are Indigo or danger, never orange. If orange appears twice, it means nothing.

@@ -27,8 +27,8 @@ const popperStyle = {
 } satisfies Record<string, (theme: Theme) => SxProps<Theme>>;
 
 const paperStyle: SxProps<Theme> = (theme) => ({
-  marginTop: '0.5rem',
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  marginTop: 1,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   // R-T10: radii come from the radiusSm|Md|Lg tokens. `theme.vars.shape.radiusMd`
   // is 8px (`default.pack.json`'s `shape.radiusMd`) — the same 0.5rem the
   // baseline hardcoded.
@@ -40,13 +40,14 @@ const paperStyle: SxProps<Theme> = (theme) => ({
 });
 
 const optionStyle: SxProps<Theme> = (theme) => ({
-  padding: '0.5rem 1rem',
+  py: 1,
+  px: 2,
   minHeight: '2.5rem',
   // R-T11: fontSize comes from a typography variant. `bodyMedium`'s size is
   // 0.875rem (`typography.ts`'s step-0 row) — the same value the baseline
   // hardcoded.
   fontSize: theme.typography.bodyMedium.fontSize,
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   '&:hover': {
     backgroundColor: theme.vars.palette.background.select.hover,
   },

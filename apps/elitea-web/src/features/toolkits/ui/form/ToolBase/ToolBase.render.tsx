@@ -361,5 +361,5 @@ export function ToolBaseToolsSection({ schema, editToolDetail, passParams, isMcp
   );
 }
 
-const configurationContainerSx = { display: 'flex', flexDirection: 'column' as const, gap: '0.5rem' };
-const advancedContainerSx = { display: 'flex', flexDirection: 'column' as const, marginTop: '0.5rem' };
+const configurationContainerSx = { display: 'flex', flexDirection: 'column' as const, gap: 1 };
+const advancedContainerSx = { display: 'flex', flexDirection: 'column' as const, marginTop: 1 };

@@ -84,7 +84,6 @@ export function ModalMessage({ title, isUserMessage = false, message, renderInMa
         )}
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
           sx={messageTitleSx}
         >
           {title}
@@ -109,7 +108,6 @@ export function ModalMessage({ title, isUserMessage = false, message, renderInMa
         </Box>
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
           sx={renderInMarkdown ? undefined : preserveWhitespaceSx}
         >
           {renderInMarkdown ? <Markdown>{message}</Markdown> : message}
@@ -122,13 +120,13 @@ export function ModalMessage({ title, isUserMessage = false, message, renderInMa
 const messageContainerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
+  gap: 1,
   width: '100%',
 };
 
 const messageHeaderSx: SxProps<Theme> = {
   display: 'flex',
-  gap: '0.5rem',
+  gap: 1,
   alignItems: 'center',
   position: 'relative',
 };
@@ -150,7 +148,8 @@ const messageTitleSx: SxProps<Theme> = {
 };
 
 const messageContentSx: SxProps<Theme> = (theme: Theme) => ({
-  padding: '0.75rem 1rem',
+  py: 1.5,
+  px: 2,
   borderRadius: theme.vars.shape.radiusMd,
   position: 'relative',
   background: theme.vars.palette.background.aiAnswerBkg,

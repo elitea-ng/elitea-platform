@@ -59,7 +59,7 @@ export interface PipelineTestChatProps {
 }
 
 const paneSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, width: '100%' };
-const noticeSx: SxProps<Theme> = { padding: '1.5rem', height: '100%', boxSizing: 'border-box' };
+const noticeSx: SxProps<Theme> = { padding: 3, height: '100%', boxSizing: 'border-box' };
 
 /** `settings.onRcvAgentEvent` — `ConfigurationTab` puts it on the settings bag, which is typed as a loose record. */
 function readAgentEventSink(settings: ChatSlotProps['settings']): ((event: unknown) => void) | undefined {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { alignedFieldProps, visiblePlaceholderProps } from './valuePlaceholder';
 
-const theme = { vars: { palette: { text: { secondary: 'grey' } } } } as unknown as Theme;
+const theme = { vars: { palette: { role: { text: 'grey' } } } } as unknown as Theme;
 const sxOf = (props: { sx?: unknown }): Record<string, unknown> => (props.sx as (t: Theme) => Record<string, unknown>)(theme);
 const inputSx = (props: { slotProps?: unknown }): Record<string, Record<string, unknown>> =>
   ((props.slotProps as { input: { sx: Record<string, Record<string, unknown>> } }).input.sx);

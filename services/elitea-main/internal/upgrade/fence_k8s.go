@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,6 +62,25 @@ const (
 	// EnvOpenReplicas is a JSON object, deployment name to replica count: what
 	// the new manifest renders. The open step scales to it. The chart sets it.
 	EnvOpenReplicas = "ELITEA_UPGRADE_OPEN_REPLICAS"
+	// EnvOpenWaves is a JSON object, deployment name to the wave (0, 1) in which
+	// the start step brings it up: the order of the sync (Argo CD) or of the
+	// post-upgrade hooks (Helm). A name that is missing is wave 0. The chart sets it.
+	EnvOpenWaves = "ELITEA_UPGRADE_OPEN_WAVES"
+	// EnvOpenImages is a JSON object, deployment name to the image of its main
+	// container in the NEW manifest. A Deployment whose pod template does not
+	// carry exactly that image is still the old version: the start step waits
+	// for it and the open step refuses it. The chart sets it.
+	EnvOpenImages = "ELITEA_UPGRADE_OPEN_IMAGES"
+	// EnvOpenCronJobs is a JSON array of the names of the CronJobs that the new
+	// manifest renders (not the upgrade's own). When it is set, the open step
+	// unsuspends only these: a saved CronJob that the manifest does not render
+	// stays suspended. When it is not set, every saved CronJob is unsuspended.
+	// The chart sets it.
+	EnvOpenCronJobs = "ELITEA_UPGRADE_OPEN_CRONJOBS"
+	// EnvVerifyImages turns the check of the new version off when it is "false".
+	// The start steps and the open step then do not compare images and say so once.
+	// The chart sets it from upgrade.verifyImages.
+	EnvVerifyImages = "ELITEA_UPGRADE_VERIFY_IMAGES"
 	// EnvExempt is a comma list of Deployment names that the fence leaves running
 	// although they carry the instance label: the operator and the metrics server
 	// of the subcharts (KEDA, the metrics adapter). They write nothing, and the
@@ -99,6 +119,15 @@ type KubeConfig struct {
 	LastStop string
 	// OpenReplicas is what the new manifest renders, by Deployment name.
 	OpenReplicas map[string]int
+	// OpenWaves is the start wave of each Deployment (see EnvOpenWaves).
+	OpenWaves map[string]int
+	// OpenImages is the image of the new version by Deployment (see EnvOpenImages).
+	OpenImages map[string]string
+	// OpenCronJobs is the set of CronJobs of the new manifest (see EnvOpenCronJobs);
+	// nil means that the manifest did not say.
+	OpenCronJobs map[string]bool
+	// SkipImageCheck turns the comparison of images off (see EnvVerifyImages).
+	SkipImageCheck bool
 	// Exempt names Deployments that stay running (see EnvExempt).
 	Exempt []string
 	// Extra is an extra health check of the open step (WP9 adds the real calls).
@@ -155,7 +184,48 @@ func KubeConfigFromEnv(lookup func(string) (string, bool)) (KubeConfig, error) {
 			}
 		}
 	}
+	if err := readStartEnv(lookup, &cfg); err != nil {
+		return KubeConfig{}, err
+	}
 	return cfg, nil
+}
+
+// readStartEnv reads the two settings of the start step: the wave and the image
+// of each Deployment in the new manifest.
+func readStartEnv(lookup func(string) (string, bool), cfg *KubeConfig) error {
+	if raw, ok := lookup(EnvOpenWaves); ok && strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &cfg.OpenWaves); err != nil {
+			return fmt.Errorf("%w: %s is not a JSON object of wave numbers", ErrUsage, EnvOpenWaves)
+		}
+		for name, n := range cfg.OpenWaves {
+			if n < 0 {
+				return fmt.Errorf("%w: %s: %s has a negative wave", ErrUsage, EnvOpenWaves, name)
+			}
+		}
+	}
+	if raw, ok := lookup(EnvOpenImages); ok && strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &cfg.OpenImages); err != nil {
+			return fmt.Errorf("%w: %s is not a JSON object of images", ErrUsage, EnvOpenImages)
+		}
+	}
+	if raw, ok := lookup(EnvOpenCronJobs); ok && strings.TrimSpace(raw) != "" {
+		var names []string
+		if err := json.Unmarshal([]byte(raw), &names); err != nil {
+			return fmt.Errorf("%w: %s is not a JSON array of names", ErrUsage, EnvOpenCronJobs)
+		}
+		cfg.OpenCronJobs = map[string]bool{}
+		for _, n := range names {
+			cfg.OpenCronJobs[n] = true
+		}
+	}
+	if raw, ok := lookup(EnvVerifyImages); ok && strings.TrimSpace(raw) != "" {
+		verify, err := strconv.ParseBool(strings.TrimSpace(raw))
+		if err != nil {
+			return fmt.Errorf("%w: %s is not true or false", ErrUsage, EnvVerifyImages)
+		}
+		cfg.SkipImageCheck = !verify
+	}
+	return nil
 }
 
 // NewKubeFence is the fence and the opener for Kubernetes. It does no I/O.
@@ -325,6 +395,11 @@ type deployment struct {
 		Replicas *int `json:"replicas"`
 		Template struct {
 			Metadata objMeta `json:"metadata"`
+			Spec     struct {
+				Containers []struct {
+					Image string `json:"image"`
+				} `json:"containers"`
+			} `json:"spec"`
 		} `json:"template"`
 	} `json:"spec"`
 	Status struct {
@@ -360,6 +435,11 @@ type pod struct {
 
 type scaledObject struct {
 	Metadata objMeta `json:"metadata"`
+	Spec     struct {
+		ScaleTargetRef struct {
+			Name string `json:"name"`
+		} `json:"scaleTargetRef"`
+	} `json:"spec"`
 }
 
 func labelExempt(m objMeta) bool { return m.Labels[LabelExempt] == ExemptValue }
@@ -984,7 +1064,15 @@ type target struct {
 	want int
 }
 
+// targets are the Deployments that the open step brings up. What the new
+// manifest renders wins. A saved Deployment that the manifest does not name (the
+// old name after a fullnameOverride change, a component that was switched off,
+// a prune that has not run yet) is NOT a target when the manifest gave counts at
+// all: it was not updated, it may still carry the old image, and a server of the
+// old version must never start on the converted database. It stays at zero (see
+// notRendered). Only when the manifest gave no counts do the saved counts serve.
 func (k *kubePlatform) targets(saved []Item) []target {
+	named := len(k.cfg.OpenReplicas) > 0
 	seen := map[string]bool{}
 	var out []target
 	for _, it := range saved {
@@ -992,10 +1080,11 @@ func (k *kubePlatform) targets(saved []Item) []target {
 			continue
 		}
 		seen[it.Name] = true
-		// What the new manifest renders wins. The saved count is the fallback for a
-		// Deployment that the chart does not name, so no workload stays at zero.
 		want, ok := k.cfg.OpenReplicas[it.Name]
 		if !ok {
+			if named {
+				continue
+			}
 			if s := stateOf(it); s.Replicas != nil {
 				want = *s.Replicas
 			}
@@ -1010,23 +1099,97 @@ func (k *kubePlatform) targets(saved []Item) []target {
 	return out
 }
 
+// notRendered are the saved Deployments and CronJobs that the new manifest does
+// not render, and so stay as the fence left them. Nothing here is a refusal: the
+// platform must open.
+func (k *kubePlatform) notRendered(saved []Item) (deployments, cronJobs []Item) {
+	for _, it := range saved {
+		switch it.Kind {
+		case kindDeployment:
+			if _, ok := k.cfg.OpenReplicas[it.Name]; !ok && len(k.cfg.OpenReplicas) > 0 {
+				deployments = append(deployments, it)
+			}
+		case kindCronJob:
+			if k.cfg.OpenCronJobs != nil && !k.cfg.OpenCronJobs[it.Name] {
+				cronJobs = append(cronJobs, it)
+			}
+		}
+	}
+	return deployments, cronJobs
+}
+
+// heldBack decides what the open step leaves alone, and says so: one WARN line
+// for each. It returns the keys of the saved items that are not restored: the
+// Deployments, the CronJobs, and the ScaledObjects that scale such a Deployment
+// (a lifted pause would start the old server through the autoscaler).
+func (k *kubePlatform) heldBack(ctx context.Context, env Env, saved []Item) (map[string]bool, error) {
+	deps, crons := k.notRendered(saved)
+	held := map[string]bool{}
+	gone := map[string]bool{}
+	for _, it := range deps {
+		held[it.Key] = true
+		gone[it.Name] = true
+		env.Log.WarnContext(ctx, "a Deployment of this release is not in the new manifest: it stays at zero replicas, because it may still be the old version. Delete it (or let the prune remove it); if it belongs to you and not to this chart, scale it up by hand when it is safe",
+			"deployment", it.Name)
+	}
+	for _, it := range crons {
+		held[it.Key] = true
+		env.Log.WarnContext(ctx, "a CronJob of this release is not in the new manifest: it stays suspended, because it may still be the old version. Delete it (or let the prune remove it); if it belongs to you and not to this chart, unsuspend it by hand when it is safe",
+			"cronjob", it.Name)
+	}
+	if len(gone) == 0 {
+		return held, nil
+	}
+	var sos list[scaledObject]
+	if err := k.do(ctx, http.MethodGet, k.scaledObjectsPath(), k.selector(), "", nil, &sos); err != nil {
+		if isStatus(err, http.StatusNotFound) {
+			return held, nil
+		}
+		return nil, fmt.Errorf("list the ScaledObjects: %w", err)
+	}
+	for _, so := range sos.Items {
+		target := so.Spec.ScaleTargetRef.Name
+		if target == "" {
+			target = so.Metadata.Name
+		}
+		if gone[target] {
+			held["scaledobject/"+so.Metadata.Name] = true
+			env.Log.WarnContext(ctx, "a ScaledObject scales a Deployment that is not in the new manifest: it stays paused. Delete it together with the Deployment; if they belong to you and not to this chart, remove the pause annotation "+AnnotationKedaPause+" by hand when it is safe",
+				"scaledobject", so.Metadata.Name, "deployment", target)
+		}
+	}
+	return held, nil
+}
+
 func (k *kubePlatform) open(ctx context.Context, env Env, saved []Item) error {
 	if err := k.findRelease(ctx); err != nil {
 		return err
 	}
 	ts := k.targets(saved)
+	// Nothing starts before every Deployment that is to start carries the new
+	// version: an old server on the converted database is the one thing that
+	// must never happen after the swap.
+	if err := k.checkVersions(ctx, env, ts); err != nil {
+		return err
+	}
 	if len(k.cfg.OpenReplicas) == 0 {
 		env.Log.WarnContext(ctx, "the new manifest gave no replica counts: the writers go back to the counts that were saved", "setting", EnvOpenReplicas)
 	}
+	held, err := k.heldBack(ctx, env, saved)
+	if err != nil {
+		return err
+	}
 	var errs []error
-	// The workloads first, then the autoscaler and the schedules.
+	// The workloads first, then the autoscaler and the schedules. A Deployment
+	// that already runs at the count or above it (a start step, or an autoscaler
+	// that raised it) is left as it is.
 	for _, t := range ts {
-		if err := k.scale(ctx, t.name, t.want); err != nil {
+		if err := k.raise(ctx, t.name, t.want); err != nil {
 			errs = append(errs, fmt.Errorf("scale %s to %d: %w", t.name, t.want, err))
 		}
 	}
 	for _, it := range saved {
-		if it.Kind == kindScaledObject || it.Kind == kindCronJob {
+		if (it.Kind == kindScaledObject || it.Kind == kindCronJob) && !held[it.Key] {
 			if err := k.restore(ctx, it); err != nil {
 				errs = append(errs, fmt.Errorf("restore %s: %w", it.Key, err))
 			}
@@ -1037,6 +1200,25 @@ func (k *kubePlatform) open(ctx context.Context, env Env, saved []Item) error {
 	}
 	env.Log.InfoContext(ctx, "the writers are scaled to what the new manifest renders", "deployments", len(ts))
 	return k.waitReady(ctx, ts)
+}
+
+// raise scales a Deployment up to n, and never down: a start step or an
+// autoscaler may have set a higher count already. A missing Deployment is not an
+// error here (scale ignores it as well).
+func (k *kubePlatform) raise(ctx context.Context, name string, n int) error {
+	if n > 0 {
+		d, found, err := k.readDeployment(ctx, name)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return nil
+		}
+		if d.Spec.Replicas != nil && *d.Spec.Replicas >= n {
+			return nil
+		}
+	}
+	return k.scale(ctx, name, n)
 }
 
 func (k *kubePlatform) ready(ctx context.Context, env Env, saved []Item) error {

@@ -36,7 +36,7 @@ export interface OpenAPIActionsProps {
   readonly sx?: SxProps<Theme>;
 }
 
-const baseContainerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', marginTop: '0.5rem' };
+const baseContainerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', marginTop: 1 };
 
 export function OpenAPIActions({ tools, selected_tools, sx }: OpenAPIActionsProps): ReactNode {
   return (

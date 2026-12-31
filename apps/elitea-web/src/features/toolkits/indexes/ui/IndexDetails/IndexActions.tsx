@@ -318,7 +318,7 @@ export function IndexActions(props: IndexActionsProps): ReactNode {
 
   return (
     <>
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '.75rem' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1.5 }}>
         {isEditMode ? (
           <EditModeActions
             indexName={indexName}

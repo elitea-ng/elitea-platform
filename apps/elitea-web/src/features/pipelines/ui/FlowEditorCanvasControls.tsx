@@ -39,7 +39,7 @@ export function FlowEditorBackground(): ReactNode {
   const theme = useTheme();
   return (
     <Background
-      color={theme.vars.palette.border.lines}
+      color={theme.vars.palette.role.border}
       bgColor={theme.vars.palette.background.secondary}
       size={1.5}
       offset={[0, 2]}

@@ -19,12 +19,12 @@ export interface CanvasArrangeMenuProps {
   readonly onClose: () => void;
 }
 
-const paperSx: SxProps<Theme> = { marginLeft: '0.5rem' };
+const paperSx: SxProps<Theme> = { marginLeft: 1 };
 
 const checkSlotSx: SxProps<Theme> = (theme) => ({
   justifyContent: 'flex-end',
   minWidth: '1.5rem',
-  marginLeft: '1rem',
+  marginLeft: 2,
   color: theme.vars.palette.icon.fill.secondary,
 });
 

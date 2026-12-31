@@ -47,5 +47,5 @@ it('draws a meter with its value for screen readers, and a warning with a symbol
   const row = screen.getByLabelText('You: $46.00 of $50.00 (92%), close to the limit');
   expect(row.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 92 });
   expect(screen.getByRole('alert')).toHaveTextContent('Close to the limit. Requests stop when a budget is used up.');
-  expect(screen.getByText('1,200 tokens · 3 requests')).toBeTruthy();
+  expect(screen.getByText('1,200 tokens · 3 requests (model calls and tools)')).toBeTruthy();
 });

@@ -133,7 +133,7 @@ function MultiPickerChips({
       size="small"
       sx={chipSx}
       label={
-        <Typography variant="labelSmall" color="text.secondary">
+        <Typography variant="labelSmall">
           {name}
         </Typography>
       }

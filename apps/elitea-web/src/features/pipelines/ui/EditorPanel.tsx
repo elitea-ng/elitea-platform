@@ -107,7 +107,6 @@ class FlowEditorErrorBoundary extends PureComponent<FlowEditorErrorBoundaryProps
           </Typography>
           <Typography
             variant="bodyMedium"
-            color="text.primary"
             sx={errorMessageSx}
           >
             {t(
@@ -123,7 +122,6 @@ class FlowEditorErrorBoundary extends PureComponent<FlowEditorErrorBoundaryProps
               <RefreshIcon style={refreshIconStyle} />
               <Typography
                 variant="labelSmall"
-                color="text.secondary"
               >
                 {t('features.pipelines.editorPanel.errorBoundary.reloadLabel', 'Reload the page')}
               </Typography>
@@ -140,12 +138,12 @@ const headerContainerSx = (isFromChat: boolean): SxProps<Theme> => ({
   display: 'flex',
   justifyContent: 'space-between',
   alignItems: 'center',
-  marginTop: '0.25rem',
-  marginBottom: '1rem',
-  paddingRight: isFromChat ? '0.5rem' : undefined,
-  paddingLeft: isFromChat ? '0.5rem' : undefined,
+  marginTop: 0.5,
+  marginBottom: 2,
+  paddingRight: isFromChat ? 1 : undefined,
+  paddingLeft: isFromChat ? 1 : undefined,
 });
-const actionButtonsContainerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const actionButtonsContainerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const editorContainerSx: SxProps<Theme> = { flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' };
 const errorFallbackSx = (display: string): SxProps<Theme> => ({
   display: display === PipelineEditorMode.Flow ? 'flex' : 'none',
@@ -153,11 +151,11 @@ const errorFallbackSx = (display: string): SxProps<Theme> => ({
   justifyContent: 'center',
   alignItems: 'center',
   flex: 1,
-  padding: '2rem',
+  padding: 4,
   backgroundColor: ({ vars }) => vars.palette.background.paper,
-  border: ({ vars }) => `0.0625rem solid ${vars.palette.border.lines}`,
+  border: ({ vars }) => `0.0625rem solid ${vars.palette.role.border}`,
   borderRadius: ({ vars }) => vars.shape.radiusMd,
-  gap: '1rem',
+  gap: 2,
 });
 const errorTitleSx: SxProps<Theme> = { textAlign: 'center' };
 const errorMessageSx: SxProps<Theme> = { textAlign: 'center', maxWidth: '25rem' };
@@ -167,8 +165,8 @@ const yamlEditorContainerSx = (isFromChat: boolean, isSmallWindow: boolean): SxP
   padding: '0.125rem',
   boxSizing: 'border-box',
   flex: 1,
-  border: ({ vars }) => (isFromChat ? 'none' : `0.0625rem solid ${vars.palette.border.lines}`),
-  borderTop: ({ vars }) => (isFromChat ? `0.0625rem solid ${vars.palette.border.lines}` : undefined),
+  border: ({ vars }) => (isFromChat ? 'none' : `0.0625rem solid ${vars.palette.role.border}`),
+  borderTop: ({ vars }) => (isFromChat ? `0.0625rem solid ${vars.palette.role.border}` : undefined),
   borderRadius: isFromChat ? '0' : '0.5rem',
   height: 'calc(100% - 2.5rem)',
   minHeight: isSmallWindow ? 'calc(100vh - 13.75rem)' : undefined,

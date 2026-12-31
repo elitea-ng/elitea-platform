@@ -1,6 +1,7 @@
 package upgrade_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,8 @@ func TestEstimateGrowsWithTheData(t *testing.T) {
 	// The copy stops at 2.5 times the original.
 	require.EqualValues(t, int64(1<<30)*5/2, small.CopyLimitBytes)
 	require.Regexp(t, `^\d+m$`, small.HelmTimeout)
-	require.Less(t, small.Window, 15*time.Minute, "nothing waits for the upload addresses of old servers: a small install has a short window")
+	require.Less(t, small.Low, 15*time.Minute, "nothing waits for the upload addresses of old servers: a small install has a short window")
+	require.Greater(t, small.Window, small.Low, "the range has two ends")
 }
 
 func TestOnlyTheEightLargestUnitsCountForTheDisk(t *testing.T) {
@@ -156,4 +158,62 @@ func TestMappingExportCallsTheExporter(t *testing.T) {
 	require.NoError(t, h.orch().MappingExport(ctxT(t), &out))
 	require.Equal(t, "kind,old,guid\n", out.String())
 	require.False(t, h.store.Created, "an export touches no state")
+}
+
+// A real upgrade of about 1,055 projects, 2,100 users, 452 tables and 2.1
+// million rows took 1 h 47 min: migrations 43 min 35 s, conversion 38 min 8 s,
+// the wait for open runs 10 min, verify 2 min 44 s. The estimate of bytes alone
+// said 17 min 53 s. The range must hold the real time and be honest about the
+// projects (issue 4982).
+func TestEstimateCountsTheProjectsAndTheWaitForRuns(t *testing.T) {
+	b := upgrade.DefaultBounds()
+	got := upgrade.EstimateWindow(upgrade.Survey{
+		DatabaseBytes: map[string]int64{"app": 6 << 30}, LargestUnits: []int64{200 << 20},
+		Projects: 1055, Objects: 100_000,
+	}, b)
+	took := 107 * time.Minute
+	require.Less(t, got.Low, took, "the short end is below what happened")
+	require.Greater(t, got.Window, took, "the long end is above what happened")
+	require.Greater(t, got.Low, 80*time.Minute, "the short end counts the migrations and the conversion of every project")
+	few := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, LargestUnits: []int64{200 << 20}, Projects: 5, Objects: 100_000}, b)
+	require.Greater(t, got.Low, few.Low+60*time.Minute, "the same bytes and more projects: a longer window")
+	require.Regexp(t, `^\d+h\d+m0s to \d+h\d+m0s$`, got.Range())
+
+	// The whole wait for open runs is in the long end, and only there.
+	noWait := b
+	noWait.RunsDrain = 0
+	less := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, Projects: 1055}, noWait)
+	more := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, Projects: 1055}, b)
+	require.Equal(t, less.Low, more.Low)
+	require.Equal(t, b.RunsDrain, more.Window-less.Window)
+}
+
+// The refusal compares the measured figure plus the whole wait for open runs with
+// the longest window. The slower figure is a margin for the Helm timeout; it is
+// not a reason to turn an installation away. About 1,900 projects take under three
+// hours at the measured rates and fit the default bound of four hours, although the
+// slower figure is over it.
+func TestTheRefusalUsesTheMeasuredFigurePlusTheWaitForRuns(t *testing.T) {
+	b := upgrade.DefaultBounds()
+	got := upgrade.EstimateWindow(upgrade.Survey{
+		DatabaseBytes: map[string]int64{"app": 6 << 30}, LargestUnits: []int64{200 << 20},
+		Projects: 1900, Objects: 100_000,
+	}, b)
+	require.Equal(t, got.Low+b.RunsDrain, got.Needed)
+	require.LessOrEqual(t, got.Needed, b.Window, "1,900 projects are accepted at the default bound")
+	require.Greater(t, got.Window, b.Window, "the slower figure is over the bound, and does not refuse")
+	require.Greater(t, got.Needed, upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 6 << 30}, Projects: 1055}, b).Needed)
+}
+
+// After the swap the Helm timeout has room for the start steps and the open step.
+func TestTheHelmTimeoutHasRoomForTheStepsAfterTheSwap(t *testing.T) {
+	b := upgrade.DefaultBounds()
+	small := upgrade.EstimateWindow(upgrade.Survey{DatabaseBytes: map[string]int64{"app": 1 << 30}}, b)
+	require.Regexp(t, `^\d+m$`, small.HelmTimeout)
+	minutes, err := strconv.Atoi(strings.TrimSuffix(small.HelmTimeout, "m"))
+	require.NoError(t, err)
+	need := small.Window + b.PhaseA + 20*time.Minute
+	require.GreaterOrEqual(t, time.Duration(minutes)*time.Minute, need, "the window, the probes and 20 minutes after the swap")
+	require.Less(t, time.Duration(minutes)*time.Minute, need+5*time.Minute, "rounded up to five minutes and no more")
+	require.LessOrEqual(t, minutes, 60, "a small installation does not get a long timeout")
 }

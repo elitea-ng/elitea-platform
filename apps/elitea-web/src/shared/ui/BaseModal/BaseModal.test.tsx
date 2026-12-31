@@ -1,3 +1,4 @@
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -48,6 +49,25 @@ describe('BaseModal', () => {
     }
   });
 
+  it('draws the focus ring of the scrolling content inside it, where the paper cannot clip it', () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    try {
+      const view = renderWithTheme(<BaseModal open title="Long" content="tall" />);
+      const region = view.getByRole('region', { name: 'Long' });
+      const offsets = Array.from(document.styleSheets)
+        .flatMap((sheet) => Array.from(sheet.cssRules))
+        .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && /^\.[\w-]+:focus-visible$/.test(rule.selectorText))
+        .filter((rule) => region.matches(rule.selectorText.replace(/:focus-visible$/, '')))
+        .map((rule) => rule.style.getPropertyValue('outline-offset'))
+        .filter((offset) => offset !== '');
+      expect(offsets).toContain('-2px');
+    } finally {
+      heights.mockRestore();
+      client.mockRestore();
+    }
+  });
+
   it('gives the tab stop when an open dialog swaps in content that scrolls', async () => {
     const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get');
     const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
@@ -81,6 +101,39 @@ describe('BaseModal', () => {
       return width;
     };
     expect(widthOf(true)).toBeGreaterThan(widthOf(false));
+  });
+
+  it('a medium modal is between the default one and the wide one', () => {
+    const widthOf = (fullscreen: false | 'medium' | 'wide'): number => {
+      const { unmount } = renderWithTheme(<BaseModal open title="Releases" fullscreen={fullscreen} content="x" onClose={vi.fn()} />);
+      const paper = screen.getByRole('dialog', { name: 'Releases' });
+      const width = Number.parseFloat(getComputedStyle(paper).width);
+      unmount();
+      return width;
+    };
+    expect(widthOf('medium')).toBeGreaterThan(widthOf(false));
+    expect(widthOf('medium')).toBeLessThan(widthOf('wide'));
+  });
+
+  it('the full size has no action bar, so its content keeps the space under it', () => {
+    renderWithTheme(<BaseModal open title="Instructions" fullscreen content="text" onClose={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+    expect(getComputedStyle(screen.getByText('text')).paddingBottom).toBe('calc(3 * var(--el-spacing))');
+  });
+
+  it('tells the caller when it has opened, and names the text that describes it', async () => {
+    const onOpened = vi.fn();
+    renderWithTheme(
+      <BaseModal
+        open
+        title="Rename"
+        header={{ describedBy: 'why', onOpened }}
+        content={<p id="why">The link stays the same.</p>}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Rename' })).toHaveAccessibleDescription('The link stays the same.');
+    await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
   });
 
   it('renders the title and content when open', () => {

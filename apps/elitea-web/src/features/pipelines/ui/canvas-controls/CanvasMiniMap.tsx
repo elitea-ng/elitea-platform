@@ -16,7 +16,7 @@ const MINIMAP_HEIGHT = 140;
 
 export const CanvasMiniMap = memo(function CanvasMiniMap({ rightOffsetPx = 0 }: CanvasMiniMapProps): ReactNode {
   const theme = useTheme();
-  const selectedColor = theme.vars.palette.primary.main;
+  const selectedColor = theme.vars.palette.role.primary;
   const defaultColor = theme.vars.palette.border.flowNode;
 
   const getNodeColor = useCallback(
@@ -40,7 +40,7 @@ export const CanvasMiniMap = memo(function CanvasMiniMap({ rightOffsetPx = 0 }: 
         width: MINIMAP_WIDTH,
         height: MINIMAP_HEIGHT,
         right: `${rightOffsetPx / 16}rem`,
-        border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        border: `0.0625rem solid ${theme.vars.palette.role.border}`,
         borderRadius: theme.vars.shape.radiusMd,
         overflow: 'hidden',
         transition: 'right 0.2s ease',

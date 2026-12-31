@@ -152,7 +152,7 @@ func TestForkCarriesTheAvatarPackIntoTheTargetBucket(t *testing.T) {
 	version["avatar_pack"] = avatarPack(still, thinking)
 	version["meta"] = map[string]any{"icon_meta": map[string]any{"url": still, "name": strings.TrimPrefix(still, agentmedia.URLPrefix)}}
 
-	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(store), eliteacore.WithMediaSourceReadable(readProject9)), true), body)
+	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithObjectStore(store), eliteacore.WithMediaSourceReadable(readProject9)), true), body)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("fork status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -182,7 +182,7 @@ func TestForkDoesNotCopyFromAProjectTheCallerCannotRead(t *testing.T) {
 	version := body["applications"].([]any)[0].(map[string]any)["versions"].([]any)[0].(map[string]any)
 	version["avatar_pack"] = avatarPack(still, thinking)
 
-	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(store), eliteacore.WithMediaSourceReadable(func(context.Context, string) bool { return false })), true), body)
+	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithObjectStore(store), eliteacore.WithMediaSourceReadable(func(context.Context, string) bool { return false })), true), body)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("fork status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -197,7 +197,7 @@ func TestForkReportsAnInvalidAvatarPack(t *testing.T) {
 	version := body["applications"].([]any)[0].(map[string]any)["versions"].([]any)[0].(map[string]any)
 	version["avatar_pack"] = map[string]any{"schema": "something/else"}
 
-	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(newMediaStore())), true), body)
+	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithObjectStore(newMediaStore())), true), body)
 	if !strings.Contains(recorder.Body.String(), agentmedia.PackCode) {
 		t.Fatalf("the refused pack was not reported: %d %s", recorder.Code, recorder.Body.String())
 	}
@@ -221,7 +221,7 @@ UPDATE p_00000000000000000000000000000001.application_versions
        meta = jsonb_build_object('icon_meta', jsonb_build_object('url', $3::text))
  WHERE id = $1`, seeded.versionID, string(packJSON), still)
 
-	document := exportRoundTrip(t, eliteacore.NewHandler(pool, eliteacore.WithObjectStore(source)), seeded.applicationID, http.StatusOK)
+	document := exportRoundTrip(t, eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithObjectStore(source)), seeded.applicationID, http.StatusOK)
 	exported := document["applications"].([]any)[0].(map[string]any)["versions"].([]any)[0].(map[string]any)
 	if _, ok := exported["avatar_pack"].(map[string]any); !ok {
 		t.Fatalf("the export has no avatar_pack: %v", exported)
@@ -234,7 +234,7 @@ UPDATE p_00000000000000000000000000000001.application_versions
 	// Another installation: an empty bucket, the source project 9 present.
 	target := newMediaStore()
 	putMedia(t, target, projectOf(9).String(), color.Black)
-	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(target), eliteacore.WithMediaSourceReadable(readProject9))), roundTripImportBody(t, document))
+	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithObjectStore(target), eliteacore.WithMediaSourceReadable(readProject9))), roundTripImportBody(t, document))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("import status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -267,7 +267,7 @@ func TestImportRefusesEmbeddedMediaThatIsNotItsName(t *testing.T) {
 			agentmediaapi.EmbeddedMediaKey: map[string]any{fileOf(still): "aGVsbG8="},
 		}},
 	}}
-	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(store))), body)
+	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true), eliteacore.WithObjectStore(store))), body)
 	if !strings.Contains(recorder.Body.String(), agentmedia.Code) {
 		t.Fatalf("the mismatched file was not reported: %d %s", recorder.Code, recorder.Body.String())
 	}

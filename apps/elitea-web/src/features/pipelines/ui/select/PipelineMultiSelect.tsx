@@ -74,7 +74,7 @@ const formControlSx: SxProps<Theme> = { minWidth: '10rem' };
 const chipsContainerSx: SxProps<Theme> = {
   display: 'flex',
   flexWrap: 'wrap',
-  gap: '0.25rem',
+  gap: 0.5,
 };
 
 const chipSx: SxProps<Theme> = (theme: Theme) => ({
@@ -92,7 +92,6 @@ function renderChips(
     return (
       <Typography
         variant="labelMedium"
-        color="text.secondary"
         component="em"
       >
         {t('pipelines.select.placeholder', 'None')}
@@ -137,7 +136,7 @@ interface PipelineMultiSelectMenuItemProps extends Omit<MenuItemProps, 'children
   readonly onDelete?: (value: string) => void;
 }
 
-const deleteButtonSx: SxProps<Theme> = (theme: Theme) => ({ padding: theme.spacing(0.25), marginLeft: '0.5rem' });
+const deleteButtonSx: SxProps<Theme> = (theme: Theme) => ({ padding: theme.spacing(0.25), marginLeft: 1 });
 
 /**
  * One dropdown row: optional icon, label, trailing checkmark when selected
@@ -205,7 +204,7 @@ function PipelineMultiSelectMenuItem({ option, isSelected, onDelete, value, ...r
         </IconButton>
       ) : (
         isSelected && (
-          <ListItemIcon sx={{ minWidth: 'auto', marginLeft: '0.5rem' }}>
+          <ListItemIcon sx={{ minWidth: 'auto', marginLeft: 1 }}>
             <CheckIcon fontSize="small" />
           </ListItemIcon>
         )

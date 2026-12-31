@@ -221,6 +221,7 @@ export * from "./analyticsEstimateEvaluation.zod";
 export * from "./analyticsEstimateEvaluationAgent.zod";
 export * from "./analyticsEstimateModel.zod";
 export * from "./analyticsEstimateTool.zod";
+export * from "./analyticsEstimateToolOperation.zod";
 export * from "./analyticsEstimateTotals.zod";
 export * from "./analyticsEstimateUser.zod";
 export * from "./analyticsEvaluationAgent.zod";

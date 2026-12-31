@@ -50,7 +50,6 @@ export const TimeLineExpandAllSwitch = memo(function TimeLineExpandAllSwitch({
       />
       <Typography
         variant="bodySmall"
-        color="text.secondary"
       >
         {label}
       </Typography>

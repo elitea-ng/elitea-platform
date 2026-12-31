@@ -27,9 +27,9 @@ function buttonSx(isActive: boolean): SxProps<Theme> {
     minWidth: '1.625rem',
     padding: 0,
     borderRadius: theme.vars.shape.radiusSm,
-    color: isActive ? theme.vars.palette.primary.main : theme.vars.palette.icon.fill.secondary,
+    color: isActive ? theme.vars.palette.role.primaryText : theme.vars.palette.icon.fill.secondary,
     '&:hover': {
-      color: theme.vars.palette.primary.main,
+      color: theme.vars.palette.role.primaryText,
     },
     '& svg': {
       width: '0.875rem',

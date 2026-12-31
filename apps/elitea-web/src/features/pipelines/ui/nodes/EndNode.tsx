@@ -55,7 +55,7 @@ function endNodeStyles(
       borderRadius: theme.vars.shape.radiusLg,
       border: `${isPerforming ? '.125rem dashed' : '.0625rem solid'} ${
         isPerforming || (!isRunningPipeline && selected)
-          ? theme.vars.palette.primary.main
+          ? theme.vars.palette.role.primary
           : theme.vars.palette.border.flowNode
       }`,
       background: theme.vars.palette.background.tabPanel,
@@ -69,7 +69,7 @@ function endNodeStyles(
       justifyContent: 'center',
       alignItems: 'center',
       border: `.0625rem solid ${theme.vars.palette.border.flowNode}`,
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
       marginRight: theme.spacing(1),
     },
     icon: { width: '1rem', height: '1rem' },
@@ -91,7 +91,6 @@ export const EndNode = memo(function EndNode(props: NodeProps<FlowNode>): ReactN
         </Box>
         <Typography
           variant="labelMedium"
-          color="text.secondary"
         >
           {t('pipelines.flowEditor.endNode.label', 'End')}
         </Typography>

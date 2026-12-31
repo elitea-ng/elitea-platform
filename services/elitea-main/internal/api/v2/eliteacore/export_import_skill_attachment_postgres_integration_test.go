@@ -108,7 +108,7 @@ type attachedSkill struct {
 // its variables, its tags — and no skills, at 201, with nothing said anywhere.
 func TestExportImportRoundTripKeepsTheSkillAttachments(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 
 	seeded := seedSkillRoundTripAgent(t, pool)
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
@@ -222,7 +222,7 @@ WHERE skill.name = '%s' AND skill.id <> '%s'`,
 // to the same import (legacy/plugins/elitea_core/api/v2/fork.py).
 func TestForkKeepsTheSkillAttachments(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 
 	seeded := seedSkillRoundTripAgent(t, pool)
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
@@ -267,7 +267,7 @@ func TestForkKeepsTheSkillAttachments(t *testing.T) {
 // error carries.
 func TestForkReportsASkillItCannotFork(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 
 	recorder := forkSkillDo(t, handler, map[string]any{
 		"applications": []any{map[string]any{
@@ -321,7 +321,7 @@ func TestForkReportsASkillItCannotFork(t *testing.T) {
 // names the agent, or the wrong skill, changes the assertion.
 func TestForkAttributesTheFailureToTheSkillThatFailed(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 
 	recorder := forkSkillDo(t, handler, map[string]any{
 		"applications": []any{map[string]any{
@@ -370,7 +370,7 @@ func TestForkAttributesTheFailureToTheSkillThatFailed(t *testing.T) {
 // but the response must not describe the file as broken.
 func TestForkSaysWhenTheRequestCarriesNoSkills(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	seeded := seedSkillRoundTripAgent(t, pool)
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
 
@@ -407,7 +407,7 @@ func TestForkSaysWhenTheRequestCarriesNoSkills(t *testing.T) {
 // link is (#420), and never dropped in silence.
 func TestImportReportsASkillItCannotLink(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	recorder := importLinkDo(t, router, []any{
 		map[string]any{
@@ -450,7 +450,7 @@ func TestImportReportsASkillItCannotLink(t *testing.T) {
 // an unresolved reference, and the response must not stay quiet about either.
 func TestImportReportsAFailedSkillAttachment(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -488,7 +488,7 @@ ALTER TABLE p_00000000000000000000000000000001.entity_skill_mapping ADD CONSTRAI
 // created a phantom AGENT named after each skill.
 func TestImportTreatsASkillAsItsOwnEntity(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	recorder := importLinkDo(t, router, []any{map[string]any{
 		"entity": "skills", "import_uuid": "sk-1", "name": "lonely skill",
@@ -529,7 +529,7 @@ GROUP BY skill.owner_id`).Scan(&ownerID, &versionCount); err != nil {
 // It is refused and named rather than written as an empty shell.
 func TestImportRefusesASkillWithNoVersion(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	recorder := importLinkDo(t, router, []any{map[string]any{
 		"entity": "skills", "import_uuid": "sk-1", "name": "empty skill",
@@ -553,7 +553,7 @@ func TestImportRefusesASkillWithNoVersion(t *testing.T) {
 // limit, so an import that walked past it would leave a counter that says 6/5.
 func TestImportKeepsTheSkillCapOfAVersion(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	limit := v2skills.MaxSkillsPerEntityVersion
 	entities := make([]any, 0, limit+2)
@@ -630,7 +630,7 @@ func TestImportKeepsTheSkillCapOfAVersion(t *testing.T) {
 // instructions.
 func TestImportedSkillIsReadableThroughTheSkillsRoute(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	const versionName = "reviewed"
 	const instructions = "follow the steps"
@@ -734,7 +734,7 @@ regression pin.
 */
 func TestImportKeepsBothSkillsWithIdenticalNames(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	recorder := importLinkDo(t, router, []any{
 		map[string]any{
@@ -792,7 +792,7 @@ func TestImportKeepsBothSkillsWithIdenticalNames(t *testing.T) {
 // per attempt, each orphaned from the agent whose import kept failing.
 func TestImportOfTheSameDocumentIsRepeatable(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -843,7 +843,7 @@ ALTER TABLE p_00000000000000000000000000000001.application_versions ADD CONSTRAI
 // find.
 func TestImportRefusesASkillWithNoImportUUID(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	recorder := importLinkDo(t, router, []any{map[string]any{
 		"entity": "skills", "name": "anonymous skill", "description": "seeded",
@@ -868,7 +868,7 @@ func TestImportRefusesASkillWithNoImportUUID(t *testing.T) {
 // not accept one from a file.
 func TestImportRefusesAnEntityTypeNothingReads(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	entities := skillImportBody("sk-1", "base")
 	agent, _ := entities[1].(map[string]any)
@@ -898,7 +898,7 @@ func TestImportRefusesAnEntityTypeNothingReads(t *testing.T) {
 // find and every reference to it said the skill was never imported.
 func TestImportReportsASkillItWroteAndCouldNotFinish(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 
 	recorder := importLinkDo(t, router, []any{map[string]any{
 		"entity": "skills", "import_uuid": "sk-1", "name": "half a skill",
@@ -942,7 +942,7 @@ func TestImportReportsASkillItWroteAndCouldNotFinish(t *testing.T) {
 // other array is `[]`.
 func TestExportGivesAVersionlessSkillAnEmptyArray(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	seeded := seedRoundTripAgent(t, pool)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -985,7 +985,7 @@ VALUES ($1, 'agent', $2, NULL, now() AT TIME ZONE 'UTC')`, seeded.versionID, ski
 // finds out later.
 func TestExportRefusesALostSkillRead(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	seeded := seedSkillRoundTripAgent(t, pool)
 
 	for _, testCase := range []struct {
@@ -1025,7 +1025,7 @@ func TestExportRefusesALostSkillRead(t *testing.T) {
 // selects and an empty one would show a group with nothing in it.
 func TestExportOmitsTheSkillsArrayForASkilllessAgent(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	seeded := seedRoundTripAgent(t, pool)
 
 	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
@@ -1055,7 +1055,7 @@ func TestExportOmitsTheSkillsArrayForASkilllessAgent(t *testing.T) {
 // a skill importable at all.
 func TestMarkdownExportCarriesTheSkillBlocks(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	seeded := seedSkillRoundTripAgent(t, pool)
 
 	recorder := exportWithQuery(t, handler, seeded.applicationID, "?format=md")
@@ -1176,7 +1176,7 @@ var answerChannels = []string{"agents", "toolkits", "skills"}
 // answered with a different set.
 func TestEveryImportAndForkAnswerCarriesEveryChannel(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	router := importLinkRouter(handler)
 
 	seeded := seedSkillRoundTripAgent(t, pool)

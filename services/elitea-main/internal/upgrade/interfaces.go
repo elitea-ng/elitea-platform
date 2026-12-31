@@ -206,6 +206,23 @@ type Opener interface {
 	Health(ctx context.Context, env Env) error
 }
 
+// Starter is the part of an Opener that brings up the servers of one wave of the
+// sync before the open step (issue 4982). An Opener that has no start step does
+// not implement it, and the open step starts everything.
+type Starter interface {
+	// Start waits until the Deployments of the wave carry the new version,
+	// scales them to what the new manifest renders, lifts the KEDA pause of
+	// their ScaledObjects and waits for ready. It starts nothing of another
+	// wave, and it is safe to repeat.
+	Start(ctx context.Context, env Env, wave int) error
+}
+
+// VersionChecker is the part of an Opener that refuses to start a server that
+// is still the old version. It changes nothing.
+type VersionChecker interface {
+	CheckVersions(ctx context.Context, env Env) error
+}
+
 // Surveyor looks before anything changes (A1c, A2).
 type Surveyor interface {
 	// CheckInputs checks that each input exists: the key ring, the NATS client

@@ -118,20 +118,21 @@ export function SuggestionItem({ item, checked, onToggle, entityType }: Suggesti
 
 const iconBoxSx: SxProps<Theme> = { width: '1rem', height: '1rem' };
 
-const itemSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '1rem', cursor: 'pointer' };
+const itemSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 2, cursor: 'pointer' };
 
-const checkboxSx: SxProps<Theme> = { padding: '0.25rem', flexShrink: 0 };
+const checkboxSx: SxProps<Theme> = { padding: 0.5, flexShrink: 0 };
 
 const cardSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
   alignItems: 'center',
-  gap: '1rem',
+  gap: 2,
   flex: 1,
   minWidth: 0,
-  padding: '0.5rem 1rem',
+  py: 1,
+  px: 2,
   borderRadius: theme.vars.shape.radiusLg,
   backgroundColor: theme.vars.palette.background.userInputBackground,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 const cardContentSx: SxProps<Theme> = {
@@ -142,6 +143,6 @@ const cardContentSx: SxProps<Theme> = {
   flex: 1,
 };
 
-const itemNameSx: SxProps<Theme> = { color: 'text.secondary' };
+const itemNameSx: SxProps<Theme> = { color: 'role.text' };
 
-const secondaryTextSx: SxProps<Theme> = { color: 'text.primary' };
+const secondaryTextSx: SxProps<Theme> = { color: 'role.textMuted' };

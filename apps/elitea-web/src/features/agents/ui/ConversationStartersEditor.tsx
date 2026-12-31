@@ -274,18 +274,18 @@ const accordionSx: SxProps<Theme> = (theme: Theme) => ({
 
 const rowSx: SxProps<Theme> = {
   display: 'flex',
-  gap: '1rem',
-  marginTop: '1rem',
-  '&:first-of-type': { marginTop: '0.5rem' },
+  gap: 2,
+  marginTop: 2,
+  '&:first-of-type': { marginTop: 1 },
 };
 
 const inputWrapperSx: SxProps<Theme> = { width: '100%' };
 
-const deleteWrapperSx: SxProps<Theme> = { paddingBottom: '0.5rem' };
+const deleteWrapperSx: SxProps<Theme> = { paddingBottom: 1 };
 
-const addWrapperSx: SxProps<Theme> = { marginTop: '1.5rem' };
+const addWrapperSx: SxProps<Theme> = { marginTop: 3 };
 
-const addWrapperEmptySx: SxProps<Theme> = { marginTop: '0.75rem' };
+const addWrapperEmptySx: SxProps<Theme> = { marginTop: 1.5 };
 
 const counterSx: SxProps<Theme> = {
   textAlign: 'right',

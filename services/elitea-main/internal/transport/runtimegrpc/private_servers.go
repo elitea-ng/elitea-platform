@@ -29,6 +29,10 @@ const (
 	maxPrivateConnections       = 1024
 )
 
+// MaxPrivateConcurrentStreams is the largest concurrent-stream limit a private
+// listener accepts; configuration that sets one refuses a larger value.
+const MaxPrivateConcurrentStreams = maxPrivateConcurrentStreams
+
 // ConnectionAgeGraceUnlimited is a MaxConnectionAgeGrace that never cuts a
 // stream: after MaxConnectionAge the server sends GOAWAY, the client opens a
 // new connection for new calls, and the calls already running on the old one

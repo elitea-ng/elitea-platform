@@ -340,15 +340,15 @@ const contentContainerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'flex-start',
-  gap: '0.5rem',
-  paddingBottom: '1.5rem',
+  gap: 1,
+  paddingBottom: 3,
 };
 
 const pipelineLinkSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'row',
   alignItems: 'center',
-  gap: '0.75rem',
+  gap: 1.5,
 };
 
 

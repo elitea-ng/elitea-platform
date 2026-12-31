@@ -246,28 +246,29 @@ impl Meter for GatewayMeter {
     }
 
     async fn settle(&self, request: &SettleRequest) -> Result<Settlement, MeterError> {
-        let answer = self
-            .post(
-                METERED_SETTLE_ROUTE,
-                &json!({
-                    "admission_id": request.admission_id,
-                    "event_id": request.event_id,
-                    "operation": request.op.operation,
-                    "provider": request.op.provider,
-                    "units": request.units.to_json(),
-                    "outcome": request.outcome.as_str(),
-                    // Whether the provider was reached and charges for the
-                    // failure: the gateway bills a failure charge only for
-                    // `target_failed` (#1238).
-                    "failure": request.failure.map(FailureClass::as_str),
-                    "audit": {
-                        "tool": request.audit.tool,
-                        "target": request.audit.target,
-                        "status": request.outcome.as_str(),
-                    },
-                }),
-            )
-            .await?;
+        let mut body = json!({
+            "admission_id": request.admission_id,
+            "event_id": request.event_id,
+            "operation": request.op.operation,
+            "provider": request.op.provider,
+            "units": request.units.to_json(),
+            "outcome": request.outcome.as_str(),
+            // Whether the provider was reached and charges for the
+            // failure: the gateway bills a failure charge only for
+            // `target_failed` (#1238).
+            "failure": request.failure.map(FailureClass::as_str),
+            "audit": {
+                "tool": request.audit.tool,
+                "target": request.audit.target,
+                "status": request.outcome.as_str(),
+            },
+        });
+        // Sent only when the host timed the call: a settle without it is the
+        // bytes it was before, which every gateway accepts.
+        if let Some(duration_ms) = request.duration_ms {
+            body["duration_ms"] = json!(duration_ms);
+        }
+        let answer = self.post(METERED_SETTLE_ROUTE, &body).await?;
         match answer.status {
             200..=299 => {
                 let value: Value =
@@ -408,6 +409,7 @@ mod tests {
                 units: Units::credits(2),
                 outcome: Outcome::Ok,
                 failure: None,
+                duration_ms: Some(1_250),
                 audit: AuditTarget {
                     tool: "web_search",
                     target: "f".repeat(64),
@@ -423,6 +425,9 @@ mod tests {
         assert_eq!(seen[0].body["units"]["credits"], 2);
         assert_eq!(seen[0].body["audit"]["status"], "ok");
         assert_eq!(seen[0].body["failure"], Value::Null);
+        // The provider's time rides the settlement; a call with none sends no
+        // key at all, which an older gateway reads the same way.
+        assert_eq!(seen[0].body["duration_ms"], 1_250);
         // An empty attribution is the claim's own execution.
         let own = GatewayMeter::with_transport(gateway.clone(), &context(), Some(""));
         assert_eq!(own.attribution_execution_id(), "claim-execution");
@@ -489,6 +494,7 @@ mod tests {
             units: Units::credits(1),
             outcome: Outcome::ProviderError,
             failure: Some(FailureClass::TargetFailed),
+            duration_ms: None,
             audit: AuditTarget {
                 tool: "web_search",
                 target: String::new(),
@@ -502,6 +508,12 @@ mod tests {
             assert_eq!(
                 gateway.seen.lock().expect("seen")[0].body["failure"],
                 "target_failed"
+            );
+            assert!(
+                gateway.seen.lock().expect("seen")[0]
+                    .body
+                    .get("duration_ms")
+                    .is_none()
             );
         }
     }
