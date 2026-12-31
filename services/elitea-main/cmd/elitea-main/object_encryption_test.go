@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -117,6 +118,7 @@ func (r *censusRows) Close()                                       {}
 func (r *censusRows) Err() error                                   { return nil }
 func (r *censusRows) CommandTag() pgconn.CommandTag                { return pgconn.CommandTag{} }
 func (r *censusRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
+func (r *censusRows) TypeMap() *pgtype.Map                         { return nil }
 func (r *censusRows) Conn() *pgx.Conn                              { return nil }
 func (r *censusRows) RawValues() [][]byte                          { return nil }
 func (r *censusRows) Values() ([]any, error)                       { return r.rows[r.at-1], nil }

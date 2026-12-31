@@ -2,11 +2,11 @@ package objectkeys
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
@@ -50,10 +50,10 @@ type startDB struct {
 type startGroup struct {
 	provider, rootKey string
 	total             int64
-	samples           []storedKey
+	samples           []sampleKey
 }
 
-type storedKey struct {
+type sampleKey struct {
 	project  objectids.ProjectID
 	version  int32
 	envelope []byte
@@ -69,6 +69,7 @@ func (r *censusRows) Close()                                       {}
 func (r *censusRows) Err() error                                   { return nil }
 func (r *censusRows) CommandTag() pgconn.CommandTag                { return pgconn.CommandTag{} }
 func (r *censusRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
+func (r *censusRows) TypeMap() *pgtype.Map                         { return nil }
 func (r *censusRows) Conn() *pgx.Conn                              { return nil }
 func (r *censusRows) RawValues() [][]byte                          { return nil }
 func (r *censusRows) Values() ([]any, error)                       { return r.rows[r.at-1], nil }
@@ -108,13 +109,13 @@ func (d *startDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
 }
 
 // wrappedBy gives a stored key wrapped by the ring of seed, and the id it names.
-func wrappedBy(t *testing.T, seed byte, p objectids.ProjectID) (string, storedKey, *RingRoot) {
+func wrappedBy(t *testing.T, seed byte, p objectids.ProjectID) (string, sampleKey, *RingRoot) {
 	t.Helper()
 	root := ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(seed)))
 	ref := objcrypt.KeyRef{Project: p, Version: 1}
 	wrapped, err := root.Wrap(context.Background(), ref, vaultsealtest.Raw(9))
 	require.NoError(t, err)
-	return wrapped.RootKeyID, storedKey{project: p, version: 1, envelope: wrapped.Ciphertext}, root
+	return wrapped.RootKeyID, sampleKey{project: p, version: 1, envelope: wrapped.Ciphertext}, root
 }
 
 func TestCheckStart(t *testing.T) {
@@ -123,7 +124,7 @@ func TestCheckStart(t *testing.T) {
 	kid, stored, root := wrappedBy(t, 1, p)
 	roots := map[string]objcrypt.RootWrapper{ProviderRing: root}
 	withKey := func() *startDB {
-		return &startDB{groups: []startGroup{{provider: ProviderRing, rootKey: kid, total: 1, samples: []storedKey{stored}}}}
+		return &startDB{groups: []startGroup{{provider: ProviderRing, rootKey: kid, total: 1, samples: []sampleKey{stored}}}}
 	}
 
 	t.Run("off with no key starts", func(t *testing.T) {
@@ -156,7 +157,7 @@ func TestCheckStart(t *testing.T) {
 	})
 	t.Run("rows of a provider that has no root here are refused", func(t *testing.T) {
 		db := withKey()
-		db.groups = append(db.groups, startGroup{provider: "transit", rootKey: "transit:v1", total: 1, samples: []storedKey{stored}})
+		db.groups = append(db.groups, startGroup{provider: "transit", rootKey: "transit:v1", total: 1, samples: []sampleKey{stored}})
 		_, err := CheckStart(ctx, db, ModeOn, roots)
 		require.ErrorIs(t, err, ErrProvider)
 	})
