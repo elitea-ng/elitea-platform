@@ -78,6 +78,13 @@ jobs:
           # The module has no dependencies, so there is no module cache to keep.
           cache: false
           go-version-file: tools/loadgen/go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      # The check script of the seed lane (deploy/scripts/loadgen-seed.sh).
+      - name: Seed check script tests
+        run: node --test check/seed-check.test.mjs
       - name: Vet
         run: go vet ./...
       - name: Tests (with the race detector)
