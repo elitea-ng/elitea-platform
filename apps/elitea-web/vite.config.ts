@@ -19,6 +19,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 import { loadBrand } from '../../scripts/brand/load.mjs';
 import { BRAND_CACHE_DIR, brandDefaultPack, brandLogoFiles, brandTitle, isDefaultBrand } from './scripts/brand-web.mjs';
 import { blueprintsPlugin } from './scripts/vite-blueprints.mjs';
+import { precompressPlugin } from './scripts/vite-precompress.mjs';
 import svgr from 'vite-plugin-svgr';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
@@ -584,7 +585,9 @@ const previewSandboxDevHost = (): PluginOption => ({
 });
 
   return {
-    plugins: [...mainAppPlugins(basePlugins), pushWorker(), previewSandboxDevHost()],
+    // Last on purpose: its `.gz` files must be made from the bytes the other
+    // plugins leave in the output (scripts/vite-precompress.mjs).
+    plugins: [...mainAppPlugins(basePlugins), pushWorker(), previewSandboxDevHost(), precompressPlugin()],
     base: './', // contract C4: assets emitted with relative URLs
     build: {
       outDir: resolvePath('./dist/app'),
