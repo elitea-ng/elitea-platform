@@ -1015,6 +1015,18 @@ impl Transport {
         result
     }
 
+    /// The wait before attempt `retry + 1` after a failure that carried no
+    /// answer (a timeout, a transport failure).
+    fn pause(&self, retry: u32) -> Duration {
+        retry_delay(self.backoff, retry, &HeaderMap::new(), None)
+    }
+
+    /// The wait after an answer with `status`: the server's, within bounds,
+    /// and never under a second for a busy one.
+    fn pause_after(&self, retry: u32, headers: &HeaderMap, status: u16) -> Duration {
+        retry_delay(self.backoff, retry, headers, Some(status))
+    }
+
     /// The attempts of one request: the retry loop under the span.
     async fn post_attempts(
         &self,
@@ -1052,11 +1064,7 @@ impl Transport {
                         attempt = attempts,
                         "model request timed out; retrying"
                     );
-                    wait(
-                        retry_delay(self.backoff, retry, &HeaderMap::new(), None),
-                        stop,
-                    )
-                    .await?;
+                    wait(self.pause(retry), stop).await?;
                 }
                 Ok(Err(CallError::Malformed(reason))) => {
                     return Err(EngineError::new(
@@ -1076,11 +1084,7 @@ impl Transport {
                         return Err(call.transport_error(&status, attempts).into());
                     }
                     tracing::warn!(what = call.what, model = call.model, attempt = attempts, error = %sanitize(status.message(), call.key), "model request failed; retrying");
-                    wait(
-                        retry_delay(self.backoff, retry, &HeaderMap::new(), None),
-                        stop,
-                    )
-                    .await?;
+                    wait(self.pause(retry), stop).await?;
                 }
                 Ok(Ok(response)) if response.status.is_success() => {
                     return Ok(Reply {
@@ -1097,8 +1101,7 @@ impl Transport {
                         body: response.body,
                     };
                     if retryable(status.as_u16()) && can_retry {
-                        let delay =
-                            retry_delay(self.backoff, retry, &reply.headers, Some(status.as_u16()));
+                        let delay = self.pause_after(retry, &reply.headers, status.as_u16());
                         tracing::warn!(
                             what = call.what,
                             model = call.model,
