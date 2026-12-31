@@ -25,7 +25,7 @@ use crate::protocol::control::{
     RuntimeControlRejectionKind,
 };
 use crate::state::{StateWriterLease, StateWriterLeaseLost};
-use crate::transport::ControlRpc;
+use crate::transport::{ControlGrpcError, ControlRpc};
 
 const MIN_LEASE_POLL_INTERVAL: Duration = Duration::from_millis(1);
 const MAX_LEASE_POLL_INTERVAL: Duration = Duration::from_secs(10);
@@ -1437,6 +1437,8 @@ where
 
 /// The first wait after a transient control failure.
 const TRANSIENT_RETRY_INITIAL: Duration = Duration::from_millis(200);
+/// The most tries after the first one in a single poll.
+const MAX_TRANSIENT_TRIES: u32 = 40;
 /// The longest cap of the wait between two tries.
 const TRANSIENT_RETRY_CAP: Duration = Duration::from_secs(5);
 
@@ -1458,8 +1460,8 @@ fn jitter_sample() -> u64 {
     u64::from_le_bytes(bytes)
 }
 
-/// Decide what follows one failed control call. A short hiccup of Main (an
-/// unavailable service or a retryable refusal) is waited out with a jittered
+/// Decide what follows one failed control call. A short hiccup of Main (the
+/// service cannot be reached) is waited out with a jittered
 /// backoff while the lease still has more than the state-write margin plus
 /// that wait left; a refusal, or a lease that cannot wait any longer, ends the
 /// poll with the error as before.
@@ -1473,7 +1475,13 @@ fn transient_wait<K>(
 where
     K: UnixMillisClock,
 {
-    if !error.retryable() {
+    // Only an unreachable Main is waited out. A Main that answers with a
+    // refusal, even a retryable one, has made its decision: it ends the poll.
+    let unreachable = matches!(
+        error,
+        AgentControlError::Transport(ControlGrpcError::Unavailable(_))
+    );
+    if !unreachable || attempt >= MAX_TRANSIENT_TRIES {
         return Err(ClaimLeaseError::from_control(error));
     }
     let wait = transient_backoff(attempt, jitter_sample());
