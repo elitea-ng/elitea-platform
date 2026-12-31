@@ -83,6 +83,8 @@ export const PERMISSIONS = {
    */
   skills: {
     list: 'models.applications.skills.list',
+    /** POST /skills: also what a fork needs to write a skill into the target project. */
+    create: 'models.applications.skills.create',
     publish: 'models.applications.skills.publish',
     /** Binding an icon to a skill version (PUT upload_skill_icon); the publish check needs an icon. */
     updateIcon: 'models.applications.skills.upload_icon.update',

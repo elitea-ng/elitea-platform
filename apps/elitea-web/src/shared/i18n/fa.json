@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "پیکربندی",
   "pages.toolkits.editToolkit.copyLink": "کپی پیوند",
   "pages.toolkits.editToolkit.copyLinkCopied": "کپی شد!",
+  "pages.toolkits.editToolkit.exportFailed": "صادر کردن جعبه‌ابزار انجام نشد.",
   "pages.toolkits.editToolkit.indexesTab": "نمایه‌ها",
   "pages.toolkits.editToolkit.save": "ذخیره",
   "pages.toolkits.editToolkit.title": "ویرایش جعبه‌ابزار",
@@ -12349,5 +12350,6 @@
   "shared.apiError.refused": "سرور درخواست را رد کرد ({{status}}). دوباره تلاش کنید یا اگر خطا ادامه داشت با پشتیبانی تماس بگیرید.",
   "features.agentLifecycle.error.forkForbidden": "شما نمی‌توانید در پروژه انتخاب‌شده چیزی ایجاد کنید. از مدیر پروژه اجازه ایجاد بخواهید یا پروژه دیگری انتخاب کنید.",
   "features.agentLifecycle.fork.checking": "در حال بررسی پروژه‌هایی که می‌توانید در آن‌ها ایجاد کنید.",
-  "features.agentLifecycle.fork.noProjects": "شما در هیچ پروژه دیگری نمی‌توانید چیزی ایجاد کنید، بنابراین مقصدی برای کپی وجود ندارد."
+  "features.agentLifecycle.fork.noProjects": "شما در هیچ پروژه دیگری نمی‌توانید چیزی ایجاد کنید، بنابراین مقصدی برای کپی وجود ندارد.",
+  "features.agentLifecycle.fork.skillFiles": "نسخه شامل دستورالعمل‌ها، برچسب‌ها، فرونت‌مَتر و تنظیمات اجرای این نسخه است. فایل‌های بسته کپی نمی‌شوند: برای انتقال آن‌ها مهارت را صادر کنید و سپس وارد کنید."
 }

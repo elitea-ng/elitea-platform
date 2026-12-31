@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "配置",
   "pages.toolkits.editToolkit.copyLink": "复制链接",
   "pages.toolkits.editToolkit.copyLinkCopied": "已复制！",
+  "pages.toolkits.editToolkit.exportFailed": "无法导出该工具包。",
   "pages.toolkits.editToolkit.indexesTab": "索引",
   "pages.toolkits.editToolkit.save": "保存",
   "pages.toolkits.editToolkit.title": "编辑工具包",
@@ -12349,5 +12350,6 @@
   "shared.apiError.refused": "服务器拒绝了请求（{{status}}）。请重试；如果仍然失败，请联系支持人员。",
   "features.agentLifecycle.error.forkForbidden": "您无法在所选项目中创建内容。请向项目管理员申请创建权限，或选择其他项目。",
   "features.agentLifecycle.fork.checking": "正在检查您可以在哪些项目中创建内容。",
-  "features.agentLifecycle.fork.noProjects": "您无法在其他任何项目中创建内容，因此没有可复制到的位置。"
+  "features.agentLifecycle.fork.noProjects": "您无法在其他任何项目中创建内容，因此没有可复制到的位置。",
+  "features.agentLifecycle.fork.skillFiles": "副本包含此版本的指令、标签、前置元数据和运行设置。软件包文件不会被复制：如需迁移，请导出该技能后再导入。"
 }

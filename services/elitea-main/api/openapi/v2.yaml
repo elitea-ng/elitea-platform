@@ -23401,8 +23401,10 @@ components:
             Required. A body with no `applications` key, or one whose value is
             not an array, is refused with 400
             (internal/api/v2/eliteacore/handler.go:2970-2973). An array that
-            IS present and IS empty takes the fast path and answers 201 with
-            the empty envelope (:2975-2980).
+            IS present and IS empty forks no agent: the skills and toolkits of
+            the body are still copied, which is how one skill or one toolkit is
+            forked. With none of them the answer is 201 with the empty
+            envelope.
         skills:
           type: array
           items: { $ref: '#/components/schemas/SkillForkInput' }
@@ -23549,7 +23551,7 @@ components:
         entry in them, and they are gone.
 
         The fast path fires only when `applications` is an array with no entry
-        (handler.go:2975). A body with no `applications` array is refused with
+        and the body carries no skill and no toolkit to copy. A body with no `applications` array is refused with
         400 (:2970-2973), and a handler with no pool answers 500
         (:2948-2952). Status on the normal path is 201 when everything was
         forked, 207 when part of it was, and 400 when nothing was

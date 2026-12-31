@@ -10,7 +10,7 @@
 export { EntityLifecycleControls } from './ui/EntityLifecycleControls';
 export { EntityLifecycleMenu } from './ui/EntityLifecycleMenu';
 export { PublishVersionDialog } from './ui/PublishVersionDialog';
-export { ForkEntityDialog } from './ui/ForkEntityDialog';
+export { useForkFlow } from './ui/useForkFlow';
 export type { ForkTargetProject } from './ui/ForkEntityDialog';
 export { EntityImportButton } from './ui/EntityImportButton';
 // The blueprint gallery's Import (issue 3137) reads a fetched file and shows it in the same dialog.

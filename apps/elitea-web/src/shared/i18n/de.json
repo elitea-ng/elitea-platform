@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Konfiguration",
   "pages.toolkits.editToolkit.copyLink": "Link kopieren",
   "pages.toolkits.editToolkit.copyLinkCopied": "Kopiert!",
+  "pages.toolkits.editToolkit.exportFailed": "Das Toolkit konnte nicht exportiert werden.",
   "pages.toolkits.editToolkit.indexesTab": "Indizes",
   "pages.toolkits.editToolkit.save": "Speichern",
   "pages.toolkits.editToolkit.title": "Toolkit bearbeiten",
@@ -12349,5 +12350,6 @@
   "shared.apiError.refused": "Der Server hat die Anfrage abgelehnt ({{status}}). Versuchen Sie es erneut oder wenden Sie sich an den Support, wenn der Fehler weiterhin auftritt.",
   "features.agentLifecycle.error.forkForbidden": "Sie können im ausgewählten Projekt nichts erstellen. Bitten Sie einen Projektadministrator um die Berechtigung zum Erstellen oder wählen Sie ein anderes Projekt.",
   "features.agentLifecycle.fork.checking": "Es wird geprüft, in welchen Projekten Sie etwas erstellen können.",
-  "features.agentLifecycle.fork.noProjects": "Sie können in keinem anderen Projekt etwas erstellen, daher gibt es kein Ziel für die Kopie."
+  "features.agentLifecycle.fork.noProjects": "Sie können in keinem anderen Projekt etwas erstellen, daher gibt es kein Ziel für die Kopie.",
+  "features.agentLifecycle.fork.skillFiles": "Die Kopie enthält die Anweisungen, die Tags, das Frontmatter und die Ausführungseinstellungen dieser Version. Paketdateien werden nicht kopiert: Exportieren Sie die Fähigkeit und importieren Sie sie, um sie zu übertragen."
 }
