@@ -57,6 +57,17 @@ var discoveryDeclarations = map[string]struct{ read, write []string }{
 	"bitbucket": {write: []string{
 		"create_branch", "create_pull_request", "create_file", "update_file", "set_active_branch",
 	}},
+	// S5c: Azure DevOps, SharePoint, Slack.
+	"ado_boards": {write: []string{
+		"create_work_item", "update_work_item", "link_work_items", "link_work_items_to_wiki_page",
+	}},
+	"ado_repos": {write: []string{
+		"create_branch", "create_file", "create_pull_request", "update_file", "set_active_branch",
+	}},
+	"sharepoint": {write: []string{
+		"create_list_item", "upload_file", "onenote_create_notebook", "onenote_create_section",
+		"onenote_create_page", "onenote_update_page", "onenote_replace_page_content",
+	}},
 }
 
 // Every tool of the table resolves to the category the story gave it, and
@@ -90,10 +101,12 @@ func TestToolsThatAskByDesignStayUndeclared(t *testing.T) {
 		"inventory_search": {
 			"investigate", "read_file", "search_code", "get_entity_content",
 		},
-		"github":    {"trigger_workflow"},
-		"bitbucket": {"close_pull_request"},
-		"xlsx":      {"delete_sheet", "clear_range"},
-		"pptx":      {"delete_slide", "fill_template", "translate_presentation"},
+		"ado_boards": {"attach_file_to_work_item", "unlink_work_items_from_wiki_page"},
+		"slack":      {"create_slack_channel", "invite_to_conversation"},
+		"github":     {"trigger_workflow"},
+		"bitbucket":  {"close_pull_request"},
+		"xlsx":       {"delete_sheet", "clear_range"},
+		"pptx":       {"delete_slide", "fill_template", "translate_presentation"},
 	} {
 		for _, name := range names {
 			if Declared(toolkit, name) || Of(toolkit, name) != Default {

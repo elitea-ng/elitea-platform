@@ -453,6 +453,41 @@ mod tests {
                 "set_active_branch",
             ],
         ),
+        // S5c: Azure DevOps, SharePoint, Slack.
+        (
+            "ado_boards",
+            &[],
+            &[
+                "create_work_item",
+                "update_work_item",
+                "link_work_items",
+                "link_work_items_to_wiki_page",
+            ],
+        ),
+        (
+            "ado_repos",
+            &[],
+            &[
+                "create_branch",
+                "create_file",
+                "create_pull_request",
+                "update_file",
+                "set_active_branch",
+            ],
+        ),
+        (
+            "sharepoint",
+            &[],
+            &[
+                "create_list_item",
+                "upload_file",
+                "onenote_create_notebook",
+                "onenote_create_section",
+                "onenote_create_page",
+                "onenote_update_page",
+                "onenote_replace_page_content",
+            ],
+        ),
     ];
 
     /// Tools that notify people, publish, remove, take a raw request or call
@@ -487,6 +522,14 @@ mod tests {
                 "get_entity_content",
             ],
         ),
+        (
+            "ado_boards",
+            &[
+                "attach_file_to_work_item",
+                "unlink_work_items_from_wiki_page",
+            ],
+        ),
+        ("slack", &["create_slack_channel", "invite_to_conversation"]),
         ("github", &["trigger_workflow"]),
         ("bitbucket", &["close_pull_request"]),
         ("xlsx", &["delete_sheet", "clear_range"]),

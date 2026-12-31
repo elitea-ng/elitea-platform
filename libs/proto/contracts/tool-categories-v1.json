@@ -12,12 +12,15 @@
   "default_category": "write",
   "toolkits": {
     "ado_boards": {
+      "create_work_item": "write",
       "delete_work_item": "delete",
       "get_comments": "read",
       "get_image_by_url": "read",
       "get_relation_types": "read",
       "get_work_item": "read",
       "get_work_item_type_fields": "read",
+      "link_work_items": "write",
+      "link_work_items_to_wiki_page": "write",
       "list_indexes": "read",
       "list_projects": "read",
       "remove_index": "delete",
@@ -25,7 +28,8 @@
       "search_work_items": "read",
       "search_work_items_by_text": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_work_item": "write"
     },
     "ado_plans": {
       "delete_test_plan": "delete",
@@ -44,6 +48,9 @@
     },
     "ado_repos": {
       "comment_on_pull_request": "external_send",
+      "create_branch": "write",
+      "create_file": "write",
+      "create_pull_request": "write",
       "delete_file": "delete",
       "get_commits": "read",
       "get_pull_request": "read",
@@ -58,8 +65,10 @@
       "remove_index": "delete",
       "search_code": "read",
       "search_index": "read",
+      "set_active_branch": "write",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "update_file": "write"
     },
     "ado_wiki": {
       "delete_page_by_id": "delete",
@@ -498,10 +507,14 @@
       "get_incidents": "read"
     },
     "sharepoint": {
+      "create_list_item": "write",
       "get_files_list": "read",
       "get_list_columns": "read",
       "get_lists": "read",
       "list_indexes": "read",
+      "onenote_create_notebook": "write",
+      "onenote_create_page": "write",
+      "onenote_create_section": "write",
       "onenote_delete_page": "delete",
       "onenote_get_notebooks": "read",
       "onenote_get_page_content": "read",
@@ -511,13 +524,16 @@
       "onenote_read_attachment": "read",
       "onenote_read_page": "read",
       "onenote_read_page_items": "read",
+      "onenote_replace_page_content": "write",
+      "onenote_update_page": "write",
       "read_document": "read",
       "read_file_from_sharing_link": "read",
       "read_list": "read",
       "remove_index": "delete",
       "search_index": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "upload_file": "write"
     },
     "slack": {
       "list_channel_users": "read",
