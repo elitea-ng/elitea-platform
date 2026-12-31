@@ -593,6 +593,34 @@ runs:
 
     - name: Bake the stack images
       if: steps.reuse.outputs.reuse != 'true'
+      id: bake
+      # Push mode only: the step below asks once more.
+      continue-on-error: ${{ inputs.push-prefix != '' }}
+      uses: docker/bake-action@v7
+      with:
+        source: ./deploy
+        builder: ${{ steps.buildx.outputs.name }}
+        files: |
+          ${{ inputs.compose-files }}
+          ${{ inputs.cache-hcl }}
+          ${{ steps.overlay.outputs.file }}
+        targets: ${{ inputs.targets }}
+        # Load mode loads into the runner's store (the #154 guard below);
+        # push mode pushes, and the lanes pull by digest.
+        load: ${{ inputs.push-prefix == '' }}
+        push: ${{ inputs.push-prefix != '' }}
+        provenance: false
+        set: |
+          *.platform=linux/amd64
+          ${{ steps.push.outputs.set }}
+
+    # ghcr now and then refuses the manifest of a push whose layers it has
+    # just taken ("blob unknown to registry", measured on PR 5018). One such
+    # answer failed this leg, and with it every lane that pulls the image. The
+    # builder still holds the layers, so asking again only pushes. A build that
+    # is really broken fails here again and stops the leg.
+    - name: Bake the stack images again after a failed push
+      if: inputs.push-prefix != '' && steps.bake.outcome == 'failure'
       uses: docker/bake-action@v7
       with:
         source: ./deploy

@@ -11724,6 +11724,8 @@
   "ai-providers.remove.providerModels": "Modellen die hem gebruiken werken niet meer: {{names}}.",
   "ai-providers.remove.providerTitle": "Provider verwijderen?",
   "ai-providers.remove.text": "Dit verwijdert ",
+  "ai-providers.shadowed.own": "Niet gebruikt in dit project. {{name}} draagt in plaats daarvan deze naam.",
+  "ai-providers.shadowed.platform": "Niet gebruikt in dit project. {{name}} van het platform draagt in plaats daarvan deze naam.",
   "ai-providers.status.checking": "Controleren...",
   "ai-providers.status.failed": "Verbinding mislukt",
   "ai-providers.status.fixAskAdmin": "Vraag een projectbeheerder de verbinding te herstellen.",

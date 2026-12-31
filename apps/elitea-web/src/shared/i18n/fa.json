@@ -11724,6 +11724,8 @@
   "ai-providers.remove.providerModels": "مدل‌هایی که از آن استفاده می‌کنند از کار می‌افتند: {{names}}.",
   "ai-providers.remove.providerTitle": "ارائه‌دهنده حذف شود؟",
   "ai-providers.remove.text": "این کار حذف می‌کند: ",
+  "ai-providers.shadowed.own": "در این پروژه استفاده نمی‌شود. به‌جای آن، {{name}} این نام را دارد.",
+  "ai-providers.shadowed.platform": "در این پروژه استفاده نمی‌شود. به‌جای آن، {{name}} از پلتفرم این نام را دارد.",
   "ai-providers.status.checking": "در حال بررسی...",
   "ai-providers.status.failed": "اتصال ناموفق بود",
   "ai-providers.status.fixAskAdmin": "از مدیر پروژه بخواهید اتصال را درست کند.",

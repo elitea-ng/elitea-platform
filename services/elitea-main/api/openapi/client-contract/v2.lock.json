@@ -1,5 +1,5 @@
 {
-  "client_contract": "2.5",
+  "client_contract": "2.6",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -5968,6 +5968,21 @@
                       },
                       "section": {
                         "type": "string"
+                      },
+                      "shadowed_by": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "shared"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "shared": {
+                            "type": "boolean"
+                          }
+                        }
                       },
                       "shared": {
                         "type": "boolean"

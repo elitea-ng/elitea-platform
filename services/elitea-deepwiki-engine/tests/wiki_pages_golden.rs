@@ -288,6 +288,7 @@ async fn probe_generator(
         settings: parity::page_settings(&dump.identity),
         stop,
         thinking,
+        admission: elitea_deepwiki_engine::llm::refusal_text::AdmissionStreak::default(),
     });
     (generator, dump, model)
 }

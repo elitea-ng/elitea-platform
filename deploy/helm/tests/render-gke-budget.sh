@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # render-gke-budget.sh — deploy/helm/elitea/values-gke.yaml renders, and its
-# steady-state REQUESTS fit the budget the file header promises: 4 vCPU and
+# steady-state REQUESTS fit the budget the file header promises: 5 vCPU and
 # 10 GiB for the whole release.
 #
 # Why a test and not the header's arithmetic: the header is prose. A default
@@ -55,7 +55,7 @@ echo "== steady-state requests"
 python3 - "$work/gke.yaml" "$values" <<'PY'
 import math, sys, yaml
 
-CPU_BUDGET_M, MEM_BUDGET_MI = 4000, 10 * 1024
+CPU_BUDGET_M, MEM_BUDGET_MI = 5000, 10 * 1024
 
 def cpu_m(v):
     v = str(v)
@@ -151,6 +151,95 @@ for p in problems:
     print("FAIL: " + p, file=sys.stderr)
 sys.exit(1 if problems else 0)
 PY
+
+echo "== web sizing for GKE (estimates until the S0 load test, #4909)"
+python3 - "$work/gke.yaml" <<'PY'
+import sys, yaml
+
+def cpu_m(v):
+    v = str(v)
+    return float(v[:-1]) if v.endswith("m") else float(v) * 1000
+
+def mem_mi(v):
+    v = str(v)
+    for unit, f in (("Ki", 1 / 1024), ("Mi", 1), ("Gi", 1024)):
+        if v.endswith(unit):
+            return float(v[: -len(unit)]) * f
+    return float(v) / (1024 * 1024)
+
+# The floor the estimates stand on: the web container asks for at least this,
+# so the HPA's CPU target is computed on a request somebody chose, not on a
+# raised one.
+WEB_CPU_FLOOR_M, WEB_MEM_FLOOR_MI = 200, 128
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+by = {(d["kind"], d["metadata"]["name"]): d for d in docs}
+problems = []
+web = by.get(("Deployment", "elitea-web"))
+hpa = by.get(("HorizontalPodAutoscaler", "elitea-web"))
+if not web or not hpa:
+    problems.append("no elitea-web Deployment or HPA rendered")
+else:
+    c = web["spec"]["template"]["spec"]["containers"][0]
+    r = c["resources"]
+    if cpu_m(r["requests"]["cpu"]) < WEB_CPU_FLOOR_M:
+        problems.append(f"web CPU request {r['requests']['cpu']} is under {WEB_CPU_FLOOR_M}m")
+    if mem_mi(r["requests"]["memory"]) < WEB_MEM_FLOOR_MI:
+        problems.append(f"web memory request {r['requests']['memory']} is under {WEB_MEM_FLOOR_MI}Mi")
+    if cpu_m(r["limits"]["cpu"]) < cpu_m(r["requests"]["cpu"]) or mem_mi(r["limits"]["memory"]) < mem_mi(r["requests"]["memory"]):
+        problems.append("a web limit is under its request")
+    if (hpa["spec"]["minReplicas"], hpa["spec"]["maxReplicas"]) != (4, 12):
+        problems.append(f"web HPA is {hpa['spec']['minReplicas']}..{hpa['spec']['maxReplicas']}, expected 4..12")
+    if not hpa["spec"].get("behavior", {}).get("scaleDown"):
+        problems.append("the web HPA has no behavior.scaleDown")
+    if c["readinessProbe"].get("timeoutSeconds") != 3:
+        problems.append("the web readiness probe has no timeoutSeconds 3")
+    if c["livenessProbe"].get("timeoutSeconds") != 3:
+        problems.append("the web liveness probe has no timeoutSeconds 3")
+    pre = " ".join(c["lifecycle"]["preStop"]["exec"]["command"])
+    if "sleep 10" not in pre:
+        problems.append(f"the web preStop does not sleep 10 seconds: {pre}")
+    if web["spec"]["template"]["spec"]["terminationGracePeriodSeconds"] <= 10:
+        problems.append("the web grace period is not above its preStop sleep")
+for p in problems:
+    print("FAIL: " + p, file=sys.stderr)
+sys.exit(1 if problems else 0)
+PY
+echo "  web asks for at least 200m / 128Mi; HPA 4..12 with behavior; readiness and liveness 3 s; preStop 10 s"
+
+echo "== the chart's own web values are unchanged (values-gke.yaml without its web block)"
+# The bare chart cannot render without the operator's values, so the same
+# values and fixture are used with the `web:` block of values-gke.yaml removed.
+python3 - "$values" "$work/no-web.yaml" <<'PY'
+import sys, yaml
+v = yaml.safe_load(open(sys.argv[1]))
+v.pop("web", None)
+yaml.safe_dump(v, open(sys.argv[2], "w"))
+PY
+helm template --api-versions cert-manager.io/v1 elitea "$chart" --namespace elitea -f "$work/no-web.yaml" -f "$fixture" > "$work/default.yaml" 2> "$work/default.err" || { cat "$work/default.err" >&2; echo "FAIL: the chart does not render without the web block" >&2; exit 1; }
+python3 - "$work/default.yaml" <<'PY'
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+by = {(d["kind"], d["metadata"]["name"]): d for d in docs}
+web = by[("Deployment", "elitea-web")]["spec"]["template"]["spec"]["containers"][0]
+hpa = by[("HorizontalPodAutoscaler", "elitea-web")]["spec"]
+problems = []
+if web["resources"] != {"requests": {"cpu": "50m", "memory": "64Mi"}, "limits": {"cpu": "200m", "memory": "128Mi"}}:
+    problems.append(f"the default web resources changed: {web['resources']}")
+if "timeoutSeconds" in web["readinessProbe"]:
+    problems.append("the default web readiness probe has a timeoutSeconds")
+if "timeoutSeconds" in web["livenessProbe"]:
+    problems.append("the default web liveness probe has a timeoutSeconds")
+if web["readinessProbe"]["httpGet"]["path"] != "/app/index.html":
+    problems.append("the default web readiness path changed")
+if (hpa["minReplicas"], hpa["maxReplicas"]) != (2, 6) or "behavior" in hpa:
+    problems.append(f"the default web HPA changed: {hpa}")
+if web["lifecycle"]["preStop"]["exec"]["command"] != ["/bin/sh", "-c", "sleep 5 && nginx -s quit"]:
+    problems.append("the default web preStop changed")
+for p in problems:
+    print("FAIL: " + p, file=sys.stderr)
+sys.exit(1 if problems else 0)
+PY
+echo "  unchanged"
 
 echo "== GCS guards"
 refuse() {

@@ -275,6 +275,25 @@ impl<'c> Events<'c> {
         }
     }
 
+    /// The note that the search had no vectors, once, when the embedding
+    /// model was refused: on the way out of a question, whatever ended it.
+    pub fn word_search_notice(&mut self, embedder: &Embedder) {
+        if let Some(text) = embedder.word_search_notice() {
+            self.note("Word search only", &text);
+        }
+    }
+
+    /// A note of the run itself, not of a tool: one step of the answer.
+    fn note(&mut self, title: &str, content: &str) {
+        self.step += 1;
+        self.total_events += 1;
+        self.thinking_steps.push(json!({
+            "step": self.step, "type": "note", "title": title, "content": content,
+            "timestamp": self.clock.timestamp(),
+        }));
+        self.emit_step("note", title, content, &json!({"step": self.step}));
+    }
+
     fn tool_result(&mut self, call_id: &str, tool: &str, content: &str) {
         self.step += 1;
         let preview = pyfmt::preview(content, 300);
@@ -659,6 +678,9 @@ pub async fn run<S: IndexStore, M: Model>(
         usage.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         context.usage(usage);
     }
+    // The embedding model was refused: the search was by words only, and the
+    // person reads why, once, in the sentence of the registry.
+    events.word_search_notice(embedder);
     Ok(Outcome {
         answer,
         todos,

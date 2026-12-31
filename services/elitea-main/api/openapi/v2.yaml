@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.5"
+  x-elitea-client-contract: "2.6"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -24047,6 +24047,22 @@ components:
             gateway serves another model, or none, for that id, for example
             when the project's own model has the same id. Join the two lists on this field,
             not on `name`: two models can have the same `name`.
+        shadowed_by:
+          type: object
+          required: [name, shared]
+          description: >
+            `reviewed` only (client contract 2.6, issue 4905). Present when
+            another model has the same name and the gateway uses that one, never
+            this one. It names the model that is used. Absent when this model is
+            used, when the gateway does not say (for example an older gateway),
+            and when the model that is used is not in this list.
+          properties:
+            name:
+              type: string
+              description: The name of the model that is used (the same text as `name`).
+            shared:
+              type: boolean
+              description: True when the model that is used belongs to the platform's public project, not to the project asked about.
         display_name:
           type: string
           nullable: true

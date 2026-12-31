@@ -11724,6 +11724,8 @@
   "ai-providers.remove.providerModels": "Modele, które go używają, przestają działać: {{names}}.",
   "ai-providers.remove.providerTitle": "Usunąć dostawcę?",
   "ai-providers.remove.text": "To usuwa ",
+  "ai-providers.shadowed.own": "Nieużywany w tym projekcie. Tę nazwę nosi zamiast niego {{name}}.",
+  "ai-providers.shadowed.platform": "Nieużywany w tym projekcie. Tę nazwę nosi zamiast niego {{name}} z platformy.",
   "ai-providers.status.checking": "Sprawdzanie...",
   "ai-providers.status.failed": "Połączenie nie powiodło się",
   "ai-providers.status.fixAskAdmin": "Poproś administratora projektu o naprawę połączenia.",

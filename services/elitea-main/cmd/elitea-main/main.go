@@ -1876,6 +1876,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var currentConfigurationTypes http.Handler
 	var currentConfigurationMutation http.Handler
 	var currentModelCatalog http.Handler
+	// The catalogue asks the gateway which listed model rows it never uses
+	// (#4905). The gateway client is built further down, so the source is bound
+	// to it there; until then, and with no gateway, it says nothing.
+	modelResolution := &modelResolutionSource{}
 	var currentModelDefault http.Handler
 	var internalConfigurationTools *configurationapi.CurrentConfigurationToolHandler
 	var configProviderAdmission configurationapi.ProviderAdmission
@@ -2002,6 +2006,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// Gateway catalogue prices on llm items, behind the budget routes'
 			// can_see_amounts rule (#1227).
 			configurationapi.WithModelPrices(dbrepos.NewModelPriceRepository(pool)),
+			// Which listed row the gateway never uses, and the row that wins its
+			// name: the gateway's answer, never an order worked out here (#4905).
+			configurationapi.WithModelResolution(modelResolution),
 		)
 		if err != nil {
 			return fmt.Errorf("compose current Configurations model route: %w", err)
@@ -2762,6 +2769,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		defer func() { _ = client.Close() }()
 		llmGateway = client
+		modelResolution.bind(client)
 	}
 
 	// Semantic recall for an agent's own memory (issue 1657): the embedding,

@@ -11724,6 +11724,8 @@
   "ai-providers.remove.providerModels": "I modelli che lo usano smettono di funzionare: {{names}}.",
   "ai-providers.remove.providerTitle": "Rimuovere il provider?",
   "ai-providers.remove.text": "Questo rimuove ",
+  "ai-providers.shadowed.own": "Non usato in questo progetto. Questo nome appartiene invece a {{name}}.",
+  "ai-providers.shadowed.platform": "Non usato in questo progetto. Questo nome appartiene invece a {{name}} della piattaforma.",
   "ai-providers.status.checking": "Verifica in corso...",
   "ai-providers.status.failed": "Connessione non riuscita",
   "ai-providers.status.fixAskAdmin": "Chiedi a un amministratore del progetto di sistemare la connessione.",

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -37,6 +38,39 @@ var _ CurrentModelCatalogReader = (*configurationapp.CurrentModelCatalogService)
 // gets no prices, and a name it cannot price unambiguously is absent.
 type ModelPriceReader interface {
 	ModelPrices(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, names []string) (map[string]configurationapp.ModelPrice, error)
+}
+
+// ModelResolutionReader asks the gateway which of a project's model rows it
+// never uses, and which row wins each one's name (issue 4905). The answer maps
+// a losing row's id to the winner's id. A nil map and no error is "the gateway
+// did not say": a gateway of an earlier release, or one that could not read the
+// rows. The rule is the gateway's; an implementation never works the order out
+// itself.
+type ModelResolutionReader interface {
+	ModelRowResolution(ctx context.Context, projectID objectids.ProjectID, rows []objectids.ConfigurationID) (map[objectids.ConfigurationID]objectids.ConfigurationID, error)
+}
+
+// ModelResolutionDeadline is how long the model list waits for the gateway's
+// answer about the rows it never uses. The list is the read of the model
+// picker, and the mark is an annotation on it, so a gateway that hangs costs the
+// list this much and no more: it is then served unmarked.
+const ModelResolutionDeadline = 500 * time.Millisecond
+
+// WithModelResolution marks the items the gateway never uses, with the item
+// that wins their name. Without it (or with a nil reader) no item carries the
+// mark.
+func WithModelResolution(resolution ModelResolutionReader) CurrentModelCatalogOption {
+	return func(handler *currentModelCatalogHandler) { handler.resolution = resolution }
+}
+
+// WithModelResolutionDeadline replaces [ModelResolutionDeadline]. A value that
+// is not positive keeps it. For tests: a production route keeps the default.
+func WithModelResolutionDeadline(deadline time.Duration) CurrentModelCatalogOption {
+	return func(handler *currentModelCatalogHandler) {
+		if deadline > 0 {
+			handler.resolutionDeadline = deadline
+		}
+	}
 }
 
 // CurrentModelCatalogOption configures optional route dependencies.
@@ -104,6 +138,9 @@ type currentModelCatalogHandler struct {
 	reader          CurrentModelCatalogReader
 	publicProjectID objectids.ProjectID
 	prices          ModelPriceReader
+	resolution      ModelResolutionReader
+	// resolutionDeadline bounds the gateway's answer; zero means ModelResolutionDeadline.
+	resolutionDeadline time.Duration
 }
 
 func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -151,7 +188,44 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 	if modelSection == configurationapp.CurrentModelSectionLLM {
 		h.applyPrices(r, projectID, response.Items)
 	}
+	// Every section: the gateway reads the rows of all five model kinds when it
+	// decides who holds a name. A winner of another section is not in this
+	// answer and is not named (see applyShadowing).
+	h.applyShadowing(r, projectID, response.Items)
 	writeJSON(w, http.StatusOK, response)
+}
+
+// applyShadowing marks the items the gateway never uses. Like a price it is an
+// annotation on the model picker's read: a failed question is logged and the
+// items are served unmarked.
+func (h *currentModelCatalogHandler) applyShadowing(
+	r *http.Request, projectID objectids.ProjectID, items []configurationapp.CurrentModelCatalogItem,
+) {
+	if h.resolution == nil || len(items) == 0 {
+		return
+	}
+	rows := make([]objectids.ConfigurationID, 0, len(items))
+	for _, item := range items {
+		if item.RowID.Valid() {
+			rows = append(rows, item.RowID)
+		}
+	}
+	if len(rows) == 0 {
+		return
+	}
+	deadline := h.resolutionDeadline
+	if deadline <= 0 {
+		deadline = ModelResolutionDeadline
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), deadline)
+	defer cancel()
+	shadowed, err := h.resolution.ModelRowResolution(ctx, projectID, rows)
+	if err != nil {
+		slog.WarnContext(r.Context(), "model catalog resolution read failed; serving unmarked",
+			"project_id", projectID, "error", err)
+		return
+	}
+	configurationapp.ApplyModelShadowing(items, shadowed)
 }
 
 // applyPrices stamps the gateway price onto the llm items a caller who may see

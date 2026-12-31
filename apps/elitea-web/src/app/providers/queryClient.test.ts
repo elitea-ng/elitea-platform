@@ -144,6 +144,13 @@ describe('queries.retryDelay (ADR-0076 S7a, issue 4861)', () => {
     }
   });
 
+  it('spreads the queries of many tabs above the same Retry-After, not onto the same second', () => {
+    const draws = Array.from({ length: 400 }, () => delayOf(0, withRetryAfter(503, 7)));
+    expect(Math.min(...draws)).toBeGreaterThanOrEqual(7_000);
+    expect(Math.max(...draws)).toBeLessThanOrEqual(8_000);
+    expect(new Set(draws).size).toBeGreaterThan(50);
+  });
+
   it('does not retry at all when the server asks for more than two minutes: never sooner than asked', () => {
     expect(shouldRetry(0, withRetryAfter(503, 120))).toBe(true);
     expect(shouldRetry(0, withRetryAfter(503, 121))).toBe(false);

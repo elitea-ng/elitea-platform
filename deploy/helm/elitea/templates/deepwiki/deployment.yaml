@@ -39,7 +39,7 @@ spec:
     metadata:
       labels:
         {{- include "elitea-deepwiki.selectorLabels" . | nindent 8 }}
-      {{- with (include "elitea.scaling.scrapeAnnotations" (dict "v" .Values.deepwiki "port" .Values.deepwiki.admin.port "path" "/metrics") | trim) }}
+      {{- with (include "elitea.scaling.scrapeAnnotations" (dict "v" .Values.deepwiki "port" .Values.deepwiki.admin.port "path" "/metrics" "pin" .Values.subapps.pinNodes) | trim) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}
