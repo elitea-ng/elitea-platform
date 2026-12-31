@@ -21,6 +21,7 @@ import type {
   MarketplaceUpstreamReview,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { sizeRem } from '@/shared/brand/sizes';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -245,5 +246,5 @@ export function ComparePublicVersionModal(props: ComparePublicVersionModalProps)
   );
 }
 
-const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: '40rem' };
+const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: sizeRem(500) };
 const pickersSx: SxProps<Theme> = { display: 'flex', gap: 2 };

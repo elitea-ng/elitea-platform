@@ -11,6 +11,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { sizeRem } from '@/shared/brand/sizes';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -65,7 +66,7 @@ export function ImportChatDialog({ open, onClose, projectId, onImported }: Impor
         confirming: importer.isPending,
       }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: { xs: 0, sm: 420 } }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: { xs: 0, sm: sizeRem(400) } }}>
           <Typography variant="bodyMedium">
             {t(
               'features.chatConversationList.import.help',

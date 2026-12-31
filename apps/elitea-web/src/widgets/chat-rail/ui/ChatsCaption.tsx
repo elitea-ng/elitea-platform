@@ -18,7 +18,6 @@ import { useNavigate } from '@tanstack/react-router';
 
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import CheckIcon from '@mui/icons-material/Check';
-import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -31,6 +30,7 @@ import Tooltip from '@mui/material/Tooltip';
 import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { ImportIcon } from '@/shared/ui/icons/import-icon';
 import { MenuRow, MenuRowIcon, MenuRowText, pressToOpen } from '@/shared/ui/native-menu';
 
 import { useChatRailFilter, type ChatRailFilter } from '../model/chatRail';
@@ -84,7 +84,7 @@ function OptionsMenu({ filter, onImportChat }: { readonly filter: ChatRailFilter
             }}
           >
             <MenuRowIcon>
-              <FileUploadOutlinedIcon />
+              <ImportIcon />
             </MenuRowIcon>
             <MenuRowText>{t('widgets.chatRail.importChat', 'Import chat')}</MenuRowText>
           </MenuRow>
