@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 
@@ -90,6 +91,7 @@ func TestRewrapExitCodesNameWhatToDo(t *testing.T) {
 		"refused":       {objectroots.NewError(objectroots.ErrRefused, "awskms", "wrap", "x", 403, ""), 4},
 		"misconfigured": {objectroots.NewError(objectroots.ErrMisconfigured, "awskms", "wrap", "x", 0, ""), 4},
 		"a row":         {objectroots.NewError(objectroots.ErrRowRefused, "awskms", "unwrap", "x", 400, ""), 2},
+		"another key":   {fmt.Errorf("%w: %w", objectkeys.ErrOtherKeyOfProvider, objectroots.NewError(objectroots.ErrRowRefused, "awskms", "unwrap", "x", 400, "")), 4},
 		"other":         {errors.New("boom"), 1},
 	} {
 		require.Equal(t, tc.want, rewrapExit(tc.err), name)

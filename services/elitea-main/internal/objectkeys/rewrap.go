@@ -227,6 +227,7 @@ func Rewrap(ctx context.Context, db RewrapDB, opts RewrapOptions) (RewrapResult,
 		return RewrapResult{TargetKeyID: targetKeyID}, ErrTargetChanged
 	}
 	result := RewrapResult{TargetKeyID: targetKeyID}
+	tally := &sameProviderTally{}
 	cursor := nilUUID
 	for opts.MaxRows == 0 || result.Examined < opts.MaxRows {
 		limit := batch
@@ -242,7 +243,7 @@ func Rewrap(ctx context.Context, db RewrapDB, opts RewrapOptions) (RewrapResult,
 		}
 		cursor = rows[len(rows)-1].id
 		result.Examined += len(rows)
-		moves, failed, err := prepare(ctx, rows, opts, target, targetKeyID)
+		moves, failed, err := prepare(ctx, rows, opts, target, targetKeyID, tally)
 		result.Failed += failed
 		if err != nil {
 			return result, err
@@ -263,7 +264,56 @@ func Rewrap(ctx context.Context, db RewrapDB, opts RewrapOptions) (RewrapResult,
 		return result, err
 	}
 	result.Remaining = remaining
-	return result, nil
+	return result, tally.verdict(opts.To)
+}
+
+// sameProviderTally counts, per root key id, the rows of the target's own
+// provider that did and did not open in one pass.
+type sameProviderTally struct {
+	opened map[string]int
+	failed map[string]int
+	last   map[string]error
+}
+
+func (t *sameProviderTally) openedUnder(rootKey string) {
+	if t.opened == nil {
+		t.opened = map[string]int{}
+	}
+	t.opened[rootKey]++
+}
+
+func (t *sameProviderTally) failedUnder(rootKey string, err error) {
+	if t.failed == nil {
+		t.failed, t.last = map[string]int{}, map[string]error{}
+	}
+	t.failed[rootKey]++
+	t.last[rootKey] = err
+}
+
+// verdict is the end of a pass. A root key id under which rows of the target's
+// provider failed and none opened is not named by the configuration: the move
+// goes through another provider. With a single row that is one possibility of
+// two (the key is damaged); the error then is a row refusal, and the exit code
+// is the one of a row that did not open. A damaged row between rows that open
+// is only counted.
+func (t *sameProviderTally) verdict(to string) error {
+	keys := make([]string, 0, len(t.failed))
+	for rootKey := range t.failed {
+		if t.opened[rootKey] == 0 {
+			keys = append(keys, rootKey)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	slices.Sort(keys)
+	rootKey := keys[0]
+	if t.failed[rootKey] > 1 {
+		return fmt.Errorf("%w: %d keys wrapped by %s under key id %s do not open with the configuration of %s: %w",
+			ErrOtherKeyOfProvider, t.failed[rootKey], to, rootKey, to, t.last[rootKey])
+	}
+	return fmt.Errorf("%w: one key wrapped by %s under key id %s does not open with the configuration of %s; either that key is damaged or the key id is another key of the provider: %w",
+		ErrOtherKeyOfProvider, to, rootKey, to, t.last[rootKey])
 }
 
 // requireRoots refuses a move when a row is on a provider that has no root here.
@@ -318,19 +368,26 @@ type move struct {
 
 // prepare opens each row under its root, wraps it under the target and opens
 // the new wrapping. It writes nothing.
-func prepare(ctx context.Context, rows []storedKey, opts RewrapOptions, target objcrypt.RootWrapper, targetKeyID string) (moves []move, failed int, err error) {
+func prepare(ctx context.Context, rows []storedKey, opts RewrapOptions, target objcrypt.RootWrapper, targetKeyID string, tally *sameProviderTally) (moves []move, failed int, err error) {
 	for _, row := range rows {
 		from := opts.Roots[row.provider]
 		key, openErr := from.Unwrap(ctx, row.ref, objcrypt.WrappedKey{RootKeyID: row.rootKey, Ciphertext: row.wrapped})
 		if openErr != nil {
-			if row.provider == opts.To && (errors.Is(openErr, objectroots.ErrRowRefused) || errors.Is(openErr, objectroots.ErrMisconfigured) || errors.Is(openErr, ErrUnwrap)) {
-				// Rows of this provider under another key, key ring, vault, mount
-				// or region than the configured one: the configuration of one
-				// provider names one key, so it cannot open them. Every other row
-				// of the same kind is the same, so the pass ends here.
+			if row.provider == opts.To && errors.Is(openErr, objectroots.ErrMisconfigured) {
+				// The stored root key id names another vault than the configured
+				// one: the configuration of one provider names one vault, so it
+				// can not open any of these rows, and the pass ends here.
 				clear(key)
 				return moves, failed, fmt.Errorf("%w: the key of project %s version %d is wrapped by %s under key id %s, which the configuration of %s does not open: %w",
 					ErrOtherKeyOfProvider, row.ref.Project, row.ref.Version, row.provider, row.rootKey, opts.To, openErr)
+			}
+			if row.provider == opts.To && (errors.Is(openErr, objectroots.ErrRowRefused) || errors.Is(openErr, ErrUnwrap)) {
+				// One damaged row, or every row of a key that the configuration does
+				// not name (another mount, key or Region): told apart at the end of
+				// the pass, by whether any row under the same root key id opened.
+				tally.failedUnder(row.rootKey, openErr)
+				failed++
+				continue
 			}
 			if rootFailure(openErr) {
 				return moves, failed, fmt.Errorf("objectkeys: open the key of project %s version %d under %s: %w",
@@ -338,6 +395,9 @@ func prepare(ctx context.Context, rows []storedKey, opts RewrapOptions, target o
 			}
 			failed++
 			continue
+		}
+		if row.provider == opts.To {
+			tally.openedUnder(row.rootKey)
 		}
 		wrapped, wrapErr := target.Wrap(ctx, row.ref, key)
 		if wrapErr == nil && wrapped.RootKeyID != targetKeyID {

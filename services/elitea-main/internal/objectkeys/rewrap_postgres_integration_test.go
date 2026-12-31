@@ -471,7 +471,8 @@ func TestAPassStopsWhenTheTargetKeyChangesAndTheNextOneNeedsTheNewId(t *testing.
 }
 
 // Rows under another key of the target's own provider, which its one set of
-// variables cannot open: the pass says what to do and stops at the first.
+// variables cannot open (another mount, key or Region): every row of that key
+// fails, so the pass says what to do. Nothing is changed.
 func TestRowsUnderAnotherKeyOfTheTargetProviderNameTheTwoStepMove(t *testing.T) {
 	f := newMoveFixture(t, 3)
 	ctx := context.Background()
@@ -482,16 +483,16 @@ func TestRowsUnderAnotherKeyOfTheTargetProviderNameTheTwoStepMove(t *testing.T) 
 	f.other.version = 2
 	f.other.onlyOwnID = true
 	f.other.mu.Unlock()
-	f.other.unwrapSeen = 0
-	_, err = Rewrap(ctx, f.pool, f.options("transit"))
+	result, err := Rewrap(ctx, f.pool, f.options("transit"))
 	require.ErrorIs(t, err, ErrOtherKeyOfProvider)
 	require.ErrorIs(t, err, objectroots.ErrRefused)
 	require.Contains(t, err.Error(), "transit:v1")
-	require.Equal(t, 1, f.other.unwrapSeen, "the pass stops at the first row")
-	require.Equal(t, was, f.snapshot(t))
+	require.Contains(t, err.Error(), "3 keys")
+	require.Equal(t, RewrapResult{Examined: 3, Failed: 3, Remaining: 3, TargetKeyID: "transit:v2"}, result)
+	require.Equal(t, was, f.snapshot(t), "nothing is changed")
 
-	// Through another provider it works: back to the ring (v1 rows open under
-	// the old key id of the fake), then to the new key.
+	// Through another provider it works: back to the ring (the old key id opens
+	// when the fake is not limited to its own), then to the new key.
 	f.other.mu.Lock()
 	f.other.onlyOwnID = false
 	f.other.mu.Unlock()
@@ -502,6 +503,78 @@ func TestRowsUnderAnotherKeyOfTheTargetProviderNameTheTwoStepMove(t *testing.T) 
 	for _, row := range f.snapshot(t) {
 		require.Equal(t, "transit:v2", row.rootKey)
 	}
+}
+
+// One damaged row of the target's own provider between rows that open is counted,
+// and the pass finishes: it does not block the move of the others.
+func TestOneDamagedRowOfTheTargetProviderDoesNotBlockTheOthers(t *testing.T) {
+	f := newMoveFixture(t, 4)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	f.other.mu.Lock()
+	f.other.version = 2 // a key rotation of the same provider: v1 rows are to move to v2
+	f.other.rowRefused = map[objectids.ProjectID]bool{f.projects[1]: true}
+	f.other.mu.Unlock()
+	result, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err, "a damaged row is counted; the others opened, so the key id is the configured one")
+	require.Equal(t, RewrapResult{Examined: 4, Moved: 3, Failed: 1, Remaining: 1, TargetKeyID: "transit:v2"}, result)
+	rows := f.snapshot(t)
+	require.Equal(t, "transit:v1", rows[f.projects[1].String()].rootKey, "the damaged row is as it was")
+	require.Equal(t, "transit:v2", rows[f.projects[0].String()].rootKey)
+}
+
+// The only row under a key id that does not open is either damaged or under
+// another key: the message says both, and the pass still counts it.
+func TestASingleRowThatDoesNotOpenNamesBothPossibilities(t *testing.T) {
+	f := newMoveFixture(t, 1)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	f.other.mu.Lock()
+	f.other.version = 2
+	f.other.rowRefused = map[objectids.ProjectID]bool{f.projects[0]: true}
+	f.other.mu.Unlock()
+	result, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.ErrorIs(t, err, ErrOtherKeyOfProvider)
+	require.Contains(t, err.Error(), "damaged")
+	require.Contains(t, err.Error(), "another key")
+	require.Equal(t, 1, result.Failed)
+}
+
+// A rows of another provider move normally in the same pass as a key id that the
+// configuration does not name.
+func TestRowsOfAnotherProviderMoveBesideAnUnopenableKeyOfTheTarget(t *testing.T) {
+	f := newMoveFixture(t, 4)
+	ctx := context.Background()
+	opts := f.options("transit")
+	opts.MaxRows = 2
+	_, err := Rewrap(ctx, f.pool, opts) // two projects on transit, two on the ring
+	require.NoError(t, err)
+	f.other.mu.Lock()
+	f.other.version = 2
+	f.other.onlyOwnID = true
+	f.other.mu.Unlock()
+	result, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.ErrorIs(t, err, ErrOtherKeyOfProvider)
+	require.Equal(t, 2, result.Moved, "the ring rows moved")
+	require.Equal(t, 2, result.Failed)
+}
+
+// The stored root key id names another vault: the configuration can not open any
+// of its rows, and the pass ends at the first.
+func TestAnotherVaultOfTheTargetProviderEndsThePassAtOnce(t *testing.T) {
+	f := newMoveFixture(t, 3)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	f.other.mu.Lock()
+	f.other.unwrapErr = objectroots.NewError(objectroots.ErrMisconfigured, "transit", "unwrap", "the stored root key id is not a key of the configured vault", 0, "")
+	f.other.mu.Unlock()
+	f.other.unwrapSeen = 0
+	_, err = Rewrap(ctx, f.pool, f.options("transit"))
+	require.ErrorIs(t, err, ErrOtherKeyOfProvider)
+	require.Equal(t, 1, f.other.unwrapSeen)
 }
 
 func TestARootThatRefusesStopsThePass(t *testing.T) {

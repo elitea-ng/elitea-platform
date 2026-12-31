@@ -212,6 +212,8 @@ func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots root
 // rewrapExit maps a failure to the exit code of the command.
 func rewrapExit(err error) int {
 	switch {
+	case errors.Is(err, objectkeys.ErrOtherKeyOfProvider):
+		return 4 // the keys are under a key that the configuration does not name
 	case errors.Is(err, objectroots.ErrRowRefused):
 		return 2
 	case errors.Is(err, objectroots.ErrUnreachable):
