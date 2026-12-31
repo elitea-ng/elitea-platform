@@ -37,9 +37,10 @@ import { typeScale } from '../typeScale';
  *  - `padding` is a step of the spacing scale, 4px above and below in place
  *    of 6px. The fixed height sets the size, so the button looks the same.
  *  - font is `theme.typography.labelSmall` rather than a literal
- *    `0.75rem/500/1rem`. Identical values at the default pack, but R-T11
- *    bans ad-hoc sizes, and going through the variant means a pack that
- *    rescales its type rescales buttons with it.
+ *    `0.75rem/500/1rem`. The same size and weight at the default pack, but
+ *    R-T11 bans ad-hoc sizes, and going through the variant means a pack
+ *    that rescales its type rescales buttons with it. The line is the 1.5
+ *    of the scale; the fixed height keeps the button the same size.
  *  - the baseline sized the loading spinner with `width/height:
  *    1rem !important`, needed because CircularProgress writes its size to
  *    the `style` attribute. R-T5 bans `!important` without a waiver, and a

@@ -26,6 +26,18 @@ const SIZES: Record<string, number> = {
   subtitle: 11,
 };
 
+/**
+ * The labels keep a line of 1.4 here. The 1.5 of the web is for its 12px: at
+ * 11px it is 16.5px, and the letters stand 0.75px above the middle of a chip.
+ */
+const LABEL_LINE = { lineHeight: 1.4 };
+const LINES: Record<string, { lineHeight: number }> = {
+  labelSmall: LABEL_LINE,
+  subtitle: LABEL_LINE,
+  button: LABEL_LINE,
+  overline: LABEL_LINE,
+};
+
 /** Menus and popovers (ms): on screen at once, a short grow out. */
 const MENU_TRANSITION = { enter: 0, exit: 120 } as const;
 
@@ -39,7 +51,7 @@ function withNativeFont(outer: Theme): Record<string, unknown> {
     if (typeof value !== 'object' || value === null) continue;
     const entry = value as { fontFamily?: unknown };
     const size = SIZES[key];
-    const next: Record<string, unknown> = { ...(value as object) };
+    const next: Record<string, unknown> = { ...(value as object), ...LINES[key] };
     if (entry.fontFamily === brandFamily) next['fontFamily'] = SYSTEM_FONT_STACK;
     if (size !== undefined) {
       next['fontSize'] = `${String(size / 16)}rem`;

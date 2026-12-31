@@ -71,11 +71,13 @@ const VARIANTS = {
   labelStrong: { step: 0, lineHeight: 1.4, fontWeight: 600 },
   labelMedium: { step: 0, lineHeight: 1.43, fontWeight: 500 },
   bodyMedium: { step: 0, lineHeight: 1.43, fontWeight: 400 },
-  labelSmall: { step: -1, lineHeight: 1.4, fontWeight: 500 },
+  // 1.5 on every 12px variant, not 1.4: with a line of 16.8px the browser
+  // draws the letters about 1px above the middle of a button, chip or tooltip.
+  labelSmall: { step: -1, lineHeight: 1.5, fontWeight: 500 },
   bodySmall: { step: -1, lineHeight: 1.5, fontWeight: 400 },
   subtitle: {
     step: -1,
-    lineHeight: 1.4,
+    lineHeight: 1.5,
     fontWeight: 500,
     letterSpacing: '0.06em',
     textTransform: 'uppercase',
