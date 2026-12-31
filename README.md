@@ -21,8 +21,8 @@
 
 Elitea AI is the workspace where your teams use AI every day, on web and
 desktop. One AI gateway, SSO, roles, guardrails and audit keep that work
-under your control. Your data stays in your deployment. Prompts go only to
-the model providers you choose.
+under your control. Your data stays in your deployment. It leaves only for
+the model providers and the tools you connect.
 
 It is platform-agnostic. Run it on-premises, in your cloud, or on one
 machine. Connect the models and the AI gateway you already use. Integrate
@@ -38,9 +38,10 @@ the tools your teams already work in. Open source, Apache-2.0.
   documentation. Inventory answers what depends on what.
 - **Release notes**: merged pull requests become customer-ready notes.
 
-Teams chat, build agents and run pipelines in one workspace. Agents also
-run on a schedule. Agents wake on a heartbeat. Both start from a signed webhook. The Marketplace shares
-approved agents across the organisation.
+Teams chat, build agents and run pipelines in one workspace. Pipelines also
+run on a schedule, and agents wake on a heartbeat. A webhook from GitHub,
+GitLab or your own systems can start both. The Marketplace shares agents
+across the organisation.
 
 ## Agent governance
 
@@ -52,7 +53,7 @@ approved agents across the organisation.
 ## Identity, security and the gateway
 
 - **SSO and provisioning**: OIDC or SAML 2.0, SCIM for users and groups,
-  six narrow administrator roles, approved break-glass access.
+  six built-in administrator roles, approved break-glass access.
 - **Audit you can check**: a hash-chained trail with run step records,
   exported to Splunk, Microsoft Sentinel, Datadog, Elastic or Google SecOps.
 - **One AI gateway**: budgets per project and member, guardrails,

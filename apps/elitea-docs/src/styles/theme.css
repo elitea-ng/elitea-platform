@@ -48,6 +48,8 @@
   --sl-color-accent-low: rgba(74, 77, 232, 0.22);
   --sl-color-accent: #4a4de8;
   --sl-color-accent-high: #7e91ff;
+  /* Text on an accent-high fill. Starlight takes accent-low, which is see-through here. */
+  --sl-color-text-invert: #0b0b18;
   --sl-color-white: #f2f4fa;
   --sl-color-gray-1: #e2e6f0;
   --sl-color-gray-2: #c4cad8;
@@ -69,6 +71,7 @@
   --sl-color-accent-low: rgba(74, 77, 232, 0.1);
   --sl-color-accent: #4a4de8;
   --sl-color-accent-high: #4a4de8;
+  --sl-color-text-invert: #ffffff;
   --sl-color-white: #0b0b18;
   --sl-color-gray-1: #1d2233;
   --sl-color-gray-2: #353d52;

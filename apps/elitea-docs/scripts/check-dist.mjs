@@ -67,6 +67,7 @@ if (process.env.DOCS_SITE) {
 } else {
   if (rootHtml.includes(LANDING_HEADLINE)) problems.push('instance build: landing headline at the root; /docs/ must open as documentation');
   if (rootHtml.includes('landing-workspace')) problems.push('instance build: landing screenshot referenced at the root');
+  if (!/<html[^>]*data-has-sidebar/.test(rootHtml) || !rootHtml.includes('starlight-sidebar-topics')) problems.push('instance build: the documentation home has no side menu');
   if (!rootHtml.includes('Where to start')) problems.push('instance build: documentation home missing at the root');
 }
 for (const [page, { idList, ids }] of pages) {

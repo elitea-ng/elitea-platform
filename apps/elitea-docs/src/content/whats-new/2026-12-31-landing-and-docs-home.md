@@ -1,5 +1,5 @@
 ---
-date: 2026-12-29
+date: 2026-12-31
 ---
 ## The public site opens with a landing page; /docs/ opens as documentation
 

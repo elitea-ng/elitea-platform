@@ -69,6 +69,13 @@
         "chat-conversation-view"
       ],
       "why": "Same seeded conversation; both pages name that conversation view."
+    },
+    {
+      "ids": [
+        "mcp-server-token",
+        "settings-tokens"
+      ],
+      "why": "Same Personal tokens page; both captions name that page."
     }
   ]
 }

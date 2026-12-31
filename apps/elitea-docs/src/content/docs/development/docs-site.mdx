@@ -51,7 +51,7 @@ What changed, for whom, and a link such as [Usage](/menus/settings/analytics-and
 
 ## Components
 
-Every `.mdx` page can use these components without importing them: `Note`, `Tip`, `Info`, `Warning`, `Check`, `Steps`/`Step`, `Tabs`/`Tab`, `Accordion`/`AccordionGroup`, `Card`/`CardGroup`, `Badge`, `Frame`, `Icon`, `Screenshot` and `HeroActions` (the home page call-to-action row). The list lives in `src/plugins/remark-docs-components.ts`, and the content check fails a page that uses anything else. `Icon` and `Card` take [Lucide](https://lucide.dev) icon names.
+Every `.mdx` page can use these components without importing them: `Note`, `Tip`, `Info`, `Warning`, `Check`, `Steps`/`Step`, `Tabs`/`Tab`, `Accordion`/`AccordionGroup`, `Card`/`CardGroup`, `Badge`, `Frame`, `Icon` and `Screenshot`. `HomePage` is for the home page only. The list lives in `src/plugins/remark-docs-components.ts`, and the content check fails a page that uses anything else. `Icon` and `Card` take [Lucide](https://lucide.dev) icon names.
 
 A ` ```mermaid ` fence renders as a diagram in the site's colours, and redraws when the reader changes the theme.
 
@@ -61,7 +61,7 @@ A `Screenshot` with an `id` shows `src/screenshots/<id>.webp`. Each id must be i
 
 ## The home page
 
-The home page (`src/content/docs/index.mdx`) is a Starlight splash page. Its hero title and tagline sit in front matter, and the call-to-action row is the `HeroActions` component in the page body. Do not put internal links in `hero.actions` front matter: Starlight renders those links as written, so they escape the base path. The social preview image is `public/og.png`, a binary file committed by hand; the build emits its meta tags only when `DOCS_SITE` is set. Screenshot ids listed in `scripts/screenshot-pending.json` wait for a retake and render a pending placeholder until it lands, and the content test forbids duplicate file hashes among the live screenshots.
+The body of the home page (`src/content/docs/index.mdx`) is one component, `HomePage`, which picks what to show at build time. With `DOCS_SITE` set (the public site) it renders `Landing.astro`, and `src/route-data.ts` takes the side menu away. Without it (the copy inside a deployment) it renders `DocsHome.astro`, the topic cards and where to start. `npm run check:dist` fails when a build shows the wrong one. To see the landing locally, build with `DOCS_SITE` set. The social preview image is `public/og.png`, a binary file committed by hand; the build emits its meta tags only when `DOCS_SITE` is set. Screenshot ids listed in `scripts/screenshot-pending.json` wait for a retake and render a pending placeholder until it lands, and the content test forbids duplicate file hashes among the live screenshots.
 
 ## Checks
 

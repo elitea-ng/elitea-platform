@@ -18,8 +18,8 @@ const link = (href: string) => withBase(href, import.meta.env.BASE_URL);
 ---
 
 <style is:global>
-  /* The landing carries its own H1 in the hero; hide the page title. */
-  body:has(.hero) h1#_top { display: none; }
+  /* The landing carries its own H1 in the hero; hide the page title and its band. */
+  body:has(.hero) .content-panel:has(h1#_top) { display: none; }
 </style>
 
 <div class="hero">
@@ -28,7 +28,7 @@ const link = (href: string) => withBase(href, import.meta.env.BASE_URL);
     <p class="tagline">
       Elitea AI is the workspace where your teams use AI every day, on web and desktop.
       One AI gateway, SSO, roles, guardrails and audit keep that work under your control.
-      Your data stays in your deployment. Prompts go only to the model providers you choose.
+      Your data stays in your deployment. It leaves only for the model providers and the tools you connect.
     </p>
   </div>
 </div>
@@ -97,8 +97,8 @@ const link = (href: string) => withBase(href, import.meta.env.BASE_URL);
 
 <p>
   Agents and pipelines also run without a person in the chat. Pipelines run on a
-  schedule. Agents wake on a heartbeat. Both start from a signed webhook in GitHub,
-  GitLab or your own systems.
+  schedule. Agents wake on a heartbeat. A webhook from GitHub, GitLab or your own systems
+  can start both.
   Every run leaves the same step record as a chat run.
 </p>
 
@@ -115,7 +115,7 @@ const link = (href: string) => withBase(href, import.meta.env.BASE_URL);
 </ul>
 
 <Screenshot
-  id="admin-overview-nav"
+  id="landing-console"
   alt="The Elitea Console home page. Work-view cards cover people and projects, models and spend, agents, security and platform. A sidebar lists users, projects, access and identity providers."
 />
 
@@ -151,7 +151,7 @@ const link = (href: string) => withBase(href, import.meta.env.BASE_URL);
 <p>
   Elitea AI does not tie you to a vendor cloud, a model provider or a deployment shape.
   You run it on infrastructure you control, under the Apache-2.0 licence.
-  Your data stays in your deployment. Prompts go only to the model providers you choose.
+  Your data stays in your deployment. It leaves only for the model providers and the tools you connect.
 </p>
 
 <CardGroup cols={3}>

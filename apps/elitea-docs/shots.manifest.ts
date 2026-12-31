@@ -687,6 +687,15 @@ export const shots: readonly Shot[] = [
       "captured from the real web UI with seeded demo data.",
   },
   {
+    id: "landing-console",
+    route: "/console",
+    viewport: { width: 1440, height: 800 },
+    persona: "admin",
+    notes:
+      "Landing, identity and security section: the Console home. The committed file is the top 800 " +
+      "pixels of admin-overview-nav, without the account name of the test stack at the bottom.",
+  },
+  {
     id: "catalog-agents",
     route: "/app/marketplace",
     viewport: DEFAULT_VIEWPORT,
