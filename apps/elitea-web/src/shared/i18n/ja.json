@@ -8052,6 +8052,7 @@
   "features.microsoftLogin.signOut": "サインアウト",
   "features.microsoftLogin.managedByAdmin": "プロジェクト管理者がログインを管理しています",
   "features.microsoftLogin.title": "Microsoft サインイン",
+  "features.microsoftLogin.runNeedsLogin": "この実行には Microsoft へのサインインが必要です。サインインすると、実行が続行されます。",
   "features.microsoftLogin.needsLogin": "Microsoft が保存済みのサインインを拒否しました (終了したか、アクセス許可を失いました)。もう一度サインインしてください。",
   "features.microsoftLogin.login": "Microsoft でサインイン",
   "features.microsoftLogin.saveAndLogin": "保存して Microsoft でサインイン",

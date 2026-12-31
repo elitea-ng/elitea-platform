@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "Abmelden",
   "features.microsoftLogin.managedByAdmin": "Anmeldung von einem Projektadmin verwaltet",
   "features.microsoftLogin.title": "Microsoft-Anmeldung",
+  "features.microsoftLogin.runNeedsLogin": "Dieser Lauf braucht Ihre Microsoft-Anmeldung. Nach der Anmeldung wird der Lauf fortgesetzt.",
   "features.microsoftLogin.needsLogin": "Microsoft hat die gespeicherte Anmeldung abgelehnt (sie ist beendet oder hat eine Berechtigung verloren). Melden Sie sich erneut an.",
   "features.microsoftLogin.login": "Mit Microsoft anmelden",
   "features.microsoftLogin.saveAndLogin": "Speichern und mit Microsoft anmelden",

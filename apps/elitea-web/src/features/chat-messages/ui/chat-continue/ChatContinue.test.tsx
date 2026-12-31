@@ -73,6 +73,26 @@ describe('ChatContinue — toolkit authorization panel', () => {
     expect(onAuthSuccess).toHaveBeenCalledTimes(1);
   });
 
+  it('enables Authorize for a Microsoft credential, whose sign-in Main runs without discovered endpoints', () => {
+    const resource = (extra: Record<string, unknown>) => ({
+      ...ACTION,
+      toolMeta: {
+        ...ACTION.toolMeta,
+        toolkit_type: 'outlook',
+        resource_metadata: {
+          authorization_servers: ['https://login.microsoftonline.com/t'],
+          provided_settings: { mcp_client_id: 'client' },
+          ...extra,
+        },
+      },
+    }) as McpAuthRequiredAction;
+    const view = wrap(<ChatContinue authRequired authRequiredAction={resource({ configuration_uuid: 'c-1' })} renderAuthModal={() => null} />);
+    expect(screen.getByTestId('toolkit-authorization-authorize-button')).toBeEnabled();
+    view.unmount();
+    wrap(<ChatContinue authRequired authRequiredAction={resource({})} renderAuthModal={() => null} />);
+    expect(screen.getByTestId('toolkit-authorization-authorize-button')).toBeDisabled();
+  });
+
   it('disables Authorize and says so when the authorization details are unavailable', () => {
     wrap(<ChatContinue authRequired authRequiredAction={{ name: 'x' }} renderAuthModal={() => null} />);
     expect(screen.getByTestId('toolkit-authorization-authorize-button').hasAttribute('disabled')).toBe(true);

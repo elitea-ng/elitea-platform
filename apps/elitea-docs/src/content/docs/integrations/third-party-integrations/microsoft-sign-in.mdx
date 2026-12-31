@@ -20,7 +20,7 @@ Open **Credentials**, then **New credential**, and choose **Outlook**, **Teams**
 </Step>
 
 <Step title="Tick the scopes">
-Outlook and Teams list the permissions as checkboxes with a line of help each; Microsoft Graph takes free text such as `Mail.Read Files.Read`. Microsoft gives the sign-in every permission you already consented to for that Entra app, so unticking a box does not remove one. For a strict limit, use a separate Entra app that has only the permissions you want. With a Default app, the app's administrator sets a ceiling: the form shows what it removed.
+Outlook and Teams list the permissions as checkboxes with a line of help each; Microsoft Graph takes free text such as `Mail.Read Files.Read`. Microsoft gives the sign-in every permission you already consented to for that Entra app, so unticking a box does not remove one. For a strict limit, use a separate Entra app that has only the permissions you want. With a Default app, the app's administrator sets a ceiling: a permission above it is not asked for, even when its box is ticked. If the ceiling allows none of the ticked permissions, a run leaves the toolkit out.
 </Step>
 
 <Step title="Name it and sign in">
@@ -45,6 +45,12 @@ The form stays open after the sign-in. Select **Save** to keep further changes, 
 - **Sign out** forgets the sign-in in this browser. Runs stop using it at once. It does not remove the permission you gave the Entra app; to do that, use [My Apps](https://myapps.microsoft.com).
 
 Without a sign-in, **Test connection** says to sign in first instead of failing.
+
+## Sign in from a chat
+
+When a run needs a Microsoft credential that has no sign-in in this browser, the run stops and the chat shows **Toolkit Authorization Required**. Select **Authorize**, then sign in in the Microsoft window. After you sign in, the run goes on. You can also skip the toolkit for this run.
+
+The browser keeps the sign-in for this project only, so later runs in the same project use it too, until it expires. A run in another project asks again, also when it uses the same private credential. It works for a credential of the project and for a private credential of your own personal project, with a Default app or a Custom app.
 
 ## If a sign-in does not finish
 

@@ -17,7 +17,10 @@
 import type { ChatContinueProps, ChatMessageListProps } from '@/features/chat-messages';
 import { McpAuthModal } from '@/features/mcps';
 
+import { usesMicrosoftLogin } from '@/shared/lib/microsoftToolkits';
+
 import { LedgerSignIn } from './LedgerSignIn';
+import { MicrosoftRunSignIn } from './MicrosoftRunSignIn';
 
 type ContinuationProps = NonNullable<ChatMessageListProps['continuation']>;
 type AuthModalSlotProps = Parameters<NonNullable<ChatContinueProps['renderAuthModal']>>[0];
@@ -44,7 +47,9 @@ export function buildChatBoxContinuationProps(
   return {
     ...handlers,
     staticPause,
-    renderAuthModal: (slotProps: AuthModalSlotProps) => (
+    renderAuthModal: (slotProps: AuthModalSlotProps) => usesMicrosoftLogin(slotProps.toolkitType) ? (
+      <MicrosoftRunSignIn projectId={projectId} slot={slotProps} />
+    ) : (
       <McpAuthModal
         open={slotProps.open}
         mcpAuthMetadata={slotProps.mcpAuthMetadata}

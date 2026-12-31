@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "Afmelden",
   "features.microsoftLogin.managedByAdmin": "Aanmelding beheerd door een projectbeheerder",
   "features.microsoftLogin.title": "Microsoft-aanmelding",
+  "features.microsoftLogin.runNeedsLogin": "Deze uitvoering heeft uw Microsoft-aanmelding nodig. Na het aanmelden gaat de uitvoering verder.",
   "features.microsoftLogin.needsLogin": "Microsoft heeft de opgeslagen aanmelding geweigerd (ze is beëindigd of heeft een machtiging verloren). Meld je opnieuw aan.",
   "features.microsoftLogin.login": "Aanmelden met Microsoft",
   "features.microsoftLogin.saveAndLogin": "Opslaan en aanmelden met Microsoft",

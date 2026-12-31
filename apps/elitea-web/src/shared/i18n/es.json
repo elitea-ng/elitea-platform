@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "Cerrar sesión",
   "features.microsoftLogin.managedByAdmin": "Inicio de sesión gestionado por un administrador del proyecto",
   "features.microsoftLogin.title": "Inicio de sesión de Microsoft",
+  "features.microsoftLogin.runNeedsLogin": "Esta ejecución necesita que inicie sesión en Microsoft. Después de iniciar sesión, la ejecución continúa.",
   "features.microsoftLogin.needsLogin": "Microsoft rechazó el inicio de sesión guardado (terminó o perdió un permiso). Inicia sesión de nuevo.",
   "features.microsoftLogin.login": "Iniciar sesión con Microsoft",
   "features.microsoftLogin.saveAndLogin": "Guardar e iniciar sesión con Microsoft",

@@ -8052,6 +8052,7 @@
   "features.microsoftLogin.signOut": "Wyloguj się",
   "features.microsoftLogin.managedByAdmin": "Logowanie zarządzane przez administratora projektu",
   "features.microsoftLogin.title": "Logowanie Microsoft",
+  "features.microsoftLogin.runNeedsLogin": "To uruchomienie wymaga zalogowania do Microsoft. Po zalogowaniu uruchomienie będzie kontynuowane.",
   "features.microsoftLogin.needsLogin": "Microsoft odrzucił zapisane logowanie (wygasło lub utraciło uprawnienie). Zaloguj się ponownie.",
   "features.microsoftLogin.login": "Zaloguj się przez Microsoft",
   "features.microsoftLogin.saveAndLogin": "Zapisz i zaloguj się przez Microsoft",

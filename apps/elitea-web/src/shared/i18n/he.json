@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "התנתקות",
   "features.microsoftLogin.managedByAdmin": "ההתחברות מנוהלת על ידי מנהל פרויקט",
   "features.microsoftLogin.title": "התחברות ל-Microsoft",
+  "features.microsoftLogin.runNeedsLogin": "הריצה הזו דורשת כניסה לחשבון Microsoft שלך. לאחר הכניסה הריצה ממשיכה.",
   "features.microsoftLogin.needsLogin": "Microsoft דחתה את ההתחברות השמורה (היא הסתיימה או איבדה הרשאה). התחברו שוב.",
   "features.microsoftLogin.login": "התחברות עם Microsoft",
   "features.microsoftLogin.saveAndLogin": "שמירה והתחברות עם Microsoft",

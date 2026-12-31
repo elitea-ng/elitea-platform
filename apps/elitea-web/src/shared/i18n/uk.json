@@ -8052,6 +8052,7 @@
   "features.microsoftLogin.signOut": "Вийти",
   "features.microsoftLogin.managedByAdmin": "Входом керує адміністратор проєкту",
   "features.microsoftLogin.title": "Вхід Microsoft",
+  "features.microsoftLogin.runNeedsLogin": "Цей запуск потребує вашого входу в Microsoft. Після входу запуск продовжиться.",
   "features.microsoftLogin.needsLogin": "Microsoft відхилила збережений вхід (він завершився або втратив дозвіл). Увійдіть знову.",
   "features.microsoftLogin.login": "Увійти через Microsoft",
   "features.microsoftLogin.saveAndLogin": "Зберегти й увійти через Microsoft",

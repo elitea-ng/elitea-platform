@@ -8042,6 +8042,7 @@
   "features.microsoftLogin.signOut": "登出",
   "features.microsoftLogin.managedByAdmin": "登入由專案管理員管理",
   "features.microsoftLogin.title": "Microsoft 登入",
+  "features.microsoftLogin.runNeedsLogin": "此次執行需要您登入 Microsoft。登入後，執行將繼續。",
   "features.microsoftLogin.needsLogin": "Microsoft 拒絕了已儲存的登入（已結束或失去某項權限）。請重新登入。",
   "features.microsoftLogin.login": "使用 Microsoft 登入",
   "features.microsoftLogin.saveAndLogin": "儲存並使用 Microsoft 登入",

@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "تسجيل الخروج",
   "features.microsoftLogin.managedByAdmin": "تسجيل الدخول يديره مسؤول المشروع",
   "features.microsoftLogin.title": "تسجيل دخول Microsoft",
+  "features.microsoftLogin.runNeedsLogin": "يحتاج هذا التشغيل إلى تسجيل دخولك إلى Microsoft. بعد تسجيل الدخول، يستمر التشغيل.",
   "features.microsoftLogin.needsLogin": "رفضت Microsoft تسجيل الدخول المحفوظ (انتهى أو فقد إذنًا). سجّل الدخول مجددًا.",
   "features.microsoftLogin.login": "تسجيل الدخول باستخدام Microsoft",
   "features.microsoftLogin.saveAndLogin": "الحفظ وتسجيل الدخول باستخدام Microsoft",

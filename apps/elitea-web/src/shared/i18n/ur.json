@@ -8052,6 +8052,7 @@
   "features.microsoftLogin.signOut": "سائن آؤٹ کریں",
   "features.microsoftLogin.managedByAdmin": "لاگ اِن کا انتظام پروجیکٹ ایڈمن کرتا ہے",
   "features.microsoftLogin.title": "Microsoft سائن اِن",
+  "features.microsoftLogin.runNeedsLogin": "اس رن کو آپ کے Microsoft سائن اِن کی ضرورت ہے۔ سائن اِن کرنے کے بعد رن جاری رہتا ہے۔",
   "features.microsoftLogin.needsLogin": "Microsoft نے محفوظ شدہ سائن اِن مسترد کر دیا (وہ ختم ہو گیا یا کوئی اجازت کھو بیٹھا)۔ دوبارہ سائن اِن کریں۔",
   "features.microsoftLogin.login": "Microsoft سے سائن اِن کریں",
   "features.microsoftLogin.saveAndLogin": "محفوظ کریں اور Microsoft سے سائن اِن کریں",

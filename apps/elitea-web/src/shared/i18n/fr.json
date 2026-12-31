@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "Se déconnecter",
   "features.microsoftLogin.managedByAdmin": "Connexion gérée par un administrateur du projet",
   "features.microsoftLogin.title": "Connexion Microsoft",
+  "features.microsoftLogin.runNeedsLogin": "Cette exécution nécessite votre connexion Microsoft. Une fois connecté, l'exécution se poursuit.",
   "features.microsoftLogin.needsLogin": "Microsoft a refusé la connexion enregistrée (elle a pris fin ou a perdu une autorisation). Reconnectez-vous.",
   "features.microsoftLogin.login": "Se connecter avec Microsoft",
   "features.microsoftLogin.saveAndLogin": "Enregistrer et se connecter avec Microsoft",

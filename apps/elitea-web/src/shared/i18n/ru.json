@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "Выйти",
   "features.microsoftLogin.managedByAdmin": "Вход управляется администратором проекта",
   "features.microsoftLogin.title": "Вход Microsoft",
+  "features.microsoftLogin.runNeedsLogin": "Для этого запуска нужен ваш вход в Microsoft. После входа запуск продолжится.",
   "features.microsoftLogin.needsLogin": "Microsoft отклонил сохранённый вход (он завершился или потерял разрешение). Войдите снова.",
   "features.microsoftLogin.login": "Войти через Microsoft",
   "features.microsoftLogin.saveAndLogin": "Сохранить и войти через Microsoft",
