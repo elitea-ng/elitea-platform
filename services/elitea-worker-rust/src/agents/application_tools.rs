@@ -6731,6 +6731,7 @@ impl LazyNestedAgent {
                 ..GenerateContentConfig::default()
             })
             .max_iterations(self.profile.step_limit())
+            .answer_at_step_limit(elitea_agent_runtime::step_limit::ANSWER_INSTRUCTION)
             .free_iteration(self.tool_surface.free_iteration())
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true);
