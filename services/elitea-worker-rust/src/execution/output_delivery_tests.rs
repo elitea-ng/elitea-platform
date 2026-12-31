@@ -34,6 +34,7 @@ use super::agent_preparation::{
     prepare_fresh_agent_invocation_with,
 };
 use super::command_delivery::CommandDeliveryProcessor;
+use super::delta_batch::DeltaBatching;
 use super::invocation_admission::{InvocationAdmission, InvocationAdmissionConfig};
 use super::invocation_supervisor::InvocationSupervisor;
 use super::native_agent_lifecycle::{AgentPauseAccumulator, NativeAuthorizedAgentLifecycle};
@@ -1018,6 +1019,10 @@ struct FakeProgressState {
     live_closes: AtomicUsize,
     replay_closes: AtomicUsize,
     frames: Mutex<Vec<ExecutionOutputFrameV1>>,
+    /// How the publisher gathers text deltas (off unless a test says so).
+    batching: Mutex<DeltaBatching>,
+    /// Frames the publisher sent ahead of their spool write.
+    deferred: AtomicUsize,
     live_started: Semaphore,
     live_release: Semaphore,
     replay_started: Semaphore,
@@ -1038,6 +1043,8 @@ impl FakeProgressState {
             live_closes: AtomicUsize::new(0),
             replay_closes: AtomicUsize::new(0),
             frames: Mutex::new(Vec::new()),
+            batching: Mutex::new(DeltaBatching::OFF),
+            deferred: AtomicUsize::new(0),
             live_started: Semaphore::new(0),
             live_release: Semaphore::new(0),
             replay_started: Semaphore::new(0),
@@ -1059,6 +1066,14 @@ struct FakeProgressSession {
 
 #[async_trait]
 impl AgentProgressSession for FakeProgressSession {
+    async fn publish_progress_deferred(
+        &mut self,
+        frame: &ExecutionOutputFrameV1,
+    ) -> Result<ProgressReplayDecision, OutputGrpcError> {
+        self.state.deferred.fetch_add(1, Ordering::SeqCst);
+        self.publish_progress(frame).await
+    }
+
     async fn publish_progress(
         &mut self,
         frame: &ExecutionOutputFrameV1,
@@ -1226,6 +1241,10 @@ impl AgentProgressReplaySession for FakeProgressReplaySession {
 impl AgentProgressConnector for FakeProgressConnector {
     type Session = FakeProgressSession;
     type Replay = FakeProgressReplaySession;
+
+    fn delta_batching(&self) -> DeltaBatching {
+        *self.state.batching.lock().expect("batching")
+    }
 
     async fn connect_progress(
         &self,
@@ -9617,4 +9636,300 @@ async fn a_different_durable_frame_still_refuses_the_terminal() {
         prepare_fresh_terminal_spool(None, factory, &other, None).await,
         Err(FreshAgentTerminalError::RecoveryRequired(_))
     ));
+}
+
+/// #4841: text deltas of a model turn are gathered into fewer frames.
+mod delta_batching {
+    use super::*;
+    use crate::protocol::elitea::runtime::v1::{NodeEventV1, execution_output_frame_v1};
+
+    fn delta(text: &str) -> NodeEventV1 {
+        NodeEventV1 {
+            r#type: "agent_llm_chunk".to_owned(),
+            stream_id: Some("stream-1".to_owned()),
+            message_id: Some("message-1".to_owned()),
+            content: serde_json::to_vec(&json!(text)).expect("json"),
+            response_metadata: br#"{"tool_run_id":"llm-1"}"#.to_vec(),
+            references: b"[]".to_vec(),
+            ..NodeEventV1::default()
+        }
+    }
+
+    fn node_events(state: &FakeProgressState) -> Vec<(u64, NodeEventV1)> {
+        state
+            .frames
+            .lock()
+            .expect("frames")
+            .iter()
+            .filter_map(|frame| match frame.payload.as_ref() {
+                Some(execution_output_frame_v1::Payload::NodeEvent(event)) => {
+                    Some((frame.sequence, event.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn text(event: &NodeEventV1) -> String {
+        serde_json::from_slice::<String>(&event.content).unwrap_or_default()
+    }
+
+    async fn batching_publisher(
+        limits: DeltaBatching,
+        sends: usize,
+    ) -> (
+        Arc<FakeProgressState>,
+        tempfile::TempDir,
+        crate::protocol::command::VerifiedAgentCommand,
+        FreshAgentProgressPublisher<FakeProgressConnector>,
+    ) {
+        let state = FakeProgressState::new(
+            std::iter::repeat_with(|| LiveProgressAction::Acknowledge).take(sends),
+            [],
+        );
+        *state.batching.lock().expect("batching") = limits;
+        let (temporary, verified, publisher) =
+            fresh_progress_publisher(Arc::clone(&state), 2).await;
+        (state, temporary, verified, publisher)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_first_delta_goes_at_once_and_the_next_ones_leave_as_one_frame() {
+        let (state, _temporary, verified, mut publisher) =
+            batching_publisher(DeltaBatching::new(100, 4096), 4).await;
+        let mut outcomes = Vec::new();
+        for (index, piece) in ["He", "llo", ", ", "wörld"].into_iter().enumerate() {
+            outcomes.push(
+                publisher
+                    .publish(
+                        &verified,
+                        delta(piece),
+                        NOW + i64::try_from(index).expect("small"),
+                    )
+                    .await
+                    .expect("delta"),
+            );
+        }
+        assert_eq!(
+            outcomes,
+            [
+                AgentProgressPublishOutcome::Acknowledged { sequence: 5 },
+                AgentProgressPublishOutcome::Held,
+                AgentProgressPublishOutcome::Held,
+                AgentProgressPublishOutcome::Held,
+            ]
+        );
+        assert_eq!(state.sends.load(Ordering::SeqCst), 1);
+        assert!(publisher.held_deadline().is_some());
+        tokio::time::advance(Duration::from_millis(100)).await;
+        let flushed = publisher.flush_held(&verified).await.expect("flush");
+        assert_eq!(
+            flushed,
+            Some(AgentProgressPublishOutcome::Acknowledged { sequence: 6 })
+        );
+        let events = node_events(&state);
+        let texts: Vec<_> = events.iter().map(|(_, event)| text(event)).collect();
+        assert_eq!(texts, ["He", "llo, wörld"]);
+        assert!(publisher.held_deadline().is_none());
+        assert_eq!(
+            publisher.flush_held(&verified).await.expect("nothing"),
+            None
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_frame_that_is_not_a_delta_sends_the_held_text_first_in_order() {
+        let (state, _temporary, verified, mut publisher) =
+            batching_publisher(DeltaBatching::new(100, 4096), 4).await;
+        for (index, piece) in ["a", "b", "c"].into_iter().enumerate() {
+            publisher
+                .publish(
+                    &verified,
+                    delta(piece),
+                    NOW + i64::try_from(index).expect("small"),
+                )
+                .await
+                .expect("delta");
+        }
+        publisher
+            .publish(&verified, browser_progress("tool"), NOW + 10)
+            .await
+            .expect("the frame behind the text");
+        let events = node_events(&state);
+        let order: Vec<_> = events
+            .iter()
+            .map(|(sequence, event)| (*sequence, event.r#type.clone(), text(event)))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (5, "agent_llm_chunk".to_owned(), "a".to_owned()),
+                (6, "agent_llm_chunk".to_owned(), "bc".to_owned()),
+                (7, "agent_response".to_owned(), "tool".to_owned()),
+            ]
+        );
+        // The delta after it opens a new stretch and goes at once.
+        publisher
+            .publish(&verified, delta("d"), NOW + 11)
+            .await
+            .expect("first delta after the frame");
+        assert_eq!(node_events(&state).len(), 4);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_hundred_deltas_over_ten_seconds_make_about_a_hundred_frames() {
+        let (state, _temporary, verified, mut publisher) =
+            batching_publisher(DeltaBatching::new(100, 4096), 260).await;
+        let mut streamed = String::new();
+        for index in 0..200_u32 {
+            // The lifecycle waits for the deadline beside the stream; so does
+            // this loop, which is the only clock the publisher reads.
+            if let Some(deadline) = publisher.held_deadline()
+                && deadline <= tokio::time::Instant::now()
+            {
+                publisher.flush_held(&verified).await.expect("timer flush");
+            }
+            let piece = format!("w{index} ");
+            streamed.push_str(&piece);
+            publisher
+                .publish(&verified, delta(&piece), NOW)
+                .await
+                .expect("delta");
+            tokio::time::advance(Duration::from_millis(50)).await;
+        }
+        publisher.flush_held(&verified).await.expect("last flush");
+        let events = node_events(&state);
+        assert!(
+            (90..=110).contains(&events.len()),
+            "{} frames for 200 deltas",
+            events.len()
+        );
+        let joined: String = events.iter().map(|(_, event)| text(event)).collect();
+        assert_eq!(
+            joined, streamed,
+            "the text is byte for byte the streamed text"
+        );
+        let sequences: Vec<_> = events.iter().map(|(sequence, _)| *sequence).collect();
+        let expected: Vec<_> = (5..5 + u64::try_from(events.len()).expect("small")).collect();
+        assert_eq!(sequences, expected, "one contiguous sequence");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn batching_off_sends_one_frame_per_delta() {
+        let (state, _temporary, verified, mut publisher) =
+            batching_publisher(DeltaBatching::OFF, 3).await;
+        for piece in ["a", "b", "c"] {
+            let outcome = publisher
+                .publish(&verified, delta(piece), NOW)
+                .await
+                .expect("delta");
+            assert!(matches!(
+                outcome,
+                AgentProgressPublishOutcome::Acknowledged { .. }
+            ));
+        }
+        assert_eq!(state.sends.load(Ordering::SeqCst), 3);
+        assert_eq!(state.deferred.load(Ordering::SeqCst), 0);
+        assert!(publisher.held_deadline().is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn gathered_frames_go_ahead_of_their_spool_write_and_others_do_not() {
+        let (state, _temporary, verified, mut publisher) =
+            batching_publisher(DeltaBatching::new(100, 4096), 4).await;
+        for piece in ["a", "b", "c"] {
+            publisher
+                .publish(&verified, delta(piece), NOW)
+                .await
+                .expect("delta");
+        }
+        publisher
+            .publish(&verified, browser_progress("x"), NOW)
+            .await
+            .expect("frame");
+        // The first delta opens the stream and is written first; the gathered
+        // frame behind it is deferred; the frame that is not text is not.
+        assert_eq!(state.sends.load(Ordering::SeqCst), 3);
+        assert_eq!(state.deferred.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delta_behind_a_failed_flush_is_held_again_not_lost() {
+        let state = FakeProgressState::new(
+            [
+                LiveProgressAction::Acknowledge,
+                LiveProgressAction::AuthorizationFailed,
+            ],
+            [],
+        );
+        *state.batching.lock().expect("batching") = DeltaBatching::new(100, 4096);
+        let (_temporary, verified, mut publisher) =
+            fresh_progress_publisher(Arc::clone(&state), 2).await;
+        publisher
+            .publish(&verified, delta("a"), NOW)
+            .await
+            .expect("first");
+        publisher
+            .publish(&verified, delta("b"), NOW)
+            .await
+            .expect("held");
+        let mut other = delta("c");
+        other.message_id = Some("message-2".to_owned());
+        assert!(publisher.publish(&verified, other, NOW).await.is_err());
+        assert!(
+            publisher.held_deadline().is_some(),
+            "the delta that triggered the flush is still held"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delta_with_more_in_its_metadata_is_never_gathered() {
+        let (state, _temporary, verified, mut publisher) =
+            batching_publisher(DeltaBatching::new(100, 4096), 4).await;
+        publisher
+            .publish(&verified, delta("a"), NOW)
+            .await
+            .expect("first");
+        let mut nested = delta("b");
+        nested.response_metadata =
+            br#"{"tool_run_id":"llm-1","parent_agent_call_id":"c1"}"#.to_vec();
+        let outcome = publisher
+            .publish(&verified, nested, NOW)
+            .await
+            .expect("nested delta");
+        assert!(matches!(
+            outcome,
+            AgentProgressPublishOutcome::Acknowledged { .. }
+        ));
+        assert_eq!(state.sends.load(Ordering::SeqCst), 2);
+    }
+
+    /// The crash contract (#4841): text still held when the worker dies is
+    /// lost, and nothing else. What was sent is a contiguous prefix of the
+    /// stream; no frame of the held text exists, in the spool or on the wire,
+    /// so a recovery claim never sees a part of it.
+    #[tokio::test(start_paused = true)]
+    async fn a_crash_loses_only_the_text_that_was_held() {
+        let (state, temporary, verified, mut publisher) =
+            batching_publisher(DeltaBatching::new(100, 4096), 4).await;
+        for piece in ["a", "b", "c"] {
+            publisher
+                .publish(&verified, delta(piece), NOW)
+                .await
+                .expect("delta");
+        }
+        assert!(publisher.held_deadline().is_some());
+        drop(publisher);
+        let sent: Vec<_> = node_events(&state)
+            .iter()
+            .map(|(sequence, event)| (*sequence, text(event)))
+            .collect();
+        assert_eq!(sent, [(5, "a".to_owned())]);
+        let spooled: usize = std::fs::read_dir(temporary.path())
+            .expect("root")
+            .flatten()
+            .map(|directory| std::fs::read_dir(directory.path()).map_or(0, Iterator::count))
+            .sum();
+        assert_eq!(spooled, 0, "no held text reached the spool");
+    }
 }

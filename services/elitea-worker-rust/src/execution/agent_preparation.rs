@@ -1383,6 +1383,18 @@ impl<C: AgentProgressConnector> CursorBoundAuthorizedAgentRun<C> {
         .ok()
     }
 
+    /// When the text batch the publisher holds is due, if it holds one.
+    pub(crate) fn held_progress_deadline(&self) -> Option<tokio::time::Instant> {
+        self.publisher.held_deadline()
+    }
+
+    /// Send the text batch the publisher holds, if it holds one.
+    pub(crate) async fn flush_held_progress(
+        &mut self,
+    ) -> Result<Option<AgentProgressPublishOutcome>, AgentProgressPublishError> {
+        self.publisher.flush_held(&self.verified).await
+    }
+
     pub(crate) async fn publish_full_message(
         &mut self,
         event: crate::protocol::elitea::runtime::v1::NodeEventV1,

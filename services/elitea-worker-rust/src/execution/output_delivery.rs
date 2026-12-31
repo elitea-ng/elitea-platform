@@ -50,6 +50,7 @@ use super::agent_lease::{
     ClaimLeaseError, ClaimLeaseMonitor, ClaimLeaseMonitorConfig, UnixMillisClock,
 };
 use super::agent_preparation::{AgentFailureTerminal, PreInvocationTerminal};
+use super::delta_batch::{DeltaBatcher, DeltaBatching, Offer, Outgoing, PlainDelta};
 
 const MIN_OUTPUT_SESSIONS: usize = 1;
 const MAX_OUTPUT_SESSIONS: usize = 8;
@@ -466,8 +467,16 @@ impl AgentProgressPublisherConfig {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(dead_code)] // Consumed by the capability-disabled progress publisher.
 pub(crate) enum AgentProgressPublishOutcome {
-    Acknowledged { sequence: u64 },
-    Rejected { sequence: u64 },
+    Acknowledged {
+        sequence: u64,
+    },
+    /// The text delta was gathered into a batch that goes out after a short
+    /// time, at its size limit, or before the next frame (#4841). Nothing is
+    /// lost: the publisher owns the batch until it is bound and acknowledged.
+    Held,
+    Rejected {
+        sequence: u64,
+    },
 }
 
 /// Stable, data-free progress publication failure.
@@ -562,6 +571,16 @@ pub(crate) trait AgentProgressSession: Send {
         frame: &ExecutionOutputFrameV1,
     ) -> Result<ProgressReplayDecision, OutputGrpcError>;
 
+    /// Like [`Self::publish_progress`] for a gathered text frame: the frame may
+    /// reach the wire before its spool write (#4841). A session without that
+    /// lane publishes it as any other frame.
+    async fn publish_progress_deferred(
+        &mut self,
+        frame: &ExecutionOutputFrameV1,
+    ) -> Result<ProgressReplayDecision, OutputGrpcError> {
+        self.publish_progress(frame).await
+    }
+
     fn take_progress_decision(
         &self,
         frame: &ExecutionOutputFrameV1,
@@ -601,6 +620,19 @@ impl AgentProgressSession for OutputGrpcSession {
         frame: &ExecutionOutputFrameV1,
     ) -> Result<ProgressReplayDecision, OutputGrpcError> {
         match self.send(frame).await {
+            Ok(acknowledged) => Ok(ProgressReplayDecision::Acknowledged(acknowledged)),
+            Err(error) => match self.take_progress_decision(frame)? {
+                Some(decision) => Ok(decision),
+                None => Err(error),
+            },
+        }
+    }
+
+    async fn publish_progress_deferred(
+        &mut self,
+        frame: &ExecutionOutputFrameV1,
+    ) -> Result<ProgressReplayDecision, OutputGrpcError> {
+        match self.send_deferred(frame).await {
             Ok(acknowledged) => Ok(ProgressReplayDecision::Acknowledged(acknowledged)),
             Err(error) => match self.take_progress_decision(frame)? {
                 Some(decision) => Ok(decision),
@@ -666,6 +698,12 @@ pub(crate) trait AgentProgressConnector: Send + Sync {
         prepared: PreparedOutputSpool,
         expected: &ExecutionOutputFrameV1,
     ) -> Result<Self::Replay, OutputGrpcError>;
+
+    /// How the streamed text of a model turn is gathered into frames (#4841).
+    /// The worker's setting; a test connector says what its test needs.
+    fn delta_batching(&self) -> DeltaBatching {
+        DeltaBatching::configured()
+    }
 }
 
 #[async_trait]
@@ -792,6 +830,9 @@ impl std::error::Error for FreshAgentTerminalError {
 
 struct PendingAgentProgress {
     frame: ExecutionOutputFrameV1,
+    /// A gathered text frame: its first attempt may reach the wire before its
+    /// spool write (#4841).
+    deferred_durability: bool,
     attempts: usize,
     rejection: Option<FrameBoundProgressRejection>,
     result: Option<PendingResultArtifact>,
@@ -828,6 +869,7 @@ pub(crate) struct FreshAgentProgressPublisher<C: AgentProgressConnector> {
     acked_result: Option<AckedResultArtifact>,
     failed_closed: bool,
     max_output_sessions: usize,
+    batcher: DeltaBatcher,
 }
 
 #[allow(dead_code)] // Consumed by the capability-disabled native lifecycle.
@@ -855,6 +897,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         config: AgentProgressPublisherConfig,
     ) -> Self {
         let PreparedAgentOutput { prepared, factory } = output;
+        let batcher = DeltaBatcher::new(connector.delta_batching());
         Self {
             cursor,
             result_binding,
@@ -868,7 +911,111 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
             acked_result: None,
             failed_closed: false,
             max_output_sessions: config.max_output_sessions,
+            batcher,
         }
+    }
+
+    /// When the held text batch is due, if one is held (#4841). The lifecycle
+    /// waits for this instant beside the model stream and then calls
+    /// [`Self::flush_held`].
+    #[must_use]
+    pub(crate) fn held_deadline(&self) -> Option<tokio::time::Instant> {
+        self.batcher.deadline()
+    }
+
+    /// Send the held text batch now, if there is one. Called when its time is
+    /// up, and before every frame that is not a text delta.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Self::publish`]. A batch whose frame could not be
+    /// acknowledged stays the pending frame for [`Self::resume_pending`].
+    pub(crate) async fn flush_held(
+        &mut self,
+        verified: &VerifiedAgentCommand,
+    ) -> Result<Option<AgentProgressPublishOutcome>, AgentProgressPublishError> {
+        if !self.batcher.has_held() {
+            return Ok(None);
+        }
+        self.ensure_open()?;
+        let Some(outgoing) = self.batcher.take_held() else {
+            return Ok(None);
+        };
+        self.send_text_frame(verified, outgoing).await.map(Some)
+    }
+
+    fn ensure_open(&self) -> Result<(), AgentProgressPublishError> {
+        if self.failed_closed {
+            return Err(AgentProgressPublishError::InvalidState(
+                "the progress publisher failed closed after a nonretryable outcome",
+            ));
+        }
+        if self.pending.is_some() {
+            return Err(AgentProgressPublishError::InvalidState(
+                "the progress publisher already owns a pending frame",
+            ));
+        }
+        if self.acked_result.is_some() {
+            return Err(AgentProgressPublishError::InvalidState(
+                "the durably acknowledged result must remain the last progress event",
+            ));
+        }
+        Ok(())
+    }
+
+    async fn send_text_frame(
+        &mut self,
+        verified: &VerifiedAgentCommand,
+        outgoing: Outgoing,
+    ) -> Result<AgentProgressPublishOutcome, AgentProgressPublishError> {
+        let Outgoing {
+            event,
+            occurred_at_unix_millis,
+            text_bytes,
+        } = outgoing;
+        crate::metrics::global().output_batch(text_bytes);
+        self.publish_bound_event(verified, event, occurred_at_unix_millis, None, true)
+            .await
+    }
+
+    /// Offer one plain text delta to the batcher and send what it releases.
+    async fn publish_delta(
+        &mut self,
+        verified: &VerifiedAgentCommand,
+        event: NodeEventV1,
+        delta: PlainDelta,
+        occurred_at_unix_millis: i64,
+    ) -> Result<AgentProgressPublishOutcome, AgentProgressPublishError> {
+        self.ensure_open()?;
+        let offer = self.batcher.offer(
+            event,
+            delta,
+            occurred_at_unix_millis,
+            tokio::time::Instant::now(),
+        );
+        let Offer::Send { flush, immediate } = offer else {
+            return Ok(AgentProgressPublishOutcome::Held);
+        };
+        let mut last = AgentProgressPublishOutcome::Held;
+        if let Some(flush) = flush {
+            match self.send_text_frame(verified, *flush).await {
+                Ok(outcome @ AgentProgressPublishOutcome::Rejected { .. }) => return Ok(outcome),
+                Ok(outcome) => last = outcome,
+                Err(error) => {
+                    // The delta behind the failed batch is not lost: it is
+                    // held again, due at once, behind the retained frame.
+                    if let Some(immediate) = immediate {
+                        self.batcher
+                            .restore(*immediate, tokio::time::Instant::now());
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        if let Some(immediate) = immediate {
+            last = self.send_text_frame(verified, *immediate).await?;
+        }
+        Ok(last)
     }
 
     /// Bind and durably publish one browser-compatible `NodeEvent`.
@@ -898,6 +1045,13 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
             return Err(AgentProgressPublishError::InvalidState(
                 "the result event requires the terminal artifact publication path",
             ));
+        }
+        if self.batcher.enabled()
+            && let Some(delta) = PlainDelta::parse(&event)
+        {
+            return self
+                .publish_delta(verified, event, delta, occurred_at_unix_millis)
+                .await;
         }
         self.publish_event(verified, event, occurred_at_unix_millis, None)
             .await
@@ -1014,7 +1168,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
     /// pending frame without Main's bound rejection remains recovery-required
     /// and cannot be replaced locally.
     pub(super) fn finish_terminal<'a>(
-        self,
+        mut self,
         verified: &'a VerifiedAgentCommand,
         selection: FreshAgentTerminalSelection,
         occurred_at_unix_millis: i64,
@@ -1025,6 +1179,12 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         C: AgentTerminalReplay + 'a,
     {
         Box::pin(async move {
+            // Text still held goes out before the terminal, in its place in
+            // the sequence: the terminal never overtakes streamed text (#4841).
+            if let Err(error) = self.flush_held(verified).await {
+                self.close_live().await;
+                return Err(terminal_error_of_flush(error));
+            }
             let Self {
                 cursor,
                 result_binding,
@@ -1038,6 +1198,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
                 mut acked_result,
                 max_output_sessions: _,
                 failed_closed: _,
+                batcher: _,
             } = self;
             if replay.is_some() || replay_result.is_some() {
                 close_live_session(&mut live).await;
@@ -1110,12 +1271,32 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         })
     }
 
+    /// Publish a frame that is not a text delta: the text held before it goes
+    /// out first, so nothing overtakes it, and the stretch of deltas ends.
     async fn publish_event(
         &mut self,
         verified: &VerifiedAgentCommand,
         event: NodeEventV1,
         occurred_at_unix_millis: i64,
         result: Option<PendingResultArtifact>,
+    ) -> Result<AgentProgressPublishOutcome, AgentProgressPublishError> {
+        if let Some(outcome @ AgentProgressPublishOutcome::Rejected { .. }) =
+            self.flush_held(verified).await?
+        {
+            return Ok(outcome);
+        }
+        self.batcher.end_stretch();
+        self.publish_bound_event(verified, event, occurred_at_unix_millis, result, false)
+            .await
+    }
+
+    async fn publish_bound_event(
+        &mut self,
+        verified: &VerifiedAgentCommand,
+        event: NodeEventV1,
+        occurred_at_unix_millis: i64,
+        result: Option<PendingResultArtifact>,
+        deferred_durability: bool,
     ) -> Result<AgentProgressPublishOutcome, AgentProgressPublishError> {
         if self.failed_closed {
             return Err(AgentProgressPublishError::InvalidState(
@@ -1142,6 +1323,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
             .map_err(AgentProgressPublishError::InvalidFrame)?;
         self.pending = Some(PendingAgentProgress {
             frame: progress.into_frame(),
+            deferred_durability,
             attempts: 0,
             rejection: None,
             result,
@@ -1155,6 +1337,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
                     sequence,
                 );
             }
+            Ok(AgentProgressPublishOutcome::Held) => {}
             Ok(AgentProgressPublishOutcome::Rejected { sequence }) => {
                 tracing::warn!(
                     event = "agent_progress_publication_completed",
@@ -1385,6 +1568,9 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
             .ok_or(AgentProgressPublishError::InvalidState(
                 "the progress publisher lost its pending frame",
             ))?;
+        // Only the first try of a gathered frame may go before its spool
+        // write; a retry is written first, like every other frame.
+        let deferred = pending.deferred_durability && pending.attempts == 0;
         if pending.attempts == 0 {
             pending.attempts = 1;
         }
@@ -1396,7 +1582,11 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         self.live = Some(LiveAgentProgressSession::InFlight(session));
         let decision = match self.live.as_mut() {
             Some(LiveAgentProgressSession::InFlight(session)) => {
-                session.publish_progress(&pending.frame).await
+                if deferred {
+                    session.publish_progress_deferred(&pending.frame).await
+                } else {
+                    session.publish_progress(&pending.frame).await
+                }
             }
             Some(LiveAgentProgressSession::Ready(_)) | None => {
                 return Err(AgentProgressPublishError::InvalidState(
@@ -1532,6 +1722,23 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
     ) -> Option<(AgentTerminalState, AgentResultArtifact)> {
         self.acked_result
             .map(|proof| (proof.terminal_state, proof.artifact))
+    }
+}
+
+/// How a text batch that could not be sent before the terminal ends the
+/// terminal: the batch stays the pending frame, which a terminal cannot
+/// replace, so the run's recovery owns what happens next.
+fn terminal_error_of_flush(error: AgentProgressPublishError) -> FreshAgentTerminalError {
+    match error {
+        AgentProgressPublishError::InvalidFrame(error) => {
+            FreshAgentTerminalError::InvalidFrame(error)
+        }
+        AgentProgressPublishError::Preflight(error) => FreshAgentTerminalError::Preflight(error),
+        AgentProgressPublishError::Output(error) => FreshAgentTerminalError::Output(error),
+        AgentProgressPublishError::InvalidConfiguration(_)
+        | AgentProgressPublishError::InvalidState(_) => FreshAgentTerminalError::RecoveryRequired(
+            "streamed text could not be published before the terminal",
+        ),
     }
 }
 

@@ -9,6 +9,7 @@ pub mod agent_preparation;
 mod checkpoint_recovery;
 pub(crate) mod command_delivery;
 mod configuration_validation;
+pub(crate) mod delta_batch;
 mod execution_delivery_processor;
 pub(crate) mod fanout_decisions;
 mod governed_direct;
