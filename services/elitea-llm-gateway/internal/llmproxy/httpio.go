@@ -287,14 +287,19 @@ func openAIErrorBody(bErr *schemas.BifrostError) openAIError {
 	// no client sends the person to a usage page of this platform for a limit
 	// that lives in the provider's account (issue #4904). The refusals the
 	// gateway decides itself carry "project" or "member" from writeBudgetRefusal
-	// and never come through here. The message stays the sanitised one: the
-	// provider's text is not forwarded.
+	// and never come through here. The provider's own text is not forwarded
+	// at all, structured or raw: the message is the gateway's fixed one.
 	scope := ""
 	if status == http.StatusPaymentRequired && !bErr.IsBifrostError && !accountReason {
 		scope = budgetScopeFieldProvider
+		message = providerQuotaMessage
 	}
 	return openAIError{Error: openAIErrorFields{Message: message, Type: errType, Code: code, Scope: scope}}
 }
+
+// providerQuotaMessage is the whole text of a refusal the model provider
+// answered with its own quota or billing (scope "provider").
+const providerQuotaMessage = "the model provider refused the request because of its own quota or billing; check the provider account"
 
 // rawUpstreamBodyPrefix is the marker bifrost/core puts in front of an upstream
 // response body it could not parse. From

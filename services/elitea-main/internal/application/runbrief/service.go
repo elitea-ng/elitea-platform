@@ -268,15 +268,17 @@ func (s *Service) writeBrief(ctx context.Context, chain ChainBrief, request stri
 	return chain, nil
 }
 
-// budgetRefusal is an error that says the gateway refused the call for a
-// budget or quota (HTTP 402). predict.GatewayStatusError is one. A refusal
-// does not change by asking again in the next seconds, so it is not retried.
+// budgetRefusal is an error that says the gateway refused the call because the
+// budget of this platform is used up. predict.GatewayStatusError is one. The
+// refusal of a single call whose estimate did not fit, and a model provider's
+// own 402, are not: both keep the three attempts. The answer does not change
+// by asking again in the next seconds, so an exhausted budget is not retried.
 type budgetRefusal interface {
-	BudgetRefused() bool
+	BudgetExhausted() bool
 }
 
 // final reports whether a brief error freezes the brief failed: an invalid
-// answer, the call timeout, a budget or quota refusal (HTTP 402, issue 4903),
+// answer, the call timeout, an exhausted budget of this platform (HTTP 402, issue 4903),
 // or the last of MaxBriefAttempts transport errors. ErrNoModelPlane never
 // does.
 func (s *Service) final(root string, err error) bool {
@@ -286,7 +288,7 @@ func (s *Service) final(root string, err error) bool {
 		return false
 	case errors.Is(err, ErrInvalidBrief), errors.Is(err, context.DeadlineExceeded):
 		return true
-	case errors.As(err, &refusal) && refusal.BudgetRefused():
+	case errors.As(err, &refusal) && refusal.BudgetExhausted():
 		return true
 	}
 	s.mu.Lock()

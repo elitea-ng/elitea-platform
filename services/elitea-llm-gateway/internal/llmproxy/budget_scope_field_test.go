@@ -21,9 +21,10 @@ import (
 func TestBudgetRefusalScopeFieldNamesOnlyTheGate(t *testing.T) {
 	type refusal struct {
 		Error struct {
-			Type  string  `json:"type"`
-			Code  string  `json:"code"`
-			Scope *string `json:"scope"`
+			Type    string  `json:"type"`
+			Code    string  `json:"code"`
+			Message string  `json:"message"`
+			Scope   *string `json:"scope"`
 		} `json:"error"`
 	}
 	cases := []struct {
@@ -66,7 +67,9 @@ func TestBudgetRefusalScopeFieldNamesOnlyTheGate(t *testing.T) {
 	// "provider", so no client sends the person to a usage page of this
 	// platform (issue #4904). It keeps the shared type and code.
 	t.Run("provider quota refusal carries the provider scope", func(t *testing.T) {
-		const upstream = "provider API error: {\"error\":\"quota exhausted for key sk-live-abc123\"}"
+		// A structured provider message (not the raw-body form) is the case that
+		// used to be forwarded, cut to 256 characters.
+		const upstream = "You exceeded your current quota for key sk-live-abc123, please check your plan and billing details."
 		for _, status := range []int{http.StatusPaymentRequired, http.StatusTooManyRequests} {
 			raw, err := json.Marshal(openAIErrorBody(bErr(status, "insufficient_quota", "insufficient_quota", upstream)))
 			if err != nil {
@@ -81,6 +84,9 @@ func TestBudgetRefusalScopeFieldNamesOnlyTheGate(t *testing.T) {
 			}
 			if got.Error.Scope == nil || *got.Error.Scope != "provider" {
 				t.Fatalf("status %d: error.scope = %v, want provider; body %s", status, got.Error.Scope, raw)
+			}
+			if got.Error.Message != providerQuotaMessage {
+				t.Fatalf("status %d: message = %q, want the fixed provider text", status, got.Error.Message)
 			}
 			if strings.Contains(string(raw), "sk-live-abc123") {
 				t.Fatalf("status %d: the provider's own text left the gateway: %s", status, raw)

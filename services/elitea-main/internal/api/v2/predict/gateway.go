@@ -149,16 +149,31 @@ type GatewayStatusError struct {
 	// EstimateOnly marks a 402 that refused ONE call because its estimated
 	// cost did not fit the remaining budget; a cheaper call may still succeed.
 	EstimateOnly bool
+	// Scope is the `error.scope` of a 402: "project" or "member" for a budget
+	// of this platform, "provider" for a quota or billing refusal that the
+	// model provider answered. Empty for an older gateway.
+	Scope string
 }
 
 func (e *GatewayStatusError) Error() string {
 	return fmt.Sprintf("predict: gateway responded with status %d", e.Status)
 }
 
-// BudgetRefused reports a 402: the gateway answers 402 when the project's (or
-// the member's) enforced budget for the billing period is used up. A caller
-// that shows the failure names the budget, not the number (issue 4160).
-func (e *GatewayStatusError) BudgetRefused() bool { return e.Status == http.StatusPaymentRequired }
+// BudgetRefused reports a 402 that is a budget of this platform: the gateway
+// answers 402 when the project's (or the member's) enforced budget for the
+// billing period is used up. A caller that shows the failure names the budget,
+// not the number (issue 4160). A 402 that the model provider answered with its
+// own quota or billing refusal (scope "provider") is not one: the budget of
+// this platform is not what ran out (issue 4904).
+func (e *GatewayStatusError) BudgetRefused() bool {
+	return e.Status == http.StatusPaymentRequired && e.Scope != "provider"
+}
+
+// BudgetExhausted reports a refusal because the enforced budget is used up. It
+// is false for the refusal of one call whose estimate did not fit (a cheaper
+// call may pass) and for a provider's own refusal. Asking again soon does not
+// help in this case, so a caller that retries stops here.
+func (e *GatewayStatusError) BudgetExhausted() bool { return e.BudgetRefused() && !e.EstimateOnly }
 
 // GuardrailBlocked reports a 400 the gateway gave because an input guardrail
 // (ADR-0043) blocked the request. The code is the gateway's fixed one.
@@ -180,10 +195,12 @@ func budgetRefusal(status int, body io.Reader) *GatewayStatusError {
 		Error struct {
 			Message string `json:"message"`
 			Code    string `json:"code"`
+			Scope   string `json:"scope"`
 		} `json:"error"`
 	}
 	if json.NewDecoder(io.LimitReader(body, 8<<10)).Decode(&parsed) == nil {
 		refusal.Code = parsed.Error.Code
+		refusal.Scope = parsed.Error.Scope
 		refusal.EstimateOnly = strings.HasPrefix(parsed.Error.Message, "the estimated cost of this request")
 	}
 	return refusal
