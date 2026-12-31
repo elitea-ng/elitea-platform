@@ -286,6 +286,7 @@ mod tests {
                 root_checkpoint_thread_id: "conversation/outer-call".to_owned(),
                 catalog: Arc::new(catalog),
                 lineage,
+                tool_threads: None,
                 event: Box::new(event),
             }
         };

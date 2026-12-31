@@ -719,6 +719,9 @@ pub(crate) enum AdmittedNativeStart {
     OutputContinuation,
     DirectHitl(DirectHitlDecisionSet),
     DelegatedAuthorization(DirectDelegatedAuthorizationContinuation),
+    /// Track D2b: wake for a root Ordinary/Orchestrator turn whose nested
+    /// pipeline parked on `FANOUT_PARKED_SCHEMA` cards.
+    FanoutWake(super::graph::fanout_wake::FanoutWake),
 }
 
 impl AdmittedNativeStart {
@@ -863,6 +866,7 @@ pub(super) fn admit_ordinary_plan(
         AdmittedNativeStart::DelegatedAuthorization(_) => {
             OrdinaryNoToolProfile::validate_delegated_authorization_resume(request)?
         }
+        AdmittedNativeStart::FanoutWake(_) => OrdinaryNoToolProfile::validate_fanout_wake(request)?,
     }
     .with_unattended_grant(command.unattended_grant().cloned());
     let plan = if matches!(&start, AdmittedNativeStart::OutputContinuation) {
@@ -897,6 +901,17 @@ fn admit_native_start(
             ));
         }
         return Ok(AdmittedNativeStart::Regenerate);
+    }
+    if let Some(wake) =
+        super::graph::fanout_wake::FanoutWake::from_payload(payload).map_err(|error| {
+            NativeAgentAssemblyError::new(
+                NativeAgentAssemblyErrorCode::InvalidConfiguration,
+                "invalid fanout wake payload",
+            )
+            .with_cause(error.code(), None)
+        })?
+    {
+        return Ok(AdmittedNativeStart::FanoutWake(wake));
     }
     if !has_continuation(request) {
         return Ok(AdmittedNativeStart::Fresh);
@@ -1663,5 +1678,58 @@ mod static_transport_tests {
         assert_eq!(request.payload.mcp_tokens, original_authority);
         request.payload.hitl_resume = true;
         assert!(admit_native_start(&request).is_err());
+    }
+
+    #[test]
+    fn fanout_wake_admit_validate_and_writes_own_question() {
+        let valid_wake = json!({
+            "schema": super::super::graph::fanout_wake::FANOUT_WAKE_SCHEMA,
+            "response_message_id": "00000000-0000-0000-0000-000000000123",
+            "decision_revision": 2,
+            "parked_execution_id": "a".repeat(32),
+            "parked_generation": 1
+        });
+        let make_request = || {
+            let mut request = ordinary_request(AgentExecutionKind::Adhoc);
+            request.payload.user_input = super::super::request::UserInput::Text(String::new());
+            request.payload.meta.insert(
+                super::super::graph::fanout_wake::FANOUT_WAKE_META_KEY.to_owned(),
+                valid_wake.clone(),
+            );
+            request
+        };
+        let request = make_request();
+        assert!(has_continuation(&request));
+        assert!(matches!(
+            admit_native_start(&request).expect("valid fanout wake"),
+            AdmittedNativeStart::FanoutWake(_)
+        ));
+        super::super::assembly::OrdinaryNoToolProfile::validate_fanout_wake(&request)
+            .expect("validate_fanout_wake accepts clean wake");
+        assert!(!super::super::session::writes_own_question(
+            &request, false, None
+        ));
+
+        // Non-empty user_input is rejected.
+        let mut with_input = make_request();
+        with_input.payload.user_input =
+            super::super::request::UserInput::Text("injected prompt".to_owned());
+        assert!(admit_native_start(&with_input).is_err());
+
+        // Conflicting continuation flags are rejected.
+        let mut with_hitl = make_request();
+        with_hitl.payload.hitl_resume = true;
+        assert!(admit_native_start(&with_hitl).is_err());
+        let mut with_continue = make_request();
+        with_continue.payload.should_continue = true;
+        assert!(admit_native_start(&with_continue).is_err());
+
+        // Malformed marker is rejected.
+        let mut malformed = request;
+        malformed.payload.meta.insert(
+            super::super::graph::fanout_wake::FANOUT_WAKE_META_KEY.to_owned(),
+            json!({"schema": "wrong", "decision_revision": 0}),
+        );
+        assert!(admit_native_start(&malformed).is_err());
     }
 }

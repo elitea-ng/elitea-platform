@@ -104,19 +104,20 @@ func (f *fakePlatform) handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		if body.ClaimID != "" {
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"admitted":                true,
-				"application_id":          "00000000-0000-0000-0000-000000000010",
-				"version_id":              "00000000-0000-0000-0000-000000000002",
-				"kind":                    "agent",
-				"name":                    "DeployBot",
-				"frozen_application_json": map[string]any{"tools": []any{}},
-				"grant_json":              nil,
-				"required_toolkit_types":  []string{},
-				"required_data_classes":   []string{},
-				"launch_id":               strings.Repeat("a", 64),
-				"launch_digest_sha256":    strings.Repeat("b", 64),
-				"definition_sha256":       strings.Repeat("c", 64),
-				"admitted_depth":          2,
+				"admitted":                 true,
+				"application_id":           "00000000-0000-0000-0000-000000000010",
+				"version_id":               "00000000-0000-0000-0000-000000000002",
+				"kind":                     "agent",
+				"name":                     "DeployBot",
+				"frozen_application_json":  map[string]any{"tools": []any{}},
+				"grant_json":               nil,
+				"required_toolkit_types":   []string{},
+				"required_data_classes":    []string{},
+				"launch_id":                strings.Repeat("a", 64),
+				"launch_digest_sha256":     strings.Repeat("b", 64),
+				"definition_sha256":        strings.Repeat("c", 64),
+				"admitted_depth":           2,
+				"durable_thread_supported": true,
 			})
 			return
 		}
@@ -516,7 +517,8 @@ func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
 	if receiptResp.GetLaunchId() != strings.Repeat("a", 64) ||
 		receiptResp.GetLaunchDigestSha256() != strings.Repeat("b", 64) ||
 		receiptResp.GetDefinitionSha256() != strings.Repeat("c", 64) ||
-		receiptResp.GetAdmittedDepth() != 2 {
+		receiptResp.GetAdmittedDepth() != 2 ||
+		!receiptResp.GetDurableThreadSupported() {
 		t.Fatalf("unexpected receipt bridge response: %+v", receiptResp)
 	}
 }

@@ -4154,6 +4154,7 @@ fn build_pt1_writer_lost_tool(
                 tool_journals: None,
                 under_graph_root: true,
                 orchestrator_launch: None,
+                root_tool_pipelines: None,
                 dispatch_abort: Some(dispatch_abort),
             },
             Some([0x11; 32]),
