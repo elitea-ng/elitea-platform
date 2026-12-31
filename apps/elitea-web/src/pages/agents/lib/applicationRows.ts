@@ -1,23 +1,12 @@
-import { parseObjectId } from '@elitea/client-core/ids';
 import { authorDisplayName, isDeletedAuthor } from '@/entities/author';
 import type { Application } from '@/shared/api/generated/model';
 
 import type { ApplicationListRow } from '../ui/ApplicationListPanel';
+import type { ForkedFromLink } from './useForkSourceLinks';
 
 /** Same "Untitled" fallback `entities/application`'s `applicationDisplayName` selector encodes, over the GENERATED snake_case `Application`. */
 export function applicationName(application: Application): string {
   return application.name.trim() !== '' ? application.name : 'Untitled';
-}
-
-/**
- * #915 — the SOURCE agent's id, when this row is a fork. `Application.meta`
- * is a permissive passthrough bag; `repos/applications.go`'s `List` merges
- * `parent_entity_id` into it exactly when `is_forked` is true.
- */
-function forkedFromId(application: Application): string | undefined {
-  if (!application.is_forked) return undefined;
-  const parentEntityId = application.meta?.['parent_entity_id'];
-  return parseObjectId(parentEntityId) ?? undefined;
 }
 
 /** The uploaded icon the list row carries on `meta.icon_meta` (#1995). */
@@ -43,11 +32,11 @@ function avatarPackOf(application: Application): object | undefined {
 /** One list row from the wire; `badge` is the status as a word (ADR-0051: status is a badge, not a tab). */
 export function toApplicationRow(
   application: Application,
-  onSelectForkedFrom: (id: string) => void,
+  forkedFromOf: (application: Application) => ForkedFromLink | undefined,
   badge?: string,
   action?: ApplicationListRow['action'],
 ): ApplicationListRow {
-  const forkedFrom = forkedFromId(application);
+  const forkedFrom = forkedFromOf(application);
   const iconUrl = iconUrlOf(application);
   const personaRole = metaText(application, 'persona_role');
   const avatarPack = avatarPackOf(application);
@@ -69,7 +58,7 @@ export function toApplicationRow(
     ...(badge === undefined ? {} : { badge }),
     ...(action === undefined ? {} : { action }),
     ...(iconUrl === undefined ? {} : { iconUrl }),
-    ...(forkedFrom === undefined ? {} : { forkedFrom: { onClick: () => onSelectForkedFrom(forkedFrom) } }),
+    ...(forkedFrom === undefined ? {} : { forkedFrom }),
   };
 }
 

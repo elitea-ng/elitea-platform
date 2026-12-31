@@ -203,7 +203,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('agent-search-input')).toBeInTheDocument();
-    expect(within(tab).getByTestId('agents-create')).toBeInTheDocument();
+    expect(await within(tab).findByTestId('agents-create')).toBeInTheDocument();
     expect(await within(tab).findByTestId('agents-import-button')).toBeInTheDocument();
     expect(within(tab).getByTestId('agent-sort-field')).toBeInTheDocument();
     expect(within(tab).getByTestId('agent-table-view-button')).toBeInTheDocument();
