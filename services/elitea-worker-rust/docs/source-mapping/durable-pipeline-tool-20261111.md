@@ -352,7 +352,7 @@ row the ledger does not count. The prefix count is gone.
   - `two_admissions_racing_for_the_last_slot_admit_exactly_one`.
 - Plan test: `the_bound_is_read_through_an_index_condition_on_one_thread`, with 38 other executions' rows of the same
   definition seeded.
-  - The ledger read is an `Index Scan using agent_graph_checkpoints_thread_order_idx`, with `thread_id =` in its
+  - The ledger read is an `Index Scan Backward using the index of UNIQUE (..., thread_id, save_ordinal)`, with `thread_id =` in its
     `Index Cond`.
   - The old prefix count keeps `thread_id` in a `Filter`.
 - Takeover: `a_refused_ninth_call_stays_refused_after_a_takeover` still passes.
