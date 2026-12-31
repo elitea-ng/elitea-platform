@@ -171,9 +171,9 @@ test('comments and the text around a change stay', () => {
   assert.match(text, /^openapi: "3\.0\.3"$/m);
 });
 
-test('the contract version is 2.4', () => {
-  assert.equal(CONTRACT_VERSION, '2.4');
-  assert.equal(run().doc.info['x-elitea-client-contract'], '2.4');
+test('the contract version is 2.5', () => {
+  assert.equal(CONTRACT_VERSION, '2.5');
+  assert.equal(run().doc.info['x-elitea-client-contract'], '2.5');
 });
 
 test('running it again changes nothing', () => {

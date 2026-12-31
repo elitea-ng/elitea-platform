@@ -84,6 +84,41 @@ describe('Settings > Usage scope (#6732)', () => {
     expect(screen.queryByTestId('settings-usage-member-scope')).not.toBeInTheDocument();
   });
 
+  it('says where a limit comes from when it is the platform default', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/usage/prompt_lib/:projectId/usage`, () =>
+        HttpResponse.json({
+          scope: 'project',
+          can_see_amounts: false,
+          limit_source: 'governance_default',
+          percent_used: 40,
+          warning_pct: 80,
+          spend_available: true,
+        }),
+      ),
+    );
+    render(
+      <AppProviders>
+        <Usage projectId={PROJECT} />
+      </AppProviders>,
+    );
+
+    expect(await screen.findByTestId('settings-usage-default-limit')).toHaveTextContent(
+      'platform default',
+    );
+  });
+
+  it('adds no source line to a limit of the project own, or from an older server', async () => {
+    render(
+      <AppProviders>
+        <Usage projectId={PROJECT} />
+      </AppProviders>,
+    );
+
+    expect(await screen.findByText(/^\D*1\.25$/)).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-usage-default-limit')).not.toBeInTheDocument();
+  });
+
   it('accepts only project or user in the URL', () => {
     expect(paramSchemas.scope.parse('user')).toBe('user');
     expect(paramSchemas.scope.parse(undefined)).toBe('project');

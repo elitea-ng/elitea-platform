@@ -61,6 +61,19 @@ function UsageFigure({ label, value }: { readonly label: string; readonly value:
   );
 }
 
+/** Says where the limit comes from when it is the platform default (issue 4903). */
+function DefaultLimitNote({ source }: { readonly source: string | undefined }) {
+  if (source !== 'governance_default') return null;
+  return (
+    <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="settings-usage-default-limit">
+      {t(
+        'settings.usage.platformDefaultLimit',
+        'This limit is the platform default. It counts for the whole project, not for each person.',
+      )}
+    </Typography>
+  );
+}
+
 function UsageBody({ usage, scope }: { readonly usage: ProjectUsage; readonly scope: UsageScope }) {
   const percentUsed = usage.percent_used;
   const warningPct = usage.warning_pct ?? 80;
@@ -86,6 +99,8 @@ function UsageBody({ usage, scope }: { readonly usage: ProjectUsage; readonly sc
           value={money(usage.remaining)}
         />
       </Box>
+
+      <DefaultLimitNote source={usage.limit_source} />
 
       {unlimited ? (
         <Typography variant="bodyMedium" color="text.secondary">
