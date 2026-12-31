@@ -108,6 +108,11 @@ const (
 	// object store is composed: the objects of the project that no bucket row
 	// names, and everything else under its prefix (storage.ProjectContentPurger).
 	StepProjectContent = "project_content"
+	// StepKeyShred is reported by Deprovision only, and only for a project that
+	// had keys of the encryption of private files (ADR-0063, issue 4522): the
+	// destruction of those keys. It is the LAST step of the journal row: it waits
+	// until every other step is done, and it runs only while no project has the id.
+	StepKeyShred = "key_shred"
 	// StepDeepWikiData and StepInventoryData are reported by Deprovision only,
 	// and only where the application's engine is wired (WithApplicationData):
 	// the deletion of the project's wiki search indexes, or of its Inventory

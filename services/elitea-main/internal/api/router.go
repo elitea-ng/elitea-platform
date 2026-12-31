@@ -167,6 +167,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -1438,6 +1439,12 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		// the owner pool runs the tenant DDL and nothing else.
 		options = append(options, projectprovisioning.WithTenantOwner(
 			cfg.TenantOwnerPool, migrate.New(cfg.TenantOwnerPool, platformmigrations.Files), auditRecorder))
+	}
+	// The destruction of the project keys, the last step of a delete whose project
+	// had keys (ADR-0063, issue 4522). A delete of a project without keys never
+	// reaches it.
+	if shredder, shredErr := objectkeys.NewShredder(cfg.Pool, keyShredEvidence{store: cfg.ObjectStore, recorder: auditRecorder}, objectkeys.DefaultTTL); shredErr == nil {
+		options = append(options, projectprovisioning.WithKeyShredder(shredder))
 	}
 	return projectprovisioning.New(
 		cfg.Pool,

@@ -2119,7 +2119,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 459: shared/0459_native_sessions_revoked_index.sql, the partial index of
 	// the sessions, in a file of its own after 0458.
-	require.EqualValues(t, 459, Head(shared))
+	//
+	// 463: shared/0463_project_keys_outlive_the_project_row.sql, the foreign key of
+	// the project keys goes, so the delete of a project destroys its key as its
+	// last step, and a column for the record of the destroyed key outside the
+	// database (ADR-0063, issue 4522). No permission. 460 to 462 belong to other
+	// changes.
+	require.EqualValues(t, 463, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
