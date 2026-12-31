@@ -2974,7 +2974,7 @@ mod materialize_matrix_tests {
             ),
             (
                 "outlook",
-                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Mail.Read"]}}),
+                json!({"outlook_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.example.test/tenant/v2.0", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Mail.Read"]}, "access": "read_write"}),
             ),
         ];
         if cfg!(feature = "toolkit-delta-lake") {

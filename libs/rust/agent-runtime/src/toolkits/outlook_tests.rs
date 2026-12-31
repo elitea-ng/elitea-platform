@@ -655,7 +655,7 @@ async fn find_new_messages_starts_after_the_given_message() {
 async fn find_new_messages_filters_people() {
     let boss = message("M1", "2026-09-23T10:00:00Z", "Boss@example.test", false);
     let (answer, graph) = call(
-        vec![page(&[boss.clone()])],
+        vec![page(std::slice::from_ref(&boss))],
         "find_new_messages",
         json!({"senders": ["boss@example.test", "o'neil@example.test"], "only_new": false}),
     )
@@ -842,7 +842,7 @@ async fn a_mail_is_made_as_a_draft_and_sent() {
     assert_eq!(
         graph.seen()[0].body,
         json!({
-            "subject": "Plan", "body": {"contentType": "Text", "content": "Hi"},
+            "subject": "Plan", "body": {"contentType": "Text", "content": "Hi\n\nGenerated with Elitea AI"},
             "toRecipients": [{"emailAddress": {"address": "a@example.test"}}],
             "bccRecipients": [{"emailAddress": {"address": "b@example.test"}}],
         })
@@ -1021,7 +1021,10 @@ async fn a_reply_goes_to_the_sender_or_to_all() {
         .await;
         assert_eq!(answer.expect("sent")["in_reply_to"], "M1");
         assert_eq!(graph.calls()[0], format!("POST /messages/M1/{action}"));
-        assert_eq!(graph.seen()[0].body, json!({"comment": "Thanks"}));
+        assert_eq!(
+            graph.seen()[0].body,
+            json!({"comment": "Thanks\n\nGenerated with Elitea AI"})
+        );
     }
     let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let (answer, graph) = call(

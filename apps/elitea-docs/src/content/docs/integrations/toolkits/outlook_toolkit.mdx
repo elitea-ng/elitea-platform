@@ -73,7 +73,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 - **Folders.** Name a folder by its path (`Inbox/Projects`), its name, its ID, or a well-known name such as `inbox`, `sentitems` or `archive`. Use `all` to read the whole mailbox. If two folders have the same name, the tool lists their paths and you choose one.
 - **Limits.** One call looks at 1000 messages at most. A list shows a preview of 200 characters and 5 recipients per message. A message body is plain text and is cut at 8000 characters, or 2000 characters per message in a thread. The answer says when something was left out, and the agent can ask for more.
 - **New mail.** **Check new messages** and **Find new messages** return a watermark. An agent that passes it to the next call gets only the mail that arrived after it.
-- **Sending.** A mail is sent once. If Microsoft does not confirm it, the agent is told that the result is not known and to look in **Sent Items** first.
+- **Sending.** A mail is sent once. If Microsoft does not confirm it, the agent is told that the result is not known and to look in **Sent Items** first. The [disclosure marker](/console/enterprise-controls/content-controls), by default "Generated with Elitea AI", is added at the end of the text.
 - **Shared mailbox.** Enter the address in **Mailbox** of the credential. You need full access to that mailbox. A distribution list or a Microsoft 365 group has no mailbox of its own.
 - **Attachments.** The tools say whether a message has attachments. They do not read or send them.
 
