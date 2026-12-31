@@ -2,7 +2,8 @@
  * The sidebar's Chats caption (web and desktop): the name, which starts a new
  * chat, and its actions — search the chats, a new folder, a new chat and the
  * disclosure of the list. The web adds a "⋯" menu with the "Local work only"
- * switch (its Local work threads have no section of their own there).
+ * switch (its Local work threads have no section of their own there) and, for a
+ * person who may create a chat, "Import chat".
  *
  * A new chat is `/chat?create=1`, also on `/chat` itself
  * (`processes/chat/ui/useCreateChatReset.ts`). Without the right to create a
@@ -17,6 +18,7 @@ import { useNavigate } from '@tanstack/react-router';
 
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined';
 import CheckIcon from '@mui/icons-material/Check';
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -50,7 +52,7 @@ function CaptionButton({ label, testId, onClick, expanded, children }: { readonl
   );
 }
 
-function LocalWorkMenu({ filter }: { readonly filter: ChatRailFilter }): React.JSX.Element {
+function OptionsMenu({ filter, onImportChat }: { readonly filter: ChatRailFilter | null; readonly onImportChat: (() => void) | undefined }): React.JSX.Element {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const label = t('widgets.chatRail.more', 'More chat options');
   return (
@@ -59,18 +61,34 @@ function LocalWorkMenu({ filter }: { readonly filter: ChatRailFilter }): React.J
         <MoreHorizIcon fontSize="inherit" />
       </IconButton>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)} slotProps={{ list: { dense: true } }}>
-        <MenuRow
-          role="menuitemcheckbox"
-          aria-checked={filter.localWorkOnly}
-          data-testid="shell-chats-local-work-only"
-          onClick={() => {
-            setAnchor(null);
-            filter.setLocalWorkOnly(!filter.localWorkOnly);
-          }}
-        >
-          <MenuRowIcon>{filter.localWorkOnly ? <CheckIcon /> : null}</MenuRowIcon>
-          <MenuRowText>{t('widgets.chatRail.localWorkOnly', 'Local work only')}</MenuRowText>
-        </MenuRow>
+        {filter !== null && (
+          <MenuRow
+            role="menuitemcheckbox"
+            aria-checked={filter.localWorkOnly}
+            data-testid="shell-chats-local-work-only"
+            onClick={() => {
+              setAnchor(null);
+              filter.setLocalWorkOnly(!filter.localWorkOnly);
+            }}
+          >
+            <MenuRowIcon>{filter.localWorkOnly ? <CheckIcon /> : null}</MenuRowIcon>
+            <MenuRowText>{t('widgets.chatRail.localWorkOnly', 'Local work only')}</MenuRowText>
+          </MenuRow>
+        )}
+        {onImportChat !== undefined && (
+          <MenuRow
+            data-testid="shell-chats-import"
+            onClick={() => {
+              setAnchor(null);
+              onImportChat();
+            }}
+          >
+            <MenuRowIcon>
+              <FileUploadOutlinedIcon />
+            </MenuRowIcon>
+            <MenuRowText>{t('widgets.chatRail.importChat', 'Import chat')}</MenuRowText>
+          </MenuRow>
+        )}
       </Menu>
     </>
   );
@@ -87,6 +105,8 @@ export interface ChatsCaptionProps {
   readonly onNewChat?: (() => void) | undefined;
   /** The web's "⋯" with the Local work filter. */
   readonly localWorkMenu?: boolean;
+  /** Absent without the chat create right: the "⋯" menu's "Import chat". */
+  readonly onImportChat?: (() => void) | undefined;
   /**
    * The rail surface the sticky caption paints under itself: the web rail's `sideBar`, the desktop sidebar's `secondary`.
    * Required, so a new host picks its own. Always opaque, also over the desktop's vibrancy tint: the rows that
@@ -95,7 +115,7 @@ export interface ChatsCaptionProps {
   readonly surface: 'sideBar' | 'secondary';
 }
 
-export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat, localWorkMenu = false, surface }: ChatsCaptionProps): React.JSX.Element {
+export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat, localWorkMenu = false, onImportChat, surface }: ChatsCaptionProps): React.JSX.Element {
   const filter = useChatRailFilter();
   const searchLabel = t('widgets.chatRail.search', 'Search chats');
   const disclosure = open ? t('desktop.chats.hide', 'Hide chats') : t('desktop.chats.show', 'Show chats');
@@ -122,7 +142,7 @@ export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat,
           <AddOutlinedIcon fontSize="inherit" />
         </CaptionButton>
       )}
-      {localWorkMenu && filter !== null && <LocalWorkMenu filter={filter} />}
+      {((localWorkMenu && filter !== null) || onImportChat !== undefined) && <OptionsMenu filter={localWorkMenu ? filter : null} onImportChat={onImportChat} />}
       <CaptionButton label={disclosure} testId="shell-chats-toggle" onClick={onToggle} expanded={open}>
         {open ? <ExpandMoreIcon fontSize="inherit" /> : <ChevronRightIcon fontSize="inherit" />}
       </CaptionButton>
