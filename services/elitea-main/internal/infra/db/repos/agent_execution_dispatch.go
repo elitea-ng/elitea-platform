@@ -336,6 +336,25 @@ func (r *AgentExecutionJobsRepository) ListPendingAgentExecutionIDs(ctx context.
 	return ids, nil
 }
 
+// ClaimAgentExecutionOutbox leases one outbox row to the caller for the lease
+// (shared 0453) and reports whether the caller holds it. The publisher takes
+// it right before it publishes that command, so a lease covers one publish.
+// It is a hint for spreading work between replicas, never an authority: the
+// publication transaction decides, as before.
+func (r *AgentExecutionJobsRepository) ClaimAgentExecutionOutbox(ctx context.Context, outboxID string, lease time.Duration) (bool, error) {
+	if outboxID == "" || lease < time.Millisecond {
+		return false, executionapp.ErrInvalidPendingOutboxLimit
+	}
+	rows, err := sqlcgen.New(r.pool).ClaimAgentExecutionOutbox(ctx, sqlcgen.ClaimAgentExecutionOutboxParams{
+		OutboxID:    outboxID,
+		LeaseMillis: lease.Milliseconds(),
+	})
+	if err != nil {
+		return false, fmt.Errorf("claim agent execution outbox: %w", err)
+	}
+	return rows == 1, nil
+}
+
 // RetireNoAuthorityAgentExecution handles only work that never obtained a
 // claim. The runtime replay is durable here; current chat terminal projection
 // remains a separate capability-owned gate before agent serve is enabled.

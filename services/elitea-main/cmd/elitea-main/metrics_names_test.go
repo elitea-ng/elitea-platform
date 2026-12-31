@@ -45,6 +45,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/pgxstats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/admissionqueue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -301,6 +302,7 @@ func composedMetricsBody(t *testing.T, otel *observability.Provider) string {
 		loss,
 		breaker.NewMetrics(),
 		adminaccess.NewBreakGlassMetrics(nil),
+		admissionqueue.NewMetrics(nil),
 		securitySignalMetrics(signals),
 		otel,
 	}

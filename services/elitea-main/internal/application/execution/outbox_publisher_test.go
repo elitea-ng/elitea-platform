@@ -365,3 +365,178 @@ func TestOutboxPublisherCountsARefusedCommandAsHandled(t *testing.T) {
 		t.Fatalf("a refused command failed the cycle: %v", err)
 	}
 }
+
+func (s *publisherOutboxStub) listCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.limits)
+}
+
+// waitForListCalls waits until the stub has been asked n times and returns
+// when that happened.
+func waitForListCalls(t *testing.T, outbox *publisherOutboxStub, n int, limit time.Duration) time.Time {
+	t.Helper()
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		if outbox.listCalls() >= n {
+			return time.Now()
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("the outbox was listed %d times, want %d within %s", outbox.listCalls(), n, limit)
+	return time.Time{}
+}
+
+func runPublisher(t *testing.T, publisher *OutboxPublisher) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- publisher.Run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("Run returned %v, want cancellation", err)
+		}
+	})
+}
+
+func TestOutboxPublisherRunsTheNextPassAtOnceAfterAFullBatch(t *testing.T) {
+	// An hour of poll interval: only the full-batch rule can make the second
+	// and third pass happen inside the test.
+	outbox := &publisherOutboxStub{responses: []publisherListResponse{
+		{ids: []string{"a", "b"}},
+		{ids: []string{"c", "d"}},
+		{ids: []string{"e"}},
+	}}
+	var mu sync.Mutex
+	var dispatched []string
+	publisher := newTestOutboxPublisher(t, outbox, validationDispatchFunc(func(_ context.Context, id string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		dispatched = append(dispatched, id)
+		return nil
+	}), OutboxPublisherConfig{
+		PollInterval:      time.Hour,
+		VisibilityTimeout: time.Minute,
+		BatchSize:         2,
+		MaxConcurrent:     2,
+		ReportFailure:     func(error) {},
+	})
+	runPublisher(t, publisher)
+
+	// Two full batches then a part batch: three passes, then the wait.
+	waitForListCalls(t, outbox, 3, 2*time.Second)
+	time.Sleep(50 * time.Millisecond)
+	if got := outbox.listCalls(); got != 3 {
+		t.Fatalf("the part batch did not end the run of passes: %d list calls", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	sort.Strings(dispatched)
+	if want := []string{"a", "b", "c", "d", "e"}; !equalStrings(dispatched, want) {
+		t.Fatalf("dispatched %v, want %v", dispatched, want)
+	}
+}
+
+func TestOutboxPublisherWaitsAfterABatchThatIsNotFull(t *testing.T) {
+	outbox := &publisherOutboxStub{responses: []publisherListResponse{{ids: []string{"a"}}}}
+	publisher := newTestOutboxPublisher(t, outbox, validationDispatchFunc(func(context.Context, string) error { return nil }), OutboxPublisherConfig{
+		PollInterval:      time.Hour,
+		VisibilityTimeout: time.Minute,
+		BatchSize:         2,
+		MaxConcurrent:     1,
+		ReportFailure:     func(error) {},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	delays := make(chan time.Duration, 4)
+	publisher.wait = func(ctx context.Context, delay time.Duration) error {
+		delays <- delay
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	go func() { _ = publisher.Run(ctx) }()
+	select {
+	case delay := <-delays:
+		if delay != time.Hour {
+			t.Fatalf("waited %s, want the poll interval", delay)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a batch that was not full did not end in the wait")
+	}
+	if got := outbox.listCalls(); got != 1 {
+		t.Fatalf("%d list calls before the wait, want 1", got)
+	}
+}
+
+func TestOutboxPublisherDoesNotSpinOnARefusedCommand(t *testing.T) {
+	outbox := &publisherOutboxStub{responses: []publisherListResponse{
+		{ids: []string{"a", "b"}},
+		{ids: []string{"a", "b"}},
+	}}
+	publisher := newTestOutboxPublisher(t, outbox, validationDispatchFunc(func(context.Context, string) error {
+		return ErrDispatchRefused
+	}), OutboxPublisherConfig{
+		PollInterval:      time.Hour,
+		VisibilityTimeout: time.Minute,
+		BatchSize:         2,
+		MaxConcurrent:     2,
+		ReportFailure:     func(error) {},
+	})
+	runPublisher(t, publisher)
+
+	waitForListCalls(t, outbox, 1, 2*time.Second)
+	time.Sleep(100 * time.Millisecond)
+	if got := outbox.listCalls(); got != 1 {
+		t.Fatalf("a full batch of refused commands ran %d passes, want 1", got)
+	}
+}
+
+func TestOutboxPublisherWakeStartsAPassAtOnce(t *testing.T) {
+	outbox := &publisherOutboxStub{}
+	publisher := newTestOutboxPublisher(t, outbox, validationDispatchFunc(func(context.Context, string) error { return nil }), OutboxPublisherConfig{
+		PollInterval:      time.Hour,
+		VisibilityTimeout: time.Minute,
+		BatchSize:         2,
+		MaxConcurrent:     1,
+		ReportFailure:     func(error) {},
+	})
+	runPublisher(t, publisher)
+	waitForListCalls(t, outbox, 1, 2*time.Second)
+	// The publisher is in its hour-long wait. Give it a moment to get there.
+	time.Sleep(50 * time.Millisecond)
+
+	start := time.Now()
+	publisher.Wake()
+	woke := waitForListCalls(t, outbox, 2, 2*time.Second)
+	// 10 ms is the aim of the design; a loaded runner gets ten times that.
+	if elapsed := woke.Sub(start); elapsed > 100*time.Millisecond {
+		t.Fatalf("a wake started a pass after %s", elapsed)
+	}
+
+	// Wake never blocks, however often it is called.
+	for range 1000 {
+		publisher.Wake()
+	}
+}
+
+func TestOutboxPublisherWakeDoesNotShortenABackoff(t *testing.T) {
+	failure := errors.New("postgres unavailable")
+	outbox := &publisherOutboxStub{responses: []publisherListResponse{{err: failure}}}
+	publisher := newTestOutboxPublisher(t, outbox, validationDispatchFunc(func(context.Context, string) error { return nil }), OutboxPublisherConfig{
+		PollInterval:      300 * time.Millisecond,
+		VisibilityTimeout: time.Minute,
+		BatchSize:         2,
+		MaxConcurrent:     1,
+		ReportFailure:     func(error) {},
+	})
+	runPublisher(t, publisher)
+	first := waitForListCalls(t, outbox, 1, 2*time.Second)
+	publisher.Wake()
+	second := waitForListCalls(t, outbox, 2, 5*time.Second)
+	// The failure delay is at least the poll interval; a wake that cut it
+	// short would show as a much shorter gap.
+	if gap := second.Sub(first); gap < 250*time.Millisecond {
+		t.Fatalf("a wake shortened the backoff after a failed pass: next pass after %s", gap)
+	}
+}

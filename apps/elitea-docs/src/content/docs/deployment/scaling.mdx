@@ -220,6 +220,41 @@ With the shipped defaults, every autoscaler at its ceiling: main 8 × 44 = 352, 
 
 The fleet's capacity is the cap times the replica ceiling. 1000 concurrent agent flows need about 1000 live streams: four elitea-main replicas at 256 each.
 
+### Streams between the worker and elitea-main
+
+The worker streams the output of each run to elitea-main over one connection to its output listener, one stream per running delivery. The same holds for the control and content listeners. How many streams one connection may run at once is a setting of elitea-main:
+
+| Listener | Setting | Default |
+|---|---|---|
+| Output | `main.runtime.grpc.outputMaxStreams` | 32 |
+| Control | `main.runtime.grpc.controlMaxStreams` | 32 |
+| Content | `main.runtime.grpc.contentMaxStreams` | 16 |
+
+Each is a whole number from 1 to 256. The rule is:
+
+```text
+outputMaxStreams >= worker.runtime.limits.delivery_max_concurrency
+```
+
+With the defaults, one worker runs 32 deliveries and all 32 stream at the same time. The chart refuses a delivery cap above the Output limit, and the worker refuses to start with one. The worker's security signals use a second connection of their own, so they never take a stream that a run needs. The three limits together may hold at most a quarter of `main.resources.requests.memory` (each stream can hold one request of up to 64 KiB); the chart refuses a combination above that. A connection that reaches its age of 30 minutes is not cut: elitea-main asks the worker to open a new one, and the runs on the old one finish.
+
+### The command queue and its limits
+
+A started agent run waits as a row in PostgreSQL until elitea-main publishes it to the NATS command stream, and the worker pulls it from there. Two things decide how fast a burst of runs gets through.
+
+- **Publishing.** Each elitea-main pod publishes in passes. A pass that fills a whole batch (64 commands) is followed by the next one at once, and a newly admitted run wakes the publisher on the same pod without waiting for the next poll. Only a pass that is not full waits for the poll interval (250 ms). With several pods, each pod leases the one command it is about to publish for five seconds, so pods take different commands instead of offering the same ones. A publish that outlasts its lease is safe: another pod may offer the command again, and the broker keeps one.
+- **The stream.** A route's stream holds up to `natsBootstrap.runtime.<route>.maxMsgs` live commands (default 1024, at most 1,000,000) and `maxBytes` (default 64 MiB, a number of bytes or a number with KiB, MiB, GiB or TiB). A full stream refuses the publish and the command stays in PostgreSQL, so the limits shape the burst the broker holds, not what is lost. `maxPending` and `maxWaiting` set the same for the consumers. The default install needs no change. To raise `maxMsgs` for a large installation, raise `maxBytes` with it (a command is at most 64 KiB, so 16384 messages need 1 GiB at the limit) and make sure the NATS file store is big enough: the render adds up the reserved bytes of every stream and refuses a sum larger than the file store (`nats.config.jetstream.fileStore`, 10 Gi by default).
+
+`maxWaiting` is fixed when a consumer is created. `deploy/helm/elitea/NATS.md` lists the steps to raise it on a running install.
+
+### Admission limit and queue age
+
+Each agent capability has a limit on the runs that may be active at once (`1` to `4096`; the default is set by the install). A start that finds the capability full is answered at once with `503` and `Retry-After: 1` (`execution.capacity_busy`), before any state of the conversation is loaded, so a burst at the limit costs a few small reads and not a full start. A start with a key that was already admitted is never refused: it is replayed. The reservation in PostgreSQL stays the one decision that counts, and it reads at most as many rows as the limit allows, however many runs have finished.
+
+To change the limit, roll the new value with the chart and then run `elitea-admission-ctl set` to move the stored value; the two must agree, or a start answers with a policy mismatch.
+
+The metric `admission_queue_age_seconds{capability}` on the metrics port is the age in seconds of the oldest admitted run whose command has not been published yet, `0` when none waits. It is read from the database, cached for five seconds, and the same on every pod, so alert on `max()`. A value that stays above a few seconds means the publisher or the command stream is behind: see the stream limits above.
+
 ## High availability
 
 The defaults run NATS and Qdrant as single nodes. Two overlays make them highly available:

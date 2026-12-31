@@ -2095,19 +2095,36 @@ natsBootstrap:
   # The runtime command bus (docs/runtime-command-bus.md). The stream shape is
   # fixed by the contract; these are the per-route knobs.
   runtime:
-    # maxMsgs: the route's live-command capacity (1..1024). A full stream
+    # maxMsgs: the route's live-command capacity (1..1000000). A full stream
     # refuses the publish and the command waits in PostgreSQL's outbox.
+    # maxBytes: the stream's byte limit, a whole number of bytes or a number
+    # with KiB, MiB, GiB or TiB ("64MiB"; 1 MiB..1 TiB). It is RESERVED against
+    # the server's max_file_store together with the other streams, and the
+    # render refuses a sum that does not fit the bundled NATS file store.
+    # maxPending: the route's consumers' MaxAckPending (1..1000000); the
+    # reconcile edits it. maxWaiting: their MaxWaiting (1..100000), fixed at
+    # creation: raising it needs the steps in NATS.md ("Raising MaxWaiting").
+    # The defaults are the values the stack always ran with.
     # maxAge: a safety net that removes only commands PostgreSQL has already
     # expired — the route's longest execution deadline plus margin.
     # elitea-main refuses to start when maxAge is below its deadline + 2h.
     validate:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "3h"     # validation deadline 1m
     agent:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "26h"    # agent and tool-run deadline 24h
     index:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "26h"    # index ingest deadline 24h
     # ELITEA_RT_V1_DEADLETTER: how long a poison command's record is kept.
     deadLetterTtl: "168h"
@@ -5016,6 +5033,20 @@ main:
       maxStreams: 256
       maxStreamsPerPrincipal: 16
       maxStreamsPerProject: 128
+
+    # Concurrent HTTP/2 streams per connection on the three private listeners
+    # (1..256). A worker keeps one connection per listener and streams one run
+    # per Output stream, so Output must cover its delivery cap
+    # (worker.runtime.limits.delivery_max_concurrency, 32); the render refuses
+    # a delivery cap above it, and the worker refuses it at start. A stream
+    # still open when its connection reaches its age (30 minutes) is not cut:
+    # the connection gets GOAWAY and new calls use a new one. Together the
+    # three limits may hold at most a quarter of main.resources.requests.memory
+    # (each stream can hold one 64 KiB frame).
+    grpc:
+      outputMaxStreams: 32
+      controlMaxStreams: 32
+      contentMaxStreams: 16
 
     # The four agent turn routes — the chat send path.
     agentExecutionDispatch:
