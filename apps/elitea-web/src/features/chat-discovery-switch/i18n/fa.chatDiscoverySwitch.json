@@ -1,0 +1,10 @@
+{
+  "features.chatDiscoverySwitch.description": "وقتی روشن باشد، یک گفتگو در این پروژه می‌تواند عامل‌ها، پایپ‌لاین‌ها، ابزارها و مهارت‌های آن را جست‌وجو کند و از آنچه می‌یابد استفاده کند. وقتی خاموش باشد، گفتگوهای اینجا مانند یک گفتگوی ساده با مدل پاسخ می‌دهند. نوبتی که از قبل در حال اجراست ابزارهایش را نگه می‌دارد.",
+  "features.chatDiscoverySwitch.error.forbidden": "شما اجازهٔ تغییر این تنظیم را ندارید.",
+  "features.chatDiscoverySwitch.error.generic": "خواندن یا ذخیرهٔ تنظیم کشف خودکار ممکن نشد.",
+  "features.chatDiscoverySwitch.error.notFound": "این پروژه دیگر وجود ندارد.",
+  "features.chatDiscoverySwitch.label": "اجازهٔ کشف خودکار در این پروژه",
+  "features.chatDiscoverySwitch.loading": "در حال بارگذاری",
+  "features.chatDiscoverySwitch.readOnly": "فقط مدیر پروژه می‌تواند این را تغییر دهد.",
+  "features.chatDiscoverySwitch.section": "کشف خودکار در گفتگوها"
+}

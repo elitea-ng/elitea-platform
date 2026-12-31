@@ -1,0 +1,10 @@
+{
+  "features.chatDiscoverySwitch.description": "オンにすると、このプロジェクトのチャットはプロジェクト内のエージェント、パイプライン、ツールキット、スキルを検索し、見つかったものを使えます。オフにすると、ここでのチャットは通常のモデルチャットとして応答します。すでに実行中のターンはそのツールを保持します。",
+  "features.chatDiscoverySwitch.error.forbidden": "この設定を変更する権限がありません。",
+  "features.chatDiscoverySwitch.error.generic": "自動検出の設定を読み込めないか、保存できませんでした。",
+  "features.chatDiscoverySwitch.error.notFound": "このプロジェクトは存在しません。",
+  "features.chatDiscoverySwitch.label": "このプロジェクトで自動検出を許可する",
+  "features.chatDiscoverySwitch.loading": "読み込み中",
+  "features.chatDiscoverySwitch.readOnly": "変更できるのはプロジェクト管理者のみです。",
+  "features.chatDiscoverySwitch.section": "チャットでの自動検出"
+}

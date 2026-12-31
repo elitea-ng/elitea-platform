@@ -1,0 +1,10 @@
+{
+  "features.chatDiscoverySwitch.description": "켜면 이 프로젝트의 채팅이 프로젝트의 에이전트, 파이프라인, 툴킷, 스킬을 검색하고 찾은 것을 사용할 수 있습니다. 끄면 이곳의 채팅은 일반 모델 채팅으로 응답합니다. 이미 실행 중인 턴은 도구를 그대로 유지합니다.",
+  "features.chatDiscoverySwitch.error.forbidden": "이 설정을 변경할 권한이 없습니다.",
+  "features.chatDiscoverySwitch.error.generic": "자동 검색 설정을 읽거나 저장할 수 없습니다.",
+  "features.chatDiscoverySwitch.error.notFound": "이 프로젝트는 더 이상 존재하지 않습니다.",
+  "features.chatDiscoverySwitch.label": "이 프로젝트에서 자동 검색 허용",
+  "features.chatDiscoverySwitch.loading": "불러오는 중",
+  "features.chatDiscoverySwitch.readOnly": "프로젝트 관리자만 변경할 수 있습니다.",
+  "features.chatDiscoverySwitch.section": "채팅의 자동 검색"
+}

@@ -1,0 +1,10 @@
+{
+  "features.chatDiscoverySwitch.description": "Als dit aanstaat, kan een chat in dit project de agents, pipelines, toolkits en skills ervan doorzoeken en gebruiken wat hij vindt. Als het uitstaat, antwoorden chats hier als een gewone modelchat. Een beurt die al loopt houdt zijn tools.",
+  "features.chatDiscoverySwitch.error.forbidden": "U hebt geen toestemming om deze instelling te wijzigen.",
+  "features.chatDiscoverySwitch.error.generic": "De instelling voor automatisch ontdekken kon niet worden gelezen of opgeslagen.",
+  "features.chatDiscoverySwitch.error.notFound": "Dit project bestaat niet meer.",
+  "features.chatDiscoverySwitch.label": "Automatisch ontdekken in dit project toestaan",
+  "features.chatDiscoverySwitch.loading": "Laden",
+  "features.chatDiscoverySwitch.readOnly": "Alleen een projectbeheerder kan dit wijzigen.",
+  "features.chatDiscoverySwitch.section": "Automatisch ontdekken in chats"
+}

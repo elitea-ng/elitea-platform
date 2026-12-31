@@ -1,0 +1,10 @@
+{
+  "features.chatDiscoverySwitch.description": "Si está activado, un chat de este proyecto puede buscar sus agentes, pipelines, toolkits y skills y usar lo que encuentre. Si está desactivado, los chats responden aquí como un chat de modelo simple. Un turno que ya está en curso conserva sus herramientas.",
+  "features.chatDiscoverySwitch.error.forbidden": "No tienes permiso para cambiar este ajuste.",
+  "features.chatDiscoverySwitch.error.generic": "No se pudo leer ni guardar el ajuste de descubrimiento automático.",
+  "features.chatDiscoverySwitch.error.notFound": "Este proyecto ya no existe.",
+  "features.chatDiscoverySwitch.label": "Permitir el descubrimiento automático en este proyecto",
+  "features.chatDiscoverySwitch.loading": "Cargando",
+  "features.chatDiscoverySwitch.readOnly": "Solo un administrador del proyecto puede cambiar esto.",
+  "features.chatDiscoverySwitch.section": "Descubrimiento automático en chats"
+}

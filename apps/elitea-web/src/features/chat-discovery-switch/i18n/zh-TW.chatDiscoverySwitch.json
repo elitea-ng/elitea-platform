@@ -1,0 +1,10 @@
+{
+  "features.chatDiscoverySwitch.description": "開啟後，此專案中的聊天可以搜尋專案的代理、管線、工具組和技能，並使用找到的內容。關閉後，這裡的聊天會以一般的模型聊天回答。已在進行的回合會保留其工具。",
+  "features.chatDiscoverySwitch.error.forbidden": "您沒有權限變更此設定。",
+  "features.chatDiscoverySwitch.error.generic": "無法讀取或儲存自動探索設定。",
+  "features.chatDiscoverySwitch.error.notFound": "此專案已不存在。",
+  "features.chatDiscoverySwitch.label": "允許在此專案中使用自動探索",
+  "features.chatDiscoverySwitch.loading": "載入中",
+  "features.chatDiscoverySwitch.readOnly": "只有專案管理員可以變更此設定。",
+  "features.chatDiscoverySwitch.section": "聊天中的自動探索"
+}
