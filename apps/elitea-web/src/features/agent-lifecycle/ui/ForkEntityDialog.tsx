@@ -13,6 +13,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
+import { isStandaloneFork, type ForkKind } from '../lib/forkKind';
 import type { ForkPreview } from '../lib/forkPreview';
 import type { ForkReport } from '../lib/forkReport';
 
@@ -36,8 +37,8 @@ export interface ForkTargetProject {
 export interface ForkEntityDialogProps {
   readonly open: boolean;
   readonly entityName: string;
-  /** `agent` or `pipeline`, shown as production shows "Type: agent". */
-  readonly entityType: string;
+  /** Shown as production shows "Type: agent". A skill or a toolkit fork carries only itself. */
+  readonly entityType: ForkKind;
   /** The project the entity lives in. It is never a target: a fork into it is not supported. */
   readonly sourceProjectId: string | undefined;
   readonly projects: readonly ForkTargetProject[];
@@ -176,7 +177,7 @@ function ForkFormView({ dialog }: { readonly dialog: ForkEntityDialogProps }): R
             </>
           )}
           {preview !== undefined && (
-            <ForkPreviewSections preview={preview} dropped={dropped} onToggleSkill={toggleSkill} />
+            <ForkPreviewSections entityType={entityType} preview={preview} dropped={dropped} onToggleSkill={toggleSkill} />
           )}
           {!chosen && (
             <Typography variant="bodySmall">
@@ -198,16 +199,41 @@ function ForkFormView({ dialog }: { readonly dialog: ForkEntityDialogProps }): R
   );
 }
 
+/** A skill or a toolkit is the whole fork: it lists nothing, and says what its copy does not carry. */
+function StandaloneNote({ entityType }: { readonly entityType: 'skill' | 'toolkit' }): ReactNode {
+  if (entityType === 'toolkit') {
+    return (
+      <Typography variant="bodySmall" data-testid="fork-credentials-note">
+        {t(
+          'features.agentLifecycle.fork.credentials',
+          'Credentials of toolkits are not copied. For each toolkit that needs authentication, enter the credentials again (API keys, user names, tokens, passwords).',
+        )}
+      </Typography>
+    );
+  }
+  return (
+    <Typography variant="bodySmall" data-testid="fork-skill-files-note">
+      {t(
+        'features.agentLifecycle.fork.skillFiles',
+        'The copy holds the instructions, the tags, the front matter and the run settings of this version. Package files are not copied: export the skill and import it to move them.',
+      )}
+    </Typography>
+  );
+}
+
 function ForkPreviewSections({
+  entityType,
   preview,
   dropped,
   onToggleSkill,
 }: {
+  readonly entityType: ForkKind;
   readonly preview: ForkPreview;
   readonly dropped: ReadonlySet<string>;
   readonly onToggleSkill: (id: string) => void;
 }): ReactNode {
   const selected = preview.skills.length - dropped.size;
+  if (isStandaloneFork(entityType)) return <StandaloneNote entityType={entityType} />;
   return (
     <>
       {preview.notes.trim() !== '' && (
