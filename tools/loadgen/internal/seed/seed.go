@@ -52,6 +52,39 @@ func phaseSummary() string {
 		ms(&phases.conversations, users), ms(&phases.conversations, phases.conversationsMade.Load()))
 }
 
+// pacer hands out sign-in turns at an even rate, so that a burst of workers does
+// not meet the installation's limit on sign-in starts per client address.
+type pacer struct {
+	mu    sync.Mutex
+	next  time.Time
+	every time.Duration
+	sleep func(time.Duration)
+}
+
+func newPacer(perMinute int, sleep func(time.Duration)) *pacer {
+	if perMinute <= 0 {
+		return nil
+	}
+	return &pacer{every: time.Minute / time.Duration(perMinute), sleep: sleep}
+}
+
+func (p *pacer) wait() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	now := time.Now()
+	if p.next.Before(now) {
+		p.next = now
+	}
+	delay := p.next.Sub(now)
+	p.next = p.next.Add(p.every)
+	p.mu.Unlock()
+	if delay > 0 {
+		p.sleep(delay)
+	}
+}
+
 // counts reports what a run found and what it made, for the line it prints.
 type counts struct{ found, made atomic.Int64 }
 
@@ -115,7 +148,7 @@ func Run(ctx context.Context, cfg Config, out io.Writer) error {
 	if manifest.Users, err = ensureUsers(ctx, admin, cfg, plan, manifest, previous, out); err != nil {
 		// What was made before the failure is kept: the next run starts there.
 		_ = WriteManifest(cfg.ManifestPath, manifest)
-		_, _ = fmt.Fprintf(out, "%s\n", trafficSummary())
+		_, _ = fmt.Fprintf(out, "%s\n%s\n", trafficSummary(), phaseSummary())
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "users and conversations took %s\n", time.Since(usersStarted).Round(time.Second))
@@ -361,6 +394,7 @@ func ensureUsers(ctx context.Context, admin *client, cfg Config, plan Plan, m *M
 	}
 
 	begun := time.Now()
+	pace := newPacer(cfg.SignInsPerMinute, cfg.Sleep)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
@@ -374,7 +408,7 @@ func ensureUsers(ctx context.Context, admin *client, cfg Config, plan Plan, m *M
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
-				entry, err := seedUser(ctx, admin, cfg, plan, m, i, earlier[i], &stats, &conversations)
+				entry, err := seedUser(ctx, admin, cfg, plan, m, i, earlier[i], &stats, &conversations, pace)
 				if err != nil {
 					failOnce.Do(func() { failure = fmt.Errorf("user %d: %w", i, err); cancel() })
 					continue
@@ -406,7 +440,7 @@ func ensureUsers(ctx context.Context, admin *client, cfg Config, plan Plan, m *M
 }
 
 func seedUser(ctx context.Context, admin *client, cfg Config, plan Plan, m *Manifest, i int,
-	earlier UserEntry, stats, conversations *counts) (UserEntry, error) {
+	earlier UserEntry, stats, conversations *counts, pace *pacer) (UserEntry, error) {
 	entry := UserEntry{
 		Index: i, Email: plan.UserEmail(i), TeamProjectID: m.Projects[plan.UserProject(i)].ID,
 	}
@@ -430,6 +464,7 @@ func seedUser(ctx context.Context, admin *client, cfg Config, plan Plan, m *Mani
 		if err != nil {
 			return entry, err
 		}
+		pace.wait()
 		t0 := time.Now()
 		if entry.ID, err = signIn(ctx, session, entry.Email); err != nil {
 			return entry, err

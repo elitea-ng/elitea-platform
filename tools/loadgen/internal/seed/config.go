@@ -34,6 +34,9 @@ type Config struct {
 	EmailDomain string
 	Concurrency int
 	DryRun      bool
+	// SignInsPerMinute spaces the users' sign-ins; 0 means no spacing. The
+	// installation admits 120 sign-in starts a minute from one client address.
+	SignInsPerMinute int
 	// TokenDays is how long the minted tokens live.
 	TokenDays int
 
@@ -63,6 +66,7 @@ func ParseFlags(args []string, usage io.Writer) (Config, error) {
 	fs.IntVar(&c.Conversions, "conversations-per-user", defaultConversationCount, "conversations made for every user")
 	fs.StringVar(&c.EmailDomain, "email-domain", "loadgen.test", "domain of the seeded users' addresses")
 	fs.IntVar(&c.Concurrency, "concurrency", 4, "users seeded at the same time")
+	fs.IntVar(&c.SignInsPerMinute, "sign-ins-per-minute", 100, "users signed in per minute, spaced evenly (the installation admits 120 sign-in starts a minute per client address); 0 for no spacing")
 	fs.IntVar(&c.TokenDays, "token-days", 3, "days a user's token lives")
 	fs.BoolVar(&c.DryRun, "dry-run", false, "check the installation and print the plan; write nothing")
 	if err := fs.Parse(args); err != nil {
@@ -109,6 +113,9 @@ func (c *Config) validate() error {
 	}
 	if c.Concurrency < 1 || c.Concurrency > 64 {
 		return errors.New("--concurrency must be between 1 and 64")
+	}
+	if c.SignInsPerMinute < 0 || c.SignInsPerMinute > 100000 {
+		return fmt.Errorf("--sign-ins-per-minute must be 0 or a number up to 100000")
 	}
 	if c.TokenDays < 1 {
 		return errors.New("--token-days must be at least 1")
