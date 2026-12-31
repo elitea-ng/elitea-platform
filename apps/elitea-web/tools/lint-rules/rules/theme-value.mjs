@@ -29,8 +29,8 @@ import { fixFor, isHandWritten, isWidthQuery, kindOf } from '../lib/theme-values
 
 /** False where item 4 leaves the kind out. */
 function countsIn(kind, selectors) {
-  // `:focus-visible`, `.Mui-focused`, `[data-focus]`; not `:not(:focus)`, and not a style that is only named `focusedRow`.
-  if (kind === 'focus-ring') return /[:.[][\w-]*focus/i.test(selectors.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, ''));
+  // `:focus-visible`, `.Mui-focused`, `[data-focus]`; not `:not(:focus)`, `.unfocused` or `.focusable`, and not a style that is only named `focusedRow`.
+  if (kind === 'focus-ring') return /[:.[](?:[\w-]*-)?focus(?:ed|visible|within)?(?!\w)/i.test(selectors.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, ''));
   if (kind === 'transition-duration') return !/:(?:-webkit-)?autofill\b/.test(selectors);
   return true;
 }

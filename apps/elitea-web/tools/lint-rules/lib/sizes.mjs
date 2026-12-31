@@ -54,9 +54,18 @@ const widthName = (px) => `BORDER_WIDTH.${px < 2 ? 'thin' : 'thick'}`;
 /** The fix that the message names for a value of `px` (the table of item 3). */
 export function fixFor(kind, key, value, px, context) {
   if (kind === 'border-width') {
-    // A width alone has no style there, and the border disappears.
-    const whole = context === 'sx' && typeof value === 'number' && WHOLE_BORDER_KEY_RE.test(key);
-    return whole ? `use \`\${${widthName(px)}} solid\`, BORDER_WIDTH is ${FROM}` : `use ${widthName(px)} ${FROM}`;
+    // A width alone has no style there, and the border disappears: the message writes the whole value.
+    let whole;
+    if (typeof value === 'number') whole = context === 'sx' && WHOLE_BORDER_KEY_RE.test(key) ? `${value}px solid` : undefined;
+    else if (!/width$/i.test(key) && /\s/.test(value.trim())) whole = value.trim();
+    if (!whole) return `use ${widthName(px)} ${FROM}`;
+    let done = false;
+    const written = whole.replace(LENGTH_RE, (length, n) => {
+      if (done || Number(n) === 0) return length;
+      done = true;
+      return `\${${widthName(px)}}`;
+    });
+    return `use \`${written}\`, BORDER_WIDTH is ${FROM}`;
   }
   if (px <= 2) return `this is a line, use ${widthName(px)} ${FROM}`;
   if (onScale(px, STEPS)) return `use sizeRem(${px}) ${FROM}`;

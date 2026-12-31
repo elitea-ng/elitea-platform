@@ -47,9 +47,13 @@ export const rawSize = {
     schema: [],
   },
   create(context) {
-    /** Local names imported from MUI: a part, or the package as `M`. */
-    const muiNames = new Set();
-    const isMuiPart = ({ name }) => muiNames.has(name.type === 'JSXMemberExpression' ? name.object.name : name.name);
+    /** Local name → the name in MUI: a part under any name, or the package as `M`. */
+    const muiNames = new Map();
+    /** The MUI part of an element, `Box` for `<MuiBox>` and for `<M.Box>`; undefined when it is not from MUI. */
+    const muiPartOf = ({ name }) => {
+      if (name.type !== 'JSXMemberExpression') return muiNames.get(name.name);
+      return muiNames.has(name.object.name) ? name.property.name : undefined;
+    };
 
     const check = (node, key, value, numberContext, purpose = null) => {
       const kind = kindOf(key);
@@ -62,7 +66,10 @@ export const rawSize = {
     return withStyleContext((styleContext) => ({
       ImportDeclaration(node) {
         if (!MUI_RE.test(node.source.value)) return;
-        for (const specifier of node.specifiers) muiNames.add(specifier.local.name);
+        for (const { type, imported, local } of node.specifiers) {
+          const own = type === 'ImportSpecifier' && imported.name !== 'default' ? imported.name : node.source.value.split('/').at(-1);
+          muiNames.set(local.name, own);
+        }
       },
       Property(node) {
         const key = keyText(node);
@@ -74,9 +81,10 @@ export const rawSize = {
       },
       JSXAttribute(node) {
         const name = node.name.name;
-        if (typeof name !== 'string' || !kindOf(name) || !isMuiPart(node.parent)) return;
-        const part = node.parent.name;
-        const numberContext = SYSTEM_PARTS.has(part.property?.name ?? part.name) ? 'sx' : 'px';
+        if (typeof name !== 'string' || !kindOf(name)) return;
+        const part = muiPartOf(node.parent);
+        if (!part) return;
+        const numberContext = SYSTEM_PARTS.has(part) ? 'sx' : 'px';
         for (const [at, value] of writtenValues(node.value)) check(at, name, value, numberContext);
       },
       TemplateLiteral(node) {

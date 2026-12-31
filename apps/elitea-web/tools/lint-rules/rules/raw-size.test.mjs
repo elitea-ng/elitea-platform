@@ -28,7 +28,7 @@ const step = (key, value, n) => size(key, value, `use sizeRem(${n})`);
 const near = (key, value, px, ...steps) => `${size(key, value, `${px}px is not a step, use the nearest: ${steps.map((n) => `sizeRem(${n})`).join(' or ')}`)}; if none fits, see ADR-0062 Amendment 7, item 10`;
 const line = (key, value, name) => size(key, value, `this is a line, use BORDER_WIDTH.${name}`);
 const border = (key, value, name) => `[border-width] R-T19: ${key}: ${value} — use BORDER_WIDTH.${name} ${FROM}`;
-const wholeBorder = (key, value, name) => `[border-width] R-T19: ${key}: ${value} — use \`\${BORDER_WIDTH.${name}} solid\`, BORDER_WIDTH is ${FROM}`;
+const wholeBorder = (key, value, name, rest = 'solid') => `[border-width] R-T19: ${key}: ${value} — use \`\${BORDER_WIDTH.${name}} ${rest}\`, BORDER_WIDTH is ${FROM}`;
 
 /** [name, source, messages, folder] */
 const CASES = [
@@ -68,24 +68,26 @@ const CASES = [
   ['a position, a track and flexBasis', object("top: '1rem', inset: '1rem', gridTemplateColumns: '16rem 1fr', flexBasis: '16rem'"), []],
   ['a table column', "export const columns = [{ field: 'name', width: '7rem' }, { headerName: 'Size', minWidth: '7rem' }];", []],
   ['a table column with a key in quotes', "export const columns = [{ field: 'name', 'min-width': '7rem' }];", []],
-  ['a height and a border of an object with a field', "export const columns = [{ field: 'name', width: '7rem', height: '1rem', border: '1px solid' }];", [step('height', '"1rem"', 16), border('border', '"1px solid"', 'thin')]],
+  ['a height and a border of an object with a field', "export const columns = [{ field: 'name', width: '7rem', height: '1rem', border: '1px solid' }];", [step('height', '"1rem"', 16), wholeBorder('border', '"1px solid"', 'thin')]],
   ['a text hidden from the eye', object("clip: 'rect(0 0 0 0)', overflow: 'hidden', width: '1px', height: '1px'"), []],
-  ['a clipped picture with a size', object("clipPath: 'circle(50%)', overflow: 'hidden', width: '3rem', border: '1px solid'"), [step('width', '"3rem"', 48), border('border', '"1px solid"', 'thin')]],
+  ['a clipped picture with a size', object("clipPath: 'circle(50%)', overflow: 'hidden', width: '3rem', border: '1px solid'"), [step('width', '"3rem"', 48), wholeBorder('border', '"1px solid"', 'thin')]],
   ['a clipped part that is not hidden', object("clipPath: 'inset(0)', width: '1rem'"), [step('width', '"1rem"', 16)]],
   // raw-size: a JSX prop
   ['a size prop of a MUI part', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton width={200} height=\"1rem\" />;", [near('width', 200, 200, 192, 256), step('height', '"1rem"', 16)]],
   ['a size prop of a MUI part from its own path', "import Skeleton from '@mui/material/Skeleton';\nexport const A = () => <Skeleton height={28} />;", [step('height', 28, 28)]],
   ['a size prop of a MUI part from a namespace import', "import * as M from '@mui/material';\nexport const A = () => <M.Skeleton height={28} />;", [step('height', 28, 28)]],
   ['a size prop that is a fraction', "import { Box } from '@mui/material';\nexport const A = () => <Box width={1} height={0.5} />;", []],
+  ['a fraction of a MUI part with another name', "import { Box as MuiBox } from '@mui/material';\nimport Frame from '@mui/material/Stack';\nimport { default as Cell } from '@mui/material/Grid';\nexport const A = () => <MuiBox width={1}><Frame height={0.5} /><Cell width={1} /></MuiBox>;", []],
   ['a size prop of 1 of a part that writes px', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton height={1} />;", [line('height', 1, 'thin')]],
   ['a size prop of a part from @mui/system', "import { Box } from '@mui/system';\nexport const A = () => <Box height={28} />;", [step('height', 28, 28)]],
   ['a size prop with no value', "import { Skeleton } from '@mui/material';\nexport const A = () => <Skeleton width={undefined} height={null} />;", []],
   ['a size prop of another part and of a tag', "import { Drawer } from '@/shared/ui/drawer';\nexport const A = () => <Drawer width={480}><svg width={16} height={16} /></Drawer>;", []],
   // border-width
-  ['a border in rem', object("border: '0.0625rem solid'"), [border('border', '"0.0625rem solid"', 'thin')]],
-  ['a border in px with a read', object('borderBottom: `1px solid ${x}`'), [border('borderBottom', '"1px solid …"', 'thin')]],
-  ['a border whose colour is a function', object('border: `2px solid rgb(1 2 3 / 4px)`'), [border('border', '"2px solid rgb(1 2 3 / 4px)"', 'thick')]],
-  ['a hairline and a wide border', object("borderTop: '0.5px solid', borderLeft: '3px solid'"), [border('borderTop', '"0.5px solid"', 'thin'), border('borderLeft', '"3px solid"', 'thick')]],
+  ['a border in rem', object("border: '0.0625rem solid'"), [wholeBorder('border', '"0.0625rem solid"', 'thin')]],
+  ['a border in px with a read', object('borderBottom: `1px solid ${x}`'), [wholeBorder('borderBottom', '"1px solid …"', 'thin', 'solid …')]],
+  ['a border whose colour is a function', object('border: `2px solid rgb(1 2 3 / 4px)`'), [wholeBorder('border', '"2px solid rgb(1 2 3 / 4px)"', 'thick', 'solid rgb(1 2 3 / 4px)')]],
+  ['a hairline and a wide border', object("borderTop: '0.5px solid', borderLeft: '3px solid'"), [wholeBorder('borderTop', '"0.5px solid"', 'thin'), wholeBorder('borderLeft', '"3px solid"', 'thick')]],
+  ['a border that is only a width', object("border: '1px', borderInlineStart: '1px dashed'"), [border('border', '"1px"', 'thin'), wholeBorder('borderInlineStart', '"1px dashed"', 'thin', 'dashed')]],
   ['a width key', object("borderWidth: '1px', borderTopWidth: '2px', borderInlineStartWidth: '1px'"), [border('borderWidth', '"1px"', 'thin'), border('borderTopWidth', '"2px"', 'thick'), border('borderInlineStartWidth', '"1px"', 'thin')]],
   ['the first side that has a width', object("borderWidth: '0 0 1px 2px'"), [border('borderWidth', '"0 0 1px 2px"', 'thin')]],
   ['a number that is a whole border in sx', sx('borderTop: 1, borderLeft: 2'), [wholeBorder('borderTop', 1, 'thin'), wholeBorder('borderLeft', 2, 'thick')]],
@@ -98,7 +100,7 @@ const CASES = [
   [
     'a CSS template',
     'export const A = styled.div`height: 28px; min-width: ${(p) => p.w}; border-bottom: 1px solid ${(p) => p.c}; &::-webkit-scrollbar { width: 0.5rem; }`;',
-    [step('height', '"28px"', 28), border('border-bottom', '"1px solid …"', 'thin'), step('width', '"0.5rem"', 8)],
+    [step('height', '"28px"', 28), wholeBorder('border-bottom', '"1px solid …"', 'thin', 'solid …'), step('width', '"0.5rem"', 8)],
   ],
   ['what a CSS template may have', 'export const A = styled.div`/* color: red; height: 28px; */ --row-height: 28px; line-height: 20px; width: calc(100% - 16px); @media (max-width: 900px) { width: 100%; }`;', []],
   ['a line comment in a CSS template', 'export const A = styled.div`\n  // color: red; height: 28px;\n  width: 1rem;\n`;', [step('width', '"1rem"', 16)]],

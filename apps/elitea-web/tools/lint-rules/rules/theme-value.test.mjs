@@ -4,10 +4,10 @@
  * so the AST and the overrides are oxlint's own.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { STYLES_BY_WEIGHT } from '../lib/theme-values.mjs';
@@ -71,6 +71,7 @@ const CASES = [
   ['a time near base', sx("transition: 'opacity .2s'"), [time('transition', '"opacity .2s"', 'base')]],
   ['a time in the middle', sx("transition: 'opacity 160ms'"), [time('transition', '"opacity 160ms"', 'fast')]],
   ['a time next to a read', sx('transition: `opacity ${x} ease, color 0.3s`'), [time('transition', '"opacity … ease, color 0.3s"', 'base')]],
+  ['a time next to a variable with a fallback', sx("transition: 'opacity var(--el-brandMotion-fast, 120ms), color 500ms'"), [time('transition', '"opacity var(--el-brandMotion-fast, 120ms), color 500ms"', 'base')]],
   ['a duration and a delay', sx("transitionDuration: '120ms', transitionDelay: '0.3s'"), [time('transitionDuration', '"120ms"', 'fast'), time('transitionDelay', '"0.3s"', 'base')]],
   ['a number in transitions.create', sx("transition: theme.transitions.create('width', { duration: 200, delay: 0 })"), [created('duration', 200, 'base')]],
   ['a time in transitions.create', sx("transition: theme.transitions.create('width', { duration: '120ms' })"), [created('duration', '"120ms"', 'fast')]],
@@ -105,7 +106,8 @@ const CASES = [
   ['an outline outside a focus selector', sx("outline: '2px solid', '&[data-over]': { outline: '1px dashed' }"), []],
   ['an outline of what has no focus', sx("'&:not(:focus-visible)': { outline: '1px dashed' }, '&:not(:has(:focus))': { outline: '1px dashed' }"), []],
   ['a style named after focus is not a selector', "export const a = { unfocusedRow: { outline: '1px dashed' } };", []],
-  ['a ring in a MUI state class', sx("'&.Mui-focusVisible': { outline: '2px solid' }"), [ring('outline', '"2px solid"')]],
+  ['a ring in a state class or attribute', sx("'&.Mui-focusVisible': { outline: '2px solid' }, '&.Mui-focused': { outline: '1px solid' }, '&[data-focus-visible]': { outline: '3px solid' }"), [ring('outline', '"2px solid"'), ring('outline', '"1px solid"'), ring('outline', '"3px solid"')]],
+  ['a class that only has the word', sx("'& .unfocused-row': { outline: '1px dashed' }, '&.focusable': { outline: '1px dashed' }, '&[data-nofocus]': { outline: '1px dashed' }"), []],
   ['no outline', sx("'&:focus-visible': { outline: 'none', outlineOffset: 0 }"), []],
   ['the ring of the theme', sx("'&:focus-visible': focusRingSx(theme)"), []],
   // raw-breakpoint
@@ -174,6 +176,15 @@ beforeAll(() => {
 describe('theme value', () => {
   CASES.forEach(([name, , messages], i) => {
     it(name, () => expect(results[i].toSorted()).toEqual(messages.toSorted()));
+  });
+
+  it('loads without the tokens of client-core, which only its message reads', () => {
+    const root = mkdtempSync(join(tmpdir(), 'theme-value-load-'));
+    cpSync(join(APP, 'tools/lint-rules/lib'), join(root, 'lib'), { recursive: true });
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(join(root, 'lib/theme-values.mjs')).href)})`], { encoding: 'utf8' });
+    rmSync(root, { recursive: true, force: true });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
   });
 
   it('names the text styles that have the weight in typography.ts', () => {

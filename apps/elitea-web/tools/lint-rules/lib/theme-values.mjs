@@ -70,9 +70,12 @@ const hasBlur = (shadow) => withoutCalls(shadow).split(',').some(layerHasBlur);
 /** The value as text, with no `!important`. */
 const plain = (value) => String(value).replace(/!\s*important\s*$/, '').trim();
 
+/** The value as text in which a variable of the theme, with its fallback, is a read. */
+const ownText = (value) => plain(value).replace(/var\(--el-[^()]*\)/g, READ);
+
 /** True when `value`, a number or text, is written by hand for a key of `kind`. */
 export function isHandWritten(kind, value) {
-  const text = plain(value).replace(/var\(--el-[^()]*\)/g, READ);
+  const text = ownText(value);
   if (text === '' || text === READ || /^(inherit|initial|unset|revert)$/.test(text)) return false;
   switch (kind) {
     case 'font-weight':
@@ -102,13 +105,23 @@ export const isWidthQuery = (text) => WIDTH_QUERY_RE.test(text);
 
 const TOKENS_URL = new URL('../../../../../libs/ts/client-core/src/brand/tokens.json', import.meta.url);
 
-/** The two brand durations that a message names, in ms. Read once per oxlint process. */
-const { fast, base } = JSON.parse(readFileSync(TOKENS_URL, 'utf8')).motion;
-const DURATIONS = Object.entries({ fast, base }).map(([name, time]) => [name, timesMs(time)[0]]);
+/**
+ * The two brand durations that a message names, in ms. Read at the first message
+ * and once per oxlint process: a run that does not use this rule loads the
+ * plugin too, and must not need the file.
+ */
+let durations;
+function brandDurations() {
+  if (!durations) {
+    const { fast, base } = JSON.parse(readFileSync(TOKENS_URL, 'utf8')).motion;
+    durations = Object.entries({ fast, base }).map(([name, time]) => [name, timesMs(time)[0]]);
+  }
+  return durations;
+}
 
 /** The nearer of the two; a time halfway between them takes `fast`. */
 function nearestDuration(ms) {
-  const [name] = DURATIONS.toSorted((a, b) => Math.abs(a[1] - ms) - Math.abs(b[1] - ms))[0];
+  const [name] = brandDurations().toSorted((a, b) => Math.abs(a[1] - ms) - Math.abs(b[1] - ms))[0];
   return `theme.vars.brandMotion.${name}`;
 }
 
@@ -153,7 +166,7 @@ export function fixFor(kind, value, key) {
     case 'font-family':
       return CODE_FAMILY_RE.test(value) ? 'use monoFontFamily from shared/brand/typeScale' : 'remove it, the text style has the family of the brand';
     case 'transition-duration':
-      return `use ${nearestDuration(typeof value === 'number' ? value : timesMs(value)[0])}`;
+      return `use ${nearestDuration(typeof value === 'number' ? value : timesMs(ownText(value))[0])}`;
     case 'raw-shadow':
       return camel(key) === 'textShadow' ? 'remove it' : 'use theme.vars.palette.boxShadow.default';
     case 'focus-ring':
