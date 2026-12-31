@@ -123,6 +123,7 @@ const PLACES: Readonly<Record<string, Place>> = {
   voice_features: 'configuration',
   analytics: 'configuration',
   share_links: 'configuration',
+  chat_discovery: 'configuration',
   markdown_images: 'configuration',
   agentic_administration: 'configuration',
   coding_clients: 'configuration',

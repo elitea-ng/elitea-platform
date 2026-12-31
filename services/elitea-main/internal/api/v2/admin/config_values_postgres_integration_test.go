@@ -899,6 +899,9 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// each call (agentmonitoring.ParsePlatformSettings, issues 4129 and
 		// 4131).
 		"agent_monitoring": true,
+		// chat_discovery: the start of a chat reads the installation switch
+		// and the release guard (application/chatdiscovery, ADR-0080).
+		"chat_discovery": true,
 	}
 	for id := range want {
 		if !available[id] {

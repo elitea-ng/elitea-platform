@@ -18,6 +18,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextview"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -141,6 +142,9 @@ type CurrentAdhocStartRequest struct {
 	// OrchestratorExplicitlyDisabled selects raw plain-LLM adhoc execution
 	// even if floor.policy is "orchestrator".
 	OrchestratorExplicitlyDisabled bool
+	// DiscoveryMode is the installation's release guard (ADR-0080). The start
+	// service fills it in; callers leave it empty, which is legacy.
+	DiscoveryMode chatdiscovery.Mode
 }
 
 // mentionRequest is the part of an ad-hoc start the mention notifier reads,
@@ -156,6 +160,7 @@ func (request CurrentAdhocStartRequest) mentionRequest() CurrentApplicationStart
 func (request CurrentAdhocStartRequest) Validate() error {
 	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		(request.OrchestratorEnabled && request.OrchestratorExplicitlyDisabled) ||
+		request.automatedOrchestratorRefused() ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentText(request.UserInput, maxCurrentAgentUserInputBytes) ||
@@ -189,6 +194,11 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	ctx context.Context,
 	request CurrentAdhocStartRequest,
 ) (CurrentApplicationStartOutcome, error) {
+	if request.OrchestratorEnabled {
+		// Read only for a turn that asks for discovery: a plain model chat
+		// pays no read.
+		request.DiscoveryMode = service.discoveryMode(ctx)
+	}
 	if err := request.Validate(); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
@@ -203,6 +213,13 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		if lead.Valid() {
 			return service.StartCurrentApplication(ctx, request.leadStart(lead))
 		}
+	}
+	if request.OrchestratorEnabled && service.discoveryOff(ctx, request.ProjectID) {
+		// Switched off for the installation: the field the client sent (or the
+		// route's default) cannot turn it back on. The turn answers as a plain
+		// model chat.
+		request.OrchestratorEnabled = false
+		request.OrchestratorExplicitlyDisabled = true
 	}
 	target, err := service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
 	if errors.Is(err, ErrAgentTargetRequired) {
@@ -223,7 +240,13 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 				return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", orchErr)
 			}
 			if orch {
-				request.OrchestratorEnabled = true
+				if service.discoveryOff(ctx, request.ProjectID) {
+					// The floor policy asks for the Orchestrator and discovery is
+					// switched off: answer as a plain model chat.
+					request.OrchestratorExplicitlyDisabled = true
+				} else {
+					request.OrchestratorEnabled = true
+				}
 				target, err = service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
 			}
 		}

@@ -618,6 +618,14 @@ var formTexts = map[string]formSectionText{
 			"allow_chats_of_others": {title: "Chats of other members", description: "Off: a backup holds only the shared chats and the private chats of the person who makes it."},
 		},
 	},
+	"chat_discovery": {
+		title:       "Auto-discovery",
+		description: "Whether a chat with no agent may find and start the agents, pipelines and toolkits of its project on its own. Each project and each item can also switch it off.",
+		fields: map[string]formFieldText{
+			"chat": {title: "Availability", description: "Forbidden ends Auto-discovery for every project from the next turn. Chats keep working as plain model chats."},
+			"mode": {title: "Release guard", description: "Legacy keeps the behaviour of earlier releases. Leave it on legacy until told otherwise."},
+		},
+	},
 	"share_links": {
 		title:       "Share links",
 		description: "How long a link that shares a conversation may live. It limits links created from now on.",

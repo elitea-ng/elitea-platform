@@ -26,6 +26,7 @@ import (
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	connectorapprovalapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationactivity"
@@ -1343,6 +1344,12 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct agent floor repository: %w", floorErr)
 		}
 		agentStart = agentStart.WithFloor(agentFloors)
+		// Auto-discovery in chats (ADR-0080): the installation's setting and
+		// its release guard.
+		agentStart = agentStart.WithDiscovery(chatdiscoveryapp.NewGate(
+			platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
+				return platformconfig.LoadChatDiscoverySettings(ctx, dependencies.AdmissionPool)
+			}, platformconfig.ChatDiscoverySettingsTTL)))
 		if floorHook, floorErr = agentexecutionapp.NewFloorSettleHook(agentFloors, agentStart,
 			repos.NewRunChainsRepository(dependencies.AdmissionPool), dependencies.Logger); floorErr != nil {
 			return nil, fmt.Errorf("construct floor settle hook: %w", floorErr)

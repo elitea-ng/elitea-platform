@@ -256,6 +256,15 @@ var formChoices = map[string]formChoice{
 		"identified":   "Names people",
 		"pseudonymous": "Pseudonyms",
 	}},
+	"chat_discovery.chat": {labels: map[string]string{
+		"allowed":   "Allowed",
+		"forbidden": "Forbidden",
+	}},
+	"chat_discovery.mode": {labels: map[string]string{
+		"legacy":            "Legacy",
+		"governed":          "Governed",
+		"governed_toolkits": "Governed, with toolkits",
+	}},
 	"share_links.share_link_max_lifetime": {labels: map[string]string{
 		"1d":    "1 day",
 		"7d":    "7 days",
