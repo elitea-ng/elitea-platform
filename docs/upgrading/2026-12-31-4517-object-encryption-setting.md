@@ -5,3 +5,5 @@ What changed: a new setting, `ELITEA_OBJECT_ENCRYPTION` (`main.env.ELITEA_OBJECT
 Who is affected: operators who switch the setting on. An installation that leaves it empty sees no change.
 
 What to do: nothing to stay as you are. To switch on, set `ELITEA_OBJECT_ENCRYPTION: "on"` and make sure the vault key ring is configured. Do not switch back to `off` once a project key exists: the start is refused, on purpose, because the files that are encrypted could not be read and new files would silently be written in plain text. Keep the key ring safe and backed up with the database: a project key cannot be opened without it.
+
+Posture and start-up: the access posture page of the console has two new checks, `reserved_named_buckets` (a count of buckets that people made under names that the platform keeps for its own files, such as `icons`, `avatars` and `skill-files`; they still get plain files) and `object_encryption_off`. elitea-main also logs the count of such buckets once at start-up, never their names or projects. Nothing has to be done; move the files of such a bucket to a bucket with another name if they should be encrypted.
