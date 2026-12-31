@@ -5,20 +5,21 @@
 //! `SQLAlchemy` declarative class, mixin class declaring columns or table metadata (`no_table: true`),
 //! or Core `Table(...)` definition in source order.
 
+use super::ast_support::parse_with_deadline;
 use super::dialect::{dialect_provenance_name, recognize_dialect, rules_for_dialect};
 use super::model::{
     Certainty, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, DroppedCounts, EnclosingScope,
     LimitHit, MigrationSection, NamePart, NameSegment, OrmFramework, ParserProvenance, Placeholder,
-    PlaceholderStyle, SQL_RESULT_SCHEMA_VERSION, SQL_RULES_VERSION, SqlDeclKind, SqlDeclaration,
-    SqlDescription, SqlFileParseResult, SqlName, SqlOrigin, SqlParseOptions, SqlSpan,
-    StatementContext, StatementCounts, UncertaintyReason, estimate_base_envelope_bytes,
+    PlaceholderStyle, SQL_RESULT_SCHEMA_VERSION, SQL_RULES_VERSION, SkipReason, SqlDeclKind,
+    SqlDeclaration, SqlDescription, SqlFileParseResult, SqlName, SqlOrigin, SqlParseOptions,
+    SqlSpan, StatementContext, StatementCounts, UncertaintyReason, estimate_base_envelope_bytes,
     estimate_decl_bytes, estimate_desc_bytes,
 };
 use super::splitter::{LineIndex, slice_str};
 use crate::limits;
 use crate::visit_support::{byte_bounds, ident, literal};
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tree_sitter::Node;
 
 const FLAG_PRIMARY_KEY: u8 = 1 << 0;
@@ -58,6 +59,13 @@ enum TableArgsConst {
     Unknown,
 }
 
+/// The longest string a module-level name keeps for later use. A name, a schema
+/// or a comment is cloned into every class and column that uses it, so a
+/// megabyte string used by 60,000 columns would be 60 GB, far below the byte
+/// budget that is counted only when a fact is stored. Longer values are read as
+/// unknown, like any value that is not a plain literal.
+const MAX_SHARED_STRING_BYTES: usize = 1024;
+
 #[derive(Default)]
 struct ConstTable {
     entries: HashMap<String, Option<ResolvedString>>,
@@ -67,6 +75,7 @@ impl ConstTable {
     fn record_assign(&mut self, name: &str, value: Option<ResolvedString>) {
         // Sequential Python top-level semantics: an unconditional literal overwrites prior bindings;
         // non-literal assignments clear any statically known string value.
+        let value = value.filter(|v| v.text.len() <= MAX_SHARED_STRING_BYTES);
         self.entries.insert(name.to_owned(), value);
     }
 
@@ -481,6 +490,9 @@ fn parse_metadata_schema_state(
         let seg = resolve_name_segment_with_env(src, lines, env, v);
         return Some(match &seg {
             NameSegment::Placeholder(p) if p.name.is_none() => MetaDataSchemaState::Unknown,
+            NameSegment::Identifier(p) if p.text.len() > MAX_SHARED_STRING_BYTES => {
+                MetaDataSchemaState::Unknown
+            }
             _ => MetaDataSchemaState::Known(seg),
         });
     }
@@ -728,7 +740,15 @@ fn observe_top_level_assign(src: &str, node: Node<'_>, lines: &LineIndex, env: &
             .insert(id.to_owned(), TableArgsConst::Unknown);
         return;
     }
-    let ta_const = parse_table_args_const(src, lines, env, right);
+    let mut ta_const = parse_table_args_const(src, lines, env, right);
+    if let TableArgsConst::Known { schema, comment } = &ta_const
+        && (comment
+            .as_ref()
+            .is_some_and(|(c, _)| c.len() > MAX_SHARED_STRING_BYTES)
+            || matches!(schema, Some(NameSegment::Identifier(p)) if p.text.len() > MAX_SHARED_STRING_BYTES))
+    {
+        ta_const = TableArgsConst::Unknown;
+    }
     env.table_args_consts.insert(id.to_owned(), ta_const);
     env.consts
         .record_assign(id, plain_string_literal(src, lines, right));
@@ -1329,42 +1349,66 @@ fn observe_column_other_pos_arg(
     }
 }
 
+/// The node under parentheses and `type` wrappers: tree-sitter-python wraps
+/// every annotation in a `type` node.
+fn unwrap_type(mut node: Node<'_>) -> Node<'_> {
+    for _ in 0..32 {
+        node = unwrap_paren(node);
+        if node.kind() != "type" {
+            break;
+        }
+        let Some(inner) = node.named_child(0) else {
+            break;
+        };
+        node = inner;
+    }
+    node
+}
+
+/// The head and the first argument of `Head[arg]`, written as a `subscript`
+/// (an expression) or as a `generic_type` (inside an annotation).
+fn subscript_parts(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+    match node.kind() {
+        "subscript" => Some((
+            node.child_by_field_name("value")?,
+            node.child_by_field_name("subscript")?,
+        )),
+        "generic_type" => {
+            let params = node.named_child(1)?;
+            (params.kind() == "type_parameter")
+                .then(|| Some((node.named_child(0)?, params.named_child(0)?)))
+                .flatten()
+        }
+        _ => None,
+    }
+}
+
 fn format_mapped_annotation_type(
     ctx: &ExtractCtx<'_>,
     ann: Node<'_>,
 ) -> (Option<String>, Option<bool>) {
-    let node = unwrap_paren(ann);
-    if node.kind() != "subscript" {
-        return (None, None);
-    }
-    let Some(base) = node.child_by_field_name("value") else {
+    let Some((base, sub)) = subscript_parts(unwrap_type(ann)) else {
         return (None, None);
     };
     if callee_short_name(ctx.src, base) != Some("Mapped") {
         return (None, None);
     }
-    let Some(sub) = node.child_by_field_name("subscript") else {
-        return (None, None);
-    };
-    let inner = unwrap_paren(sub);
+    let inner = unwrap_type(sub);
     match inner.kind() {
         "identifier" | "attribute" => (expr_label(ctx.src, inner, 0), None),
-        "subscript" => {
-            let outer = inner
-                .child_by_field_name("value")
-                .and_then(|v| callee_short_name(ctx.src, v));
+        "subscript" | "generic_type" => {
+            let parts = subscript_parts(inner);
+            let outer = parts.and_then(|(v, _)| callee_short_name(ctx.src, v));
             if outer == Some("Optional") {
-                let inner_ty = inner
-                    .child_by_field_name("subscript")
-                    .and_then(|s| expr_label(ctx.src, s, 0));
+                let inner_ty = parts.and_then(|(_, arg)| expr_label(ctx.src, unwrap_type(arg), 0));
                 (inner_ty, Some(true))
             } else {
                 (limits::kept_str(literal(ctx.src, inner)), None)
             }
         }
         "binary_operator" => {
-            let left = inner.child_by_field_name("left");
-            let right = inner.child_by_field_name("right");
+            let left = inner.child_by_field_name("left").map(unwrap_type);
+            let right = inner.child_by_field_name("right").map(unwrap_type);
             let is_opt = right.is_some_and(|r| r.kind() == "none");
             let ty = left.and_then(|l| expr_label(ctx.src, l, 0));
             (ty, is_opt.then_some(true))
@@ -2798,6 +2842,9 @@ pub fn extract_sqlalchemy_sql(
             LimitHit::MaxFileBytes,
         )];
     }
+    // The clock starts before the Python parse, which is bounded by it too.
+    let started_at = Instant::now();
+    let deadline = started_at.checked_add(Duration::from_millis(sql_opts.limits.max_parse_time_ms));
     let mut parser = tree_sitter::Parser::new();
     if parser
         .set_language(&tree_sitter_python::LANGUAGE.into())
@@ -2805,8 +2852,16 @@ pub fn extract_sqlalchemy_sql(
     {
         return Vec::new();
     }
-    let Some(tree) = parser.parse(input, None) else {
-        return Vec::new();
+    let tree = match parse_with_deadline(&mut parser, input, deadline) {
+        Ok(tree) => tree,
+        Err(SkipReason::ParseTimeout) => {
+            return vec![limit_hit_result(
+                file_path,
+                sql_opts,
+                LimitHit::MaxParseTimeMs,
+            )];
+        }
+        Err(_) => return Vec::new(),
     };
     let root = tree.root_node();
     let depth_cap = sql_opts.limits.max_tree_depth.min(limits::MAX_TREE_DEPTH);
@@ -2824,7 +2879,7 @@ pub fn extract_sqlalchemy_sql(
         lines: &lines,
         sql_opts,
         env: ModuleEnv::new(),
-        started_at: Instant::now(),
+        started_at,
         total_estimated_bytes: 0,
         total_facts: 0,
         hit_max_bytes: false,

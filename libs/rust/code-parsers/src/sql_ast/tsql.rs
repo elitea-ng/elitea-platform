@@ -779,24 +779,27 @@ fn is_legacy_index_opt(bytes: &[u8], tok: CompatTok) -> bool {
     OPTS.iter().any(|kw| bytes_eq_icase(w, kw))
 }
 
-fn match_balanced_parens_tok(toks: &[CompatTok], lparen_idx: usize) -> Option<usize> {
-    if toks.get(lparen_idx).map(|t| t.kind) != Some(CompatTokKind::LParen) {
-        return None;
-    }
-    let mut depth = 0usize;
-    let mut cur = lparen_idx;
-    while let Some(&t) = toks.get(cur) {
+/// The index of the `)` that closes each `(` token (`None` for any other token and
+/// for a `(` that is never closed), computed once per statement. A search from each
+/// `(` to the end was quadratic on `with(with(with(...`.
+fn paren_match_table(toks: &[CompatTok]) -> Vec<Option<usize>> {
+    let mut table = vec![None; toks.len()];
+    let mut open: Vec<usize> = Vec::new();
+    for (i, t) in toks.iter().enumerate() {
         if t.kind == CompatTokKind::LParen {
-            depth += 1;
-        } else if t.kind == CompatTokKind::RParen {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return Some(cur);
-            }
+            open.push(i);
+        } else if t.kind == CompatTokKind::RParen
+            && let Some(l) = open.pop()
+            && let Some(slot) = table.get_mut(l)
+        {
+            *slot = Some(i);
         }
-        cur += 1;
     }
-    None
+    table
+}
+
+fn match_balanced_parens_tok(parens: &[Option<usize>], lparen_idx: usize) -> Option<usize> {
+    parens.get(lparen_idx).copied().flatten()
 }
 
 fn is_name_part_tok(bytes: &[u8], tok: CompatTok) -> bool {
@@ -868,7 +871,12 @@ fn collect_quoted_ident_off_edits(
     }
 }
 
-fn collect_drop_index_with_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec<CompatEdit>) {
+fn collect_drop_index_with_edits(
+    bytes: &[u8],
+    toks: &[CompatTok],
+    parens: &[Option<usize>],
+    edits: &mut Vec<CompatEdit>,
+) {
     let mut in_drop_index = false;
     let mut i = 0usize;
     while i < toks.len() {
@@ -896,7 +904,7 @@ fn collect_drop_index_with_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut V
         }
         if in_drop_index
             && tok_is_word(bytes, toks[i], b"with")
-            && let Some(rparen) = match_balanced_parens_tok(toks, i + 1)
+            && let Some(rparen) = match_balanced_parens_tok(parens, i + 1)
         {
             edits.push(CompatEdit {
                 start: toks[i].start,
@@ -910,7 +918,12 @@ fn collect_drop_index_with_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut V
     }
 }
 
-fn collect_spatial_index_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec<CompatEdit>) {
+fn collect_spatial_index_edits(
+    bytes: &[u8],
+    toks: &[CompatTok],
+    parens: &[Option<usize>],
+    edits: &mut Vec<CompatEdit>,
+) {
     let mut in_spatial_index = false;
     let mut after_col_list = false;
     let mut paren_depth = 0usize;
@@ -953,7 +966,7 @@ fn collect_spatial_index_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec
             if toks[i].kind == CompatTokKind::LParen {
                 if !after_col_list
                     && paren_depth == 0
-                    && let Some(rp) = match_balanced_parens_tok(toks, i)
+                    && let Some(rp) = match_balanced_parens_tok(parens, i)
                 {
                     after_col_list = true;
                     i = rp + 1;
@@ -975,7 +988,7 @@ fn collect_spatial_index_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec
                     continue;
                 }
                 if tok_is_word(bytes, toks[i], b"with")
-                    && let Some(rp) = match_balanced_parens_tok(toks, i + 1)
+                    && let Some(rp) = match_balanced_parens_tok(parens, i + 1)
                 {
                     edits.push(CompatEdit {
                         start: toks[i].start,
@@ -1043,14 +1056,19 @@ fn collect_select_into_on_fg_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut
     }
 }
 
-fn collect_graph_connection_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec<CompatEdit>) {
+fn collect_graph_connection_edits(
+    bytes: &[u8],
+    toks: &[CompatTok],
+    parens: &[Option<usize>],
+    edits: &mut Vec<CompatEdit>,
+) {
     let mut i = 0usize;
     while i < toks.len() {
         if !tok_is_word(bytes, toks[i], b"connection") {
             i += 1;
             continue;
         }
-        let Some(rparen) = match_balanced_parens_tok(toks, i + 1) else {
+        let Some(rparen) = match_balanced_parens_tok(parens, i + 1) else {
             i += 1;
             continue;
         };
@@ -1352,13 +1370,14 @@ fn try_normalize_tsql_compat(
     if toks.is_empty() {
         return None;
     }
+    let parens = paren_match_table(&toks);
     let mut edits: Vec<CompatEdit> = Vec::new();
     collect_quoted_ident_off_edits(stmt_src, bytes, &toks, quoted_ident_off, &mut edits);
     collect_unparen_index_with_edits(bytes, &toks, &mut edits);
-    collect_drop_index_with_edits(bytes, &toks, &mut edits);
-    collect_spatial_index_edits(bytes, &toks, &mut edits);
+    collect_drop_index_with_edits(bytes, &toks, &parens, &mut edits);
+    collect_spatial_index_edits(bytes, &toks, &parens, &mut edits);
     collect_select_into_on_fg_edits(bytes, &toks, &mut edits);
-    collect_graph_connection_edits(bytes, &toks, &mut edits);
+    collect_graph_connection_edits(bytes, &toks, &parens, &mut edits);
     collect_compat_phrase_edits(bytes, &toks, &mut edits);
     if edits.is_empty() {
         return None;
@@ -2751,7 +2770,10 @@ fn emit_inline_column_constraints(
                 stmt_span,
                 cert,
             );
-            d.own_columns = vec![col_ref.clone()];
+            // `b int CONSTRAINT pk PRIMARY KEY (a, b)`: the constraint names its own
+            // column list, which is not just the column it follows.
+            d.own_columns = find_child_kind(ch, "column_list")
+                .map_or_else(|| vec![col_ref.clone()], |cl| collect_column_list(tctx, cl));
             tctx.build.push_decl(d);
             continue;
         }
@@ -3133,20 +3155,26 @@ fn extract_create_trigger(
     let body_node = node.child_by_field_name("body");
     let body_id = body_node.map(|b| b.id());
     let mut events = Vec::new();
+    // One cursor, so each child's field name is read in O(1): `field_name_for_child`
+    // walks from the first child, and comments between the events are children too.
     let mut ev_cursor = node.walk();
-    for (idx, ch) in node.children(&mut ev_cursor).enumerate() {
-        if body_id.is_some_and(|bid| ch.id() == bid) {
-            continue;
-        }
-        let is_event_field =
-            node.field_name_for_child(u32::try_from(idx).unwrap_or(u32::MAX)) == Some("event");
-        if is_event_field || matches!(ch.kind(), "INSERT" | "UPDATE" | "DELETE") {
-            match ch.kind() {
-                "INSERT" => push_trigger_event(&mut events, TriggerEvent::Insert),
-                "UPDATE" => push_trigger_event(&mut events, TriggerEvent::Update),
-                "DELETE" => push_trigger_event(&mut events, TriggerEvent::Delete),
-                _ if is_event_field => push_trigger_event(&mut events, TriggerEvent::Ddl),
-                _ => {}
+    if ev_cursor.goto_first_child() {
+        loop {
+            let ch = ev_cursor.node();
+            if body_id.is_none_or(|bid| ch.id() != bid) {
+                let is_event_field = ev_cursor.field_name() == Some("event");
+                if is_event_field || matches!(ch.kind(), "INSERT" | "UPDATE" | "DELETE") {
+                    match ch.kind() {
+                        "INSERT" => push_trigger_event(&mut events, TriggerEvent::Insert),
+                        "UPDATE" => push_trigger_event(&mut events, TriggerEvent::Update),
+                        "DELETE" => push_trigger_event(&mut events, TriggerEvent::Delete),
+                        _ if is_event_field => push_trigger_event(&mut events, TriggerEvent::Ddl),
+                        _ => {}
+                    }
+                }
+            }
+            if !ev_cursor.goto_next_sibling() {
+                break;
             }
         }
     }

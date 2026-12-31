@@ -2776,8 +2776,16 @@ fn extract_pg_trigger(
     }
     let executes = find_direct_child(stmt, "func_name").map(|f| parse_pg_object_name(pctx, f));
     let executes_args = executes.as_ref().map(|_| {
+        // The list is left-recursive (`Args ',' Arg`): a node holds the earlier
+        // arguments as one child, so its own child count is 2 from three arguments on.
         let positional_count = find_direct_child(stmt, "TriggerFuncArgs").map_or(0, |a| {
-            u32::try_from(a.named_child_count()).unwrap_or(u32::MAX)
+            let items = collect_nested_list_nodes(a, &["TriggerFuncArgs"], &["TriggerFuncArg"]);
+            let count = if items.is_empty() {
+                a.named_child_count()
+            } else {
+                items.len()
+            };
+            u32::try_from(count).unwrap_or(u32::MAX)
         });
         CallArgs {
             positional_count,

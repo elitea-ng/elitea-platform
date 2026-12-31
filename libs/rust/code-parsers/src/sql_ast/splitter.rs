@@ -736,8 +736,14 @@ fn limit_hit_result(
     res
 }
 
+/// The longest statement delimiter taken from a `DELIMITER` or `--#SET TERMINATOR`
+/// line. Every identifier byte of the file is compared with the delimiter, so a
+/// delimiter of megabytes (a line written to be one) would cost megabytes per byte
+/// of the rest of the file, inside one token, where the deadline is not checked.
+const MAX_DELIMITER_BYTES: usize = 32;
+
 fn is_valid_delimiter_token(tok: &[u8]) -> bool {
-    !tok.is_empty() && !matches!(tok[0], b'\'' | b'"' | b'`')
+    !tok.is_empty() && tok.len() <= MAX_DELIMITER_BYTES && !matches!(tok[0], b'\'' | b'"' | b'`')
 }
 
 fn line_has_migration_comment(trimmed: &[u8]) -> bool {
@@ -1093,7 +1099,7 @@ fn handle_migration_comment_directive(
     if state.dialect == SqlDialect::Db2 && bytes_starts_with_icase(trimmed, b"--#set terminator ") {
         flush_current_chunk(ctx, state);
         let tok = trim_ascii_slice(slice_bytes(trimmed, 18, trimmed.len()));
-        if !tok.is_empty() {
+        if is_valid_delimiter_token(tok) {
             state.active_delim = tok.to_vec();
         }
         return Some(next_line);
@@ -2143,14 +2149,13 @@ fn consume_copy_data_block(
 }
 
 fn finish_lex_result(state: &mut LexState<'_>, cur: usize, res: SkipLexResult) -> usize {
-    let next = match res {
-        SkipLexResult::Advanced(n) => n,
-        SkipLexResult::Unterminated(n) => {
-            state.mark_unterminated();
-            n
-        }
-    };
+    let (SkipLexResult::Advanced(next) | SkipLexResult::Unterminated(next)) = res;
+    // The token first: the mark of an unterminated token must not stand in
+    // for the start of the statement, or the skipped span would begin at 0.
     state.mark_token(cur, next);
+    if matches!(res, SkipLexResult::Unterminated(_)) {
+        state.mark_unterminated();
+    }
     next
 }
 
@@ -2274,8 +2279,8 @@ fn lex_comment_token(
                         flush_current_chunk(ctx, state);
                     }
                 }
-                state.mark_unterminated();
                 state.mark_token(cur, n);
+                state.mark_unterminated();
                 n
             }
         };
