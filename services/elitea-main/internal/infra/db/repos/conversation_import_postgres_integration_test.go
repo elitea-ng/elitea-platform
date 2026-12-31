@@ -25,22 +25,22 @@ import (
 
 const importProject = "00000000-0000-0000-0000-000000000001"
 
-type importFixture struct {
+type chatImportFixture struct {
 	pool   *pgxpool.Pool
 	router chi.Router
 }
 
-func newImportFixture(t *testing.T) *importFixture {
+func newChatImportFixture(t *testing.T) *chatImportFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
 	grantPinMembership(t, pool, 1, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8))
 	handler := conversations.NewHandler(NewConversationsRepo(pool)).WithPool(pool)
 	router := chi.NewRouter()
 	router.Post("/import/{projectID}", handler.Import)
-	return &importFixture{pool: pool, router: router}
+	return &chatImportFixture{pool: pool, router: router}
 }
 
-func (f *importFixture) post(t *testing.T, caller string, body []byte) (int, map[string]any) {
+func (f *chatImportFixture) post(t *testing.T, caller string, body []byte) (int, map[string]any) {
 	t.Helper()
 	var form bytes.Buffer
 	writer := multipart.NewWriter(&form)
@@ -82,7 +82,7 @@ func importedExport(t *testing.T) []byte {
 }
 
 func TestImportWritesAPrivateChatOfTheImporterAndTakesNothingElseFromTheFile(t *testing.T) {
-	f := newImportFixture(t)
+	f := newChatImportFixture(t)
 	code, row := f.post(t, "00000000-0000-0000-0000-000000000007", importedExport(t))
 	if code != http.StatusCreated {
 		t.Fatalf("import answered %d: %v", code, row)
@@ -140,7 +140,7 @@ func TestImportWritesAPrivateChatOfTheImporterAndTakesNothingElseFromTheFile(t *
 }
 
 func TestImportOfAnExportArchiveReadsItsTranscriptAndNamesTheFiles(t *testing.T) {
-	f := newImportFixture(t)
+	f := newChatImportFixture(t)
 	var buffer bytes.Buffer
 	archive := zip.NewWriter(&buffer)
 	for name, body := range map[string][]byte{"transcript.json": importedExport(t), "attachments/a.txt": []byte("bytes")} {
@@ -164,7 +164,7 @@ func TestImportOfAnExportArchiveReadsItsTranscriptAndNamesTheFiles(t *testing.T)
 }
 
 func TestImportRefusesAFileThatIsNotAnExportAndWritesNothing(t *testing.T) {
-	f := newImportFixture(t)
+	f := newChatImportFixture(t)
 	for name, body := range map[string]string{
 		"text":      "hello",
 		"bad role":  `{"messages":[{"role":"system","content":"x","created_at":"2026-01-01T00:00:00Z"}]}`,
@@ -186,7 +186,7 @@ func TestImportRefusesAFileThatIsNotAnExportAndWritesNothing(t *testing.T) {
 }
 
 func TestImportRefusesABodyThatIsNotAFilePart(t *testing.T) {
-	f := newImportFixture(t)
+	f := newChatImportFixture(t)
 	request := httptest.NewRequest(http.MethodPost, "/import/"+importProject, bytes.NewReader(importedExport(t)))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))

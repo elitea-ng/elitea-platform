@@ -24,7 +24,7 @@ func importFileJSON(t *testing.T, messages ...map[string]any) []byte {
 	return body
 }
 
-func importMessage(role, content, at string) map[string]any {
+func exportedMessage(role, content, at string) map[string]any {
 	return map[string]any{"id": "33333333-3333-4333-8333-333333333333", "role": role, "content": content, "created_at": at,
 		"author": "root", "metadata": map[string]any{"hitl_interrupt": true, "tool_calls": []any{"rm -rf"}}}
 }
@@ -39,8 +39,8 @@ func wantRefusal(t *testing.T, err error, code string) {
 
 func TestParseImportReadsTitleRoleTextAndTimeOnly(t *testing.T) {
 	raw := importFileJSON(t,
-		importMessage("assistant", "Hello", "2026-12-01T10:00:05Z"),
-		importMessage("user", "Hi", "2026-12-01T10:00:00Z"))
+		exportedMessage("assistant", "Hello", "2026-12-01T10:00:05Z"),
+		exportedMessage("user", "Hi", "2026-12-01T10:00:00Z"))
 	request, err := ParseImport(raw, importNow)
 	if err != nil {
 		t.Fatal(err)
@@ -60,14 +60,14 @@ func TestParseImportReadsTitleRoleTextAndTimeOnly(t *testing.T) {
 
 func TestParseImportRefusesRolesOtherThanWhatAnExportHolds(t *testing.T) {
 	for _, role := range []string{"system", "tool", "developer", "", "User", "human"} {
-		_, err := ParseImport(importFileJSON(t, importMessage(role, "x", "2026-12-01T10:00:00Z")), importNow)
+		_, err := ParseImport(importFileJSON(t, exportedMessage(role, "x", "2026-12-01T10:00:00Z")), importNow)
 		wantRefusal(t, err, "import_bad_role")
 	}
 }
 
 func TestParseImportRefusesBadTimes(t *testing.T) {
 	for _, at := range []string{"", "yesterday", "1999-12-31T23:59:59Z", "2027-01-05T00:00:00Z"} {
-		_, err := ParseImport(importFileJSON(t, importMessage("user", "x", at)), importNow)
+		_, err := ParseImport(importFileJSON(t, exportedMessage("user", "x", at)), importNow)
 		wantRefusal(t, err, "import_bad_time")
 	}
 }
@@ -102,10 +102,10 @@ func TestParseImportBoundsMessagesAndText(t *testing.T) {
 	_, err := ParseImport(importFileJSON(t, many...), importNow)
 	wantRefusal(t, err, "import_too_many_messages")
 
-	_, err = ParseImport(importFileJSON(t, importMessage("user", strings.Repeat("a", ImportMaxMessageBytes+1), "2026-12-01T10:00:00Z")), importNow)
+	_, err = ParseImport(importFileJSON(t, exportedMessage("user", strings.Repeat("a", ImportMaxMessageBytes+1), "2026-12-01T10:00:00Z")), importNow)
 	wantRefusal(t, err, "import_message_too_large")
 
-	_, err = ParseImport(importFileJSON(t, importMessage("user", "a\x00b", "2026-12-01T10:00:00Z")), importNow)
+	_, err = ParseImport(importFileJSON(t, exportedMessage("user", "a\x00b", "2026-12-01T10:00:00Z")), importNow)
 	wantRefusal(t, err, "import_bad_text")
 
 	_, err = ParseImport(bytes.Repeat([]byte(" "), ImportMaxJSONBytes+1), importNow)
@@ -155,7 +155,7 @@ func zipOf(t *testing.T, entries map[string][]byte) []byte {
 }
 
 func TestParseImportReadsTheTranscriptOfAnExportArchiveAndNamesItsFiles(t *testing.T) {
-	message := importMessage("user", "See the notes", "2026-12-01T10:00:00Z")
+	message := exportedMessage("user", "See the notes", "2026-12-01T10:00:00Z")
 	message["attachments"] = []map[string]any{{"name": "notes\n.txt", "included": true, "path": "attachments/notes.txt"}}
 	archive := zipOf(t, map[string][]byte{
 		"transcript.json":       importFileJSON(t, message),
