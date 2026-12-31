@@ -186,7 +186,7 @@ func TestMicrosoftNativeTypesAreServedWithTheirDefaultsAndCheckboxes(t *testing.
 	}
 	schema, _ := catalog.DataSchemaByType("outlook")
 	scopes, _ := schema["properties"].(map[string]any)["scopes"].(map[string]any)
-	if scopes["ui_component"] != "checkbox_list" || len(scopes["checkbox_options"].([]any)) != 6 {
+	if scopes["ui_component"] != "checkbox_list" || len(scopes["checkbox_options"].([]any)) != 10 {
 		t.Errorf("outlook scopes = %v", scopes)
 	}
 	schema, _ = catalog.DataSchemaByType("ms_graph")

@@ -1698,7 +1698,7 @@ async fn materialize_family(
             materialized.delegated_authorization,
         ));
     }
-    if let Some((credential, build)) = delegated_family(reference.tool_type()) {
+    if let Some((credential, build)) = materialize_delegated_family(reference.tool_type()) {
         let config = DelegatedToolkitConfig::parse(
             reference.tool_type(),
             name,
@@ -2535,8 +2535,11 @@ type BuildDelegatedToolset = fn(
 ) -> Result<MaterializedDelegatedToolset, DelegatedToolsetError>;
 
 /// The types that act as the signed-in Microsoft person: the settings field of
-/// the credential, and the builder.
-fn delegated_family(toolkit_type: &str) -> Option<(&'static str, BuildDelegatedToolset)> {
+/// the credential, and the builder. Main's tests read the served types from the
+/// arms of the `materialize*` functions, hence the name.
+fn materialize_delegated_family(
+    toolkit_type: &str,
+) -> Option<(&'static str, BuildDelegatedToolset)> {
     match toolkit_type {
         "outlook" => Some((
             "outlook_configuration",
