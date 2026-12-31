@@ -3,7 +3,6 @@ import { Text, type ImageStyle, type TextStyle } from 'react-native';
 import { Renderer } from 'react-native-marked';
 
 import { CodeBlock } from '@/features/markdown/CodeBlock';
-import { CARET_MARK, InlineCaret } from '@/features/markdown/InlineCaret';
 import { confirmAndOpenLink, safeLinkHost, type LinkOpener } from '@/features/markdown/links';
 
 export interface SafeRendererOptions {
@@ -13,6 +12,8 @@ export interface SafeRendererOptions {
   chipStyle?: TextStyle;
   /** Text can be selected (the system Copy/Share menu); false when the workspace forbids sharing out. Default true. */
   selectable?: boolean;
+  /** Code has its copy button; default as `selectable`. */
+  copyable?: boolean;
   /**
    * An in-app link (the wiki reader's `wikipage:` citations, #3994 L9): when it answers a
    * handler for `href`, the link opens in the app through it instead of the browser rule.
@@ -40,6 +41,7 @@ export class SafeRenderer extends Renderer {
   private readonly allowHttp: boolean | undefined;
   private readonly chipStyle: TextStyle | undefined;
   private readonly textSelectable: boolean;
+  private readonly copyable: boolean;
   private readonly internalLink: SafeRendererOptions['internalLink'];
   private readonly renderDiagram: SafeRendererOptions['renderDiagram'];
   private keyCounter = 0;
@@ -47,6 +49,7 @@ export class SafeRenderer extends Renderer {
   constructor(options: SafeRendererOptions = {}) {
     super({ selectable: options.selectable ?? true });
     this.textSelectable = options.selectable ?? true;
+    this.copyable = options.copyable ?? this.textSelectable;
     this.openLink = options.openLink ?? confirmAndOpenLink;
     this.allowHttp = options.allowHttp;
     this.chipStyle = options.chipStyle;
@@ -98,33 +101,15 @@ export class SafeRenderer extends Renderer {
   /** A fenced block: the sunken code card with its language and (share-out allowing) a copy button. */
   override code(text: string, language?: string): ReactNode {
     if (this.renderDiagram && language?.trim().toLowerCase() === 'mermaid') return this.renderDiagram(text, this.nextKey('diagram'));
-    const caret = text.includes(CARET_MARK);
     return (
       <CodeBlock
         key={this.nextKey('code')}
-        code={caret ? text.split(CARET_MARK).join('') : text}
+        code={text}
         language={language?.trim() || null}
         selectable={this.textSelectable}
-        caret={caret}
+        copyable={this.copyable}
       />
     );
-  }
-
-  /** Plain text; the streaming caret mark becomes the inline caret (Markdown `caret`). */
-  override text(text: string | ReactNode[], styles?: TextStyle): ReactNode {
-    return super.text(typeof text === 'string' ? this.withCaret(text) : text, styles);
-  }
-
-  override codespan(text: string, styles?: TextStyle): ReactNode {
-    if (!text.includes(CARET_MARK)) return super.codespan(text, styles);
-    return super.text([super.codespan(text.split(CARET_MARK).join(''), styles), <InlineCaret key={this.nextKey('caret')} />]);
-  }
-
-  /** `text` split at the caret mark, with the inline caret in its place. */
-  private withCaret(text: string): string | ReactNode[] {
-    if (!text.includes(CARET_MARK)) return text;
-    const parts = text.split(CARET_MARK);
-    return parts.flatMap((part, index) => (index === 0 ? [part] : [<InlineCaret key={this.nextKey('caret')} />, part])).filter((p) => p !== '');
   }
 
   override image(uri: string, alt?: string, _style?: ImageStyle, title?: string): ReactNode {

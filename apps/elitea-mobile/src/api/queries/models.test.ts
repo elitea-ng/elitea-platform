@@ -92,6 +92,15 @@ describe('models', () => {
     });
   });
 
+  it('starts under the given name, so a chat left early is not called "New Chat"', async () => {
+    const { fetch, calls } = routedFetch({
+      [`POST /api/v2/elitea_core/conversations/prompt_lib/${gid(90107)}`]: () => ({ status: 201, body: { id: gid(5) } }),
+    });
+    const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
+    await startConversationWithModel(gid(90107), { name: 'big', displayName: 'Big', projectId: gid(1), isDefault: false }, null, client, 'Plan a trip');
+    expect(JSON.parse(calls[0].body).name).toBe('Plan a trip');
+  });
+
   it('starts the conversation with the given toolkit', async () => {
     const { fetch, calls } = routedFetch({
       [`POST /api/v2/elitea_core/conversations/prompt_lib/${gid(90107)}`]: () => ({ status: 201, body: { id: gid(5) } }),

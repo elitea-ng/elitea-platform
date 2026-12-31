@@ -30,6 +30,7 @@ const STYLES: Readonly<Record<EliteaTypographyVariant, string>> = {
   headingLarge: 'Page title',
   headingMedium: 'Dialog or section title',
   headingSmall: 'Block title',
+  labelStrong: 'Strong label',
   labelMedium: 'Label, menu item',
   bodyMedium: 'Main text',
   labelSmall: 'Button, small label',
@@ -109,7 +110,7 @@ export const TypographyPage: Story = {
   render: () => (
     <BrandPage
       title="Typography"
-      lead="Three families and the eight text styles of the web app. The font files have no Cyrillic: Cyrillic text is drawn in the system font."
+      lead="Three families and the nine text styles of the web app. The font files have no Cyrillic: Cyrillic text is drawn in the system font."
     >
       <Families />
       <Schemes>

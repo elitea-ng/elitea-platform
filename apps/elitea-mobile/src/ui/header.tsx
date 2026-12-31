@@ -100,7 +100,7 @@ export function headerActionOptions(
 }
 
 /**
- * A top-level list screen (Chats, Discover, Settings): the iOS large title that collapses into
+ * A top-level screen with a large title (Search): the iOS large title that collapses into
  * the inline title on scroll. The bar keeps the system background (iOS 26: transparent with the
  * scroll-edge effect), and the scroll view adjusts its content inset under it. Android draws its M3 top app bar.
  */
@@ -115,6 +115,15 @@ export function largeTitleOptions(design: Pick<Design, 'colors'>): NativeStackNa
   };
 }
 
+/**
+ * A tab whose name the tab bar already shows (Chats, Marketplace): no title in the bar, so the
+ * list starts right under it. `title` stays the screen's name for the back button of a pushed
+ * screen and for assistive technology.
+ */
+export function untitledTabOptions(design: Pick<Design, 'colors'>): NativeStackNavigationOptions {
+  return { headerTitle: '', headerTitleAlign: 'center', headerLargeTitle: false, headerShadowVisible: false, headerTintColor: design.colors.accent };
+}
+
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });
@@ -125,12 +134,13 @@ const styles = StyleSheet.create({
  */
 export function searchBarOptions(
   design: Pick<Design, 'colors'>,
-  { placeholder, onChange, onCancel }: { placeholder: string; onChange: (text: string) => void; onCancel?: () => void },
+  { placeholder, onChange, onCancel, autoFocus }: { placeholder: string; onChange: (text: string) => void; onCancel?: () => void; autoFocus?: boolean },
 ): Pick<NativeStackNavigationOptions, 'headerSearchBarOptions'> {
   return {
     headerSearchBarOptions: {
       placeholder,
       hideWhenScrolling: false,
+      autoFocus,
       autoCapitalize: 'none',
       tintColor: design.colors.accent,
       textColor: design.colors.textPrimary,

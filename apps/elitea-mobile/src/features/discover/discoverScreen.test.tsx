@@ -7,7 +7,7 @@ import { discoveryDocument11, discoveryDocument13 } from '@/api/__fixtures__/nat
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import { publicAgentPageOf, type PublicAgentPage } from '@/api/queries/discover';
 import PublicAgentScreen from '@/app/(app)/discover/[id]';
-import DiscoverScreen, { SEARCH_DEBOUNCE_MS } from '@/app/(app)/(tabs)/discover/index';
+import DiscoverScreen from '@/app/(app)/(tabs)/discover/index';
 import { monogramOf } from '@/features/discover/AgentIcon';
 import { readHandoff } from '@/features/intents/intentHandoff';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
@@ -42,10 +42,6 @@ function headerAction(): { label: string; onPress: () => void } {
   const button = mockHeader.headerRight().props.children[0];
   return { label: button.props.accessibilityLabel, onPress: button.props.onPress };
 }
-/** Types into the native search field of the navigation bar. */
-async function typeSearch(text: string) {
-  await act(async () => mockHeader.headerSearchBarOptions.onChangeText({ nativeEvent: { text } }));
-}
 // Icons are downloaded with redirects refused (expo/fetch, redirect: 'error'), never handed to <Image> as a URL.
 const mockExpoFetch = jest.fn();
 jest.mock('expo/fetch', () => ({ fetch: (...args: unknown[]) => mockExpoFetch(...args) }));
@@ -66,7 +62,7 @@ jest.mock('@/features/projects/useProjectSelection', () => ({
     error: null,
   }),
 }));
-jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => require('@/test/ids').gid(90501) }));
+jest.mock('@/state/selfIdentity', () => ({ useSelfUserId: () => require('@/test/ids').gid(42), usePersonalProjectId: () => require('@/test/ids').gid(90501) }));
 
 const P = gid(90501);
 const LIST = '/elitea_core/public_applications/prompt_lib';
@@ -122,6 +118,24 @@ async function openCatalogue() {
   return view;
 }
 
+describe('My agents', () => {
+  it('is read only when chosen, opens an agent of mine, and gives way to the Marketplace again', async () => {
+    const server = install('1.3');
+    server.on('GET', `/elitea_core/applications/prompt_lib/${P}`, {
+      status: 200,
+      body: { rows: [{ id: gid(5), name: 'Mine', authors: [{ id: gid(42) }] }, { id: gid(6), name: 'Theirs', authors: [{ id: gid(43) }] }] },
+    });
+    await openCatalogue();
+    expect(server.requests.some((r) => r.url.pathname.includes('/applications/prompt_lib/'))).toBe(false);
+    await fireEvent.press(screen.getByRole('radio', { name: 'My agents' }));
+    await fireEvent.press(await screen.findByTestId(`my-agent-${gid(5)}`));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/my-agent/[id]', params: { id: gid(5) } });
+    expect(screen.queryByText('Theirs')).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Marketplace' }));
+    expect(await screen.findByText('Elitea Travel Planner')).toBeTruthy();
+  });
+});
+
 describe('Discover is client contract 1.3', () => {
   // The tab is always there (discoverTab.test.tsx), so the screen does the gating.
   it('before the workspace is known the screen waits for it, without asking the server or saying "not available"', async () => {
@@ -172,17 +186,11 @@ describe('Discover list', () => {
     expect(screen.getByText('ET')).toBeTruthy();
   });
 
-  it('searches on the server once typing pauses', async () => {
+  it('has no search field of its own: the Search tab searches the agents, and this list asks for all of them', async () => {
     const server = install('1.3');
     await openCatalogue();
-    expect(mockHeader.headerSearchBarOptions.placeholder).toBe('Search public agents');
-    await typeSearch('trav');
-    await typeSearch('travel');
+    expect(mockHeader.headerSearchBarOptions).toBeUndefined();
     expect(server.requests.some((r) => r.url.searchParams.has('query'))).toBe(false);
-    await waitFor(() => expect(server.requests.some((r) => r.url.searchParams.get('query') === 'travel')).toBe(true), {
-      timeout: SEARCH_DEBOUNCE_MS * 5,
-    });
-    expect(server.requests.some((r) => r.url.searchParams.get('query') === 'trav')).toBe(false);
   });
 
   it('says so when nothing matches', async () => {

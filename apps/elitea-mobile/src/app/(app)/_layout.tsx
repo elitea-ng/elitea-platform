@@ -77,6 +77,10 @@ export default function AppLayout() {
           headerLeft: () => <Button title="Cancel" variant="plain" size="small" onPress={() => router.back()} />,
         }}
       />
+      {/* One of my agents, from Marketplace: start a chat or change its text. */}
+      <Stack.Screen name="my-agent/[id]" options={{ title: 'Agent' }} />
+      {/* Settings is no tab: the avatar at the top left of every tab opens it, with a Back button. */}
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="archived" options={{ title: 'Archived chats' }} />
       <Stack.Screen name="memory" options={{ title: 'Memory' }} />
@@ -93,7 +97,7 @@ export default function AppLayout() {
       <Stack.Screen name="about" options={{ title: 'About' }} />
       {/* An agent from Discover opens as a sheet over the catalogue (docs/screens.md §6), at full
           height: its one action, Start chat, follows a description of any length (S5). */}
-      <Stack.Screen name="discover/[id]" options={{ title: 'Agent', ...switcher, ...sheetOptions(design, 'detail') }} />
+      <Stack.Screen name="discover/[id]" options={{ title: '', ...switcher, ...sheetOptions(design, 'detail') }} />
     </Stack>
   );
 }

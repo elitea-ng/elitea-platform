@@ -25,6 +25,7 @@ import {
   reduceToolFrame,
   type ToolStep,
   type TurnPause,
+  toolWords,
 } from '@/features/chat/toolActivity';
 
 /**
@@ -81,7 +82,7 @@ export interface TurnError {
 export interface TurnState {
   phase: TurnPhase;
   content: string;
-  /** One-line progress ("Using web_search…"), or null. */
+  /** One-line progress ("Using jira_get_issue…"), or null. */
   status: string | null;
   error: TurnError | null;
   /** Incremented when frames were lost (replay reset): refill from REST. */
@@ -303,7 +304,8 @@ function reduceNode(streaming: TurnState, node: NodeEvent): TurnState {
     if (node.type === FRAME_TYPE.AgentToolStart) {
       const started = tools.find((t) => t.status === 'running' && t.id === tools[tools.length - 1]?.id);
       const label = started?.displayName ?? started?.name;
-      return { ...streaming, tools, status: label ? `Using ${label}…` : 'Using a tool…' };
+      const busy = (started && toolWords(started.name)?.busy) ?? `Using ${label ?? 'a tool'}`;
+      return { ...streaming, tools, status: `${busy}…` };
     }
     const running = tools.some((t) => t.status === 'running');
     return { ...streaming, tools, status: running ? streaming.status : null };

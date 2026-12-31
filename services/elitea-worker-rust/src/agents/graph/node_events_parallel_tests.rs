@@ -879,3 +879,32 @@ fn two_level_pt1_ancestor_bridge_routes_events_and_isolates_siblings() {
         "elitea_pipeline.node_event_channel_unavailable"
     );
 }
+
+#[test]
+fn parallel_event_scope_proves_tool_thread_and_rejects_sibling_spoof() {
+    use crate::agents::graph::tool_pipeline_threads::tests::{admitted, lineage};
+    use crate::agents::graph::tool_pipeline_threads::{
+        ToolPipelineThreads, stamp_durable_tool_thread_with_descendants, tool_pipeline_thread,
+    };
+
+    let agent_1 = "hashed-branch/owned";
+    let call_1 = lineage("call-pt1-1", "outer");
+    let pt1_1 = tool_pipeline_thread(agent_1, &call_1).unwrap();
+    let p1_a = "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q";
+    let p1_b = "p1:KRe5343ZNGVAvfuZ-MJ-RAfTgyFfIxbwR_9OVB4NU24";
+
+    let registry = Arc::new(ToolPipelineThreads::new(2));
+    registry.register(admitted(agent_1, &call_1));
+    registry
+        .register_dynamic_fanout_children(&pt1_1, &[p1_a.to_owned()])
+        .unwrap();
+
+    let mut scope = binding(Some(parent()));
+    scope.tool_threads = Some(Arc::clone(&registry));
+
+    let mut ev = Event::new("prove-dynamic-p1");
+    stamp_durable_tool_thread_with_descendants(&mut ev, agent_1, &call_1, &[]).unwrap();
+    assert!(scope.proves_tool_thread(&ev, p1_a));
+    assert!(!scope.proves_tool_thread(&ev, p1_b));
+    assert!(!scope.proves_tool_thread(&ev, &format!("{p1_a}/unregistered")));
+}

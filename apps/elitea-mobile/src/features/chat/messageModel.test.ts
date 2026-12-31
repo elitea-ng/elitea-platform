@@ -98,7 +98,8 @@ describe('chatTarget', () => {
       ok: true,
       kind: 'model',
       participantId: gid(4),
-      name: 'EliteA',
+      // The product's name, not the one the server stores for every model chat.
+      name: 'Elitea',
       model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) },
     });
     expect(chatTarget({ participants: [user, dummy({ model_name: 'gpt' })] })).toMatchObject({

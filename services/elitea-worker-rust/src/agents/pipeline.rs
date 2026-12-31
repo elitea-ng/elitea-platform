@@ -3096,7 +3096,10 @@ pub(super) async fn materialize_saved_pipeline_tool(
     // refused typed before any model call instead of failing when the tool is called.
     let durable_member_fanout_tool = runtime.materialization.has_native_graph_root()
         && runtime.materialization.is_under_fanout_member();
-    let parallel = if runtime.materialization.is_graph_path() || durable_member_fanout_tool {
+    let allow_parallel = runtime.materialization.is_graph_path()
+        || durable_member_fanout_tool
+        || !runtime.materialization.has_native_graph_root();
+    let parallel = if allow_parallel {
         Ok(())
     } else {
         definition.first_fanout_node().map_or_else(
@@ -3136,13 +3139,12 @@ pub(super) async fn materialize_saved_pipeline_tool(
     // for the reason a static pause is (FU-244): the graph root owns the
     // checkpoint thread the gate would have to name. It is skipped and
     // named, so the Agent node still runs without that tool.
-    let fanout_only_ask_user = durable_member_fanout_tool
-        && definition.has_fanout_nodes()
-        && !definition.has_unowned_ask_user_selection()
-        && bound.runtimes.composition_definitions().is_none_or(|defs| {
-            defs.values()
-                .all(|child| !child.has_unowned_ask_user_selection())
-        });
+    let has_fanout_in_closure = definition.has_fanout_nodes()
+        || bound
+            .runtimes
+            .composition_definitions()
+            .is_some_and(|defs| defs.values().any(PipelineDefinition::has_fanout_nodes));
+    let allow_fanout_only = (durable_member_fanout_tool || !graph_root) && has_fanout_in_closure;
     if let Some(kind) = bound
         .guarded_interrupt_kinds
         .iter()
@@ -3151,7 +3153,9 @@ pub(super) async fn materialize_saved_pipeline_tool(
             "static continuation" => false,
             "hitl gate" => graph_root,
             "ordinary child continuation" => !scoped_proof,
-            "clarifying questions" => !fanout_only_ask_user,
+            "clarifying questions" | "sensitive tool approval" | "MCP authorization" => {
+                !allow_fanout_only || bound.unowned_guarded_interrupt_kinds.contains(kind)
+            }
             _ => true,
         })
     {
@@ -3427,6 +3431,9 @@ pub(super) struct BoundSavedPipeline {
     /// children can raise, `hitl` gates included, in a stable order, empty
     /// for a child that can raise none.
     pub(super) guarded_interrupt_kinds: Vec<&'static str>,
+    /// Subset of `guarded_interrupt_kinds` that can fire outside any
+    /// enclosing `Parallel`/`Map` branch (tracks child pipeline ownership).
+    pub(super) unowned_guarded_interrupt_kinds: BTreeSet<&'static str>,
     /// How many owner tiers below this pipeline its deepest `hitl` gate sits:
     /// 0 for a gate of its own, one more for each saved pipeline between.
     /// `None` for a composition without a gate.
@@ -3520,6 +3527,7 @@ fn bind_admitted_saved_pipeline<'a>(
         let mut nodes = BTreeMap::new();
         let mut call_owners = BTreeMap::new();
         let mut descendant_guards = BTreeSet::new();
+        let mut unowned_descendant_guards = BTreeSet::new();
         let mut pause_height: Option<usize> = None;
         let mut presentations = ApplicationToolPresentationCatalog::default();
         let mut presented = BTreeSet::new();
@@ -3585,7 +3593,11 @@ fn bind_admitted_saved_pipeline<'a>(
                 } else {
                     complete_http_closure = false;
                 }
+                let masked_by_fanout = admitted.profile.definition().is_fanout_owned_node(node);
                 descendant_guards.extend(bound.guarded_interrupt_kinds);
+                if !masked_by_fanout {
+                    unowned_descendant_guards.extend(bound.unowned_guarded_interrupt_kinds);
+                }
                 pause_height = pause_height.max(bound.pause_height.map(|height| height + 1));
                 if let Some(child_scopes) = bound.runtimes.application_scopes() {
                     scopes.merge(child_scopes.clone())?;
@@ -3686,6 +3698,8 @@ fn bind_admitted_saved_pipeline<'a>(
         .await?;
         descendant_guards.extend(bound.guarded_interrupt_kinds);
         bound.guarded_interrupt_kinds = descendant_guards.into_iter().collect();
+        unowned_descendant_guards.extend(bound.unowned_guarded_interrupt_kinds);
+        bound.unowned_guarded_interrupt_kinds = unowned_descendant_guards;
         bound.pause_height = bound.pause_height.max(pause_height);
         bound.presentations = presentations;
         bound.delegation = Some(delegation.evidence);
@@ -3887,6 +3901,8 @@ async fn bind_saved_pipeline_runtimes(
         &targets,
     )?;
     let guarded_interrupt_kinds = guarded_interrupt_kinds(profile, &delegated_authorization);
+    let unowned_guarded_interrupt_kinds =
+        unowned_guarded_interrupt_kinds(profile, &delegated_authorization);
     let llm_factory = profile.definition().has_llm_nodes().then(|| {
         Arc::new(NativePipelineLlmAgentFactory {
             fanout_branch: false,
@@ -3933,6 +3949,7 @@ async fn bind_saved_pipeline_runtimes(
         runtimes,
         pause_height: profile.definition().has_hitl_nodes().then_some(0),
         guarded_interrupt_kinds,
+        unowned_guarded_interrupt_kinds,
         presentations: ApplicationToolPresentationCatalog::default(),
         delegation: None,
     })
@@ -4081,6 +4098,60 @@ pub(super) fn guarded_interrupt_kinds(
     }
     if !delegated_authorization.is_empty() {
         kinds.push("MCP authorization");
+    }
+    kinds
+}
+
+/// Interrupt kinds that can fire from a node outside any `Parallel`/`Map` branch.
+/// For `MCP authorization`, any entry that cannot be exclusively attributed to
+/// fan-out-owned nodes stays marked unowned (fail closed).
+pub(super) fn unowned_guarded_interrupt_kinds(
+    profile: &PipelineExecutionProfile,
+    delegated_authorization: &DelegatedAuthorizationCatalog,
+) -> BTreeSet<&'static str> {
+    let definition = profile.definition();
+    let sensitive_llm = profile.sensitive_llm_tools();
+    let mut kinds = BTreeSet::new();
+    if definition.has_unowned_sensitive_tool(
+        |alias, tool| sensitive_llm.contains_key(&(alias.to_owned(), tool.to_owned())),
+        |alias| {
+            sensitive_llm
+                .keys()
+                .any(|(entry_alias, _)| entry_alias == alias)
+        },
+        |selection| profile.sensitive_direct_tool(selection).is_some(),
+    ) {
+        kinds.insert("sensitive tool approval");
+    }
+    if profile.shell().internal_tools().ask_user_enabled()
+        && definition.has_unowned_ask_user_selection()
+    {
+        kinds.insert("clarifying questions");
+    }
+    if !delegated_authorization.is_empty() {
+        let owned_tools = definition.fanout_owned_tool_names();
+        let unowned_node = definition.has_unowned_delegated_auth(
+            |alias, tool| {
+                delegated_authorization
+                    .requirement_for_direct(alias, tool)
+                    .is_some()
+                    || delegated_authorization.requirement_for(tool).is_some()
+            },
+            |_| true,
+        );
+        let all_scoped_owned = delegated_authorization
+            .scoped_identities()
+            .all(|(alias, tool)| owned_tools.contains(&(alias, tool)));
+        let all_discovery_owned = delegated_authorization
+            .discovery_toolkit_names()
+            .all(|alias| {
+                owned_tools
+                    .iter()
+                    .any(|(owned_alias, _)| *owned_alias == alias)
+            });
+        if unowned_node || !all_scoped_owned || !all_discovery_owned {
+            kinds.insert("MCP authorization");
+        }
     }
     kinds
 }

@@ -1,3 +1,4 @@
+import { BORDER_WIDTH } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -40,7 +41,7 @@ export const MuiOutlinedInput: EliteaComponents['MuiOutlinedInput'] = {
         },
         '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
           borderColor: palette.focus.ring,
-          borderWidth: '0.0625rem',
+          borderWidth: BORDER_WIDTH.thin,
         },
         '&.Mui-error .MuiOutlinedInput-notchedOutline': {
           borderColor: palette.icon.fill.error,

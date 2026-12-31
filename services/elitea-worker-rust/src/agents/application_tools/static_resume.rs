@@ -59,6 +59,8 @@ pub(crate) async fn prepare_static_application_resume(
     coordinator.install_root(resumes).await?;
     let user_content = nested_resume_user_content(&ids);
     Ok(PreparedNestedApplicationResume {
+        #[cfg(test)]
+        replay_batch: batch.clone(),
         model: Arc::new(ApplicationReplayModel {
             delegate,
             state: AtomicU8::new(REPLAY_APPLICATIONS_PENDING),

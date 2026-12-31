@@ -121,9 +121,11 @@ export async function startConversationWithModel(
   /** A toolkit the chat starts with (the person's default web search). */
   toolkitId: ObjectId | null = null,
   client: ApiClient = sessionApiClient(),
+  /** The chat's name until it gets its title: a person may leave before the first answer is in. */
+  name: string = NEW_CHAT_NAME,
 ): Promise<{ id: ObjectId }> {
   const body: CreateConversationRequest = {
-    name: NEW_CHAT_NAME,
+    name,
     is_private: true,
     participants: [
       {
