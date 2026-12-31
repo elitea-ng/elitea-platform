@@ -469,6 +469,17 @@ The names of stored objects hold the GUID of a project, not its number. The [upg
 | `copy` | elitea-main copies every project object in the background, and writes and deletes under both names. The bucket needs twice the space. Reads do not change. |
 | `remove` | elitea-main deletes the copies again. |
 
+### Encryption of private files
+
+`main.env.ELITEA_OBJECT_ENCRYPTION` decides whether elitea-main encrypts the private files of a project before they reach the bucket. Each project has its own key. The keys are wrapped by the vault key ring (`ELITEA_KEYS_FILE` or the application secret key), so the ring must be there.
+
+| Value | Effect |
+|---|---|
+| empty or `off` | Files are written as before, byte for byte. This is the default. If a project key exists, elitea-main refuses to start, because the encrypted files could not be read and new files would be written in plain text. |
+| `on` | New private files are encrypted: attachments, artifacts, wiki and graph files, code debug files and project backups. elitea-main refuses to start when the ring cannot open a stored project key. Files written before stay readable as they are. |
+
+Any other value stops the start. There is no way back to `off` once a project key exists. A release that does not know this setting cannot read the files written while it was `on`, so do not roll back to one. Private files have no presigned address and no upload straight to the bucket while this is `on`: they go through elitea-main. Icons, avatars, agent pictures, branding files and the caches of the platform are not private content and are not encrypted. Metrics are in [Operations](/deployment/operations#encrypted-files-metrics).
+
 The procedure is in [Prepare the object store for GUIDs](/deployment/operations#prepare-the-object-store-for-guids).
 
 ## DeepWiki and Inventory: disk needs

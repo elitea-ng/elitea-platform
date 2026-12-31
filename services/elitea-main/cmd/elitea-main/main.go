@@ -920,6 +920,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := configureObjectStoreRetentionLifecycle(ctx, objectStore); err != nil {
 			return objectStoreStartupError(storageCfg, "configure object store retention lifecycle", err)
 		}
+		objectStore, err = withObjectEncryption(ctx, objectStore, pool, vaultRing.Ring, logger)
+		if err != nil {
+			return err
+		}
 		// The audit export's excerpt level reads stored step parts (E7.2c).
 		setExportStepContent(objectStore, logger)
 	} else {

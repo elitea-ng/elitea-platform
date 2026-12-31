@@ -142,6 +142,19 @@ The same metrics port serves two break-glass metrics, also when the audit export
 
 The gauge is read from the database at every scrape, with a two-second bound, so every replica reports the same value and an elevation that ran out reads as inactive at once, before the housekeeping pass records its end. Alert on `max()` of it, not `sum()`. A scrape whose read fails writes no sample of the gauge at all, never an old value or zero, and sets `elitea_admin_elevations_read_ok` to `0`: alert on `absent(elitea_admin_elevations_active)` or on the read-ok gauge, so an unreachable database never reads as "no elevation is active". The counter is kept in each replica's memory and starts at zero when the replica starts: use `sum(rate(...))` or `sum(increase(...))` over the replicas. It counts a start when the elevation is written, before the surrounding sign-in or approval commits, so a start that is then rolled back is still counted: the counter is an upper bound, and the gauge and the elevation history are the record. Neither metric has a label that names a person, a session or a credential.
 
+## Encrypted files metrics
+
+When `main.env.ELITEA_OBJECT_ENCRYPTION` is `on`, elitea-main counts what its encrypting file store does. A label value comes from a closed list. No label holds a project, a file name or any key material.
+
+| Metric | Type | What it counts |
+| --- | --- | --- |
+| `elitea_objcrypt_operations_total{class,op,outcome}` | counter | Operations on private files, by data class, `op` (`put`, `get`, `range`, `copy`, `presign`, `multipart`) and `outcome` (`success`, `failure`, `refused`). `refused` is a rule that said no before any byte moved, such as a presigned address for private content. |
+| `elitea_objcrypt_decrypt_failures_total{class,reason}` | counter | Reads of an encrypted file that failed, by `reason`: `tag` (the file does not authenticate), `malformed_header`, `project_mismatch` and `class_mismatch` (the file names another project or class: these also raise a log line), `key_unavailable`. Any value above zero needs a look. |
+| `elitea_objcrypt_kek_unwrap_duration_seconds` | histogram | How long the key provider took to open one project key. |
+| `elitea_objcrypt_kek_cache_total{result}` | counter | Lookups of the cache of opened project keys, `hit` or `miss`. |
+| `elitea_objcrypt_provider_errors_total{provider,code}` | counter | Failed calls to the key provider, by `code` (`wrap`, `unwrap`). |
+| `elitea_objcrypt_plaintext_reads_total{class}` | counter | Reads of a file that is not encrypted, in a class that is. It falls as old files are replaced. |
+
 ## Security-signal metrics
 
 The same metrics port serves six security-signal metrics, also when the audit export is off (ADR-0058 decision 9). Every label value comes from a closed list: a value outside it is counted as `other` and never becomes a new label value. No series has a user, project, agent or free-text label.

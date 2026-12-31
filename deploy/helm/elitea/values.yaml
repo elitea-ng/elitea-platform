@@ -4388,6 +4388,13 @@ main:
     # the copies again. Turn "copy" on only when you prepare the switch. See
     # Operations, "Prepare the object store for GUIDs".
     STORAGE_GUID_COPIES: ""
+    # Encryption of private files by Elitea, with a key per project (ADR-0063).
+    # "off" (also empty) writes files as before. "on" encrypts every new private
+    # file before it reaches the bucket; it needs the vault key ring
+    # (vault.keyring). Any other value stops the start. There is no way back to
+    # "off" once a project key exists: the start is refused. A file that was
+    # written before stays readable, encrypted or not, whatever this says.
+    ELITEA_OBJECT_ENCRYPTION: ""
     # The cloud executor's sandbox limits (ADR-0034 decision 11). Empty takes
     # the service defaults (one hour of wall time per turn; the sandbox
     # backend's own CPU, memory and disk defaults).
