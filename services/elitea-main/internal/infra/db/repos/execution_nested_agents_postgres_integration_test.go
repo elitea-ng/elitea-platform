@@ -111,7 +111,7 @@ func launchRepo(t *testing.T, repo *ExecutionSuspensionRepository) *Orchestrator
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &OrchestratorCapabilitiesRepository{pool: repo.pool, suspensions: gate}
+	return (&OrchestratorCapabilitiesRepository{pool: repo.pool}).WithSuspensionGate(gate)
 }
 
 // A launch that holds the fence when the suspension is created: the

@@ -42,9 +42,9 @@ func agentSuspended(project, application uint64, source safety.Source) safety.Su
 func TestLaunchOfASuspendedAgentIsRefusedInPlainWords(t *testing.T) {
 	t.Parallel()
 	project := objectids.ProjectIDFromTestNumber(1)
-	repo := &OrchestratorCapabilitiesRepository{suspensions: fixedSuspensions{
+	repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{
 		active: []safety.Suspension{agentSuspended(1, 50, safety.SourceManual)},
-	}}
+	})
 	refused, err := repo.checkLaunchSuspension(t.Context(), safety.Subject{ProjectID: project, ApplicationID: objectids.ApplicationIDFromTestNumber(50)})
 	if err != nil || refused == nil {
 		t.Fatalf("refusal = %+v, %v", refused, err)
@@ -65,9 +65,9 @@ func TestLaunchOfASuspendedAgentIsRefusedInPlainWords(t *testing.T) {
 
 func TestLaunchOfALapsedCertificationKeepsItsOwnCode(t *testing.T) {
 	t.Parallel()
-	repo := &OrchestratorCapabilitiesRepository{suspensions: fixedSuspensions{
+	repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{
 		active: []safety.Suspension{agentSuspended(1, 50, safety.SourceCertification)},
-	}}
+	})
 	refused, err := repo.checkLaunchSuspension(t.Context(), safety.Subject{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(50)})
 	if err != nil || refused == nil || refused.RefusalCode != safety.CertificationLapsedCode {
@@ -77,7 +77,7 @@ func TestLaunchOfALapsedCertificationKeepsItsOwnCode(t *testing.T) {
 
 func TestLaunchFailsClosedWhenTheStateCannotBeRead(t *testing.T) {
 	t.Parallel()
-	repo := &OrchestratorCapabilitiesRepository{suspensions: fixedSuspensions{err: safety.ErrStateUnavailable}}
+	repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{err: safety.ErrStateUnavailable})
 	refused, err := repo.checkLaunchSuspension(t.Context(), safety.Subject{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(50)})
 	if refused != nil || !errors.Is(err, safety.ErrStateUnavailable) {
@@ -93,7 +93,7 @@ func TestEveryScopeCoversALaunch(t *testing.T) {
 		"project":  {Target: safety.Target{Scope: safety.ScopeProject, ProjectID: subject.ProjectID}},
 		"agent":    agentSuspended(1, 50, safety.SourceManual),
 	} {
-		repo := &OrchestratorCapabilitiesRepository{suspensions: fixedSuspensions{active: []safety.Suspension{active}}}
+		repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{active: []safety.Suspension{active}})
 		if refused, err := repo.checkLaunchSuspension(t.Context(), subject); err != nil || refused == nil {
 			t.Errorf("%s: refusal = %+v, %v", name, refused, err)
 		}
@@ -109,9 +109,9 @@ func TestCapabilityListLeavesOutSuspendedAgentsAndPipelines(t *testing.T) {
 		{ID: objectids.ObjectID(objectids.ApplicationIDFromTestNumber(50)), Kind: "pipeline", Name: "stopped pipeline"},
 		{ID: objectids.ObjectID(objectids.ApplicationIDFromTestNumber(50)), Kind: "skill", Name: "skill"},
 	}
-	repo := &OrchestratorCapabilitiesRepository{suspensions: fixedSuspensions{
+	repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{
 		active: []safety.Suspension{agentSuspended(1, 50, safety.SourceBreaker)},
-	}}
+	})
 	kept, err := repo.withoutSuspended(t.Context(), project, entries)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +127,7 @@ func TestCapabilityListLeavesOutSuspendedAgentsAndPipelines(t *testing.T) {
 
 func TestCapabilityListIsRefusedWhenTheStateCannotBeRead(t *testing.T) {
 	t.Parallel()
-	repo := &OrchestratorCapabilitiesRepository{suspensions: fixedSuspensions{err: safety.ErrStateUnavailable}}
+	repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{err: safety.ErrStateUnavailable})
 	_, err := repo.withoutSuspended(t.Context(), objectids.ProjectIDFromTestNumber(1),
 		[]agentexecutionapp.CapabilityEntry{{Kind: "agent"}})
 	if !errors.Is(err, safety.ErrStateUnavailable) {
@@ -137,9 +137,9 @@ func TestCapabilityListIsRefusedWhenTheStateCannotBeRead(t *testing.T) {
 
 func TestDescribeOfASuspendedAgentIsTheUniformNotFound(t *testing.T) {
 	t.Parallel()
-	repo := &OrchestratorCapabilitiesRepository{suspensions: fixedSuspensions{
+	repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{
 		active: []safety.Suspension{agentSuspended(1, 50, safety.SourceDismissal)},
-	}}
+	})
 	request := agentexecutionapp.DescribeCapabilityRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: "agent",
 		ID: objectids.ObjectID(objectids.ApplicationIDFromTestNumber(50)),
