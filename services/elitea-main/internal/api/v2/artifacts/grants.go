@@ -19,7 +19,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
 
 const (
@@ -707,9 +706,10 @@ func (h *Handler) grantFitsTheUploadRoute(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		return true // the bucket and key rules answer for it
 	}
-	below := storage.CapabilitiesFor(encstore.Below(h.store), ref)
-	if !below.Presign || storage.CapabilitiesFor(h.store, ref).Presign {
-		return true // an address is available: the file does not go through Main
+	// The backend can presign and this object may not: the encrypting layer is the
+	// reason, and the file goes through Main.
+	if !h.store.Capabilities().Presign || storage.CapabilitiesFor(h.store, ref).Presign {
+		return true // an address is available, or none ever was: not this rule
 	}
 	_, limit, err := h.resolveObjectSizeLimit(r.Context(), projectID)
 	if err != nil {
