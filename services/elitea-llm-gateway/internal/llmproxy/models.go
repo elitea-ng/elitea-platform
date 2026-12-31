@@ -345,9 +345,9 @@ type ModelResolver struct {
 
 // modelsLoad is one refresh in flight.
 type modelsLoad struct {
-	done   chan struct{}
-	models []modelObject
-	err    error
+	done chan struct{}
+	set  modelSet
+	err  error
 }
 
 // modelsLoadTimeout bounds a shared refresh. It runs on its own context, so a
@@ -355,8 +355,17 @@ type modelsLoad struct {
 const modelsLoadTimeout = 10 * time.Second
 
 type modelsCacheEntry struct {
-	models  []modelObject
-	expires time.Time
+	models []modelObject
+	// shadowed maps the id of each row that carries a name another row won, to
+	// the id of the row that won it (issue #4905). Read with Shadowed.
+	shadowed map[string]string
+	expires  time.Time
+}
+
+// modelSet is one project's resolved models and which rows they hide.
+type modelSet struct {
+	models   []modelObject
+	shadowed map[string]string
 }
 
 // ModelResolverConfig configures a ModelResolver.
@@ -521,6 +530,29 @@ func (m *ModelResolver) List(ctx context.Context, projectID string) []modelObjec
 	return models
 }
 
+// Shadowed answers, for the rows named, which of them the gateway never uses
+// because another row carries the same name and wins it, and which row wins
+// (issue #4905). The result maps a shadowed row's id to the winner's id; a row
+// that wins, or that is not a model row of the project at all, is absent. It
+// reads the same cached refresh as List, so it never disagrees with it, and
+// known is false when the project's rows could not be read (the caller then
+// says nothing, as it does for an older gateway).
+//
+// The rule is not stated here: queryScope decides who wins, once.
+func (m *ModelResolver) Shadowed(ctx context.Context, projectID string, rowIDs []string) (map[string]string, bool) {
+	set, known := m.listSet(ctx, projectID)
+	if !known {
+		return nil, false
+	}
+	out := make(map[string]string, len(rowIDs))
+	for _, id := range rowIDs {
+		if winner, ok := set.shadowed[id]; ok {
+			out[id] = winner
+		}
+	}
+	return out, true
+}
+
 // list is List plus the "did I actually read this project's model set?" answer.
 // known is false when the set is UNKNOWN — an empty projectID, no database, or
 // a query failure with nothing cached — and true when the returned set is the
@@ -536,11 +568,17 @@ func (m *ModelResolver) List(ctx context.Context, projectID string) []modelObjec
 // collapses both cases to an empty slice, which is correct for the
 // /llm/v1/models surface.
 func (m *ModelResolver) list(ctx context.Context, projectID string) (models []modelObject, known bool) {
+	set, known := m.listSet(ctx, projectID)
+	return set.models, known
+}
+
+// listSet is list with the rows the models hide.
+func (m *ModelResolver) listSet(ctx context.Context, projectID string) (set modelSet, known bool) {
 	if projectID == "" {
-		return []modelObject{}, false
+		return modelSet{models: []modelObject{}}, false
 	}
 	if m.db == nil {
-		return []modelObject{}, false
+		return modelSet{models: []modelObject{}}, false
 	}
 
 	m.mu.RLock()
@@ -548,10 +586,10 @@ func (m *ModelResolver) list(ctx context.Context, projectID string) (models []mo
 	fresh := cached && m.now().Before(ent.expires)
 	m.mu.RUnlock()
 	if fresh {
-		return ent.models, true
+		return modelSet{models: ent.models, shadowed: ent.shadowed}, true
 	}
 
-	models, err := m.load(ctx, projectID)
+	set, err := m.load(ctx, projectID)
 	if err != nil {
 		// Serve a stale cached list on a transient failure rather than emptying
 		// the project's model surface. A list that a change event marked stale
@@ -562,26 +600,26 @@ func (m *ModelResolver) list(ctx context.Context, projectID string) (models []mo
 		if cached {
 			m.logger.WarnContext(ctx, "models: query failed; serving stale cached list",
 				"project_id", projectID, "err", err, "stale_count", len(ent.models))
-			return ent.models, true
+			return modelSet{models: ent.models, shadowed: ent.shadowed}, true
 		}
 		m.logger.WarnContext(ctx, "models: query failed and no cache; returning empty set",
 			"project_id", projectID, "err", err)
-		return []modelObject{}, false
+		return modelSet{models: []modelObject{}}, false
 	}
-	return models, true
+	return set, true
 }
 
 // load refreshes one project's list. Concurrent misses for a project share one
 // query. The result is stored only if no Flush ran while it was read.
-func (m *ModelResolver) load(ctx context.Context, projectID string) ([]modelObject, error) {
+func (m *ModelResolver) load(ctx context.Context, projectID string) (modelSet, error) {
 	m.mu.Lock()
 	if call, ok := m.loading[projectID]; ok {
 		m.mu.Unlock()
 		select {
 		case <-call.done:
-			return call.models, call.err
+			return call.set, call.err
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return modelSet{}, ctx.Err()
 		}
 	}
 	call := &modelsLoad{done: make(chan struct{})}
@@ -591,16 +629,16 @@ func (m *ModelResolver) load(ctx context.Context, projectID string) ([]modelObje
 
 	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelsLoadTimeout)
 	defer cancel()
-	call.models, call.err = m.query(qctx, projectID)
+	call.set, call.err = m.query(qctx, projectID)
 
 	m.mu.Lock()
 	delete(m.loading, projectID)
 	if call.err == nil && m.gen == startGen {
-		m.cache[projectID] = modelsCacheEntry{models: call.models, expires: m.now().Add(m.ttl)}
+		m.cache[projectID] = modelsCacheEntry{models: call.set.models, shadowed: call.set.shadowed, expires: m.now().Add(m.ttl)}
 	}
 	m.mu.Unlock()
 	close(call.done)
-	return call.models, call.err
+	return call.set, call.err
 }
 
 // Flush marks every cached model list stale and returns how many it marked. The
@@ -648,12 +686,12 @@ func (m *ModelResolver) Get(ctx context.Context, projectID, id string) (modelObj
 //
 // TENANT ISOLATION: publicProjectID is operator configuration, never request
 // data, and the public-scope read always carries sharedModelPredicate.
-func (m *ModelResolver) query(ctx context.Context, projectID string) ([]modelObject, error) {
+func (m *ModelResolver) query(ctx context.Context, projectID string) (modelSet, error) {
 	if m.db == nil {
-		return []modelObject{}, nil
+		return modelSet{models: []modelObject{}}, nil
 	}
 	if err := validateProjectID(projectID); err != nil {
-		return nil, err
+		return modelSet{}, err
 	}
 
 	// Read the credential rows BEFORE the model rows. A model row names its
@@ -661,29 +699,30 @@ func (m *ModelResolver) query(ctx context.Context, projectID string) ([]modelObj
 	// models until the titles can be looked up (issue #451).
 	ownCreds, err := m.credentialRefs(ctx, projectID, false)
 	if err != nil {
-		return nil, err
+		return modelSet{}, err
 	}
 
-	models := make([]modelObject, 0)
-	seen := make(map[string]struct{})
+	set := modelSet{models: make([]modelObject, 0), shadowed: make(map[string]string)}
+	// seen maps each name taken so far to the row that took it.
+	seen := make(map[string]string)
 
 	publicScope := m.publicProjectID != "" && m.publicProjectID != projectID
 	if !publicScope {
 		if err := m.queryScope(ctx, projectID, false, modelCredentialLookups{
 			projectLocal: []map[string]credentialRef{ownCreds},
 			personal:     []map[string]credentialRef{ownCreds},
-		}, &models, seen); err != nil {
-			return nil, err
+		}, &set, seen); err != nil {
+			return modelSet{}, err
 		}
-		return models, nil
+		return set, nil
 	}
 
 	if err := validateProjectID(m.publicProjectID); err != nil {
-		return nil, fmt.Errorf("public project id: %w", err)
+		return modelSet{}, fmt.Errorf("public project id: %w", err)
 	}
 	publicCreds, err := m.credentialRefs(ctx, m.publicProjectID, true)
 	if err != nil {
-		return nil, err
+		return modelSet{}, err
 	}
 	// A published model is a capability in the current platform. Its
 	// private:false link resolves against the model's owning public project,
@@ -693,7 +732,7 @@ func (m *ModelResolver) query(ctx context.Context, projectID string) ([]modelObj
 	// predicate only.
 	publicModelOwnerCreds, err := m.credentialRefs(ctx, m.publicProjectID, false)
 	if err != nil {
-		return nil, err
+		return modelSet{}, err
 	}
 
 	// The caller's own model row may link to a credential the platform
@@ -702,8 +741,8 @@ func (m *ModelResolver) query(ctx context.Context, projectID string) ([]modelObj
 	if err := m.queryScope(ctx, projectID, false, modelCredentialLookups{
 		projectLocal: []map[string]credentialRef{ownCreds, publicCreds},
 		personal:     []map[string]credentialRef{ownCreds, publicCreds},
-	}, &models, seen); err != nil {
-		return nil, err
+	}, &set, seen); err != nil {
+		return modelSet{}, err
 	}
 	// A public model's private:false link uses the model owner's credential.
 	// private:true retains the current platform's personal-project behavior and
@@ -720,15 +759,17 @@ func (m *ModelResolver) query(ctx context.Context, projectID string) ([]modelObj
 		personal:         []map[string]credentialRef{ownCreds, publicCreds},
 		modelOwnerAccess: true,
 		grantedTo:        projectID,
-	}, &models, seen); err != nil {
-		return nil, err
+	}, &set, seen); err != nil {
+		return modelSet{}, err
 	}
-	return models, nil
+	return set, nil
 }
 
 // queryScope reads one project's model rows, across every pair in
-// addressableModelSections, and appends the new ids to models, skipping any id
-// already in seen. sharedOnly adds the `shared = true` predicate and re-verifies
+// addressableModelSections, and appends the new ids to the set, skipping any id
+// already in seen (which maps each name taken to the row that took it). A row it
+// skips for that reason, or because an earlier row of the scope took the name,
+// is recorded in set.shadowed with the row that won (issue #4905). sharedOnly adds the `shared = true` predicate and re-verifies
 // every returned row against its own `shared` column.
 //
 // creds are the credential lookups to search for a row's ai_credentials link,
@@ -738,8 +779,8 @@ func (m *ModelResolver) queryScope(
 	scopeProjectID string,
 	sharedOnly bool,
 	creds modelCredentialLookups,
-	models *[]modelObject,
-	seen map[string]struct{},
+	set *modelSet,
+	seen map[string]string,
 ) error {
 	predicate := ""
 	if sharedOnly {
@@ -796,13 +837,17 @@ func (m *ModelResolver) queryScope(
 		}
 		if winner, dup := first[id]; dup {
 			dups = append(dups, duplicateName{name: id, winner: winner, loser: rowID})
+			// The row that holds the name for the whole project: the same
+			// row, unless an earlier scope took the name from this scope's first.
+			set.shadowed[rowID] = seen[id]
 			continue
 		}
 		first[id] = rowID
-		if _, dup := seen[id]; dup {
+		if winner, dup := seen[id]; dup {
+			set.shadowed[rowID] = winner
 			continue
 		}
-		seen[id] = struct{}{}
+		seen[id] = rowID
 		mo := modelObject{
 			ID:            id,
 			Object:        modelObjectType,
@@ -816,7 +861,7 @@ func (m *ModelResolver) queryScope(
 		// else the budget gate prices the wrong model and the provider gets a
 		// title it does not know.
 		m.applyCredentialLink(ctx, &mo, link, scopeProjectID, creds)
-		*models = append(*models, mo)
+		set.models = append(set.models, mo)
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterate model rows: %w", err)

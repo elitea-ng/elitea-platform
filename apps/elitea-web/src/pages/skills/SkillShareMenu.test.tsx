@@ -2,8 +2,10 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.msw';
 import { resetBackendCapabilitiesForTests } from '@/shared/config/backendCapabilities';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { server } from '@/test/setup';
 
 import { EditSkill } from './EditSkill';
@@ -79,5 +81,40 @@ describe('skill page Share and Copy link', () => {
     // The menu closes on the click; the "Copied!" label shows on the next open.
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(await screen.findByText('Copied!')).toBeInTheDocument();
+  });
+});
+
+// #4957: the version menu has a Fork that opens the dialog the agents use.
+describe('skill page Fork', () => {
+  it('opens the Fork dialog for the version on screen, and reads that version for the copy', async () => {
+    const reads: string[] = [];
+    server.use(
+      getPermissionListMockHandler([{ name: PERMISSIONS.applications.fork, enabled: true }]),
+      http.get(`${BASE}/elitea_core/skill_export_fork/prompt_lib/:projectId/:skillId/:versionId`, ({ request }) => {
+        reads.push(new URL(request.url).pathname);
+        return HttpResponse.json({ skills: [{ id: 'skill-1', name: 'Reviewer', import_uuid: 'u', versions: [{ name: 'base', instructions: 'x' }] }] });
+      }),
+    );
+    window.history.pushState({}, '', '/skills/all/skill-1/v2');
+    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/v2');
+    await screen.findByTestId('skill-name-input');
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Fork' }));
+
+    expect(await screen.findByTestId('fork-skill-files-note')).toBeInTheDocument();
+    await waitFor(() => expect(reads).toHaveLength(1));
+    expect(reads[0]).toMatch(/\/skill_export_fork\/prompt_lib\/[^/]+\/skill-1\/v2$/);
+  });
+
+  it('offers no Fork to a caller without the fork permission', async () => {
+    server.use(getPermissionListMockHandler([]));
+    window.history.pushState({}, '', '/skills/all/skill-1/v2');
+    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/v2');
+    await screen.findByTestId('skill-name-input');
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    await screen.findByText('Copy link');
+    expect(screen.queryByRole('menuitem', { name: 'Fork' })).not.toBeInTheDocument();
   });
 });

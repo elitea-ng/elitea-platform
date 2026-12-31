@@ -13,6 +13,8 @@ Files of a project are encrypted under a key of that project, and the project ke
 | Google Cloud KMS | `gcpkms` | A symmetric Cloud KMS key | The pod's Google service account |
 | Azure Key Vault | `azurekv` | An RSA key of a vault | The pod's managed identity |
 
+The AWS, Google Cloud and Azure roots were tested against fakes of the cloud services and against the same conformance tests as the other roots, and the Transit root against a real OpenBao server in CI. They were not tested against a real cloud account. Try them in a test project of yours, and move the keys of a real installation only after a dry run (`--dry-run`) has shown the key you mean.
+
 Everything here is off unless you configure it. With nothing set, the ring is the root and nothing changes. The root wraps and opens project keys only. It never sees a file, and a file is not sent to it.
 
 ## What every provider does

@@ -104,6 +104,13 @@ func scanSkillRow(row pgx.Row, projectID string) (skills.Skill, error) {
 	return sk, nil
 }
 
+// List returns one row per skill and carries ONLY the base version in it:
+// `versions` is `[base]` and `version_details` is the base, whatever other
+// versions the skill has. That is the contract of the list (#4830), not a gap.
+// The web list, the Pi extension's listSkills and the chat menus read the base
+// from the row, and a list of every version would need a query per row or the
+// instructions of every version in one page. The skill's other versions come
+// from Get (getSkillWithVersions), which returns them all.
 func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.ListParams) (skills.ListResponse, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {

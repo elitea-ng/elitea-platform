@@ -928,7 +928,13 @@ async fn the_milestone_tools_are_classified_like_the_issue_tools() {
         let tool = rig.tool(name);
         assert!(!tool.is_read_only(), "{name}");
         assert!(!tool.is_concurrency_safe(), "{name}");
-        assert_eq!(declared_category("github", name), None, "{name}");
+        // Declared `write` (ADR-0080 S5b): the category an undeclared tool
+        // had, now stated.
+        assert_eq!(
+            declared_category("github", name),
+            Some(ToolCategory::Write),
+            "{name}"
+        );
         assert_eq!(
             tool_category("github", None, name),
             ToolCategory::Write,

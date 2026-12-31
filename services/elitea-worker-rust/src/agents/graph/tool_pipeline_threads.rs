@@ -275,7 +275,11 @@ impl AdmittedToolPipeline {
     }
 }
 
-/// Maximum dynamic fan-out thread entries retained in one member's registry.
+/// Maximum dynamic fan-out thread entries retained in one member's registry
+/// at the same time. With a run budget attached, an entry whose thread is no
+/// longer live in the run (its visit finished) is dropped before the next
+/// admission, so a loop around a Map is bounded by the visit, not by the
+/// number of rounds; the run's step limit bounds the rounds themselves.
 const MAX_DYNAMIC_FANOUT_CHILDREN: usize = 1024;
 
 fn valid_dynamic_parent_thread(parent_thread: &str) -> bool {
@@ -464,6 +468,25 @@ impl ToolPipelineThreads {
             .dynamic_fanout_children
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(budget) = &self.run_budget {
+            // Map children of an earlier visit hold no lease any more and can
+            // send no further event; a child still live (running or parked)
+            // keeps its entry, so a resumed visit counts what it counted.
+            // Only `m1:` threads are judged: they are leased before they are
+            // registered, while the other edges (a `p1:` branch, a nested
+            // tool pipeline) are not all in the ledger.
+            let live = |thread: &str| {
+                !thread.starts_with("m1:")
+                    || budget.contains_thread(thread)
+                    || thread
+                        .split_once('/')
+                        .is_some_and(|(base, _)| budget.contains_thread(base))
+            };
+            map.retain(|parent, set| {
+                set.retain(|child| live(child));
+                live(parent) && !set.is_empty()
+            });
+        }
         let current_total: usize = map.values().map(BTreeSet::len).sum();
         let new_count = valid_children
             .iter()

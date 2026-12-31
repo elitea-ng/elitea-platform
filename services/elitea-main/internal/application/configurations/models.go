@@ -81,6 +81,11 @@ type CurrentModelCatalogItem struct {
 	CachedInputCostPer1MTokens *json.Number `json:"cached_input_cost_per_1m_tokens,omitempty"`
 	Currency                   *string      `json:"currency,omitempty"`
 
+	// ShadowedBy is set when another row carries this item's name and the
+	// gateway uses that row, never this one (model_shadowing.go, issue 4905).
+	// Absent otherwise, and absent when the gateway did not say.
+	ShadowedBy *ModelShadow `json:"shadowed_by,omitempty"`
+
 	// Grant is the row's platform GRANT SCOPE, read off its `data` object by
 	// the adapter (model_grant.go). It never reaches the wire: it is the rule
 	// that decides whether a catalogue row is offered to the caller at all,

@@ -180,8 +180,20 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
                 tokio_stream::wrappers::TcpListenerStream::new(listener),
                 async move {
                     shutdown.await;
+                    // One log pair per stop (#4879): the stop and what it cost.
+                    // `jobs_aborted` is the number of runs this stop ends; each
+                    // one is read by the worker as a failed run.
+                    tracing::info!(
+                        event = "sandbox_shutdown_started",
+                        "Stopping the sandbox listener"
+                    );
                     // Abort and join owned jobs before listener shutdown completes.
-                    shutdown_owners.shutdown().await;
+                    let jobs_aborted = shutdown_owners.shutdown().await;
+                    tracing::info!(
+                        event = "sandbox_shutdown_finished",
+                        jobs_aborted,
+                        "Owned sandbox jobs stopped"
+                    );
                 },
             );
         // Both futures are owned by the listener. Shutdown drops recovery; its

@@ -1,0 +1,183 @@
+package objectkeys
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
+)
+
+func lookup(value string, set bool) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		if name != ModeEnv {
+			return "", false
+		}
+		return value, set
+	}
+}
+
+func TestModeFromEnv(t *testing.T) {
+	for value, want := range map[string]Mode{"": ModeOff, "off": ModeOff, "on": ModeOn} {
+		got, err := ModeFromEnv(lookup(value, value != ""))
+		require.NoError(t, err, value)
+		require.Equal(t, want, got, value)
+	}
+	got, err := ModeFromEnv(lookup("", false))
+	require.NoError(t, err)
+	require.Equal(t, ModeOff, got, "unset is off")
+	for _, value := range []string{"On", "ON", "true", "1", "strict", "yes", " on", "off "} {
+		_, err := ModeFromEnv(lookup(value, true))
+		require.Error(t, err, "%q must stop the start, not read as off", value)
+		require.Contains(t, err.Error(), ModeEnv)
+	}
+}
+
+// startDB answers the sample query of the start check from memory: one group
+// per entry, with the sampled rows and the number of rows of the group.
+type startDB struct {
+	groups  []startGroup
+	missing bool // the table does not exist
+	queries int
+}
+
+type startGroup struct {
+	provider, rootKey string
+	total             int64
+	samples           []storedKey
+}
+
+type storedKey struct {
+	project  objectids.ProjectID
+	version  int32
+	envelope []byte
+}
+
+// censusRows answers the sample query of the start check from memory.
+type censusRows struct {
+	rows [][]any
+	at   int
+}
+
+func (r *censusRows) Close()                                       {}
+func (r *censusRows) Err() error                                   { return nil }
+func (r *censusRows) CommandTag() pgconn.CommandTag                { return pgconn.CommandTag{} }
+func (r *censusRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
+func (r *censusRows) Conn() *pgx.Conn                              { return nil }
+func (r *censusRows) RawValues() [][]byte                          { return nil }
+func (r *censusRows) Values() ([]any, error)                       { return r.rows[r.at-1], nil }
+func (r *censusRows) Next() bool {
+	r.at++
+	return r.at <= len(r.rows)
+}
+
+func (r *censusRows) Scan(dest ...any) error {
+	for i, v := range r.rows[r.at-1] {
+		switch d := dest[i].(type) {
+		case *string:
+			*d = v.(string)
+		case *int32:
+			*d = v.(int32)
+		case *int64:
+			*d = v.(int64)
+		case *[]byte:
+			*d = v.([]byte)
+		}
+	}
+	return nil
+}
+
+func (d *startDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	d.queries++
+	if d.missing {
+		return nil, &pgconn.PgError{Code: "42P01"}
+	}
+	var out [][]any
+	for _, g := range d.groups {
+		for _, k := range g.samples {
+			out = append(out, []any{g.provider, g.rootKey, k.project.String(), k.version, k.envelope, g.total})
+		}
+	}
+	return &censusRows{rows: out}, nil
+}
+
+// wrappedBy gives a stored key wrapped by the ring of seed, and the id it names.
+func wrappedBy(t *testing.T, seed byte, p objectids.ProjectID) (string, storedKey, *RingRoot) {
+	t.Helper()
+	root := ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(seed)))
+	ref := objcrypt.KeyRef{Project: p, Version: 1}
+	wrapped, err := root.Wrap(context.Background(), ref, vaultsealtest.Raw(9))
+	require.NoError(t, err)
+	return wrapped.RootKeyID, storedKey{project: p, version: 1, envelope: wrapped.Ciphertext}, root
+}
+
+func TestCheckStart(t *testing.T) {
+	ctx := context.Background()
+	p := project(1)
+	kid, stored, root := wrappedBy(t, 1, p)
+	roots := map[string]objcrypt.RootWrapper{ProviderRing: root}
+	withKey := func() *startDB {
+		return &startDB{groups: []startGroup{{provider: ProviderRing, rootKey: kid, total: 1, samples: []storedKey{stored}}}}
+	}
+
+	t.Run("off with no key starts", func(t *testing.T) {
+		requireStarts(t, &startDB{}, ModeOff, roots)
+	})
+	t.Run("on with no key starts", func(t *testing.T) {
+		requireStarts(t, &startDB{}, ModeOn, roots)
+	})
+	t.Run("off with a key starts, and says how many keys there are", func(t *testing.T) {
+		result, err := CheckStart(ctx, withKey(), ModeOff, roots)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, result.Keys)
+		require.Equal(t, 1, result.Opened)
+	})
+	t.Run("off with a key still refuses a root that cannot open it", func(t *testing.T) {
+		other := map[string]objcrypt.RootWrapper{ProviderRing: ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))}
+		_, err := CheckStart(ctx, withKey(), ModeOff, other)
+		require.ErrorIs(t, err, ErrCannotOpen)
+		_, err = CheckStart(ctx, withKey(), ModeOff, nil)
+		require.ErrorIs(t, err, ErrProvider)
+	})
+	t.Run("on with a key the root holds starts", func(t *testing.T) {
+		requireStarts(t, withKey(), ModeOn, roots)
+	})
+	t.Run("a root that lacks the root key id is refused", func(t *testing.T) {
+		other := map[string]objcrypt.RootWrapper{ProviderRing: ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))}
+		_, err := CheckStart(ctx, withKey(), ModeOn, other)
+		require.ErrorIs(t, err, ErrCannotOpen)
+		require.Contains(t, err.Error(), kid)
+	})
+	t.Run("rows of a provider that has no root here are refused", func(t *testing.T) {
+		db := withKey()
+		db.groups = append(db.groups, startGroup{provider: "transit", rootKey: "transit:v1", total: 1, samples: []storedKey{stored}})
+		_, err := CheckStart(ctx, db, ModeOn, roots)
+		require.ErrorIs(t, err, ErrProvider)
+	})
+	t.Run("a table that does not exist has no key", func(t *testing.T) {
+		requireStarts(t, &startDB{missing: true}, ModeOff, roots)
+	})
+	t.Run("a setting that is neither off nor on is refused", func(t *testing.T) {
+		_, err := CheckStart(ctx, &startDB{}, Mode("strict"), roots)
+		require.Error(t, err)
+	})
+	t.Run("the error never carries the key", func(t *testing.T) {
+		other := map[string]objcrypt.RootWrapper{ProviderRing: ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))}
+		_, err := CheckStart(ctx, withKey(), ModeOn, other)
+		require.NotContains(t, err.Error(), string(vaultsealtest.Raw(9)))
+		require.NotContains(t, err.Error(), string(stored.envelope))
+	})
+}
+
+// requireStarts checks that CheckStart lets the process start.
+func requireStarts(t *testing.T, db CensusDB, mode Mode, roots map[string]objcrypt.RootWrapper) {
+	t.Helper()
+	_, err := CheckStart(context.Background(), db, mode, roots)
+	require.NoError(t, err)
+}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
 
 // fakeStore is a minimal in-memory storage.ObjectStore double. Only Put,
@@ -43,6 +44,14 @@ type fakeStore struct {
 	// native-multipart branch; every other test in this package relies on
 	// the false default, unchanged from before S16.
 	multipart bool
+	// privateContent, when true, makes the store answer as the encrypting store
+	// does for private content: no presigned address and no client multipart
+	// upload for any object (CapabilitiesFor), and a part or a completion of an
+	// upload that was started before is refused with multipart_not_available.
+	privateContent bool
+	// readFailure, when set, makes the body of every Get fail with it on its first
+	// read: a file that does not authenticate, or a lost connection.
+	readFailure error
 	// nextUploadNum generates deterministic, unique upload ids —
 	// Date.now()/math/rand are unnecessary here and a counter keeps test
 	// output stable.
@@ -229,8 +238,16 @@ func (s *fakeStore) Get(_ context.Context, ref storage.ObjectRef, rng *storage.B
 		data = data[start:end]
 		info.Size = int64(len(data))
 	}
+	if s.readFailure != nil {
+		return io.NopCloser(failingBody{s.readFailure}), info, nil
+	}
 	return io.NopCloser(bytes.NewReader(data)), info, nil
 }
+
+// failingBody fails on its first read.
+type failingBody struct{ err error }
+
+func (b failingBody) Read([]byte) (int, error) { return 0, b.err }
 
 func (s *fakeStore) Stat(_ context.Context, ref storage.ObjectRef) (storage.ObjectInfo, error) {
 	s.mu.Lock()
@@ -351,6 +368,9 @@ func (s *fakeStore) StartMultipart(_ context.Context, _ storage.ObjectRef, opts 
 }
 
 func (s *fakeStore) PresignPart(_ context.Context, ref storage.ObjectRef, id storage.UploadID, part int32, _ time.Duration) (string, error) {
+	if s.privateContent {
+		return "", encstore.ErrMultipartNotAvailable
+	}
 	if !s.multipart {
 		return "", storage.ErrNotSupported
 	}
@@ -367,6 +387,9 @@ func (s *fakeStore) PresignPart(_ context.Context, ref storage.ObjectRef, id sto
 // actually has on record for that part, which this fake previously ignored
 // entirely (the ETag field was accepted but never checked).
 func (s *fakeStore) CompleteMultipart(_ context.Context, ref storage.ObjectRef, id storage.UploadID, parts []storage.Part) (storage.ObjectInfo, error) {
+	if s.privateContent {
+		return storage.ObjectInfo{}, encstore.ErrMultipartNotAvailable
+	}
 	if !s.multipart {
 		return storage.ObjectInfo{}, storage.ErrNotSupported
 	}
@@ -428,4 +451,14 @@ func (s *fakeStore) Capabilities() storage.Capabilities {
 	return storage.Capabilities{Presign: s.presign, NativeMultipart: s.multipart}
 }
 
+// CapabilitiesFor is what the encrypting store answers for private content.
+func (s *fakeStore) CapabilitiesFor(storage.ObjectRef) storage.Capabilities {
+	caps := s.Capabilities()
+	if s.privateContent {
+		caps.Presign, caps.NativeMultipart = false, false
+	}
+	return caps
+}
+
 var _ storage.ObjectStore = (*fakeStore)(nil)
+var _ storage.RefCapabilities = (*fakeStore)(nil)

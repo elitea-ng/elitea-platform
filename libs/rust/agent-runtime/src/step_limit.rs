@@ -46,6 +46,16 @@ pub const CONTINUE_TIMEOUT: Duration = Duration::from_mins(10);
 /// The note a turn that stopped at its limit carries.
 pub const STEP_LIMIT_REACHED: &str = "step_limit_reached";
 
+/// The note a turn carries when its last permitted step was an answer
+/// without tools (#4929). It is not `STEP_LIMIT_REACHED`: that note makes an
+/// unattended run chain a next turn, and this turn is complete.
+pub const STEP_LIMIT_ANSWERED: &str = "step_limit_answered";
+
+/// What the last permitted step asks of the model: no tool, an answer from
+/// what the run has found, and an honest word on what is missing.
+pub const ANSWER_INSTRUCTION: &str = "You have used all the steps you were given for tools. \
+Do not call any tool now. Answer with what you have found so far, and say plainly what is still missing.";
+
 /// How much of the agent's last text the question shows.
 pub const DETAIL_CHARS: usize = 300;
 

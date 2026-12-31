@@ -755,11 +755,12 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-rust.yml` | `code-runner` |
 | `ci-doc-extractor.yml` | `extractor` |
 | `ci-deepwiki-engine.yml` | `serde-order`, `engine` (with the Go host against the binary) |
-| `ci-mock-llm.yml` | `unit` |
+| `ci-mock-llm.yml` | `unit`, `loadgen` (`tools/loadgen`: vet, race tests, lint, with `GOWORK=off`) |
 | `ci-code-runner-adapters.yml` | `adapters` (Deno from `denoland/setup-deno`) |
 | `ci-deepwiki-conformance.yml` | `fixtures` |
 | `ci-web.yml` | `storybook`, `desktop-journeys` (Chromium from the image's `/ms-playwright`; a hosted run installs it) |
 | `ci-governed-scale.yml` | `scale` (PostgreSQL and NATS as processes) |
+| `ci-mock-llm-capacity.yml` | `capacity` (by hand: 1,200 mock streams, one process and replicas) |
 | `ci-web-mutation.yml`, `codeql.yml`, `docs-pages.yml` | `mutation-spotcheck`, `analyze` (Node and `file(1)` installed per leg; see Security scanners), `build-and-deploy` |
 | `publish.yml`, `release-retention.yml`, `ci-image-cleanup.yml` | `release`, `prune`; `admin`, `prune`; `prune`, `actions-cache` |
 | `desktop-package.yml` | `linux` (the AppImage and the `.deb`: the image has the Tauri build libraries and xvfb; no FUSE, so linuxdeploy runs extracted; appimagetool's `file(1)`, which the image lacks, comes from Ubuntu noble's packages pinned by SHA-256 and unpacked in the job) |
@@ -892,9 +893,10 @@ come from the pinned Playwright container.
 
 ### The standalone lanes on the pool
 
-The same workflow runs five standalone-stack lanes natively as `E2E native (<lane>)`: chat-stream-rust (three
-shards, the compose lane's weights `61:16:33`), deepwiki-stack, index-stream-rust, native-client-conformance
-and handoff-journey. They run `deploy/scripts/standalone-stack.sh` with `E2E_STACK=native` over
+The same workflow runs six standalone-stack lanes natively as `E2E native (<lane>)`: chat-stream-rust (three
+shards, the compose lane's weights `61:16:33`), deepwiki-stack, index-stream-rust, native-client-conformance,
+handoff-journey and loadgen-seed (the seed of the load test, `deploy/scripts/loadgen-seed.sh`; it has no compose
+counterpart). They run `deploy/scripts/standalone-stack.sh` with `E2E_STACK=native` over
 `deploy/native/standalone-full.mjs`, the standalone-full compose file plus the Rust agent overlay as a native
 table. That table also carries the deltas of the conformance and handoff overlays. The lanes need both build
 jobs. `native-build` builds the Go binaries and web bundles, now including `elitea-scheduler`,
@@ -952,6 +954,7 @@ Pinned parallelism per lane:
 | index-stream-rust | Playwright | 1 worker (`index-stream-e2e.sh --workers 1`) |
 | native-client-conformance | `go test` | one run against the one stack |
 | handoff-journey | `cargo test` | `--test-threads=1` (`handoff-live.sh`) |
+| loadgen-seed | `loadgen seed` | one seed run and its repeat against the one stack |
 
 Where these lanes run, `ci-web-e2e.yml`'s compose versions stand down on a pull request. They come back as the
 image smoke when `reaches-images` says the change touches what only images prove. That now includes the

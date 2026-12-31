@@ -20,7 +20,7 @@ export const MuiToggleButton: EliteaComponents['MuiToggleButton'] = {
       justifyContent: 'center',
       marginLeft: 0,
       // The height of a button beside it, in each density: the padding alone
-      // gives about 25px in comfortable and 23px in compact.
+      // gives 26px in comfortable and 24px in compact.
       minHeight: sizeRem(28),
       padding: theme.spacing(0.5, 1),
       textTransform: 'none',

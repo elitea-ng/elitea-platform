@@ -96,7 +96,10 @@ func (c suspensionCancel) set() string {
 //   - platform: every runtime job (agent, index, toolkit, validation).
 //   - project: every job whose resource or projection project is the one.
 //   - agent: every agent job admitted for that agent of that project
-//     (agent_execution_jobs.application_id, written at admission since 0194).
+//     (agent_execution_jobs.application_id, written at admission since 0194),
+//     and every run that holds the agent as a sub-agent
+//     (execution_nested_agents, written at admission and at an orchestrator
+//     launch since 0460): the whole run stops, not only the sub-agent.
 //   - toolkit_type: every job whose recorded toolkit types
 //     (execution_jobs.toolkit_types, written at admission since 0201)
 //     contain the canonical key: an agent run whose frozen toolkit set (its
@@ -116,11 +119,20 @@ WHERE ` + cancellableJobPredicate, nil, true
 WHERE (j.resource_project_id = $1::uuid OR j.projection_project_id = $1::uuid)
   AND ` + cancellableJobPredicate, []any{target.ProjectID}, true
 	case safety.ScopeAgent:
+		// A retirement (cancelUntyped) ends the runs of the agent itself; a
+		// suspension also ends the runs that hold it as a sub-agent.
+		nested := ""
+		if cancel == cancelForSuspension {
+			nested = `
+       OR EXISTS (SELECT 1 FROM elitea_runtime.execution_nested_agents AS n
+                  WHERE n.execution_id = j.execution_id AND n.generation = j.generation
+                    AND n.project_id = $1::uuid AND n.application_id = $2::uuid)`
+		}
 		return `UPDATE elitea_runtime.execution_jobs AS j SET ` + set + `
-FROM elitea_runtime.agent_execution_jobs AS a
-WHERE a.execution_id = j.execution_id AND a.generation = j.generation
-  AND a.application_id = $2::uuid
-  AND j.resource_project_id = $1::uuid
+WHERE j.resource_project_id = $1::uuid
+  AND (EXISTS (SELECT 1 FROM elitea_runtime.agent_execution_jobs AS a
+               WHERE a.execution_id = j.execution_id AND a.generation = j.generation
+                 AND a.application_id = $2::uuid)` + nested + `)
   AND ` + cancellableJobPredicate, []any{target.ProjectID, target.ApplicationID}, true
 	case safety.ScopeToolkitType:
 		key := guardrails.CanonicalKey(target.ToolkitType)

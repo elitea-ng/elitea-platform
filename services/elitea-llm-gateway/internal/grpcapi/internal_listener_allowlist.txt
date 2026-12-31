@@ -56,6 +56,7 @@ grpc | gateway | /elitea.gateway.v1.GatewayService/ListProviderVoices | write | 
 grpc | gateway | /elitea.gateway.v1.GatewayService/MeteredAdmit | write | workload | elitea-main (GATEWAY_GRPC_CLIENTS): admits a metered tool operation; reserves budget (metering data)
 grpc | gateway | /elitea.gateway.v1.GatewayService/MeteredSettle | write | workload | elitea-main (GATEWAY_GRPC_CLIENTS): bills a metered tool operation (metering data)
 grpc | gateway | /elitea.gateway.v1.GatewayService/GovernanceStatus | read | workload | elitea-main (GATEWAY_GRPC_CLIENTS): reports which governance rules are in force; changes nothing
+grpc | gateway | /elitea.gateway.v1.GatewayService/ResolveModelRows | read | workload | elitea-main (GATEWAY_GRPC_CLIENTS): says which of the named model rows lose their name to another row (#4905); reads rows, changes nothing
 
 # --- the /llm chi router (api.NewRouterWithLog), reached only through the -------
 # GatewayService RPCs above, never on a listener of its own. The patterns are

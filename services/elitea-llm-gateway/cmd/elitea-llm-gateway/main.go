@@ -52,6 +52,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/governance"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/grpcapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
@@ -682,7 +683,14 @@ func main() {
 	// same one the HTTP listener used to mount; GatewayService runs it in
 	// process, so every gate and the request log above still apply. The HTTP
 	// mux keeps /healthz, /readyz and /metrics and nothing else.
-	gatewayGRPC, err := newGatewayGRPC(cfg, api.NewRouterWithLog(handler, requestLogger), governanceStatus, signalPublisher, logger)
+	// ResolveModelRows reads the same resolver GET /llm/v1/models reads. A nil
+	// *ModelResolver must not become a non-nil interface, so it is passed only
+	// when there is a database.
+	var modelRows grpcapi.ModelRows
+	if modelResolver != nil {
+		modelRows = modelResolver
+	}
+	gatewayGRPC, err := newGatewayGRPC(cfg, api.NewRouterWithLog(handler, requestLogger), governanceStatus, modelRows, signalPublisher, logger)
 	if err != nil {
 		slog.Error("FATAL: refusing to start: the GatewayService gRPC listener cannot be built", "err", err)
 		os.Exit(1)

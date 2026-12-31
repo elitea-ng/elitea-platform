@@ -1554,6 +1554,23 @@ impl Build {
         Ok(())
     }
 
+    /// Whether a wiki is published under this build's source: what a publish
+    /// of this build would replace.
+    ///
+    /// # Errors
+    ///
+    /// [`StorageError::Database`].
+    pub async fn wiki_is_published(&self) -> Result<bool> {
+        let published: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM wikis WHERE project_id = $1 AND wiki_id = $2)",
+        )
+        .bind(self.key.project_id())
+        .bind(self.key.wiki_id())
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(published)
+    }
+
     /// Publish the build as the wiki's live index, in one transaction (see
     /// the module documentation), and remove the build.
     ///

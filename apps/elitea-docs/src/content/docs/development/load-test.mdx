@@ -1,0 +1,120 @@
+---
+title: "Load test building blocks"
+description: "The load mode of the mock model and `loadgen seed`, which fills a disposable test installation with 5,000 users: what they are, how to run them at a small size, and what they refuse."
+---
+
+The load test of the execution plane needs two things that are not part of the product: a model that answers the way a load test needs, and thousands of users, projects, agents and conversations to work on. This page describes both. The driver, the profile, the report and the workflow that run the test are a later step and are not described here.
+
+Everything on this page is **test tooling**. None of it is built into a shipped image, and none of it changes product behaviour.
+
+## The mock model's load mode
+
+`deploy/mock-llm/server.py` is the deterministic, offline model every end-to-end stack points at. With `MOCK_LLM_LOAD=1` it answers chat completions in a shape a load test can reason about. With the variable unset, or set to anything but `1`, nothing changes: every other mode, its journal and its tests behave as before.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MOCK_LLM_LOAD` | off | `1` switches the load mode on. |
+| `MOCK_LLM_LOAD_TOKENS_PER_SECOND` | `50` | Tokens per second of a streamed answer, one SSE chunk per token. |
+| `MOCK_LLM_LOAD_TURN_SECONDS` | `10` | How long a text answer takes. The number of runs held at the same time is the rate of new runs times this. |
+| `MOCK_LLM_LOAD_TOOL_EVERY` | `3` | Every Nth new turn is a call to the toolkit route `/tool/status` instead of text, followed by text once the tool result comes back. `0` turns the tool calls off. |
+
+In load mode:
+
+- A turn is a paced stream. The pacing is measured from the start of the stream, so the time the writes take does not stretch it.
+- A tool turn is only made when the request offers the status tool (the function `mock_tool_status`, or a name that ends with it). A request without it gets text, so a missing toolkit does not turn a run into an error.
+- Nothing is written to the journals, so memory stays flat with a thousand streams open. `GET /__stats` reports the counters instead: `requests`, `open_streams`, `peak_open_streams`, `text_turns`, `tool_turns`, `completed_streams` and `aborted_streams`. `DELETE /__stats` empties them.
+- The mock is stateless in load mode. Which turn is a tool call comes from a counter of the process, so several replicas behind one address keep the same mix.
+
+### One process or several
+
+The mock is a Python server with a thread per connection. `deploy/mock-llm/capacity-check.mjs` holds a given number of streams at once and reports the rate each stream received against the rate it was promised, the time to the first token, and the CPU and memory of each server process:
+
+```bash
+MOCK_LLM_LOAD=1 python3 deploy/mock-llm/server.py &
+node deploy/mock-llm/capacity-check.mjs --url http://127.0.0.1:8090 --pid $! --streams 1200
+```
+
+Several replicas take `--url` and `--pid` as comma separated lists, and the streams are dealt out to them in turn. The workflow `ci-mock-llm-capacity.yml` (started by hand) runs the check against one process and then against several, and writes both results to the job summary.
+
+Measured with 1,200 streams of 50 tokens per second for 10 seconds, on a runner of the self-hosted pool, Python 3.12 (the numbers move a little from run to run):
+
+| Mock processes | Streams that ended | Most streams open at the same time | Median rate (tokens/s) | Slowest 5% (tokens/s) | Streams that reached 90% of the promised rate | CPU of the busiest process, averaged over the streaming time | CPU of the busiest process, busiest window of 0.5 s or more | Largest process (memory) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1,200 | 935 | 47.9 | 24.2 | 55% | 137% | 223% | 53 MiB |
+| 5 | 1,200 | 1,200 | 49.0 | 48.8 | 100% | 45% | 50% | 32 MiB |
+
+Read it this way: every stream of the single process ended, but the process never had more than 935 of them open at once, and only 55% of the streams reached 90% of the promised rate. With five processes all 1,200 streams were open together and every one of them got the promised rate. **A profile that holds 1,200 streams runs five replicas of the mock.**
+
+A CPU figure above 100% is possible for one Python process, because the threads release the interpreter lock while they write to sockets, but it does not mean the process used several cores for Python code. The figure is the CPU time of the process between two readings, divided by the time between them; readings less than half a second apart are merged into the next one, because a late timer followed at once by the next one would otherwise give a very short interval and an inflated value.
+
+## `loadgen seed`
+
+`tools/loadgen` is a Go module of its own: standard library only, outside `go.work`, always built with `GOWORK=off`. `loadgen seed` fills a test installation through the product's own public routes:
+
+| What | Full set | `--scale 0.01` |
+| --- | --- | --- |
+| Users | 5,000 | 50 |
+| Team projects | 500 | 5 |
+| Agents (each bound to the mock model) | 200 | 2 |
+| Conversations per user | 20 | 20 (set `--conversations-per-user` for fewer) |
+
+It signs every user in the way a browser does, through the installation's OpenID Connect login. That works only with the **test identity provider** of the standalone stack, which asks for a subject and signs in whatever name is typed. Then, as the users:
+
+1. the administrator publishes the mock as a platform credential and a platform model, so every agent resolves it without a model of the user's own;
+2. the administrator creates the team projects and the agents (an agent's version names the platform model);
+3. each user gets a personal access token, the user's personal project is awaited, and the conversations are created with the token;
+4. the administrator adds each user to a team project.
+
+`--seed N` makes every name and every client id reproducible: the same seed gives the same names on any installation, another seed gives another set that can live beside it. Ids that the platform assigns are GUIDs, like every id of the platform; the tool refuses an answer that names an id in another form.
+
+### It is idempotent
+
+A second run with the same seed makes nothing. Projects and agents are found again by name, conversations by their client request id (the platform answers the conversation it already made), and users by the token in the manifest. A token that stopped working is replaced by a new sign-in. Keep the manifest: without it the next run signs the users in again and mints new tokens.
+
+### How long the full set takes
+
+The full set (5,000 users, 500 projects, 200 agents, 20 conversations per user: 100,000 conversations) was seeded in one run on a runner of the self-hosted pool, with 16 users at the same time: **2 h 37 min (9,453 s)** on the native standalone stack, 149,417 requests, no answer that asked for a retry (no 429, no 502/503/504, no broken connection). The second run with the same seed made nothing and took 38 s; the check script then found the manifest and the installation as expected. It does **not** fit in two hours, and more workers do not change that, because the time is not spent by the seed:
+
+| Step per new user (500-user run, 16 at the same time) | Average time |
+| --- | --- |
+| Sign-in through the test identity provider | 3.1 s |
+| Waiting for the user's personal project to exist | 7.3 s (2.7 reads) |
+| Minting the token | 9 ms |
+| All 20 conversations | 0.2 s (10 ms each) |
+
+The installation creates one personal project per new user when that user first signs in, and it did so at fewer than one user per second at the start and more slowly the more projects existed: the first 250 users took 5.3 minutes, the last 250 took 10.7 minutes. Two things of the installation show in the runs:
+
+- **Sign-in starts are limited per client address** (120 a minute). The seed runs from one address. At 32 users at the same time the installation answered `429` to a sign-in start, and the seed, which does not retry a sign-in, stopped and said so. The seed now spaces the sign-ins (`--sign-ins-per-minute`, 100 by default, 0 switches it off), so it stays under the limit.
+- **Sign-in and the personal project are the cost.** Together they are 10.4 s of the 10.6 s a new user takes, and the rate falls as the number of projects grows. The seed cannot make it faster; a smaller set is the way to a shorter run. At `--scale 0.05` with 20 conversations per user (250 users, 5,000 conversations) a run takes about 3 minutes, at `--scale 0.2` (1,000 users) about 20 minutes.
+
+### What it refuses
+
+It writes thousands of rows, so it refuses anything that is not clearly a disposable test installation:
+
+- there is no default target: `--base-url` is always typed;
+- `--disposable-test-installation=<host:port>` is the explicit statement, and it must equal the host of `--base-url`;
+- the installation must answer with the test identity provider's sign-in page. A real single sign-on has no such page, so the tool cannot be used against one even by mistake;
+- all three are checked before the first write. `--dry-run` checks them and prints the plan.
+
+### What it writes, and what it never prints
+
+The manifest (`--manifest`, default `loadgen-manifest.json`) holds, for the load profile, the model, the projects, the agents and, for each user, the address, the ids, the personal access token and the conversation ids. It is written with mode `0600`, replaced atomically, and holds no address of the installation: the profile takes its target from a variable. Tokens are never printed, never put in an error, and nothing in the tool reads a password or a key from you.
+
+### Run it at a small size
+
+```bash
+deploy/scripts/loadgen-seed.sh run
+```
+
+brings up a standalone stack, proves the refusal, seeds at `--scale 0.01`, seeds again, checks that the second run made nothing and that the manifest matches the counts and what the installation holds, prints the time of both runs and takes the stack down (`run --keep` leaves it up). `LOADGEN_SCALE=1` runs the full set. Against a stack you already have:
+
+```bash
+cd tools/loadgen && GOWORK=off go build -o /tmp/loadgen .
+/tmp/loadgen seed --base-url http://localhost:8080 --disposable-test-installation localhost:8080 \
+  --admin-email <the administrator of the test identity provider> --model-api-base <where the gateway reaches the mock> \
+  --seed 7 --scale 0.01 --manifest /tmp/loadgen-manifest.json
+```
+
+The tests of the module (`GOWORK=off go test ./...` in `tools/loadgen`) run against a fake installation and run in `ci-mock-llm.yml` with the mock's own tests.
+
+{/* source: deploy/mock-llm/server.py (load mode), deploy/mock-llm/capacity-check.mjs, tools/loadgen/internal/seed/guard.go, deploy/scripts/loadgen-seed.sh */}
