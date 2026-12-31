@@ -203,7 +203,11 @@ func TestAWriteThatRacesTheDeleteOfTheProjectMakesNoKey(t *testing.T) {
 		require.NoError(t, tx.Commit(ctx))
 		require.NoError(t, <-done)
 		require.Equal(t, 1, countKeys(t, db.Pool, p), "the key stays until the last step of the delete destroys it")
-		_, err = store.ForRead(ctx, p, 1)
+		// A replica that has no cached key reads it from the table, and the table
+		// answers nothing for a project that has no row. (A replica that cached
+		// the key keeps serving it for the time of the cache, which is why the
+		// last step of the delete is marked finished only after that time.)
+		_, err = replica(t, db.Pool, legacyRing()).ForRead(ctx, p, 1)
 		require.ErrorIs(t, err, ErrProjectGone, "and it cannot be read without its project")
 	})
 }

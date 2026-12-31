@@ -97,6 +97,10 @@ var surfaceRouterUnsetFields = map[string]string{
 	"PostureBreakGlass": "the start-time configuration the break-glass access posture checks read (sign-in " +
 		"planes, trusted proxies, sealed range, notice webhook); the posture route mounts without it behind " +
 		"the same access.roles.view gate, no permission decision",
+	"ObjectEncryptionOn": "tells the access posture whether ELITEA_OBJECT_ENCRYPTION is on, for one notice " +
+		"(object_encryption_off); it reads a setting and makes no administration decision",
+	"RunStepsExportSinks": "the run_steps export sinks that the purge of a deleted project reads, to keep the " +
+		"content of a run that an export has not received; a step of project deletion, run after the delete route's gate",
 	"PosturePlaintextCredentials": "the reader of one access posture check (plain-text AI provider credential " +
 		"rows, counts per project); the posture route mounts without it behind the same access.roles.view " +
 		"gate, and the check then says it did not look, no permission decision",
