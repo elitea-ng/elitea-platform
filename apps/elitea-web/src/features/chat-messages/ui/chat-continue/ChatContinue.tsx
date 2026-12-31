@@ -30,6 +30,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { usesMicrosoftLogin } from '@/shared/lib/microsoftToolkits';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { ArrowForwardIcon } from '@/shared/ui/icons/arrow-forward-icon';
 import { CheckedIcon } from '@/shared/ui/icons/checked-icon';
@@ -157,7 +158,9 @@ export interface ChatContinueProps {
 }
 
 /** Configured OAuth requires discovered endpoints; never guess them when discovery failed. */
-function hasUsableAuthDetails(metadata: McpAuthMetadataLocal | null): boolean {
+function hasUsableAuthDetails(metadata: McpAuthMetadataLocal | null, toolkitType: string | undefined): boolean {
+  // Main runs this sign-in from the saved credential, so nothing has to be discovered.
+  if (usesMicrosoftLogin(toolkitType)) return metadata?.configurationUuid !== undefined;
   if ((metadata?.authServers?.length ?? 0) === 0) return false;
   if (!metadata?.providedSettings) return true;
   return (
@@ -241,7 +244,7 @@ export function ChatContinue({
     () => (authRequiredAction ? getToolkitAuthorizationContext(authRequiredAction) : null),
     [authRequiredAction],
   );
-  const hasAuthDetails = hasUsableAuthDetails(mcpAuthMetadata);
+  const hasAuthDetails = hasUsableAuthDetails(mcpAuthMetadata, authRequiredAction?.toolMeta?.toolkit_type);
 
   const handleCloseModal = useCallback(
     (success?: boolean) => {

@@ -8049,6 +8049,7 @@
   "features.microsoftLogin.signOut": "退出登录",
   "features.microsoftLogin.managedByAdmin": "登录由项目管理员管理",
   "features.microsoftLogin.title": "Microsoft 登录",
+  "features.microsoftLogin.runNeedsLogin": "此次运行需要您登录 Microsoft。登录后，运行将继续。",
   "features.microsoftLogin.needsLogin": "Microsoft 拒绝了已保存的登录（已结束或缺少权限）。请重新登录。",
   "features.microsoftLogin.login": "使用 Microsoft 登录",
   "features.microsoftLogin.saveAndLogin": "保存并使用 Microsoft 登录",
