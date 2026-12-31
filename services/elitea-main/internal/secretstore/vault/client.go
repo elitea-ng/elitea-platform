@@ -63,6 +63,11 @@ func newClient(cfg Config) (*client, error) {
 		IdleConnTimeout:     90 * time.Second,
 		TLSHandshakeTimeout: requestTimeout,
 	}
+	if cfg.DialContext != nil {
+		// The operator's egress guard, for a caller that has one (the Transit root
+		// of the project keys).
+		transport.DialContext = cfg.DialContext
+	}
 	return &client{
 		cfg: cfg,
 		http: &http.Client{
@@ -182,7 +187,11 @@ func readTokenFile(path string) (string, error) {
 // call runs one authenticated request for scope. A 403 re-logs in once and
 // retries once; a second 403 is ErrDenied.
 func (c *client) call(ctx context.Context, op secretstore.Op, scope, method, path string, body []byte) (int, []byte, error) {
-	role := c.cfg.Role(scope)
+	return c.callRole(ctx, op, c.cfg.Role(scope), method, path, body)
+}
+
+// callRole is call for a role named in full.
+func (c *client) callRole(ctx context.Context, op secretstore.Op, role, method, path string, body []byte) (int, []byte, error) {
 	token, err := c.token(ctx, op, role, "")
 	if err != nil {
 		return 0, nil, err

@@ -1,0 +1,198 @@
+package main
+
+// `elitea-main storage-encryption` (ADR-0063, issue 4519): the operator command
+// of the file encryption.
+//
+// Usage:
+//
+//	elitea-main storage-encryption rewrap --to <provider> [--batch N] [--max-rows N] [--dry-run] [--json]
+//
+// REWRAP moves the project keys to another root: from the vault key ring to
+// OpenBao Transit, to a cloud KMS or back, or from one cloud to another. It
+// rewraps keys only and touches no file. It reads DATABASE_URL, the vault key
+// ring and the provider variables (ELITEA_OBJECT_ENCRYPTION_*) as the service
+// does, so it runs where the service runs (kubectl exec into the main workload,
+// or a one-off Job from the same image and Secret). Every provider that a stored
+// key is on, and the target, must be configured: that is how both roots are
+// readable while the move runs. Keep the old provider configured until `rewrap`
+// has reported nothing remaining, and set ELITEA_OBJECT_ENCRYPTION_ROOT to the
+// target before the service wraps new keys there.
+//
+// A key moves only after it opened under its old root, was wrapped under the
+// new one and opened again with the same bytes. The command is resumable and
+// idempotent: run it again until it reports nothing remaining. After the pass it
+// opens one key of every provider and root key id that is stored.
+//
+// Exit codes: 0 done (nothing remaining), 2 some keys did not move (they are
+// counted, and left as they were), 3 a root was not reachable (run it again
+// later), 4 a root refused (find the cause first), 1 another failure, 64 usage.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/rootset"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
+)
+
+const (
+	storageEncryptionCommand  = "storage-encryption"
+	storageEncryptionAuditSrc = "elitea-main/object-key-root"
+)
+
+type storageEncryptionDeps struct {
+	connect func(ctx context.Context, dsn string) (*pgxpool.Pool, error)
+}
+
+func runStorageEncryption(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
+	return runStorageEncryptionWith(ctx, args, lookup, stdout, stderr, storageEncryptionDeps{connect: pgxpool.New})
+}
+
+func storageEncryptionUsage(w io.Writer) {
+	_, _ = fmt.Fprintf(w, `usage:
+  elitea-main storage-encryption rewrap --to <provider> [--batch N] [--max-rows N] [--dry-run] [--json]
+
+providers: %s
+Reads DATABASE_URL, the vault key ring and the ELITEA_OBJECT_ENCRYPTION_* variables.
+Exit codes: 0 done, 2 keys left, 3 a root was not reachable, 4 a root refused, 1 failed, 64 usage.
+`, strings.Join(rootset.Providers, ", "))
+}
+
+type rewrapRequest struct {
+	to      string
+	batch   int
+	maxRows int
+	dryRun  bool
+	json    bool
+}
+
+func parseStorageEncryptionArgs(args []string, stderr io.Writer) (rewrapRequest, bool) {
+	if len(args) == 0 || args[0] != "rewrap" {
+		storageEncryptionUsage(stderr)
+		return rewrapRequest{}, false
+	}
+	var req rewrapRequest
+	flags := flag.NewFlagSet("storage-encryption rewrap", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.StringVar(&req.to, "to", "", "the provider that wraps the keys after the move")
+	flags.IntVar(&req.batch, "batch", 50, "keys per transaction (1 to 500)")
+	flags.IntVar(&req.maxRows, "max-rows", 0, "stop after this many keys (0: all)")
+	flags.BoolVar(&req.dryRun, "dry-run", false, "open and wrap every key, and write nothing")
+	flags.BoolVar(&req.json, "json", false, "print JSON")
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() > 0 || !slices.Contains(rootset.Providers, req.to) {
+		storageEncryptionUsage(stderr)
+		return rewrapRequest{}, false
+	}
+	if req.batch < 1 || req.batch > 500 || req.maxRows < 0 {
+		_, _ = fmt.Fprintln(stderr, "--batch must be 1 to 500 and --max-rows 0 or more")
+		return rewrapRequest{}, false
+	}
+	return req, true
+}
+
+func runStorageEncryptionWith(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer, deps storageEncryptionDeps) int {
+	req, ok := parseStorageEncryptionArgs(args, stderr)
+	if !ok {
+		return 64
+	}
+	loaded, err := vaultring.FromEnv(ctx, lookup)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "vault key ring: "+err.Error())
+		return 1
+	}
+	if loaded.Ring != nil {
+		defer loaded.Ring.Destroy()
+	}
+	roots, err := rootset.Build(ctx, lookup, loaded.Ring, nil)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "roots: "+err.Error())
+		return 1
+	}
+	if _, ok := roots.Root(req.to); !ok {
+		_, _ = fmt.Fprintf(stderr, "the target provider %s is not configured\n", req.to)
+		return 1
+	}
+	dsn, _ := lookup("DATABASE_URL")
+	if dsn == "" {
+		_, _ = fmt.Fprintln(stderr, "DATABASE_URL is required")
+		return 1
+	}
+	pool, err := deps.connect(ctx, dsn)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "connect to the platform database (DATABASE_URL) failed")
+		return 1
+	}
+	defer pool.Close()
+	return storageEncryptionRewrap(ctx, pool, roots, req, stdout, stderr)
+}
+
+func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots rootset.Set, req rewrapRequest, stdout, stderr io.Writer) int {
+	var appender securityaudit.Appender
+	if !req.dryRun {
+		var err error
+		if appender, err = securityaudit.NewPostgresAppender(storageEncryptionAuditSrc); err != nil {
+			_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: "+err.Error())
+			return 1
+		}
+	}
+	result, err := objectkeys.Rewrap(ctx, pool, objectkeys.RewrapOptions{
+		To: req.to, Roots: roots.Roots, BatchSize: req.batch, MaxRows: req.maxRows, DryRun: req.dryRun,
+		Principal: "operator", Audit: appender,
+	})
+	if err != nil {
+		printRewrap(stdout, req, result, false)
+		_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: "+err.Error())
+		switch {
+		case errors.Is(err, objectroots.ErrUnreachable):
+			return 3
+		case errors.Is(err, objectroots.ErrRefused):
+			return 4
+		}
+		return 1
+	}
+	verified := false
+	if !req.dryRun {
+		if err := objectkeys.StartCheck(ctx, pool, roots.Roots); err != nil {
+			printRewrap(stdout, req, result, false)
+			_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: the check after the move failed: "+err.Error())
+			return 1
+		}
+		verified = true
+	}
+	printRewrap(stdout, req, result, verified)
+	if result.Failed > 0 || (!req.dryRun && result.Remaining > 0) {
+		return 2
+	}
+	return 0
+}
+
+func printRewrap(w io.Writer, req rewrapRequest, r objectkeys.RewrapResult, verified bool) {
+	if req.json {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"to": req.to, "dry_run": req.dryRun, "examined": r.Examined, "moved": r.Moved, "changed": r.Changed,
+			"failed": r.Failed, "remaining": r.Remaining, "verified": verified,
+		})
+		return
+	}
+	verb := "moved"
+	if req.dryRun {
+		verb = "would move"
+	}
+	_, _ = fmt.Fprintf(w, "to %s: examined %d, %s %d, changed meanwhile %d, did not open %d, remaining %d, verified %t\n",
+		req.to, r.Examined, verb, r.Moved, r.Changed, r.Failed, r.Remaining, verified)
+	if !req.dryRun && r.Remaining == 0 && r.Failed == 0 {
+		_, _ = fmt.Fprintf(w, "every project key is on %s. Set %s=%s, then the old provider's variables can go.\n",
+			req.to, rootset.EnvRoot, req.to)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -65,6 +66,12 @@ var errNoKey = errors.New("objectkeys: the project has no key yet")
 type Options struct {
 	CacheSize int
 	CacheTTL  time.Duration
+	// Readable are more roots, by provider name, that can open the rows they
+	// wrapped. While keys move from one root to another (Rewrap) the rows of
+	// the old provider open with its root here, and new keys use the active
+	// root. A row of a provider that is neither the active one nor listed here
+	// is refused with ErrProvider.
+	Readable map[string]objcrypt.RootWrapper
 }
 
 // Store gives out the project keys. It is safe for concurrent use.
@@ -72,6 +79,7 @@ type Store struct {
 	table    table
 	provider string
 	root     objcrypt.RootWrapper
+	readable map[string]objcrypt.RootWrapper
 	ttl      time.Duration
 	cache    *cache
 
@@ -107,8 +115,13 @@ func newStore(t table, provider string, root objcrypt.RootWrapper, options Optio
 	if options.CacheSize < 0 || options.CacheTTL < 0 || options.CacheTTL > MaxTTL {
 		return nil, fmt.Errorf("objectkeys: the cache needs a positive size and a TTL of at most %s", MaxTTL)
 	}
+	for name, other := range options.Readable {
+		if name == "" || name == provider || other == nil {
+			return nil, errors.New("objectkeys: a readable root needs its own provider name and a root")
+		}
+	}
 	return &Store{
-		table: t, provider: provider, root: root, ttl: options.CacheTTL,
+		table: t, provider: provider, root: root, readable: maps.Clone(options.Readable), ttl: options.CacheTTL,
 		cache: newCache(options.CacheSize), loads: map[objectids.ProjectID]*load{},
 	}, nil
 }
@@ -186,10 +199,14 @@ func (s *Store) load(ctx context.Context, project objectids.ProjectID, cached fu
 	if err != nil {
 		return nil, err
 	}
+	root := s.root
 	if found.provider != s.provider {
-		return nil, fmt.Errorf("%w: %s, not %s", ErrProvider, found.provider, s.provider)
+		root = s.readable[found.provider]
+		if root == nil {
+			return nil, fmt.Errorf("%w: %s, not %s", ErrProvider, found.provider, s.provider)
+		}
 	}
-	raw, err := s.root.Unwrap(ctx, found.ref, found.wrapped)
+	raw, err := root.Unwrap(ctx, found.ref, found.wrapped)
 	if err != nil {
 		return nil, fmt.Errorf("objectkeys: unwrap a project key: %w", err)
 	}

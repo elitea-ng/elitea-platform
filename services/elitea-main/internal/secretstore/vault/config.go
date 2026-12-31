@@ -11,8 +11,10 @@
 package vault
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"regexp"
@@ -73,6 +75,9 @@ type Config struct {
 	TokenFile string
 	// ReadinessScope is the workload scope the boot check logs in as.
 	ReadinessScope string
+	// DialContext, when set, makes every connection. Left empty, the transport
+	// dials itself.
+	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Configured reports whether any variable is set. When none is, Vault is

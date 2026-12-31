@@ -261,6 +261,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The operator command of the file encryption (storage_encryption.go,
+	// ADR-0063): rewrap moves the project keys to another root. It runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == storageEncryptionCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runStorageEncryption(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
 	// The check of the upgrade to GUIDs (selfcheck.go): the real composition
 	// root against the database in DATABASE_URL, a fixed list of routes called
 	// in process, and exit. It never listens on a port.
