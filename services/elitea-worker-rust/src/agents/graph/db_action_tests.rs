@@ -2148,6 +2148,27 @@ nodes:
         .with_root_source_identity(root_identity);
 
     let def = PipelineDefinition::from_yaml(MAP_DB_YAML).expect("parse map DB pipeline");
+    // Under the discovery floor (ADR-0080) no item writes before an approval.
+    let floored = def
+        .compile_with_runtime(
+            "map_db_floor",
+            authority.clone(),
+            None,
+            &runtimes
+                .clone()
+                .with_tool_policy(super::floor_gate::tests::floored_policy(
+                    elitea_agent_runtime::approval_policy::RiskTier::Low,
+                )),
+        )
+        .expect("compile floored map DB pipeline")
+        .invoke(
+            State::from([("items".to_owned(), json!(["i0", "i1"]))]),
+            ExecutionConfig::new("root-map-db-floor"),
+        )
+        .await;
+    assert!(matches!(floored, Err(GraphError::Interrupted(_))));
+    assert_eq!(executor.recorded_writes().len(), 0);
+    assert_eq!(registrar.registrations().len(), 0);
     let graph = def
         .compile_with_runtime("map_db_conc8", authority, None, &runtimes)
         .expect("compile map DB pipeline");

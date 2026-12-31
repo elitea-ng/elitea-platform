@@ -21,6 +21,7 @@ use crate::agents::graph::direct_tool::{
 };
 use crate::agents::graph::fanout_control::FanoutCancellation;
 use crate::agents::graph::fanout_source::{FanoutSource, MapSource};
+use crate::agents::graph::floor_gate::{FloorGateNode, FloorQuestion, FloorSubject};
 use crate::agents::graph::hitl::HITL_RESUME_STATE_KEY;
 use crate::agents::graph::http_action::HttpActionNodeDefinition;
 use crate::agents::graph::http_action_runtime::HttpActionAttempt;
@@ -45,6 +46,7 @@ use crate::agents::pipeline::saved_child_scope_provider::{
     RegisteredSavedChildScopeProvider, SavedChildPurpose, SavedChildRootIdentity,
     SavedChildScopeProvider, SavedChildScopeRegistrar,
 };
+use crate::toolkits::ToolAdmissionPolicy;
 use adk_rust::graph::{
     Channel, Checkpoint, Checkpointer, CompiledGraph, END, GraphError, Node, NodeContext,
     NodeOutput, START, State, StateGraph, StateSchema,
@@ -734,6 +736,7 @@ impl PipelineDefinition {
             // M1: a Map item's delegated sign-in pause meets the same
             // `credential_unavailable` gate a Parallel member does.
             delegated_servers: runtimes.delegated_servers(),
+            tool_policy: runtimes.tool_policy().cloned(),
             execution_id: runtimes.execution_id(),
             execution_deadline: Some(fanout_execution_deadline(runtimes, binding)),
             run_budget: Arc::clone(&binding.run_budget),
@@ -1449,6 +1452,9 @@ struct CompilerParallelBranches {
     root_session: Option<Arc<dyn RootSessionSource>>,
     /// FU-250: the servers the run holds a resolved token for.
     delegated_servers: Arc<BTreeSet<String>>,
+    /// The run's tool policy: under the discovery floor a Code, HTTP or DB
+    /// child asks before it runs, one card for each.
+    tool_policy: Option<Arc<ToolAdmissionPolicy>>,
     /// 5b-5: the Main execution id for child-thread `node_errors` support refs.
     execution_id: Option<Arc<String>>,
     /// 5b-5: monotonic run deadline propagated to child retry/timeout settings.
@@ -1463,6 +1469,12 @@ struct CompilerParallelBranches {
 }
 
 impl CompilerParallelBranches {
+    fn under_floor(&self) -> bool {
+        self.tool_policy
+            .as_ref()
+            .is_some_and(|policy| policy.discovery_floor())
+    }
+
     /// FU-246: a saved Agent member's own pause, decided. The ledger decision is
     /// bound to the confirmation the member forwarded into the root session
     /// (the same proof a browser continuation of a nested Agent uses), installed
@@ -1913,6 +1925,12 @@ impl CompilerParallelBranches {
         ]);
         channels.extend(child.read_keys());
         channels.extend(definition.output_keys().iter().cloned());
+        let question = FloorQuestion::of(
+            self.tool_policy.as_ref(),
+            FloorSubject::Code(definition.clone()),
+            &child.types,
+            admitted,
+        );
         let mut schema = StateSchema::new();
         for key in channels {
             let default = child
@@ -1924,22 +1942,16 @@ impl CompilerParallelBranches {
                 .insert(key.clone(), Channel::new(&key).with_default(default));
         }
         add_child_settings_channels(&mut schema, admitted);
-        StateGraph::new(schema)
-            .add_node(
-                execution.wrap_node(super::super::fanout_code_child::CodeBranchNode {
-                    inner: node,
-                    failure,
-                }),
-            )
-            .add_edge(START, definition.id())
-            .add_edge(definition.id(), END)
-            .compile()
-            .map(|graph| {
-                graph
-                    .with_checkpointer_arc(execution.checkpointer())
-                    .with_max_concurrency(1)
-                    .with_strict_channels()
-            })
+        compile_gated_child(
+            schema,
+            definition.id(),
+            super::super::fanout_code_child::CodeBranchNode {
+                inner: node,
+                failure,
+            },
+            question,
+            execution,
+        )
     }
 
     fn http_child_scope_provider(
@@ -2069,19 +2081,21 @@ impl CompilerParallelBranches {
             wrapper = wrapper.with_settings(admitted.clone(), Some(Arc::clone(execution_id)));
         }
         let schema = Self::http_child_schema(child, admitted);
-        StateGraph::new(schema)
-            .add_node(execution.wrap_node(HttpBranchNode {
+        let question = FloorQuestion::of(
+            self.tool_policy.as_ref(),
+            FloorSubject::Http(definition.clone()),
+            &child.types,
+            admitted,
+        );
+        compile_gated_child(
+            schema,
+            definition.id(),
+            HttpBranchNode {
                 inner: Box::new(wrapper),
-            }))
-            .add_edge(START, definition.id())
-            .add_edge(definition.id(), END)
-            .compile()
-            .map(|graph| {
-                graph
-                    .with_checkpointer_arc(execution.checkpointer())
-                    .with_max_concurrency(1)
-                    .with_strict_channels()
-            })
+            },
+            question,
+            execution,
+        )
     }
 
     fn db_child_scope_provider(
@@ -2214,19 +2228,21 @@ impl CompilerParallelBranches {
             wrapper = wrapper.with_settings(admitted.clone(), Some(Arc::clone(execution_id)));
         }
         let schema = Self::db_child_schema(child, admitted);
-        StateGraph::new(schema)
-            .add_node(execution.wrap_node(DbBranchNode {
+        let question = FloorQuestion::of(
+            self.tool_policy.as_ref(),
+            FloorSubject::Db(definition.clone()),
+            &child.types,
+            admitted,
+        );
+        compile_gated_child(
+            schema,
+            definition.id(),
+            DbBranchNode {
                 inner: Box::new(wrapper),
-            }))
-            .add_edge(START, definition.id())
-            .add_edge(definition.id(), END)
-            .compile()
-            .map(|graph| {
-                graph
-                    .with_checkpointer_arc(execution.checkpointer())
-                    .with_max_concurrency(1)
-                    .with_strict_channels()
-            })
+            },
+            question,
+            execution,
+        )
     }
 
     /// A direct Toolkit fixed Parallel branch: runs on its own child thread
@@ -2770,12 +2786,15 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
         branch: &crate::agents::graph::ParallelBranchDefinition,
         pause: &ParallelBranchPause,
     ) -> Result<Vec<ParallelPauseCard>, GraphError> {
-        if matches!(
-            self.definition(branch)?,
-            OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_)
-        ) {
-            // A Code, HTTP, or DB child never pauses: an attempt that needs an operator
-            // ends typed in its visit-scoped journal (W3-2, 5d-3, 5e-4).
+        if !self.under_floor()
+            && matches!(
+                self.definition(branch)?,
+                OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_)
+            )
+        {
+            // Without the discovery floor a Code, HTTP, or DB child never pauses: an
+            // attempt that needs an operator ends typed in its visit-scoped journal
+            // (W3-2, 5d-3, 5e-4).
             return Err(GraphError::InvalidGraph(
                 "a Code, HTTP, or DB child has no pause card".to_owned(),
             ));
@@ -2853,13 +2872,21 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
         }
         let definition = match self.definition(branch)? {
             OwnedBranch::Agent(definition) => definition,
-            OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_) => {
+            OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_)
+                if !self.under_floor() =>
+            {
                 return Err(GraphError::InvalidGraph(
                     "a Code, HTTP, or DB child has no pause to resume".to_owned(),
                 ));
             }
-            // An LLM or Toolkit branch's pause is its own node's card: no authored catalog.
-            OwnedBranch::Llm(_) | OwnedBranch::StateModifier(_) | OwnedBranch::Toolkit(_) => {
+            // An LLM or Toolkit branch's pause, and the floor's question before a Code,
+            // HTTP or DB child, is its own node's card: no authored catalog.
+            OwnedBranch::Llm(_)
+            | OwnedBranch::StateModifier(_)
+            | OwnedBranch::Toolkit(_)
+            | OwnedBranch::Code(_)
+            | OwnedBranch::Http(_)
+            | OwnedBranch::Db(_) => {
                 return super::super::parallel_cards::child_resume(pause, None, None, decisions)
                     .await;
             }
@@ -2893,6 +2920,35 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
         };
         super::super::parallel_cards::child_resume(pause, catalog, printer_catalog, decisions).await
     }
+}
+
+/// A one-node child graph whose node asks first when the discovery floor says
+/// so. Only a child that asks has the channel its decided question resumes
+/// through.
+fn compile_gated_child<N: Node + 'static>(
+    mut schema: StateSchema,
+    id: &str,
+    node: N,
+    question: Option<FloorQuestion>,
+    execution: &ParallelBranchExecution,
+) -> Result<CompiledGraph, GraphError> {
+    if question.is_some() {
+        schema.channels.insert(
+            DIRECT_TOOL_RESUME_STATE_KEY.to_owned(),
+            Channel::new(DIRECT_TOOL_RESUME_STATE_KEY),
+        );
+    }
+    StateGraph::new(schema)
+        .add_node(execution.wrap_node(FloorGateNode::new(node, question)))
+        .add_edge(START, id)
+        .add_edge(id, END)
+        .compile()
+        .map(|graph| {
+            graph
+                .with_checkpointer_arc(execution.checkpointer())
+                .with_max_concurrency(1)
+                .with_strict_channels()
+        })
 }
 
 /// 5b-5: isolated per-child-thread channels for `node_errors` and `execute_once`.

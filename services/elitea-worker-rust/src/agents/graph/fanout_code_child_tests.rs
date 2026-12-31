@@ -257,6 +257,52 @@ async fn a_map_runs_its_code_worker_once_per_item() {
     assert_eq!(authority.children.issued.lock().await.len(), 3);
 }
 
+/// What an owner of a pipeline is told: whether a node of it asks under the
+/// discovery floor (ADR-0080), and whether one outside a fan-out does.
+#[test]
+fn a_pipeline_says_whether_a_node_asks_under_the_floor() {
+    let code = "state:\n  detail: str\nentry_point: work\nnodes:\n  - {id: work, type: code, code: 'print(1)', output: [detail], transition: END}\n";
+    let plain = "state:\n  detail: str\nentry_point: work\nnodes:\n  - {id: work, type: state_modifier, template: done, output: [detail], transition: END}\n";
+    for (pipeline, any, unowned) in [
+        (code, true, true),
+        (MAP_CODE, true, false),
+        (plain, false, false),
+    ] {
+        let definition = PipelineDefinition::from_yaml(pipeline).expect("pipeline");
+        assert_eq!(definition.has_floor_gated_node(false), any, "{pipeline}");
+        assert_eq!(definition.has_floor_gated_node(true), unowned, "{pipeline}");
+    }
+}
+
+/// The discovery floor (ADR-0080) reaches each Map member: no item's Code
+/// node runs before a person approved it.
+#[tokio::test]
+async fn under_the_floor_no_map_member_runs_its_code_before_an_approval() {
+    let definition = PipelineDefinition::from_yaml(MAP_CODE).expect("a Code worker is admitted");
+    let authority = Arc::new(MemoryAuthority::default());
+    let (checkpointer, runtimes) = bound(&authority);
+    let code = Arc::new(FakeCode::default());
+    let runtimes = with_code(runtimes, &code).with_tool_policy(
+        crate::agents::graph::floor_gate::tests::floored_policy(
+            elitea_agent_runtime::approval_policy::RiskTier::Low,
+        ),
+    );
+    let result = definition
+        .compile_subgraph_with_runtime(checkpointer, &runtimes)
+        .expect("the Map compiles")
+        .invoke(
+            HashMap::from([("entities".to_owned(), json!(["a", "b", "c"]))]),
+            ExecutionConfig::new("root-floored-map"),
+        )
+        .await;
+    let Err(GraphError::Interrupted(paused)) = result else {
+        panic!("the Map must pause: {result:?}");
+    };
+    let paused = format!("{paused:?}");
+    assert_eq!(paused.matches("interrupt_key").count(), 3, "{paused}");
+    assert_eq!(*code.attempts.lock().unwrap(), 0);
+}
+
 /// W3-2: two Code branches of a Parallel run, each in its own language.
 #[tokio::test]
 async fn a_parallel_runs_its_code_branches() {

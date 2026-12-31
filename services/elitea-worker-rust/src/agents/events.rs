@@ -110,6 +110,9 @@ const PIPELINE_TOOL_HITL_SCHEMA: &str = "elitea.graph.tool-confirmation.v1";
 const PIPELINE_MCP_AUTH_SCHEMA: &str = "elitea.graph.mcp-authorization.v1";
 const PIPELINE_CLARIFYING_SCHEMA: &str = "elitea.graph.clarifying-question.v1";
 const MAX_PIPELINE_HITL_MESSAGE_BYTES: usize = 8 * 1024;
+/// The target text of a pipeline tool pause: a type and a target of at most
+/// 256 bytes.
+const MAX_TOOL_TARGET_BYTES: usize = 1_024;
 const MAX_NESTED_PIPELINE_CHECKPOINTS: usize = 6;
 const MAX_PIPELINE_INTERRUPT_MESSAGE_BYTES: usize = MAX_PIPELINE_HITL_MESSAGE_BYTES
     + MAX_NESTED_PIPELINE_CHECKPOINTS * (MAX_PIPELINE_NODE_IDENTITY_BYTES + 2);
@@ -3297,7 +3300,7 @@ impl AgentEventProjector {
         };
         let interrupt_id = binding.interrupt_id.clone();
         let data = binding.data;
-        let pending = json!({
+        let mut pending = json!({
             "type": "hitl",
             "interrupt_id": binding.interrupt_id,
             "call_digest": binding.call_digest,
@@ -3317,6 +3320,9 @@ impl AgentEventProjector {
             "argument_digest": data.argument_digest,
             "approval_rule": pipeline_approval_rule(data.approval_rule.as_ref()),
         });
+        if let (Some(target), Value::Object(object)) = (&data.resolved_target, &mut pending) {
+            object.insert("resolved_target".to_owned(), json!(target));
+        }
         let metadata = json!({
             "thread_id": self.context.thread_id,
             "chat_project_id": self.context.chat_project_id,
@@ -5521,6 +5527,9 @@ struct PipelineToolHitlData {
     /// still reads the pauses of a platform rule; absent is the platform rule.
     #[serde(default)]
     approval_rule: Option<Value>,
+    /// Where the call of a direct tool node goes (ADR-0044 amendment 2).
+    #[serde(default)]
+    resolved_target: Option<String>,
     #[serde(default)]
     llm_replay: Option<PipelineLlmReplayEnvelope>,
 }
@@ -5739,6 +5748,13 @@ impl PipelineToolHitlData {
             || self.available_actions != ["approve", "reject", "block_with_comment"]
             || self.message.is_empty()
             || self.message.len() > MAX_PIPELINE_HITL_MESSAGE_BYTES
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        if self
+            .resolved_target
+            .as_ref()
+            .is_some_and(|target| target.is_empty() || target.len() > MAX_TOOL_TARGET_BYTES)
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
@@ -6442,7 +6458,11 @@ pub(crate) fn fanout_card_parts(
         if let (Some(rule), Value::Object(object)) = (&data.approval_rule, &mut pending) {
             object.insert("approval_rule".to_owned(), rule.clone());
         }
+        if let (Some(target), Value::Object(object)) = (&data.resolved_target, &mut pending) {
+            object.insert("resolved_target".to_owned(), json!(target));
+        }
         let display = CardDisplay {
+            resolved_target: data.resolved_target.clone(),
             action_label: Some(data.action_label.clone()).filter(|label| !label.is_empty()),
             guardrail_type: "sensitive_tool",
             message: data.message.clone(),

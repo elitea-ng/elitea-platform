@@ -232,6 +232,8 @@ pub(crate) struct PipelineExecutionProfile {
     root_source_identity: Option<saved_child_scope_provider::SavedChildRootIdentity>,
     sensitive_direct_tools: BTreeMap<(String, String), SensitiveToolPolicy>,
     sensitive_llm_tools: BTreeMap<(String, String), SensitiveToolPolicy>,
+    /// The pipeline runs under the discovery floor (ADR-0080).
+    discovery_floor: bool,
 }
 
 fn parse_http_action_snapshot(
@@ -347,6 +349,7 @@ impl PipelineExecutionProfile {
             root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
+            discovery_floor: false,
         })
     }
 
@@ -378,6 +381,7 @@ impl PipelineExecutionProfile {
             root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
+            discovery_floor: false,
         })
     }
 
@@ -410,6 +414,7 @@ impl PipelineExecutionProfile {
             root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
+            discovery_floor: false,
         })
     }
 
@@ -441,6 +446,7 @@ impl PipelineExecutionProfile {
             root_source_identity: None,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
+            discovery_floor: false,
         })
     }
 
@@ -519,6 +525,7 @@ impl PipelineExecutionProfile {
         self.definition.resolve_legacy_toolkit_aliases(&aliases);
         self.sensitive_direct_tools.clear();
         self.sensitive_llm_tools.clear();
+        self.discovery_floor = policy.discovery_floor();
         for selection in self.definition.llm_tool_selections() {
             if selection.alias() == ASK_USER_TOOLSET_NAME {
                 if !self.shell.internal_tools().ask_user_enabled()
@@ -650,6 +657,11 @@ impl PipelineExecutionProfile {
             }
         }
         Ok(())
+    }
+
+    /// Whether a node asks before it runs because of the discovery floor.
+    fn has_floor_question(&self, unowned_only: bool) -> bool {
+        self.discovery_floor && self.definition.has_floor_gated_node(unowned_only)
     }
 
     fn sensitive_direct_tool(
@@ -1451,6 +1463,7 @@ impl PipelineNativeAgentAssembler {
         });
         let mut nodes =
             PipelineNodeRuntimes::new(llm_factory, direct_tool_resolver, application_resolver)
+                .with_tool_policy(Arc::clone(tool_policy))
                 .with_delegated_servers(mcp_tokens)
                 .with_events(node_event_sender)
                 .with_composition_definitions(composition::composition_definitions_for(
@@ -3154,6 +3167,11 @@ pub(super) async fn materialize_saved_pipeline_tool(
             "static continuation" => false,
             "hitl gate" => graph_root,
             "ordinary child continuation" => !scoped_proof,
+            // ADR-0080: under the discovery floor the approval of one call
+            // pauses and resumes like a `hitl` gate, so it has the gate's bound.
+            "sensitive tool approval" if runtime.tool_policy.discovery_floor() && !graph_root => {
+                false
+            }
             "clarifying questions" | "sensitive tool approval" | "MCP authorization" => {
                 !allow_fanout_only || bound.unowned_guarded_interrupt_kinds.contains(kind)
             }
@@ -3924,6 +3942,7 @@ async fn bind_saved_pipeline_runtimes(
         }) as Arc<dyn PipelineLlmAgentFactory>
     });
     let mut runtimes = PipelineNodeRuntimes::new(llm_factory, direct_tool_resolver, application)
+        .with_tool_policy(Arc::clone(&runtime.tool_policy))
         .with_delegated_servers(runtime.mcp_tokens)
         .with_events(runtime.node_events.clone())
         .with_execution_id(runtime.context.execution_id())
@@ -3948,7 +3967,10 @@ async fn bind_saved_pipeline_runtimes(
     runtime.materialization.record_left_out_toolkits(&left_out);
     Ok(BoundSavedPipeline {
         runtimes,
-        pause_height: profile.definition().has_hitl_nodes().then_some(0),
+        pause_height: (profile.definition().has_hitl_nodes()
+            || (profile.discovery_floor
+                && guarded_interrupt_kinds.contains(&"sensitive tool approval")))
+        .then_some(0),
         guarded_interrupt_kinds,
         unowned_guarded_interrupt_kinds,
         presentations: ApplicationToolPresentationCatalog::default(),
@@ -4091,6 +4113,7 @@ pub(super) fn guarded_interrupt_kinds(
             .definition()
             .direct_tool_selections()
             .any(|selection| profile.sensitive_direct_tool(selection).is_some())
+        || profile.has_floor_question(false)
     {
         kinds.push("sensitive tool approval");
     }
@@ -4121,7 +4144,8 @@ pub(super) fn unowned_guarded_interrupt_kinds(
                 .any(|(entry_alias, _)| entry_alias == alias)
         },
         |selection| profile.sensitive_direct_tool(selection).is_some(),
-    ) {
+    ) || profile.has_floor_question(true)
+    {
         kinds.insert("sensitive tool approval");
     }
     if profile.shell().internal_tools().ask_user_enabled()

@@ -14,17 +14,20 @@ use super::*;
 use crate::agents::graph::application::{
     ApplicationExecutionError, PipelineApplicationSelection, ResolvedApplicationParticipant,
 };
+use crate::agents::graph::code_runtime::CodeSandboxRuntime;
 use crate::agents::graph::direct_tool::PipelineDirectToolResolver;
 use crate::agents::graph::direct_tool_tests::{
     AuthorizationFixtureTool, FixtureResolver, InvocationCapture,
     sensitive_pipeline_definition_yaml, sensitive_runtime,
 };
 use crate::agents::graph::fanout_test_ledger::TestLedger;
+use crate::agents::graph::floor_gate::tests::{CODE_PIPELINE, CountingCode, floored_policy};
 use crate::agents::graph::parallel::{
     ParallelActivation, ParallelBranchPause, ParallelCheckpointAppender, ParallelChildCheckpoint,
     ParallelChildCheckpointerFactory, ParallelChildOrigin,
 };
 use crate::agents::graph::parallel_cards::{FanoutCardKind, child_card};
+use elitea_agent_runtime::approval_policy::RiskTier;
 
 const ROOT: &str = "root-cards";
 const RECEIPT: &str = "elitea.graph.parallel.branch-receipt.v1";
@@ -233,7 +236,45 @@ impl Fixture {
 
     /// FU-250: the servers the run holds a Main-resolved token for.
     fn with_servers(child: &str, runtimes: PipelineNodeRuntimes, servers: &[&str]) -> Self {
-        let pipeline = PipelineDefinition::from_yaml(PARENT).expect("parent pipeline");
+        Self::of(PARENT, child, runtimes, servers, None, None)
+    }
+
+    /// Branches that are Code nodes themselves, under the discovery floor.
+    fn of_floored_code(code: Arc<CountingCode>) -> Self {
+        Self::of(
+            &PARENT
+                .replace("type: agent", "type: code")
+                .replace("tool: Research Agent", "code: 'print(1)'")
+                .replace(
+                    "    input_mapping:\n      task: {type: fixed, value: deployment}\n",
+                    "    input: [topic]\n",
+                )
+                .replace(
+                    "    input_mapping:\n      task: {type: fixed, value: rollback}\n",
+                    "    input: [topic]\n",
+                )
+                .replace("output: [messages]", "output: [detail]")
+                .replace(
+                    "  joined: list\n",
+                    "  joined: list\n  topic: str\n  detail: str\n",
+                ),
+            HITL_CHILD,
+            PipelineNodeRuntimes::default(),
+            &[],
+            Some(floored_policy(RiskTier::Low)),
+            Some(code),
+        )
+    }
+
+    fn of(
+        parent: &str,
+        child: &str,
+        runtimes: PipelineNodeRuntimes,
+        servers: &[&str],
+        tool_policy: Option<Arc<ToolAdmissionPolicy>>,
+        code: Option<Arc<CountingCode>>,
+    ) -> Self {
+        let pipeline = PipelineDefinition::from_yaml(parent).expect("parent pipeline");
         let parallel = pipeline
             .nodes
             .iter()
@@ -251,18 +292,25 @@ impl Fixture {
                     .iter()
                     .find_map(|node| match node {
                         PipelineNodeDefinition::Application(node) if node.id() == branch.node() => {
-                            Some(node.clone())
+                            Some(OwnedBranch::Agent(node.clone()))
+                        }
+                        PipelineNodeDefinition::Code(node) if node.id() == branch.node() => {
+                            Some(OwnedBranch::Code(Box::new(CodeChild {
+                                node: node.clone(),
+                                types: pipeline.state.clone(),
+                            })))
                         }
                         _ => None,
                     })
-                    .expect("owned agent");
-                (branch.id().to_owned(), OwnedBranch::Agent(node))
+                    .expect("owned node");
+                (branch.id().to_owned(), node)
             })
             .collect();
         let store = Arc::new(Store::default());
         Self {
             store: Arc::clone(&store),
             branches: Arc::new(CompilerParallelBranches {
+                tool_policy,
                 delegated_servers: Arc::new(servers.iter().map(|&url| url.to_owned()).collect()),
                 owned,
                 state_types: pipeline.state,
@@ -271,7 +319,7 @@ impl Fixture {
                     runtimes,
                 })),
                 llm: None,
-                code: None,
+                code: code.map(|code| code as Arc<dyn CodeSandboxRuntime>),
                 code_recovery: false,
                 below_root: false,
                 saved_code: std::collections::BTreeMap::new(),
@@ -345,7 +393,10 @@ impl Fixture {
 
 fn context() -> NodeContext {
     NodeContext::new(
-        State::from([("messages".to_owned(), json!([]))]),
+        State::from([
+            ("messages".to_owned(), json!([])),
+            ("topic".to_owned(), json!("release")),
+        ]),
         ExecutionConfig::new(ROOT),
         0,
     )
@@ -570,6 +621,17 @@ async fn assert_wrong_action_refused(fixture: &Fixture, branch: &str, action: &s
 }
 
 async fn finish(fixture: &Fixture, left: &(String, String), action: &str, value: Option<&str>) {
+    finish_as(fixture, left, action, value, "succeeded").await;
+}
+
+/// Answer the left card and finish; its branch ends as `left_status`.
+async fn finish_as(
+    fixture: &Fixture,
+    left: &(String, String),
+    action: &str,
+    value: Option<&str>,
+    left_status: &str,
+) {
     fixture.ledger.decide(&left.0, action, value);
     let output = fixture
         .node(3)
@@ -579,10 +641,14 @@ async fn finish(fixture: &Fixture, left: &(String, String), action: &str, value:
     assert!(output.interrupt.is_none());
     let joined = output.updates["joined"].as_array().expect("joined entries");
     assert_eq!(joined.len(), 2);
-    assert!(
-        joined.iter().all(|entry| entry["status"] == "succeeded"),
-        "{joined:?}"
-    );
+    for entry in joined {
+        let expected = if entry["branch_id"] == "left" {
+            left_status
+        } else {
+            "succeeded"
+        };
+        assert_eq!(entry["status"], expected, "{joined:?}");
+    }
     assert_eq!(fixture.ledger.open_decisions(), 0);
 }
 
@@ -648,6 +714,50 @@ async fn a_tool_guard_card_resumes_only_its_child_and_an_older_pause_is_refused(
     assert_older_pause_refused(&fixture, &older, "approve", "").await;
     finish(&fixture, &left, "block_with_comment", Some("not this one")).await;
     assert_eq!(capture.lock().unwrap().calls, 1, "a blocked tool ran");
+}
+
+/// The discovery floor (ADR-0080): a branch that is a Code node, and a Code
+/// node of a saved pipeline a branch runs, each ask with their own card, and
+/// the answer to one runs only that one.
+#[tokio::test]
+async fn under_the_floor_each_code_branch_and_each_nested_code_node_has_its_own_card() {
+    let direct = Arc::new(CountingCode::default());
+    let nested = Arc::new(CountingCode::default());
+    // A declined branch is reported as blocked; a pipeline that stops at its
+    // declined node still ends its branch.
+    let cases = [
+        (
+            Fixture::of_floored_code(Arc::clone(&direct)),
+            direct,
+            "failed",
+        ),
+        (
+            Fixture::new(
+                CODE_PIPELINE,
+                PipelineNodeRuntimes::default()
+                    .with_code(nested.clone())
+                    .with_tool_policy(floored_policy(RiskTier::Low)),
+            ),
+            nested,
+            "succeeded",
+        ),
+    ];
+    for (fixture, code, declined) in cases {
+        let (left, right) = both_paused(&fixture, FanoutCardKind::ToolGuard).await;
+        assert_eq!(code.runs(), 0, "a node ran before its approval");
+        for branch in ["left", "right"] {
+            let pause = fixture.pause_of(branch).await;
+            let shown = serde_json::to_string(&pause.interrupt).expect("pause");
+            assert!(shown.contains("discovery_floor"), "{shown}");
+        }
+        let older = fixture.pause_of("right").await;
+        answer_right_first(&fixture, &right, "approve", None).await;
+        assert_eq!(code.runs(), 1, "only the approved node ran");
+        assert_older_pause_refused(&fixture, &older, "approve", "").await;
+        let comment = Some("not this one");
+        finish_as(&fixture, &left, "block_with_comment", comment, declined).await;
+        assert_eq!(code.runs(), 1, "a declined node ran");
+    }
 }
 
 #[tokio::test]

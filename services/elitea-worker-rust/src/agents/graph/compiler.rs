@@ -49,6 +49,7 @@ use super::direct_tool::{
     DIRECT_TOOL_RESUME_STATE_KEY, DirectToolConfigurationError, DirectToolInputMapping,
     DirectToolNode, DirectToolNodeDefinition, DirectToolSelection, PipelineDirectToolResolver,
 };
+use super::floor_gate::{FloorGateNode, FloorQuestion, FloorSubject};
 use super::hitl::{HITL_RESUME_STATE_KEY, HitlConfigurationError, HitlNode, HitlNodeDefinition};
 use super::http_action::{
     HttpActionConfigurationError, HttpActionFrozenSnapshotV2, HttpActionNodeDefinition,
@@ -323,6 +324,9 @@ pub(crate) struct PipelineNodeRuntimes {
     /// FU-250: the MCP servers the run holds a Main-resolved token for (the
     /// keys of its `mcp_tokens`); a fan-out `authorize` resumes only for one.
     delegated_servers: Option<Arc<BTreeSet<String>>>,
+    /// The tool policy the pipeline runs under: the discovery floor of its
+    /// nodes that are not tool calls (ADR-0080).
+    tool_policy: Option<Arc<crate::toolkits::ToolAdmissionPolicy>>,
     events: Option<PipelineNodeEventSender>,
     llm: Option<Arc<dyn PipelineLlmAgentFactory>>,
     direct_tool: Option<Arc<dyn PipelineDirectToolResolver>>,
@@ -585,6 +589,10 @@ impl PipelineNodeRuntimes {
     ) -> Self {
         self.delegated_servers = Some(Arc::new(mcp_tokens.keys().cloned().collect()));
         self
+    }
+
+    pub(super) const fn tool_policy(&self) -> Option<&Arc<crate::toolkits::ToolAdmissionPolicy>> {
+        self.tool_policy.as_ref()
     }
 
     pub(super) fn delegated_servers(&self) -> Arc<BTreeSet<String>> {
@@ -929,6 +937,7 @@ impl PipelineNodeRuntimes {
     ) -> Self {
         Self {
             delegated_servers: None,
+            tool_policy: None,
             llm,
             direct_tool,
             application,
@@ -949,6 +958,17 @@ impl PipelineNodeRuntimes {
             context_view: None,
             execution: None,
         }
+    }
+
+    /// The tool policy of the run: under the discovery floor a node that is
+    /// not a tool call asks before it runs.
+    #[must_use]
+    pub(crate) fn with_tool_policy(
+        mut self,
+        policy: Arc<crate::toolkits::ToolAdmissionPolicy>,
+    ) -> Self {
+        self.tool_policy = Some(policy);
+        self
     }
 
     /// ADR-0050 decision 9 (#1668): the reader's view, already admitted and
@@ -1277,6 +1297,27 @@ enum PipelineNodeDefinition {
 }
 
 impl PipelineNodeDefinition {
+    /// The stored `type` of the node.
+    const fn wire_type(&self) -> &'static str {
+        match self {
+            Self::Code(_) => "code",
+            Self::Application(_) => "agent",
+            Self::Parallel(_) => "parallel",
+            Self::Map(_) => "map",
+            Self::Decision(_) => "decision",
+            Self::DirectTool(node) => node.selection().kind().wire_name(),
+            Self::Hitl(_) => "hitl",
+            Self::Http(_) => "http",
+            Self::Db(_) => "db",
+            Self::Llm(_) => "llm",
+            Self::Printer(_) => "printer",
+            Self::Router(_) => "router",
+            Self::StateModifier(_) => "state_modifier",
+            Self::SplitOut(_) => "split_out",
+            Self::Aggregate(_) => "aggregate",
+        }
+    }
+
     fn id(&self) -> &str {
         match self {
             Self::Code(node) => node.id(),
@@ -2387,6 +2428,17 @@ impl PipelineDefinition {
         })
     }
 
+    /// Whether a node asks before it runs under the discovery floor
+    /// (ADR-0080): a node that is not a tool call and changes something.
+    /// `unowned_only` leaves out the members of a `Parallel` or a `Map`.
+    #[must_use]
+    pub(crate) fn has_floor_gated_node(&self, unowned_only: bool) -> bool {
+        self.nodes.iter().any(|node| {
+            elitea_agent_runtime::discovery_floor::pipeline_node_asks_as(node.wire_type()).is_some()
+                && !(unowned_only && self.is_fanout_owned_node(node.id()))
+        })
+    }
+
     /// Whether any non-fan-out-owned LLM or direct tool node can hit a
     /// delegated MCP authorization pause.
     #[must_use]
@@ -3319,6 +3371,12 @@ impl PipelineDefinition {
         let executable = executable
             .with_events(runtimes.events.clone())
             .with_timeout_ms(admitted_settings.and_then(|s| s.settings.timeout_ms));
+        let question = FloorQuestion::of(
+            runtimes.tool_policy(),
+            FloorSubject::Code(node.clone()),
+            &self.state,
+            admitted_settings,
+        );
         let binding = self.recovery.get(node.id());
         let mut next = if let Some(authority) = journals {
             let policy = match (binding, admitted_settings) {
@@ -3347,13 +3405,13 @@ impl PipelineDefinition {
             if let Some(admitted) = admitted_settings {
                 wrapper = wrapper.with_settings(admitted.clone(), runtimes.execution_id());
             }
-            builder.node(wrapper)
+            builder.node(FloorGateNode::new(wrapper, question))
         } else if binding.is_some() || admitted_settings.is_some() {
             return Err(PipelineConfigurationError::Unsupported(
                 "node recovery requires a current fenced durable writer",
             ));
         } else {
-            builder.node(executable)
+            builder.node(FloorGateNode::new(executable, question))
         };
         if let Some(transition) = node.transition() {
             next = next.edge(
@@ -3444,12 +3502,21 @@ impl PipelineDefinition {
         if let Some(admitted) = admitted_settings {
             wrapper = wrapper.with_settings(admitted.clone(), Some(execution_id));
         }
+        let question = FloorQuestion::of(
+            runtimes.tool_policy(),
+            FloorSubject::Http(node.clone()),
+            &self.state,
+            admitted_settings,
+        );
         let next = if require_scope_ref {
-            builder.node(parallel_compiler::HttpBranchNode {
-                inner: Box::new(wrapper),
-            })
+            builder.node(FloorGateNode::new(
+                parallel_compiler::HttpBranchNode {
+                    inner: Box::new(wrapper),
+                },
+                question,
+            ))
         } else {
-            builder.node(wrapper)
+            builder.node(FloorGateNode::new(wrapper, question))
         };
         Ok(bind_transition(next, node.id(), node.transition()))
     }
@@ -3539,12 +3606,21 @@ impl PipelineDefinition {
         if let Some(admitted) = admitted_settings {
             wrapper = wrapper.with_settings(admitted.clone(), Some(execution_id));
         }
+        let question = FloorQuestion::of(
+            runtimes.tool_policy(),
+            FloorSubject::Db(node.clone()),
+            &self.state,
+            admitted_settings,
+        );
         let next = if require_scope_ref {
-            builder.node(parallel_compiler::DbBranchNode {
-                inner: Box::new(wrapper),
-            })
+            builder.node(FloorGateNode::new(
+                parallel_compiler::DbBranchNode {
+                    inner: Box::new(wrapper),
+                },
+                question,
+            ))
         } else {
-            builder.node(wrapper)
+            builder.node(FloorGateNode::new(wrapper, question))
         };
         Ok(bind_transition(next, node.id(), node.transition()))
     }

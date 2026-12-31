@@ -238,3 +238,21 @@ fn every_workspace_tool_has_a_category_that_agrees_with_what_it_does() {
         );
     }
 }
+
+#[test]
+fn a_node_type_with_no_row_asks() {
+    assert_eq!(
+        pipeline_node_asks_as("code"),
+        Some(ToolCategory::CodeExecution)
+    );
+    assert_eq!(
+        pipeline_node_asks_as("http"),
+        Some(ToolCategory::ExternalSend)
+    );
+    assert_eq!(pipeline_node_asks_as("db"), Some(ToolCategory::Write));
+    assert_eq!(pipeline_node_asks_as("router"), None);
+    assert_eq!(
+        pipeline_node_asks_as("added_later"),
+        Some(ToolCategory::Write)
+    );
+}

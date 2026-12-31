@@ -22,7 +22,7 @@ use crate::agents::direct_hitl::{
     ResolvedDirectHitlStart,
 };
 use crate::agents::events::{
-    PipelineMcpAuthEventBinding, pipeline_application_event_binding,
+    PipelineMcpAuthEventBinding, PipelineToolHitlEventBinding, pipeline_application_event_binding,
     pipeline_clarifying_event_binding, pipeline_hitl_event_binding,
     pipeline_mcp_auth_event_binding, pipeline_printer_event_binding, pipeline_tool_event_binding,
 };
@@ -1012,7 +1012,7 @@ impl PipelineToolDecision {
         {
             return Err(PipelineResumeError::stale());
         }
-        if let Some(replay) = binding.llm_replay().cloned() {
+        if let Some(replay) = binding.llm_replay() {
             let predecessor = pipeline_leaf_state_entry(
                 checkpointer,
                 &checkpoint.state,
@@ -1027,30 +1027,9 @@ impl PipelineToolDecision {
             {
                 return Err(PipelineResumeError::stale());
             }
-            let approve = self.action == PipelineHitlAction::Approve;
-            let denial_comment = (self.action == PipelineHitlAction::BlockWithComment)
-                .then_some(self.value.as_str());
-            let resolved = replay
-                .resolve_decision(
-                    binding.tool_call_id(),
-                    binding.tool_name(),
-                    approve,
-                    denial_comment,
-                    (
-                        binding.toolkit_name(),
-                        binding.toolkit_type(),
-                        binding.action_label(),
-                    ),
-                )
-                .map_err(|_| PipelineResumeError::corrupt())?;
             return Ok(PipelineResume {
                 root_hitl_resume: false,
-                state: [(
-                    LLM_TOOL_RESUME_STATE_KEY.to_owned(),
-                    json!({binding.node_name(): resolved}),
-                )]
-                .into_iter()
-                .collect(),
+                state: tool_decision_state(&binding, self.action, &self.value)?,
             });
         }
         if checkpoint
@@ -1070,22 +1049,82 @@ impl PipelineToolDecision {
         .await?;
         Ok(PipelineResume {
             root_hitl_resume: false,
-            state: [(
-                DIRECT_TOOL_RESUME_STATE_KEY.to_owned(),
-                json!({
-                    binding.node_name(): sensitive_tool_resume_entry(
-                        binding.definition_digest(),
-                        binding.tool_call_id(),
-                        binding.argument_digest(),
-                        self.action,
-                        &self.value,
-                    )
-                }),
-            )]
-            .into_iter()
-            .collect(),
+            state: tool_decision_state(&binding, self.action, &self.value)?,
         })
     }
+}
+
+/// The resume state of one tool decision, once its pause is proven against the
+/// checkpoint: an LLM node replays its call; a tool node, and a node the
+/// discovery floor asked about, take the decision itself.
+fn tool_decision_state(
+    binding: &PipelineToolHitlEventBinding,
+    action: PipelineHitlAction,
+    value: &str,
+) -> Result<State, PipelineResumeError> {
+    let (key, entry) = if let Some(replay) = binding.llm_replay().cloned() {
+        let denial_comment = (action == PipelineHitlAction::BlockWithComment).then_some(value);
+        let resolved = replay
+            .resolve_decision(
+                binding.tool_call_id(),
+                binding.tool_name(),
+                action == PipelineHitlAction::Approve,
+                denial_comment,
+                (
+                    binding.toolkit_name(),
+                    binding.toolkit_type(),
+                    binding.action_label(),
+                ),
+            )
+            .map_err(|_| PipelineResumeError::corrupt())?;
+        (LLM_TOOL_RESUME_STATE_KEY, json!(resolved))
+    } else {
+        (
+            DIRECT_TOOL_RESUME_STATE_KEY,
+            json!(sensitive_tool_resume_entry(
+                binding.definition_digest(),
+                binding.tool_call_id(),
+                binding.argument_digest(),
+                action,
+                value,
+            )),
+        )
+    };
+    Ok([(key.to_owned(), json!({ binding.node_name(): entry }))]
+        .into_iter()
+        .collect())
+}
+
+/// The resume state of one tool decision of a pipeline an Agent called as a
+/// tool. `leaf` is the state of the checkpoint the paused node waits in, taken
+/// from the pause's own proven family: a decision already in it is stale.
+pub(crate) fn pipeline_tool_resume_state(
+    binding: &PipelineToolHitlEventBinding,
+    leaf: &State,
+    wire_action: &str,
+    value: &str,
+) -> Result<State, PipelineResumeError> {
+    let action = match wire_action {
+        "approve" => PipelineHitlAction::Approve,
+        "reject" => PipelineHitlAction::Reject,
+        "block_with_comment" => PipelineHitlAction::BlockWithComment,
+        _ => return Err(PipelineResumeError::stale()),
+    };
+    if let Some(replay) = binding.llm_replay() {
+        let predecessor = leaf
+            .get(LLM_TOOL_RESUME_STATE_KEY)
+            .and_then(Value::as_object)
+            .and_then(|values| values.get(binding.node_name()));
+        if !replay
+            .matches_checkpoint_predecessor(predecessor)
+            .map_err(|_| PipelineResumeError::corrupt())?
+        {
+            return Err(PipelineResumeError::stale());
+        }
+    } else if !resume_state_is_clear(leaf.get(DIRECT_TOOL_RESUME_STATE_KEY), None) {
+        return Err(PipelineResumeError::stale());
+    }
+    tool_decision_state(binding, action, value)
 }
 
 async fn pipeline_leaf_state_entry(

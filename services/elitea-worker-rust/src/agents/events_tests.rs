@@ -2082,6 +2082,46 @@ fn graph_tool_confirmation_projects_masked_call_bound_sensitive_interrupt() {
     assert!(projector.is_paused());
 }
 
+/// The question of the discovery floor (ADR-0080) for a direct tool node: the
+/// card carries the rule that asked and where the call goes.
+#[test]
+fn a_floor_question_of_a_tool_node_projects_its_rule_and_its_target() {
+    let message = "Example Corp requires approval before reading customer records.";
+    let rule = json!({"source": "discovery_floor", "category": "write"});
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(json!({})))
+            .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let projected = projector
+        .project(&pipeline_tool_hitl_event(json!({
+            "schema_revision": "elitea.graph.tool-confirmation.v1",
+            "type": "hitl",
+            "guardrail_type": "sensitive_tool",
+            "node_name": "lookup",
+            "message": message,
+            "available_actions": ["approve", "reject", "block_with_comment"],
+            "routes": {},
+            "definition_digest": format!("sha256:{}", "1".repeat(64)),
+            "tool_call_id": "pipeline:lookup:7",
+            "tool_name": "create_issue",
+            "toolkit_name": "Example Tracker",
+            "toolkit_type": "github",
+            "action_label": "Example Tracker.create_issue",
+            "tool_args": {"title": "ticket 42"},
+            "argument_digest": format!("sha256:{}", "2".repeat(64)),
+            "policy_message": message,
+            "approval_rule": rule,
+            "resolved_target": "github: example/widgets",
+        })))
+        .expect("floor question projection")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect::<Vec<_>>();
+    let pending = &projected[0]["response_metadata"]["hitl_interrupt"];
+    assert_eq!(pending["approval_rule"], rule);
+    assert_eq!(pending["resolved_target"], "github: example/widgets");
+}
+
 #[test]
 fn graph_mcp_authorization_projects_current_durable_card_without_tool_arguments() {
     let message = "Authorization is required to use the Customer Support MCP toolkit. Choose Authorize to sign in, or Skip to stop this pipeline safely.";

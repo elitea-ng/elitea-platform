@@ -278,6 +278,56 @@ fn asks(category: ToolCategory) -> Option<ToolCategory> {
     (category != ToolCategory::Read).then_some(category)
 }
 
+/// What the floor does with one pipeline node type.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NodeFloor {
+    /// Each tool call of the node asks by its own category.
+    ToolCalls,
+    /// The node asks before it runs, always, as this category.
+    Always(ToolCategory),
+    /// The node only runs members or branches; each has its own row.
+    Members,
+    /// The node changes nothing outside the state of the run.
+    Never,
+}
+
+/// The floor of every pipeline node type. A test of the worker fails when an
+/// admitted node type has no row.
+pub const PIPELINE_NODES: &[(&str, NodeFloor)] = &[
+    ("toolkit", NodeFloor::ToolCalls),
+    ("mcp", NodeFloor::ToolCalls),
+    ("agent", NodeFloor::ToolCalls),
+    ("llm", NodeFloor::ToolCalls),
+    ("code", NodeFloor::Always(ToolCategory::CodeExecution)),
+    ("http", NodeFloor::Always(ToolCategory::ExternalSend)),
+    ("db", NodeFloor::Always(ToolCategory::Write)),
+    ("map", NodeFloor::Members),
+    ("parallel", NodeFloor::Members),
+    ("hitl", NodeFloor::Never),
+    ("aggregate", NodeFloor::Never),
+    ("decision", NodeFloor::Never),
+    ("printer", NodeFloor::Never),
+    ("router", NodeFloor::Never),
+    ("split_out", NodeFloor::Never),
+    ("state_modifier", NodeFloor::Never),
+];
+
+/// The category a pipeline node of this type asks as before it runs, or
+/// `None` for a type that does not ask by itself. A type with no row asks as
+/// [`ToolCategory::DEFAULT`].
+#[must_use]
+pub fn pipeline_node_asks_as(node_type: &str) -> Option<ToolCategory> {
+    match PIPELINE_NODES
+        .iter()
+        .find(|(listed, _)| *listed == node_type)
+        .map(|(_, floor)| *floor)
+    {
+        Some(NodeFloor::Always(category)) => asks(category),
+        Some(NodeFloor::ToolCalls | NodeFloor::Members | NodeFloor::Never) => None,
+        None => Some(ToolCategory::DEFAULT),
+    }
+}
+
 #[cfg(test)]
 #[path = "discovery_floor_tests.rs"]
 mod tests;

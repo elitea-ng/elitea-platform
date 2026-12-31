@@ -83,3 +83,16 @@ fn the_compiler_admits_exactly_the_contract_node_types() {
         );
     }
 }
+
+/// The discovery floor (ADR-0080) decides for every admitted node type: a type
+/// added without a row fails here.
+#[test]
+fn every_admitted_node_type_has_a_row_of_the_discovery_floor() {
+    let rows: Vec<&str> = elitea_agent_runtime::discovery_floor::PIPELINE_NODES
+        .iter()
+        .map(|(node_type, _)| *node_type)
+        .collect();
+    let decided: BTreeSet<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+    assert_eq!(decided.len(), rows.len(), "a node type has two rows");
+    assert_eq!(decided, names(&contract()["admitted"]));
+}

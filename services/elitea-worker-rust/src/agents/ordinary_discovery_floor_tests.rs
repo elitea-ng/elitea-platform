@@ -184,6 +184,85 @@ async fn an_agent_below_a_launched_agent_asks() {
     finished(&asks_then_runs_once(&harness).await);
 }
 
+/// A pipeline whose only node calls the tool of an MCP server.
+const TOOL_PIPELINE_YAML: &str = "state:\n  input: {type: str}\n  messages: {type: list}\n  answer: {type: str}\nentry_point: lookup\nnodes:\n  - id: lookup\n    type: mcp\n    toolkit_name: release intelligence\n    tool: lookup_release\n    input_mapping:\n      release: {type: fixed, value: '1.2'}\n    input: [input]\n    output: [answer]\n    transition: END\n";
+
+fn tool_pipeline() -> serde_json::Value {
+    let mut version = nested_agent_version("", "child-model", 23, vec![remote_mcp_tool()]);
+    version["agent_type"] = serde_json::json!("pipeline");
+    version["instructions"] = serde_json::json!(TOOL_PIPELINE_YAML);
+    version
+}
+
+fn pipeline_outcomes() -> Vec<TestModelGatewayOutcome> {
+    vec![
+        launch_call("pipeline"),
+        model_response_for("fixture-model", text_response("orchestrated")),
+    ]
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_node_of_a_launched_pipeline_asks_and_continues_from_its_checkpoint() {
+    for tier in RiskTier::ALL {
+        let harness = Harness::with_published(
+            "pipeline",
+            &tool_pipeline(),
+            Vec::new(),
+            pipeline_outcomes(),
+        )
+        .at(tier)
+        .read_only();
+        finished(&asks_then_runs_once(&harness).await);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_declined_node_of_a_launched_pipeline_never_runs() {
+    let harness = Harness::with_published(
+        "pipeline",
+        &tool_pipeline(),
+        Vec::new(),
+        pipeline_outcomes(),
+    )
+    .at(RiskTier::Low)
+    .read_only();
+    let card = floor_card(&harness.run(&root_request(1)).await);
+    finished(&harness.run(&decision_request(&card, "reject", 2)).await);
+    assert_eq!(harness.lookups(), 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_pipeline_nested_in_a_launched_pipeline_asks() {
+    let mut outer = nested_agent_version(
+        "",
+        "child-model",
+        23,
+        vec![{
+            let mut reference =
+                stored_application_reference(47, SUB_APPLICATION, SUB_VERSION, "Release Pipeline");
+            reference["agent_type"] = serde_json::json!("pipeline");
+            reference
+        }],
+    );
+    outer["agent_type"] = serde_json::json!("pipeline");
+    outer["instructions"] = serde_json::json!(
+        "state:\n  input: {type: str}\n  messages: {type: list}\nentry_point: inner\nnodes:\n  - id: inner\n    type: agent\n    tool: Release Pipeline\n    input_mapping:\n      task: {type: variable, value: input}\n    input: [input]\n    output: [messages]\n    transition: END\n"
+    );
+    let harness = Harness::with_published(
+        "pipeline",
+        &outer,
+        vec![PublishedVersion {
+            application: SUB_APPLICATION,
+            version: SUB_VERSION,
+            details: tool_pipeline(),
+        }],
+        pipeline_outcomes(),
+    )
+    .at(RiskTier::Low)
+    .read_only();
+    finished(&asks_then_runs_once(&harness).await);
+}
+
 /// The root's `spawn_agent` and `wait_agent` calls, in one turn.
 fn spawn_and_wait() -> TestModelGatewayOutcome {
     let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[

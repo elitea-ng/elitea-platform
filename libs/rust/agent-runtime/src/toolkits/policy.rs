@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::approval_policy::{ApprovalPolicy, ApprovalRule};
-use crate::discovery_floor::{platform_tool_asks_as, toolkit_tool_asks_as};
+use crate::discovery_floor::{pipeline_node_asks_as, platform_tool_asks_as, toolkit_tool_asks_as};
 use crate::egress::{PermitSet, RunEgress};
 use crate::preamble::ContentControls;
 use crate::run_caps::RunCapsMeter;
@@ -523,6 +523,28 @@ impl ToolAdmissionPolicy {
                     toolset,
                     toolset,
                     tool_name,
+                    ApprovalRule::DiscoveryFloor { category },
+                )
+            })
+    }
+
+    /// The floor's question before a pipeline node of `node_type` runs.
+    /// `None` without the floor and for a node type that does not ask by
+    /// itself.
+    #[must_use]
+    pub fn floor_pipeline_node(
+        &self,
+        node_type: &str,
+        node_id: &str,
+    ) -> Option<SensitiveToolPolicy> {
+        self.discovery_floor()
+            .then(|| pipeline_node_asks_as(node_type))
+            .flatten()
+            .map(|category| {
+                self.sensitive_presentation(
+                    node_type,
+                    "pipeline",
+                    node_id,
                     ApprovalRule::DiscoveryFloor { category },
                 )
             })
