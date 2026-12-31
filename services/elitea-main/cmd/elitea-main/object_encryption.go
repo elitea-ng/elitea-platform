@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -46,8 +47,8 @@ type objectSecuritySignals struct {
 	recorder audit.Recorder
 }
 
-func (s objectSecuritySignals) Refused(ctx context.Context, project objectids.ProjectID, class objcrypt.DataClass, reason string) {
-	s.logger.WarnContext(ctx, "an encrypted object was refused", "project_id", project, "reason", reason, "class", class.String())
+func (s objectSecuritySignals) Refused(ctx context.Context, project objectids.ProjectID, class objcrypt.DataClass, reason string, suppressed int) {
+	s.logger.WarnContext(ctx, "an encrypted object was refused", "project_id", project, "reason", reason, "class", class.String(), "suppressed", suppressed)
 	if s.recorder == nil {
 		return
 	}
@@ -57,7 +58,7 @@ func (s objectSecuritySignals) Refused(ctx context.Context, project objectids.Pr
 		Action:         "storage.object.refused",
 		StatusCode:     &status,
 		EntityType:     "object",
-		EntityName:     reason + ":" + class.String(),
+		EntityName:     reason + ":" + class.String() + ":suppressed=" + strconv.Itoa(suppressed),
 		CredentialKind: audit.CredentialKindSystem,
 	}
 	if project.Valid() {
@@ -85,12 +86,15 @@ func (noProjectKeys) ForRead(context.Context, objectids.ProjectID, uint32) (*obj
 //
 //   - off (unset, or empty): the wrapper does not encrypt. Bytes are written as
 //     before. Reads of what is not encrypted cost what they cost before: no
-//     request is added while the installation has never had a project key (the
-//     census asks the database every 30 seconds), and a whole read looks at the
-//     start of the object in its own request. The start is refused when project
-//     keys exist: new files would be written in plain text into classes that hold
-//     encrypted ones without anybody having decided it; the message says to
-//     switch the setting on (there is no way back to off).
+//     request is added to a size or a list while the installation has never had a
+//     project key (the census asks the database every 30 seconds), and a whole read
+//     looks at the start of the object in its own request. A range read and a
+//     presigned address always look. When project keys exist the process still
+//     starts and reads decrypt (the root must open the keys, as with on), and a new
+//     private file is refused with a clear error, never written in plain text
+//     beside encrypted ones: an operator who must stop encrypted writing in a
+//     hurry keeps a running product. A warning is logged and the access posture
+//     shows it. Writing again needs the setting on.
 //   - on: the start is refused when the root cannot open a stored key. New files
 //     of the private classes are encrypted. Files from before stay readable.
 //
@@ -104,9 +108,11 @@ func withObjectEncryption(ctx context.Context, store storage.ObjectStore, db obj
 	if err != nil {
 		return nil, err
 	}
-	if err := objectkeys.CheckStart(ctx, db, mode, provider, root); err != nil {
+	keys, err := objectkeys.CheckStart(ctx, db, mode, provider, root)
+	if err != nil {
 		return nil, fmt.Errorf("object encryption: %w", err)
 	}
+	readOnly := mode == objectkeys.ModeOff && keys > 0
 	var source encstore.Keys = noProjectKeys{}
 	if root != nil {
 		keys, err := objectkeys.New(db, provider, root, objectkeys.Options{})
@@ -120,11 +126,15 @@ func withObjectEncryption(ctx context.Context, store storage.ObjectStore, db obj
 	}
 	wrapped, err := encstore.New(store, source, encstore.Options{
 		EncryptWrites: mode == objectkeys.ModeOn,
+		ReadOnly:      readOnly,
 		Signals:       objectSecuritySignals{logger: logger, recorder: recorder},
 		KeysExist:     objectkeys.NewCensus(db, objectkeys.DefaultCensusTTL).KeysExist,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("object encryption: %w", err)
+	}
+	if readOnly {
+		logger.Warn("object encryption is off while project keys exist: encrypted private files are still read, and new private files are refused until "+objectkeys.ModeEnv+"=on", "project_keys", keys)
 	}
 	if mode == objectkeys.ModeOn {
 		logger.Info("object encryption is on: new private files are encrypted with a key per project")

@@ -19,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
 
 const (
@@ -190,6 +191,9 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 
 	digestAlg, digest, ok := parseGrantDigest(w, req)
 	if !ok {
+		return
+	}
+	if !h.grantFitsTheUploadRoute(w, r, projectID, projectIDStr, bucket, req.MaxBytes) {
 		return
 	}
 
@@ -691,6 +695,35 @@ func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter
 // object. Private content has none while it is encrypted: the bytes must pass
 // through Elitea to be encrypted, so the grant falls back to the upload route of
 // Elitea itself.
+// grantFitsTheUploadRoute refuses, with 413, a grant whose max_bytes is more than
+// the upload route of Elitea accepts, where that route is the only way to send the
+// file: a private file of a project with encryption on has no presigned address
+// and no upload in parts, so the file goes through Main and is capped at the
+// project's limit for one object. Without this the person would send a large file
+// and be refused at the end. Where an address could be had the grant is not
+// capped here, as before. It writes the answer itself when it refuses.
+func (h *Handler) grantFitsTheUploadRoute(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, projectIDStr, bucket string, maxBytes int64) bool {
+	ref, err := storage.NewObjectRef(projectIDStr, bucket, "grant")
+	if err != nil {
+		return true // the bucket and key rules answer for it
+	}
+	below := storage.CapabilitiesFor(encstore.Below(h.store), ref)
+	if !below.Presign || storage.CapabilitiesFor(h.store, ref).Presign {
+		return true // an address is available: the file does not go through Main
+	}
+	_, limit, err := h.resolveObjectSizeLimit(r.Context(), projectID)
+	if err != nil {
+		h.writeInternal(w, r, "read the storage policy", err)
+		return false
+	}
+	if maxBytes > limit {
+		writeError(w, http.StatusRequestEntityTooLarge, "TooLarge",
+			fmt.Sprintf("a private file is sent through Elitea and is at most %d bytes in this project; max_bytes %d is more", limit, maxBytes))
+		return false
+	}
+	return true
+}
+
 func (h *Handler) presignsFor(projectIDStr, bucket, key string) bool {
 	ref, err := storage.NewObjectRef(projectIDStr, bucket, key)
 	if err != nil {

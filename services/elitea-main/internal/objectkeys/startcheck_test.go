@@ -107,40 +107,56 @@ func TestCheckStart(t *testing.T) {
 	}
 
 	t.Run("off with no key starts", func(t *testing.T) {
-		require.NoError(t, CheckStart(ctx, &startDB{}, ModeOff, ProviderRing, root))
+		requireStarts(t, &startDB{}, ModeOff, ProviderRing, root)
 	})
 	t.Run("on with no key starts", func(t *testing.T) {
-		require.NoError(t, CheckStart(ctx, &startDB{}, ModeOn, ProviderRing, root))
+		requireStarts(t, &startDB{}, ModeOn, ProviderRing, root)
 	})
-	t.Run("off is refused once a key exists", func(t *testing.T) {
-		err := CheckStart(ctx, withKey(), ModeOff, ProviderRing, root)
-		require.ErrorIs(t, err, ErrOffWithKeys)
-		require.Contains(t, err.Error(), ModeEnv+"=on")
+	t.Run("off with a key starts, and says how many keys there are", func(t *testing.T) {
+		keys, err := CheckStart(ctx, withKey(), ModeOff, ProviderRing, root)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, keys)
+	})
+	t.Run("off with a key still refuses a root that cannot open it", func(t *testing.T) {
+		other := ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))
+		_, err := CheckStart(ctx, withKey(), ModeOff, ProviderRing, other)
+		require.ErrorIs(t, err, ErrRootKeyUnavailable)
+		_, err = CheckStart(ctx, withKey(), ModeOff, ProviderRing, nil)
+		require.Error(t, err)
 	})
 	t.Run("on with a key the root holds starts", func(t *testing.T) {
-		require.NoError(t, CheckStart(ctx, withKey(), ModeOn, ProviderRing, root))
+		requireStarts(t, withKey(), ModeOn, ProviderRing, root)
 	})
 	t.Run("a root that lacks the root key id is refused and names it", func(t *testing.T) {
 		other := ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))
-		err := CheckStart(ctx, withKey(), ModeOn, ProviderRing, other)
+		_, err := CheckStart(ctx, withKey(), ModeOn, ProviderRing, other)
 		require.ErrorIs(t, err, ErrRootKeyUnavailable)
 		require.Contains(t, err.Error(), kid)
 	})
 	t.Run("rows of another provider are refused", func(t *testing.T) {
 		db := withKey()
 		db.providers = []string{ProviderRing, "transit"}
-		require.ErrorIs(t, CheckStart(ctx, db, ModeOn, ProviderRing, root), ErrRowsOfAnotherProvider)
+		_, err := CheckStart(ctx, db, ModeOn, ProviderRing, root)
+		require.ErrorIs(t, err, ErrRowsOfAnotherProvider)
 	})
 	t.Run("a table that does not exist has no key", func(t *testing.T) {
-		require.NoError(t, CheckStart(ctx, &startDB{missing: true}, ModeOff, ProviderRing, root))
+		requireStarts(t, &startDB{missing: true}, ModeOff, ProviderRing, root)
 	})
 	t.Run("a setting that is neither off nor on is refused", func(t *testing.T) {
-		require.Error(t, CheckStart(ctx, &startDB{}, Mode("strict"), ProviderRing, root))
+		_, err := CheckStart(ctx, &startDB{}, Mode("strict"), ProviderRing, root)
+		require.Error(t, err)
 	})
 	t.Run("the error never carries the key", func(t *testing.T) {
 		other := ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))
-		err := CheckStart(ctx, withKey(), ModeOn, ProviderRing, other)
+		_, err := CheckStart(ctx, withKey(), ModeOn, ProviderRing, other)
 		require.NotContains(t, err.Error(), string(vaultsealtest.Raw(9)))
 		require.NotContains(t, err.Error(), string(stored.envelope))
 	})
+}
+
+// requireStarts checks that CheckStart lets the process start.
+func requireStarts(t *testing.T, db DB, mode Mode, provider string, root objcrypt.RootWrapper) {
+	t.Helper()
+	_, err := CheckStart(context.Background(), db, mode, provider, root)
+	require.NoError(t, err)
 }

@@ -14,10 +14,6 @@ import (
 
 // The refusals of the start check. None carries key material.
 var (
-	// ErrOffWithKeys: the setting is off and project keys exist. New files would
-	// be written in plain text into projects that hold encrypted ones, and a
-	// release without the reader could not open the encrypted ones.
-	ErrOffWithKeys = errors.New("objectkeys: " + ModeEnv + "=off is refused because project keys exist")
 	// ErrRowsOfAnotherProvider: stored keys were wrapped by another root provider
 	// than the configured one.
 	ErrRowsOfAnotherProvider = errors.New("objectkeys: stored project keys were wrapped by another root provider")
@@ -52,7 +48,6 @@ SELECT project_guid::text, version, wrapped_kek
 // CheckStart is the check of the start of elitea-main. It stops the start, with a
 // message that names the cause, when:
 //
-//   - the setting is off and a project key exists (ErrOffWithKeys);
 //   - a stored key was wrapped by another provider than the configured one
 //     (ErrRowsOfAnotherProvider);
 //   - the root does not open a stored key, for each root key id that wrapped one
@@ -62,36 +57,37 @@ SELECT project_guid::text, version, wrapped_kek
 //
 // A database without the table has no keys. The unwrapped keys are cleared
 // before CheckStart returns.
-func CheckStart(ctx context.Context, db DB, mode Mode, provider string, root objcrypt.RootWrapper) error {
+//
+// It answers the number of project keys. With the setting off and keys present
+// the start is NOT refused (an operator who must stop encrypted writing in a
+// hurry still needs a running product): the caller then reads what is encrypted
+// and refuses new private files, so the same checks of the root apply.
+func CheckStart(ctx context.Context, db DB, mode Mode, provider string, root objcrypt.RootWrapper) (int64, error) {
 	if mode != ModeOff && mode != ModeOn {
-		return fmt.Errorf("%s must be off or on", ModeEnv)
+		return 0, fmt.Errorf("%s must be off or on", ModeEnv)
 	}
 	found, err := readCensus(ctx, db)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if found.keys == 0 {
-		return nil
-	}
-	if mode == ModeOff {
-		return fmt.Errorf("%w (%d key(s)): set %s=on; there is no way back to off, because the encrypted files would stay and new ones would be written in plain text",
-			ErrOffWithKeys, found.keys, ModeEnv)
+		return 0, nil
 	}
 	for _, stored := range found.providers {
 		if stored != provider {
-			return fmt.Errorf("%w: stored under %s, configured %s; move the keys with the rewrap command first",
+			return found.keys, fmt.Errorf("%w: stored under %s, configured %s; move the keys with the rewrap command first",
 				ErrRowsOfAnotherProvider, strings.Join(found.providers, ", "), provider)
 		}
 	}
 	if root == nil {
-		return errors.New("objectkeys: a root provider is required")
+		return found.keys, errors.New("objectkeys: a root provider is required: project keys exist, and the vault key ring (ELITEA_KEYS_FILE or the application secret key) opens them")
 	}
 	for _, rootID := range found.rootIDs {
 		if err := openOneKey(ctx, db, root, rootID); err != nil {
-			return err
+			return found.keys, err
 		}
 	}
-	return nil
+	return found.keys, nil
 }
 
 func readCensus(ctx context.Context, db DB) (census, error) {

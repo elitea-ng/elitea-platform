@@ -100,3 +100,32 @@ func TestTheShippedWiringRefusesOnWithoutARoot(t *testing.T) {
 		t.Fatal("on without the vault key ring must stop the start")
 	}
 }
+
+// keysDB answers the census of the start check with one project key.
+type keysDB struct{ noKeysDB }
+
+type keysRow struct{ noKeysRow }
+
+func (keysRow) Scan(dest ...any) error {
+	if len(dest) == 3 {
+		*(dest[0].(*int64)) = 1
+		*(dest[1].(*[]string)) = []string{objectkeys.ProviderRing}
+		*(dest[2].(*[]string)) = []string{"k1"}
+		return nil
+	}
+	return noKeysRow{}.Scan(dest...)
+}
+
+func (keysDB) QueryRow(context.Context, string, ...any) pgx.Row { return keysRow{} }
+
+// With the setting off and project keys present, a replica that cannot open them
+// does not start: encrypted files could not be read, and the message says so. (With
+// a root that opens them it starts, reads and refuses new private files; that is
+// proven where the store and the start check are, in encstore and objectkeys.)
+func TestOffWithKeysAndNoRootDoesNotStart(t *testing.T) {
+	t.Setenv(objectkeys.ModeEnv, "off")
+	_, err := withObjectEncryption(context.Background(), encstoretest.New(), keysDB{}, nil, nil, slog.New(slog.DiscardHandler))
+	if err == nil {
+		t.Fatal("off with project keys and no root must stop the start")
+	}
+}

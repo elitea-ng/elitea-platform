@@ -8,7 +8,19 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
+
+// newProjectContentPurger builds the purge of a deleted project. It lists and
+// deletes, so it uses the store BELOW the encrypting layer: it reads no header,
+// needs no key, and an object with a bad header does not stop a delete.
+func newProjectContentPurger(cfg RouterConfig) (*storage.ProjectContentPurger, error) {
+	purger, err := storage.NewProjectContentPurger(encstore.Below(cfg.ObjectStore))
+	if err != nil {
+		return nil, err
+	}
+	return withContentGuards(purger, cfg), nil
+}
 
 // withContentGuards gives the purge of a deleted project what it must not delete
 // past: a picture that a row of another project names (a published, installed or

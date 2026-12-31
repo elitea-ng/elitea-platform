@@ -26,6 +26,11 @@ var (
 	// another data class than the one the caller is authorised for. Also
 	// objcrypt.ErrProjectMismatch or objcrypt.ErrClassMismatch.
 	ErrObjectKeyMismatch = errors.New("encstore: object_key_mismatch: the object belongs to another project or data class")
+	// ErrWritesRefused: a new object of a private class is not written, because
+	// the setting is off while project keys exist. Writing it in plain text beside
+	// encrypted files is decided by nobody; set ELITEA_OBJECT_ENCRYPTION=on, or
+	// roll back to a state that encrypts, to write again.
+	ErrWritesRefused = errors.New("encstore: new private files are not written: object encryption is off while project keys exist (ELITEA_OBJECT_ENCRYPTION=on writes encrypted files again)")
 	// ErrPresignNotAvailable: no presigned address for private content. It is
 	// storage.ErrNotSupported, so a caller that falls back for a backend without
 	// presigning falls back here too, to Main.

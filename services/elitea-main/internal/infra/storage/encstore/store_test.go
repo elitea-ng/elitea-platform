@@ -33,7 +33,7 @@ type signalLog struct {
 	reasons []string
 }
 
-func (l *signalLog) Refused(_ context.Context, _ objectids.ProjectID, _ objcrypt.DataClass, reason string) {
+func (l *signalLog) Refused(_ context.Context, _ objectids.ProjectID, _ objcrypt.DataClass, reason string, _ int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.reasons = append(l.reasons, reason)
@@ -542,33 +542,91 @@ func TestOffNeverServesTheStoredBytesOfAnEncryptedObject(t *testing.T) {
 	}
 }
 
-// With the setting off and no key anywhere, a stat, a list and a range read ask the
-// bucket for nothing more than before.
-func TestOffWithNoKeyAddsNoRequest(t *testing.T) {
+// With the setting off and no key anywhere, a stat and a list ask the bucket for
+// nothing more than before. A range read and a presigned address always look: they
+// decide whether bytes are served, and "no key" may be a stale answer.
+func TestOffWithNoKeyAddsNoRequestToASizeOrAList(t *testing.T) {
 	r := newRig(t)
-	exist := false
-	off, err := encstore.New(r.backend, r.keys, encstore.Options{KeysExist: func(context.Context) bool { return exist }})
+	off, err := encstore.New(r.backend, r.keys, encstore.Options{KeysExist: func(context.Context) bool { return false }})
 	require.NoError(t, err)
 	target := ref(t, projectA, "artifacts-of-a-person", "old.bin")
 	r.backend.Seed(target, plainBytes(5000))
 	gets := r.backend.Gets
 	_, err = off.Stat(ctx, target)
 	require.NoError(t, err)
-	got, _ := read(t, off, target, &storage.ByteRange{Start: 10, End: 19})
-	require.Len(t, got, 10)
 	bucket, err := storage.NewBucketRef(projectA.String(), "artifacts-of-a-person")
 	require.NoError(t, err)
 	_, err = off.List(ctx, storage.ListQuery{Bucket: bucket})
 	require.NoError(t, err)
-	require.Equal(t, gets+1, r.backend.Gets, "only the range read itself reads")
+	require.Equal(t, gets, r.backend.Gets, "a size and a list read nothing")
 
-	// Once a key exists the checks are back.
-	exist = true
-	enc := ref(t, projectA, "artifacts-of-a-person", "enc.bin")
-	put(t, r.on, enc, plainBytes(1000), -1)
-	st, err := off.Stat(ctx, enc)
+	got, _ := read(t, off, target, &storage.ByteRange{Start: 10, End: 19})
+	require.Len(t, got, 10)
+	require.Equal(t, gets+2, r.backend.Gets, "a range read looks at the start, then reads the range")
+}
+
+// Another replica wrote the first encrypted file a moment ago and this replica's
+// census still says "no key". A whole read, a range read and a presigned address
+// decrypt or are refused: the stored bytes are never given. A size and a list show
+// the stored size in that window, and say nothing else.
+func TestAnOffReplicaWithAStaleNoKeyNeverServesAnEncryptedObject(t *testing.T) {
+	r := newRig(t)
+	stale, err := encstore.New(r.backend, r.keys, encstore.Options{KeysExist: func(context.Context) bool { return false }})
 	require.NoError(t, err)
-	require.EqualValues(t, 1000, st.Size)
+	target := ref(t, projectA, "artifacts-of-a-person", "other.bin")
+	data := plainBytes(200000)
+	put(t, r.on, target, data, -1)
+	stored, _ := r.backend.Raw(target)
+
+	whole, _ := read(t, stale, target, nil)
+	require.Equal(t, data, whole)
+	part, _ := read(t, stale, target, &storage.ByteRange{Start: 70000, End: 70099})
+	require.Equal(t, data[70000:70100], part)
+	require.False(t, bytes.Contains(part, stored[:64]))
+	_, err = stale.PresignGet(ctx, target, time.Minute)
+	require.ErrorIs(t, err, encstore.ErrPresignNotAvailable)
+	require.Zero(t, r.backend.Presigns, "the store below was not asked for an address")
+
+	info, err := stale.Stat(ctx, target)
+	require.NoError(t, err)
+	require.EqualValues(t, len(stored), info.Size, "in the window a size is the stored size")
+
+	// Without the key the same reads are refused, with bytes of nothing.
+	failing := encstoretest.NewKeys()
+	failing.Failure = errors.New("no root")
+	noRoot, err := encstore.New(r.backend, failing, encstore.Options{KeysExist: func(context.Context) bool { return false }})
+	require.NoError(t, err)
+	for _, rng := range []*storage.ByteRange{nil, {Start: 70000, End: 70099}} {
+		body, _, err := noRoot.Get(ctx, target, rng)
+		require.Error(t, err)
+		require.Nil(t, body)
+	}
+}
+
+// ReadOnly is the state of a process that is off while keys exist: reads decrypt,
+// new private files are refused and never written in plain text.
+func TestReadOnlyReadsAndRefusesNewPrivateFiles(t *testing.T) {
+	r := newRig(t)
+	readOnly, err := encstore.New(r.backend, r.keys, encstore.Options{ReadOnly: true})
+	require.NoError(t, err)
+	enc := ref(t, projectA, "artifacts-of-a-person", "enc.bin")
+	put(t, r.on, enc, []byte("encrypted before"), -1)
+	got, _ := read(t, readOnly, enc, nil)
+	require.Equal(t, []byte("encrypted before"), got)
+
+	fresh := ref(t, projectA, "artifacts-of-a-person", "fresh.bin")
+	_, err = readOnly.Put(ctx, fresh, bytes.NewReader([]byte("new")), storage.PutOptions{ContentLength: 3})
+	require.ErrorIs(t, err, encstore.ErrWritesRefused)
+	_, err = r.backend.Stat(ctx, fresh)
+	require.ErrorIs(t, err, storage.ErrNotFound, "nothing was written")
+	_, err = readOnly.PresignPut(ctx, fresh, time.Minute, storage.PutOptions{})
+	require.ErrorIs(t, err, encstore.ErrPresignNotAvailable)
+	_, err = readOnly.StartMultipart(ctx, fresh, storage.PutOptions{})
+	require.ErrorIs(t, err, encstore.ErrMultipartNotAvailable)
+
+	public := ref(t, projectA, "icons", "i.png")
+	put(t, readOnly, public, []byte("png"), 3)
+	require.NoError(t, readOnly.Delete(ctx, enc), "a delete is not a write")
 }
 
 // A stored object that is shorter than the smallest envelope and starts with the

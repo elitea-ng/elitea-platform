@@ -1430,11 +1430,8 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	}
 	if cfg.ObjectStore != nil {
 		// The objects that no bucket row names (#4516).
-		// The purger lists and deletes: it uses the store BELOW the encrypting
-		// layer, so it reads no header, needs no key, and an object with a bad
-		// header does not stop a delete.
-		if purger, purgerErr := storage.NewProjectContentPurger(encstore.Below(cfg.ObjectStore)); purgerErr == nil {
-			options = append(options, projectprovisioning.WithProjectContent(withContentGuards(purger, cfg)))
+		if purger, purgerErr := newProjectContentPurger(cfg); purgerErr == nil {
+			options = append(options, projectprovisioning.WithProjectContent(purger))
 		}
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
 		objectsRepo, objectsErr := dbrepos.NewArtifactObjectsRepository(cfg.Pool)

@@ -22,31 +22,45 @@ type signalKey struct {
 	reason  string
 }
 
-// signalLimit lets one signal per project, class and reason through in a minute.
-type signalLimit struct {
-	mu   sync.Mutex
-	last map[signalKey]time.Time
+// signalState is what the limiter remembers of one key: when the last signal was
+// sent, and how many were held back since.
+type signalState struct {
+	at         time.Time
+	suppressed int
 }
 
-func newSignalLimit() *signalLimit { return &signalLimit{last: map[signalKey]time.Time{}} }
+// signalLimit lets one signal per project, class and reason through in a minute.
+// The signals it holds back are counted and told with the next one that goes, so a
+// reader of the ledger sees that there were more.
+type signalLimit struct {
+	mu   sync.Mutex
+	last map[signalKey]signalState
+}
 
-func (l *signalLimit) allow(project objectids.ProjectID, class objcrypt.DataClass, reason string, now time.Time) bool {
+func newSignalLimit() *signalLimit { return &signalLimit{last: map[signalKey]signalState{}} }
+
+// allow says whether a signal goes now, and how many were held back since the last
+// one that went.
+func (l *signalLimit) allow(project objectids.ProjectID, class objcrypt.DataClass, reason string, now time.Time) (bool, int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	key := signalKey{project, class, reason}
-	if at, ok := l.last[key]; ok && now.Sub(at) < signalEvery {
-		return false
+	state, known := l.last[key]
+	if known && now.Sub(state.at) < signalEvery {
+		state.suppressed++
+		l.last[key] = state
+		return false, 0
 	}
-	if len(l.last) >= signalLimitSize {
-		for k, at := range l.last {
-			if now.Sub(at) >= signalEvery {
+	if !known && len(l.last) >= signalLimitSize {
+		for k, found := range l.last {
+			if now.Sub(found.at) >= signalEvery && found.suppressed == 0 {
 				delete(l.last, k)
 			}
 		}
 		if len(l.last) >= signalLimitSize {
-			return false // a flood of keys: drop the signal, the counter still counts
+			return false, 0 // a flood of keys: drop the signal, the counter still counts
 		}
 	}
-	l.last[key] = now
-	return true
+	l.last[key] = signalState{at: now}
+	return true, state.suppressed
 }

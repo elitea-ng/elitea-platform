@@ -631,12 +631,15 @@ func TestArtifactMultipartStartedBeforeEncryptionAnswersMultipartNotAvailable(t 
 	h, _, store := newObjectTestHandler(t)
 	store.multipart = true
 	r := newMultipartTestRouter(h)
-	grantID, _ := startMultipartGrant(t, r, 1, "application/octet-stream", "")
+	grantID, uploadID := startMultipartGrant(t, r, 1, "application/octet-stream", "")
 
 	store.privateContent = true
 	rr := presignPart(t, r, 1, grantID, 1)
 	if rr.Code != http.StatusConflict || errorCode(t, rr) != "multipart_not_available" {
 		t.Fatalf("part: status = %d, code = %q, want 409 multipart_not_available; body=%s", rr.Code, errorCode(t, rr), rr.Body.String())
+	}
+	if _, held := store.uploadContentType[storage.UploadID(uploadID)]; held {
+		t.Fatal("the first refused part left the upload with the backend: it must be aborted")
 	}
 	if strings.Contains(rr.Body.String(), "presigned.example.test") {
 		t.Fatalf("the refusal holds an address: %s", rr.Body.String())
@@ -648,5 +651,32 @@ func TestArtifactMultipartStartedBeforeEncryptionAnswersMultipartNotAvailable(t 
 	// The abandoned upload can still be aborted.
 	if rr := abortMultipart(t, r, 1, grantID); rr.Code != http.StatusNoContent && rr.Code != http.StatusConflict {
 		t.Fatalf("abort: status = %d", rr.Code)
+	}
+}
+
+// TestACreateGrantForAPrivateFileAboveTheUploadLimitIsRefusedAtOnce: a private
+// file goes through Elitea, whose route accepts at most the project's limit for one
+// object. A grant for more is refused with 413 when it is asked for, and not after
+// the person has sent the file. A file that gets an address is not capped here.
+func TestACreateGrantForAPrivateFileAboveTheUploadLimitIsRefusedAtOnce(t *testing.T) {
+	h, _, store := newObjectTestHandler(t)
+	store.multipart, store.presign, store.privateContent = true, true, true
+	r := newMultipartTestRouter(h)
+	ask := func(size int64) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		body := fmt.Sprintf(`{"method":"PUT","content_type":"application/octet-stream","max_bytes":%d}`, size)
+		r.ServeHTTP(rr, newGrantRequest(t, "/grants/00000000-0000-0000-0000-000000000001/reports", body))
+		return rr
+	}
+	if rr := ask(150*1024*1024 + 1); rr.Code != http.StatusRequestEntityTooLarge || errorCode(t, rr) != "TooLarge" {
+		t.Fatalf("above the limit: status = %d, code = %q, want 413 TooLarge; body=%s", rr.Code, errorCode(t, rr), rr.Body.String())
+	}
+	if rr := ask(150 * 1024 * 1024); rr.Code != http.StatusOK {
+		t.Fatalf("at the limit: status = %d, want 200", rr.Code)
+	}
+
+	store.privateContent = false
+	if rr := ask(10 * 1024 * 1024 * 1024); rr.Code != http.StatusOK {
+		t.Fatalf("a file with an address is not capped here: status = %d, want 200; body=%s", rr.Code, rr.Body.String())
 	}
 }

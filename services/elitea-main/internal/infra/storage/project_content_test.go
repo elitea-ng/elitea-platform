@@ -112,7 +112,7 @@ func TestPurgeProjectContentRemovesWhatNoBucketRowNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	purger.WithPictureReferences(namedPictures{})
+	purger.WithPictureReferences(namedPictures{}).WithRunEvidenceKeeper(keptRuns{})
 	if err := purger.PurgeProjectContent(context.Background(), a); err != nil {
 		t.Fatalf("purge: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestPurgeProjectContentFailureIsReportedAndOtherScopesStillRun(t *testing.T
 	store := newPurgeFakeStore(keys...)
 	store.failDelete = "p/" + a.String() + "/b/icons/o/a.png"
 	purger, _ := NewProjectContentPurger(store)
-	purger.WithPictureReferences(namedPictures{})
+	purger.WithPictureReferences(namedPictures{}).WithRunEvidenceKeeper(keptRuns{})
 	err := purger.PurgeProjectContent(context.Background(), a)
 	if err == nil || !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("a failed delete must be reported, got %v", err)
@@ -193,7 +193,7 @@ func TestPurgeKeepsAPictureThatARowOutsideTheProjectNames(t *testing.T) {
 	purger.WithPictureReferences(namedPictures{
 		"icons/" + a.String() + "/named.png":                                 {},
 		"agent-media/" + a.String() + "/" + strings.Repeat("a", 64) + ".png": {},
-	})
+	}).WithRunEvidenceKeeper(keptRuns{})
 	if err := purger.PurgeProjectContent(context.Background(), a); err != nil {
 		t.Fatalf("a kept picture is not a failure: %v", err)
 	}
@@ -256,5 +256,23 @@ func TestPurgeKeepsTheContentOfHeldRuns(t *testing.T) {
 	}
 	if left := store.left(a.String()); len(left) != 0 {
 		t.Fatalf("left after the hold: %v", left)
+	}
+}
+
+// A purge that does not know which runs a hold or an export keeps deletes no run
+// content: the step fails and is tried again, as it does for the pictures.
+func TestPurgeDeletesNoRunContentWhenTheKeeperIsMissing(t *testing.T) {
+	a := objectids.ProjectIDFromTestNumber(1)
+	held := "p/platform/b/run-evidence/o/" + a.String() + "/runs/held/s1/in"
+	report := "p/" + a.String() + "/b/artifacts/o/report.pdf"
+	store := newPurgeFakeStore(held, report)
+	purger, _ := NewProjectContentPurger(store)
+	purger.WithPictureReferences(namedPictures{})
+	err := purger.PurgeProjectContent(context.Background(), a)
+	if !errors.Is(err, ErrRunEvidenceNotChecked) {
+		t.Fatalf("err = %v, want ErrRunEvidenceNotChecked", err)
+	}
+	if left := store.left(a.String()); len(left) != 1 || left[0] != held {
+		t.Fatalf("left %v, want only the run content", left)
 	}
 }

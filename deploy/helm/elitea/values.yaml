@@ -4391,8 +4391,9 @@ main:
     # Encryption of private files by Elitea, with a key per project (ADR-0063).
     # "off" (also empty) writes files as before. "on" encrypts every new private
     # file before it reaches the bucket; it needs the vault key ring
-    # (vault.keyring). Any other value stops the start. There is no way back to
-    # "off" once a project key exists: the start is refused. A file that was
+    # (vault.keyring). Any other value stops the start. Once a project key
+    # exists, "off" starts, reads encrypted files, and refuses new private files
+    # (they are never written in plain text); "on" writes again. A file that was
     # written before stays readable, encrypted or not, whatever this says.
     ELITEA_OBJECT_ENCRYPTION: ""
     # The cloud executor's sandbox limits (ADR-0034 decision 11). Empty takes

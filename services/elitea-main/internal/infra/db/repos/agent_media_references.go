@@ -63,6 +63,7 @@ var pictureExtraSharedColumns = [][3]string{
 	{"centry", "social_users", "avatar"},
 	{"elitea_marketplace", "listings", "icon"},
 	{"elitea_marketplace", "listing_versions", "definition"},
+	{"elitea_runtime", "ephemeral_agents", "avatar"},
 }
 
 // agentMediaTenantColumns are the per-tenant columns that can hold a media URL.

@@ -65,6 +65,11 @@ func (contentKeptError) Error() string {
 // KeptContent is true: the purge is waiting, not failing.
 func (contentKeptError) KeptContent() bool { return true }
 
+// ErrRunEvidenceNotChecked reports that run content of the project was not
+// deleted because the runs that a hold or an export keeps could not be known.
+// The delete tries again.
+var ErrRunEvidenceNotChecked = errors.New("storage: the run content of the project was not deleted: the runs that a legal hold or an export keeps could not be read")
+
 // ErrPicturesNotChecked reports that a picture of the project was not deleted
 // because the set of rows that name pictures could not be read. The delete tries
 // again.
@@ -131,7 +136,11 @@ func (p *ProjectContentPurger) purgeEvidence(ctx context.Context, project object
 		return err
 	}
 	var keep func(ctx context.Context, name string) (bool, error)
-	if p.runs != nil {
+	if p.runs == nil {
+		// No keeper: nothing is deleted, as with the pictures. Held content must
+		// never go because a source was not composed.
+		keep = func(context.Context, string) (bool, error) { return true, ErrRunEvidenceNotChecked }
+	} else {
 		held, err := p.runs.KeptRunIDs(ctx, project)
 		if err != nil {
 			return fmt.Errorf("read the runs that keep their content: %w", err)

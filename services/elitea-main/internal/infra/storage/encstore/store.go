@@ -69,7 +69,9 @@ type Keys interface {
 type Signals interface {
 	// Refused is told the project that the caller is authorised for (not the one the
 	// object names), the class, and the reason. It never gets a key or a name.
-	Refused(ctx context.Context, project objectids.ProjectID, class objcrypt.DataClass, reason string)
+	// suppressed is how many refusals of the same project, class and reason were
+	// held back by the rate limit since the last one that was sent.
+	Refused(ctx context.Context, project objectids.ProjectID, class objcrypt.DataClass, reason string, suppressed int)
 }
 
 // Options configure a Store.
@@ -77,6 +79,12 @@ type Options struct {
 	// EncryptWrites: new objects of the private classes are encrypted. Without
 	// it they are written as before. Reads always decrypt.
 	EncryptWrites bool
+	// ReadOnly: with EncryptWrites false, a new object of a private class is
+	// refused (ErrWritesRefused) and not written in plain text. It is the state of
+	// an installation that has project keys while the setting is off: encrypted
+	// files are still read, and nothing new is written beside them without an
+	// operator having decided it.
+	ReadOnly bool
 	// Signals receives the refusals that are signals. Nil sends none.
 	Signals Signals
 	// HeaderCache is the number of remembered headers; zero is the default.
@@ -89,7 +97,13 @@ type Options struct {
 	// true when it cannot tell, and once it says true it keeps saying it
 	// (objectkeys.Census): another replica that is switched on may make the first
 	// key at any time. A whole read looks at the start of the object in the same
-	// request and never needs it.
+	// request and never needs it. It is used only for what is shown (a size in a
+	// list or a Stat) and never to decide whether bytes are served: a range read, a
+	// presigned address and a copy always look, because for those an answer taken
+	// from a stale "no key" would give the stored bytes of an encrypted object. In
+	// the up to 30 seconds after another replica writes the first encrypted file, a
+	// list or a Stat on this replica shows the stored size of that file, which is
+	// longer by the header and the tags, and a read decrypts or is refused.
 	KeysExist func(ctx context.Context) bool
 }
 
@@ -170,11 +184,17 @@ func (s *Store) CapabilitiesFor(ref storage.ObjectRef) storage.Capabilities {
 	if d := classify(ref); d.treatment == Encrypt {
 		caps.ChecksumSHA256 = false
 		caps.ServerSideCopy = false
-		if s.options.EncryptWrites {
+		if s.options.EncryptWrites || s.options.ReadOnly {
 			caps.Presign, caps.NativeMultipart = false, false
 		}
 	}
 	return caps
+}
+
+// writesRefused: a new object of a private class is not written, because the
+// setting is off while project keys exist (Options.ReadOnly).
+func (s *Store) writesRefused(d decision) bool {
+	return d.treatment == Encrypt && !s.options.EncryptWrites && s.options.ReadOnly
 }
 
 func (s *Store) refuse(ctx context.Context, d decision, op, reason string, err error) error {
@@ -190,8 +210,10 @@ func (s *Store) signal(ctx context.Context, d decision, reason string) {
 	// The counter counts every refusal. The signal is sent once per project,
 	// class and minute, so one foreign object that is asked for in a loop does not
 	// flood the ledger.
-	if s.options.Signals != nil && s.signals.allow(d.project, d.class, reason, time.Now()) {
-		s.options.Signals.Refused(ctx, d.project, d.class, reason)
+	if s.options.Signals != nil {
+		if ok, suppressed := s.signals.allow(d.project, d.class, reason, time.Now()); ok {
+			s.options.Signals.Refused(ctx, d.project, d.class, reason, suppressed)
+		}
 	}
 }
 
@@ -200,6 +222,9 @@ func (s *Store) signal(ctx context.Context, d decision, reason string) {
 // never in the bucket.
 func (s *Store) Put(ctx context.Context, ref storage.ObjectRef, body io.Reader, opts storage.PutOptions) (storage.ObjectInfo, error) {
 	d := classify(ref)
+	if s.writesRefused(d) {
+		return storage.ObjectInfo{}, s.refuse(ctx, d, "put", "", ErrWritesRefused)
+	}
 	if d.treatment != Encrypt || !s.options.EncryptWrites {
 		return s.inner.Put(ctx, ref, body, opts)
 	}
@@ -398,11 +423,6 @@ func (s *Store) getWhole(ctx context.Context, ref storage.ObjectRef, d decision)
 }
 
 func (s *Store) getRange(ctx context.Context, ref storage.ObjectRef, d decision, rng storage.ByteRange) (io.ReadCloser, storage.ObjectInfo, error) {
-	if !s.options.EncryptWrites && !s.mayBeEncrypted(ctx) {
-		// Off, and the installation has no key: nothing is encrypted, and the read
-		// costs what it cost before.
-		return s.inner.Get(ctx, ref, &rng)
-	}
 	stat, err := s.inner.Stat(ctx, ref)
 	if err != nil {
 		return nil, storage.ObjectInfo{}, err
@@ -410,7 +430,7 @@ func (s *Store) getRange(ctx context.Context, ref storage.ObjectRef, d decision,
 	if stat.Size < minStored {
 		return s.shortRange(ctx, ref, d, stat, rng)
 	}
-	header, encrypted, err := s.headerOf(ctx, ref, d, stat)
+	header, encrypted, err := s.headerOf(ctx, ref, d, stat, false)
 	if err != nil {
 		return nil, storage.ObjectInfo{}, err
 	}
@@ -550,11 +570,11 @@ type cachedHeader struct {
 // reads the start of the object once per name and ETag. A project whose envelope
 // names another project is refused here too, so a size or a copy of another
 // project's object is not answered.
-func (s *Store) headerOf(ctx context.Context, ref storage.ObjectRef, d decision, info storage.ObjectInfo) (objcrypt.Header, bool, error) {
+func (s *Store) headerOf(ctx context.Context, ref storage.ObjectRef, d decision, info storage.ObjectInfo, sizeOnly bool) (objcrypt.Header, bool, error) {
 	if info.Size < minStored {
 		// Too short to be encrypted. One that starts with the magic of the format was
 		// cut off; its start is read, and it is refused (getWhole does the same).
-		if info.Size < 5 || !s.mayBeEncrypted(ctx) {
+		if info.Size < 5 || (sizeOnly && !s.options.EncryptWrites && !s.mayBeEncrypted(ctx)) {
 			return objcrypt.Header{}, false, nil
 		}
 		start, _, err := s.inner.Get(ctx, ref, &storage.ByteRange{Start: 0, End: info.Size - 1})
@@ -571,9 +591,10 @@ func (s *Store) headerOf(ctx context.Context, ref storage.ObjectRef, d decision,
 		}
 		return objcrypt.Header{}, false, nil
 	}
-	if !s.options.EncryptWrites && !s.mayBeEncrypted(ctx) {
-		// Off, and the installation never had a project key: nothing is encrypted,
-		// and no request is added.
+	if sizeOnly && !s.options.EncryptWrites && !s.mayBeEncrypted(ctx) {
+		// Only a size is asked for, the setting is off and the installation never
+		// had a project key: nothing is encrypted as far as is known, and no request
+		// is added.
 		return objcrypt.Header{}, false, nil
 	}
 	cacheKey := ""
@@ -626,7 +647,7 @@ func (s *Store) Stat(ctx context.Context, ref storage.ObjectRef) (storage.Object
 	if d.err != nil {
 		return storage.ObjectInfo{}, fmt.Errorf("%w: %w", ErrUnreadable, d.err)
 	}
-	_, encrypted, err := s.headerOf(ctx, ref, d, info)
+	_, encrypted, err := s.headerOf(ctx, ref, d, info, true)
 	if err != nil || !encrypted {
 		return info, err
 	}
@@ -651,9 +672,11 @@ func (s *Store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (stor
 // PresignGet is refused for private content: the address would give the
 // ciphertext, and nobody holds the key but Main.
 func (s *Store) PresignGet(ctx context.Context, ref storage.ObjectRef, ttl time.Duration) (string, error) {
-	// With the setting off and no project key anywhere, nothing is encrypted and the
-	// address gives the file as before.
-	if d := classify(ref); d.treatment == Encrypt && (s.options.EncryptWrites || s.mayBeEncrypted(ctx)) {
+	// An address of a private object is never given, in any mode: a replica that is
+	// off may see an object that another replica wrote encrypted a moment ago, and
+	// the address would give its ciphertext. Callers fall back to Main, as they do
+	// for a backend that cannot presign.
+	if d := classify(ref); d.treatment == Encrypt {
 		return "", s.refuse(ctx, d, "presign", "", ErrPresignNotAvailable)
 	}
 	return s.inner.PresignGet(ctx, ref, ttl)
@@ -662,7 +685,7 @@ func (s *Store) PresignGet(ctx context.Context, ref storage.ObjectRef, ttl time.
 // PresignPut is refused for private content while writes are encrypted: the
 // bytes would go to the bucket in plain text.
 func (s *Store) PresignPut(ctx context.Context, ref storage.ObjectRef, ttl time.Duration, opts storage.PutOptions) (string, error) {
-	if d := classify(ref); d.treatment == Encrypt && s.options.EncryptWrites {
+	if d := classify(ref); d.treatment == Encrypt && (s.options.EncryptWrites || s.options.ReadOnly) {
 		return "", s.refuse(ctx, d, "presign", "", ErrPresignNotAvailable)
 	}
 	return s.inner.PresignPut(ctx, ref, ttl, opts)
@@ -671,7 +694,7 @@ func (s *Store) PresignPut(ctx context.Context, ref storage.ObjectRef, ttl time.
 // StartMultipart is refused for private content while writes are encrypted:
 // the parts of a client upload go to the final key.
 func (s *Store) StartMultipart(ctx context.Context, ref storage.ObjectRef, opts storage.PutOptions) (storage.UploadID, error) {
-	if d := classify(ref); d.treatment == Encrypt && s.options.EncryptWrites {
+	if d := classify(ref); d.treatment == Encrypt && (s.options.EncryptWrites || s.options.ReadOnly) {
 		return "", s.refuse(ctx, d, "multipart", "", ErrMultipartNotAvailable)
 	}
 	return s.inner.StartMultipart(ctx, ref, opts)
@@ -679,7 +702,7 @@ func (s *Store) StartMultipart(ctx context.Context, ref storage.ObjectRef, opts 
 
 // PresignPart is refused for private content while writes are encrypted.
 func (s *Store) PresignPart(ctx context.Context, ref storage.ObjectRef, id storage.UploadID, part int32, ttl time.Duration) (string, error) {
-	if d := classify(ref); d.treatment == Encrypt && s.options.EncryptWrites {
+	if d := classify(ref); d.treatment == Encrypt && (s.options.EncryptWrites || s.options.ReadOnly) {
 		return "", s.refuse(ctx, d, "multipart", "", ErrMultipartNotAvailable)
 	}
 	return s.inner.PresignPart(ctx, ref, id, part, ttl)
@@ -689,7 +712,7 @@ func (s *Store) PresignPart(ctx context.Context, ref storage.ObjectRef, id stora
 // upload that was started before the setting was switched on would end in a plain
 // object.
 func (s *Store) CompleteMultipart(ctx context.Context, ref storage.ObjectRef, id storage.UploadID, parts []storage.Part) (storage.ObjectInfo, error) {
-	if d := classify(ref); d.treatment == Encrypt && s.options.EncryptWrites {
+	if d := classify(ref); d.treatment == Encrypt && (s.options.EncryptWrites || s.options.ReadOnly) {
 		return storage.ObjectInfo{}, s.refuse(ctx, d, "multipart", "", ErrMultipartNotAvailable)
 	}
 	return s.inner.CompleteMultipart(ctx, ref, id, parts)

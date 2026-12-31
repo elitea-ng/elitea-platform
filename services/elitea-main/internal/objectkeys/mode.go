@@ -11,9 +11,10 @@ const ModeEnv = "ELITEA_OBJECT_ENCRYPTION"
 type Mode string
 
 const (
-	// ModeOff writes plain files, as before. It is the default. It is refused
-	// once a project key exists, because new files would then be written in plain
-	// text beside encrypted ones.
+	// ModeOff writes plain files, as before. It is the default. Once a project
+	// key exists it is read-only for private files: encrypted files are still
+	// read, and a new private file is refused, because it would be written in
+	// plain text beside encrypted ones without anybody having decided it.
 	ModeOff Mode = "off"
 	// ModeOn encrypts every new file of a private class.
 	ModeOn Mode = "on"

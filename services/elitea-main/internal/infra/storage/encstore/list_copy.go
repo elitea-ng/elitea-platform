@@ -59,7 +59,7 @@ func (s *Store) List(ctx context.Context, q storage.ListQuery) (storage.ListPage
 			defer wg.Done()
 			for j := range queue {
 				object := page.Objects[j.index] // a copy: this worker owns the index
-				_, encrypted, err := s.headerOf(ctx, j.ref, j.d, object)
+				_, encrypted, err := s.headerOf(ctx, j.ref, j.d, object, true)
 				switch {
 				case errors.Is(err, storage.ErrNotFound):
 					continue // deleted since the page was made: the entry stays as it was
@@ -148,7 +148,7 @@ func (s *Store) Copy(ctx context.Context, src, dst storage.ObjectRef) (storage.O
 	if err != nil {
 		return storage.ObjectInfo{}, err
 	}
-	_, encrypted, err := s.headerOf(ctx, src, from, stat)
+	_, encrypted, err := s.headerOf(ctx, src, from, stat, false)
 	if err != nil {
 		return storage.ObjectInfo{}, err
 	}

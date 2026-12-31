@@ -727,12 +727,26 @@ func nonNilStrings(in []string) []string {
 
 // Whether new private files are encrypted. Off is the default; the check is a
 // notice, not a failure.
-func checkObjectEncryptionOff(_ context.Context, s PostureSources) (PostureFinding, error) {
+func checkObjectEncryptionOff(ctx context.Context, s PostureSources) (PostureFinding, error) {
 	if s.ObjectEncryption == nil {
 		return PostureFinding{Pass: true, Text: "This process does not say whether private files are encrypted, so this check did not look."}, nil
 	}
 	if s.ObjectEncryption() {
 		return PostureFinding{Pass: true, Text: "New private files are encrypted with a key per project."}, nil
+	}
+	if s.DB != nil {
+		var keys bool
+		if err := s.DB.QueryRow(ctx, `
+SELECT CASE WHEN to_regclass('elitea_storage.project_keys') IS NULL THEN false
+            ELSE EXISTS (SELECT 1 FROM elitea_storage.project_keys) END`).Scan(&keys); err != nil {
+			return PostureFinding{}, fmt.Errorf("look for project keys: %w", err)
+		}
+		if keys {
+			return PostureFinding{
+				Text: "Encryption of private files is off while project keys exist. Encrypted files are still read, and new private files " +
+					"(attachments, artifacts, wiki and graph files, code debug files and project backups) are refused until ELITEA_OBJECT_ENCRYPTION is set to on.",
+			}, nil
+		}
 	}
 	return PostureFinding{
 		Text: "New private files (attachments, artifacts, wiki and graph files, code debug files and project backups) are stored as they are given. " +

@@ -49,6 +49,9 @@ type fakeStore struct {
 	// upload for any object (CapabilitiesFor), and a part or a completion of an
 	// upload that was started before is refused with multipart_not_available.
 	privateContent bool
+	// readFailure, when set, makes the body of every Get fail with it on its first
+	// read: a file that does not authenticate, or a lost connection.
+	readFailure error
 	// nextUploadNum generates deterministic, unique upload ids —
 	// Date.now()/math/rand are unnecessary here and a counter keeps test
 	// output stable.
@@ -235,8 +238,16 @@ func (s *fakeStore) Get(_ context.Context, ref storage.ObjectRef, rng *storage.B
 		data = data[start:end]
 		info.Size = int64(len(data))
 	}
+	if s.readFailure != nil {
+		return io.NopCloser(failingBody{s.readFailure}), info, nil
+	}
 	return io.NopCloser(bytes.NewReader(data)), info, nil
 }
+
+// failingBody fails on its first read.
+type failingBody struct{ err error }
+
+func (b failingBody) Read([]byte) (int, error) { return 0, b.err }
 
 func (s *fakeStore) Stat(_ context.Context, ref storage.ObjectRef) (storage.ObjectInfo, error) {
 	s.mu.Lock()

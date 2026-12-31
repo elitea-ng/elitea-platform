@@ -79,6 +79,10 @@ func storageErrorCode(err error) string {
 		// Before ErrNotSupported, which it also is: a client reads this code and
 		// starts again with a new grant, whose url is the upload route of Elitea.
 		return "multipart_not_available"
+	case errors.Is(err, encstore.ErrWritesRefused):
+		// Object encryption is off while project keys exist: private files are read
+		// and not written. The text names the setting; it carries no key or path.
+		return "NotImplemented"
 	case errors.Is(err, storage.ErrNotSupported):
 		return "NotImplemented"
 	default:
