@@ -1,21 +1,25 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 import type { SystemStyleObject } from '@mui/system';
 
+import { focusRingSx } from '@/shared/brand/focusRing';
+import { sizeRem } from '@/shared/brand/sizes';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 
+import { isEmptyNode } from '../lib/isEmptyNode';
 import { StatusDot } from './StatusDot';
-import { toneColor, type StatusTone } from './tone';
+import { toneColor, toneInk, toneInkOnChosenRow, toneSoftFill, type StatusTone } from './tone';
 
 /**
  * - `label` (default): the icon, or a dot, in the tone's colour and the word in body text, no border — the
  *   legacy run history (`RunStatusCell`), the status filter (`StatusOptionLabel`) and the token expiry
  *   (`ExpiryInDays`);
- * - `chip`: an outlined pill, the icon in the tone's colour, the word in body text — the legacy schedule run
- *   (`ScheduleRunStatusChip`, its default);
+ * - `chip`: a small plate on the soft fill of the tone, the word in the same tone, with no dot and no outline; an
+ *   icon only when the caller gives one;
  * - `text`: the icon and the word in the tone's colour (a neutral word in body text), no border — `ScheduleRunStatusChip variant="text"`;
  * - `icon`: the icon alone; the word stays for screen readers — `ScheduleRunStatusChip variant="icon"`.
  */
@@ -25,8 +29,10 @@ interface StatusChipBaseProps {
   readonly tone: StatusTone;
   /** The word for the state. With `variant="icon"` only screen readers get it. */
   readonly label: ReactNode;
-  /** A `16px` icon drawn in `currentColor`; without one the status shows a dot. */
+  /** A `16px` icon drawn in `currentColor`; without one the status shows a dot, and a `chip` only its word. */
   readonly icon?: ReactNode;
+  /** A longer explanation, on hover and on keyboard focus: the status then takes a tab stop. The word stays its name. */
+  readonly tooltip?: string | undefined;
   readonly 'data-testid'?: string | undefined;
 }
 
@@ -52,9 +58,8 @@ export type StatusChipProps = StatusChipBaseProps &
  * that three other legacy screens write by hand. The colour comes from the tone (`role.success`, `role.warning`,
  * `role.danger`, `role.signal`, `role.textDisabled`), never from the call site.
  *
- * The legacy chip was a MUI `Chip` restyled through its inner classes; here the pill is a `Box` with the same
- * measures (`1.625rem` high, the `role.border` outline, the `radiusLg` pill of the theme's chip, `labelSmall`), so no
- * inner MUI class is styled (R-T6).
+ * The legacy chip was a MUI `Chip` restyled through its inner classes; here the plate is a `Box`, so no inner MUI
+ * class is styled (R-T6). Its radius is `radiusSm`, the brand guide's radius of a chip, as a tag has it.
  *
  * A coloured MUI `Chip` outside `shared/ui` is counted by theme-gate check 10 (`[status-chip]`); a tag or a value in
  * a field (a `Chip` with no `color`) is not a status and is not counted.
@@ -67,6 +72,7 @@ export function StatusChip({
   icon,
   variant = 'label',
   muted = false,
+  tooltip,
   'data-testid': dataTestId,
 }: StatusChipProps): ReactNode {
   // The word of `text` takes the tone's colour; a neutral word stays body text (legacy cancelled and skipped runs
@@ -85,14 +91,30 @@ export function StatusChip({
     </Box>
   );
 
+  // An empty explanation is none: it must not add a tab stop with nothing on it.
+  const explained = tooltip !== undefined && tooltip !== '';
+  const tabIndex = explained ? 0 : undefined;
+  const withTooltip = (status: ReactElement): ReactNode =>
+    explained ? (
+      <Tooltip
+        title={tooltip}
+        describeChild
+      >
+        {status}
+      </Tooltip>
+    ) : (
+      status
+    );
+
   if (variant === 'icon') {
-    return (
+    return withTooltip(
       <Box
         component="span"
         data-testid={dataTestId}
         data-tone={tone}
         data-variant={variant}
-        sx={[iconOnlySx, toneSx]}
+        tabIndex={tabIndex}
+        sx={[iconOnlySx, toneSx, focusSx]}
       >
         {mark}
         <Box
@@ -101,19 +123,20 @@ export function StatusChip({
         >
           {label}
         </Box>
-      </Box>
+      </Box>,
     );
   }
 
-  return (
+  return withTooltip(
     <Box
       component="span"
       data-testid={dataTestId}
       data-tone={tone}
       data-variant={variant}
-      sx={[rowSx, variant === 'chip' && chipSx, variant === 'text' && textSx, toneSx]}
+      tabIndex={tabIndex}
+      sx={[rowSx, variant === 'chip' && chipSx(tone), variant === 'text' && textSx, toneSx, focusSx]}
     >
-      {mark}
+      {variant === 'chip' && isEmptyNode(icon) ? null : mark}
       <Typography
         component="span"
         variant={variant === 'label' ? 'bodySmall' : 'labelSmall'}
@@ -121,9 +144,14 @@ export function StatusChip({
       >
         {label}
       </Typography>
-    </Box>
+    </Box>,
   );
 }
+
+/** Only a status with a tooltip can take the focus. */
+const focusSx = (theme: Theme): SystemStyleObject<Theme> => ({
+  '&:focus-visible': focusRingSx(theme),
+});
 
 /** The icon slot: `16px`, in the tone's colour (the svg icons fill with `currentColor`). */
 const markSx: SystemStyleObject<Theme> = {
@@ -138,18 +166,16 @@ const markSx: SystemStyleObject<Theme> = {
 // Legacy `ExpiryInDays`: the icon and the word `8px` apart (scale step 1).
 const rowSx: SystemStyleObject<Theme> = { display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0, maxWidth: '100%' };
 
-// Legacy schedule chip: `1.625rem` high, the outline `border.lines` (= `role.border`) on the outlined chip's fill
-// `background.eliteaDefault` (= `role.bg`, the same colour in both schemes; a shared component reads roles), the
-// theme's `radiusLg` pill; MUI's small-chip icon inset `4px`, the label padded `8px`.
-const chipSx: (theme: Theme) => SystemStyleObject<Theme> = (theme: Theme) => ({
+// A soft plate, 24px high. It has no outline and no pill, so it does not look like a button.
+const chipSx = (tone: StatusTone) => (theme: Theme): SystemStyleObject<Theme> => ({
   boxSizing: 'border-box',
-  height: '1.625rem',
+  height: sizeRem(24),
   gap: 0.5,
-  paddingLeft: 0.5,
-  paddingRight: 1,
-  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
-  borderRadius: theme.vars.shape.radiusLg,
-  background: theme.vars.palette.role.bg,
+  paddingX: 1,
+  borderRadius: theme.vars.shape.radiusSm,
+  background: toneSoftFill(theme, tone),
+  color: toneInk(theme, tone),
+  '--status-ink-chosen': toneInkOnChosenRow(theme, tone),
 });
 
 // Legacy `text`: no outline and no fill, the word in the tone's colour (a neutral one in body text), `4px` from the
@@ -165,7 +191,7 @@ const wordSx: SystemStyleObject<Theme> = { minWidth: 0, overflow: 'hidden', text
  */
 function wordColorSx(variant: StatusChipVariant, muted: boolean): (theme: Theme) => SystemStyleObject<Theme> {
   return (theme: Theme) => {
-    if (variant === 'text') return { color: 'inherit' };
+    if (variant === 'text' || variant === 'chip') return { color: 'inherit' };
     return { color: muted && variant === 'label' ? theme.vars.palette.role.textMuted : theme.vars.palette.role.text };
   };
 }

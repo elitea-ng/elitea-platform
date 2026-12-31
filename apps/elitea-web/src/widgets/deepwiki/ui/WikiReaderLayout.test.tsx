@@ -96,6 +96,19 @@ function show(markdown = PAGE, onSelectSlug = vi.fn<(slug: string) => void>()) {
 }
 
 describe('citation chips', () => {
+  it('draws a citation in the text as the soft plate of its chip, with no outline', () => {
+    screenWidth(true);
+    show(PAGE);
+    const rules = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && /\bcite$/.test(rule.selectorText))
+      .map((rule) => rule.cssText);
+    const plate = rules.find((rule) => rule.includes('--el-shape-radiusSm'));
+    expect(plate).toBeDefined();
+    expect(plate).not.toContain('border-style');
+    expect(rules.some((rule) => /--el-palette-role-signal\) 14%/.test(rule))).toBe(true);
+  });
+
   it('renders every marker form as a chip, and none as raw text', () => {
     screenWidth(true);
     const { article } = show();

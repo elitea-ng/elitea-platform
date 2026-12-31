@@ -153,6 +153,15 @@ describe('DataTable', () => {
     expect(screen.getByTestId('row-b')).toHaveAttribute('data-muted', 'true');
     expect(screen.getByTestId('row-a')).not.toHaveAttribute('data-muted');
   });
+
+  it('dims a muted row by a rule of its own, for an engine with no `:has()`', () => {
+    renderWithTheme(table({ isRowMuted: (row) => row.id === 'b' }));
+    const dimmed = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.style.opacity === '0.55')
+      .map((rule) => rule.selectorText);
+    expect(dimmed.some((selector) => /tr\[data-muted="?true"?\]\s*>\s*td$/.test(selector) && !selector.includes(':has'))).toBe(true);
+  });
 });
 
 describe('RowActions', () => {
