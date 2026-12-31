@@ -15,6 +15,7 @@ mod postgres_session;
 pub(crate) mod postgres_session_tests;
 mod writer_lease;
 
+pub(crate) use postgres_checkpointer::ApplicationCheckpointers;
 pub(crate) use postgres_checkpointer::CheckpointWriterAuthority;
 pub(crate) use postgres_checkpointer::checkpoint_error_code;
 #[cfg(test)]

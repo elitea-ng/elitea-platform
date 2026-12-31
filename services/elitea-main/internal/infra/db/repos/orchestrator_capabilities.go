@@ -618,54 +618,20 @@ WHERE a.id = $1
 				return err
 			}
 			// Check if any attached toolkit of the target is hidden from the actor.
-			var versionSnapshot struct {
-				Tools []struct {
-					ID   objectids.ToolkitID `json:"id"`
-					Type string              `json:"type"`
-				} `json:"tools"`
+			requiredTypes, toolkitRefusal, err := verifyAttachedToolkitsAccessibleTx(
+				ctx, tx, schema, access, []byte(detailsRow.ApplicationVersionDetailsJson),
+			)
+			if err != nil {
+				return err
 			}
-			_ = json.Unmarshal([]byte(detailsRow.ApplicationVersionDetailsJson), &versionSnapshot)
-			var toolkitIDs []objectids.ToolkitID
-			toolkitTypeSet := map[string]struct{}{}
-			for _, tool := range versionSnapshot.Tools {
-				if tool.Type != "" && tool.Type != "application" {
-					toolkitTypeSet[guardrails.CanonicalKey(tool.Type)] = struct{}{}
-				}
-				if tool.ID.Valid() && tool.Type != "application" {
-					toolkitIDs = append(toolkitIDs, tool.ID)
-				}
-			}
-			if access.FolderRestrictions && len(toolkitIDs) > 0 {
-				var hiddenCount int64
-				err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT COUNT(*)
-FROM %[1]s.social_folder_items AS item
-JOIN %[1]s.folder_access_overrides AS access ON access.folder_id = item.folder_id
-WHERE item.entity IN ('toolkit', 'mcp')
-  AND item.entity_id = ANY($1::uuid[])
-  AND access.user_id = $2
-  AND access.access_level = 'no_access'`, schema), toolkitIDs, access.ActorID).Scan(&hiddenCount)
-				if err != nil {
-					return err
-				}
-				if hiddenCount > 0 {
-					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-						Admitted:       false,
-						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
-						RefusalMessage: "Required toolkit is hidden or outside the acting user's grant.",
-					}
-					return nil
-				}
+			if toolkitRefusal != nil {
+				outcome = *toolkitRefusal
+				return nil
 			}
 			var meta struct {
 				DataClasses []string `json:"data_classes"`
 			}
 			_ = json.Unmarshal(metaJSON, &meta)
-			requiredTypes := make([]string, 0, len(toolkitTypeSet))
-			for k := range toolkitTypeSet {
-				requiredTypes = append(requiredTypes, k)
-			}
-			sort.Strings(requiredTypes)
 			grantJSON, grantDigest, grantRefusal, err := loadCalleeDelegationGrantsTx(ctx, tx, schema, req.ProjectID, appID, versionID, hasReceiptRequest)
 			if err != nil {
 				return err
@@ -770,6 +736,12 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 					}
 					return nil
 				}
+				if _, storedRefusal, err := verifyAttachedToolkitsAccessibleTx(ctx, tx, schema, access, storedDef); err != nil {
+					return err
+				} else if storedRefusal != nil {
+					outcome = *storedRefusal
+					return nil
+				}
 				if _, err := readSavedChildClaim(ctx, tx, claim); err != nil {
 					if errors.Is(err, scope.ErrDenied) {
 						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
@@ -783,19 +755,16 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 				}
 				// Derive replay metadata strictly from immutable storedDef (never live
 				// mutable version details) and re-intersect allowed purposes with
-				// current operator policy.
-				replayName := name
-				var storedMeta struct {
-					Name        string   `json:"name"`
-					DataClasses []string `json:"data_classes"`
-					Meta        struct {
-						DataClasses []string `json:"data_classes"`
-					} `json:"meta"`
-					Tools []struct {
-						Type string `json:"type"`
-					} `json:"tools"`
+				// current operator policy (and parent receipt when nested).
+				var parentPurposes []string
+				if parentReceipt != nil {
+					parentPurposes = parentReceipt.AllowedPurposes
 				}
-				if err := json.Unmarshal(storedDef, &storedMeta); err != nil {
+				replayOut, ok := replayOutcomeFromStoredDef(
+					name, storedDef, existing, r.allowedPurposes, parentPurposes,
+					grantJSON, existing.LaunchID, existing.DigestSHA256,
+				)
+				if !ok {
 					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
 						Admitted:       false,
 						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
@@ -803,47 +772,153 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 					}
 					return nil
 				}
-				if storedMeta.Name != "" {
-					replayName = storedMeta.Name
-				}
-				replayTypeSet := map[string]struct{}{}
-				for _, tool := range storedMeta.Tools {
-					if tool.Type != "" && tool.Type != "application" {
-						replayTypeSet[guardrails.CanonicalKey(tool.Type)] = struct{}{}
+				outcome = replayOut
+				return nil
+			}
+
+			// When not found on the current execution, check the verified
+			// fanout_wake predecessor chain so a wake continuation replays an
+			// already-admitted launch without double-charging spawns or reading
+			// live draft edits. Revoked or conflicting predecessor slots fail closed.
+			predReceipt, predFound, predErr := findPredecessorDelegatedLaunchTx(
+				ctx, tx, claim.ExecutionID, req, appID, versionID, kind, parentReceipt, derivedAncestors,
+			)
+			if predErr != nil {
+				if errors.Is(predErr, scope.ErrDenied) {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Predecessor delegated launch receipt is invalid, conflicting, or cyclic.",
 					}
+					return nil
 				}
-				replayTypes := make([]string, 0, len(replayTypeSet))
-				for k := range replayTypeSet {
-					replayTypes = append(replayTypes, k)
-				}
-				sort.Strings(replayTypes)
-				replayDataClasses := storedMeta.DataClasses
-				if len(replayDataClasses) == 0 {
-					replayDataClasses = storedMeta.Meta.DataClasses
-				}
-				replayPurposes := make([]string, 0, len(existing.AllowedPurposes))
-				for _, p := range existing.AllowedPurposes {
-					if slices.Contains(r.allowedPurposes, scope.Purpose(p)) {
-						replayPurposes = append(replayPurposes, p)
+				return fmt.Errorf("lookup predecessor delegated launch receipt: %w", predErr)
+			}
+			if predFound {
+				if predReceipt.State != "admitted" ||
+					predReceipt.ResourceProjectID != req.ProjectID ||
+					predReceipt.ProjectionProjectID != claimInput.ProjectionProjectID ||
+					predReceipt.ActorID != req.ActorUserID ||
+					predReceipt.GrantDigest != grantDigest {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Predecessor delegated launch receipt is revoked or unauthorized.",
 					}
+					return nil
 				}
-				sort.Strings(replayPurposes)
-				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-					Admitted:              true,
-					ApplicationID:         existing.ApplicationID,
-					VersionID:             existing.VersionID,
-					Kind:                  existing.Kind,
-					Name:                  replayName,
-					FrozenApplicationJSON: storedDef,
-					GrantJSON:             grantJSON,
-					RequiredToolkitTypes:  replayTypes,
-					RequiredDataClasses:   replayDataClasses,
-					LaunchID:              existing.LaunchID,
-					LaunchDigestSHA256:    existing.DigestSHA256,
-					DefinitionSHA256:      existing.DefinitionSHA256,
-					AdmittedDepth:         existing.Depth,
-					AllowedPurposes:       replayPurposes,
+				var storedDef []byte
+				if err := tx.QueryRow(ctx, `SELECT definition_bytes FROM elitea_runtime.execution_captured_definitions WHERE resource_project_id=$1 AND application_id=$2 AND version_id=$3 AND definition_sha256=$4 FOR SHARE`,
+					req.ProjectID, predReceipt.ApplicationID, predReceipt.VersionID, predReceipt.DefinitionSHA256).Scan(&storedDef); err != nil {
+					if errors.Is(err, pgx.ErrNoRows) {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Captured definition for the predecessor delegated launch receipt is missing.",
+						}
+						return nil
+					}
+					return fmt.Errorf("read predecessor captured delegated launch definition: %w", err)
 				}
+				if scope.FrozenDefinitionDigest(req.ProjectID, predReceipt.ApplicationID, predReceipt.VersionID, storedDef) != predReceipt.DefinitionSHA256 {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Captured definition digest does not match the predecessor delegated launch receipt.",
+					}
+					return nil
+				}
+				if _, storedRefusal, err := verifyAttachedToolkitsAccessibleTx(ctx, tx, schema, access, storedDef); err != nil {
+					return err
+				} else if storedRefusal != nil {
+					outcome = *storedRefusal
+					return nil
+				}
+				origSourceDef, srcErr := readPredecessorSourceDefinitionTx(ctx, tx, predReceipt)
+				if srcErr != nil {
+					if errors.Is(srcErr, scope.ErrDenied) {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Original source definition for the predecessor delegated launch receipt is missing or invalid.",
+						}
+						return nil
+					}
+					return fmt.Errorf("read predecessor delegated launch source definition: %w", srcErr)
+				}
+				var parentPurposes []string
+				if parentReceipt != nil {
+					parentPurposes = parentReceipt.AllowedPurposes
+				}
+				replayPurposes := intersectReplayPurposes(predReceipt.AllowedPurposes, r.allowedPurposes, parentPurposes)
+				if err := captureFrozenSavedChildVersionTx(ctx, tx, claimInput, claim, predReceipt.ApplicationID, predReceipt.VersionID, predReceipt.DefinitionSHA256, storedDef, origSourceDef); err != nil {
+					if errors.Is(err, scope.ErrDenied) {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Unable to atomically capture predecessor frozen delegated launch definition.",
+						}
+						return nil
+					}
+					return fmt.Errorf("capture predecessor frozen delegated launch definition: %w", err)
+				}
+				var budgetEpoch int64
+				if err := tx.QueryRow(ctx, `
+SELECT epoch
+FROM elitea_runtime.execution_root_budgets
+WHERE root_execution_id = $1
+  AND project_id = $2
+  AND hard_deadline > $3
+FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != nil {
+					if errors.Is(err, pgx.ErrNoRows) {
+						return errDelegatedLaunchBudgetExceeded
+					}
+					return fmt.Errorf("read orchestrator budget epoch on wake replay: %w", err)
+				}
+				if _, err := readSavedChildClaim(ctx, tx, claim); err != nil {
+					if errors.Is(err, scope.ErrDenied) {
+						return errDelegatedLaunchClaimDenied
+					}
+					return fmt.Errorf("recheck execution claim before wake replay receipt insert: %w", err)
+				}
+				receipt := delegatedLaunchReceipt{
+					ExecutionID:         claim.ExecutionID,
+					Generation:          claim.Generation,
+					LaunchID:            launchID,
+					ParentLaunchID:      req.ParentLaunchID,
+					ResourceProjectID:   req.ProjectID,
+					ProjectionProjectID: claimInput.ProjectionProjectID,
+					ActorID:             req.ActorUserID,
+					RootInputSHA256:     rootInputSHA,
+					ApplicationID:       predReceipt.ApplicationID,
+					VersionID:           predReceipt.VersionID,
+					Kind:                predReceipt.Kind,
+					Depth:               derivedDepth,
+					AncestorIDs:         derivedAncestors,
+					DefinitionSHA256:    predReceipt.DefinitionSHA256,
+					GrantDigest:         grantDigest,
+					AllowedPurposes:     replayPurposes,
+					BudgetEpoch:         budgetEpoch,
+					CallID:              req.CallID,
+					BatchEventID:        req.BatchEventID,
+					Ordinal:             req.Ordinal,
+					ArgumentsSHA256:     req.ArgumentsSHA256,
+					State:               "admitted",
+					AdmittedClaimID:     claimInput.ClaimID,
+					AdmittedLeaseEpoch:  int64(claimInput.LeaseEpoch),
+				}
+				receipt.DigestSHA256 = delegatedLaunchDigest(receipt)
+				if err := insertDelegatedLaunchReceiptTx(ctx, tx, receipt); err != nil {
+					return err
+				}
+				replayOut, ok := replayOutcomeFromStoredDef(
+					name, storedDef, predReceipt, r.allowedPurposes, parentPurposes,
+					grantJSON, receipt.LaunchID, receipt.DigestSHA256,
+				)
+				if !ok {
+					return errDelegatedLaunchClaimDenied
+				}
+				outcome = replayOut
 				return nil
 			}
 
@@ -929,51 +1004,25 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 				AdmittedLeaseEpoch:  int64(claimInput.LeaseEpoch),
 			}
 			receipt.DigestSHA256 = delegatedLaunchDigest(receipt)
-			var parentPtr *string
-			if receipt.ParentLaunchID != "" {
-				parentPtr = &receipt.ParentLaunchID
-			}
-			tag, err := tx.Exec(ctx, `
-INSERT INTO elitea_runtime.execution_delegated_launches (
-    execution_id, generation, launch_id, digest_sha256, parent_launch_id,
-    resource_project_id, projection_project_id, actor_id, root_input_sha256,
-    application_id, version_id, kind, depth, ancestor_ids, definition_sha256,
-    grant_digest, allowed_purposes, budget_epoch, call_id, batch_event_id,
-    ordinal, arguments_sha256, state, admitted_claim_id, admitted_lease_epoch
-) VALUES (
-    $1, $2, $3, $4, $5,
-    $6, $7, $8, $9,
-    $10, $11, $12, $13, $14, $15,
-    $16, $17, $18, $19, $20,
-    $21, $22, 'admitted', $23, $24
-) ON CONFLICT DO NOTHING`,
-				receipt.ExecutionID, int64(receipt.Generation), receipt.LaunchID, receipt.DigestSHA256, parentPtr,
-				receipt.ResourceProjectID, receipt.ProjectionProjectID, receipt.ActorID, receipt.RootInputSHA256,
-				receipt.ApplicationID, receipt.VersionID, receipt.Kind, int16(receipt.Depth), receipt.AncestorIDs, receipt.DefinitionSHA256,
-				receipt.GrantDigest, receipt.AllowedPurposes, receipt.BudgetEpoch, receipt.CallID, receipt.BatchEventID,
-				int32(receipt.Ordinal), receipt.ArgumentsSHA256, receipt.AdmittedClaimID, receipt.AdmittedLeaseEpoch,
-			)
-			if err != nil {
-				return fmt.Errorf("insert delegated launch receipt: %w", err)
-			}
-			if tag.RowsAffected() != 1 {
-				return errDelegatedLaunchClaimDenied
+			if err := insertDelegatedLaunchReceiptTx(ctx, tx, receipt); err != nil {
+				return err
 			}
 			outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-				Admitted:              true,
-				ApplicationID:         appID,
-				VersionID:             versionID,
-				Kind:                  kind,
-				Name:                  name,
-				FrozenApplicationJSON: frozenBytes,
-				GrantJSON:             grantJSON,
-				RequiredToolkitTypes:  requiredTypes,
-				RequiredDataClasses:   meta.DataClasses,
-				LaunchID:              receipt.LaunchID,
-				LaunchDigestSHA256:    receipt.DigestSHA256,
-				DefinitionSHA256:      receipt.DefinitionSHA256,
-				AdmittedDepth:         receipt.Depth,
-				AllowedPurposes:       allowedPurposes,
+				Admitted:               true,
+				ApplicationID:          appID,
+				VersionID:              versionID,
+				Kind:                   kind,
+				Name:                   name,
+				FrozenApplicationJSON:  frozenBytes,
+				GrantJSON:              grantJSON,
+				RequiredToolkitTypes:   requiredTypes,
+				RequiredDataClasses:    meta.DataClasses,
+				LaunchID:               receipt.LaunchID,
+				LaunchDigestSHA256:     receipt.DigestSHA256,
+				DefinitionSHA256:       receipt.DefinitionSHA256,
+				AdmittedDepth:          receipt.Depth,
+				AllowedPurposes:        allowedPurposes,
+				DurableThreadSupported: true,
 			}
 			return nil
 		},
@@ -1005,6 +1054,227 @@ var (
 	errDelegatedLaunchBudgetExceeded = errors.New("delegated launch budget exceeded")
 	errDelegatedLaunchClaimDenied    = errors.New("delegated launch claim denied")
 )
+
+func verifyAttachedToolkitsAccessibleTx(
+	ctx context.Context,
+	tx sqlExecutor,
+	schema string,
+	access foldervisibility.Access,
+	rawJSON []byte,
+) ([]string, *agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
+	var versionSnapshot struct {
+		Tools []struct {
+			ID   objectids.ToolkitID `json:"id"`
+			Type string              `json:"type"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(rawJSON, &versionSnapshot); err != nil {
+		return nil, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+			Admitted:       false,
+			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+			RefusalMessage: "Application version definition is invalid.",
+		}, nil
+	}
+	var toolkitIDs []objectids.ToolkitID
+	toolkitTypeSet := map[string]struct{}{}
+	for _, tool := range versionSnapshot.Tools {
+		if tool.Type != "" && tool.Type != "application" {
+			toolkitTypeSet[guardrails.CanonicalKey(tool.Type)] = struct{}{}
+		}
+		if tool.ID.Valid() && tool.Type != "application" {
+			toolkitIDs = append(toolkitIDs, tool.ID)
+		}
+	}
+	if access.FolderRestrictions && len(toolkitIDs) > 0 {
+		var hiddenCount int64
+		err := tx.QueryRow(ctx, fmt.Sprintf(`
+SELECT COUNT(*)
+FROM %[1]s.social_folder_items AS item
+JOIN %[1]s.folder_access_overrides AS access ON access.folder_id = item.folder_id
+WHERE item.entity IN ('toolkit', 'mcp')
+  AND item.entity_id = ANY($1::uuid[])
+  AND access.user_id = $2
+  AND access.access_level = 'no_access'`, schema), toolkitIDs, access.ActorID).Scan(&hiddenCount)
+		if err != nil {
+			return nil, nil, err
+		}
+		if hiddenCount > 0 {
+			return nil, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Required toolkit is hidden or outside the acting user's grant.",
+			}, nil
+		}
+	}
+	requiredTypes := make([]string, 0, len(toolkitTypeSet))
+	for k := range toolkitTypeSet {
+		requiredTypes = append(requiredTypes, k)
+	}
+	sort.Strings(requiredTypes)
+	return requiredTypes, nil, nil
+}
+
+func readPredecessorSourceDefinitionTx(
+	ctx context.Context,
+	tx sqlExecutor,
+	predReceipt delegatedLaunchReceipt,
+) ([]byte, error) {
+	var sourceWire, origSourceDef []byte
+	err := tx.QueryRow(ctx, `
+SELECT r.canonical_wire, s.definition_bytes
+FROM elitea_runtime.execution_saved_child_captures c
+JOIN elitea_runtime.execution_definition_source_refs r
+  ON r.source_id = c.source_id AND r.digest_sha256 = c.source_digest_sha256
+JOIN elitea_runtime.execution_captured_definitions s
+  ON s.resource_project_id = r.resource_project_id
+ AND s.application_id = r.application_id
+ AND s.version_id = r.version_id
+ AND s.definition_sha256 = r.definition_sha256
+WHERE c.execution_id = $1 AND c.generation = $2
+  AND c.application_id = $3 AND c.version_id = $4
+  AND c.definition_sha256 = $5
+  AND c.resource_project_id = $6 AND c.actor_id = $7
+  AND c.root_input_sha256 = $8
+  AND r.resource_project_id = c.resource_project_id
+  AND r.actor_id = c.actor_id
+  AND r.application_id = c.application_id
+  AND r.version_id = c.version_id
+FOR SHARE OF c, r, s`,
+		predReceipt.ExecutionID,
+		predReceipt.Generation,
+		predReceipt.ApplicationID,
+		predReceipt.VersionID,
+		predReceipt.DefinitionSHA256,
+		predReceipt.ResourceProjectID,
+		predReceipt.ActorID,
+		predReceipt.RootInputSHA256,
+	).Scan(&sourceWire, &origSourceDef)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, scope.ErrDenied
+		}
+		return nil, err
+	}
+	var wire scope.SourceWire
+	if json.Unmarshal(sourceWire, &wire) != nil || wire.ApplicationID != predReceipt.ApplicationID || wire.VersionID != predReceipt.VersionID {
+		return nil, scope.ErrDenied
+	}
+	if _, err := scope.DecodeSourceWire(sourceWire, origSourceDef, wire.Reference(), predReceipt.ResourceProjectID, predReceipt.ActorID); err != nil {
+		return nil, scope.ErrDenied
+	}
+	return origSourceDef, nil
+}
+
+func intersectReplayPurposes(existing []string, operator []scope.Purpose, parent []string) []string {
+	out := make([]string, 0, len(existing))
+	for _, p := range existing {
+		if !slices.Contains(operator, scope.Purpose(p)) {
+			continue
+		}
+		if parent != nil && !launchAllowsPurpose(parent, scope.Purpose(p)) {
+			continue
+		}
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func replayOutcomeFromStoredDef(
+	fallbackName string,
+	storedDef []byte,
+	receipt delegatedLaunchReceipt,
+	operatorPurposes []scope.Purpose,
+	parentPurposes []string,
+	grantJSON []byte,
+	launchID string,
+	launchDigest string,
+) (agentexecutionapp.AdmitDelegatedLaunchOutcome, bool) {
+	replayName := fallbackName
+	var storedMeta struct {
+		Name        string   `json:"name"`
+		DataClasses []string `json:"data_classes"`
+		Meta        struct {
+			DataClasses []string `json:"data_classes"`
+		} `json:"meta"`
+		Tools []struct {
+			Type string `json:"type"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(storedDef, &storedMeta); err != nil {
+		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, false
+	}
+	if storedMeta.Name != "" {
+		replayName = storedMeta.Name
+	}
+	replayTypeSet := map[string]struct{}{}
+	for _, tool := range storedMeta.Tools {
+		if tool.Type != "" && tool.Type != "application" {
+			replayTypeSet[guardrails.CanonicalKey(tool.Type)] = struct{}{}
+		}
+	}
+	replayTypes := make([]string, 0, len(replayTypeSet))
+	for k := range replayTypeSet {
+		replayTypes = append(replayTypes, k)
+	}
+	sort.Strings(replayTypes)
+	replayDataClasses := storedMeta.DataClasses
+	if len(replayDataClasses) == 0 {
+		replayDataClasses = storedMeta.Meta.DataClasses
+	}
+	replayPurposes := intersectReplayPurposes(receipt.AllowedPurposes, operatorPurposes, parentPurposes)
+	return agentexecutionapp.AdmitDelegatedLaunchOutcome{
+		Admitted:               true,
+		ApplicationID:          receipt.ApplicationID,
+		VersionID:              receipt.VersionID,
+		Kind:                   receipt.Kind,
+		Name:                   replayName,
+		FrozenApplicationJSON:  storedDef,
+		GrantJSON:              grantJSON,
+		RequiredToolkitTypes:   replayTypes,
+		RequiredDataClasses:    replayDataClasses,
+		LaunchID:               launchID,
+		LaunchDigestSHA256:     launchDigest,
+		DefinitionSHA256:       receipt.DefinitionSHA256,
+		AdmittedDepth:          receipt.Depth,
+		AllowedPurposes:        replayPurposes,
+		DurableThreadSupported: true,
+	}, true
+}
+
+func insertDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, receipt delegatedLaunchReceipt) error {
+	var parentPtr *string
+	if receipt.ParentLaunchID != "" {
+		parentPtr = &receipt.ParentLaunchID
+	}
+	tag, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_delegated_launches (
+    execution_id, generation, launch_id, digest_sha256, parent_launch_id,
+    resource_project_id, projection_project_id, actor_id, root_input_sha256,
+    application_id, version_id, kind, depth, ancestor_ids, definition_sha256,
+    grant_digest, allowed_purposes, budget_epoch, call_id, batch_event_id,
+    ordinal, arguments_sha256, state, admitted_claim_id, admitted_lease_epoch
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9,
+    $10, $11, $12, $13, $14, $15,
+    $16, $17, $18, $19, $20,
+    $21, $22, 'admitted', $23, $24
+) ON CONFLICT DO NOTHING`,
+		receipt.ExecutionID, int64(receipt.Generation), receipt.LaunchID, receipt.DigestSHA256, parentPtr,
+		receipt.ResourceProjectID, receipt.ProjectionProjectID, receipt.ActorID, receipt.RootInputSHA256,
+		receipt.ApplicationID, receipt.VersionID, receipt.Kind, int16(receipt.Depth), receipt.AncestorIDs, receipt.DefinitionSHA256,
+		receipt.GrantDigest, receipt.AllowedPurposes, receipt.BudgetEpoch, receipt.CallID, receipt.BatchEventID,
+		int32(receipt.Ordinal), receipt.ArgumentsSHA256, receipt.AdmittedClaimID, receipt.AdmittedLeaseEpoch,
+	)
+	if err != nil {
+		return fmt.Errorf("insert delegated launch receipt: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errDelegatedLaunchClaimDenied
+	}
+	return nil
+}
 
 func verifyParentExecutionAndBudget(
 	ctx context.Context,

@@ -5,7 +5,7 @@
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
  * client contract:    2.3
- * operations sha256:  f40c983fcaba0eecf802b479e13018cd21511e1c03ff080af0329ed527b1c5c8
+ * operations sha256:  896e83234a5d550ab01462378f0420a72f5c553f8749eede1bed67eb1962a346
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -582,6 +582,31 @@ export interface paths {
          *     a published/embedded version exists (:639-644).
          */
         delete: operations["deleteApplication"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/elitea_core/application/prompt_lib/{project_id}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update top-level application metadata
+         * @description NOTE(W2): internal/api/v2/applications/handler.go:486-613 — responds
+         *     201 (writeJSON StatusCreated at :612), not 200.
+         */
+        put: operations["editApplication"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3408,6 +3433,34 @@ export interface components {
             max_skills?: number;
             /** @description The attachment view of the SAME rows `items` carries. The two halves are built from one row set and cannot disagree. */
             skills?: components["schemas"]["ApplicationSkillAttachment"][];
+        };
+        /** @description NOTE(W2): Update response map, internal/api/v2/applications/handler.go:575-611. */
+        ApplicationUpdatedResponse: {
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            icon: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id: string;
+            version_details?: components["schemas"]["ApplicationVersionDetail"];
+        };
+        ApplicationUpdateRequest: {
+            description?: string;
+            icon?: string;
+            name?: string;
+            version?: {
+                /** Format: uuid */
+                id: string;
+                instructions?: string;
+                name?: string;
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
         };
         /** @description NOTE(W2): union of the version-detail maps the handlers emit. Field presence varies by endpoint (hence the minimal required set): fetchVersionDetails always adds created_at/agent_type/instructions/ welcome_message/llm_settings/meta/conversation_starters/ pipeline_settings/author_id/author/tools/tags/variables (internal/api/v2/applications/handler.go). The application and version create paths return that same stored pipeline-settings and tag state. The author object contains id, email, and name from auth_core__user. UpdateVersion emits a smaller subset without created_at, author, or tools. Fork adds is_forked and omits pipeline_settings. The import detail map has no is_forked and omits created_at, but carries meta, variables, and tags from the canonical stores. Public application details omit variables, created_at, author, and is_forked. Empty-vs-missing: instructions and welcome_message are always present as "" when the DB column is NULL (COALESCE / pointer deref to "" in applications/handler.go). */
         ApplicationVersionDetail: {
@@ -8065,6 +8118,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["400"];
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+        };
+    };
+    editApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated application */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationUpdatedResponse"];
+                };
             };
             400: components["responses"]["400"];
             401: components["responses"]["401"];

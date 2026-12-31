@@ -7,6 +7,9 @@ import { useDesign } from '@/design/DesignProvider';
 import { DiscoverView, type DiscoverLayout } from '@/features/discover/DiscoverView';
 import { SAMPLE_ORIGIN, SAMPLE_PROJECT_ID } from '@/features/designGallery/fixtures';
 import { SAMPLE_MEMORIES, SAMPLE_PUBLIC_AGENTS, sampleDevices, sampleInbox } from '@/features/designGallery/secondaryFixtures';
+import { EditAgentView } from '@/features/myAgents/EditAgentView';
+import { MarketplaceHeader } from '@/features/myAgents/MarketplaceHeader';
+import { MyAgentsView } from '@/features/myAgents/MyAgentsView';
 import { filterOptions, type NotificationFilter } from '@/features/notifications/notificationModel';
 import { NotificationsView } from '@/features/notifications/NotificationsView';
 import { AboutView } from '@/features/settings/AboutView';
@@ -15,6 +18,12 @@ import { MemoryView } from '@/features/settings/MemoryView';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
 import { formatAge } from '@/lib/time';
 import { Button, headerActionOptions, largeTitleOptions, searchBarOptions } from '@/ui';
+
+const SAMPLE_MY_AGENT = {
+  name: SAMPLE_PUBLIC_AGENTS[0].name,
+  description: SAMPLE_PUBLIC_AGENTS[0].description,
+  instructions: 'You plan trips.\n\nAsk for the dates, the budget and who travels. Then propose a day-by-day schedule with one flight and one hotel for each stop.',
+};
 
 const SCREENS = [
   'discover',
@@ -25,7 +34,10 @@ const SCREENS = [
   'notifications',
   'notifications-empty',
   'memory',
+  'memory-edit',
   'memory-empty',
+  'my-agents',
+  'my-agent',
   'devices',
   'about',
   'offline',
@@ -117,14 +129,42 @@ function Preview({ screen }: { screen: Screen }) {
         </>
       );
     }
+    case 'my-agents':
+      return (
+        <>
+          <Stack.Screen options={{ title: 'My agents' }} />
+          <MyAgentsView
+            agents={SAMPLE_PUBLIC_AGENTS.slice(0, 3).map((agent, index) => ({ ...agent, published: index === 1 }))}
+            projectId={SAMPLE_PROJECT_ID}
+            status="ready"
+            onOpen={noop}
+            onRetry={noop}
+            header={<MarketplaceHeader source="mine" onChange={noop} />}
+          />
+        </>
+      );
+    case 'my-agent':
+      return (
+        <>
+          <Stack.Screen options={{ title: SAMPLE_MY_AGENT.name, headerRight: () => <Button title="Save" variant="plain" size="small" disabled onPress={noop} /> }} />
+          <EditAgentView value={SAMPLE_MY_AGENT} onChange={noop} lockedText={null} error={null} starting={false} dirty={false} onStart={noop} />
+        </>
+      );
     case 'memory':
+    case 'memory-edit':
     case 'memory-empty':
       return (
         <>
-          <Stack.Screen options={{ title: 'Memory' }} />
+          <Stack.Screen
+            options={{
+              title: 'Memory',
+              headerRight: screen === 'memory-empty' ? undefined : () => <Button title={screen === 'memory-edit' ? 'Done' : 'Edit'} variant="plain" size="small" onPress={noop} />,
+            }}
+          />
           <MemoryView
             status={{ kind: 'ready' }}
-            rows={screen === 'memory' ? SAMPLE_MEMORIES : []}
+            rows={screen === 'memory-empty' ? [] : SAMPLE_MEMORIES}
+            editing={screen === 'memory-edit'}
             banner={null}
             selectable
             onDelete={async () => false}

@@ -714,15 +714,25 @@ func (v compositionVersions) Version(_ context.Context, id applicationcompositio
 	return version, ok, nil
 }
 
-// nestedParallelAtStart is the start refusal of pipeline "Outer" whose Agent node runs
-// the saved pipeline "Inner", which holds Parallel node "gather".
+// nestedParallelAtStart is the start refusal of pipeline "Outer" whose
+// non-fan-out Agent node runs agent "Worker", which attaches saved pipeline
+// "Inner" holding Parallel node "gather".
 func nestedParallelAtStart(t *testing.T) error {
 	t.Helper()
+	worker := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(3)}
 	inner := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}
 	source := compositionVersions{
-		// An agent's tool: a Parallel cannot run there (FU-249).
-		objectids.ApplicationVersionIDFromTestNumber(1): {Kind: applicationcomposition.KindAgent, Name: "Outer",
-			Attachments: []applicationcomposition.Attachment{{Alias: "inner", Identity: inner}}},
+		objectids.ApplicationVersionIDFromTestNumber(1): {
+			Kind:        applicationcomposition.KindPipeline,
+			Name:        "Outer",
+			Attachments: []applicationcomposition.Attachment{{Alias: "worker", Identity: worker}},
+			AgentNodes:  []applicationcomposition.AgentNode{{ID: "step_worker", Alias: "worker"}},
+		},
+		objectids.ApplicationVersionIDFromTestNumber(3): {
+			Kind:        applicationcomposition.KindAgent,
+			Name:        "Worker",
+			Attachments: []applicationcomposition.Attachment{{Alias: "inner", Identity: inner}},
+		},
 		objectids.ApplicationVersionIDFromTestNumber(2): {Kind: applicationcomposition.KindPipeline, Name: "Inner", ParallelNode: "gather"},
 	}
 	err := applicationcomposition.Check(context.Background(), source, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(1)}, nil)

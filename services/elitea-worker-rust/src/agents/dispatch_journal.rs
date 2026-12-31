@@ -1029,6 +1029,33 @@ pub(crate) fn test_dispatched_record(
     event
 }
 
+/// Test-only: the `completed` record a continuation of `owner` writes for one call.
+#[cfg(test)]
+pub(crate) fn test_completed_record(
+    decision_invocation_id: &str,
+    interrupt_id: &str,
+    call_id: &str,
+    owner: DispatchOwner,
+    result: Value,
+) -> Event {
+    let mut event = Event::new(decision_invocation_id);
+    DISPATCH_AUTHOR.clone_into(&mut event.author);
+    event.provider_metadata.insert(
+        DISPATCH_METADATA_KEY.to_owned(),
+        serde_json::to_string(&DispatchRecord {
+            version: RECORD_VERSION,
+            phase: Phase::Completed,
+            decision_invocation_id: decision_invocation_id.to_owned(),
+            interrupt_id: interrupt_id.to_owned(),
+            owner,
+            call_id: call_id.to_owned(),
+            result: Some(result),
+        })
+        .unwrap_or_default(),
+    );
+    event
+}
+
 fn journal_error() -> adk_rust::AdkError {
     adk_rust::AdkError::new(
         adk_rust::ErrorComponent::Session,

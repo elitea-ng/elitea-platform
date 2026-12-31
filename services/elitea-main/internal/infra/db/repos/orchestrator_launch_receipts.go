@@ -12,12 +12,14 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 const maxDelegatedLaunchDepth = 6
 const maxDelegatedLaunchOrdinal = 64
+const maxFanoutWakePredecessorHops = 16
 
 type delegatedLaunchReceipt struct {
 	ExecutionID         string
@@ -188,10 +190,7 @@ func validateDelegatedLaunchReceipt(r delegatedLaunchReceipt) bool {
 	return r.LaunchID == expectedID && r.DigestSHA256 == delegatedLaunchDigest(r)
 }
 
-func lookupDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, executionID string, generation uint64, launchID string) (delegatedLaunchReceipt, bool, error) {
-	if tx == nil || executionID == "" || generation == 0 || !scope.ValidDigest(launchID) {
-		return delegatedLaunchReceipt{}, false, scope.ErrDenied
-	}
+func scanDelegatedLaunchReceipt(row sqlRow) (delegatedLaunchReceipt, bool, error) {
 	var (
 		r              delegatedLaunchReceipt
 		parentLaunchID *string
@@ -199,15 +198,7 @@ func lookupDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, executi
 		depth          int16
 		ordinal        int32
 	)
-	err := tx.QueryRow(ctx, `
-SELECT execution_id, generation, launch_id, digest_sha256, parent_launch_id,
-       resource_project_id, projection_project_id, actor_id, root_input_sha256,
-       application_id, version_id, kind, depth, ancestor_ids, definition_sha256,
-       grant_digest, allowed_purposes, budget_epoch, call_id, batch_event_id,
-       ordinal, arguments_sha256, state, admitted_claim_id, admitted_lease_epoch
-FROM elitea_runtime.execution_delegated_launches
-WHERE execution_id = $1 AND generation = $2 AND launch_id = $3
-FOR SHARE`, executionID, int64(generation), launchID).Scan(
+	err := row.Scan(
 		&r.ExecutionID, &gen, &r.LaunchID, &r.DigestSHA256, &parentLaunchID,
 		&r.ResourceProjectID, &r.ProjectionProjectID, &r.ActorID, &r.RootInputSHA256,
 		&r.ApplicationID, &r.VersionID, &r.Kind, &depth, &r.AncestorIDs, &r.DefinitionSHA256,
@@ -241,6 +232,212 @@ FOR SHARE`, executionID, int64(generation), launchID).Scan(
 	return r, true, nil
 }
 
+func lookupDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, executionID string, generation uint64, launchID string) (delegatedLaunchReceipt, bool, error) {
+	if tx == nil || executionID == "" || generation == 0 || !scope.ValidDigest(launchID) {
+		return delegatedLaunchReceipt{}, false, scope.ErrDenied
+	}
+	row := tx.QueryRow(ctx, `
+SELECT execution_id, generation, launch_id, digest_sha256, parent_launch_id,
+       resource_project_id, projection_project_id, actor_id, root_input_sha256,
+       application_id, version_id, kind, depth, ancestor_ids, definition_sha256,
+       grant_digest, allowed_purposes, budget_epoch, call_id, batch_event_id,
+       ordinal, arguments_sha256, state, admitted_claim_id, admitted_lease_epoch
+FROM elitea_runtime.execution_delegated_launches
+WHERE execution_id = $1 AND generation = $2 AND launch_id = $3
+FOR SHARE`, executionID, int64(generation), launchID)
+	return scanDelegatedLaunchReceipt(row)
+}
+
+func readFanoutWakePredecessorTx(ctx context.Context, tx sqlExecutor, wakeExecID string, projectID objectids.ProjectID) (string, string, int64, bool, error) {
+	rows, err := tx.Query(ctx, `
+SELECT root_response_id::text, parked_execution_id, parked_generation
+FROM elitea_runtime.execution_interrupt_wakes
+WHERE wake_execution_id = $1
+  AND project_id = $2
+  AND kind = 'fanout_wake'
+  AND state IN ('ADMITTED', 'DONE')
+ORDER BY decision_revision DESC
+LIMIT 2
+FOR SHARE`, wakeExecID, projectID)
+	if err != nil {
+		return "", "", 0, false, scope.ErrUnavailable
+	}
+	type wakePred struct {
+		rootResponseID string
+		predExecID     string
+		predGen        int64
+	}
+	var preds []wakePred
+	for rows.Next() {
+		var p wakePred
+		if err := rows.Scan(&p.rootResponseID, &p.predExecID, &p.predGen); err != nil {
+			rows.Close()
+			return "", "", 0, false, scope.ErrUnavailable
+		}
+		preds = append(preds, p)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return "", "", 0, false, scope.ErrUnavailable
+	}
+	rows.Close()
+	if len(preds) == 0 {
+		return "", "", 0, false, nil
+	}
+	if len(preds) > 1 {
+		return "", "", 0, true, scope.ErrDenied
+	}
+	return preds[0].rootResponseID, preds[0].predExecID, preds[0].predGen, true, nil
+}
+
+func verifyPredecessorLaunchLineageTx(
+	ctx context.Context,
+	tx sqlExecutor,
+	predExecID string,
+	predGen uint64,
+	candidate delegatedLaunchReceipt,
+	req agentexecutionapp.AdmitDelegatedLaunchRequest,
+	appID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
+	kind string,
+	parentReceipt *delegatedLaunchReceipt,
+	derivedAncestors []objectids.ApplicationID,
+) error {
+	if candidate.ArgumentsSHA256 != req.ArgumentsSHA256 ||
+		candidate.ApplicationID != appID ||
+		candidate.VersionID != versionID ||
+		candidate.Kind != kind {
+		return scope.ErrDenied
+	}
+	if req.ParentLaunchID == "" {
+		if candidate.ParentLaunchID != "" || candidate.Depth != 1 || len(candidate.AncestorIDs) != 0 {
+			return scope.ErrDenied
+		}
+		return nil
+	}
+	if parentReceipt == nil || candidate.ParentLaunchID == "" ||
+		candidate.Depth != parentReceipt.Depth+1 ||
+		!slices.Equal(candidate.AncestorIDs, derivedAncestors) {
+		return scope.ErrDenied
+	}
+	predParentID := candidate.ParentLaunchID
+	wakeCur := *parentReceipt
+	seenPred := map[string]bool{candidate.LaunchID: true}
+	seenWake := map[string]bool{wakeCur.LaunchID: true}
+	for step := 0; step < maxDelegatedLaunchDepth; step++ {
+		if predParentID == "" || seenPred[predParentID] {
+			return scope.ErrDenied
+		}
+		seenPred[predParentID] = true
+		predParent, err := readDelegatedLaunchReceiptTx(ctx, tx, predExecID, predGen, predParentID)
+		if err != nil {
+			return err
+		}
+		if predParent.State != "admitted" || wakeCur.State != "admitted" ||
+			predParent.CallID != wakeCur.CallID ||
+			predParent.BatchEventID != wakeCur.BatchEventID ||
+			predParent.Ordinal != wakeCur.Ordinal ||
+			predParent.ApplicationID != wakeCur.ApplicationID ||
+			predParent.VersionID != wakeCur.VersionID ||
+			predParent.Kind != wakeCur.Kind ||
+			predParent.ArgumentsSHA256 != wakeCur.ArgumentsSHA256 ||
+			predParent.Depth != wakeCur.Depth {
+			return scope.ErrDenied
+		}
+		if predParent.ParentLaunchID == "" && wakeCur.ParentLaunchID == "" {
+			if predParent.Depth != 1 || len(predParent.AncestorIDs) != 0 || len(wakeCur.AncestorIDs) != 0 {
+				return scope.ErrDenied
+			}
+			return nil
+		}
+		if predParent.ParentLaunchID == "" || wakeCur.ParentLaunchID == "" || seenWake[wakeCur.ParentLaunchID] {
+			return scope.ErrDenied
+		}
+		seenWake[wakeCur.ParentLaunchID] = true
+		nextWake, err := readDelegatedLaunchReceiptTx(ctx, tx, wakeCur.ExecutionID, wakeCur.Generation, wakeCur.ParentLaunchID)
+		if err != nil {
+			return err
+		}
+		predParentID = predParent.ParentLaunchID
+		wakeCur = nextWake
+	}
+	return scope.ErrDenied
+}
+
+// findPredecessorDelegatedLaunchTx walks the verified fanout_wake predecessor
+// chain (bounded, cycle-guarded, FOR SHARE) to locate a prior launch receipt
+// for the same call lineage slot. Any malformed, cyclic, conflicting, or
+// over-depth chain fails closed with scope.ErrDenied rather than falling
+// through to a fresh spawn charge.
+func findPredecessorDelegatedLaunchTx(
+	ctx context.Context,
+	tx sqlExecutor,
+	wakeExecID string,
+	req agentexecutionapp.AdmitDelegatedLaunchRequest,
+	appID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
+	kind string,
+	parentReceipt *delegatedLaunchReceipt,
+	derivedAncestors []objectids.ApplicationID,
+) (delegatedLaunchReceipt, bool, error) {
+	seen := map[string]bool{wakeExecID: true}
+	curExecID := wakeExecID
+	expectedRootResponseID := ""
+	for hop := 0; hop < maxFanoutWakePredecessorHops; hop++ {
+		rootResponseID, predExecID, predGen, ok, err := readFanoutWakePredecessorTx(ctx, tx, curExecID, req.ProjectID)
+		if err != nil {
+			return delegatedLaunchReceipt{}, ok, err
+		}
+		if !ok {
+			return delegatedLaunchReceipt{}, false, nil
+		}
+		if rootResponseID == "" {
+			return delegatedLaunchReceipt{}, true, scope.ErrDenied
+		}
+		if expectedRootResponseID == "" {
+			expectedRootResponseID = rootResponseID
+		} else if rootResponseID != expectedRootResponseID {
+			return delegatedLaunchReceipt{}, true, scope.ErrDenied
+		}
+		if predExecID == "" || predGen <= 0 || seen[predExecID] {
+			return delegatedLaunchReceipt{}, true, scope.ErrDenied
+		}
+		seen[predExecID] = true
+		row := tx.QueryRow(ctx, `
+SELECT execution_id, generation, launch_id, digest_sha256, parent_launch_id,
+       resource_project_id, projection_project_id, actor_id, root_input_sha256,
+       application_id, version_id, kind, depth, ancestor_ids, definition_sha256,
+       grant_digest, allowed_purposes, budget_epoch, call_id, batch_event_id,
+       ordinal, arguments_sha256, state, admitted_claim_id, admitted_lease_epoch
+FROM elitea_runtime.execution_delegated_launches
+WHERE execution_id = $1 AND generation = $2
+  AND call_id = $3 AND batch_event_id = $4 AND ordinal = $5
+FOR SHARE`, predExecID, predGen, req.CallID, req.BatchEventID, int32(req.Ordinal))
+		candidate, found, scanErr := scanDelegatedLaunchReceipt(row)
+		if scanErr != nil {
+			return delegatedLaunchReceipt{}, found, scanErr
+		}
+		if found {
+			if err := verifyPredecessorLaunchLineageTx(
+				ctx, tx, predExecID, uint64(predGen), candidate, req,
+				appID, versionID, kind, parentReceipt, derivedAncestors,
+			); err != nil {
+				return delegatedLaunchReceipt{}, true, err
+			}
+			return candidate, true, nil
+		}
+		curExecID = predExecID
+	}
+	_, _, _, more, err := readFanoutWakePredecessorTx(ctx, tx, curExecID, req.ProjectID)
+	if err != nil {
+		return delegatedLaunchReceipt{}, more, err
+	}
+	if more {
+		return delegatedLaunchReceipt{}, true, scope.ErrDenied
+	}
+	return delegatedLaunchReceipt{}, false, nil
+}
+
 func readDelegatedLaunchReceiptTx(ctx context.Context, tx sqlExecutor, executionID string, generation uint64, launchID string) (delegatedLaunchReceipt, error) {
 	r, found, err := lookupDelegatedLaunchReceiptTx(ctx, tx, executionID, generation, launchID)
 	if err != nil {
@@ -270,6 +467,21 @@ func maxRequestedMemberDepth(members []scope.RequestedMember) int {
 	return maxDepth
 }
 
+func validOrchestratorLaunchChildThread(parentThread string, r delegatedLaunchReceipt, childThread string) bool {
+	if childThread == scope.OrchestratorLaunchChildThread(parentThread, r.LaunchID, r.DigestSHA256) {
+		return true
+	}
+	return childThread == scope.OrchestratorLaunchDurableThread(
+		parentThread,
+		r.BatchEventID,
+		r.Ordinal,
+		r.CallID,
+		r.ArgumentsSHA256,
+		r.ApplicationID,
+		r.VersionID,
+	)
+}
+
 func verifyDelegatedLaunchWireAdmittedTx(ctx context.Context, tx sqlExecutor, wire scope.Wire, expectedParentLaunchID string) (delegatedLaunchReceipt, error) {
 	if wire.Family.Kind != "orchestrator_launch" || wire.Family.DelegatedLaunch == nil || wire.Family.DelegatedLaunch.Validate() != nil {
 		return delegatedLaunchReceipt{}, scope.ErrDenied
@@ -292,7 +504,7 @@ func verifyDelegatedLaunchWireAdmittedTx(ctx context.Context, tx sqlExecutor, wi
 		scope.Digest([]byte(r.BatchEventID)) != wire.Family.OriginalBatchSHA256 ||
 		r.Ordinal != wire.Family.Ordinal ||
 		r.ArgumentsSHA256 != wire.Family.InputSHA256 ||
-		wire.Family.ChildThreadID != scope.OrchestratorLaunchChildThread(wire.Family.ParentThreadID, r.LaunchID, r.DigestSHA256) {
+		!validOrchestratorLaunchChildThread(wire.Family.ParentThreadID, r, wire.Family.ChildThreadID) {
 		return delegatedLaunchReceipt{}, scope.ErrDenied
 	}
 	if wire.Parent == nil {

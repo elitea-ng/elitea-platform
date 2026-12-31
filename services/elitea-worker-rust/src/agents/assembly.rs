@@ -256,6 +256,14 @@ impl OrdinaryNoToolProfile {
         Self::validate_with_mode(request, CommonProfileMode::McpAuthorization)
     }
 
+    /// Validate a root `fanout_wake` start for an Ordinary/Orchestrator agent
+    /// whose nested fan-out pipeline parked on `FANOUT_PARKED_SCHEMA` cards.
+    pub(crate) fn validate_fanout_wake(
+        request: &AgentExecutionRequest,
+    ) -> Result<Self, NativeAgentAssemblyError> {
+        Self::validate_with_mode(request, CommonProfileMode::FanoutWake)
+    }
+
     /// Validate the source turn's frozen input for one idle compaction
     /// (ADR-0050 decision 9b2): an empty input carrying only its marker.
     pub(crate) fn validate_idle_compaction(

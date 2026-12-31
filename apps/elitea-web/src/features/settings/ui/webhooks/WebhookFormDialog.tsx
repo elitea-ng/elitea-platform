@@ -52,7 +52,7 @@ export interface WebhookFormDialogProps {
 }
 
 const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.25rem', minWidth: '25rem' };
-const descriptionSx: SxProps<Theme> = { color: 'text.secondary' };
+const descriptionSx: SxProps<Theme> = { color: 'role.text' };
 
 export function WebhookFormDialog({ open, isSaving, initialValues, serverError, onClose, onSubmit }: WebhookFormDialogProps) {
   const [url, setUrl] = useState('');

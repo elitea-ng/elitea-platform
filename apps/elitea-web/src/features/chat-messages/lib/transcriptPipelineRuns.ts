@@ -37,15 +37,32 @@ function interruptsOf(message: ChatMessage): readonly unknown[] {
   return message.hitlInterrupt ? [message.hitlInterrupt] : [];
 }
 
+function hasNonEmptyString(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isRootInterrupt(item: Record<string, unknown>): boolean {
+  if (hasNonEmptyString(item['parent_agent_name']) || hasNonEmptyString(item['parent_agent_call_id'])) {
+    return false;
+  }
+  const path = item['parent_agent_path'];
+  return !Array.isArray(path) || path.length === 0;
+}
+
 /**
- * Whether the message paused at a pipeline's own pause node (#3544). Such a
- * pause is the only pipeline signal a turn that starts at a `hitl` node has:
+ * Whether the message paused at a root pipeline's own pause node (#3544). Such
+ * a pause is the only pipeline signal a turn that starts at a `hitl` node has:
  * no node ran before it, so without this the turn was not read as a pipeline
  * run, and the chat had no run details and no Stop during the pause.
+ *
+ * Child interrupts raised inside an agent or orchestrator run carry parent
+ * ancestry and must not promote the whole message to a root pipeline run.
  */
 export function hasPipelinePauseCard(message: ChatMessage): boolean {
   return interruptsOf(message).some((raw) => {
-    const type = readRecord(raw)?.['guardrail_type'];
+    const item = readRecord(raw);
+    if (!item || !isRootInterrupt(item)) return false;
+    const type = item['guardrail_type'];
     return typeof type === 'string' && PIPELINE_PAUSE_TYPES.has(type);
   });
 }

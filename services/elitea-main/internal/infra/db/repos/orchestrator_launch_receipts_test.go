@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -39,17 +40,24 @@ type fakeLaunchDB struct {
 	budgetEpoch    int64
 	budgetDepth    int32
 
-	apps        map[objectids.ApplicationID]fakeLaunchApp
-	attachments map[objectids.ApplicationVersionID][]fakeLaunchApp
-	grants      []fakeGrantRow
-	grantsErr   error
-	receipts    map[string]*delegatedLaunchReceipt
-	defs        map[string][]byte
-	sources     map[string][]byte
-	sourcesDef  map[string][]byte
-	scopes      map[string][]byte
-	scopeDefs   map[string][]byte
-	insertedSc  int
+	apps         map[objectids.ApplicationID]fakeLaunchApp
+	attachments  map[objectids.ApplicationVersionID][]fakeLaunchApp
+	grants       []fakeGrantRow
+	grantsErr    error
+	receipts     map[string]*delegatedLaunchReceipt
+	predReceipts map[string]*delegatedLaunchReceipt
+	wakes        map[string]struct {
+		rootRespID string
+		execID     string
+		gen        int64
+	}
+	defs       map[string][]byte
+	hiddenTool map[objectids.ToolkitID]bool
+	sources    map[string][]byte
+	sourcesDef map[string][]byte
+	scopes     map[string][]byte
+	scopeDefs  map[string][]byte
+	insertedSc int
 }
 
 type fakeLaunchApp struct {
@@ -126,11 +134,18 @@ func newFakeLaunchDB(t *testing.T, now time.Time) (*fakeLaunchDB, storage.Conten
 		budgetDepth:    6,
 		apps:           map[objectids.ApplicationID]fakeLaunchApp{},
 		receipts:       map[string]*delegatedLaunchReceipt{},
-		defs:           map[string][]byte{},
-		sources:        map[string][]byte{rootSrcRef.SourceID: rootSrc.CanonicalBytes()},
-		sourcesDef:     map[string][]byte{},
-		scopes:         map[string][]byte{},
-		scopeDefs:      map[string][]byte{},
+		predReceipts:   map[string]*delegatedLaunchReceipt{},
+		wakes: map[string]struct {
+			rootRespID string
+			execID     string
+			gen        int64
+		}{},
+		defs:       map[string][]byte{},
+		hiddenTool: map[objectids.ToolkitID]bool{},
+		sources:    map[string][]byte{rootSrcRef.SourceID: rootSrc.CanonicalBytes()},
+		sourcesDef: map[string][]byte{},
+		scopes:     map[string][]byte{},
+		scopeDefs:  map[string][]byte{},
 	}
 	db.defs[rootSrcRef.SourceDefinitionSHA256] = rootRaw
 	for i := uint64(10); i <= 17; i++ {
@@ -276,10 +291,31 @@ func (db *fakeLaunchDB) QueryRow(_ context.Context, query string, args ...any) s
 		db.usedSpawns++
 		db.budgetEpoch++
 		return valuesRow{values: []any{db.usedSpawns, db.budgetEpoch}}
+	case strings.Contains(query, "SELECT epoch") && strings.Contains(query, "FROM elitea_runtime.execution_root_budgets"):
+		if !db.budgetDeadline.After(args[2].(time.Time)) {
+			return valuesRow{err: pgx.ErrNoRows}
+		}
+		return valuesRow{values: []any{db.budgetEpoch}}
 	case strings.Contains(query, "FROM elitea_runtime.execution_root_budgets"):
 		return valuesRow{values: []any{
 			db.claimInput.ProjectID, db.budgetSpawns, db.usedSpawns, db.budgetDepth, db.budgetDeadline,
 		}}
+	case strings.Contains(query, "FROM elitea_runtime.execution_interrupt_wakes"):
+		wakeExec := args[0].(string)
+		pred, ok := db.wakes[wakeExec]
+		if !ok {
+			return valuesRow{err: pgx.ErrNoRows}
+		}
+		return valuesRow{values: []any{pred.execID, pred.gen}}
+	case strings.Contains(query, "SELECT COUNT(*)") && strings.Contains(query, ".folder_access_overrides"):
+		ids := args[0].([]objectids.ToolkitID)
+		var count int64
+		for _, id := range ids {
+			if db.hiddenTool[id] {
+				count++
+			}
+		}
+		return valuesRow{values: []any{count}}
 	case strings.Contains(query, ".applications AS a"):
 		id := objectids.ApplicationID(args[0].(objectids.ObjectID))
 		a, ok := db.apps[id]
@@ -292,11 +328,45 @@ func (db *fakeLaunchDB) QueryRow(_ context.Context, query string, args ...any) s
 		return valuesRow{values: []any{empty}}
 	case strings.Contains(query, ".application_versions"):
 		return valuesRow{err: pgx.ErrNoRows}
+	case strings.Contains(query, "FROM elitea_runtime.execution_delegated_launches") && strings.Contains(query, "AND call_id = $3"):
+		execID := args[0].(string)
+		gen := uint64(args[1].(int64))
+		callID := args[2].(string)
+		batchID := args[3].(string)
+		ord := uint32(args[4].(int32))
+		var r *delegatedLaunchReceipt
+		for _, cand := range db.predReceipts {
+			if cand.ExecutionID == execID && cand.Generation == gen &&
+				cand.CallID == callID && cand.BatchEventID == batchID && cand.Ordinal == ord {
+				r = cand
+				break
+			}
+		}
+		if r == nil {
+			return valuesRow{err: pgx.ErrNoRows}
+		}
+		var parentPtr *string
+		if r.ParentLaunchID != "" {
+			p := r.ParentLaunchID
+			parentPtr = &p
+		}
+		return valuesRow{values: []any{
+			r.ExecutionID, int64(r.Generation), r.LaunchID, r.DigestSHA256, parentPtr,
+			r.ResourceProjectID, r.ProjectionProjectID, r.ActorID, r.RootInputSHA256,
+			r.ApplicationID, r.VersionID, r.Kind, int16(r.Depth), append([]objectids.ApplicationID{}, r.AncestorIDs...), r.DefinitionSHA256,
+			r.GrantDigest, append([]string{}, r.AllowedPurposes...), r.BudgetEpoch, r.CallID, r.BatchEventID,
+			int32(r.Ordinal), r.ArgumentsSHA256, r.State, r.AdmittedClaimID, r.AdmittedLeaseEpoch,
+		}}
 	case strings.Contains(query, "FROM elitea_runtime.execution_delegated_launches"):
+		execID := args[0].(string)
+		gen := uint64(args[1].(int64))
 		launchID := args[2].(string)
 		r, ok := db.receipts[launchID]
-		if !ok {
-			return valuesRow{err: pgx.ErrNoRows}
+		if !ok || r.ExecutionID != execID || r.Generation != gen {
+			r, ok = db.predReceipts[launchID]
+			if !ok || r.ExecutionID != execID || r.Generation != gen {
+				return valuesRow{err: pgx.ErrNoRows}
+			}
 		}
 		var parentPtr *string
 		if r.ParentLaunchID != "" {
@@ -393,12 +463,34 @@ func (db *fakeLaunchDB) QueryRow(_ context.Context, query string, args ...any) s
 
 func (db *fakeLaunchDB) Query(_ context.Context, query string, args ...any) (sqlRows, error) {
 	switch {
+	case strings.Contains(query, "FROM elitea_runtime.execution_interrupt_wakes"):
+		wakeExec := args[0].(string)
+		pred, ok := db.wakes[wakeExec]
+		if !ok {
+			return &fakeOrchRows{}, nil
+		}
+		rootResp := pred.rootRespID
+		if rootResp == "" {
+			rootResp = "00000000-0000-0000-0000-000000000900"
+		}
+		return &fakeOrchRows{items: []func(dest ...any) error{
+			func(dest ...any) error {
+				*dest[0].(*string) = rootResp
+				*dest[1].(*string) = pred.execID
+				*dest[2].(*int64) = pred.gen
+				return nil
+			},
+		}}, nil
 	case strings.Contains(query, ".delegation_grants"):
 		if db.grantsErr != nil {
 			return nil, db.grantsErr
 		}
+		callee := args[1].(objectids.ApplicationID)
 		items := make([]func(dest ...any) error, 0, len(db.grants))
 		for _, g := range db.grants {
+			if g.callee != callee {
+				continue
+			}
 			row := g
 			items = append(items, func(dest ...any) error {
 				*dest[0].(*objectids.ObjectID) = row.id
@@ -1190,5 +1282,384 @@ func TestOrchestratorLaunchNegativeAuthzStaleGrantsAndRegressions(t *testing.T) 
 	}
 	if _, err := scopesRepo.RegisterSavedChild(t.Context(), claim, tooDeepMembers); !errors.Is(err, scope.ErrDenied) {
 		t.Fatalf("cumulative depth 5+2=7 must be refused, got %v", err)
+	}
+}
+
+func TestOrchestratorLaunchDurableThreadAcceptedAlongsideLegacy(t *testing.T) {
+	now := time.Now().UTC()
+	db, claim, _, rootThread := newFakeLaunchDB(t, now)
+	orchRepo := &OrchestratorCapabilitiesRepository{
+		projects:        db,
+		allowedPurposes: []scope.Purpose{scope.NestedHTTP},
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+			return map[objectids.ApplicationID]bool{}, nil
+		},
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
+		},
+		clock: func() time.Time { return now },
+	}
+	scopesRepo := &ExecutionChildScopesRepository{
+		store: db,
+		catalog: hookCatalogSource{fn: func() (storage.CapturedSavedChildCatalog, error) {
+			return storage.CapturedSavedChildCatalog{}, errors.New("unused")
+		}},
+		purposes: map[scope.Purpose]bool{scope.NestedHTTP: true},
+	}
+	argsDigest := scope.Digest([]byte(`{"step":"durable"}`))
+	out, err := orchRepo.AdmitDelegatedLaunch(t.Context(), agentexecutionapp.AdmitDelegatedLaunchRequest{
+		ProjectID:         pn(7),
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
+		ParentExecutionID: claim.ExecutionID,
+		ParentGeneration:  1,
+		Kind:              "agent",
+		ID:                on(10),
+		ClaimID:           claim.ClaimID,
+		FenceToken:        claim.FenceToken,
+		PeerCertificate:   claim.PeerCertificate,
+		CallID:            "call-dur-1",
+		BatchEventID:      "batch-dur-1",
+		Ordinal:           1,
+		ArgumentsSHA256:   argsDigest,
+	})
+	if err != nil || !out.Admitted {
+		t.Fatalf("admit failed: out=%+v err=%v", out, err)
+	}
+	durableThread := scope.OrchestratorLaunchDurableThread(
+		rootThread, "batch-dur-1", 1, "call-dur-1", argsDigest, out.ApplicationID, out.VersionID,
+	)
+	catalog, err := storage.NewRuntimeSavedChildCatalogSource(fakeLaunchFrozenReader{db: db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo.catalog = catalog
+	reg := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind:                 "orchestrator_launch",
+			ParentThreadID:       rootThread,
+			ChildThreadID:        durableThread,
+			NodeID:               "launch_capability",
+			Ordinal:              1,
+			OriginalInvocationID: "inv-dur-1",
+			OriginalCallID:       "call-dur-1",
+			OriginalBatchSHA256:  scope.Digest([]byte("batch-dur-1")),
+			InputSHA256:          argsDigest,
+			CatalogSHA256:        scope.Digest([]byte("cat")),
+			AdmittedThreads:      []string{durableThread},
+			DelegatedLaunch:      &scope.DelegatedLaunchRef{LaunchID: out.LaunchID, DigestSHA256: out.LaunchDigestSHA256},
+		},
+		Selected: scope.SavedSelector{ApplicationID: out.ApplicationID, VersionID: out.VersionID, FrozenDefinitionSHA256: out.DefinitionSHA256},
+		Purposes: []scope.Purpose{scope.NestedHTTP},
+		Members:  []scope.RequestedMember{{ThreadID: durableThread, FrozenDefinitionSHA256: out.DefinitionSHA256}},
+	}
+	// Wrong child thread is refused before any scope row is inserted.
+	badReg := reg
+	badReg.Family.ChildThreadID = rootThread + "/orch-v1:" + strings.Repeat("0", 64)
+	badReg.Family.AdmittedThreads = []string{badReg.Family.ChildThreadID}
+	badReg.Members = []scope.RequestedMember{{ThreadID: badReg.Family.ChildThreadID, FrozenDefinitionSHA256: out.DefinitionSHA256}}
+	if _, err := scopesRepo.RegisterSavedChild(t.Context(), claim, badReg); !errors.Is(err, scope.ErrDenied) || db.insertedSc != 0 {
+		t.Fatalf("wrong /orch-v1: thread admitted or wrote row: err=%v inserted=%d", err, db.insertedSc)
+	}
+	wire, err := scopesRepo.RegisterSavedChild(t.Context(), claim, reg)
+	if err != nil {
+		t.Fatalf("durable /orch-v1: thread refused: %v", err)
+	}
+	if _, err := verifyDelegatedLaunchWireAdmittedTx(t.Context(), db, wire, ""); err != nil {
+		t.Fatalf("verifyDelegatedLaunchWireAdmittedTx refused durable thread: %v", err)
+	}
+}
+
+type fakeBudgetExecDB struct {
+	rows   map[string]int64
+	err    error
+	lastOp string
+}
+
+func (f *fakeBudgetExecDB) Exec(_ context.Context, query string, args ...any) (pgconn.CommandTag, error) {
+	if f.err != nil {
+		return pgconn.CommandTag{}, f.err
+	}
+	if strings.Contains(query, "SELECT $1, project_id, max_tokens") {
+		f.lastOp = "carryover"
+		dest := args[0].(string)
+		src := args[1].(string)
+		if _, exists := f.rows[dest]; exists {
+			return pgconn.NewCommandTag("INSERT 0 0"), nil
+		}
+		v, ok := f.rows[src]
+		if !ok {
+			return pgconn.NewCommandTag("INSERT 0 0"), nil
+		}
+		f.rows[dest] = v
+		return pgconn.NewCommandTag("INSERT 0 1"), nil
+	}
+	f.lastOp = "fresh"
+	dest := args[0].(string)
+	f.rows[dest] = 0
+	return pgconn.NewCommandTag("INSERT 0 1"), nil
+}
+
+func (f *fakeBudgetExecDB) Query(_ context.Context, _ string, _ ...any) (sqlRows, error) {
+	return nil, errors.New("unexpected Query")
+}
+
+func (f *fakeBudgetExecDB) QueryRow(_ context.Context, query string, args ...any) sqlRow {
+	if strings.Contains(query, "SELECT EXISTS") {
+		_, ok := f.rows[args[0].(string)]
+		return valuesRow{values: []any{ok}}
+	}
+	return valuesRow{err: errors.New("unexpected QueryRow")}
+}
+
+func TestRecordRootBudgetTxFanoutWakeCarryover(t *testing.T) {
+	ctx := t.Context()
+	project := pn(7)
+	now := time.Now().UTC()
+	budget := &agentexecutionapp.RootBudget{
+		RootExecutionID:    "exec-wake-2",
+		ProjectID:          project,
+		MaxTokens:          1000,
+		MaxCostMicros:      5000,
+		MaxChildSpawns:     12,
+		MaxDelegationDepth: 6,
+		HardDeadline:       now.Add(30 * time.Minute),
+	}
+	admission := agentexecutionapp.Admission{
+		RootBudget: budget,
+		CurrentFanoutWakeTurn: &agentexecutionapp.CurrentFanoutWakeTurn{
+			ParkedExecutionID: "exec-park-1",
+			ParkedGeneration:  1,
+		},
+	}
+
+	// Copies parked budget row when present and succeeds idempotently on retry.
+	db := &fakeBudgetExecDB{rows: map[string]int64{"exec-park-1": 4}}
+	if err := recordRootBudgetTx(ctx, db, admission, project); err != nil {
+		t.Fatalf("carryover failed: %v", err)
+	}
+	if db.lastOp != "carryover" || db.rows["exec-wake-2"] != 4 {
+		t.Fatalf("expected carryover=4, got op=%s rows=%v", db.lastOp, db.rows)
+	}
+	if err := recordRootBudgetTx(ctx, db, admission, project); err != nil {
+		t.Fatalf("idempotent retry failed: %v", err)
+	}
+
+	// Fails closed with ErrInvalidAdmission when parked budget row is absent (never mints fresh budget).
+	missing := &fakeBudgetExecDB{rows: map[string]int64{}}
+	err := recordRootBudgetTx(ctx, missing, admission, project)
+	if !errors.Is(err, executionapp.ErrInvalidAdmission) || !strings.Contains(err.Error(), "missing root budget envelope") {
+		t.Fatalf("expected ErrInvalidAdmission missing root budget error, got %v", err)
+	}
+	if _, minted := missing.rows["exec-wake-2"]; minted {
+		t.Fatalf("fresh budget row minted for orchestrator wake: %v", missing.rows)
+	}
+}
+
+func TestFanoutWakePredecessorReplaySpawnsDraftEditAndRevocation(t *testing.T) {
+	now := time.Now().UTC()
+	db, claim, predExecID, _ := newFakeLaunchDB(t, now)
+	proposer := objectids.UserIDFromTestNumber(11)
+	approver := objectids.UserIDFromTestNumber(12)
+	db.grants = []fakeGrantRow{{
+		id:                     objectids.V4FromTestNumber[objectids.ObjectID](91),
+		caller:                 na(1),
+		callee:                 na(10),
+		edgeKind:               "sub_agent",
+		calleeVersionID:        nv(110),
+		grantSet:               json.RawMessage(`{"toolkits":{}}`),
+		digest:                 strings.Repeat("b", 64),
+		state:                  "approved",
+		governed:               true,
+		secondApproverRequired: true,
+		proposedBy:             &proposer,
+		approvedBy:             &approver,
+	}}
+	orchRepo := &OrchestratorCapabilitiesRepository{
+		projects:        db,
+		allowedPurposes: []scope.Purpose{scope.NestedHTTP, scope.CodeRecovery},
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+			return map[objectids.ApplicationID]bool{}, nil
+		},
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
+		},
+		clock: func() time.Time { return now },
+	}
+	args1 := scope.Digest([]byte(`{"hop":1}`))
+	args2 := scope.Digest([]byte(`{"hop":2}`))
+
+	// 1. Parked execution E1 admits parent L1 and nested child L2 (2 spawns).
+	reqL1 := agentexecutionapp.AdmitDelegatedLaunchRequest{
+		ProjectID:         pn(7),
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
+		ParentExecutionID: predExecID,
+		ParentGeneration:  1,
+		Kind:              "agent",
+		ID:                on(10),
+		ClaimID:           claim.ClaimID,
+		FenceToken:        claim.FenceToken,
+		PeerCertificate:   claim.PeerCertificate,
+		CallID:            "wake-call-1",
+		BatchEventID:      "wake-batch-1",
+		Ordinal:           1,
+		ArgumentsSHA256:   args1,
+	}
+	outL1, err := orchRepo.AdmitDelegatedLaunch(t.Context(), reqL1)
+	if err != nil || !outL1.Admitted {
+		t.Fatalf("E1 L1 failed: out=%+v err=%v", outL1, err)
+	}
+	reqL2 := reqL1
+	reqL2.ID = on(11)
+	reqL2.ParentLaunchID = outL1.LaunchID
+	reqL2.CallID = "wake-call-2"
+	reqL2.BatchEventID = "wake-batch-2"
+	reqL2.Ordinal = 1
+	reqL2.ArgumentsSHA256 = args2
+	outL2, err := orchRepo.AdmitDelegatedLaunch(t.Context(), reqL2)
+	if err != nil || !outL2.Admitted || outL2.AdmittedDepth != 2 {
+		t.Fatalf("E1 L2 failed: out=%+v err=%v", outL2, err)
+	}
+	if db.usedSpawns != 2 {
+		t.Fatalf("expected 2 spawns after E1 admissions, got %d", db.usedSpawns)
+	}
+
+	// Move E1 receipts into predecessor table and link wake execution E2 -> E1.
+	for k, r := range db.receipts {
+		db.predReceipts[k] = r
+		delete(db.receipts, k)
+	}
+	wakeExecID := "fedcba9876543210fedcba9876543210"
+	db.wakes[wakeExecID] = struct {
+		rootRespID string
+		execID     string
+		gen        int64
+	}{rootRespID: "00000000-0000-0000-0000-000000000901", execID: predExecID, gen: 1}
+	claim.ExecutionID = wakeExecID
+
+	// Edit draft Cap-10 while parked: replay must serve the pre-park frozen bytes.
+	edited := db.apps[na(10)]
+	edited.name = "Cap-10-MUTATED"
+	edited.detailsJSON = `{"name":"Cap-10-MUTATED","agent_type":"agent","instructions":"Changed while parked.","tools":[{"type":"github"}]}`
+	db.apps[na(10)] = edited
+
+	// 2. Wake E2 replays L1 and nested L2 without charging spawns or serving live draft edits.
+	wakeReqL1 := reqL1
+	wakeReqL1.ParentExecutionID = wakeExecID
+	replayL1, err := orchRepo.AdmitDelegatedLaunch(t.Context(), wakeReqL1)
+	if err != nil || !replayL1.Admitted || !replayL1.DurableThreadSupported || replayL1.DefinitionSHA256 != outL1.DefinitionSHA256 ||
+		len(replayL1.RequiredToolkitTypes) != 0 || !bytes.Equal(replayL1.FrozenApplicationJSON, outL1.FrozenApplicationJSON) {
+		t.Fatalf("E2 L1 replay leaked draft edit or failed: out=%+v err=%v", replayL1, err)
+	}
+	wakeReqL2 := reqL2
+	wakeReqL2.ParentExecutionID = wakeExecID
+	wakeReqL2.ParentLaunchID = replayL1.LaunchID
+	replayL2, err := orchRepo.AdmitDelegatedLaunch(t.Context(), wakeReqL2)
+	if err != nil || !replayL2.Admitted || replayL2.AdmittedDepth != 2 || replayL2.DefinitionSHA256 != outL2.DefinitionSHA256 {
+		t.Fatalf("E2 L2 nested replay failed: out=%+v err=%v", replayL2, err)
+	}
+	if db.usedSpawns != 2 {
+		t.Fatalf("wake replay double-charged used_child_spawns: got %d, want 2", db.usedSpawns)
+	}
+
+	// 3. Revoked grant fails closed on wake replay.
+	delete(db.receipts, replayL1.LaunchID)
+	db.grants[0].state = "stale"
+	if out, err := orchRepo.AdmitDelegatedLaunch(t.Context(), wakeReqL1); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("revoked grant allowed wake replay: out=%+v err=%v", out, err)
+	}
+	db.grants[0].state = "approved"
+
+	// 4. Revoked predecessor receipt fails closed (must NOT fall through to fresh admission).
+	db.predReceipts[outL1.LaunchID].State = "revoked"
+	if out, err := orchRepo.AdmitDelegatedLaunch(t.Context(), wakeReqL1); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("revoked predecessor receipt allowed wake replay or fresh charge: out=%+v err=%v", out, err)
+	}
+	if db.usedSpawns != 2 {
+		t.Fatalf("revoked predecessor receipt charged spawn: got %d, want 2", db.usedSpawns)
+	}
+	db.predReceipts[outL1.LaunchID].State = "admitted"
+
+	// 5. Cyclic wake chain fails closed.
+	db.wakes[predExecID] = struct {
+		rootRespID string
+		execID     string
+		gen        int64
+	}{rootRespID: "00000000-0000-0000-0000-000000000901", execID: wakeExecID, gen: 1}
+	delete(db.receipts, replayL1.LaunchID)
+	wakeReqMissing := wakeReqL1
+	wakeReqMissing.CallID = "wake-call-missing"
+	if out, err := orchRepo.AdmitDelegatedLaunch(t.Context(), wakeReqMissing); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("cyclic predecessor chain did not fail closed: out=%+v err=%v", out, err)
+	}
+}
+
+func TestAdmitDelegatedLaunchRejectsHiddenToolkitInStoredDefOnReplay(t *testing.T) {
+	now := time.Now().UTC()
+	db, claim, predExecID, _ := newFakeLaunchDB(t, now)
+	privToolkit := objectids.ToolkitID(objectids.V4FromTestNumber[objectids.ObjectID](77))
+	withToolkit := db.apps[na(10)]
+	withToolkit.detailsJSON = fmt.Sprintf(`{"name":"Cap-10","agent_type":"agent","instructions":"Uses toolkit.","tools":[{"id":"%s","type":"github"}]}`, privToolkit)
+	db.apps[na(10)] = withToolkit
+	orchRepo := &OrchestratorCapabilitiesRepository{
+		projects:        db,
+		allowedPurposes: []scope.Purpose{scope.NestedHTTP},
+		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
+			return map[objectids.ApplicationID]bool{}, nil
+		},
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11), FolderRestrictions: true}, nil
+		},
+		clock: func() time.Time { return now },
+	}
+	req := agentexecutionapp.AdmitDelegatedLaunchRequest{
+		ProjectID:         pn(7),
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
+		ParentExecutionID: predExecID,
+		ParentGeneration:  1,
+		Kind:              "agent",
+		ID:                on(10),
+		ClaimID:           claim.ClaimID,
+		FenceToken:        claim.FenceToken,
+		PeerCertificate:   claim.PeerCertificate,
+		CallID:            "tk-call-1",
+		BatchEventID:      "tk-batch-1",
+		Ordinal:           1,
+		ArgumentsSHA256:   scope.Digest([]byte(`{"tk":1}`)),
+	}
+	out, err := orchRepo.AdmitDelegatedLaunch(t.Context(), req)
+	if err != nil || !out.Admitted || !out.DurableThreadSupported {
+		t.Fatalf("initial admit failed: out=%+v err=%v", out, err)
+	}
+	// Hide toolkit AND remove it from live draft.
+	db.hiddenTool[privToolkit] = true
+	stripped := db.apps[na(10)]
+	stripped.detailsJSON = `{"name":"Cap-10","agent_type":"agent","instructions":"Stripped.","tools":[]}`
+	db.apps[na(10)] = stripped
+
+	// Same-execution replay must refuse.
+	if replay, err := orchRepo.AdmitDelegatedLaunch(t.Context(), req); err != nil || replay.Admitted || replay.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("same-execution replay served hidden toolkit from storedDef: out=%+v err=%v", replay, err)
+	}
+
+	// Predecessor-chain wake replay must refuse with 0 new receipts or spawns.
+	for k, r := range db.receipts {
+		db.predReceipts[k] = r
+		delete(db.receipts, k)
+	}
+	wakeExecID := "11112222333344445555666677778888"
+	db.wakes[wakeExecID] = struct {
+		rootRespID string
+		execID     string
+		gen        int64
+	}{rootRespID: "00000000-0000-0000-0000-000000000902", execID: predExecID, gen: 1}
+	claim.ExecutionID = wakeExecID
+	wakeReq := req
+	wakeReq.ParentExecutionID = wakeExecID
+	if replay, err := orchRepo.AdmitDelegatedLaunch(t.Context(), wakeReq); err != nil || replay.Admitted || replay.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("wake replay served hidden toolkit from storedDef: out=%+v err=%v", replay, err)
+	}
+	if len(db.receipts) != 0 || db.usedSpawns != 1 {
+		t.Fatalf("refused wake replay mutated state: receipts=%d spawns=%d", len(db.receipts), db.usedSpawns)
 	}
 }
