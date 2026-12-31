@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PAGE_TEMPLATE_GUIDE,
   findPages,
+  formatUnresolved,
   pageFindings,
   parseExceptions,
   requireResolved,
@@ -34,7 +35,7 @@ const web = (component, page = PLAIN, more = {}, imports) => ({
 describe('findPages, the page of a route', () => {
   it('finds the component of a web route, with its address and its line', () => {
     expect(findPages(treeOf(web('Page', `\n${PLAIN}`)))).toEqual({
-      pages: [{ path: PAGE, name: 'Page', line: 2, at: ['/_shell/x'], on: false }],
+      pages: [{ path: PAGE, name: 'Page', line: 2, at: ['/_shell/x'], routes: [ROUTE], on: false }],
       unresolved: [],
     });
   });
@@ -175,6 +176,49 @@ describe('findPages, a route that draws several parts', () => {
     expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
   });
 
+  it('takes the page and not a part of a lower layer beside it', () => {
+    const files = web('Guarded', PLAIN, GUARD, guard);
+    files[ROUTE] += 'function Guarded() { return <><Guard /><Page /></>; }';
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
+  it.each([
+    ['in a fallback', '<Suspense fallback={<Wait />}><Page /></Suspense>'],
+    ['in a prop of a guard', '<Gate fallback={<Wait />}><Page /></Gate>'],
+  ])('does not take a part %s for the page', (_, jsx) => {
+    const files = web(
+      'Shell',
+      `export const Wait = () => <p />; export const Gate = ({ children }) => <>{children}</>; ${PLAIN}`,
+      {},
+      "import { Gate, Page, Wait } from '@/pages/x/Page';",
+    );
+    files[ROUTE] += `const Shell = () => ${jsx};`;
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
+  it.each([
+    ['a hook', 'const form = useForm(Schema); return <Page form={form} />;'],
+    ['a call in a callback', 'const rows = useMemo(() => parse(Schema), []); return <Page rows={rows} />;'],
+  ])('does not take the argument of %s for the page', (_, body) => {
+    const schema = { 'src/pages/x/Schema.ts': 'export const Schema = object({});' };
+    const imports = "import { Schema } from '@/pages/x/Schema'; import { Page } from '@/pages/x/Page';";
+    const files = web('Shell', PLAIN, schema, imports);
+    files[ROUTE] += `function Shell() { ${body} }`;
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
+  it.each([
+    'const Shell = memo(Page);',
+    'const Shell = withRules(rules)(memo(Page)) as Shown;',
+    'function Shell() { return createElement(Page); }',
+    'const Shell = () => <Suspense>{React.createElement(Page)}</Suspense>;',
+    'const Shell = () => (ready ? draw(Page) : null);',
+  ])('takes the page that a call draws: %s', (shell) => {
+    const files = web('Shell');
+    files[ROUTE] += shell;
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
   it('looks through a wrapper of the route file, also one that draws itself', () => {
     const files = web('Outer');
     files[ROUTE] +=
@@ -204,6 +248,7 @@ describe('findPages, what is not a page', () => {
 
   it('skips a frame around an outlet that is not in a page layer', () => {
     nothing(web('Menu', PLAIN, {}, 'const Menu = () => <nav><Outlet /></nav>;'));
+    nothing(web('Menu', PLAIN, {}, 'const Menu = () => <Frame body={<Outlet />} />;'));
   });
 
   it('skips a desktop screen, and the web page beside it stays', () => {
@@ -332,7 +377,28 @@ describe('findPages, a route whose page is not found', () => {
     expect(whyOf(files)).toEqual(['Gone is not found']);
   });
 
+  it.each([
+    ["export { Trans } from 'react-i18next';"],
+    ["import { Trans } from 'react-i18next'; export { Trans };"],
+    ["export * from 'react-i18next';"],
+  ])('does not name a part that a file of the tree takes from a package: %s', (barrel) => {
+    const imports = "import { Trans } from '@/shared/lib'; import { Page } from '@/pages/x/Page';";
+    const files = web('Shell', PLAIN, { 'src/shared/lib/index.ts': barrel }, imports);
+    files[ROUTE] += 'const Shell = () => <><Trans /><Page /></>;';
+    expect(pagesOf(files)).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('finds a page in a barrel that also gives a whole package', () => {
+    const barrel = { 'src/pages/x/index.ts': "export * from 'react-i18next'; export * from './Page';" };
+    expect(pagesOf(web('Page', PLAIN, barrel, "import { Page } from '@/pages/x';"))).toEqual([`${PAGE}#Page`]);
+  });
+
+  it('names a page that is a component of a package', () => {
+    expect(whyOf(web('Trans', PLAIN, {}, "import { Trans } from 'react-i18next';"))).toEqual(['Trans is not found']);
+  });
+
   it('throws with every such route, and with the file that does not parse', () => {
+    expect(formatUnresolved([])).toEqual([]);
     expect(() => requireResolved([])).not.toThrow();
     expect(() => requireResolved(findPages(treeOf(web('Lost'))).unresolved)).toThrow(
       `${ROUTE}:3 /_shell/x: Lost is not found`,

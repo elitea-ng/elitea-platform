@@ -13,9 +13,10 @@
  * pages: a redirect, an address that draws nothing of its own, a frame around an
  * outlet, a child route in the outlet of a page, and a desktop screen.
  *
- * Known limits, held by review: a name that a page only mentions counts as drawn,
- * a member name (`<Parts.Body />`) is not followed, options given later by
- * `.update()` are not read, and names are bound per file without scope analysis.
+ * Known limits, held by review: a template that a page only mentions counts as
+ * taken, a member name (`<Parts.Body />`) is not followed, a page handed over in a
+ * prop is not told from its wrapper (the wrapper is counted), options given later
+ * by `.update()` are not read, and names are bound per file without scope analysis.
  */
 import { posix } from 'node:path';
 
@@ -112,14 +113,30 @@ function namesIn(node) {
   return names;
 }
 
-/** The components a node draws: JSX names, a component handed to a call (`memo(Page)`) and an alias. */
+/** The components handed to a call whose result is drawn: `memo(Page)`, `withRules(rules)(memo(Page))`. */
+function handedTo(value) {
+  if (value?.type === 'TSAsExpression') return handedTo(value.expression);
+  if (value?.type !== 'CallExpression') return [];
+  return value.arguments.flatMap((arg) =>
+    arg.type === 'Identifier' && isComponentName(arg.name) ? [arg.name] : handedTo(arg),
+  );
+}
+
+/**
+ * The components a node draws: JSX names, an alias and a component handed to a
+ * call that makes the component or its result. Not drawn: the JSX of a prop
+ * (`fallback={<Wait />}`) and an argument of another call (`useForm(Schema)`).
+ */
 function drawnBy(node) {
   const names = new Set(node.type === 'Identifier' ? [node.name] : []);
+  for (const value of [node, ...resultsOf(node)]) for (const name of handedTo(value)) names.add(name);
   walk(node, (n) => {
+    if (n.type === 'JSXAttribute') return n.name.name === 'children';
     if (n.type === 'JSXOpeningElement' && n.name.type === 'JSXIdentifier' && /^[A-Z]/.test(n.name.name))
       names.add(n.name.name);
-    if (n.type === 'CallExpression')
-      for (const arg of n.arguments) if (arg.type === 'Identifier' && isComponentName(arg.name)) names.add(arg.name);
+    if (n.type === 'CallExpression' && (n.callee.name ?? n.callee.property?.name) === 'createElement')
+      for (const name of handedTo(n)) names.add(name);
+    return true;
   });
   return [...names];
 }
@@ -306,6 +323,9 @@ function routesIn(program, text, file) {
 
 // ── following names through the tree ────────────────────────────────────────
 
+/** Stands for a name of a package, also one that a file of the tree passes on: it is found, and it is no page. */
+const FROM_PACKAGE = { path: '' };
+
 function createReader({ paths, read, modules }) {
   const known = new Set(paths);
   const moduleOf = (path) => {
@@ -321,7 +341,10 @@ function createReader({ paths, read, modules }) {
     const base = target(from, source);
     return base && EXTENSIONS.map((extension) => base + extension).find((path) => known.has(path));
   };
-  /** The component behind an exported name, through barrels; null when the tree does not have it. */
+  /** What an import gives: a component of the tree, `FROM_PACKAGE`, or null when the tree does not have it. */
+  const follow = (path, from, name, seen) =>
+    target(path, from) === null ? FROM_PACKAGE : exported(fileOf(path, from), name, seen);
+  /** The same for an exported name, through barrels. */
   const exported = (path, name, seen = new Set()) => {
     const key = `${path}#${name}`;
     if (!path || seen.has(key)) return null;
@@ -329,18 +352,16 @@ function createReader({ paths, read, modules }) {
     const file = moduleOf(path);
     const own = file.exports.get(name);
     if (own?.local) return declared(path, own.local, seen);
-    if (own) return exported(fileOf(path, own.from), own.name, seen);
-    for (const source of file.stars) {
-      const found = exported(fileOf(path, source), name, seen);
-      if (found) return found;
-    }
-    return null;
+    if (own) return follow(path, own.from, own.name, seen);
+    const found = file.stars.map((source) => follow(path, source, name, seen)).filter(Boolean);
+    // The names of a package are not known here, so a file of the tree goes first.
+    return found.find((part) => part !== FROM_PACKAGE) ?? found[0] ?? null;
   };
   /** The component behind a name that a file uses. */
   const declared = (path, name, seen = new Set()) => {
     const file = moduleOf(path);
     const imported = file.imports.get(name);
-    if (imported) return exported(fileOf(path, imported.from), imported.name, seen);
+    if (imported) return follow(path, imported.from, imported.name, seen);
     const node = file.locals.get(name);
     return node ? { path, name, node } : null;
   };
@@ -429,7 +450,7 @@ function pageParts(reader, component, seen = new Set()) {
         found.parts.push({ ...part, usedAs: name });
       }
     } else if (imported) {
-      if (/^(@\/|\.)/.test(imported.from) && !ASSET_RE.test(imported.from)) found.lost.push(name);
+      if (!ASSET_RE.test(imported.from)) found.lost.push(name);
     } else if (part) {
       const inner = pageParts(reader, part, seen);
       found.parts.push(...inner.parts);
@@ -440,17 +461,22 @@ function pageParts(reader, component, seen = new Set()) {
   return found;
 }
 
+/** A route needs a component of the tree: one of a package is not read. */
+const inTree = (part) => (part === FROM_PACKAGE ? null : part);
+
 /** The component of a route, from the value of its `component` option; null when it is an outlet, a string says why it is not found. */
 function routeComponent(reader, path, route) {
   const node = route.component;
   if (node.type === 'Identifier') {
     const imported = reader.moduleOf(path).imports.get(node.name);
     if (imported && OUTLETS.has(imported.name)) return null;
-    return reader.declared(path, node.name) ?? `${node.name} is not found`;
+    return inTree(reader.declared(path, node.name)) ?? `${node.name} is not found`;
   }
   const lazy = lazyTarget(node);
   if (lazy)
-    return reader.exported(reader.fileOf(path, lazy.from), lazy.name) ?? `${lazy.name} of ${lazy.from} is not found`;
+    return (
+      inTree(reader.exported(reader.fileOf(path, lazy.from), lazy.name)) ?? `${lazy.name} of ${lazy.from} is not found`
+    );
   // A component written in place, or a call around one: `memo(Page)`.
   if (isFunction(node) || node.type === 'CallExpression') return { path, name: `the component of ${route.at}`, node };
   return 'its component is not a name, a lazy import or a function';
@@ -473,7 +499,7 @@ function readRoute(reader, path, route) {
   const rank = (part) => layerOf(part.path) * 2 + (part.wraps ? 1 : 0);
   const page = web.toSorted((a, b) => rank(a) - rank(b))[0] ?? component;
   const draws = drawnBy(page.node);
-  if (page === component && !isPart && draws.some((name) => OUTLETS.has(name))) return null;
+  if (page === component && !isPart && [...OUTLETS].some((name) => namesIn(page.node).has(name))) return null;
   if (!hasJsx(page.node) && draws.every((name) => NOT_CONTENT.has(name))) return null;
   const on =
     takesTemplate(reader, page, FOLLOWED_RE) ||
@@ -483,7 +509,7 @@ function readRoute(reader, path, route) {
 }
 
 /**
- * Every page of a tree and the routes whose page is not found.
+ * Every page of a tree, with its addresses and the files of its routes, and the routes whose page is not found.
  * `paths` are the files as the routes import them (`src/...`); `read` gives the text of one.
  * `modules` keeps the parsed files by path; the replay hands in one that lasts over many trees.
  */
@@ -512,9 +538,11 @@ export function findPages(tree) {
         name: found.page.name,
         line: found.page.node.loc.start.line,
         at: [],
+        routes: [],
         on: false,
       };
       page.at.push(route.at);
+      page.routes.push(path);
       page.on ||= found.on;
       pages.set(key, page);
     }
@@ -541,16 +569,18 @@ export function pageFindings(pages, { renames = new Map(), exceptions = {} } = {
     }));
 }
 
-/** Throws with each route whose page is not found: it must not pass as "no page" (Amendment 8, item 4). */
+/** Each route whose page is not found, under one line that says what to do; no lines when there is none. */
+export function formatUnresolved(unresolved) {
+  if (unresolved.length === 0) return [];
+  return [
+    `${unresolved.length} route(s) whose page the check cannot find. Write the component as a name, a lazy import or a function in the route:`,
+    ...unresolved.map(({ path, line, at, why }) => `  ${path}:${line} ${at}: ${why}`),
+  ];
+}
+
+/** Throws with these routes: one must not pass as "no page" (Amendment 8, item 4). */
 export function requireResolved(unresolved) {
-  if (unresolved.length === 0) return;
-  const lines = unresolved.map(({ path, line, at, why }) => `  ${path}:${line} ${at}: ${why}`);
-  throw new Error(
-    [
-      `${unresolved.length} route(s) whose page the check cannot find. Write the component as a name, a lazy import or a function in the route:`,
-      ...lines,
-    ].join('\n'),
-  );
+  if (unresolved.length > 0) throw new Error(formatUnresolved(unresolved).join('\n'));
 }
 
 /** Reads the exceptions: `{ "src/pages/x/ui/Page.tsx#Page": "the reason" }`. */
