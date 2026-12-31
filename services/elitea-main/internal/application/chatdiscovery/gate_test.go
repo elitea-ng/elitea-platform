@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
@@ -126,5 +127,84 @@ func TestSetStoresTheSwitchAndAnswersTheNewState(t *testing.T) {
 	}
 	if _, err := NewGate(nil).Set(context.Background(), project, actor, false); err == nil {
 		t.Error("a gate with no store accepted a write")
+	}
+}
+
+type findableStub struct {
+	findable bool
+	err      error
+	reads    int
+}
+
+func (s *findableStub) ProjectHasFindable(context.Context, objectids.ProjectID) (bool, error) {
+	s.reads++
+	return s.findable, s.err
+}
+
+// "Nothing to find" is a governed-and-above answer: legacy keeps today's
+// behaviour for a project with an empty library, and the project and
+// installation switches still decide first.
+func TestNothingToFindAppliesOnlyPastLegacy(t *testing.T) {
+	project := objectids.ProjectIDFromTestNumber(7)
+	for _, mode := range chatdiscovery.Modes {
+		gate := NewGate(settingsStub{settings: platformconfig.ChatDiscoverySettings{Mode: mode}}).
+			WithFindable(&findableStub{findable: false})
+		want := ""
+		if mode.Governed() {
+			want = ReasonNothingToFind
+		}
+		if got := gate.Reason(context.Background(), project); got != want {
+			t.Errorf("%s: reason %q, want %q", mode, got, want)
+		}
+	}
+	for _, mode := range chatdiscovery.Modes {
+		gate := NewGate(settingsStub{settings: platformconfig.ChatDiscoverySettings{Mode: mode}}).
+			WithFindable(&findableStub{findable: true})
+		if got := gate.Reason(context.Background(), project); got != "" {
+			t.Errorf("%s: a project with items reads %q", mode, got)
+		}
+	}
+}
+
+func TestReasonsComeInOrderAndAnUnreadableProbeIsFindable(t *testing.T) {
+	project := objectids.ProjectIDFromTestNumber(7)
+	governed := platformconfig.ChatDiscoverySettings{Mode: chatdiscovery.ModeGoverned}
+	off := &projectStoreStub{off: map[objectids.ProjectID]bool{project: true}}
+	empty := &findableStub{findable: false}
+
+	forbidden := NewGate(settingsStub{settings: platformconfig.ChatDiscoverySettings{Forbidden: true, Mode: chatdiscovery.ModeGoverned}}).WithProjects(off).WithFindable(empty)
+	if got := forbidden.Reason(context.Background(), project); got != ReasonPlatformForbidden {
+		t.Errorf("forbidden: %q", got)
+	}
+	projectOff := NewGate(settingsStub{settings: governed}).WithProjects(off).WithFindable(empty)
+	if got := projectOff.Reason(context.Background(), project); got != ReasonProjectOff {
+		t.Errorf("project off: %q", got)
+	}
+	broken := NewGate(settingsStub{settings: governed}).WithFindable(&findableStub{err: errors.New("down")})
+	if got := broken.Reason(context.Background(), project); got != "" {
+		t.Errorf("an unreadable probe read %q, want on", got)
+	}
+}
+
+// The answer is cached for FindableTTL, then read again: a project that gains
+// its first item is findable within that time.
+func TestFindableAnswerIsCachedForAFewSeconds(t *testing.T) {
+	project := objectids.ProjectIDFromTestNumber(7)
+	probe := &findableStub{findable: false}
+	gate := NewGate(settingsStub{settings: platformconfig.ChatDiscoverySettings{Mode: chatdiscovery.ModeGoverned}}).WithFindable(probe)
+	now := time.Now()
+	gate.now = func() time.Time { return now }
+	for i := 0; i < 3; i++ {
+		if gate.Reason(context.Background(), project) != ReasonNothingToFind {
+			t.Fatal("an empty project was findable")
+		}
+	}
+	if probe.reads != 1 {
+		t.Fatalf("probe read %d times, want 1 within the TTL", probe.reads)
+	}
+	probe.findable = true
+	now = now.Add(FindableTTL + time.Millisecond)
+	if got := gate.Reason(context.Background(), project); got != "" || probe.reads != 2 {
+		t.Fatalf("after the TTL: reason %q, reads %d; want on and a second read", got, probe.reads)
 	}
 }

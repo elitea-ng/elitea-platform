@@ -1981,6 +1981,14 @@ func newToolkitHandler(
 	}
 	options = append(options, v2toolkits.WithCodeSandbox(cfg.CodeSandboxLanguages))
 	if cfg.Pool != nil {
+		// Whether the chat's Auto-discovery is available for the project
+		// (ADR-0080): the installation, the project's switch, and whether the
+		// project has anything to find.
+		if gate := newChatDiscoveryGate(cfg.Pool); gate != nil {
+			options = append(options, v2toolkits.WithChatDiscovery(gate))
+		}
+	}
+	if cfg.Pool != nil {
 		// The save-time thinking rule (ADR-0038) reads the catalogue the
 		// agent editor and the chat participants read.
 		if reasoningModels, err := dbrepos.NewCurrentModelsRepository(cfg.Pool); err == nil {
@@ -7875,17 +7883,31 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 	return v2projectcloudexecutor.NewHandler(service)
 }
 
-// newProjectChatDiscoveryHandler serves a project's Auto-discovery switch over
-// the project switch repository. Without a database every call answers 503.
-func newProjectChatDiscoveryHandler(pool *pgxpool.Pool) *v2projectchatdiscovery.Handler {
+// newChatDiscoveryGate is the router's Auto-discovery gate over the pool: the
+// installation setting, the project's switch and the "anything to find" probe.
+// Nil when the pool or the repository is missing.
+func newChatDiscoveryGate(pool *pgxpool.Pool) *chatdiscoveryapp.Gate {
 	if pool == nil {
-		return v2projectchatdiscovery.NewHandler(nil)
+		return nil
 	}
 	repo, err := dbrepos.NewChatDiscoverySwitchRepository(pool)
 	if err != nil {
+		return nil
+	}
+	return chatdiscoveryapp.NewGate(platformconfig.NewCachedSection(
+		func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
+			return platformconfig.LoadChatDiscoverySettings(ctx, pool)
+		}, platformconfig.ChatDiscoverySettingsTTL)).WithProjects(repo).WithFindable(repo)
+}
+
+// newProjectChatDiscoveryHandler serves a project's Auto-discovery switch.
+// Without a database every call answers 503.
+func newProjectChatDiscoveryHandler(pool *pgxpool.Pool) *v2projectchatdiscovery.Handler {
+	gate := newChatDiscoveryGate(pool)
+	if gate == nil {
 		return v2projectchatdiscovery.NewHandler(nil)
 	}
-	return v2projectchatdiscovery.NewHandler(chatdiscoveryapp.NewGate(nil).WithProjects(repo))
+	return v2projectchatdiscovery.NewHandler(gate)
 }
 
 // newSecurityContentHandler serves a project's excerpt switch over the
