@@ -36,7 +36,7 @@ node deploy/mock-llm/capacity-check.mjs --url http://127.0.0.1:8090 --pid $! --s
 
 Several replicas take `--url` and `--pid` as comma separated lists, and the streams are dealt out to them in turn. The workflow `ci-mock-llm-capacity.yml` (started by hand) runs the check against one process and then against several, and writes both results to the job summary.
 
-Measured with 1,200 streams of 50 tokens per second for 10 seconds, on a runner of the self-hosted pool, Python 3.12 (a second measurement of the same workflow; the numbers move a little from run to run):
+Measured with 1,200 streams of 50 tokens per second for 10 seconds, on a runner of the self-hosted pool, Python 3.12 (the numbers move a little from run to run):
 
 | Mock processes | Streams that ended | Most streams open at the same time | Median rate (tokens/s) | Slowest 5% (tokens/s) | Streams that reached 90% of the promised rate | CPU of the busiest process, averaged over the streaming time | CPU of the busiest process, busiest window of 0.5 s or more | Largest process (memory) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Measured with 1,200 streams of 50 tokens per second for 10 seconds, on a runner 
 
 Read it this way: every stream of the single process ended, but the process never had more than 935 of them open at once, and only 55% of the streams reached 90% of the promised rate. With five processes all 1,200 streams were open together and every one of them got the promised rate. **A profile that holds 1,200 streams runs five replicas of the mock.**
 
-A CPU figure above 100% is possible for one Python process, because the threads release the interpreter lock while they write to sockets, but it does not mean the process used several cores for Python code. The figure is the CPU time of the process between two readings, divided by the time between them; readings less than half a second apart are merged into the next one, because a late timer followed at once by the next one would otherwise give a very short interval and an inflated value. The first measurement of this page read 331% for the busiest window; that was partly such an artefact and is not repeated here.
+A CPU figure above 100% is possible for one Python process, because the threads release the interpreter lock while they write to sockets, but it does not mean the process used several cores for Python code. The figure is the CPU time of the process between two readings, divided by the time between them; readings less than half a second apart are merged into the next one, because a late timer followed at once by the next one would otherwise give a very short interval and an inflated value.
 
 ## `loadgen seed`
 
