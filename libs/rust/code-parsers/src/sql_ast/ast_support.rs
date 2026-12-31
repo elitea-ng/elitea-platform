@@ -1,8 +1,8 @@
 //! Shared bounded AST parsing, result buffering, span translation, and name/literal helpers
 //! used across the SQL AST dialect extractors (`tsql`, `postgres`, and the statement lexer).
 //!
-//! All text slicing routes through [`super::splitter::slice_str`],
-//! [`super::splitter::slice_bytes`], and [`crate::visit_support`] so `ast_text_ratchet` stays at
+//! All text slicing routes through `super::splitter::slice_str`,
+//! `super::splitter::slice_bytes`, and `crate::visit_support` so `ast_text_ratchet` stays at
 //! zero new allowlist entries.
 
 use super::model::{
