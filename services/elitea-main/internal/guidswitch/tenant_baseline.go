@@ -98,9 +98,10 @@ const BaselineSchema = "elitea_tenant_baseline"
 // The function and its helpers are made by the shared migration
 // 0470_tenant_clone_recipe.sql, which the step applies itself when the
 // installation has not run it yet, and which an installation that is converted
-// already gets from the migrator. The migration also explains the recipe: the statements that copy the template are read from the catalog once,
-// after the conversion copies it (RecordRecipeFunction), and a new project
-// runs them without reading the catalog again.
+// already gets from the migrator. The migration also explains the recipe: the
+// statements that copy the template are read from the catalog once, after the
+// conversion copies it (RecordRecipeFunction), and a new project runs them
+// without reading the catalog again.
 const CloneFunction = "elitea_runtime.clone_tenant_structure"
 
 // recipeMigration is the shared migration that makes CloneFunction, the helpers
