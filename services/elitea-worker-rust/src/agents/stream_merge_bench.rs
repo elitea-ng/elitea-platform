@@ -195,6 +195,10 @@ mod tests {
             .map(|index| format!("w{index:04} \u{e9}"))
             .collect();
         let (old, new) = (run_reference(&deltas), run_in_place(&deltas));
+        println!(
+            "2000 deltas: reference {} buffer allocations, {} bytes; in place {} allocations, {} bytes",
+            old.allocations, old.bytes, new.allocations, new.bytes
+        );
         assert_eq!((&old.text, old.streamed), (&new.text, new.streamed));
         assert!(
             new.allocations * 20 < old.allocations,
