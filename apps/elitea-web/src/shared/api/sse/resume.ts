@@ -76,7 +76,8 @@ export type RandomSource = () => number;
  */
 export function jitteredDelayMs(ceilingMs: number, retryAfterSeconds?: number, random: RandomSource = Math.random): number {
   const drawn = Math.floor(Math.max(0, Math.min(random(), 0.999_999_999)) * (ceilingMs + 1));
-  const floor = retryAfterSeconds !== undefined && retryAfterSeconds > 0 ? retryAfterSeconds * 1_000 : 0;
+  // A `Retry-After` of 0, or an HTTP date already past (read as 0), still waits a second: "come back now" is not an answer to a busy server.
+  const floor = retryAfterSeconds !== undefined ? Math.max(retryAfterSeconds, 1) * 1_000 : 0;
   return floor + drawn;
 }
 

@@ -528,7 +528,23 @@ pub(crate) fn sanitize(text: &str, key: &Secret) -> String {
 }
 
 /// The SDK's `_calculate_retry_timeout`.
-fn retry_delay(backoff: Backoff, retry: u32, headers: &HeaderMap) -> Duration {
+///
+/// A busy answer (429, 503) is never retried sooner than [`BUSY_FLOOR`]: a
+/// `retry-after` of 0, a date already past, or the first short backoff would
+/// ask again in the same instant.
+fn retry_delay(backoff: Backoff, retry: u32, headers: &HeaderMap, status: Option<u16>) -> Duration {
+    let floor = if matches!(status, Some(429 | 503)) {
+        BUSY_FLOOR
+    } else {
+        Duration::ZERO
+    };
+    computed_delay(backoff, retry, headers).max(floor)
+}
+
+/// The least wait before another attempt after a 429 or a 503.
+const BUSY_FLOOR: Duration = Duration::from_secs(1);
+
+fn computed_delay(backoff: Backoff, retry: u32, headers: &HeaderMap) -> Duration {
     if let Some(delay) = retry_after(headers).filter(|d| *d <= backoff.max_retry_after) {
         return delay;
     }
@@ -1014,7 +1030,11 @@ impl Transport {
                         attempt = attempts,
                         "model request timed out; retrying"
                     );
-                    wait(retry_delay(self.backoff, retry, &HeaderMap::new()), stop).await?;
+                    wait(
+                        retry_delay(self.backoff, retry, &HeaderMap::new(), None),
+                        stop,
+                    )
+                    .await?;
                 }
                 Ok(Err(CallError::Malformed(reason))) => {
                     return Err(EngineError::new(
@@ -1034,7 +1054,11 @@ impl Transport {
                         return Err(call.transport_error(&status, attempts).into());
                     }
                     tracing::warn!(what = call.what, model = call.model, attempt = attempts, error = %sanitize(status.message(), call.key), "model request failed; retrying");
-                    wait(retry_delay(self.backoff, retry, &HeaderMap::new()), stop).await?;
+                    wait(
+                        retry_delay(self.backoff, retry, &HeaderMap::new(), None),
+                        stop,
+                    )
+                    .await?;
                 }
                 Ok(Ok(response)) if response.status.is_success() => {
                     return Ok(Reply {
@@ -1051,7 +1075,8 @@ impl Transport {
                         body: response.body,
                     };
                     if retryable(status.as_u16()) && can_retry {
-                        let delay = retry_delay(self.backoff, retry, &reply.headers);
+                        let delay =
+                            retry_delay(self.backoff, retry, &reply.headers, Some(status.as_u16()));
                         tracing::warn!(
                             what = call.what,
                             model = call.model,
@@ -1259,24 +1284,60 @@ mod tests {
         let backoff = Backoff::default();
         let mut headers = HeaderMap::new();
         headers.insert("retry-after", HeaderValue::from_static("2"));
-        assert_eq!(retry_delay(backoff, 0, &headers), Duration::from_secs(2));
+        assert_eq!(
+            retry_delay(backoff, 0, &headers, None),
+            Duration::from_secs(2)
+        );
         headers.insert("retry-after-ms", HeaderValue::from_static("150"));
         assert_eq!(
-            retry_delay(backoff, 0, &headers),
+            retry_delay(backoff, 0, &headers, None),
             Duration::from_millis(150)
         );
         let mut far = HeaderMap::new();
         far.insert("retry-after", HeaderValue::from_static("3600"));
-        assert!(retry_delay(backoff, 5, &far) <= backoff.max);
+        assert!(retry_delay(backoff, 5, &far, None) <= backoff.max);
+    }
+
+    #[test]
+    fn a_busy_answer_waits_at_least_a_second_whatever_it_says() {
+        let backoff = Backoff::default();
+        let mut zero = HeaderMap::new();
+        zero.insert("retry-after", HeaderValue::from_static("0"));
+        // A date in the past is not read (only seconds are), so it falls back to the
+        // short first backoff; the floor lifts both.
+        let mut past = HeaderMap::new();
+        past.insert(
+            "retry-after",
+            HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
+        );
+        let mut ms = HeaderMap::new();
+        ms.insert("retry-after-ms", HeaderValue::from_static("0"));
+        for status in [429, 503] {
+            for headers in [&zero, &past, &ms, &HeaderMap::new()] {
+                assert!(
+                    retry_delay(backoff, 0, headers, Some(status)) >= Duration::from_secs(1),
+                    "{status}"
+                );
+            }
+        }
+        // Another status keeps what the server said.
+        assert_eq!(retry_delay(backoff, 0, &zero, Some(500)), Duration::ZERO);
+        // A longer ask is kept.
+        let mut long = HeaderMap::new();
+        long.insert("retry-after", HeaderValue::from_static("7"));
+        assert_eq!(
+            retry_delay(backoff, 0, &long, Some(429)),
+            Duration::from_secs(7)
+        );
     }
 
     #[test]
     fn the_computed_delay_doubles_and_is_capped() {
         let backoff = Backoff::default();
         let none = HeaderMap::new();
-        let first = retry_delay(backoff, 0, &none);
+        let first = retry_delay(backoff, 0, &none, None);
         assert!(first <= Duration::from_millis(500) && first >= Duration::from_millis(375));
-        let late = retry_delay(backoff, 10, &none);
+        let late = retry_delay(backoff, 10, &none, None);
         assert!(late <= Duration::from_secs(8) && late >= Duration::from_secs(6));
     }
 

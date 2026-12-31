@@ -48,7 +48,8 @@ describe('streamReconnectDelayMs', () => {
   it('never waits less than a Retry-After it was given, whatever the draw', () => {
     expect(streamReconnectDelayMs(1, 7, () => 0)).toBe(7_000);
     expect(streamReconnectDelayMs(4, 7, () => 0.999_999)).toBe(15_000);
-    expect(streamReconnectDelayMs(2, 0, () => 0)).toBe(0);
+    // 0, or a date already past (read as 0), is still a second: not an instant retry.
+    expect(streamReconnectDelayMs(2, 0, () => 0)).toBe(1_000);
   });
 
   it('spreads clients that were all told the same Retry-After above it, not onto the same second', () => {
