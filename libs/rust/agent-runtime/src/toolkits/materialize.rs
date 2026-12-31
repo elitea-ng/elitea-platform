@@ -48,7 +48,7 @@ use super::families::index_tools::{
 };
 use super::families::jira;
 use super::families::memory::{MemoryToolName, MemoryToolsetError, build_memory_toolset};
-use super::families::microsoft_delegated::config::DelegatedConfigError;
+use super::families::microsoft_delegated::config::{DelegatedConfigError, DelegatedToolkitConfig};
 use super::families::microsoft_delegated::toolset::DelegatedToolsetError;
 use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
@@ -1695,11 +1695,17 @@ async fn materialize_family(
         ));
     }
     if reference.tool_type() == "teams" {
-        let config = teams::config::TeamsToolkitConfig::parse(name, settings, delegated_tokens)
-            .map_err(teams_materialization_error)?
-            .with_toolkit_id(reference.tool_id());
+        let config = DelegatedToolkitConfig::parse(
+            "teams",
+            name,
+            "teams_configuration",
+            settings,
+            delegated_tokens,
+        )
+        .map_err(delegated_config_error)?
+        .with_toolkit_id(reference.tool_id());
         let materialized = teams::tools::build_teams_toolset(name, config, policy)
-            .map_err(teams_materialization_error)?;
+            .map_err(delegated_toolset_error)?;
         return Ok((
             Arc::new(materialized.toolset),
             materialized.delegated_authorization,
@@ -2550,17 +2556,6 @@ const fn sharepoint_materialization_error(
         sharepoint::config::SharePointConfigErrorCode::UnsupportedCapability => {
             ToolsetMaterializationError::refused(UnsupportedSetting::SharePointAppOnly)
         }
-    }
-}
-
-const fn teams_materialization_error(
-    error: teams::config::TeamsBuildError,
-) -> ToolsetMaterializationError {
-    match error {
-        teams::config::TeamsBuildError::InvalidConfiguration => settings_invalid(),
-        teams::config::TeamsBuildError::InvalidDefinition => invalid_configuration(),
-        teams::config::TeamsBuildError::ResourceExhausted => resource_exhausted(),
-        teams::config::TeamsBuildError::UnsupportedSelection => unsupported_toolkit(),
     }
 }
 

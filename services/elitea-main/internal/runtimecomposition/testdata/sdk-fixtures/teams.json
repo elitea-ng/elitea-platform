@@ -3,37 +3,6 @@
   "kind": "toolkit",
   "model_schema": {
     "properties": {
-      "access": {
-        "change_tools": [
-          "send_chat_message",
-          "send_channel_message"
-        ],
-        "default": "read_only",
-        "enum": [
-          "read_only",
-          "read_write"
-        ],
-        "permissions": {
-          "read_only": [
-            "User.ReadBasic.All",
-            "Chat.Read",
-            "Team.ReadBasic.All",
-            "Channel.ReadBasic.All"
-          ],
-          "read_write": [
-            "User.ReadBasic.All",
-            "Chat.Read",
-            "Team.ReadBasic.All",
-            "Channel.ReadBasic.All",
-            "ChatMessage.Send",
-            "Chat.Create",
-            "ChannelMessage.Send"
-          ]
-        },
-        "title": "Access",
-        "type": "string",
-        "ui_component": "toolkit_access"
-      },
       "selected_tools": {
         "default": [],
         "items": {
@@ -595,7 +564,7 @@
   "upstream": {
     "branch": "main",
     "captured_at": "2026-12-31",
-    "captured_with": "pydantic 2.12.5 model_json_schema() with one addition: the access setting, which is this platform's own (libs/proto/contracts/toolkit-access-v1.json)",
+    "captured_with": "pydantic 2.12.5 model_json_schema()",
     "commit": "12b25085d303a46cf6b90876f31c44e27e3c78ed",
     "committed_at": "2026-12-17",
     "paths": [

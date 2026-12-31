@@ -58,6 +58,7 @@ function normalizeToolkitType(rawType: string): string {
   if (normalizedType.includes('sharepoint')) return 'SharePoint';
   if (normalizedType.includes('openapi') || normalizedType.includes('open_api')) return 'OpenAPI';
   if (normalizedType.includes('mcp')) return 'Remote MCP';
+  if (normalizedType === 'teams') return 'Microsoft Teams';
   return rawType;
 }
 

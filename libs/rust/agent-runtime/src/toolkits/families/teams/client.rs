@@ -5,25 +5,25 @@
 //! [`MAX_ANSWER_BYTES`]. What was cut is always said in the answer.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use reqwest::Method;
 use serde_json::{Map, Value, json};
 use tokio::sync::OnceCell;
 use tokio::time::Instant;
-use zeroize::Zeroizing;
 
-use super::error::{TeamsError, TeamsResult};
-use super::send_once::{SEARCH_PATH, SendOnceTransport};
 use super::text::{
     self, MessageBody, Part, Person, compact, created, cut, format_day, format_time, html_to_text,
-    is_guid, message_parts, message_text, person_segment, pick_by_name, thread_id, time_argument,
+    is_guid, is_thread_id, message_parts, message_text, pick_by_name, time_argument,
 };
+use crate::toolkits::families::microsoft_delegated::config::is_address;
+use crate::toolkits::families::microsoft_delegated::graph::{
+    GraphAccount, Predicate, graph_url, item_id, odata_text,
+};
+use crate::toolkits::families::microsoft_delegated::toolset::Failure;
 use crate::toolkits::families::microsoft_graph_common::{
-    Collected, Endpoint, GRAPH_ORIGIN, GraphBody, GraphClient, GraphClientOptions, GraphError,
-    GraphErrorKind, GraphRequest, GraphResponse, GraphTransport, ReqwestGraphTransport,
-    build_graph_url,
+    Collected, GRAPH_ORIGIN, GraphError, GraphErrorKind,
 };
 
 const PAGE: &str = "50";
@@ -33,7 +33,6 @@ const MAX_MESSAGES: usize = 1_000;
 const SEARCH_PAGE: usize = 25;
 const MAX_SEARCH_PAGES: usize = 20;
 const MAX_SUMMARY_CHARS: usize = 1_000;
-const MAX_RESPONSE_BYTES: usize = 8 * 1_024 * 1_024;
 /// The most a tool returns, as JSON text.
 const MAX_ANSWER_BYTES: usize = 200 * 1_024;
 /// A search ends here with what it found.
@@ -46,9 +45,9 @@ const LOOK_UP_CHANNEL: &str = "Use list_channels to find it, or pass the channel
 const LOOK_UP_CHAT: &str =
     "Use list_chats to find it, or pass the chat ID. For a 1:1 chat pass the person's email";
 const WRONG_TEAM: &str =
-    " The team does not exist, or you are not a member of it. Look it up with list_teams.";
-const WRONG_CHANNEL: &str = " The team, the channel or the post to reply to does not exist, or you cannot see it. Look them up with list_teams and list_channels.";
-const WRONG_CHAT: &str = " The chat or the message does not exist, or you are not in the chat. Look it up with list_chats.";
+    "The team does not exist, or you are not a member of it. Look it up with list_teams";
+const WRONG_CHANNEL: &str = "The team, the channel or the post to reply to does not exist, or you cannot see it. Look them up with list_teams and list_channels";
+const WRONG_CHAT: &str = "The chat or the message does not exist, or you are not in the chat. Look it up with list_chats";
 
 /// The permission each kind of call needs, for the answer to a 403.
 mod permission {
@@ -63,7 +62,7 @@ mod permission {
 }
 
 pub(super) struct TeamsClient {
-    graph: GraphClient,
+    graph: GraphAccount,
     me: OnceCell<Person>,
     /// The people looked up so far, by email or ID in lower case.
     people: Mutex<HashMap<String, Person>>,
@@ -179,22 +178,9 @@ impl Room {
 }
 
 impl TeamsClient {
-    pub(super) fn new(token: Zeroizing<String>) -> Result<Self, GraphError> {
-        Ok(Self::over(token, Arc::new(ReqwestGraphTransport::new()?)))
-    }
-
-    pub(super) fn over(token: Zeroizing<String>, transport: Arc<dyn GraphTransport>) -> Self {
+    pub(super) fn new(graph: GraphAccount) -> Self {
         Self {
-            graph: GraphClient::with_transport(
-                Endpoint::graph(),
-                token,
-                None,
-                Arc::new(SendOnceTransport::new(transport)),
-                GraphClientOptions {
-                    max_response_bytes: MAX_RESPONSE_BYTES,
-                    default_headers: Vec::new(),
-                },
-            ),
+            graph: graph.without_immutable_ids(),
             me: OnceCell::new(),
             people: Mutex::new(HashMap::new()),
         }
@@ -204,52 +190,51 @@ impl TeamsClient {
 
     async fn get(
         &self,
-        path: &str,
+        path: &[&str],
         query: &[(&str, &str)],
         needs: &str,
         wrong_address: &str,
-    ) -> TeamsResult<Value> {
+    ) -> Result<Value, Failure> {
         self.graph
-            .get_object(graph_url(path, query)?)
+            .get(graph_url(path, query)?, &[], needs)
             .await
             .map(Value::Object)
-            .map_err(|error| refused(error, needs, wrong_address))
+            .map_err(|failure| at_address(failure, wrong_address))
     }
 
     /// Up to `limit` items that `keep` accepts, of the first `scan`.
     async fn list(
         &self,
-        path: &str,
+        path: &[&str],
         query: &[(&str, &str)],
-        needs: &str,
-        wrong_address: &str,
-        (limit, scan): (usize, usize),
-        keep: Option<&(dyn Fn(&Value) -> bool + Send + Sync)>,
-    ) -> TeamsResult<Collected> {
+        (needs, wrong_address): (&str, &str),
+        window: (usize, usize),
+        keep: Option<Predicate<'_>>,
+    ) -> Result<Collected, Failure> {
         self.graph
-            .collect(graph_url(path, query)?, limit, scan, keep)
+            .collect(graph_url(path, query)?, &[], needs, window, keep)
             .await
-            .map_err(|error| refused(error, needs, wrong_address))
+            .map_err(|failure| at_address(failure, wrong_address))
     }
 
-    async fn post(&self, path: &str, body: Value) -> Result<GraphResponse, GraphError> {
+    async fn post(
+        &self,
+        path: &[&str],
+        body: Value,
+        needs: &str,
+    ) -> Result<Map<String, Value>, Failure> {
         self.graph
-            .request(GraphRequest {
-                method: Method::POST,
-                url: build_graph_url(path, "v1.0", &[])?,
-                headers: Vec::new(),
-                body: GraphBody::Json(body),
-            })
+            .change(Method::POST, graph_url(path, &[])?, &[], Some(body), needs)
             .await
     }
 
     // -- people ---------------------------------------------------------------
 
-    async fn me(&self) -> TeamsResult<&Person> {
+    async fn me(&self) -> Result<&Person, Failure> {
         self.me
             .get_or_try_init(|| async {
                 let me = self
-                    .get("/me", &[("$select", USER_FIELDS)], permission::PEOPLE, "")
+                    .get(&["me"], &[("$select", USER_FIELDS)], permission::PEOPLE, "")
                     .await?;
                 Ok(self.remember(&me, ""))
             })
@@ -290,11 +275,11 @@ impl TeamsClient {
     }
 
     /// The person with the email, sign-in name or user ID.
-    async fn person(&self, identifier: &str) -> TeamsResult<Person> {
+    async fn person(&self, identifier: &str) -> Result<Person, Failure> {
         let identifier = identifier.trim();
-        let by_email = identifier.contains('@');
+        let by_email = is_address(identifier);
         if !by_email && !is_guid(identifier) {
-            return Err(TeamsError::input(format!(
+            return Err(Failure::Input(format!(
                 "'{}' is not an email or a user ID. Name people by email, for example anna@contoso.com",
                 cut(identifier, 200)
             )));
@@ -303,21 +288,23 @@ impl TeamsClient {
             return Ok(person);
         }
         let not_found = || {
-            TeamsError::not_found(format!(
+            Failure::NotFound(format!(
                 "Nobody in the directory has the email or ID '{}'",
                 cut(identifier, 200)
             ))
         };
-        let path = format!("/users/{}", person_segment(identifier));
         let fields = ("$select", USER_FIELDS);
-        let user = match self.get(&path, &[fields], permission::PEOPLE, "").await {
+        let user = match self
+            .get(&["users", identifier], &[fields], permission::PEOPLE, "")
+            .await
+        {
             Ok(user) => user,
             // The email can differ from the sign-in name.
-            Err(error) if by_email && matches!(error.status(), Some(400 | 404)) => {
-                let filter = format!("mail eq '{}'", identifier.replace('\'', "''"));
+            Err(error) if by_email && matches!(status(&error), Some(400 | 404)) => {
+                let filter = format!("mail eq {}", odata_text(identifier));
                 let found = self
                     .get(
-                        "/users",
+                        &["users"],
                         &[fields, ("$filter", &filter)],
                         permission::PEOPLE,
                         "",
@@ -325,7 +312,7 @@ impl TeamsClient {
                     .await?;
                 found["value"].get(0).cloned().ok_or_else(not_found)?
             }
-            Err(error) if error.status() == Some(404) => return Err(not_found()),
+            Err(error) if status(&error) == Some(404) => return Err(not_found()),
             Err(error) => return Err(error),
         };
         Ok(self.remember(&user, identifier))
@@ -333,13 +320,12 @@ impl TeamsClient {
 
     // -- teams and channels -----------------------------------------------------
 
-    pub(super) async fn list_teams(&self, name: Option<&str>) -> TeamsResult<Value> {
+    pub(super) async fn list_teams(&self, name: Option<&str>) -> Result<Value, Failure> {
         let found = self
             .list(
-                "/me/joinedTeams",
+                &["me", "joinedTeams"],
                 &[("$select", "id,displayName,description")],
-                permission::TEAMS,
-                "",
+                (permission::TEAMS, ""),
                 (MAX_TEAMS, MAX_TEAMS),
                 Some(&named(name)),
             )
@@ -354,16 +340,15 @@ impl TeamsClient {
         ))
     }
 
-    async fn team_id(&self, team: &str) -> TeamsResult<String> {
+    async fn team_id(&self, team: &str) -> Result<String, Failure> {
         if is_guid(team) {
             return Ok(team.to_owned());
         }
         let teams = self
             .list(
-                "/me/joinedTeams",
+                &["me", "joinedTeams"],
                 &[("$select", "id,displayName")],
-                permission::TEAMS,
-                "",
+                (permission::TEAMS, ""),
                 (MAX_TEAMS, MAX_TEAMS),
                 None,
             )
@@ -382,17 +367,16 @@ impl TeamsClient {
         name: Option<&str>,
         limit: usize,
         links: bool,
-    ) -> TeamsResult<Value> {
+    ) -> Result<Value, Failure> {
         let team_id = self.team_id(team).await?;
         let found = self
             .list(
-                &format!("/teams/{team_id}/channels"),
+                &["teams", &team_id, "channels"],
                 &[(
                     "$select",
                     "id,displayName,description,membershipType,webUrl",
                 )],
-                permission::CHANNELS,
-                WRONG_TEAM,
+                (permission::CHANNELS, WRONG_TEAM),
                 (limit, MAX_TEAMS),
                 Some(&named(name)),
             )
@@ -420,21 +404,18 @@ impl TeamsClient {
         Ok(result)
     }
 
-    async fn channel_id(&self, team_id: &str, channel: &str) -> TeamsResult<String> {
-        if thread_id(channel)? {
+    async fn channel_id(&self, team_id: &str, channel: &str) -> Result<String, Failure> {
+        if is_thread_id("channel", channel)? {
             if channel.ends_with("@unq.gbl.spaces") {
-                return Err(TeamsError::input(
-                    "channel is the ID of a chat, not of a channel. Use send_chat_message for a chat, or list_channels to find the channel",
-                ));
+                return Err(Failure::Input("channel is the ID of a chat, not of a channel. Use send_chat_message for a chat, or list_channels to find the channel".to_owned()));
             }
             return Ok(channel.to_owned());
         }
         let channels = self
             .list(
-                &format!("/teams/{team_id}/channels"),
+                &["teams", team_id, "channels"],
                 &[("$select", "id,displayName")],
-                permission::CHANNELS,
-                WRONG_TEAM,
+                (permission::CHANNELS, WRONG_TEAM),
                 (MAX_TEAMS, MAX_TEAMS),
                 None,
             )
@@ -456,15 +437,14 @@ impl TeamsClient {
         limit: usize,
         keep: &(dyn Fn(&Value) -> bool + Send + Sync),
         members: bool,
-    ) -> TeamsResult<Vec<Value>> {
+    ) -> Result<Vec<Value>, Failure> {
         let query = [("$top", PAGE), ("$expand", "members")];
         let query = &query[..if members { 2 } else { 1 }];
         let found = self
             .list(
-                "/me/chats",
+                &["me", "chats"],
                 query,
-                permission::CHATS,
-                "",
+                (permission::CHATS, ""),
                 (limit, MAX_CHATS),
                 Some(keep),
             )
@@ -478,7 +458,7 @@ impl TeamsClient {
         kind: &str,
         members: &HashSet<String>,
         topic: Option<&str>,
-    ) -> TeamsResult<Option<String>> {
+    ) -> Result<Option<String>, Failure> {
         let topic = topic.map(str::to_lowercase);
         let keep = |chat: &Value| {
             chat["chatType"] == kind
@@ -495,12 +475,10 @@ impl TeamsClient {
     }
 
     /// A chat by ID, by the topic of a group chat, or by a person's email.
-    async fn chat_id(&self, chat: &str) -> TeamsResult<String> {
-        if thread_id(chat)? {
+    async fn chat_id(&self, chat: &str) -> Result<String, Failure> {
+        if is_thread_id("chat", chat)? {
             if chat.ends_with("@thread.tacv2") {
-                return Err(TeamsError::input(
-                    "chat is the ID of a channel, not of a chat. Use send_channel_message or search_teams_messages for a channel, or list_chats to find the chat",
-                ));
+                return Err(Failure::Input("chat is the ID of a channel, not of a chat. Use send_channel_message or search_teams_messages for a channel, or list_chats to find the chat".to_owned()));
             }
             return Ok(chat.to_owned());
         }
@@ -508,7 +486,7 @@ impl TeamsClient {
             let other = self.person(chat).await?;
             let members = HashSet::from([self.me().await?.id.clone(), other.id]);
             return self.chat_of("oneOnOne", &members, None).await?.ok_or_else(|| {
-                TeamsError::not_found(format!(
+                Failure::NotFound(format!(
                     "You have no 1:1 chat with '{chat}'. send_chat_message with this email in recipients starts one"
                 ))
             });
@@ -519,7 +497,7 @@ impl TeamsClient {
         checked_thread(pick_by_name(&chats, "topic", chat, "Chat", LOOK_UP_CHAT)?)
     }
 
-    pub(super) async fn list_chats(&self, filter: &ChatFilter<'_>) -> TeamsResult<Value> {
+    pub(super) async fn list_chats(&self, filter: &ChatFilter<'_>) -> Result<Value, Failure> {
         let member_id = match filter.member {
             Some(member) if is_email(member) => Some(self.person(member).await?.id),
             _ => None,
@@ -549,22 +527,20 @@ impl TeamsClient {
         let window = (filter.limit, MAX_CHATS);
         let newest_first = self
             .list(
-                "/me/chats",
+                &["me", "chats"],
                 &query,
-                permission::CHATS,
-                "",
+                (permission::CHATS, ""),
                 window,
                 Some(&keep),
             )
             .await;
         let found = match newest_first {
             // Not every tenant takes the order.
-            Err(error) if error.status() == Some(400) => {
+            Err(error) if status(&error) == Some(400) => {
                 self.list(
-                    "/me/chats",
+                    &["me", "chats"],
                     &query[..2],
-                    permission::CHATS,
-                    "",
+                    (permission::CHATS, ""),
                     window,
                     Some(&keep),
                 )
@@ -591,7 +567,7 @@ impl TeamsClient {
     // -- reading a chat ---------------------------------------------------------
 
     /// The bound `since` and `after_message_id` set; the later one wins.
-    async fn bound(&self, path: &str, filter: &MessageFilter<'_>) -> TeamsResult<Bound> {
+    async fn bound(&self, chat_id: &str, filter: &MessageFilter<'_>) -> Result<Bound, Failure> {
         let since = match filter.since {
             Some(since) => Bound {
                 at: Some(time_argument(since)?),
@@ -602,12 +578,17 @@ impl TeamsClient {
         let Some(id) = filter.after_message_id else {
             return Ok(since);
         };
-        let id = text::message_id("after_message_id", id)?;
+        let id = item_id("after_message_id", id)?;
         let anchor = self
-            .get(&format!("{path}/{id}"), &[], permission::CHATS, WRONG_CHAT)
+            .get(
+                &["chats", chat_id, "messages", id],
+                &[],
+                permission::CHATS,
+                WRONG_CHAT,
+            )
             .await?;
         let at = created(&anchor).ok_or_else(|| {
-            TeamsError::not_found(format!(
+            Failure::NotFound(format!(
                 "The message '{id}' has no time. Pass since in its place"
             ))
         })?;
@@ -623,18 +604,12 @@ impl TeamsClient {
     pub(super) async fn find_chat_messages(
         &self,
         filter: &MessageFilter<'_>,
-    ) -> TeamsResult<Value> {
+    ) -> Result<Value, Failure> {
         let chat_id = self.chat_id(filter.chat).await?;
         let chat = self
-            .get(
-                &format!("/chats/{chat_id}"),
-                &[],
-                permission::CHATS,
-                WRONG_CHAT,
-            )
+            .get(&["chats", &chat_id], &[], permission::CHATS, WRONG_CHAT)
             .await?;
-        let path = format!("/chats/{chat_id}/messages");
-        let bound = self.bound(&path, filter).await?;
+        let bound = self.bound(&chat_id, filter).await?;
         let read_until = match bound.at {
             Some(_) => None,
             None => last_read(&chat),
@@ -648,14 +623,13 @@ impl TeamsClient {
         let changed_after = format!("lastModifiedDateTime gt {}", format_time(from));
         let scanned = self
             .list(
-                &path,
+                &["chats", &chat_id, "messages"],
                 &[
                     ("$top", PAGE),
                     ("$orderby", "lastModifiedDateTime desc"),
                     ("$filter", &changed_after),
                 ],
-                permission::CHATS,
-                WRONG_CHAT,
+                (permission::CHATS, WRONG_CHAT),
                 (MAX_MESSAGES, MAX_MESSAGES),
                 None,
             )
@@ -696,7 +670,7 @@ impl TeamsClient {
     }
 
     /// Who the messages may be from: user IDs, and names in lower case.
-    async fn senders(&self, wanted: &[&str]) -> TeamsResult<HashMap<String, String>> {
+    async fn senders(&self, wanted: &[&str]) -> Result<HashMap<String, String>, Failure> {
         let mut senders = HashMap::new();
         for sender in wanted {
             let key = if sender.contains('@') {
@@ -816,7 +790,7 @@ impl TeamsClient {
 
     // -- search -----------------------------------------------------------------
 
-    pub(super) async fn search(&self, search: &Search<'_>) -> TeamsResult<Value> {
+    pub(super) async fn search(&self, search: &Search<'_>) -> Result<Value, Failure> {
         let since = search.since.map(time_argument).transpose()?;
         let query = search_query(search, since)?;
         let deadline = Instant::now() + SEARCH_TIME;
@@ -829,7 +803,7 @@ impl TeamsClient {
             let call = self.search_page(&query, from, SEARCH_PAGE.min(search.limit));
             let Ok(answer) = tokio::time::timeout_at(deadline, call).await else {
                 if from == 0 {
-                    return Err(TeamsError::too_slow());
+                    return Err(too_slow());
                 }
                 out_of_time = true;
                 break;
@@ -876,7 +850,7 @@ impl TeamsClient {
         query: &str,
         from: usize,
         size: usize,
-    ) -> TeamsResult<(Vec<Value>, bool)> {
+    ) -> Result<(Vec<Value>, bool), Failure> {
         let body = json!({"requests": [{
             "entityTypes": ["chatMessage"],
             "query": {"queryString": query},
@@ -884,10 +858,8 @@ impl TeamsClient {
             "size": size,
         }]});
         let answer = self
-            .post(SEARCH_PATH, body)
-            .await
-            .and_then(|response| response.json_object())
-            .map_err(|error| refused(error, permission::SEARCH, ""))?;
+            .post(&["search", "query"], body, permission::SEARCH)
+            .await?;
         let mut hits = Vec::new();
         let mut more = false;
         for container in each(answer.get("value"))
@@ -904,9 +876,13 @@ impl TeamsClient {
 
     /// The message as Graph takes it. Everybody it mentions is looked up
     /// first, so a wrong mention sends nothing and starts no chat.
-    async fn message(&self, message: &Message<'_>, subject: Option<&str>) -> TeamsResult<Value> {
+    async fn message(
+        &self,
+        message: &Message<'_>,
+        subject: Option<&str>,
+    ) -> Result<Value, Failure> {
         if message.text.trim().is_empty() {
-            return Err(TeamsError::input("message must not be empty"));
+            return Err(Failure::Input("message must not be empty".to_owned()));
         }
         let parts = message_parts(message.text);
         let mut placed = HashMap::new();
@@ -944,7 +920,7 @@ impl TeamsClient {
         body.into_payload(subject, message.importance)
     }
 
-    async fn new_chat(&self, members: &[&str], topic: Option<&str>) -> TeamsResult<String> {
+    async fn new_chat(&self, members: &[&str], topic: Option<&str>) -> Result<String, Failure> {
         let group = members.len() > 2;
         let bound: Vec<Value> = members
             .iter()
@@ -964,27 +940,27 @@ impl TeamsClient {
             chat["topic"] = json!(topic);
         }
         let unclear = || {
-            TeamsError::unclear(
+            unclear(
                 "Microsoft Teams gave no clear answer when the chat was opened. The message was not sent. Look for the chat with list_chats before you try again",
             )
         };
-        let response =
-            self.post("/chats", chat)
-                .await
-                .map_err(|error| match error.kind() {
-                    GraphErrorKind::ConnectionLost => unclear(),
-                    _ => refused(error, permission::NEW_CHAT, "")
-                        .with_note("The message was not sent."),
-                })?;
-        let id = response
-            .json_object()
-            .ok()
-            .and_then(|chat| chat.get("id")?.as_str().map(str::to_owned));
+        let chat = self
+            .post(&["chats"], chat, permission::NEW_CHAT)
+            .await
+            .map_err(|failure| match failure.graph_kind() {
+                Some(GraphErrorKind::ConnectionLost) => unclear(),
+                _ => failure,
+            })?;
+        let id = chat.get("id").and_then(Value::as_str).map(str::to_owned);
         checked_thread(id.ok_or_else(unclear)?).map_err(|_| unclear())
     }
 
     /// The chat with the people, and whether it was created now.
-    async fn chat_with(&self, people: &[&str], topic: Option<&str>) -> TeamsResult<(String, bool)> {
+    async fn chat_with(
+        &self,
+        people: &[&str],
+        topic: Option<&str>,
+    ) -> Result<(String, bool), Failure> {
         let me = self.me().await?.id.clone();
         let mut members = vec![me.clone()];
         for who in people {
@@ -996,13 +972,13 @@ impl TeamsClient {
         let set: HashSet<String> = members.iter().cloned().collect();
         let members: Vec<&str> = members.iter().map(String::as_str).collect();
         match members.len() {
-            1 => Err(TeamsError::input(
-                "recipients must name at least one person other than you",
+            1 => Err(Failure::Input(
+                "recipients must name at least one person other than you".to_owned(),
             )),
             // Graph returns the 1:1 chat that exists and makes no second one.
             2 => match self.new_chat(&members, None).await {
                 Ok(id) => Ok((id, false)),
-                Err(error) if error.status() == Some(403) => {
+                Err(error) if status(&error) == Some(403) => {
                     match self.chat_of("oneOnOne", &set, None).await {
                         Ok(Some(id)) => Ok((id, false)),
                         _ => Err(error),
@@ -1021,7 +997,7 @@ impl TeamsClient {
         &self,
         target: &ChatTarget<'_>,
         message: &Message<'_>,
-    ) -> TeamsResult<Value> {
+    ) -> Result<Value, Failure> {
         let payload = self.message(message, None).await?;
         let (chat_id, chat_created) = match target {
             ChatTarget::Chat(chat) if is_email(chat) => self.chat_with(&[*chat], None).await?,
@@ -1030,20 +1006,21 @@ impl TeamsClient {
         };
         let sent = self
             .send(
-                &format!("/chats/{chat_id}/messages"),
+                &["chats", &chat_id, "messages"],
                 payload,
                 permission::SEND,
                 WRONG_CHAT,
                 "Read the chat with find_chat_messages and include_own=true before you send it again",
             )
             .await
-            .map_err(|error| {
+            .map_err(|failure| {
                 if chat_created {
-                    error.with_note(&format!(
-                        "The group chat was created: use chat='{chat_id}' from now on."
-                    ))
+                    noted(
+                        failure,
+                        &format!("The group chat was created: use chat='{chat_id}' from now on"),
+                    )
                 } else {
-                    error
+                    failure
                 }
             })?;
         Ok(compact([
@@ -1062,18 +1039,18 @@ impl TeamsClient {
         subject: Option<&str>,
         reply_to: Option<&str>,
         message: &Message<'_>,
-    ) -> TeamsResult<Value> {
+    ) -> Result<Value, Failure> {
         let reply_to = reply_to
-            .map(|id| text::message_id("reply_to_message_id", id))
+            .map(|id| item_id("reply_to_message_id", id))
             .transpose()?;
         // A reply has no subject of its own.
         let subject = subject.filter(|_| reply_to.is_none());
         let payload = self.message(message, subject).await?;
         let team_id = self.team_id(team).await?;
         let channel_id = self.channel_id(&team_id, channel).await?;
-        let mut path = format!("/teams/{team_id}/channels/{channel_id}/messages");
+        let mut path = vec!["teams", &team_id, "channels", &channel_id, "messages"];
         if let Some(id) = reply_to {
-            path = format!("{path}/{id}/replies");
+            path.extend([id, "replies"]);
         }
         let sent = self
             .send(
@@ -1097,29 +1074,27 @@ impl TeamsClient {
         ]))
     }
 
-    /// One send. A success with an answer that cannot be read is a success.
+    /// One send. (An answer that cannot be read is still a success: see
+    /// `send_once`.)
     async fn send(
         &self,
-        path: &str,
+        path: &[&str],
         payload: Value,
         needs: &str,
         wrong_address: &str,
         check: &str,
-    ) -> TeamsResult<Map<String, Value>> {
-        match self.post(path, payload).await {
-            Ok(response) => Ok(response.json_object().unwrap_or_default()),
-            Err(error) if error.kind() == GraphErrorKind::ConnectionLost => {
-                Err(TeamsError::unclear(format!(
+    ) -> Result<Map<String, Value>, Failure> {
+        self.post(path, payload, needs)
+            .await
+            .map_err(|failure| match failure.graph_kind() {
+                Some(GraphErrorKind::ConnectionLost) => unclear(format!(
                     "Microsoft Teams gave no clear answer, so the message may or may not be sent. It was not sent a second time. {check}"
-                )))
-            }
-            Err(error) if error.status() == Some(413) => Err(TeamsError::input(
-                "Microsoft Teams refused the message because it is too long. Nothing was sent. Make it shorter, or send it in parts",
-            )),
-            Err(error) => {
-                Err(refused(error, needs, wrong_address).with_note("The message was not sent."))
-            }
-        }
+                )),
+                _ if status(&failure) == Some(413) => Failure::Input(
+                    "the message is too long for Microsoft Teams. Nothing was sent. Make it shorter, or send it in parts".to_owned(),
+                ),
+                _ => at_address(failure, wrong_address),
+            })
     }
 }
 
@@ -1136,41 +1111,63 @@ struct Selection<'a> {
     me: String,
 }
 
-fn graph_url(path: &str, query: &[(&str, &str)]) -> TeamsResult<reqwest::Url> {
-    let query: Vec<(String, String)> = query
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    Ok(build_graph_url(path, "v1.0", &query)?)
-}
-
-/// A refusal with the permission the call needs, or with where to look the
-/// address up.
-fn refused(error: GraphError, needs: &str, wrong_address: &str) -> TeamsError {
-    let malformed = error.status() == Some(400) && !wrong_address.is_empty();
-    let mut error = error.with_permission(Some(needs));
-    if !wrong_address.is_empty() {
-        error = error.with_not_found_hint(wrong_address);
-    }
-    let error = TeamsError::from(error);
-    if malformed {
-        error.with_note(wrong_address.trim())
-    } else {
-        error
+const fn status(failure: &Failure) -> Option<u16> {
+    match failure {
+        Failure::Graph(error) => error.status(),
+        _ => None,
     }
 }
 
-fn unreadable() -> TeamsError {
-    GraphError::new(
+/// A failure with one more sentence. A rejected token stays what it is: it
+/// becomes the sign-in request.
+fn noted(failure: Failure, note: &str) -> Failure {
+    let join = |text: &str| format!("{}. {note}", text.trim_end_matches('.'));
+    match failure {
+        Failure::Graph(error) if error.kind() == GraphErrorKind::AuthorizationRequired => {
+            Failure::Graph(error)
+        }
+        Failure::Graph(error) => {
+            Failure::Graph(GraphError::new(error.kind(), join(&error.to_string())))
+        }
+        Failure::Input(text) => Failure::Input(join(&text)),
+        Failure::NotFound(text) => Failure::NotFound(join(&text)),
+    }
+}
+
+/// A refusal of an address, with where to look the address up.
+fn at_address(failure: Failure, look_up: &str) -> Failure {
+    match failure {
+        Failure::Graph(error) if !look_up.is_empty() && error.status() == Some(404) => {
+            Failure::Graph(error.with_not_found_hint(&format!(" {look_up}")))
+        }
+        failure if !look_up.is_empty() && status(&failure) == Some(400) => noted(failure, look_up),
+        failure => failure,
+    }
+}
+
+/// The change may have been made: nobody repeats it.
+fn unclear(sentence: impl Into<String>) -> Failure {
+    Failure::Graph(GraphError::new(GraphErrorKind::ConnectionLost, sentence))
+}
+
+/// A read that ran into its time limit.
+pub(super) fn too_slow() -> Failure {
+    Failure::Graph(GraphError::new(
+        GraphErrorKind::Timeout,
+        "Microsoft Teams took too long to answer. Ask for less: a smaller limit, a shorter period, or a chat ID in place of a name",
+    ))
+}
+
+fn unreadable() -> Failure {
+    Failure::Graph(GraphError::new(
         GraphErrorKind::InvalidResponse,
         "Microsoft Graph returned an ID this toolkit cannot use",
-    )
-    .into()
+    ))
 }
 
 /// An ID from an answer of Graph, before it becomes part of a path.
-fn checked_thread(id: String) -> TeamsResult<String> {
-    match thread_id(&id) {
+fn checked_thread(id: String) -> Result<String, Failure> {
+    match is_thread_id("id", &id) {
         Ok(true) => Ok(id),
         _ => Err(unreadable()),
     }
@@ -1383,7 +1380,7 @@ fn page(
 }
 
 /// The words, the people and the day as one KQL query.
-fn search_query(search: &Search<'_>, since: Option<i64>) -> TeamsResult<String> {
+fn search_query(search: &Search<'_>, since: Option<i64>) -> Result<String, Failure> {
     let mut parts = Vec::new();
     let senders: Vec<String> = search
         .senders
@@ -1403,7 +1400,7 @@ fn search_query(search: &Search<'_>, since: Option<i64>) -> TeamsResult<String> 
         None => {}
     }
     if parts.is_empty() {
-        return Err(TeamsError::input("Give query, senders or since"));
+        return Err(Failure::Input("Give query, senders or since".to_owned()));
     }
     Ok(parts.join(" AND "))
 }

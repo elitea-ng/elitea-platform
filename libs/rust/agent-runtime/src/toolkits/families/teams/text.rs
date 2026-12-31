@@ -4,27 +4,19 @@
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat};
+use chrono::{DateTime, SecondsFormat};
 use html_escape::{decode_html_entities, encode_text};
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
-use super::error::{TeamsError, TeamsResult};
+use crate::toolkits::families::microsoft_delegated::graph::{parse_local, path_id};
+use crate::toolkits::families::microsoft_delegated::toolset::Failure;
 
 /// The most characters of one message a tool returns.
 pub(super) const MAX_TEXT_CHARS: usize = 4_000;
 /// Teams refuses a message larger than about 28 KB.
 pub(super) const MAX_MESSAGE_BYTES: usize = 28 * 1_024;
-const MAX_ADDRESS_BYTES: usize = 512;
 const MAX_SUGGESTIONS: usize = 5;
-
-/// What a user identifier may keep unescaped in a path.
-const PERSON: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'@');
 
 /// A fixed pattern. `None` only for one that does not compile, which
 /// `teams_tests` rules out for each.
@@ -43,8 +35,6 @@ static LINES: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"\s*\n\s*"));
 static INLINE_MENTION: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"@\[([^\[\]]+)\]"));
 static GUID: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"));
-static THREAD: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"^\d{2}:[A-Za-z0-9:._@+=-]+$"));
-static MESSAGE_ID: LazyLock<Option<Regex>> = LazyLock::new(|| pattern(r"^[A-Za-z0-9_=-]{1,128}$"));
 
 #[cfg(test)]
 pub(in crate::toolkits) fn every_pattern_compiles() -> bool {
@@ -57,8 +47,6 @@ pub(in crate::toolkits) fn every_pattern_compiles() -> bool {
         &LINES,
         &INLINE_MENTION,
         &GUID,
-        &THREAD,
-        &MESSAGE_ID,
     ]
     .into_iter()
     .all(|pattern| pattern.is_some())
@@ -139,24 +127,12 @@ pub(in crate::toolkits) fn parse_time(text: &str) -> Option<i64> {
     if let Ok(time) = DateTime::parse_from_rfc3339(text) {
         return Some(time.timestamp_millis());
     }
-    [
-        "%Y-%m-%dT%H:%M:%S%.f",
-        "%Y-%m-%d %H:%M:%S%.f",
-        "%Y-%m-%dT%H:%M",
-    ]
-    .into_iter()
-    .find_map(|format| NaiveDateTime::parse_from_str(text, format).ok())
-    .or_else(|| {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d")
-            .ok()?
-            .and_hms_opt(0, 0, 0)
-    })
-    .map(|time| time.and_utc().timestamp_millis())
+    parse_local(text).map(|time| time.and_utc().timestamp_millis())
 }
 
-pub(super) fn time_argument(text: &str) -> TeamsResult<i64> {
+pub(super) fn time_argument(text: &str) -> Result<i64, Failure> {
     parse_time(text).ok_or_else(|| {
-        TeamsError::input(format!(
+        Failure::Input(format!(
             "'{}' is not a date or a time. Use ISO 8601, for example 2026-09-23T10:15:00Z or 2026-09-23",
             cut(text, 64)
         ))
@@ -187,39 +163,15 @@ pub(super) fn is_guid(text: &str) -> bool {
     is(&GUID, text)
 }
 
-/// Whether `text` is written as a chat or channel ID (`19:...`). An ID with a
-/// character no ID has is refused: the text becomes part of a Graph path.
-pub(super) fn thread_id(text: &str) -> TeamsResult<bool> {
-    let written_as_id = text.len() > 3
-        && text.as_bytes()[..2].iter().all(u8::is_ascii_digit)
-        && text.as_bytes()[2] == b':';
-    if !written_as_id {
-        return Ok(false);
+/// Whether `text` is written as a chat or channel ID (`19:...`). An ID that is
+/// not one path segment is refused.
+pub(super) fn is_thread_id(name: &str, text: &str) -> Result<bool, Failure> {
+    let written_as_id =
+        matches!(text.as_bytes(), [a, b, b':', _, ..] if a.is_ascii_digit() && b.is_ascii_digit());
+    if written_as_id {
+        path_id(name, text)?;
     }
-    if text.len() <= MAX_ADDRESS_BYTES && is(&THREAD, text) {
-        Ok(true)
-    } else {
-        Err(TeamsError::input(format!(
-            "'{}' is not a Teams chat or channel ID",
-            cut(text, 100)
-        )))
-    }
-}
-
-pub(super) fn message_id<'a>(name: &str, text: &'a str) -> TeamsResult<&'a str> {
-    let text = text.trim();
-    if is(&MESSAGE_ID, text) {
-        Ok(text)
-    } else {
-        Err(TeamsError::input(format!(
-            "{name} must be a message ID as these tools return it, for example 1727085300123"
-        )))
-    }
-}
-
-/// A user identifier as one path segment.
-pub(super) fn person_segment(identifier: &str) -> String {
-    utf8_percent_encode(identifier, PERSON).to_string()
+    Ok(written_as_id)
 }
 
 /// The one item with the name, whatever its case. Otherwise the error says
@@ -230,7 +182,7 @@ pub(super) fn pick_by_name(
     name: &str,
     kind: &str,
     look_up: &str,
-) -> TeamsResult<String> {
+) -> Result<String, Failure> {
     let name_of = |item: &Value| -> String {
         item[name_key]
             .as_str()
@@ -255,11 +207,11 @@ pub(super) fn pick_by_name(
             } else {
                 format!(" Did you mean: {}?", near.join("; "))
             };
-            Err(TeamsError::not_found(format!(
+            Err(Failure::NotFound(format!(
                 "{kind} '{shown}' not found.{near} {look_up}"
             )))
         }
-        several => Err(TeamsError::input(format!(
+        several => Err(Failure::Input(format!(
             "More than one {} is named '{shown}'. Use one of these IDs: {}",
             kind.to_lowercase(),
             several[..several.len().min(20)].join(", ")
@@ -272,7 +224,7 @@ fn nearest(wanted: &str, names: &[String]) -> Vec<String> {
     let mut scored: Vec<(usize, &String)> = names
         .iter()
         // A meeting chat can have its raw ID as the topic.
-        .filter(|name| !name.is_empty() && !matches!(thread_id(name), Ok(true)))
+        .filter(|name| !name.is_empty() && !matches!(is_thread_id("", name), Ok(true)))
         .map(|name| (closeness(wanted, &name.to_lowercase()), name))
         .filter(|(score, _)| *score >= 50)
         .collect();
@@ -395,9 +347,9 @@ impl MessageBody {
         self,
         subject: Option<&str>,
         importance: Option<&str>,
-    ) -> TeamsResult<Value> {
+    ) -> Result<Value, Failure> {
         if self.content.len() > MAX_MESSAGE_BYTES {
-            return Err(TeamsError::input(format!(
+            return Err(Failure::Input(format!(
                 "The message is too long: {} KB, and Teams takes about {} KB. Nothing was sent. Make it shorter, or send it in parts",
                 self.content.len().div_ceil(1_024),
                 MAX_MESSAGE_BYTES / 1_024

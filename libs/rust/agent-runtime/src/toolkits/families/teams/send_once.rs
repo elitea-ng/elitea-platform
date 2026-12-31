@@ -12,13 +12,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use reqwest::{Method, Request, StatusCode};
+use serde_json::{Map, Value};
 
 use crate::toolkits::families::microsoft_graph_common::{
     GraphError, GraphErrorKind, GraphTransport, RawResponse,
 };
 
 /// The one POST of this family that only reads.
-pub(super) const SEARCH_PATH: &str = "/search/query";
+const SEARCH_PATH: &str = "/search/query";
 
 pub(crate) struct SendOnceTransport {
     inner: Arc<dyn GraphTransport>,
@@ -46,8 +47,8 @@ impl GraphTransport for SendOnceTransport {
             {
                 Err(unclear())
             }
-            // The change is done; only its description was too large to read.
-            Ok(raw) if raw.status.is_success() && raw.oversize => Ok(RawResponse {
+            // The change is done. Only its description cannot be read.
+            Ok(raw) if raw.status.is_success() && !describes(&raw) => Ok(RawResponse {
                 body: Vec::new(),
                 oversize: false,
                 ..raw
@@ -58,6 +59,10 @@ impl GraphTransport for SendOnceTransport {
             Err(_) => Err(unclear()),
         }
     }
+}
+
+fn describes(raw: &RawResponse) -> bool {
+    !raw.oversize && serde_json::from_slice::<Map<String, Value>>(&raw.body).is_ok()
 }
 
 fn unclear() -> GraphError {
