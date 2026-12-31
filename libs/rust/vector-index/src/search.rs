@@ -505,6 +505,9 @@ async fn fetch_points<B: VectorBackend>(
                     text: plan.query.clone(),
                     dense_weight: weights.dense_weight,
                     text_weight: weights.text_weight,
+                    // The dense score is read by the cut-off and by nothing
+                    // else; without a cut-off the service need not compute it.
+                    skip_dense_score: plan.cut_off == 0.0,
                 })
                 .await?
         }
@@ -566,6 +569,8 @@ mod tests {
     struct Fake {
         chunks: Vec<Chunk>,
         calls: Mutex<Vec<Call>>,
+        /// `skip_dense_score` of every hybrid call.
+        skips: Mutex<Vec<bool>>,
     }
 
     impl Fake {
@@ -635,6 +640,7 @@ mod tests {
         }
         async fn hybrid_search(&self, params: HybridSearchParams) -> Result<Vec<pb::ScoredPoint>> {
             let search = params.search;
+            self.skips.lock().unwrap().push(params.skip_dense_score);
             Ok(self.answer(
                 &format!(
                     "hybrid {:.1}/{:.1} {}",
@@ -726,6 +732,23 @@ mod tests {
         assert_eq!(keys(&hits), ["a_0", "c_0"], "|-0.3| passes, 0.09 does not");
         p.cut_off = 0.0;
         assert_eq!(search_documents(&fake, &p).await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn the_dense_score_is_asked_for_only_when_a_cut_off_reads_it() {
+        let fake = Fake {
+            chunks: vec![chunk("a", "0", "document", 0.5)],
+            ..Fake::default()
+        };
+        let mut p = plan();
+        p.full_text = Some(FullText {
+            dense_weight: 0.7,
+            text_weight: 0.3,
+        });
+        search_documents(&fake, &p).await.unwrap();
+        p.cut_off = 0.0;
+        search_documents(&fake, &p).await.unwrap();
+        assert_eq!(*fake.skips.lock().unwrap(), [false, true]);
     }
 
     #[tokio::test]

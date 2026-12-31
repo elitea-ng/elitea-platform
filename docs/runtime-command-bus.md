@@ -49,7 +49,7 @@ A stream name is `ELITEA_RT_V1_<ROUTE>`; the route token in its subjects is
 | Retention | WorkQueue | an ack removes the message (capacity is released on settlement, like the old XACK+XDEL+HDEL); the server refuses a second consumer with an overlapping filter |
 | Storage | File | |
 | Replicas | 1 (scale-1) / 3 (HA) | the bootstrap's `replicas` |
-| MaxMsgs | the route's capacity, at most 1024 | Discard=New makes a full stream refuse the publish |
+| MaxMsgs | the route's capacity, 1 to 1,000,000 (default 1024; `natsBootstrap.runtime.<route>.maxMsgs`) | Discard=New makes a full stream refuse the publish |
 | MaxBytes | 64 MiB | the old encoded-byte budget |
 | MaxMsgSize | 65536 | `max_transport_message_bytes`: payload plus headers |
 | Discard | New | never evict a live command |
@@ -104,7 +104,7 @@ real server, not string-matched in production code alone.
 At boot the producer reads each configured stream's info and refuses to start
 unless it is the shape above (subjects, WorkQueue, Discard=New,
 DiscardNewPerSubject, MaxMsgsPerSubject=1, MaxMsgSize at most
-`max_transport_message_bytes`, MaxMsgs in 1..1024, MaxAge zero or at least
+`max_transport_message_bytes`, MaxMsgs in 1..1,000,000, MaxBytes in 1 MiB..1 TiB, MaxAge zero or at least
 the route's deadline plus margin). The bootstrap owns the values; main only
 verifies them.
 
@@ -146,8 +146,8 @@ to it (`js.Consumer`, async-nats `get_consumer`, nats-py
 | AckWait | 60s (twice the 30s claim lease) |
 | MaxDeliver | -1 (PostgreSQL bounds retries, not the broker) |
 | BackOff | unset (the worker chooses the delay per disposition) |
-| MaxAckPending | 1024 |
-| MaxWaiting | 512 |
+| MaxAckPending | 1024 by default; 1 to 1,000,000 (`natsBootstrap.runtime.<route>.maxPending`) |
+| MaxWaiting | 512 by default; 1 to 100,000, fixed when the consumer is created (`maxWaiting`; see `deploy/helm/elitea/NATS.md`, "Raising MaxWaiting") |
 | MaxRequestBatch | 64 |
 | MaxRequestExpires | 30s |
 

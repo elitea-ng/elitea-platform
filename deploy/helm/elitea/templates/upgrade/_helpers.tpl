@@ -843,6 +843,10 @@ true
       value: {{ include "elitea-vector.qdrantUrl" $ctx | quote }}
     - name: ELITEA_VECTOR_QDRANT_API_KEY_FILE
       value: /etc/elitea-vector/qdrant/api-key
+    - name: ELITEA_VECTOR_MAX_MESSAGE_BYTES
+      value: {{ $v.vector.limits.maxMessageBytes | int64 | toString | quote }}
+    - name: ELITEA_VECTOR_MAX_PARALLEL_UPSERTS
+      value: {{ $v.vector.limits.maxParallelUpserts | int64 | toString | quote }}
     - name: ELITEA_VECTOR_COLLECTION_REPLICATION_FACTOR
       value: {{ $v.vector.collection.replicationFactor | toString | quote }}
     - name: ELITEA_VECTOR_COLLECTION_SHARD_NUMBER

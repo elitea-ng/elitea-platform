@@ -806,6 +806,28 @@ replica opens its own pools, and 63 replicas do not fit a stock
 A per-principal or per-project value above `maxStreams` fails `helm
 template`, and the same check fails the process at boot.
 
+#### Stream limits of the private runtime listeners (ADR-0074)
+
+Main serves the worker over three private gRPC listeners. Each limits the
+streams that one connection may run at the same moment. A worker keeps one
+connection per listener and streams one run per Output stream, so the Output
+limit must cover the worker's `delivery_max_concurrency`.
+
+| values key | environment variable | default |
+| --- | --- | --- |
+| `main.runtime.grpc.outputMaxStreams` | `ELITEA_RUNTIME_GRPC_OUTPUT_MAX_STREAMS` | 32 |
+| `main.runtime.grpc.controlMaxStreams` | `ELITEA_RUNTIME_GRPC_CONTROL_MAX_STREAMS` | 32 |
+| `main.runtime.grpc.contentMaxStreams` | `ELITEA_RUNTIME_GRPC_CONTENT_MAX_STREAMS` | 16 |
+
+Each value is a whole number from 1 to 256. `helm template` refuses a value
+outside the range, a worker delivery cap above the Output limit, and limits
+whose frames (each stream can hold one 64 KiB request) exceed a quarter of
+`main.resources.requests.memory`. The chart gives the worker the same Output
+limit as `output_max_streams`; the worker refuses to start when
+`delivery_max_concurrency` is above it. A connection that reaches its age (30
+minutes) gets GOAWAY and its running streams finish; new calls use a new
+connection.
+
 #### The agent worker's delivery cap and replica sizing (issue #967)
 
 Each worker replica runs `delivery_max_concurrency` deliveries at once.

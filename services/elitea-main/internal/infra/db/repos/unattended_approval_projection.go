@@ -47,6 +47,12 @@ type unattendedApprovalMetadata struct {
 // frame of another type is not its business. A grant approval that the
 // stored grant does not cover is invalid output: the frame is refused.
 func projectUnattendedApproval(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
+	// Another frame type is not this projector's business; the frame's shared
+	// decode says so without a second one. A frame that decode cannot read goes
+	// through the projector's own, narrower, decode below as before.
+	if envelope, err := frame.Envelope(); err == nil && envelope.Type != unattendedApprovalEventType {
+		return nil
+	}
 	var event struct {
 		Type             string                     `json:"type"`
 		StreamID         string                     `json:"stream_id"`
