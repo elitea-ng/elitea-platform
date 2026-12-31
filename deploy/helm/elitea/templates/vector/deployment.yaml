@@ -104,6 +104,14 @@ spec:
               value: {{ include "elitea-vector.qdrantUrl" . | quote }}
             - name: ELITEA_VECTOR_QDRANT_API_KEY_FILE
               value: /etc/elitea-vector/qdrant/api-key
+            - name: ELITEA_VECTOR_MAX_MESSAGE_BYTES
+              value: {{ .Values.vector.limits.maxMessageBytes | int64 | toString | quote }}
+            - name: ELITEA_VECTOR_MAX_PARALLEL_UPSERTS
+              value: {{ .Values.vector.limits.maxParallelUpserts | int64 | toString | quote }}
+            {{- if gt (int64 (.Values.vector.workerThreads | default 0)) 0 }}
+            - name: TOKIO_WORKER_THREADS
+              value: {{ .Values.vector.workerThreads | int64 | toString | quote }}
+            {{- end }}
             - name: ELITEA_VECTOR_COLLECTION_REPLICATION_FACTOR
               value: {{ .Values.vector.collection.replicationFactor | toString | quote }}
             - name: ELITEA_VECTOR_COLLECTION_SHARD_NUMBER

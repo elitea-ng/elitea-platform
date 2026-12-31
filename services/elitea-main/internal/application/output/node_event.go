@@ -40,6 +40,8 @@ type NodeEventFrame struct {
 	PayloadDigest         runtimedomain.Digest
 	EncodedEvent          []byte
 	BrowserData           json.RawMessage
+	// envelope is the place of the frame's decode (WithEnvelope).
+	envelope *envelopeCell
 }
 
 func (f NodeEventFrame) Validate() error {
@@ -131,7 +133,14 @@ func (s *NodeEventService) IngestNodeEvent(ctx context.Context, frame NodeEventF
 	if bytes.Contains(frame.BrowserData, []byte(`"`+blockedNoticeMember+`"`)) {
 		reported = s.noticeReported(ctx)
 	}
-	frame.BrowserData = append(json.RawMessage(nil), ProjectToolBlockedNotice(frame.BrowserData, reported)...)
+	projected := ProjectToolBlockedNotice(frame.BrowserData, reported)
+	// One decode of the browser data serves every stage after this one. A
+	// decode a caller started on the bytes before the notice was rewritten is
+	// not reused for the rewritten ones.
+	if frame.envelope == nil || !bytes.Equal(projected, frame.BrowserData) {
+		frame.envelope = new(envelopeCell)
+	}
+	frame.BrowserData = append(json.RawMessage(nil), projected...)
 	outcome, err := s.projector.ProjectNodeEvent(ctx, frame)
 	if err != nil {
 		return ProjectionOutcome{}, fmt.Errorf("project node event: %w", err)

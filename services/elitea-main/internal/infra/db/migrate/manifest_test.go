@@ -2099,6 +2099,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// instruction (service_prompt) or a display setting (environment_settings)
 	// takes platform.texts.manage.
 	//
+	// 453: shared/0453_command_outbox_claim.sql, the nullable claimed_until
+	// column the agent publisher leases the rows it lists with, so Main
+	// replicas take different commands (ADR-0074, issue 4839).
+	// 454: shared/0454_agent_admission_bounded_count.sql, the admission guard
+	// counts up to the limit and stops (ADR-0074, issue 4840).
+	//
 	// 456: shared/0456_processed_event_ids_processed_at_index.sql, the index
 	// on gateway.processed_event_ids (processed_at) that the dedup ledger's
 	// retention sweep needs (issue 4872).

@@ -15,6 +15,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/admissionqueue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -150,6 +151,11 @@ func auditExportAtBoot(
 		// installSecuritySignals runs in main() before the server starts,
 		// so this is a wiring fault: say so rather than serve no series.
 		logger.Error("security signal metrics are not served: the signal ingester was not installed before the metrics listener")
+	}
+	// The age of the oldest agent command still waiting for its publish
+	// (ADR-0074, issue 4840).
+	if pool != nil {
+		extra = append(extra, admissionqueue.NewMetrics(pool))
 	}
 	// The OTel instruments (ADR-0058 E8.7) come LAST, after every
 	// hand-written family, in the same scrape. No exported OTel name may

@@ -25,6 +25,9 @@ const UPGRADE_DIR = 'services/elitea-main/internal/upgrade';
 const goSources = readdirSync(join(REPO, UPGRADE_DIR))
   .filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
   .map((f) => read(`${UPGRADE_DIR}/${f}`))
+  // The two passes that log their progress are outside the package: the migrations of the projects
+  // and the steps of the conversion.
+  .concat(['services/elitea-main/cmd/elitea-migrate/migrate_flow.go', 'services/elitea-main/internal/guidswitch/engine.go'].map(read))
   .join('\n');
 const exitGo = read(`${UPGRADE_DIR}/exit.go`);
 const windowGo = read(`${UPGRADE_DIR}/window.go`);

@@ -149,6 +149,11 @@ type Config struct {
 	// stay built in when the variables are unset.
 	SSEStreamLimits executionapi.SSEStreamLimits
 
+	// GRPCStreams are the concurrent-stream limits of the private control,
+	// output and content listeners (ELITEA_RUNTIME_GRPC_*_MAX_STREAMS). A zero
+	// field keeps the built-in default.
+	GRPCStreams GRPCStreamLimits
+
 	IndexIngestDispatchEnabled bool
 	// MemoryEmbeddingModel is ELITEA_MEMORY_EMBEDDING_MODEL; empty means the
 	// operator configured none and the Rust worker serves no memory toolkit.
@@ -271,9 +276,12 @@ func ConfigFromEnv(lookup LookupEnv) (Config, error) {
 			executionapi.EnvSSEMaxStreams,
 			executionapi.EnvSSEMaxStreamsPrincipal,
 			executionapi.EnvSSEMaxStreamsProject,
+			EnvGRPCOutputMaxStreams,
+			EnvGRPCControlMaxStreams,
+			EnvGRPCContentMaxStreams,
 		} {
 			if value, ok := lookup(name); ok && value != "" {
-				return Config{}, errors.New("runtime SSE stream limits require explicit enablement")
+				return Config{}, errors.New("runtime stream limits require explicit enablement")
 			}
 		}
 		if value, _ := lookup(EgressAuditClientsEnv); strings.TrimSpace(value) != "" {
@@ -536,6 +544,9 @@ func ConfigFromEnv(lookup LookupEnv) (Config, error) {
 	// ELITEA_RUNTIME_SSE_* names itself, so they do not appear as literal
 	// lookups here.
 	if config.SSEStreamLimits, err = executionapi.SSEStreamLimitsFromEnv(lookup); err != nil {
+		return Config{}, err
+	}
+	if config.GRPCStreams, err = GRPCStreamLimitsFromEnv(lookup); err != nil {
 		return Config{}, err
 	}
 	config.ExternalConditionEgressAllowlist, _ = lookup(egress.ExternalConditionAllowlistEnv)

@@ -2095,19 +2095,36 @@ natsBootstrap:
   # The runtime command bus (docs/runtime-command-bus.md). The stream shape is
   # fixed by the contract; these are the per-route knobs.
   runtime:
-    # maxMsgs: the route's live-command capacity (1..1024). A full stream
+    # maxMsgs: the route's live-command capacity (1..1000000). A full stream
     # refuses the publish and the command waits in PostgreSQL's outbox.
+    # maxBytes: the stream's byte limit, a whole number of bytes or a number
+    # with KiB, MiB, GiB or TiB ("64MiB"; 1 MiB..1 TiB). It is RESERVED against
+    # the server's max_file_store together with the other streams, and the
+    # render refuses a sum that does not fit the bundled NATS file store.
+    # maxPending: the route's consumers' MaxAckPending (1..1000000); the
+    # reconcile edits it. maxWaiting: their MaxWaiting (1..100000), fixed at
+    # creation: raising it needs the steps in NATS.md ("Raising MaxWaiting").
+    # The defaults are the values the stack always ran with.
     # maxAge: a safety net that removes only commands PostgreSQL has already
     # expired — the route's longest execution deadline plus margin.
     # elitea-main refuses to start when maxAge is below its deadline + 2h.
     validate:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "3h"     # validation deadline 1m
     agent:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "26h"    # agent and tool-run deadline 24h
     index:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "26h"    # index ingest deadline 24h
     # ELITEA_RT_V1_DEADLETTER: how long a poison command's record is kept.
     deadLetterTtl: "168h"
@@ -2444,6 +2461,27 @@ upgrade:
   # namespace (an object store, for example) has that label too: name it here.
   # The pods of a Deployment named here are not counted as writers either.
   exempt: []
+  # Where the upgrade pods run. Each one that is left empty takes elitea-main's
+  # value (main.nodeSelector, main.tolerations, main.priorityClassName), so the
+  # defaults change nothing. Set them when the job must not depend on the node
+  # pool of the servers it stops: the upgrade runs for as long as the window
+  # (about two hours for a large installation), and a node of a managed
+  # cluster can be replaced or drained in that time. The pod is then started
+  # again on another node and the run goes on from its record; give the job a
+  # pool that is not scaled down, or a priorityClassName that the cluster does
+  # not evict first.
+  nodeSelector: {}
+  tolerations: []
+  priorityClassName: ""
+  # Whether the start steps and the open step compare the image of each
+  # Deployment with the image of the new manifest before they start it. The
+  # comparison tolerates another registry or path in front of the last segment
+  # of the name, and a digest after the tag. Turn it off (false) only when
+  # something else rewrites the image address in a way that no longer matches
+  # (a registry mirror, a digest pin, an admission webhook) AND you have checked
+  # by hand that every Deployment of the release shows the new release. With it
+  # off a Deployment of the old version can start on the converted database.
+  verifyImages: true
   # The resources of every upgrade workload (the container "elitea-upgrade").
   # The conversion runs 8 units at once, the object copy runs 32 workers, and the
   # self-check starts a whole elitea-main, so this is not the size of the old
@@ -4995,6 +5033,20 @@ main:
       maxStreams: 256
       maxStreamsPerPrincipal: 16
       maxStreamsPerProject: 128
+
+    # Concurrent HTTP/2 streams per connection on the three private listeners
+    # (1..256). A worker keeps one connection per listener and streams one run
+    # per Output stream, so Output must cover its delivery cap
+    # (worker.runtime.limits.delivery_max_concurrency, 32); the render refuses
+    # a delivery cap above it, and the worker refuses it at start. A stream
+    # still open when its connection reaches its age (30 minutes) is not cut:
+    # the connection gets GOAWAY and new calls use a new one. Together the
+    # three limits may hold at most a quarter of main.resources.requests.memory
+    # (each stream can hold one 64 KiB frame).
+    grpc:
+      outputMaxStreams: 32
+      controlMaxStreams: 32
+      contentMaxStreams: 16
 
     # The four agent turn routes — the chat send path.
     agentExecutionDispatch:
@@ -8637,6 +8689,24 @@ vector:
   # model either engine embeds with must be listed too.
   # Example: ["text-embedding-3-small:1536", "bge-m3:1024"]
   allowedSpaces: []
+
+  # Request and concurrency bounds of elitea-vector (ADR-0077). They protect
+  # the pod's memory limit: one upsert batch needs a small multiple of its
+  # own size while it is converted and sent to Qdrant.
+  limits:
+    # ELITEA_VECTOR_MAX_MESSAGE_BYTES: the largest request message the server
+    # decodes, which bounds one upsert batch (1 to 67108864; default 16 MiB).
+    # The Rust clients split their batches below 8 MiB. A larger message is
+    # refused and the error names this limit.
+    maxMessageBytes: 16777216
+    # ELITEA_VECTOR_MAX_PARALLEL_UPSERTS: upsert batches worked on at once per
+    # replica (1 to 1024). Another batch waits up to 10 seconds for its turn
+    # and is then refused with RESOURCE_EXHAUSTED, which the caller retries.
+    maxParallelUpserts: 8
+  # TOKIO_WORKER_THREADS of the pod: the threads of the async runtime. 0 (the
+  # default) leaves it to the runtime, which uses the number of CPUs the
+  # container sees; set it when the CPU limit is much lower than the node.
+  workerThreads: 0
 
   collection:
     # Applied when elitea-vector creates a collection on demand. Keep it at or

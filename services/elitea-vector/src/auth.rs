@@ -17,10 +17,12 @@
 //!   **Bounded revocation lag.** elitea-main reads revocation on every
 //!   introspection call, but this service answers repeat calls from the
 //!   cache, so a revoked token keeps working here for at most the cache
-//!   cap: [`WORKER_CLAIM_CAP_SECONDS`] (5 s) for a worker claim token,
-//!   [`DEFAULT_MAX_TTL_SECONDS`] (60 s) for an engine callback token by
-//!   default, and never more than [`HARD_MAX_TTL_SECONDS`] (300 s) whatever
-//!   is configured. A refusal is cached for at most
+//!   cap: [`WORKER_CLAIM_CAP_SECONDS`] (5 s) for a worker claim token and for
+//!   an engine callback token that carries the right of a person (its
+//!   principal is `user:<GUID>`),
+//!   [`DEFAULT_MAX_TTL_SECONDS`] (60 s) by default for any other engine
+//!   callback token (the platform's own, whose principal is a service), and
+//!   never more than [`HARD_MAX_TTL_SECONDS`] (300 s) whatever is configured. A refusal is cached for at most
 //!   [`NEGATIVE_TTL_SECONDS`] (5 s).
 //! * **Administrator.** No token, and a client certificate whose identity
 //!   ([`crate::identity`]) is in the administrator list (elitea-main). This
@@ -724,6 +726,14 @@ pub fn grant_from_response(response: &pb::IntrospectTokenResponse, now: i64) -> 
     })
 }
 
+/// Whether a token carries a right that can be withdrawn while the token is
+/// still unexpired: a worker claim, or a callback token minted for a person
+/// (principal `user:<GUID>`). The platform's own token (principal
+/// `service:...`) is stateless and carries no person's right.
+fn carries_a_right(grant: &TokenGrant) -> bool {
+    grant.kind == pb::TokenKind::WorkerClaim || grant.principal.starts_with("user:")
+}
+
 struct CacheEntry {
     grant: Option<TokenGrant>,
     valid_until: i64,
@@ -735,10 +745,12 @@ pub struct CachePolicy {
     /// The longest an admitted answer is kept, whatever the token's expiry.
     /// Never more than [`HARD_MAX_TTL_SECONDS`].
     pub max_ttl_seconds: i64,
-    /// The longest an admitted worker claim token is kept. A claim token is
+    /// The longest an admitted token that carries a right is kept: a worker
+    /// claim token, and an engine callback token of a person. A claim token is
     /// revoked by its claim settling, being cancelled or being lost, which
-    /// its expiry does not show, so this bounds how long a revoked one still
-    /// works here. It never exceeds `max_ttl_seconds` or
+    /// its expiry does not show, and a person's callback token by its row
+    /// being revoked or the person leaving the project, so this bounds how
+    /// long a revoked one still works here. It never exceeds `max_ttl_seconds` or
     /// [`WORKER_CLAIM_CAP_SECONDS`].
     pub worker_claim_max_ttl_seconds: i64,
     /// How long a refusal is kept. Refusals are cached only briefly (at most
@@ -847,7 +859,7 @@ impl CachingIntrospector {
     fn valid_until(&self, grant: Option<&TokenGrant>, now: i64) -> i64 {
         match grant {
             Some(grant) => {
-                let ttl = if grant.kind == pb::TokenKind::WorkerClaim {
+                let ttl = if carries_a_right(grant) {
                     self.policy
                         .worker_claim_max_ttl_seconds
                         .min(self.policy.max_ttl_seconds)
@@ -1130,6 +1142,14 @@ mod tests {
                 ToolkitId::from_test_number(9),
             ],
             conversation_unbound: false,
+        }
+    }
+
+    /// A callback token of the platform itself: no person's right.
+    fn service_grant(project_id: u128, expires_at_unix: i64) -> TokenGrant {
+        TokenGrant {
+            principal: "service:elitea-main".to_owned(),
+            ..grant(project_id, expires_at_unix)
         }
     }
 
@@ -1517,7 +1537,7 @@ mod tests {
     async fn an_over_long_configured_cap_still_cannot_exceed_the_hard_maximum() {
         let inner = Arc::new(Counting {
             calls: AtomicUsize::new(0),
-            answer: Some(grant(7, 1_000_000)),
+            answer: Some(service_grant(7, 1_000_000)),
         });
         let now = Arc::new(AtomicI64::new(1_000));
         let policy = CachePolicy {
@@ -1535,10 +1555,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_callback_token_is_cached_for_the_default_minute() {
+    async fn a_callback_token_that_carries_a_persons_right_is_rechecked_after_five_seconds() {
         let inner = Arc::new(Counting {
             calls: AtomicUsize::new(0),
             answer: Some(grant(7, 100_000)),
+        });
+        let now = Arc::new(AtomicI64::new(1_000));
+        // The configured maximum is the default minute: only the right
+        // bound can cut the cache to five seconds.
+        let cache = CachingIntrospector::new(inner.clone(), CachePolicy::default(), clock(&now));
+        cache.introspect("t").await.expect("ok");
+        now.store(1_004, Ordering::SeqCst);
+        cache.introspect("t").await.expect("ok");
+        assert_eq!(inner.calls.load(Ordering::SeqCst), 1);
+        now.store(1_005, Ordering::SeqCst);
+        cache.introspect("t").await.expect("ok");
+        assert_eq!(inner.calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_callback_token_without_a_person_is_cached_for_the_default_minute() {
+        let inner = Arc::new(Counting {
+            calls: AtomicUsize::new(0),
+            answer: Some(service_grant(7, 100_000)),
         });
         let now = Arc::new(AtomicI64::new(1_000));
         let cache = CachingIntrospector::new(inner.clone(), CachePolicy::default(), clock(&now));
@@ -1796,7 +1835,7 @@ mod tests {
     async fn cache_lifetime_is_capped() {
         let inner = Arc::new(Counting {
             calls: AtomicUsize::new(0),
-            answer: Some(grant(7, 100_000)),
+            answer: Some(service_grant(7, 100_000)),
         });
         let now = Arc::new(AtomicI64::new(1_000));
         let policy = CachePolicy {
