@@ -281,6 +281,18 @@ updates:
       # each one scans a lockfile that holds xberg.
       - dependency-name: xberg
         versions: [">= 1.4.0"]
+      # tree-sitter-swift 0.7.5 and later (measured 2026-12-31 on the nightly
+      # PR #4997 by running libs/rust/code-parsers' kotlin_swift_golden against
+      # 0.7.4, .5, .6, .7 and .8: only 0.7.4 passes). The grammar no longer
+      # puts `try` inside a call, so the range of `try JSONDecoder().decode(..)`
+      # starts at the callee (column 19) instead of at `try` (column 15) in
+      # every Swift `calls` relationship the Inventory and DeepWiki indexes
+      # store. Lift when the golden is regenerated on purpose with a decision
+      # on those stored ranges (a re-index of Swift repositories), and drop
+      # the `=0.7.4` pin of libs/rust/code-parsers with it. Same ignore in
+      # the three cargo entries that scan a lockfile holding the grammar.
+      - dependency-name: tree-sitter-swift
+        versions: [">= 0.7.5"]
       # desktop-control's Linux backend shares zbus with the vendored
       # agent-desktop-linux, which pins `=5.19.0`. Lift with its re-vendor.
       - dependency-name: zbus
@@ -364,6 +376,9 @@ updates:
       # xberg 1.4.0 and later: see the first cargo entry above.
       - dependency-name: xberg
         versions: [">= 1.4.0"]
+      # tree-sitter-swift 0.7.5 and later: see the first cargo entry above.
+      - dependency-name: tree-sitter-swift
+        versions: [">= 0.7.5"]
       # adk 3.0.0 is not taken (see the first cargo entry): the engines'
       # registry adk-* must be the same version as libs/rust/adk-gateway's
       # adk-core, which stays on the patched 2.3.0 line until the re-vendor.
@@ -445,6 +460,9 @@ updates:
       # xberg 1.4.0 and later: see the first cargo entry above.
       - dependency-name: xberg
         versions: [">= 1.4.0"]
+      # tree-sitter-swift 0.7.5 and later: see the first cargo entry above.
+      - dependency-name: tree-sitter-swift
+        versions: [">= 0.7.5"]
       # adk-agent, adk-runner and adk-sandbox are patched copies in
       # libs/rust/vendor applied through [patch.crates-io]; Dependabot cannot
       # move a path crate, so a bump of their pins resolves the unpatched
