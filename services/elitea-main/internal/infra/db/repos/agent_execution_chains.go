@@ -117,3 +117,24 @@ WHERE id = $1`
 	}
 	return nil
 }
+
+// markStepLimitAnswered writes step_limit_answered on a response: set when
+// the run's last permitted step was an answer without tools (#4929), removed
+// when it was not (an output-limit continuation reuses the response). The
+// web shows a note under a reply that has it.
+func markStepLimitAnswered(ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, answered bool) error {
+	statement := `
+UPDATE chat_message_group
+SET meta = meta - 'step_limit_answered'
+WHERE id = $1 AND meta ? 'step_limit_answered'`
+	if answered {
+		statement = `
+UPDATE chat_message_group
+SET meta = COALESCE(meta, '{}'::jsonb) || '{"step_limit_answered": true}'::jsonb
+WHERE id = $1`
+	}
+	if _, err := tx.Exec(ctx, statement, messageGroupID); err != nil {
+		return fmt.Errorf("mark the answered step limit on the response: %w", err)
+	}
+	return nil
+}

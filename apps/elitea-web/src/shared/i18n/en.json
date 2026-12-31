@@ -5814,6 +5814,8 @@
   "workspace.chain.continued": "Continued automatically ({{n}})",
   "features.chatMessages.continuedAutomatically": "Continued automatically",
   "features.chatMessages.stepLimitReached": "The run stopped at its step limit. When the unattended grant allows it, the run continues automatically in a new turn.",
+  "features.chatMessages.stepLimitAnswered": "This agent used all its steps, so the answer may be incomplete.",
+  "features.chatMessages.stepLimitAnsweredEdit": "You can raise the step limit under Advanced in the agent's settings.",
   "unattended.refused.categoryWithheld": "The tool {{tool}} is in a category that the platform keeps out of grants.",
   "unattended.refused.chainNotFound": "The run chain of this grant does not exist.",
   "unattended.refused.disabled": "An administrator turned off unattended grants.",

@@ -6530,6 +6530,8 @@
   "workspace.chain.continued": "הריצה המשיכה אוטומטית ({{n}})",
   "features.chatMessages.continuedAutomatically": "המשיך אוטומטית",
   "features.chatMessages.stepLimitReached": "הריצה נעצרה במגבלת השלבים שלה. כשההרשאה לריצה ללא השגחה מתירה זאת, הריצה ממשיכה אוטומטית בסבב חדש.",
+  "features.chatMessages.stepLimitAnswered": "הסוכן הזה ניצל את כל השלבים שלו, ולכן ייתכן שהתשובה אינה שלמה.",
+  "features.chatMessages.stepLimitAnsweredEdit": "אפשר להגדיל את מגבלת השלבים תחת \"מתקדם\" בהגדרות הסוכן.",
   "unattended.refused.categoryWithheld": "הכלי {{tool}} נמצא בקטגוריה שהפלטפורמה מוציאה מההרשאות.",
   "unattended.refused.chainNotFound": "שרשרת הריצות של ההרשאה הזו אינה קיימת.",
   "unattended.refused.disabled": "מנהל מערכת כיבה הרשאות לריצה ללא השגחה.",

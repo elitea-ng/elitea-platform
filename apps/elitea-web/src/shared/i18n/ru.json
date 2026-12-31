@@ -6530,6 +6530,8 @@
   "workspace.chain.continued": "Продолжено автоматически ({{n}})",
   "features.chatMessages.continuedAutomatically": "Продолжено автоматически",
   "features.chatMessages.stepLimitReached": "Запуск остановился на лимите шагов. Если автономное разрешение это допускает, запуск продолжится автоматически в новом ходе.",
+  "features.chatMessages.stepLimitAnswered": "Этот агент использовал все свои шаги, поэтому ответ может быть неполным.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Лимит шагов можно увеличить в разделе «Дополнительно» в настройках агента.",
   "unattended.refused.categoryWithheld": "Инструмент {{tool}} относится к категории, которую платформа не включает в разрешения.",
   "unattended.refused.chainNotFound": "Цепочки запусков для этого разрешения не существует.",
   "unattended.refused.disabled": "Администратор отключил автономные разрешения.",

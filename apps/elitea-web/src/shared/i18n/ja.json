@@ -6533,6 +6533,8 @@
   "workspace.chain.continued": "自動で続行しました ({{n}})",
   "features.chatMessages.continuedAutomatically": "自動で続行しました",
   "features.chatMessages.stepLimitReached": "実行がステップ数の上限で停止しました。無人実行の許可で認められている場合、実行は新しいターンで自動的に続行されます。",
+  "features.chatMessages.stepLimitAnswered": "このエージェントはすべてのステップを使い切ったため、回答が不完全な可能性があります。",
+  "features.chatMessages.stepLimitAnsweredEdit": "ステップ数の上限は、エージェントの設定の「詳細設定」で引き上げられます。",
   "unattended.refused.categoryWithheld": "ツール {{tool}} は、プラットフォームが許可の対象外としているカテゴリに属しています。",
   "unattended.refused.chainNotFound": "この許可の実行チェーンが存在しません。",
   "unattended.refused.disabled": "管理者が無人実行の許可をオフにしています。",

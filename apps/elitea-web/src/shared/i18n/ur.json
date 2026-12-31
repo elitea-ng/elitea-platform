@@ -6533,6 +6533,8 @@
   "workspace.chain.continued": "خود بخود جاری رکھا گیا ({{n}})",
   "features.chatMessages.continuedAutomatically": "خود بخود جاری رکھا گیا",
   "features.chatMessages.stepLimitReached": "رن اپنی مراحل کی حد پر رک گیا۔ جب بلا نگرانی اجازت اس کی اجازت دے تو رن نئے ٹرن میں خود بخود جاری رہتا ہے۔",
+  "features.chatMessages.stepLimitAnswered": "اس ایجنٹ نے اپنے تمام مراحل استعمال کر لیے، اس لیے جواب نامکمل ہو سکتا ہے۔",
+  "features.chatMessages.stepLimitAnsweredEdit": "آپ ایجنٹ کی ترتیبات میں «اعلیٰ» کے تحت مراحل کی حد بڑھا سکتے ہیں۔",
   "unattended.refused.categoryWithheld": "ٹول {{tool}} ایسے زمرے میں ہے جسے پلیٹ فارم اجازتوں سے باہر رکھتا ہے۔",
   "unattended.refused.chainNotFound": "اس اجازت کی رن چین موجود نہیں۔",
   "unattended.refused.disabled": "ایڈمنسٹریٹر نے بلا نگرانی اجازتیں بند کر دی ہیں۔",

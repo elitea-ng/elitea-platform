@@ -6533,6 +6533,8 @@
   "workspace.chain.continued": "Продовжено автоматично ({{n}})",
   "features.chatMessages.continuedAutomatically": "Продовжено автоматично",
   "features.chatMessages.stepLimitReached": "Запуск зупинився на ліміті кроків. Якщо автономний дозвіл це допускає, запуск автоматично продовжується в новому ході.",
+  "features.chatMessages.stepLimitAnswered": "Цей агент використав усі свої кроки, тому відповідь може бути неповною.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Ліміт кроків можна збільшити в розділі «Додатково» в налаштуваннях агента.",
   "unattended.refused.categoryWithheld": "Інструмент {{tool}} належить до категорії, яку платформа виключає з дозволів.",
   "unattended.refused.chainNotFound": "Ланцюга запусків для цього дозволу не існує.",
   "unattended.refused.disabled": "Адміністратор вимкнув автономні дозволи.",

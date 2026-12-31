@@ -6530,6 +6530,8 @@
   "workspace.chain.continued": "已自动继续（{{n}}）",
   "features.chatMessages.continuedAutomatically": "已自动继续",
   "features.chatMessages.stepLimitReached": "运行在步数上限处停止。若无人值守授权允许，运行会在新的轮次中自动继续。",
+  "features.chatMessages.stepLimitAnswered": "该智能体已用完所有步骤，因此答案可能不完整。",
+  "features.chatMessages.stepLimitAnsweredEdit": "你可以在智能体设置的“高级”中提高步骤上限。",
   "unattended.refused.categoryWithheld": "工具 {{tool}} 属于平台不允许授权的类别。",
   "unattended.refused.chainNotFound": "此授权的运行链不存在。",
   "unattended.refused.disabled": "管理员已关闭无人值守授权。",

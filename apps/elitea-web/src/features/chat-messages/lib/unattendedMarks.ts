@@ -17,6 +17,8 @@ export interface UnattendedMarks {
   readonly continuedAutomatically?: true;
   readonly continuationIndex?: number;
   readonly stepLimitReached?: true;
+  /** `meta.step_limit_answered` (#4929): the last permitted step was an answer without tools. */
+  readonly stepLimitAnswered?: true;
   /** `meta.external_wait_resumes` (ADR-0045 Amendment 1): how each "wait for CI" of the response ended, in order. */
   readonly externalWaitResumes?: readonly ExternalWaitResume[];
   readonly runBrief?: RunBriefView;
@@ -43,6 +45,7 @@ export function unattendedMarksOf(meta: unknown): UnattendedMarks {
     ...(meta['continued_automatically'] === true ? { continuedAutomatically: true } : {}),
     ...(meta['continued_automatically'] === true && typeof index === 'number' && Number.isInteger(index) && index > 0 ? { continuationIndex: index } : {}),
     ...(meta['step_limit_reached'] === true ? { stepLimitReached: true } : {}),
+    ...(meta['step_limit_answered'] === true ? { stepLimitAnswered: true } : {}),
     ...(externalWaitResumes.length === 0 ? {} : { externalWaitResumes }),
     ...(runBrief === undefined ? {} : { runBrief }),
     ...(goalCheck === undefined ? {} : { goalCheck }),
@@ -55,4 +58,9 @@ export function unattendedMarksOf(meta: unknown): UnattendedMarks {
 /** True when the answer stopped at its step limit: the stored mark, or the live final frame's metadata. */
 export function stoppedAtStepLimit(message: Pick<ChatMessage, 'stepLimitReached' | 'responseMetadata'>): boolean {
   return message.stepLimitReached === true || message.responseMetadata?.['step_limit_reached'] === true;
+}
+
+/** True when the run used all its steps and the answer was asked for without tools (#4929): the stored mark, or the live final frame. */
+export function answeredAtStepLimit(message: Pick<ChatMessage, 'stepLimitAnswered' | 'responseMetadata'>): boolean {
+  return message.stepLimitAnswered === true || message.responseMetadata?.['step_limit_answered'] === true;
 }

@@ -6530,6 +6530,8 @@
   "workspace.chain.continued": "استُؤنف تلقائيًا ({{n}})",
   "features.chatMessages.continuedAutomatically": "استُؤنف تلقائيًا",
   "features.chatMessages.stepLimitReached": "توقف التشغيل عند حد الخطوات. وعندما يسمح المنح دون إشراف بذلك، يتابع التشغيل تلقائيًا في دور جديد.",
+  "features.chatMessages.stepLimitAnswered": "استخدم هذا الوكيل جميع خطواته، لذا قد تكون الإجابة غير كاملة.",
+  "features.chatMessages.stepLimitAnsweredEdit": "يمكنك رفع حد الخطوات ضمن «متقدم» في إعدادات الوكيل.",
   "unattended.refused.categoryWithheld": "الأداة {{tool}} في فئة تُبقيها المنصة خارج المنح.",
   "unattended.refused.chainNotFound": "سلسلة التشغيل الخاصة بهذا المنح غير موجودة.",
   "unattended.refused.disabled": "أوقف مسؤول المنح دون إشراف.",

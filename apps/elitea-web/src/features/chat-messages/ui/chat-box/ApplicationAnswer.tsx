@@ -41,7 +41,8 @@ import { calledToolsOf, skippedCapabilitiesOf, withoutUncalledTools } from '../.
 import { AnswerSources } from './AnswerSources';
 import { GroundingIndicator } from './GroundingIndicator';
 import { AnswerMarkers, StepLimitNotice } from './UnattendedMarkers';
-import { stoppedAtStepLimit } from '../../lib/unattendedMarks';
+import { answeredAtStepLimit, stoppedAtStepLimit } from '../../lib/unattendedMarks';
+import { StepLimitAnsweredNotice } from './StepLimitAnsweredNotice';
 import { appliedSkillActions, appliedSkillNames } from '../../lib/appliedSkills';
 import { groundingOf } from '../../lib/grounding';
 import { ApplicationAnswerActions } from './ApplicationAnswerActions';
@@ -354,6 +355,7 @@ export function ApplicationAnswer({
       {!isProcessing && <AnswerSources answer={answer.content} toolActions={toolActions} />}
       {!isProcessing && grounding && <GroundingIndicator grounding={grounding} answer={answer.content} />}
       {!isProcessing && stoppedAtStepLimit(answer) && <StepLimitNotice />}
+      {!isProcessing && answeredAtStepLimit(answer) && <StepLimitAnsweredNotice projectId={feedbackProjectId} />}
       {!isProcessing && <GoalCheckNotice check={answer.goalCheck} />}
 
       {shouldRenderAnswerBlock && (

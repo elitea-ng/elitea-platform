@@ -6533,6 +6533,8 @@
   "workspace.chain.continued": "Kontynuowano automatycznie ({{n}})",
   "features.chatMessages.continuedAutomatically": "Kontynuowano automatycznie",
   "features.chatMessages.stepLimitReached": "Uruchomienie zatrzymało się na limicie kroków. Jeśli zezwolenie na pracę bez nadzoru na to pozwala, uruchomienie jest automatycznie kontynuowane w nowej turze.",
+  "features.chatMessages.stepLimitAnswered": "Ten agent wykorzystał wszystkie swoje kroki, więc odpowiedź może być niepełna.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Limit kroków możesz zwiększyć w sekcji „Zaawansowane” w ustawieniach agenta.",
   "unattended.refused.categoryWithheld": "Narzędzie {{tool}} należy do kategorii, którą platforma wyklucza z zezwoleń.",
   "unattended.refused.chainNotFound": "Łańcuch uruchomień tego zezwolenia nie istnieje.",
   "unattended.refused.disabled": "Administrator wyłączył zezwolenia na pracę bez nadzoru.",

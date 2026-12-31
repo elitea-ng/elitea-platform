@@ -6530,6 +6530,8 @@
   "workspace.chain.continued": "Continuada automáticamente ({{n}})",
   "features.chatMessages.continuedAutomatically": "Continuada automáticamente",
   "features.chatMessages.stepLimitReached": "La ejecución se detuvo en su límite de pasos. Cuando la autorización desatendida lo permite, la ejecución continúa automáticamente en un turno nuevo.",
+  "features.chatMessages.stepLimitAnswered": "Este agente usó todos sus pasos, por lo que la respuesta puede estar incompleta.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Puedes subir el límite de pasos en «Avanzado», en los ajustes del agente.",
   "unattended.refused.categoryWithheld": "La herramienta {{tool}} está en una categoría que la plataforma excluye de las autorizaciones.",
   "unattended.refused.chainNotFound": "La cadena de ejecuciones de esta autorización no existe.",
   "unattended.refused.disabled": "Un administrador desactivó las autorizaciones desatendidas.",

@@ -6530,6 +6530,8 @@
   "workspace.chain.continued": "Poursuivi automatiquement ({{n}})",
   "features.chatMessages.continuedAutomatically": "Poursuivi automatiquement",
   "features.chatMessages.stepLimitReached": "L’exécution s’est arrêtée à sa limite d’étapes. Lorsque l’autorisation sans surveillance le permet, l’exécution se poursuit automatiquement dans un nouveau tour.",
+  "features.chatMessages.stepLimitAnswered": "Cet agent a utilisé toutes ses étapes, la réponse peut donc être incomplète.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Vous pouvez augmenter la limite d'étapes dans « Avancé », dans les paramètres de l'agent.",
   "unattended.refused.categoryWithheld": "L’outil {{tool}} appartient à une catégorie que la plateforme exclut des autorisations.",
   "unattended.refused.chainNotFound": "La chaîne d’exécution de cette autorisation n’existe pas.",
   "unattended.refused.disabled": "Un administrateur a désactivé les autorisations sans surveillance.",

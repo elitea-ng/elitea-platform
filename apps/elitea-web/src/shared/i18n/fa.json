@@ -6530,6 +6530,8 @@
   "workspace.chain.continued": "به‌صورت خودکار ادامه یافت ({{n}})",
   "features.chatMessages.continuedAutomatically": "به‌صورت خودکار ادامه یافت",
   "features.chatMessages.stepLimitReached": "اجرا در حد گام خود متوقف شد. وقتی اعطای بدون نظارت اجازه دهد، اجرا به‌صورت خودکار در یک نوبت جدید ادامه می‌یابد.",
+  "features.chatMessages.stepLimitAnswered": "این عامل همه‌ی گام‌های خود را مصرف کرد، پس ممکن است پاسخ ناقص باشد.",
+  "features.chatMessages.stepLimitAnsweredEdit": "می‌توانید حد گام‌ها را در بخش «پیشرفته» تنظیمات عامل افزایش دهید.",
   "unattended.refused.categoryWithheld": "ابزار {{tool}} در دسته‌ای است که سکو آن را از اعطاها بیرون نگه می‌دارد.",
   "unattended.refused.chainNotFound": "زنجیره اجرای این اعطا وجود ندارد.",
   "unattended.refused.disabled": "مدیر اعطاهای بدون نظارت را خاموش کرده است.",
