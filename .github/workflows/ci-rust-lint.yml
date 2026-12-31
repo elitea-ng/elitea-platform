@@ -155,7 +155,7 @@ jobs:
       # lint of an image set.
       - name: Lint the worker's benches
         if: matrix.benches
-        run: cargo clippy --locked --benches --features graph-shaping-bench,node-settings-bench -- -D warnings
+        run: cargo clippy --locked --benches --features graph-shaping-bench,node-settings-bench,stream-merge-bench -- -D warnings
 
       # rustdoc, deny warnings: the `cargo doc` each test workflow used to run in
       # its heavy job, here beside Clippy so a broken doc link fails in minutes.
