@@ -660,6 +660,7 @@ impl PreparedOutputSpool {
         }
         // A close failure cannot revoke the already applied durable ACK.
         let _ignored = session.io.close().await;
+        session.remove_settled_spool().await;
         Ok(pending.into_acked())
     }
 
@@ -974,6 +975,42 @@ impl<S: OutputStreamIo> OutputSession<S> {
                     "the output gRPC stream closed before its bound ACK",
                 )),
             }
+        }
+    }
+
+    /// Remove the execution's spool directory once its terminal frame is
+    /// acknowledged and the directory is empty (#4899). Every finished
+    /// execution used to leave an empty directory (and an inode) in the spool
+    /// root, which a cutover preflight reads as a root that is not empty.
+    ///
+    /// Called when the session ends, never while frames are still being
+    /// replayed: a session whose terminal is not acknowledged keeps its
+    /// directory, and so does one that still holds a frame or a retired
+    /// record ([`EncryptedOutputSpool::remove_if_empty`] checks both). The
+    /// removal is housekeeping: a refusal or an error is logged and never
+    /// fails the run, whose terminal is already acknowledged.
+    async fn remove_settled_spool(&mut self) {
+        if !self.terminal_committed || !self.state.terminal_settled() {
+            return;
+        }
+        let Some(spool) = self.spool.take() else {
+            return;
+        };
+        match tokio::task::spawn_blocking(move || spool.remove_if_empty()).await {
+            Ok(Ok(true)) => {}
+            Ok(Ok(false)) => tracing::warn!(
+                event = "output_spool_not_removed",
+                "the settled execution's output spool still holds an entry and was kept"
+            ),
+            Ok(Err(error)) => tracing::warn!(
+                event = "output_spool_removal_failed",
+                error = %error,
+                "the settled execution's empty output spool could not be removed"
+            ),
+            Err(_) => tracing::warn!(
+                event = "output_spool_removal_failed",
+                "the output spool removal task did not complete"
+            ),
         }
     }
 
@@ -1724,6 +1761,7 @@ where
             }
         }
         let _ignored = inner.io.close().await;
+        inner.remove_settled_spool().await;
     });
     OutputGrpcSession {
         commands,
@@ -4446,5 +4484,153 @@ pub(crate) mod tests {
         let mut invalid = config();
         invalid.stream_deadline = Duration::from_secs(3_601);
         assert!(invalid.validate().is_err());
+    }
+    /// The spool of execution `execution_id` under `root`, which holds one
+    /// directory per execution.
+    fn spool_of(root: &Path, execution_id: &str) -> EncryptedOutputSpool {
+        if !root.exists() {
+            fs::create_dir(root).expect("spool root");
+            fs::set_permissions(root, fs::Permissions::from_mode(0o700)).expect("private root");
+        }
+        let root = fs::canonicalize(root).expect("canonical spool root");
+        let binding = ExecutionSpoolBinding::new(&ExecutionSpoolIdentity {
+            tenant_id: "tenant-1".to_owned(),
+            resource_project_id: "resource-1".to_owned(),
+            projection_project_id: "projection-1".to_owned(),
+            command_id: "command-1".to_owned(),
+            execution_id: execution_id.to_owned(),
+            generation: 1,
+            producer_id: "worker-1".to_owned(),
+        })
+        .expect("binding");
+        EncryptedOutputSpool::open(
+            &root,
+            &SpoolMasterKey::new([7; 32]),
+            &binding,
+            SpoolLimits {
+                max_frames: 2,
+                max_encrypted_bytes: 2_176,
+                max_frame_bytes: 1_024,
+            },
+        )
+        .expect("spool")
+    }
+
+    fn directories_in(root: &Path) -> usize {
+        fs::read_dir(root).expect("spool root").count()
+    }
+
+    /// One execution through the live actor: its terminal is acknowledged (or
+    /// not) and the session closes, as `finish_terminal` closes it.
+    async fn run_terminal_through_actor(root: &Path, execution_id: &str, acknowledge: bool) {
+        let verified = verified_agent_command("signed_command_output_session");
+        let terminal = terminal_frame();
+        let mut script = VecDeque::from([Ok(Some(bootstrap()))]);
+        script.push_back(if acknowledge {
+            Ok(Some(bound_ack(&terminal)))
+        } else {
+            Ok(None)
+        });
+        let io = FakeStream {
+            acknowledgements: script,
+            writes: Vec::new(),
+            closed: false,
+        };
+        let settings = config();
+        let inner = OutputSession::open(io, spool_of(root, execution_id), settings.clone())
+            .await
+            .expect("output session");
+        let mut output = spawn_output_actor(inner, settings.max_frame_bytes);
+        let sent = output.send_terminal(&verified, terminal).await;
+        assert_eq!(sent.is_ok(), acknowledge);
+        output.close().await.expect("closed session");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_acknowledged_terminal_leaves_no_directory_and_an_unacknowledged_one_keeps_it() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let root = temp.path().join("root");
+        run_terminal_through_actor(&root, "settled", true).await;
+        assert_eq!(
+            directories_in(&root),
+            0,
+            "the settled execution's directory"
+        );
+
+        run_terminal_through_actor(&root, "unacknowledged", false).await;
+        assert_eq!(
+            directories_in(&root),
+            1,
+            "the unacknowledged terminal stays"
+        );
+        let pending = spool_of(&root, "unacknowledged")
+            .pending()
+            .expect("kept spool");
+        assert_eq!(pending.len(), 1, "its frame is still replayable");
+
+        // A progress frame acknowledged is not a settlement: the empty
+        // directory of a run that goes on is kept.
+        let io = FakeStream {
+            acknowledgements: VecDeque::from([
+                Ok(Some(bootstrap())),
+                Ok(Some(bound_ack(&frame(1, false)))),
+            ]),
+            writes: Vec::new(),
+            closed: false,
+        };
+        let settings = config();
+        let inner = OutputSession::open(io, spool_of(&root, "running"), settings.clone())
+            .await
+            .expect("output session");
+        let mut output = spawn_output_actor(inner, settings.max_frame_bytes);
+        output.send(&frame(1, false)).await.expect("progress");
+        output.close().await.expect("closed session");
+        assert_eq!(
+            directories_in(&root),
+            2,
+            "the running execution keeps its directory"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_hundred_settled_executions_leave_no_directory() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let root = temp.path().join("root");
+        for index in 0..100 {
+            run_terminal_through_actor(&root, &format!("execution-{index}"), true).await;
+        }
+        assert_eq!(directories_in(&root), 0);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_restored_terminal_replay_removes_the_directory_when_acknowledged() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let root = temp.path().join("root");
+        let verified = verified_agent_command("signed_command_output_session");
+        let terminal = terminal_frame();
+        let mut prepared = PreparedOutputSpool::prepare(spool_of(&root, "restored"), config())
+            .expect("prepared spool");
+        prepared
+            .persist(terminal.clone())
+            .expect("durable terminal");
+        drop(prepared);
+
+        let restored = PreparedOutputSpool::prepare(spool_of(&root, "restored"), config())
+            .expect("restored terminal");
+        let pending =
+            PendingTerminalSettlement::new(&verified, &terminal).expect("terminal binding");
+        let io = FakeStream {
+            acknowledgements: VecDeque::from([
+                Ok(Some(bootstrap())),
+                Ok(Some(bound_ack(&terminal))),
+            ]),
+            writes: Vec::new(),
+            closed: false,
+        };
+        restored
+            .replay_terminal_over(io, pending, terminal.sequence)
+            .await
+            .expect("durably acknowledged restored terminal");
+        assert_eq!(directories_in(&root), 0);
     }
 }
