@@ -169,6 +169,24 @@ impl<'a> SqlBuildCtx<'a> {
         }
     }
 
+    /// Whether no more declarations are stored. A caller that builds a name per
+    /// item asks first, so that it does not copy a name for a fact that is refused.
+    pub(crate) fn declarations_full(&mut self) -> bool {
+        let count = u32::try_from(self.result.fact_count()).unwrap_or(u32::MAX);
+        let (limit, full) = if count >= self.limits.max_facts_per_file {
+            (LimitHit::MaxFactsPerFile, true)
+        } else if self.est_bytes >= self.limits.max_result_bytes {
+            (LimitHit::MaxResultBytes, true)
+        } else {
+            (LimitHit::MaxResultBytes, false)
+        };
+        if full {
+            self.result.record_limit_hit(limit);
+            self.result.dropped.declarations = self.result.dropped.declarations.saturating_add(1);
+        }
+        full
+    }
+
     pub(crate) fn push_decl(&mut self, mut decl: SqlDeclaration) -> Option<u32> {
         let count = u32::try_from(self.result.fact_count()).unwrap_or(u32::MAX);
         if count >= self.limits.max_facts_per_file {
@@ -295,12 +313,11 @@ fn tree_depths(root: Node<'_>) -> (usize, usize) {
     }
 }
 
-/// Parses `input` with an active deadline via [`ParseOptions::progress_callback`] and checks
-/// logical and raw tree depths against `max_depth` and [`limits::MAX_TREE_DEPTH`].
-pub(crate) fn parse_tree_bounded(
+/// Parses `input` with `parser`, giving up once `deadline` has passed
+/// ([`SkipReason::ParseTimeout`]); no depth check.
+pub(crate) fn parse_with_deadline(
     parser: &mut Parser,
     input: &str,
-    max_depth: usize,
     deadline: Option<Instant>,
 ) -> Result<Tree, SkipReason> {
     if deadline.is_some_and(|d| Instant::now() >= d) {
@@ -324,9 +341,18 @@ pub(crate) fn parse_tree_bounded(
     if timed_out {
         return Err(SkipReason::ParseTimeout);
     }
-    let Some(tree) = tree else {
-        return Err(SkipReason::SyntaxError);
-    };
+    tree.ok_or(SkipReason::SyntaxError)
+}
+
+/// Parses `input` with an active deadline via [`parse_with_deadline`] and checks
+/// logical and raw tree depths against `max_depth` and [`limits::MAX_TREE_DEPTH`].
+pub(crate) fn parse_tree_bounded(
+    parser: &mut Parser,
+    input: &str,
+    max_depth: usize,
+    deadline: Option<Instant>,
+) -> Result<Tree, SkipReason> {
+    let tree = parse_with_deadline(parser, input, deadline)?;
     let depth_cap = max_depth.min(limits::MAX_TREE_DEPTH);
     let (raw_depth, logical_depth) = tree_depths(tree.root_node());
     if raw_depth > limits::MAX_TREE_DEPTH || logical_depth > depth_cap {
@@ -588,6 +614,43 @@ fn decode_dollar_quoted_literal(
     Some((slice_str(raw, start, end).to_owned(), start, end, map))
 }
 
+/// The character of a numeric escape of an `E'...'` string at `idx` (the
+/// backslash): `\xH` or `\xHH`, `\O`, `\OO` or `\OOO` (octal), `\uXXXX` and
+/// `\UXXXXXXXX`, and the index after it. Only a value of a character that is one
+/// byte in UTF-8 (below 128) is read from `\x` and octal: a higher value is a byte
+/// of the server encoding, which is not known here. `None` leaves the escape to the
+/// caller's generic handling.
+fn decode_pg_numeric_escape(inner_bytes: &[u8], idx: usize) -> Option<(char, usize)> {
+    let kind = *inner_bytes.get(idx + 1)?;
+    let (start, min, max, radix) = match kind {
+        b'x' | b'X' => (idx + 2, 1usize, 2usize, 16u32),
+        b'u' => (idx + 2, 4, 4, 16),
+        b'U' => (idx + 2, 8, 8, 16),
+        b'0'..=b'7' => (idx + 1, 1, 3, 8),
+        _ => return None,
+    };
+    let mut value = 0u32;
+    let mut count = 0usize;
+    while count < max {
+        let Some(d) = inner_bytes
+            .get(start + count)
+            .and_then(|&b| char::from(b).to_digit(radix))
+        else {
+            break;
+        };
+        value = value.checked_mul(radix)?.checked_add(d)?;
+        count += 1;
+    }
+    if count < min {
+        return None;
+    }
+    let ch = char::from_u32(value)?;
+    if value == 0 || (matches!(kind, b'x' | b'X' | b'0'..=b'7') && value >= 128) {
+        return None;
+    }
+    Some((ch, start + count))
+}
+
 fn decode_pg_escape_seq(
     inner: &str,
     inner_bytes: &[u8],
@@ -611,6 +674,15 @@ fn decode_pg_escape_seq(
         }
         out.push(ch);
         return idx + 2;
+    }
+    if let Some((ch, next)) = decode_pg_numeric_escape(inner_bytes, idx) {
+        if with_map {
+            for _ in 0..ch.len_utf8() {
+                map.push(inner_start + idx);
+            }
+        }
+        out.push(ch);
+        return next;
     }
     let ch_len = utf8_char_byte_len(inner_bytes[idx + 1]).min(inner_bytes.len() - idx - 1);
     let ch_str = slice_str(inner, idx + 1, idx + 1 + ch_len);
@@ -799,6 +871,9 @@ fn match_ssms_template_param(
     ))
 }
 
+/// The longest placeholder (`$(x)`, `${x}`, `{{x}}`) that is read as one.
+const MAX_PLACEHOLDER_BYTES: usize = 256;
+
 fn match_delimited_placeholder(
     input: &str,
     bytes: &[u8],
@@ -807,12 +882,15 @@ fn match_delimited_placeholder(
     lines: &LineIndex,
 ) -> Option<(Placeholder, usize)> {
     let first = bytes.get(cur).copied()?;
+    // An opener without its closer would scan to the end of the name, once per
+    // opener: a quoted name of `{{{{...` was quadratic. A placeholder is a short word.
+    let limit = end.min(cur.saturating_add(MAX_PLACEHOLDER_BYTES));
     if first == b'$' && bytes.get(cur + 1).copied() == Some(b'(') {
         let mut p = cur + 2;
-        while p < end && bytes[p] != b')' && !bytes[p].is_ascii_whitespace() {
+        while p < limit && bytes[p] != b')' && !bytes[p].is_ascii_whitespace() {
             p += 1;
         }
-        if p < end && bytes[p] == b')' {
+        if p < limit && bytes[p] == b')' {
             let name = slice_str(input, cur + 2, p);
             return Some((
                 Placeholder {
@@ -826,10 +904,10 @@ fn match_delimited_placeholder(
     }
     if first == b'$' && bytes.get(cur + 1).copied() == Some(b'{') {
         let mut p = cur + 2;
-        while p < end && bytes[p] != b'}' && bytes[p] != b'\n' {
+        while p < limit && bytes[p] != b'}' && bytes[p] != b'\n' {
             p += 1;
         }
-        if p < end && bytes[p] == b'}' {
+        if p < limit && bytes[p] == b'}' {
             let (ns, ne) = trim_ascii_range(bytes, cur + 2, p);
             let name = slice_str(input, ns, ne);
             return Some((
@@ -844,10 +922,10 @@ fn match_delimited_placeholder(
     }
     if first == b'{' && bytes.get(cur + 1).copied() == Some(b'{') {
         let mut p = cur + 2;
-        while p + 1 < end && !(bytes[p] == b'}' && bytes[p + 1] == b'}') && bytes[p] != b'\n' {
+        while p + 1 < limit && !(bytes[p] == b'}' && bytes[p + 1] == b'}') && bytes[p] != b'\n' {
             p += 1;
         }
-        if p + 1 < end && bytes[p] == b'}' && bytes[p + 1] == b'}' {
+        if p + 1 < limit && bytes[p] == b'}' && bytes[p + 1] == b'}' {
             let (ns, ne) = trim_ascii_range(bytes, cur + 2, p);
             let name = slice_str(input, ns, ne);
             return Some((

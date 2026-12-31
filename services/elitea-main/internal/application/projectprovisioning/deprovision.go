@@ -132,6 +132,37 @@ var ErrWorkspaceNotRemoved = errors.New("projectprovisioning: workspace store wa
 // those bytes again. The cleanup journal retries the purge.
 var ErrArtifactsNotRemoved = errors.New("projectprovisioning: artifact buckets were not purged")
 
+// ErrProjectContentNotRemoved reports a delete that removed the project and
+// left objects that no bucket row names: a bucket without a row, or a platform
+// scope that carries the project in its keys. The cleanup journal retries.
+var ErrProjectContentNotRemoved = errors.New("projectprovisioning: project content without a bucket row was not purged")
+
+// ErrProjectOnHold reports a delete refused because a legal hold names the
+// project (or an agent of it) and the project has keys of the encryption of
+// private files: destroying them cannot be undone, and the hold exists to keep
+// the evidence. Nothing changed. The error is a *ProjectHeldError, which names the
+// hold.
+var ErrProjectOnHold = errors.New("projectprovisioning: the project is under a legal hold; release the hold, then retry the delete")
+
+// ProjectHeldError is ErrProjectOnHold with the hold that stopped the delete.
+type ProjectHeldError struct {
+	// HoldID is the id of the hold, as the retention routes show it.
+	HoldID string
+}
+
+func (e *ProjectHeldError) Error() string {
+	return fmt.Sprintf("%s (hold %s)", ErrProjectOnHold.Error(), e.HoldID)
+}
+
+// Is makes errors.Is(err, ErrProjectOnHold) true.
+func (e *ProjectHeldError) Is(target error) bool { return target == ErrProjectOnHold }
+
+// ErrKeysNotDestroyed reports a delete that removed the project and has not
+// destroyed its keys yet: another step is not done, the keys cannot be reached,
+// or the record of the destruction could not be written. The cleanup journal
+// retries, and the step is the last one.
+var ErrKeysNotDestroyed = errors.New("projectprovisioning: the keys of the project were not destroyed")
+
 // ErrProjectIDInCleanup reports a Provision that drew a project id whose delete
 // has not finished cleaning up. The create is refused and rolled back; the id is
 // consumed and the next create draws another.
@@ -203,6 +234,21 @@ WHERE (resource_project_id = $1 OR projection_project_id = $1)
 const backupJobActiveSQL = `
 SELECT CASE WHEN to_regclass('centry.project_backup_jobs') IS NULL THEN false
   ELSE EXISTS (SELECT 1 FROM centry.project_backup_jobs WHERE (project_guid = $1 OR target_project_guid = $1) AND state IN ('queued', 'running')) END`
+
+// projectKeysSQL tells whether the project has a key of the encryption of private
+// files. to_regclass keeps the statement valid on a database that has not run
+// migration 0439.
+const projectKeysSQL = `
+SELECT CASE WHEN to_regclass('elitea_storage.project_keys') IS NULL THEN false
+  ELSE EXISTS (SELECT 1 FROM elitea_storage.project_keys WHERE project_guid = $1) END`
+
+// projectHoldSQL gives the oldest active legal hold that names the project, or one
+// of its agents. Null when there is none.
+const projectHoldSQL = `
+SELECT CASE WHEN to_regclass('elitea_runtime.legal_holds') IS NULL THEN NULL
+  ELSE (SELECT id::text FROM elitea_runtime.legal_holds
+         WHERE scope IN ('project', 'agent') AND released_at IS NULL AND project_guid = $1
+         ORDER BY created_at, id LIMIT 1) END`
 
 // DeprovisionOption adjusts one Deprovision call.
 type DeprovisionOption func(*deprovisionConfig)
@@ -287,6 +333,11 @@ type deletionCleanup struct {
 	// it puts the drop step on the row even where no replica can drop it, so
 	// the row cannot complete over the data.
 	HadVectorStore bool `json:"had_vector_store,omitempty"`
+	// HadProjectKeys is the evidence, read by the deciding transaction, that the
+	// project had keys of the encryption of private files (ADR-0063). It puts the
+	// step key_shred on the row, as the last one: the row cannot complete over a
+	// key, and a delete of a project without keys has no such step.
+	HadProjectKeys bool `json:"had_project_keys,omitempty"`
 }
 
 // cleanupStep is one idempotent journal step. note is an optional message for a
@@ -326,23 +377,119 @@ func cleanupSteps() []cleanupStep {
 // never delays the schema, and so the base list's indices
 // are stable for the code and tests that address them.
 func (p *Provisioner) cleanupSteps(cleanup *deletionCleanup) []cleanupStep {
-	if cleanup == nil {
-		return cleanupSteps()
-	}
 	steps := cleanupSteps()
+	// The content that no bucket row names (#4516), where an object store is
+	// composed. After the base list, so that its indices stay.
+	if p.content != nil {
+		steps = append(steps, projectContentStep())
+	}
+	if cleanup == nil {
+		return steps
+	}
 	// The legacy PgVector drop, when the row or this replica owes it, after
 	// the base steps and before the engines (legacy_vector_database.go).
 	if p.legacyVectorStepOwed(cleanup) {
 		steps = append(steps, legacyVectorStep())
 	}
-	return append(steps, applicationSteps(cleanup.Apps)...)
+	steps = append(steps, applicationSteps(cleanup.Apps)...)
+	// The destruction of the project keys is the last step, always: it waits for
+	// every step before it.
+	if cleanup.HadProjectKeys {
+		steps = append(steps, keyShredStep())
+	}
+	return steps
 }
+
+// keyShredRecheck is how long the key step waits before the journal asks again
+// when a step before it is not done. The other step has its own schedule; this
+// one is a planned pause, no attempt is counted.
+const keyShredRecheck = time.Minute
+
+// keyShredStep destroys the keys of the project. It is the last step of the row
+// and runs only when every other step of the row is done. runCleanup runs it only
+// while no project row has the id, as it does every step.
+func keyShredStep() cleanupStep {
+	return cleanupStep{name: StepKeyShred, notDone: ErrKeysNotDestroyed, run: cleanupKeyShred}
+}
+
+func cleanupKeyShred(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, cleanup *deletionCleanup) (string, error) {
+	if p.shredder == nil {
+		p.logger.ErrorContext(ctx, "project delete cleanup: the journal recorded keys of the project but this replica cannot destroy them; the step waits for a replica that can",
+			"project_id", projectID)
+		return "", notWiredError{app: "project key"}
+	}
+	for _, other := range p.cleanupSteps(cleanup) {
+		if other.name != StepKeyShred && !cleanup.Done[other.name] {
+			return "", plannedWait{remaining: keyShredRecheck, reason: "the step " + other.name + " is not done"}
+		}
+	}
+	destroyed, recorded, err := p.shredder.ShredProject(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if destroyed == 0 && recorded == 0 {
+		return "", nil
+	}
+	p.logger.InfoContext(ctx, "project delete: the keys of the project are destroyed",
+		"project_id", projectID, "versions", destroyed, "records_written", recorded)
+	return fmt.Sprintf("destroyed %d key version(s)", destroyed), nil
+}
+
+// FinishKeyShreds marks the destructions of keys whose settle time is over as
+// finished: no process can hold the key in memory any more. The project delete
+// reconciler calls it on every pass. It does nothing where no keys exist.
+func (p *Provisioner) FinishKeyShreds(ctx context.Context) (int, error) {
+	if p.shredder == nil {
+		return 0, nil
+	}
+	finished, err := p.shredder.FinishSettled(ctx)
+	return int(finished), err
+}
+
+// plannedWait is the outcome of a step that cannot run yet and says when to ask
+// again: a planned pause, not a failure. The step is pending, no attempt is
+// counted and no error is reported.
+type plannedWait struct {
+	remaining time.Duration
+	reason    string
+}
+
+func (e plannedWait) Error() string { return "the step waits: " + e.reason }
 
 // decisionSteps are the steps the deciding transaction performs, in the order
 // the response reports them. They are reported OK once the decision commits.
 func decisionSteps() []string {
 	return []string{StepProjectSecrets, StepSystemToken, StepSystemUser, StepProjectPermissions}
 }
+
+// projectContentStep removes the objects that the bucket rows do not name: the
+// buckets without a row (icons, avatars, agent media, skill files), and the
+// platform scopes that carry the project in their keys (run evidence, code
+// frames, sandbox packages). It lists by prefix, so it needs no row, and a
+// repeat finds only what is left. Run after the artifact step; a failure stays
+// pending in the journal and is retried like the others.
+func projectContentStep() cleanupStep {
+	return cleanupStep{name: StepProjectContent, notDone: ErrProjectContentNotRemoved, run: cleanupProjectContent}
+}
+
+func cleanupProjectContent(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, _ *deletionCleanup) (string, error) {
+	if p.content == nil {
+		return "skipped: no object store is composed on this replica", nil
+	}
+	err := p.content.PurgeProjectContent(ctx, projectID)
+	var kept interface{ KeptContent() bool }
+	if errors.As(err, &kept) && kept.KeptContent() {
+		// Content of a run that a legal hold covers, or that an export has not
+		// received, stays until the hold is released: a planned wait, not a failure.
+		// The keys of the project are destroyed after it, so they stay too.
+		return "", plannedWait{remaining: contentHeldRecheck, reason: "content is kept by a legal hold or a waiting export"}
+	}
+	return "", err
+}
+
+// contentHeldRecheck is how long the content step waits before it asks again
+// while a hold or an export keeps content.
+const contentHeldRecheck = time.Hour
 
 // withState adapts a create step's remove function to a journal step.
 func withState(remove func(context.Context, *Provisioner, *provisionState) error) func(context.Context, *Provisioner, objectids.ProjectID, *deletionCleanup) (string, error) {
@@ -556,7 +703,7 @@ func (p *Provisioner) Deprovision(ctx context.Context, projectID objectids.Proje
 		adopted, err = true, nil
 	}
 	if err != nil {
-		if errors.Is(err, ErrProjectWorkActive) {
+		if errors.Is(err, ErrProjectWorkActive) || errors.Is(err, ErrProjectOnHold) {
 			return Result{}, err
 		}
 		p.logger.ErrorContext(ctx, "project delete did not happen: the deciding transaction failed",
@@ -762,8 +909,29 @@ func (p *Provisioner) decideDeletion(ctx context.Context, projectID objectids.Pr
 		return nil, ErrProjectWorkActive
 	}
 
+	// Keys of the encryption of private files: a project that has them is not
+	// deleted under a legal hold (the destruction cannot be undone, and the hold
+	// exists to keep the evidence), and its row gets the last step that destroys
+	// them (ADR-0063, issue 4522). A project with no keys is deleted as before.
+	var hadKeys bool
+	if err := transaction.QueryRow(ctx, projectKeysSQL, projectID).Scan(&hadKeys); err != nil {
+		return nil, notRemoved("read the project keys", err)
+	}
+	if hadKeys {
+		var holdID *string
+		if err := transaction.QueryRow(ctx, projectHoldSQL, projectID).Scan(&holdID); err != nil {
+			return nil, notRemoved("read the legal holds", err)
+		}
+		if holdID != nil {
+			p.logger.WarnContext(ctx, "project delete refused: the project is under a legal hold",
+				"project_id", projectID, "hold_id", *holdID)
+			return nil, &ProjectHeldError{HoldID: *holdID}
+		}
+	}
+
 	cleanup := p.recordCleanup()
 	cleanup.ActiveRuns = active
+	cleanup.HadProjectKeys = hadKeys
 	cleanup.DecidedAt = time.Now().UTC()
 	// Before the tenant rows cascade: one of the two pieces of evidence is the
 	// tenant's own configuration row.
@@ -1057,6 +1225,7 @@ func (p *Provisioner) runCleanup(parent context.Context, projectID objectids.Pro
 			closed   closedWithNote
 			notWired notWiredError
 			waiting  waitingForRuns
+			planned  plannedWait
 			refused  identityRefused
 		)
 		switch {
@@ -1077,6 +1246,12 @@ func (p *Provisioner) runCleanup(parent context.Context, projectID objectids.Pro
 			result.RollbackSteps = append(result.RollbackSteps, StepStatus{Step: step.name})
 			result.Pending = append(result.Pending, step.name)
 			continue
+		case errors.As(err, &planned):
+			// A step that comes after others waits for them (the key step): a
+			// planned pause. Pending, no attempt, no error.
+			status = StepStatus{Step: step.name}
+			result.Pending = append(result.Pending, step.name)
+			closing.wait(step.name, planned.remaining)
 		case errors.As(err, &waiting):
 			// The vector step waits out the settle after a forced delete
 			// (application_data.go): a PLANNED pause, not a failure. The step

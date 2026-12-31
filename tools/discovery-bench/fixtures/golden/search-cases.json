@@ -1,0 +1,237 @@
+{
+  "format": 1,
+  "note": "Entries and requests of the search, and the ids it returns in order. Written by tools/discovery-bench (bench.mjs golden --write); checked by TestCapabilitySearchMatchesBenchGolden.",
+  "entries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "kind": "agent",
+      "name": "Refund Desk",
+      "tags": [
+        "refunds",
+        "Orders"
+      ],
+      "summary": "Handles customer refund requests.",
+      "trust": "not_required",
+      "version_id": "00000000-0000-4000-8000-0000000a0001"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "kind": "agent",
+      "name": "Refund Policy Writer",
+      "tags": [
+        "policy"
+      ],
+      "summary": "Writes the refund policy page.",
+      "trust": "not_required",
+      "version_id": "00000000-0000-4000-8000-0000000a0002"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "kind": "agent",
+      "name": "Invoice Checker",
+      "tags": [],
+      "summary": "Compares an invoice with its purchase order.",
+      "trust": "not_required",
+      "version_id": "00000000-0000-4000-8000-0000000a0003"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "kind": "pipeline",
+      "name": "invoice",
+      "tags": [],
+      "summary": "refund of invoice",
+      "trust": "not_required",
+      "version_id": "00000000-0000-4000-8000-0000000a0004"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "kind": "toolkit",
+      "name": "Support Jira",
+      "tags": [],
+      "summary": "Jira project SUP: create tickets.",
+      "trust": "not_required"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "kind": "pipeline",
+      "name": "Weekly Report Builder",
+      "tags": [
+        "reports",
+        "orders"
+      ],
+      "summary": "",
+      "trust": "not_required",
+      "version_id": "00000000-0000-4000-8000-0000000a0006"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "kind": "agent",
+      "name": "Notizen Übersetzer",
+      "tags": [],
+      "summary": "Übersetzt Notizen.",
+      "trust": "not_required",
+      "version_id": "00000000-0000-4000-8000-0000000a0007"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "kind": "skill",
+      "name": "Skill Writer",
+      "tags": [],
+      "summary": "A skill.",
+      "trust": "not_required",
+      "version_id": "00000000-0000-4000-8000-0000000a0008"
+    }
+  ],
+  "cases": [
+    {
+      "name": "name_prefix_beats_summary",
+      "request": {
+        "query": "refund"
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000004"
+        ],
+        "total": 3
+      }
+    },
+    {
+      "name": "exact_name",
+      "request": {
+        "query": "Invoice"
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000003"
+        ],
+        "total": 2
+      }
+    },
+    {
+      "name": "whole_phrase_in_one_field",
+      "request": {
+        "query": "customer refund requests"
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000001"
+        ],
+        "total": 1
+      }
+    },
+    {
+      "name": "words_in_different_fields_do_not_match",
+      "request": {
+        "query": "refund desk invoice"
+      },
+      "expect": {
+        "ids": [],
+        "total": 0
+      }
+    },
+    {
+      "name": "tags_all_required",
+      "request": {
+        "tags": [
+          "orders",
+          "reports"
+        ]
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000006"
+        ],
+        "total": 1
+      }
+    },
+    {
+      "name": "kinds_toolkit",
+      "request": {
+        "kinds": [
+          "toolkit"
+        ]
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000005"
+        ],
+        "total": 1
+      }
+    },
+    {
+      "name": "only_skill_asked",
+      "request": {
+        "kinds": [
+          "skill"
+        ]
+      },
+      "expect": {
+        "ids": [],
+        "total": 0
+      }
+    },
+    {
+      "name": "limit_two",
+      "request": {
+        "query": "e",
+        "limit": 2
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "total": 7
+      }
+    },
+    {
+      "name": "limit_over_maximum",
+      "request": {
+        "limit": 99
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005"
+        ],
+        "total": 7
+      }
+    },
+    {
+      "name": "no_query_lists_in_order",
+      "request": {},
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000003",
+          "00000000-0000-4000-8000-000000000007",
+          "00000000-0000-4000-8000-000000000001",
+          "00000000-0000-4000-8000-000000000002",
+          "00000000-0000-4000-8000-000000000006",
+          "00000000-0000-4000-8000-000000000004",
+          "00000000-0000-4000-8000-000000000005"
+        ],
+        "total": 7
+      }
+    },
+    {
+      "name": "non_ascii",
+      "request": {
+        "query": "übersetzer"
+      },
+      "expect": {
+        "ids": [
+          "00000000-0000-4000-8000-000000000007"
+        ],
+        "total": 1
+      }
+    }
+  ]
+}

@@ -529,6 +529,88 @@ export const getForkConversationResponseMock = (
   ...overrideResponse,
 });
 
+export const getImportConversationResponseMock = (
+  overrideResponse: Partial<Extract<ConversationSummary, object>> = {},
+): ConversationSummary => ({
+  id: faker.string.uuid(),
+  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  updated_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  duration: faker.number.int(),
+  message_groups_count: faker.number.int(),
+  workspace_executor: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  is_pinned: faker.datatype.boolean(),
+  is_archived: faker.datatype.boolean(),
+  archived_by: faker.helpers.arrayElement([
+    {
+      id: faker.string.uuid(),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    },
+    undefined,
+  ]),
+  archived_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  source: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  forked_from: faker.helpers.arrayElement([
+    {
+      conversation_id: faker.string.uuid(),
+      message_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      mode: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      cut_message_uuid: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        undefined,
+      ]),
+      branch_summary: faker.helpers.arrayElement([
+        { version: faker.number.int() },
+        undefined,
+      ]),
+      name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
+  forked_messages: faker.helpers.arrayElement([
+    {
+      [faker.string.alphanumeric(5)]: faker.string.uuid(),
+    },
+    undefined,
+  ]),
+  activity: faker.helpers.arrayElement([
+    {
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      since: faker.date.past().toISOString().slice(0, 19) + "Z",
+    },
+    undefined,
+  ]),
+  last_activity_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  has_attachments: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  unread: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
+  meta: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([null]),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
 export const getExportConversationResponseMock = (
   overrideResponse: Partial<
     Extract<string | ConversationExport | ArrayBuffer, object>
@@ -4577,6 +4659,32 @@ export const getForkConversationMockHandler = (
   );
 };
 
+export const getImportConversationMockHandler = (
+  overrideResponse?:
+    | ConversationSummary
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ConversationSummary> | ConversationSummary),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/conversation_import/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getImportConversationResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
 export const getExportConversationMockHandler = (
   overrideResponse?:
     | string
@@ -6655,6 +6763,7 @@ export const getChatMock = () => [
   getUnpinConversationSkillMockHandler(),
   getUpdateConversationSkillSettingsMockHandler(),
   getForkConversationMockHandler(),
+  getImportConversationMockHandler(),
   getExportConversationMockHandler(),
   getListConversationsMockHandler(),
   getCreateConversationMockHandler(),

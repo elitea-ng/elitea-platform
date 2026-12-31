@@ -111,7 +111,7 @@ function VersionSelection(props: {
 }
 
 /** The three comparison sections behind a tab row — see the modal's doc comment for why tabs, not a wizard footer. */
-function ComparisonWizard(props: {
+export function ComparisonWizard(props: {
   activeStep: number;
   onStepChange: (step: number) => void;
   leftVersionName: string;
@@ -192,7 +192,7 @@ function CompareActions(props: {
   );
 }
 
-function LoadingPane(): ReactNode {
+export function LoadingPane(): ReactNode {
   return (
     <Box sx={loadingSx}>
       <CircularProgress size={24} />

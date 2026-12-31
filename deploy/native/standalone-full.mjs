@@ -277,6 +277,7 @@ export default function table(ctx) {
       STORAGE_BACKEND: "s3",
       STORAGE_CONTAINER: "elitea-artifacts",
       STORAGE_GUID_COPIES: d("STORAGE_GUID_COPIES", ""),
+      ELITEA_OBJECT_ENCRYPTION: d("ELITEA_OBJECT_ENCRYPTION", ""),
       S3_ENDPOINT_URL: RUSTFS_ENDPOINT,
       S3_ACCESS_KEY: "elitea",
       S3_SECRET_KEY: "elitea-dev-secret",

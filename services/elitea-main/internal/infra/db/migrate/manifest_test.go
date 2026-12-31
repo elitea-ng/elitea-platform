@@ -2120,6 +2120,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 459: shared/0459_native_sessions_revoked_index.sql, the partial index of
 	// the sessions, in a file of its own after 0458.
 	//
+	// 460: shared/0460_execution_nested_agents.sql, the saved agents a run was
+	// given as sub-agents, so that stopping an agent also stops the runs that
+	// hold it as a sub-agent.
+	//
+	// 463: shared/0463_project_keys_outlive_the_project_row.sql, the foreign key of
+	// the project keys goes, so the delete of a project destroys its key as its
+	// last step, and a column for the record of the destroyed key outside the
+	// database (ADR-0063, issue 4522). No permission. 461 and 462 are free.
+	//
 	// 470: shared/0470_tenant_clone_recipe.sql, the recipe that a new project is
 	// copied from, so its creation does not read the whole catalog (issue 5011).
 	require.EqualValues(t, 470, Head(shared))

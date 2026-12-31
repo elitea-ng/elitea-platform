@@ -645,6 +645,7 @@ fn a_skipped_list_of_multi_byte_names_still_fits_the_node_event() {
             agent_type: "pipeline".to_owned(),
             name: format!("{index:03}{}", "界".repeat(500)),
             too_large: false,
+            suspended: false,
         })
         .collect();
     let list = skipped_capabilities(

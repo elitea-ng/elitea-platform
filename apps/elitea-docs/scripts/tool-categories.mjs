@@ -19,6 +19,14 @@
  *
  * The check also fails when the contract names a tool that its page does not
  * list, or names a toolkit that no page maps to, so a stale page cannot hide.
+ *
+ * "Asks by design" (ADR-0080): the contract's `asks_by_design` key lists, per
+ * toolkit type, the tools that stay undeclared on purpose because they notify
+ * people, publish, remove something, take a raw request or call a model. When
+ * auto-discovery starts a toolkit in a chat, these tools always ask before
+ * they run, and they keep the default category (write) in the table. The list
+ * is data: it changes no approval decision. The check fails when a listed tool
+ * is also declared, is listed twice, or is missing from its page.
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,6 +46,7 @@ export const PAGE_TOOLKIT = {
   'cloud_browser_toolkit.mdx': 'browser',
   'custom_toolkit.mdx': null,
   'openapi_toolkit.mdx': null,
+  'powerpoint_toolkit.mdx': 'pptx',
   'web_search_toolkit.mdx': null,
   'reportportal_toolkit.mdx': 'report_portal',
   'servicenow_toolkit.mdx': 'service_now',
@@ -56,12 +65,16 @@ export const NO_PAGE = new Set([
   'carrier',
   'data_analysis',
   'delta_lake',
+  'docx',
   'elastic',
   'kubernetes',
   'localgit',
   'pyodide',
   'sandbox',
   'vectorstore',
+  'wiki_query',
+  'wikis_query',
+  'xlsx',
   'yagmail',
   'zephyr',
   'zephyr_essential',
@@ -103,6 +116,9 @@ export function renderPage(text, toolkit, contract) {
   for (const tool of Object.keys(categories)) {
     if (!listed.has(tool)) problems.push(`the contract names ${toolkit}.${tool}, but the page does not list it`);
   }
+  for (const tool of contract.asks_by_design?.[toolkit] ?? []) {
+    if (!listed.has(tool)) problems.push(`asks_by_design names ${toolkit}.${tool}, but the page does not list it`);
+  }
   for (const [tool, category] of Object.entries(categories)) {
     if (!contract.categories.includes(category)) problems.push(`${toolkit}.${tool}: unknown category ${category}`);
   }
@@ -113,12 +129,41 @@ export function renderPage(text, toolkit, contract) {
   return { text: text.slice(0, match.index) + table + text.slice(match.index + match[0].length), problems };
 }
 
+/** What is wrong with the contract's `asks_by_design` list itself. */
+export function asksProblems(contract) {
+  const problems = [];
+  const asks = contract.asks_by_design ?? {};
+  if (typeof asks !== 'object' || Array.isArray(asks)) return ['asks_by_design is not an object'];
+  for (const [toolkit, tools] of Object.entries(asks)) {
+    if (!Array.isArray(tools) || tools.some((tool) => typeof tool !== 'string')) {
+      problems.push(`asks_by_design.${toolkit} is not a list of tool names`);
+      continue;
+    }
+    if (new Set(tools).size !== tools.length) problems.push(`asks_by_design.${toolkit} lists a tool twice`);
+    for (const tool of tools) {
+      if (Object.hasOwn(contract.toolkits[toolkit] ?? {}, tool)) {
+        problems.push(`${toolkit}.${tool} is both declared and in asks_by_design`);
+      }
+    }
+    if (!Object.hasOwn(contract.toolkits, toolkit) && !NO_PAGE.has(toolkit) && !mappedByPage(toolkit)) {
+      problems.push(`asks_by_design names toolkit ${toolkit}, which no page maps to and which is not in NO_PAGE`);
+    }
+  }
+  return problems;
+}
+
+/** Whether a page documents the toolkit type. */
+function mappedByPage(toolkit) {
+  return readdirSync(PAGES_DIR).some((file) => pageToolkit(file) === toolkit);
+}
+
 /** Runs over every page. Returns { changed: [file], problems: [string] }. */
 export function run({ write }) {
   const contract = JSON.parse(readFileSync(CONTRACT_PATH, 'utf8'));
   const changed = [];
   const problems = [];
   const mapped = new Set();
+  problems.push(...asksProblems(contract));
   for (const file of readdirSync(PAGES_DIR).filter((f) => f.endsWith('_toolkit.mdx')).sort()) {
     const toolkit = pageToolkit(file);
     if (toolkit === null) continue;

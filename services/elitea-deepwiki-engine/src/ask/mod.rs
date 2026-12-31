@@ -645,7 +645,7 @@ pub async fn run_agent<S: IndexStore, M: Model>(
         Mode::Ask => "Processing your question...",
         Mode::Research => "Starting deep research analysis...",
     });
-    let events = agent::Events::new(context, spec.mode, spec.clock.clone());
+    let mut events = agent::Events::new(context, spec.mode, spec.clock.clone());
     start_steps(spec.mode, &events, &request.question);
     if !store.wiki_exists().await? {
         let message = format!(
@@ -657,6 +657,12 @@ pub async fn run_agent<S: IndexStore, M: Model>(
     let outcome = match agent::run(spec, model, store, embedder, context).await {
         Ok(outcome) => outcome,
         Err(error) => {
+            // The person reads the sentence of a refusal by the platform's
+            // budget or the model provider, in the step and in the failure.
+            let error = crate::llm::refusal_text::in_plain_words(error);
+            // A question that ends here still says that its search had no
+            // vectors, when that is so.
+            events.word_search_notice(embedder);
             if error != EngineError::cancelled() {
                 let title = if spec.mode == Mode::Ask {
                     "Ask Failed"
@@ -761,7 +767,7 @@ pub async fn run_tool(
     let stored_model = stored_embedding_model(&deps.pool, project, &request.wiki_id).await?;
     let embedding_model =
         resolve_embedding_model(stored_model.as_deref(), &request.wiki_id, arguments)?;
-    let embedder = Embedder::Client(EmbeddingClient::new(
+    let embedder = Embedder::client(EmbeddingClient::new(
         deps.transport.clone(),
         settings.clone(),
         embedding_model.clone(),
@@ -828,7 +834,7 @@ async fn wiki_embedder(
         return Ok((Embedder::None, None));
     };
     Ok((
-        Embedder::Client(EmbeddingClient::new(
+        Embedder::client(EmbeddingClient::new(
             deps.transport.clone(),
             settings,
             model.clone(),

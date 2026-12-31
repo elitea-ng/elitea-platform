@@ -10,7 +10,7 @@ Every Elitea workload either has an autoscaler or is a singleton for a stated re
 | Component | Autoscaler | Scales on | Needs | Default range |
 |---|---|---|---|---|
 | elitea-main | HPA | CPU (70 %) and memory (80 %) | metrics-server | 2 to 8 |
-| elitea-web | HPA | CPU (70 %) | metrics-server | 2 to 6 |
+| elitea-web | HPA | CPU (70 %) | metrics-server | 2 to 6 (`values-gke.yaml`: 4 to 12) |
 | elitea-vector | HPA | CPU (70 %) | metrics-server | 2 to 6 |
 | LLM gateway | KEDA `prometheus` + CPU | `sum(gateway_llm_sse_active_connections)` in the namespace, 40 streams per replica | KEDA, Prometheus scraping `:8083/metrics` | 2 to 4; the ceiling divides the degraded-mode budget cap (see [The gateway's expected replicas](#the-gateways-expected-replicas)) |
 | | HPA, Pods metric | `gateway_llm_sse_active_connections` per pod, through `custom.metrics.k8s.io` | a custom metrics adapter | |
@@ -76,8 +76,39 @@ More than one replica needs the host's database (`postgresql.existingSecret`, or
 | NATS | Stateful (JetStream). | `values-nats-ha.yaml`: three nodes, streams replicated three times. |
 | Qdrant | Stateful (the vectors). | `values-qdrant-ha.yaml`: a three-node cluster. |
 | PgBouncer | Its pool is counted once in the connection budget; a second replica would double it. | A restart takes seconds; elitea-main retries its connections. |
-| Sandbox supervisor | It writes a fixed owner identity in the sandbox ledger and keeps its live runs in memory. Two would fight over the same runs. `Recreate` strategy. | A restart reconciles the ledger; runs in flight end as failed and are started again. |
+| Sandbox supervisor | It writes a fixed owner identity in the sandbox ledger and keeps its live runs in memory. Two would fight over the same runs. `Recreate` strategy. | A restart reconciles the ledger; runs in flight end as failed and are started again. Runs that arrive during the restart wait and run. See [The gap of a supervisor restart](#the-gap-of-a-supervisor-restart). |
 | Sandbox image warmup | A DaemonSet: one pod per node by design. | |
+
+### The gap of a supervisor restart
+
+A supervisor restart (a rollout, a changed certificate or profile) is a gap in which no code sandbox run starts. The supervisor stays one pod: the `Recreate` strategy ends the old pod before the new one is created, so two supervisors are never alive together. The chart shortens the gap where that is safe. The numbers below are **calculated** from the chart and the worker's code, not measured: read them in the load test (S0) as shown after the table.
+
+| Step | Time | What decides it |
+|---|---|---|
+| The old pod stops | under 1 s with no run live; at most 15 s, and the pod is ended at 25 s whatever runs | The listener closes at once. Runs in flight are aborted, not waited for, and end as failed runs. |
+| The old pod is gone, the new one is created | 1 to 3 s | `Recreate` waits for the old pod to be removed. |
+| Scheduling | under 1 s on a node with room; a new node on Autopilot takes much longer | The supervisor's `resources` requests. |
+| Image pull | 0 s when the node has the image | `IfNotPresent`. A new digest is pulled once per node: put the supervisor image in `sandboxImageWarmup.images` so a node has it before a rollout. |
+| Init container and mounts | 1 to 3 s | `prepare-material` copies a few small files. |
+| The supervisor starts and listens | 1 to 2 s for one profile, as long as the slowest profile for several | The database connection and the TLS material of each profile. Every profile binds its port and waits for the others; the first profile's port, the one that is probed, is bound last, so when it answers every profile listens. The ledger reconcile runs after the listeners are up and does not delay them. |
+| The pod is found Ready | up to 1 s for the startup probe, up to 2 s for the readiness probe | A TCP probe on the first profile port: a startup probe every second (3 s timeout), then a readiness probe every 2 s (3 s timeout). The pod leaves the Service only after 10 failures in a row (20 s), so one slow answer on a busy node does not take a working supervisor out. |
+| The Service has the endpoint | 1 to 2 s | The cluster's endpoint and dataplane update. |
+| The worker asks again | on average 2 s after the endpoint, at most 5 s | A run that finds the supervisor away asks again after 0.5, 1, 2, 4 and then every 5 s (each wait up to a tenth shorter), until its own time limit. A run asks at most 17 times in a minute, the first ask included; the limit is 20, and three are kept free. |
+
+With the image on the node this adds up to about 10 to 15 s, of which the worker's wait is the last part. A run that arrives in the gap waits and then runs; it fails only when its own time limit ends first. A run that was in flight when the pod stopped ends as a failed run and is started again by its caller. The old pod's claim on a run it was serving lasts for its lease (60 s); a retry of that same run is told it is owned elsewhere until the lease is over, and the worker already waits for that. A new run has no such claim, and the retry reads the ledger itself: it does not wait for the first reconcile pass of the new pod.
+
+**A supervisor that cannot start.** The startup probe allows 300 asks, one a second: a supervisor that listens on no port after 5 minutes (a database that does not answer, material that cannot be read) is restarted by the kubelet, and the pod shows the restarts. Before, such a pod stayed not ready for ever. The same 5 minutes apply to the slowest profile, because the probed port is bound after the others.
+
+**Reading the gap in the load test.** Each stop and start writes a pair of log lines in the supervisor: `sandbox_shutdown_started` and `sandbox_shutdown_finished` (the field `jobs_aborted` is the number of runs that stop ended), and `sandbox_listener_bound` for each profile (the field `since_start_ms` is the time from the start of the process to that listener), then `sandbox_listeners_bound` once, when the last one, the probed one, is bound: its `since_start_ms` is the start-up time of the whole pod. Workspace and browser profiles write the same shutdown pair with a `profile` field and no `jobs_aborted`: they abort no job, and what they hold is swept by the next process. The rest uses metrics that exist already:
+
+| Question | Where to read it |
+|---|---|
+| Seconds without a ready supervisor, per restart | `(count(kube_pod_status_ready{namespace="<namespace>",pod=~"elitea-sandbox-supervisor-.+",condition="true"} == 1) or vector(0)) == 0`, as the number of 15-second samples with value 1, times 15 (needs kube-state-metrics) |
+| How many restarts | `changes(elitea_sandbox_supervisor_start_time_seconds[1h])` |
+| Runs lost per restart | `jobs_aborted` of the log pair, and the increase of `elitea_worker_sandbox_failures_total` in the same minute |
+| Runs that waited and then ran | the increase of `elitea_worker_sandbox_starts_total` over the gap, without a matching increase of the failures |
+
+Record these four numbers per restart in the S0 report: the gap in seconds, `jobs_aborted`, the failures counted by the worker, and the longest wait of a run that finished.
 
 ## How gRPC load spreads
 
@@ -294,6 +325,14 @@ To change the limit, roll the new value with the chart and then run `elitea-admi
 
 The metric `admission_queue_age_seconds{capability}` on the metrics port is the age in seconds of the oldest admitted run whose command has not been published yet, `0` when none waits. It is read from the database, cached for five seconds, and the same on every pod, so alert on `max()`. A value that stays above a few seconds means the publisher or the command stream is behind: see the stream limits above.
 
+### Governed credential use: the ceiling of one team
+
+Every governed decision and redemption of a team is written to that team's audit chain, and the write holds the chain's head row until its transaction commits. One team's governed credential use is therefore serial on the commit time of PostgreSQL. In one run on one machine (PostgreSQL 18, stock settings) one team reached about **400 redemptions per second**, with a p99 of 277 ms, and the same load spread over many teams reached about 970 per second. Treat 400 per second per team as an estimate from one machine, not a promise: it moves with the disk, `synchronous_commit` and the network to PostgreSQL. More elitea-main replicas do not raise it, and teams do not slow each other down. The chain stays one per team, so the order, the signed checkpoints and the prune anchor stay valid.
+
+Watch `elitea_security_audit_head_lock_wait_seconds{partition,result}`, the time each append waited for its chain head. When its p99 climbs towards the time of a whole redemption, a team is at the ceiling, and `elitea_credential_redeem_duration_seconds` rises with it. For the run and its limits, see [Credential governance](/deployment/credential-governance/#limits).
+
+The sandbox supervisor is one pod (`Recreate` strategy). While it restarts, no code runs, and the runs in flight end as failed and are started again. See [Singletons and their high-availability story](#singletons-and-their-high-availability-story).
+
 ## Streamed text: fewer frames per answer
 
 A model sends its answer in many small pieces. Each piece used to be one output frame: one write to the worker's disk spool, one round trip to elitea-main and one database write there. With many chats streaming at once this is the load that limits a worker, not the model.
@@ -372,7 +411,7 @@ The drain and the grace period must cover your **longest** run. The defaults (36
 The other option, to make a build resumable on another replica, needs the request and its git credentials kept in the store, and the work done so far is not reusable: a generation is staged and published in one step, so a cut-off build leaves no partial wiki. A drain long enough to finish is simpler, and loses nothing.
 
 <Warning title="Node scale-down and node upgrades cut the drain short">
-The Kubernetes Cluster Autoscaler gives an evicted pod at most `--max-graceful-termination-sec` (600 s by default) when it removes a node, and a node-pool upgrade has its own limit. A run that is still going at that point is cancelled and recorded as terminal; start it again. To keep the nodes of DeepWiki and Inventory out of scale-down, add `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"` to `<app>.podAnnotations`. Those nodes then stay up for as long as the pods run.
+The Kubernetes Cluster Autoscaler gives an evicted pod at most `--max-graceful-termination-sec` (600 s by default) when it removes a node, and a node-pool upgrade has its own limit. A run that is still going at that point is cancelled and recorded as terminal; start it again. GKE Autopilot caps the time a moved pod gets at 600 s, whatever `terminationGracePeriodSeconds` says, so a build that runs longer than that is cut off when its node is removed. To keep the cluster autoscaler from removing the nodes of DeepWiki and Inventory, set `subapps.pinNodes: true`: both pods then carry the annotation `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, and a node that holds one stays up for as long as the pod runs. The default is `false`, which leaves the pods as they are. The value does not stop a node-pool upgrade, or a drain that someone starts by hand, which still end the build after the grace period.
 </Warning>
 
 ## The gateway's expected replicas

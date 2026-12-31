@@ -86,6 +86,14 @@ service GatewayService {
   // GovernanceStatus reports the gateway's enforcement state (the admin LLM
   // Proxy section). It carries no identity.
   rpc GovernanceStatus(GovernanceStatusRequest) returns (GovernanceStatusResponse);
+  // ResolveModelRows tells, for model rows of one project, which of them the
+  // gateway never uses because another row carries the same model name and
+  // wins it (ADR-0075 S6b, #4905). The rule that picks the winner stays in the
+  // gateway's model resolver: the answer is read from the same cached refresh
+  // that serves GET /llm/v1/models, so the two cannot disagree. It reads rows
+  // and writes nothing. Only elitea-main calls it, and only with row ids it
+  // already lists to its own caller.
+  rpc ResolveModelRows(ResolveModelRowsRequest) returns (ResolveModelRowsResponse);
 }
 
 // HttpHeader is one header name with every value it carried, in order.
@@ -338,4 +346,32 @@ message GovernanceStatusRequest {}
 
 message GovernanceStatusResponse {
   HttpResponse response = 1;
+}
+
+// ResolveModelRowsRequest names the project whose model set decides and the
+// rows the caller wants an answer for. The gateway answers only for the rows
+// named; it never lists rows the caller did not ask about.
+message ResolveModelRowsRequest {
+  // project_id is the project's GUID text: the project whose own rows come
+  // first and whose platform grant applies.
+  string project_id = 1;
+  // row_ids are configuration row ids as canonical GUID text, at most 1000.
+  repeated string row_ids = 2;
+}
+
+// ModelRowResolution says that one row is not used: resolves_to is the row
+// that holds its name.
+message ModelRowResolution {
+  string row_id = 1;
+  string resolves_to = 2;
+}
+
+message ResolveModelRowsResponse {
+  // known is false when the gateway could not read the project's rows (no
+  // database, or a failed read with nothing cached). shadowed is then empty
+  // and says nothing about any row.
+  bool known = 1;
+  // shadowed lists the named rows that lose their name, each with the row that
+  // wins it. A row that wins, or is not a model row, is absent.
+  repeated ModelRowResolution shadowed = 2;
 }

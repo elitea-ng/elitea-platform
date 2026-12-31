@@ -1,5 +1,5 @@
 {
-  "client_contract": "2.5",
+  "client_contract": "2.6",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -4697,7 +4697,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -4898,7 +4899,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -5968,6 +5970,21 @@
                       },
                       "section": {
                         "type": "string"
+                      },
+                      "shadowed_by": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "shared"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "shared": {
+                            "type": "boolean"
+                          }
+                        }
                       },
                       "shared": {
                         "type": "boolean"
@@ -29293,7 +29310,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30128,7 +30146,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -30233,7 +30252,58 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
+                      ]
+                    },
+                    "details": {
+                      "type": "object",
+                      "properties": {
+                        "cleanup_error": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "413": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AccessDenied",
+                        "AlreadyExists",
+                        "DigestMismatch",
+                        "Internal",
+                        "InvalidArgument",
+                        "InvalidKey",
+                        "MediaTypeMismatch",
+                        "NotFound",
+                        "NotImplemented",
+                        "PreconditionFailed",
+                        "QuotaExceeded",
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30385,7 +30455,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -30463,7 +30534,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30512,7 +30584,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30561,7 +30634,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30610,7 +30684,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30729,7 +30804,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -30807,7 +30883,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30856,7 +30933,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30905,7 +30983,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31117,7 +31196,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31166,7 +31246,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31215,7 +31296,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31264,7 +31346,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31453,7 +31536,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -31531,7 +31615,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31580,7 +31665,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31629,7 +31715,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31678,7 +31765,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31727,7 +31815,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {

@@ -470,6 +470,23 @@ The names of stored objects hold the GUID of a project, not its number. The [upg
 | `copy` | elitea-main copies every project object in the background, and writes and deletes under both names. The bucket needs twice the space. Reads do not change. |
 | `remove` | elitea-main deletes the copies again. |
 
+### Encryption of private files
+
+`main.env.ELITEA_OBJECT_ENCRYPTION` decides whether elitea-main encrypts the private files of a project before they reach the bucket. Each project has its own key. The keys are wrapped by the vault key ring (`ELITEA_KEYS_FILE` or the application secret key), so the ring must be there.
+
+| Value | Effect |
+|---|---|
+| empty or `off` | Files are written as before, byte for byte. This is the default. If a project key exists, elitea-main still starts and still reads the encrypted files, and it refuses new private files with a clear error: nothing is written in plain text beside encrypted files without somebody having decided it. It logs a warning and the security posture page says so. Switch to `on` to write again. |
+| `on` | New private files are encrypted: attachments, artifacts, wiki and graph files, code debug files and project backups. elitea-main refuses to start when the ring cannot open a stored project key. Files written before stay readable as they are. |
+
+Any other value stops the start. `off` is the way to stop encrypted writing in a hurry: the product keeps running, reads decrypt, and new private files are refused until the setting is `on` again. There is no way back to plain writes once a project key exists, and no setting for them. A release that does not know this setting cannot read the files written while it was `on`, so do not roll back to one. Private files have no presigned address and no upload straight to the bucket while this is `on`: they go through elitea-main. Icons, avatars, agent pictures, branding files and the caches of the platform are not private content and are not encrypted. Metrics are in [Operations](/deployment/operations#encrypted-files-metrics).
+
+**Roll out in two steps.** Every replica of elitea-main that has this feature reads encrypted files, also while the setting is `off`: it decrypts them or refuses them, and never serves the stored bytes. So first upgrade all replicas with the setting `off`, and only then set it to `on` in a second rollout. A replica of a release without this feature cannot read an encrypted file, and it would serve the stored bytes as the file. This is also why there is no way back to such a release once a project key exists. The setting `off` adds no request to a whole read, a size or a list while the installation has never had a project key; elitea-main asks the database for that once every 30 seconds. A range read and a download from a presigned address always look at the start of the file, and a private file never gets a presigned address in either setting: it goes through elitea-main. For up to 30 seconds after another replica writes the first encrypted file, a list or a size on a replica that is still `off` shows the stored size, a little larger than the file; a read is decrypted or refused.
+
+**Names that are reserved.** A bucket that a person creates cannot take a name that the platform keeps for its own content (`icons`, `avatars`, `agent-media`, `skill-files`, `elitea-workspaces` and names that start with it, and a few more), because its files would not be encrypted. This check is made whatever the setting is. A bucket that a person created under such a name earlier keeps its files as they are, in plain text, and still receives new ones in plain text. The security posture page of the console lists them, and elitea-main logs their number at the start (never their names). Move their files to a bucket with another name to have them encrypted.
+
+**What the encryption protects.** It protects the content of the files, not against changes by a person who can write to the bucket: such a person could swap two files of the same project and class, and each would still open as a valid file.
+
 The procedure is in [Prepare the object store for GUIDs](/deployment/operations#prepare-the-object-store-for-guids).
 
 ## DeepWiki and Inventory: disk needs

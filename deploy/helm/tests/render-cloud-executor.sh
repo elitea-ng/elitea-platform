@@ -89,6 +89,16 @@ assert pod['containers'][0]['args'] == ['--config', '/run/elitea-sandbox/workspa
 assert pod['containers'][0]['ports'][0] == dict(name='profile-0', containerPort=9470), pod['containers'][0]['ports']
 assert [p['name'] for p in pod['containers'][0]['ports']] == ['profile-0', 'metrics'], pod['containers'][0]['ports']
 assert 'checksum/workspace-profile' in supervisor['metadata']['annotations']
+# The restart gap (#4879): the supervisor stays ONE pod that stops before the next
+# one starts (two supervisors would fight over the owner of the ledger), and it
+# is found Ready within seconds of listening: a startup probe every second, a
+# readiness probe every 2 s, and no probe period left at the 10 s default.
+deployment = named['Deployment', 'elitea-sandbox-supervisor']['spec']
+assert deployment['replicas'] == 1 and deployment['strategy'] == dict(type='Recreate'), deployment
+container = pod['containers'][0]
+assert container['startupProbe'] == dict(tcpSocket=dict(port='profile-0'), periodSeconds=1, timeoutSeconds=3, failureThreshold=300), container['startupProbe']
+assert container['readinessProbe'] == dict(tcpSocket=dict(port='profile-0'), periodSeconds=2, timeoutSeconds=3, failureThreshold=10), container['readinessProbe']
+assert pod['terminationGracePeriodSeconds'] == 25
 sources = pod['volumes'][0]['projected']['sources']
 assert pod['volumes'][0]['projected']['defaultMode'] == 0o440
 # ADR-0058 E3.8: the signal report is off by default, so its client

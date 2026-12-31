@@ -227,7 +227,9 @@ type deleteProjectResponse struct {
 //     in the background, and the cleanup journal's reconciler retries whatever it
 //     leaves. A retry of the delete answers 404.
 //   - 404: no such project (also a repeated delete).
-//   - 409: the project has active runs; nothing changed.
+//   - 409: the project has active runs, or it has keys of the encryption of
+//     private files and a legal hold names it (the message names the hold);
+//     nothing changed.
 //   - 500: the delete did not happen; the project is unchanged.
 func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 	if consolemode.OfURL(chi.URLParam(r, "mode")) != administrationMode {
@@ -250,6 +252,17 @@ func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, projectprovisioning.ErrProjectNotFound):
 		apierr.WriteStatus(w, http.StatusNotFound, "project not found")
+		return
+	case errors.Is(err, projectprovisioning.ErrProjectOnHold):
+		// A legal hold names the project, and the project has keys of the
+		// encryption of private files, which the delete destroys for good. Nothing
+		// changed; the message names the hold so that it can be found and released.
+		message := "project is under a legal hold; release the hold, then retry the delete"
+		var held *projectprovisioning.ProjectHeldError
+		if errors.As(err, &held) {
+			message = "project is under a legal hold (hold " + held.HoldID + "); release the hold, then retry the delete"
+		}
+		apierr.WriteStatus(w, http.StatusConflict, message)
 		return
 	case errors.Is(err, projectprovisioning.ErrProjectWorkActive):
 		// The deciding transaction's refusal, and only that: it rolls back

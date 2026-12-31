@@ -2539,6 +2539,175 @@ func (x *GovernanceStatusResponse) GetResponse() *HttpResponse {
 	return nil
 }
 
+// ResolveModelRowsRequest names the project whose model set decides and the
+// rows the caller wants an answer for. The gateway answers only for the rows
+// named; it never lists rows the caller did not ask about.
+type ResolveModelRowsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// project_id is the project's GUID text: the project whose own rows come
+	// first and whose platform grant applies.
+	ProjectId string `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// row_ids are configuration row ids as canonical GUID text, at most 1000.
+	RowIds        []string `protobuf:"bytes,2,rep,name=row_ids,json=rowIds,proto3" json:"row_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveModelRowsRequest) Reset() {
+	*x = ResolveModelRowsRequest{}
+	mi := &file_elitea_gateway_v1_gateway_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveModelRowsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveModelRowsRequest) ProtoMessage() {}
+
+func (x *ResolveModelRowsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_gateway_v1_gateway_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveModelRowsRequest.ProtoReflect.Descriptor instead.
+func (*ResolveModelRowsRequest) Descriptor() ([]byte, []int) {
+	return file_elitea_gateway_v1_gateway_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *ResolveModelRowsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ResolveModelRowsRequest) GetRowIds() []string {
+	if x != nil {
+		return x.RowIds
+	}
+	return nil
+}
+
+// ModelRowResolution says that one row is not used: resolves_to is the row
+// that holds its name.
+type ModelRowResolution struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RowId         string                 `protobuf:"bytes,1,opt,name=row_id,json=rowId,proto3" json:"row_id,omitempty"`
+	ResolvesTo    string                 `protobuf:"bytes,2,opt,name=resolves_to,json=resolvesTo,proto3" json:"resolves_to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelRowResolution) Reset() {
+	*x = ModelRowResolution{}
+	mi := &file_elitea_gateway_v1_gateway_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelRowResolution) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelRowResolution) ProtoMessage() {}
+
+func (x *ModelRowResolution) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_gateway_v1_gateway_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelRowResolution.ProtoReflect.Descriptor instead.
+func (*ModelRowResolution) Descriptor() ([]byte, []int) {
+	return file_elitea_gateway_v1_gateway_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *ModelRowResolution) GetRowId() string {
+	if x != nil {
+		return x.RowId
+	}
+	return ""
+}
+
+func (x *ModelRowResolution) GetResolvesTo() string {
+	if x != nil {
+		return x.ResolvesTo
+	}
+	return ""
+}
+
+type ResolveModelRowsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// known is false when the gateway could not read the project's rows (no
+	// database, or a failed read with nothing cached). shadowed is then empty
+	// and says nothing about any row.
+	Known bool `protobuf:"varint,1,opt,name=known,proto3" json:"known,omitempty"`
+	// shadowed lists the named rows that lose their name, each with the row that
+	// wins it. A row that wins, or is not a model row, is absent.
+	Shadowed      []*ModelRowResolution `protobuf:"bytes,2,rep,name=shadowed,proto3" json:"shadowed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveModelRowsResponse) Reset() {
+	*x = ResolveModelRowsResponse{}
+	mi := &file_elitea_gateway_v1_gateway_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveModelRowsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveModelRowsResponse) ProtoMessage() {}
+
+func (x *ResolveModelRowsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_gateway_v1_gateway_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveModelRowsResponse.ProtoReflect.Descriptor instead.
+func (*ResolveModelRowsResponse) Descriptor() ([]byte, []int) {
+	return file_elitea_gateway_v1_gateway_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *ResolveModelRowsResponse) GetKnown() bool {
+	if x != nil {
+		return x.Known
+	}
+	return false
+}
+
+func (x *ResolveModelRowsResponse) GetShadowed() []*ModelRowResolution {
+	if x != nil {
+		return x.Shadowed
+	}
+	return nil
+}
+
 var File_elitea_gateway_v1_gateway_proto protoreflect.FileDescriptor
 
 const file_elitea_gateway_v1_gateway_proto_rawDesc = "" +
@@ -2664,7 +2833,18 @@ const file_elitea_gateway_v1_gateway_proto_rawDesc = "" +
 	"\bresponse\x18\x01 \x01(\v2\x1f.elitea.gateway.v1.HttpResponseR\bresponse\"\x19\n" +
 	"\x17GovernanceStatusRequest\"W\n" +
 	"\x18GovernanceStatusResponse\x12;\n" +
-	"\bresponse\x18\x01 \x01(\v2\x1f.elitea.gateway.v1.HttpResponseR\bresponse2\xbd\x0e\n" +
+	"\bresponse\x18\x01 \x01(\v2\x1f.elitea.gateway.v1.HttpResponseR\bresponse\"Q\n" +
+	"\x17ResolveModelRowsRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x17\n" +
+	"\arow_ids\x18\x02 \x03(\tR\x06rowIds\"L\n" +
+	"\x12ModelRowResolution\x12\x15\n" +
+	"\x06row_id\x18\x01 \x01(\tR\x05rowId\x12\x1f\n" +
+	"\vresolves_to\x18\x02 \x01(\tR\n" +
+	"resolvesTo\"s\n" +
+	"\x18ResolveModelRowsResponse\x12\x14\n" +
+	"\x05known\x18\x01 \x01(\bR\x05known\x12A\n" +
+	"\bshadowed\x18\x02 \x03(\v2%.elitea.gateway.v1.ModelRowResolutionR\bshadowed2\xaa\x0f\n" +
 	"\x0eGatewayService\x12j\n" +
 	"\x0fChatCompletions\x12).elitea.gateway.v1.ChatCompletionsRequest\x1a*.elitea.gateway.v1.ChatCompletionsResponse0\x01\x12^\n" +
 	"\vCompletions\x12%.elitea.gateway.v1.CompletionsRequest\x1a&.elitea.gateway.v1.CompletionsResponse0\x01\x12U\n" +
@@ -2687,7 +2867,8 @@ const file_elitea_gateway_v1_gateway_proto_rawDesc = "" +
 	"\x12ListProviderVoices\x12,.elitea.gateway.v1.ListProviderVoicesRequest\x1a-.elitea.gateway.v1.ListProviderVoicesResponse\x12_\n" +
 	"\fMeteredAdmit\x12&.elitea.gateway.v1.MeteredAdmitRequest\x1a'.elitea.gateway.v1.MeteredAdmitResponse\x12b\n" +
 	"\rMeteredSettle\x12'.elitea.gateway.v1.MeteredSettleRequest\x1a(.elitea.gateway.v1.MeteredSettleResponse\x12k\n" +
-	"\x10GovernanceStatus\x12*.elitea.gateway.v1.GovernanceStatusRequest\x1a+.elitea.gateway.v1.GovernanceStatusResponseBTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1;gatewayv1b\x06proto3"
+	"\x10GovernanceStatus\x12*.elitea.gateway.v1.GovernanceStatusRequest\x1a+.elitea.gateway.v1.GovernanceStatusResponse\x12k\n" +
+	"\x10ResolveModelRows\x12*.elitea.gateway.v1.ResolveModelRowsRequest\x1a+.elitea.gateway.v1.ResolveModelRowsResponseBTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1;gatewayv1b\x06proto3"
 
 var (
 	file_elitea_gateway_v1_gateway_proto_rawDescOnce sync.Once
@@ -2701,7 +2882,7 @@ func file_elitea_gateway_v1_gateway_proto_rawDescGZIP() []byte {
 	return file_elitea_gateway_v1_gateway_proto_rawDescData
 }
 
-var file_elitea_gateway_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
+var file_elitea_gateway_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_elitea_gateway_v1_gateway_proto_goTypes = []any{
 	(*HttpHeader)(nil),                 // 0: elitea.gateway.v1.HttpHeader
 	(*HttpRequestHead)(nil),            // 1: elitea.gateway.v1.HttpRequestHead
@@ -2752,6 +2933,9 @@ var file_elitea_gateway_v1_gateway_proto_goTypes = []any{
 	(*MeteredSettleResponse)(nil),      // 46: elitea.gateway.v1.MeteredSettleResponse
 	(*GovernanceStatusRequest)(nil),    // 47: elitea.gateway.v1.GovernanceStatusRequest
 	(*GovernanceStatusResponse)(nil),   // 48: elitea.gateway.v1.GovernanceStatusResponse
+	(*ResolveModelRowsRequest)(nil),    // 49: elitea.gateway.v1.ResolveModelRowsRequest
+	(*ModelRowResolution)(nil),         // 50: elitea.gateway.v1.ModelRowResolution
+	(*ResolveModelRowsResponse)(nil),   // 51: elitea.gateway.v1.ResolveModelRowsResponse
 }
 var file_elitea_gateway_v1_gateway_proto_depIdxs = []int32{
 	0,  // 0: elitea.gateway.v1.HttpRequestHead.headers:type_name -> elitea.gateway.v1.HttpHeader
@@ -2803,49 +2987,52 @@ var file_elitea_gateway_v1_gateway_proto_depIdxs = []int32{
 	3,  // 46: elitea.gateway.v1.MeteredSettleRequest.request:type_name -> elitea.gateway.v1.HttpRequest
 	4,  // 47: elitea.gateway.v1.MeteredSettleResponse.response:type_name -> elitea.gateway.v1.HttpResponse
 	4,  // 48: elitea.gateway.v1.GovernanceStatusResponse.response:type_name -> elitea.gateway.v1.HttpResponse
-	7,  // 49: elitea.gateway.v1.GatewayService.ChatCompletions:input_type -> elitea.gateway.v1.ChatCompletionsRequest
-	9,  // 50: elitea.gateway.v1.GatewayService.Completions:input_type -> elitea.gateway.v1.CompletionsRequest
-	11, // 51: elitea.gateway.v1.GatewayService.Messages:input_type -> elitea.gateway.v1.MessagesRequest
-	13, // 52: elitea.gateway.v1.GatewayService.CountTokens:input_type -> elitea.gateway.v1.CountTokensRequest
-	15, // 53: elitea.gateway.v1.GatewayService.Responses:input_type -> elitea.gateway.v1.ResponsesRequest
-	17, // 54: elitea.gateway.v1.GatewayService.Embeddings:input_type -> elitea.gateway.v1.EmbeddingsRequest
-	19, // 55: elitea.gateway.v1.GatewayService.ImageGenerate:input_type -> elitea.gateway.v1.ImageGenerateRequest
-	21, // 56: elitea.gateway.v1.GatewayService.ImageEdit:input_type -> elitea.gateway.v1.ImageEditRequest
-	23, // 57: elitea.gateway.v1.GatewayService.Speech:input_type -> elitea.gateway.v1.SpeechRequest
-	25, // 58: elitea.gateway.v1.GatewayService.Transcribe:input_type -> elitea.gateway.v1.TranscribeRequest
-	31, // 59: elitea.gateway.v1.GatewayService.Realtime:input_type -> elitea.gateway.v1.RealtimeRequest
-	33, // 60: elitea.gateway.v1.GatewayService.ListModels:input_type -> elitea.gateway.v1.ListModelsRequest
-	35, // 61: elitea.gateway.v1.GatewayService.GetModel:input_type -> elitea.gateway.v1.GetModelRequest
-	37, // 62: elitea.gateway.v1.GatewayService.CheckConnection:input_type -> elitea.gateway.v1.CheckConnectionRequest
-	39, // 63: elitea.gateway.v1.GatewayService.ListProviderModels:input_type -> elitea.gateway.v1.ListProviderModelsRequest
-	41, // 64: elitea.gateway.v1.GatewayService.ListProviderVoices:input_type -> elitea.gateway.v1.ListProviderVoicesRequest
-	43, // 65: elitea.gateway.v1.GatewayService.MeteredAdmit:input_type -> elitea.gateway.v1.MeteredAdmitRequest
-	45, // 66: elitea.gateway.v1.GatewayService.MeteredSettle:input_type -> elitea.gateway.v1.MeteredSettleRequest
-	47, // 67: elitea.gateway.v1.GatewayService.GovernanceStatus:input_type -> elitea.gateway.v1.GovernanceStatusRequest
-	8,  // 68: elitea.gateway.v1.GatewayService.ChatCompletions:output_type -> elitea.gateway.v1.ChatCompletionsResponse
-	10, // 69: elitea.gateway.v1.GatewayService.Completions:output_type -> elitea.gateway.v1.CompletionsResponse
-	12, // 70: elitea.gateway.v1.GatewayService.Messages:output_type -> elitea.gateway.v1.MessagesResponse
-	14, // 71: elitea.gateway.v1.GatewayService.CountTokens:output_type -> elitea.gateway.v1.CountTokensResponse
-	16, // 72: elitea.gateway.v1.GatewayService.Responses:output_type -> elitea.gateway.v1.ResponsesResponse
-	18, // 73: elitea.gateway.v1.GatewayService.Embeddings:output_type -> elitea.gateway.v1.EmbeddingsResponse
-	20, // 74: elitea.gateway.v1.GatewayService.ImageGenerate:output_type -> elitea.gateway.v1.ImageGenerateResponse
-	22, // 75: elitea.gateway.v1.GatewayService.ImageEdit:output_type -> elitea.gateway.v1.ImageEditResponse
-	24, // 76: elitea.gateway.v1.GatewayService.Speech:output_type -> elitea.gateway.v1.SpeechResponse
-	26, // 77: elitea.gateway.v1.GatewayService.Transcribe:output_type -> elitea.gateway.v1.TranscribeResponse
-	32, // 78: elitea.gateway.v1.GatewayService.Realtime:output_type -> elitea.gateway.v1.RealtimeResponse
-	34, // 79: elitea.gateway.v1.GatewayService.ListModels:output_type -> elitea.gateway.v1.ListModelsResponse
-	36, // 80: elitea.gateway.v1.GatewayService.GetModel:output_type -> elitea.gateway.v1.GetModelResponse
-	38, // 81: elitea.gateway.v1.GatewayService.CheckConnection:output_type -> elitea.gateway.v1.CheckConnectionResponse
-	40, // 82: elitea.gateway.v1.GatewayService.ListProviderModels:output_type -> elitea.gateway.v1.ListProviderModelsResponse
-	42, // 83: elitea.gateway.v1.GatewayService.ListProviderVoices:output_type -> elitea.gateway.v1.ListProviderVoicesResponse
-	44, // 84: elitea.gateway.v1.GatewayService.MeteredAdmit:output_type -> elitea.gateway.v1.MeteredAdmitResponse
-	46, // 85: elitea.gateway.v1.GatewayService.MeteredSettle:output_type -> elitea.gateway.v1.MeteredSettleResponse
-	48, // 86: elitea.gateway.v1.GatewayService.GovernanceStatus:output_type -> elitea.gateway.v1.GovernanceStatusResponse
-	68, // [68:87] is the sub-list for method output_type
-	49, // [49:68] is the sub-list for method input_type
-	49, // [49:49] is the sub-list for extension type_name
-	49, // [49:49] is the sub-list for extension extendee
-	0,  // [0:49] is the sub-list for field type_name
+	50, // 49: elitea.gateway.v1.ResolveModelRowsResponse.shadowed:type_name -> elitea.gateway.v1.ModelRowResolution
+	7,  // 50: elitea.gateway.v1.GatewayService.ChatCompletions:input_type -> elitea.gateway.v1.ChatCompletionsRequest
+	9,  // 51: elitea.gateway.v1.GatewayService.Completions:input_type -> elitea.gateway.v1.CompletionsRequest
+	11, // 52: elitea.gateway.v1.GatewayService.Messages:input_type -> elitea.gateway.v1.MessagesRequest
+	13, // 53: elitea.gateway.v1.GatewayService.CountTokens:input_type -> elitea.gateway.v1.CountTokensRequest
+	15, // 54: elitea.gateway.v1.GatewayService.Responses:input_type -> elitea.gateway.v1.ResponsesRequest
+	17, // 55: elitea.gateway.v1.GatewayService.Embeddings:input_type -> elitea.gateway.v1.EmbeddingsRequest
+	19, // 56: elitea.gateway.v1.GatewayService.ImageGenerate:input_type -> elitea.gateway.v1.ImageGenerateRequest
+	21, // 57: elitea.gateway.v1.GatewayService.ImageEdit:input_type -> elitea.gateway.v1.ImageEditRequest
+	23, // 58: elitea.gateway.v1.GatewayService.Speech:input_type -> elitea.gateway.v1.SpeechRequest
+	25, // 59: elitea.gateway.v1.GatewayService.Transcribe:input_type -> elitea.gateway.v1.TranscribeRequest
+	31, // 60: elitea.gateway.v1.GatewayService.Realtime:input_type -> elitea.gateway.v1.RealtimeRequest
+	33, // 61: elitea.gateway.v1.GatewayService.ListModels:input_type -> elitea.gateway.v1.ListModelsRequest
+	35, // 62: elitea.gateway.v1.GatewayService.GetModel:input_type -> elitea.gateway.v1.GetModelRequest
+	37, // 63: elitea.gateway.v1.GatewayService.CheckConnection:input_type -> elitea.gateway.v1.CheckConnectionRequest
+	39, // 64: elitea.gateway.v1.GatewayService.ListProviderModels:input_type -> elitea.gateway.v1.ListProviderModelsRequest
+	41, // 65: elitea.gateway.v1.GatewayService.ListProviderVoices:input_type -> elitea.gateway.v1.ListProviderVoicesRequest
+	43, // 66: elitea.gateway.v1.GatewayService.MeteredAdmit:input_type -> elitea.gateway.v1.MeteredAdmitRequest
+	45, // 67: elitea.gateway.v1.GatewayService.MeteredSettle:input_type -> elitea.gateway.v1.MeteredSettleRequest
+	47, // 68: elitea.gateway.v1.GatewayService.GovernanceStatus:input_type -> elitea.gateway.v1.GovernanceStatusRequest
+	49, // 69: elitea.gateway.v1.GatewayService.ResolveModelRows:input_type -> elitea.gateway.v1.ResolveModelRowsRequest
+	8,  // 70: elitea.gateway.v1.GatewayService.ChatCompletions:output_type -> elitea.gateway.v1.ChatCompletionsResponse
+	10, // 71: elitea.gateway.v1.GatewayService.Completions:output_type -> elitea.gateway.v1.CompletionsResponse
+	12, // 72: elitea.gateway.v1.GatewayService.Messages:output_type -> elitea.gateway.v1.MessagesResponse
+	14, // 73: elitea.gateway.v1.GatewayService.CountTokens:output_type -> elitea.gateway.v1.CountTokensResponse
+	16, // 74: elitea.gateway.v1.GatewayService.Responses:output_type -> elitea.gateway.v1.ResponsesResponse
+	18, // 75: elitea.gateway.v1.GatewayService.Embeddings:output_type -> elitea.gateway.v1.EmbeddingsResponse
+	20, // 76: elitea.gateway.v1.GatewayService.ImageGenerate:output_type -> elitea.gateway.v1.ImageGenerateResponse
+	22, // 77: elitea.gateway.v1.GatewayService.ImageEdit:output_type -> elitea.gateway.v1.ImageEditResponse
+	24, // 78: elitea.gateway.v1.GatewayService.Speech:output_type -> elitea.gateway.v1.SpeechResponse
+	26, // 79: elitea.gateway.v1.GatewayService.Transcribe:output_type -> elitea.gateway.v1.TranscribeResponse
+	32, // 80: elitea.gateway.v1.GatewayService.Realtime:output_type -> elitea.gateway.v1.RealtimeResponse
+	34, // 81: elitea.gateway.v1.GatewayService.ListModels:output_type -> elitea.gateway.v1.ListModelsResponse
+	36, // 82: elitea.gateway.v1.GatewayService.GetModel:output_type -> elitea.gateway.v1.GetModelResponse
+	38, // 83: elitea.gateway.v1.GatewayService.CheckConnection:output_type -> elitea.gateway.v1.CheckConnectionResponse
+	40, // 84: elitea.gateway.v1.GatewayService.ListProviderModels:output_type -> elitea.gateway.v1.ListProviderModelsResponse
+	42, // 85: elitea.gateway.v1.GatewayService.ListProviderVoices:output_type -> elitea.gateway.v1.ListProviderVoicesResponse
+	44, // 86: elitea.gateway.v1.GatewayService.MeteredAdmit:output_type -> elitea.gateway.v1.MeteredAdmitResponse
+	46, // 87: elitea.gateway.v1.GatewayService.MeteredSettle:output_type -> elitea.gateway.v1.MeteredSettleResponse
+	48, // 88: elitea.gateway.v1.GatewayService.GovernanceStatus:output_type -> elitea.gateway.v1.GovernanceStatusResponse
+	51, // 89: elitea.gateway.v1.GatewayService.ResolveModelRows:output_type -> elitea.gateway.v1.ResolveModelRowsResponse
+	70, // [70:90] is the sub-list for method output_type
+	50, // [50:70] is the sub-list for method input_type
+	50, // [50:50] is the sub-list for extension type_name
+	50, // [50:50] is the sub-list for extension extendee
+	0,  // [0:50] is the sub-list for field type_name
 }
 
 func init() { file_elitea_gateway_v1_gateway_proto_init() }
@@ -2880,7 +3067,7 @@ func file_elitea_gateway_v1_gateway_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_gateway_v1_gateway_proto_rawDesc), len(file_elitea_gateway_v1_gateway_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   49,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

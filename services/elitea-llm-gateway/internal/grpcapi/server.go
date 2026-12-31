@@ -40,7 +40,17 @@ type Config struct {
 	LLM http.Handler
 	// Status serves GET /governance/status.
 	Status http.Handler
+	// Models answers ResolveModelRows from the model resolver's cached
+	// refresh. Nil (a gateway with no database) answers "not known".
+	Models ModelRows
 	Logger *slog.Logger
+}
+
+// ModelRows is the part of the model resolver ResolveModelRows reads.
+// Shadowed maps each named row that loses its name to the row that wins it;
+// known is false when the project's rows could not be read.
+type ModelRows interface {
+	Shadowed(ctx context.Context, projectID string, rowIDs []string) (shadowed map[string]string, known bool)
 }
 
 // Service implements gatewayv1.GatewayServiceServer.
@@ -51,6 +61,7 @@ type Service struct {
 
 	llm    http.Handler
 	status http.Handler
+	models ModelRows
 	logger *slog.Logger
 
 	// calls counts the calls in flight that are not realtime sessions, so the
@@ -70,7 +81,7 @@ func NewService(cfg Config) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Service{llm: cfg.LLM, status: cfg.Status, logger: logger}, nil
+	return &Service{llm: cfg.LLM, status: cfg.Status, models: cfg.Models, logger: logger}, nil
 }
 
 // begin registers a call; it refuses once Drain started.
@@ -305,6 +316,82 @@ func (s *Service) GovernanceStatus(ctx context.Context, _ *gatewayv1.GovernanceS
 		return nil, err
 	}
 	return &gatewayv1.GovernanceStatusResponse{Response: resp}, nil
+}
+
+// maxResolveRows bounds one ResolveModelRows call. The console lists a project's
+// models in one page, far below this; a larger call is a mistake or abuse.
+const maxResolveRows = 1000
+
+// maxResolveIDBytes bounds one id of the call. A GUID is 36 bytes.
+const maxResolveIDBytes = 64
+
+// ResolveModelRows answers which of the named rows the gateway never uses,
+// because another row carries the same model name and wins it (#4905). It reads
+// the resolver's cached refresh, the one GET /llm/v1/models serves, so the
+// answer is the order of the gateway and no copy of it. A call from a client
+// the allowlist does not admit never gets here: the interceptor refuses it and
+// publishes the refusal as a security signal.
+func (s *Service) ResolveModelRows(ctx context.Context, in *gatewayv1.ResolveModelRowsRequest) (*gatewayv1.ResolveModelRowsResponse, error) {
+	done, err := s.begin()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	if in == nil {
+		return nil, invalidGRPCArgument(ctx, "the request is required")
+	}
+	rows := in.GetRowIds()
+	if len(rows) > maxResolveRows {
+		return nil, invalidGRPCArgument(ctx, "too many rows in one call")
+	}
+	if !validResolveID(in.GetProjectId()) {
+		return nil, invalidGRPCArgument(ctx, "project_id is not a project id")
+	}
+	for _, id := range rows {
+		if !validResolveID(id) {
+			return nil, invalidGRPCArgument(ctx, "a row id is not a row id")
+		}
+	}
+	if s.models == nil || len(rows) == 0 {
+		return &gatewayv1.ResolveModelRowsResponse{Known: s.models != nil}, nil
+	}
+	shadowed, known := s.models.Shadowed(ctx, in.GetProjectId(), rows)
+	out := &gatewayv1.ResolveModelRowsResponse{Known: known}
+	if !known {
+		return out, nil
+	}
+	// The rows are answered in the order they were asked, so the answer does
+	// not depend on map order.
+	seen := make(map[string]struct{}, len(rows))
+	for _, id := range rows {
+		winner, ok := shadowed[id]
+		if !ok {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		out.Shadowed = append(out.Shadowed, &gatewayv1.ModelRowResolution{RowId: id, ResolvesTo: winner})
+	}
+	return out, nil
+}
+
+// validResolveID admits a GUID's characters only, at a bounded length. The
+// resolver validates the project id as a GUID again before it builds a schema
+// name from it.
+func validResolveID(id string) bool {
+	if id == "" || len(id) > maxResolveIDBytes {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func (s *Service) ImageEdit(stream gatewayv1.GatewayService_ImageEditServer) error {

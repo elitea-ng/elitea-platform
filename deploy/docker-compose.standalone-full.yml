@@ -1079,6 +1079,8 @@ services:
       STORAGE_CONTAINER: "elitea-artifacts"
       # off | copy | remove; see the Operations page, "Prepare the object store for GUIDs".
       STORAGE_GUID_COPIES: "${STORAGE_GUID_COPIES:-}"
+      # off | on; encrypts new private files with a key per project (ADR-0063). Needs the vault key ring. With keys present, off still reads and refuses new private files.
+      ELITEA_OBJECT_ENCRYPTION: "${ELITEA_OBJECT_ENCRYPTION:-}"
       S3_ENDPOINT_URL: "http://rustfs:9000"
       S3_ACCESS_KEY: "elitea"
       S3_SECRET_KEY: "elitea-dev-secret"
@@ -2400,6 +2402,8 @@ services:
       STORAGE_BACKEND: "s3"
       STORAGE_CONTAINER: "elitea-artifacts"
       STORAGE_GUID_COPIES: "${STORAGE_GUID_COPIES:-}"
+      # off | on; encrypts new private files with a key per project (ADR-0063). Needs the vault key ring. With keys present, off still reads and refuses new private files.
+      ELITEA_OBJECT_ENCRYPTION: "${ELITEA_OBJECT_ENCRYPTION:-}"
       S3_ENDPOINT_URL: "http://rustfs:9000"
       S3_ACCESS_KEY: "elitea"
       S3_SECRET_KEY: "elitea-dev-secret"

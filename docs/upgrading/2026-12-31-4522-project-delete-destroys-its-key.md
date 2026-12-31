@@ -1,0 +1,9 @@
+# Deleting a project destroys its key (#4522, ADR-0063)
+
+What changed: when a project has keys of the encryption of private files, its delete has a new last step, `key_shred`. It runs after every other step of the delete is done, and only while no project has the same id. It destroys the keys of the project and writes the record: a row in `elitea_storage.key_shreds`, a small object in the platform bucket `key-shreds`, and the audit event `project.keys.destroyed`. None of them holds a key. After the delete, every read of the project's files fails at once; the key is destroyed in the database as the journal reaches its last step, and the record counts as finished (`finished_at`) after the time that a process may still hold the key in memory. A project that has no key is deleted as before and has no such step. A project that has keys and that a legal hold names (a project hold, or an agent hold of an agent in it) is not deleted: the delete answers 409 and names the hold. Release the hold, then delete again.
+
+Migration `0463` drops the foreign key from `elitea_storage.project_keys` to `centry.project`, so that the key outlives the project row until the last step. A read of a key joins the project row, and a new key is made only for a project that exists, so nothing reads or makes a key for a deleted project. The statement waits at most 5 seconds for its lock (`lock_timeout`) and takes milliseconds: the table holds one row per project. It adds a column to `key_shreds`.
+
+Who is affected: operators who switched encryption on. An installation without project keys sees no change.
+
+What to do: nothing. A delete that shows `key_shred` as pending waits for another step of the delete or for the database; the journal retries it. A restore of the database from a backup brings back keys that were destroyed afterwards: the record in the bucket `key-shreds` is the proof of what to destroy again.

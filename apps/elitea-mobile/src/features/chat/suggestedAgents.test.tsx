@@ -79,7 +79,7 @@ describe('Suggested agents on the new-chat screen', () => {
   it('lists the suggestions; the one tapped is chosen, and the chat is made by the first Send', async () => {
     const server = install('1.3');
     await renderWithQueries(<NewConversationScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'To: Default model' }));
+    // No default model in this fixture: the list opens by itself, so there is no chip to press.
     expect(await screen.findByText('Suggested')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Elitea Concierge, Elitea Concierge: a public agent anyone can find in Discover.' }));
     expect(await screen.findByRole('button', { name: 'To: Elitea Concierge' })).toBeTruthy();

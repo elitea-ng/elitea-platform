@@ -11,6 +11,8 @@
 //!
 //! * [`settings`] — `llm_settings` and `embedding_model`, strictly parsed;
 //! * [`transport`] — the HTTP client, retries, timeouts, error mapping;
+//! * [`refusal_text`] — the sentence a person reads for a refusal no retry
+//!   can change, from the fault registry;
 //! * [`embeddings`] — batched embeddings with dimension discovery;
 //! * [`chat`] — chat completions and tool calls;
 //! * [`sse`] — the bounded event-stream decoder;
@@ -22,6 +24,7 @@
 
 pub mod chat;
 pub mod embeddings;
+pub mod refusal_text;
 pub mod settings;
 pub mod sse;
 pub mod tokens;
@@ -39,6 +42,6 @@ pub use settings::{
 pub use tokens::count_tokens;
 pub use transport::{
     BudgetScope, ClientIdentityFiles, EXECUTION_HEADER, FinalRefusal, PROJECT_HEADER, Timeouts,
-    Transport, TransportSettings, budget_scope, final_refusal, refusal_code, retryable,
-    transient_failure,
+    Transport, TransportSettings, admission_refusal, budget_scope, final_refusal, refusal_code,
+    retryable, transient_failure,
 };

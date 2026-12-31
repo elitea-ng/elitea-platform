@@ -97,29 +97,16 @@ func TestEveryDeclarationNamesAKnownTool(t *testing.T) {
 		known[CanonicalKey("data_analysis")] = map[string]bool{}
 	}
 	known[CanonicalKey("data_analysis")][CanonicalKey("run_analysis_code")] = true
-	// A provider toolkit (inventory_search) is served through the provider
-	// bridge, not by the catalogue: its tools are the provider descriptor's.
-	var descriptor struct {
-		ProvidedToolkits []struct {
-			Name          string `json:"name"`
-			ProvidedTools []struct {
-				Name string `json:"name"`
-			} `json:"provided_tools"`
-		} `json:"provided_toolkits"`
-	}
-	rawDescriptor := repoFile(t, "services", "elitea-subapp-host", "internal", "apps", "inventory", "descriptor.json")
-	if err := json.Unmarshal(rawDescriptor, &descriptor); err != nil {
-		t.Fatal(err)
-	}
-	for _, toolkit := range descriptor.ProvidedToolkits {
-		if toolkit.Name != "inventory_search" {
-			continue
+	// A provider toolkit (inventory_search, wikis_query, wiki_query) is served
+	// through the provider bridge, not by the catalogue: its tools are the
+	// provider descriptor's.
+	for _, path := range [][]string{
+		{"services", "elitea-subapp-host", "internal", "apps", "inventory", "descriptor.json"},
+		{"services", "elitea-subapp-host", "internal", "apps", "deepwiki", "descriptor.json"},
+	} {
+		for toolkit, tools := range providedTools(t, repoFile(t, path...)) {
+			known[CanonicalKey(toolkit)] = tools
 		}
-		tools := map[string]bool{}
-		for _, tool := range toolkit.ProvidedTools {
-			tools[CanonicalKey(tool.Name)] = true
-		}
-		known[CanonicalKey(toolkit.Name)] = tools
 	}
 	for toolkit, tools := range declared {
 		for tool := range tools {
@@ -142,7 +129,8 @@ func TestOf(t *testing.T) {
 		{"github", "github___comment_on_issue", ExternalSend, true},
 		{"github", "delete_branch", Delete, true},
 		{"github", "get_issue", Read, true},
-		{"github", "create_issue", Write, false},
+		{"github", "trigger_workflow", Write, false},
+		{"github", "create_issue", Write, true},
 		{"yagmail", "send_gmail_message", ExternalSend, true},
 		{"slack", "send_message", ExternalSend, true},
 		{"sandbox", "pyodide_sandbox", CodeExecution, true},
@@ -166,11 +154,15 @@ func TestOf(t *testing.T) {
 func TestLoadRefusesAMalformedContract(t *testing.T) {
 	t.Parallel()
 	for name, raw := range map[string]string{
-		"not json":         `{`,
-		"wrong contract":   `{"contract":"x","default_category":"write","toolkits":{}}`,
-		"wrong default":    `{"contract":"elitea.tool-categories.v1","default_category":"read","toolkits":{}}`,
-		"unknown category": `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"a":{"b":"admin"}}}`,
-		"twice":            `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"a":{"b_c":"read","bc":"read"}}}`,
+		"not json":          `{`,
+		"wrong contract":    `{"contract":"x","default_category":"write","toolkits":{}}`,
+		"wrong default":     `{"contract":"elitea.tool-categories.v1","default_category":"read","toolkits":{}}`,
+		"unknown category":  `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"a":{"b":"admin"}}}`,
+		"twice":             `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"a":{"b_c":"read","bc":"read"}}}`,
+		"ask twice":         `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{},"asks_by_design":{"a":["b_c","bc"]}}`,
+		"ask toolkit twice": `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{},"asks_by_design":{"a_b":["x"],"ab":["x"]}}`,
+		"ask empty":         `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{},"asks_by_design":{"a":["--"]}}`,
+		"ask and declared":  `{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"a":{"b":"read"}},"asks_by_design":{"a":["b"]}}`,
 	} {
 		if _, err := load([]byte(raw)); err == nil {
 			t.Errorf("%s: loaded", name)
@@ -210,5 +202,103 @@ func TestDeclaredToolsAreTheContractsNames(t *testing.T) {
 	}
 	if got := DeclaredTools("no_such_toolkit"); len(got) != 0 {
 		t.Errorf("an unknown type lists %v", got)
+	}
+}
+
+// providedTools reads the toolkits a provider descriptor serves through the
+// bridge (inventory_search, wikis_query, wiki_query) and the canonical names
+// of their tools.
+func providedTools(t *testing.T, raw []byte) map[string]map[string]bool {
+	t.Helper()
+	var descriptor struct {
+		ProvidedToolkits []struct {
+			Name          string `json:"name"`
+			ProvidedTools []struct {
+				Name string `json:"name"`
+			} `json:"provided_tools"`
+		} `json:"provided_toolkits"`
+	}
+	if err := json.Unmarshal(raw, &descriptor); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]bool{}
+	for _, toolkit := range descriptor.ProvidedToolkits {
+		switch toolkit.Name {
+		case "inventory_search", "wikis_query", "wiki_query":
+		default:
+			continue
+		}
+		tools := map[string]bool{}
+		for _, tool := range toolkit.ProvidedTools {
+			tools[CanonicalKey(tool.Name)] = true
+		}
+		out[toolkit.Name] = tools
+	}
+	return out
+}
+
+// The asks-by-design list is data: a listed tool is found (with a routing
+// prefix), is not declared and stays `write`; no tool is both.
+func TestAsksByDesign(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		toolkit, tool string
+		want          bool
+	}{
+		{"jira", "execute_generic_rq", true},
+		{"Jira", "jira___execute_generic_rq", true},
+		{"slack", "create_slack_channel", true},
+		{"jira", "create_issue", false},
+		{"jira", "not_a_tool", false},
+		{"unknown", "execute_generic_rq", false},
+		{"jira", "", false},
+	} {
+		if got := AsksByDesign(test.toolkit, test.tool); got != test.want {
+			t.Errorf("AsksByDesign(%q, %q) = %t, want %t", test.toolkit, test.tool, got, test.want)
+		}
+	}
+	if Of("jira", "execute_generic_rq") != Write || Declared("jira", "execute_generic_rq") {
+		t.Error("a tool that asks by design must stay undeclared and write")
+	}
+	for toolkit, tools := range asksByDesign {
+		for tool := range tools {
+			if _, isDeclared := declared[toolkit][tool]; isDeclared {
+				t.Errorf("%s.%s is both declared and in asks_by_design", toolkit, tool)
+			}
+		}
+	}
+}
+
+// The tools a provider descriptor serves through the bridge (Inventory search
+// and the wiki toolkits) are each declared or on the asks-by-design list: a
+// tool added to a descriptor without a decision fails here. The Rust families
+// have the same rule in agent-runtime (category_drift_tests). Every provider
+// entry of the list names a tool a descriptor serves.
+func TestEveryProvidedToolIsDeclaredOrAsksByDesign(t *testing.T) {
+	t.Parallel()
+	served := map[string]map[string]bool{}
+	for _, path := range [][]string{
+		{"services", "elitea-subapp-host", "internal", "apps", "inventory", "descriptor.json"},
+		{"services", "elitea-subapp-host", "internal", "apps", "deepwiki", "descriptor.json"},
+	} {
+		for toolkit, tools := range providedTools(t, repoFile(t, path...)) {
+			served[toolkit] = tools
+		}
+	}
+	for _, toolkit := range []string{"inventory_search", "wikis_query", "wiki_query"} {
+		tools := served[toolkit]
+		if len(tools) == 0 {
+			t.Errorf("%s was not read from a descriptor", toolkit)
+		}
+		for tool := range tools {
+			if !Declared(toolkit, tool) && !AsksByDesign(toolkit, tool) {
+				t.Errorf("%s.%s is served by the provider but neither declared nor in asks_by_design", toolkit, tool)
+			}
+		}
+		for tool := range asksByDesign[CanonicalKey(toolkit)] {
+			if !tools[tool] {
+				t.Errorf("asks_by_design names %s.%s, which the descriptor does not serve", toolkit, tool)
+			}
+		}
 	}
 }

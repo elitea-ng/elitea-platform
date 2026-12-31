@@ -117,31 +117,49 @@ pub(super) fn bom_start_offset(bytes: &[u8]) -> usize {
 /// Precomputed UTF-8 byte offsets of every line start for O(log N) line/col span construction.
 #[derive(Debug, Clone)]
 pub(crate) struct LineIndex {
-    line_starts: Vec<usize>,
+    line_starts: Vec<u32>,
 }
+
+/// The size of one entry of the line table.
+const LINE_START_BYTES: usize = std::mem::size_of::<u32>();
 
 impl LineIndex {
     /// Indexes all line breaks in `input`.
     #[must_use]
     pub(crate) fn new(input: &str) -> Self {
         let bytes = AsRef::<[u8]>::as_ref(input);
-        let mut line_starts = vec![0];
+        let mut line_starts = Vec::with_capacity(Self::table_bytes(input) / LINE_START_BYTES);
+        line_starts.push(0);
         for (idx, &b) in bytes.iter().enumerate() {
             if b == b'\n' {
-                line_starts.push(idx + 1);
+                line_starts.push(u32::try_from(idx + 1).unwrap_or(u32::MAX));
             }
         }
         Self { line_starts }
     }
 
+    /// The memory the index of `input` takes, to be counted against a limit
+    /// before the index is built.
+    #[must_use]
+    pub(crate) fn table_bytes(input: &str) -> usize {
+        let mut newlines = 0usize;
+        for &b in AsRef::<[u8]>::as_ref(input) {
+            if b == b'\n' {
+                newlines += 1;
+            }
+        }
+        newlines.saturating_add(1).saturating_mul(LINE_START_BYTES)
+    }
+
     /// Converts a byte offset into 1-based `line` and 0-based byte `col`.
     #[must_use]
     pub(crate) fn line_col(&self, byte_offset: usize) -> (u32, u32) {
-        let idx = match self.line_starts.binary_search(&byte_offset) {
+        let target = u32::try_from(byte_offset).unwrap_or(u32::MAX);
+        let idx = match self.line_starts.binary_search(&target) {
             Ok(i) => i,
             Err(i) => i.saturating_sub(1),
         };
-        let line_start = self.line_starts[idx];
+        let line_start = usize::try_from(self.line_starts[idx]).unwrap_or(usize::MAX);
         let line = u32::try_from(idx + 1).unwrap_or(u32::MAX);
         let col = u32::try_from(byte_offset.saturating_sub(line_start)).unwrap_or(u32::MAX);
         (line, col)
@@ -309,9 +327,15 @@ fn skip_double_quote_backslash(bytes: &[u8], start: usize) -> SkipLexResult {
     SkipLexResult::Unterminated(bytes.len())
 }
 
+/// The longest `[name]` read as one token (an identifier has at most 128 characters).
+const MAX_BRACKET_NAME_BYTES: usize = 1024;
+
 fn skip_bracket_single_line(bytes: &[u8], start: usize) -> Option<usize> {
     let mut p = start + 1;
-    while p < bytes.len() {
+    let limit = bytes
+        .len()
+        .min(start.saturating_add(MAX_BRACKET_NAME_BYTES));
+    while p < limit {
         let b = bytes[p];
         if b == b'\n' || b == b'\r' {
             return None;
@@ -383,13 +407,21 @@ pub(super) fn skip_dollar_quote(bytes: &[u8], pos: usize, tag_len: usize) -> Ski
 
 #[must_use]
 pub(super) fn match_oracle_q_quote(bytes: &[u8], pos: usize) -> Option<u8> {
-    if !matches!(bytes.get(pos), Some(b'q' | b'Q')) || bytes.get(pos + 1) != Some(&b'\'') {
+    // `q'[...]'`, and `nq'[...]'` for a national character string.
+    let q = if matches!(bytes.get(pos), Some(b'n' | b'N'))
+        && matches!(bytes.get(pos + 1), Some(b'q' | b'Q'))
+    {
+        pos + 1
+    } else {
+        pos
+    };
+    if !matches!(bytes.get(q), Some(b'q' | b'Q')) || bytes.get(q + 1) != Some(&b'\'') {
         return None;
     }
     if pos > 0 && is_ident_cont(bytes[pos - 1]) {
         return None;
     }
-    let open = *bytes.get(pos + 2)?;
+    let open = *bytes.get(q + 2)?;
     if open.is_ascii_whitespace() {
         return None;
     }
@@ -403,7 +435,8 @@ pub(super) fn match_oracle_q_quote(bytes: &[u8], pos: usize) -> Option<u8> {
 }
 
 pub(super) fn skip_oracle_q_quote(bytes: &[u8], pos: usize, close: u8) -> SkipLexResult {
-    let mut p = pos + 3;
+    let national = matches!(bytes.get(pos), Some(b'n' | b'N'));
+    let mut p = pos + if national { 4 } else { 3 };
     while p + 1 < bytes.len() {
         if bytes[p] == close && bytes[p + 1] == b'\'' {
             return SkipLexResult::Advanced(p + 2);
@@ -434,7 +467,9 @@ pub(crate) struct ParseSession<'a> {
     pub(crate) current_section: MigrationSection,
     pub(crate) tsql_quoted_identifier_off: &'a mut bool,
     pub(crate) tsql_noexec: &'a mut TsqlFlowSkip,
-    pub(crate) tsql_tx_start: &'a mut Option<(usize, usize)>,
+    /// Where the outermost open transaction began (declarations, descriptions) and
+    /// how deep `BEGIN TRAN` is nested.
+    pub(crate) tsql_tx_start: &'a mut Option<(usize, usize, u32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -486,7 +521,7 @@ struct LexState<'a> {
     liquibase_end_delim: Option<Vec<u8>>,
     tsql_quoted_identifier_off: bool,
     tsql_noexec: TsqlFlowSkip,
-    tsql_tx_start: Option<(usize, usize)>,
+    tsql_tx_start: Option<(usize, usize, u32)>,
 }
 
 impl<'a> LexState<'a> {
@@ -602,6 +637,33 @@ impl<'a> LexState<'a> {
             .map_or(&[], |&(s, e)| slice_bytes(self.bytes, s, e))
     }
 
+    /// Whether the word at `start` follows `AS` or a `.`.
+    fn follows_as_or_dot(&self, start: usize) -> bool {
+        let mut end = start;
+        while end > 0 && self.bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        if end > 0 && self.bytes[end - 1] == b'.' {
+            return true;
+        }
+        end >= 2
+            && bytes_eq_icase(slice_bytes(self.bytes, end - 2, end), b"as")
+            && (end == 2 || !is_ident_cont(self.bytes[end - 3]))
+    }
+
+    /// `CREATE [OR REPLACE] RULE ...`: its action list may hold `;` inside parentheses.
+    fn is_pg_create_rule(&self) -> bool {
+        if self.dialect != SqlDialect::Postgres || !bytes_eq_icase(self.word_slice(0), b"create") {
+            return false;
+        }
+        let rule_at = if bytes_eq_icase(self.word_slice(1), b"or") {
+            3
+        } else {
+            1
+        };
+        bytes_eq_icase(self.word_slice(rule_at), b"rule")
+    }
+
     fn is_oracle_plsql_block(&self) -> bool {
         if self.dialect != SqlDialect::Oracle {
             return false;
@@ -629,6 +691,11 @@ impl<'a> LexState<'a> {
     }
 
     fn observe_compound_keyword(&mut self, word: &[u8], word_end: usize) {
+        if bytes_eq_icase(word, b"case") && self.follows_as_or_dot(word_end - word.len()) {
+            // `SELECT 1 AS case`, `t.case`: a name, not the start of a `CASE`.
+            self.flags.set(LEX_FLAG_PREV_WAS_END, false);
+            return;
+        }
         if bytes_eq_icase(word, b"case") {
             if self.flags.has(LEX_FLAG_PREV_WAS_END) {
                 self.flags.set(LEX_FLAG_PREV_WAS_END, false);
@@ -736,8 +803,14 @@ fn limit_hit_result(
     res
 }
 
+/// The longest statement delimiter taken from a `DELIMITER` or `--#SET TERMINATOR`
+/// line. Every identifier byte of the file is compared with the delimiter, so a
+/// delimiter of megabytes (a line written to be one) would cost megabytes per byte
+/// of the rest of the file, inside one token, where the deadline is not checked.
+const MAX_DELIMITER_BYTES: usize = 32;
+
 fn is_valid_delimiter_token(tok: &[u8]) -> bool {
-    !tok.is_empty() && !matches!(tok[0], b'\'' | b'"' | b'`')
+    !tok.is_empty() && tok.len() <= MAX_DELIMITER_BYTES && !matches!(tok[0], b'\'' | b'"' | b'`')
 }
 
 fn line_has_migration_comment(trimmed: &[u8]) -> bool {
@@ -1093,7 +1166,7 @@ fn handle_migration_comment_directive(
     if state.dialect == SqlDialect::Db2 && bytes_starts_with_icase(trimmed, b"--#set terminator ") {
         flush_current_chunk(ctx, state);
         let tok = trim_ascii_slice(slice_bytes(trimmed, 18, trimmed.len()));
-        if !tok.is_empty() {
+        if is_valid_delimiter_token(tok) {
             state.active_delim = tok.to_vec();
         }
         return Some(next_line);
@@ -1351,6 +1424,9 @@ pub(crate) fn collect_head_words(
     dialect: SqlDialect,
     max_words: usize,
 ) -> Vec<(usize, usize)> {
+    // Nothing past the statement is read, whatever a helper looks ahead for.
+    let end = end.min(bytes.len());
+    let bytes = slice_bytes(bytes, 0, end);
     let mut out = Vec::new();
     let mut cur = start;
     while cur < end && out.len() < max_words {
@@ -1443,7 +1519,7 @@ fn skip_non_ast_string_or_quote(
             .min(end),
         );
     }
-    if (b == b'q' || b == b'Q')
+    if matches!(b, b'q' | b'Q' | b'n' | b'N')
         && let Some(close) = match_oracle_q_quote(bytes, cur)
     {
         return Some(
@@ -1457,6 +1533,8 @@ fn skip_non_ast_string_or_quote(
 }
 
 fn has_lexical_syntax_error(bytes: &[u8], start: usize, end: usize, dialect: SqlDialect) -> bool {
+    let end = end.min(bytes.len());
+    let bytes = slice_bytes(bytes, 0, end);
     let mut cur = start;
     let mut paren_depth = 0usize;
     let mut prev_comma = false;
@@ -2076,6 +2154,10 @@ fn consume_copy_data_block(
     while p < bytes.len() && matches!(bytes[p], b' ' | b'\t' | b'\r') {
         p += 1;
     }
+    // `COPY ... FROM stdin; -- note`: a comment may follow the `;` on its line.
+    if bytes.get(p) == Some(&b'-') && bytes.get(p + 1) == Some(&b'-') {
+        p = line_end(bytes, p);
+    }
     if bytes.get(p) != Some(&b'\n') {
         return after_semi;
     }
@@ -2143,14 +2225,13 @@ fn consume_copy_data_block(
 }
 
 fn finish_lex_result(state: &mut LexState<'_>, cur: usize, res: SkipLexResult) -> usize {
-    let next = match res {
-        SkipLexResult::Advanced(n) => n,
-        SkipLexResult::Unterminated(n) => {
-            state.mark_unterminated();
-            n
-        }
-    };
+    let (SkipLexResult::Advanced(next) | SkipLexResult::Unterminated(next)) = res;
+    // The token first: the mark of an unterminated token must not stand in
+    // for the start of the statement, or the skipped span would begin at 0.
     state.mark_token(cur, next);
+    if matches!(res, SkipLexResult::Unterminated(_)) {
+        state.mark_unterminated();
+    }
     next
 }
 
@@ -2227,6 +2308,16 @@ fn lex_string_or_ident(state: &mut LexState<'_>, cur: usize) -> Option<usize> {
     None
 }
 
+/// `/*!999999\- enable the sandbox mode */`, the first line of a MariaDB dump: the
+/// digits are followed by `\-`, and the whole text is a comment, not code.
+fn is_sandbox_mode_comment(bytes: &[u8], digits_start: usize) -> bool {
+    let mut p = digits_start;
+    while p < bytes.len() && bytes[p].is_ascii_digit() {
+        p += 1;
+    }
+    bytes.get(p) == Some(&b'\\') && bytes.get(p + 1) == Some(&b'-')
+}
+
 fn lex_comment_token(
     ctx: &mut SqlBuildCtx<'_>,
     state: &mut LexState<'_>,
@@ -2247,6 +2338,7 @@ fn lex_comment_token(
         if state.dialect == SqlDialect::MySql
             && bytes.get(cur + 2) == Some(&b'!')
             && bytes.get(cur + 3).is_some_and(u8::is_ascii_digit)
+            && !is_sandbox_mode_comment(bytes, cur + 3)
         {
             state.flags.set(LEX_FLAG_MYSQL_COND_COMMENT, true);
             let mut p = cur + 3;
@@ -2274,8 +2366,8 @@ fn lex_comment_token(
                         flush_current_chunk(ctx, state);
                     }
                 }
-                state.mark_unterminated();
                 state.mark_token(cur, n);
+                state.mark_unterminated();
                 n
             }
         };
@@ -2323,6 +2415,9 @@ fn should_split_on_delim(state: &LexState<'_>) -> bool {
         return false;
     }
     if state.dialect == SqlDialect::TSql {
+        return false;
+    }
+    if state.paren_depth > 0 && state.is_pg_create_rule() {
         return false;
     }
     if state.dialect == SqlDialect::Oracle && state.is_oracle_plsql_block() {
@@ -2408,6 +2503,9 @@ pub fn parse_sql_file(file_path: &str, input: &str, opts: &SqlParseOptions) -> S
     let bytes = AsRef::<[u8]>::as_ref(input);
     if bytes.len() > opts.limits.max_file_bytes {
         return limit_hit_result(file_path, opts, LimitHit::MaxFileBytes);
+    }
+    if LineIndex::table_bytes(input) > opts.limits.max_result_bytes {
+        return limit_hit_result(file_path, opts, LimitHit::MaxResultBytes);
     }
 
     let started_at = Instant::now();
