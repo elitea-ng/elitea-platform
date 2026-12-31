@@ -19,8 +19,8 @@ use sqlx::{
 use std::{
     net::SocketAddr,
     path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
+    sync::{Arc, OnceLock},
+    time::{Duration, Instant},
 };
 use tonic::transport::{Certificate, Identity};
 use zeroize::Zeroizing;
@@ -364,6 +364,7 @@ impl Config {
 /// Rejects conflicting profiles before starting listeners. A profile failure
 /// stops the process; existing sandbox jobs remain recoverable after restart.
 pub async fn run_profiles(paths: &[PathBuf]) -> Result<(), StartupError> {
+    let _ = STARTED.set(Instant::now());
     if paths.is_empty() || paths.len() > MAX_RUNTIME_PROFILES {
         return Err(StartupError("validate runtime profile count"));
     }
@@ -474,6 +475,33 @@ pub async fn run(path: &Path) -> Result<(), StartupError> {
     run_config(config, compiled).await
 }
 
+/// When the supervisor began to start its profiles: the zero of the start-up
+/// time that `sandbox_listener_bound` logs (the restart gap, #4879).
+static STARTED: OnceLock<Instant> = OnceLock::new();
+
+/// Milliseconds from `started` to `now`; zero when the start was not noted.
+fn millis_since(started: Option<Instant>, now: Instant) -> u64 {
+    started.map_or(0, |at| {
+        u64::try_from(now.saturating_duration_since(at).as_millis()).unwrap_or(u64::MAX)
+    })
+}
+
+/// Bind the listener and say so. The line and `sandbox_shutdown_finished`
+/// measure a restart: from the first profile started to this port taking
+/// connections.
+async fn bind_listener(address: SocketAddr) -> Result<tokio::net::TcpListener, StartupError> {
+    let listener = tokio::net::TcpListener::bind(address)
+        .await
+        .map_err(|_| StartupError("bind the TLS listener"))?;
+    tracing::info!(
+        event = "sandbox_listener_bound",
+        port = address.port(),
+        since_start_ms = millis_since(STARTED.get().copied(), Instant::now()),
+        "The sandbox listener takes connections"
+    );
+    Ok(listener)
+}
+
 async fn run_config(
     config: Config,
     compiled: Option<Arc<super::compiled_snapshot::SnapshotProfile>>,
@@ -536,9 +564,7 @@ async fn run_config(
     } else {
         supervisor
     };
-    let listener = tokio::net::TcpListener::bind(config.listen_address)
-        .await
-        .map_err(|_| StartupError("bind the TLS listener"))?;
+    let listener = bind_listener(config.listen_address).await?;
     let service = SupervisorService::new(verifier, Arc::new(supervisor));
     let service = if let Some(content) = content {
         service.with_dependency_content(content)
@@ -775,6 +801,15 @@ mod tests {
     use super::*;
     const EXAMPLE: &str =
         include_str!("../../../../deploy/runtime/sandbox-supervisor.example.json");
+
+    #[test]
+    fn the_start_up_time_is_counted_from_the_noted_start() {
+        let started = Instant::now();
+        let later = started + Duration::from_millis(1_250);
+        assert_eq!(millis_since(Some(started), later), 1_250);
+        assert_eq!(millis_since(Some(later), started), 0, "never negative");
+        assert_eq!(millis_since(None, later), 0, "no start noted");
+    }
 
     #[test]
     fn validates_example_and_rejects_unbounded_profiles() {
