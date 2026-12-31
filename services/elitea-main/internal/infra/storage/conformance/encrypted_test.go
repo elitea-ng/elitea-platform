@@ -148,7 +148,7 @@ func BenchmarkThroughput(b *testing.B) {
 	backends := map[string]storage.ObjectStore{"memory": encstoretest.New()}
 	for name, plain := range backends {
 		for _, mode := range []string{"plain", "encrypted"} {
-			var store storage.ObjectStore = plain
+			store := plain
 			if mode == "encrypted" {
 				store = encrypting(b, plain)
 			}
@@ -196,7 +196,7 @@ func TestEncryptedThroughput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			backend := setup(t, ctx)
 			for _, mode := range []string{"plain", "encrypted"} {
-				var store storage.ObjectStore = backend
+				store := backend
 				if mode == "encrypted" {
 					store = encrypting(t, backend)
 				}

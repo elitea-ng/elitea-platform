@@ -38,8 +38,10 @@ func TestCensusAsksAgainOnlyWhileThereIsNoKey(t *testing.T) {
 	db := &censusDB{}
 	census := NewCensus(db, 20*time.Millisecond)
 	ctx := context.Background()
-	if census.KeysExist(ctx) || census.KeysExist(ctx) {
-		t.Fatal("no key exists")
+	for range 2 {
+		if census.KeysExist(ctx) {
+			t.Fatal("no key exists")
+		}
 	}
 	if db.asked != 1 {
 		t.Fatalf("asked %d times inside the TTL, want 1", db.asked)
