@@ -4,9 +4,10 @@
  * This check fails when a page does not match the contract.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-import { NOTE, renderPage, run, toolId } from './tool-categories.mjs';
+import { asksProblems, CONTRACT_PATH, NOTE, renderPage, run, toolId } from './tool-categories.mjs';
 
 const contract = {
   categories: ['read', 'write', 'delete', 'external_send'],
@@ -51,5 +52,37 @@ describe('tool categories in the toolkit reference', () => {
     const { problems } = renderPage(page('| Tool |\n|---|\n| Get item |\n'), 'demo', contract);
     assert.equal(problems.length, 1);
     assert.match(problems[0], /demo\.delete_item/);
+  });
+
+  it('reports an asks_by_design tool that the page does not list', () => {
+    const withAsks = { ...contract, asks_by_design: { demo: ['execute_generic'] } };
+    const { problems } = renderPage(page('| Tool |\n|---|\n| Get item |\n| Delete item |\n'), 'demo', withAsks);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /asks_by_design names demo\.execute_generic/);
+  });
+
+  it('accepts a listed tool that is on the page and keeps its category the default', () => {
+    const withAsks = { ...contract, asks_by_design: { demo: ['execute_generic'] } };
+    const { text, problems } = renderPage(
+      page('| Tool |\n|---|\n| Get item |\n| Delete item |\n| Execute generic |\n'),
+      'demo',
+      withAsks,
+    );
+    assert.deepEqual(problems, []);
+    assert.ok(text.includes('| Execute generic | `write` |'));
+  });
+
+  it('refuses a malformed asks_by_design list', () => {
+    assert.deepEqual(asksProblems(contract), []);
+    assert.match(asksProblems({ ...contract, asks_by_design: [] })[0], /not an object/);
+    assert.match(asksProblems({ ...contract, asks_by_design: { demo: 'x' } })[0], /not a list/);
+    assert.match(asksProblems({ ...contract, asks_by_design: { demo: ['a', 'a'] } })[0], /twice/);
+    assert.match(asksProblems({ ...contract, asks_by_design: { demo: ['get_item'] } })[0], /both declared/);
+  });
+
+  it('the contract list is valid', () => {
+    const real = JSON.parse(readFileSync(CONTRACT_PATH, 'utf8'));
+    assert.deepEqual(asksProblems(real), []);
+    assert.ok(Object.keys(real.asks_by_design).length > 0);
   });
 });

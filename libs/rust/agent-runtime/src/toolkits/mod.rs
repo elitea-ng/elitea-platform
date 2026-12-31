@@ -101,6 +101,8 @@ mod carrier_reports_tests;
 #[cfg(test)]
 mod carrier_tests;
 #[cfg(test)]
+mod category_drift_tests;
+#[cfg(test)]
 mod confluence_attachment_tests;
 #[cfg(test)]
 mod confluence_tests;

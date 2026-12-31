@@ -1,6 +1,6 @@
 {
   "contract": "elitea.tool-categories.v1",
-  "description": "ADR-0041 decision 5: the category of each built-in tool, by toolkit type. A tool that is not listed is write. Read by the Rust worker (approval policy) and by elitea-main (the pipeline hitl rule); elitea-main keeps a copy that a test holds equal.",
+  "description": "ADR-0041 decision 5: the category of each built-in tool, by toolkit type. A tool that is not listed is write. Read by the Rust worker (approval policy) and by elitea-main (the pipeline hitl rule); elitea-main keeps a copy that a test holds equal. asks_by_design names, per toolkit type, the tools that stay undeclared on purpose because they notify people, publish, remove something, take a raw request or call a model: they always ask when auto-discovery starts them. It is data; no approval decision reads it, and a test fails when a served tool is neither declared nor listed there.",
   "categories": [
     "read",
     "write",
@@ -691,5 +691,54 @@
       "get_execution": "read",
       "get_test_step": "read"
     }
+  },
+  "asks_by_design": {
+    "ado_boards": [
+      "attach_file_to_work_item",
+      "unlink_work_items_from_wiki_page"
+    ],
+    "bitbucket": [
+      "close_pull_request"
+    ],
+    "confluence": [
+      "execute_generic_confluence"
+    ],
+    "github": [
+      "trigger_workflow"
+    ],
+    "inventory_search": [
+      "get_entity_content",
+      "investigate",
+      "read_file",
+      "search_code"
+    ],
+    "jira": [
+      "execute_generic_rq"
+    ],
+    "pptx": [
+      "delete_slide",
+      "fill_template",
+      "translate_presentation"
+    ],
+    "slack": [
+      "create_slack_channel",
+      "invite_to_conversation"
+    ],
+    "wiki_query": [
+      "delete_wiki",
+      "resolve_and_ask",
+      "resolve_and_deep_research"
+    ],
+    "wikis_query": [
+      "ask",
+      "deep_research",
+      "read_source",
+      "search_code",
+      "search_wiki"
+    ],
+    "xlsx": [
+      "clear_range",
+      "delete_sheet"
+    ]
   }
 }

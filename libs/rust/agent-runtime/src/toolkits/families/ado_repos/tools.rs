@@ -46,6 +46,17 @@ pub(crate) enum AdoReposToolKind {
     SearchCode,
 }
 
+/// The names of every tool the family serves, from its own enumeration. The
+/// tool category drift test (ADR-0080) holds each one declared in the
+/// category contract or on its `asks_by_design` list.
+#[cfg(test)]
+pub(in crate::toolkits) fn served_tool_names() -> Vec<String> {
+    AdoReposToolKind::ALL
+        .into_iter()
+        .map(|kind| AdoToolKind::name(kind).to_owned())
+        .collect()
+}
+
 impl AdoReposToolKind {
     pub(crate) const ALL: [Self; 17] = [
         Self::ListRepositories,

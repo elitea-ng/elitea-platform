@@ -13,8 +13,15 @@
 //! server (`pinned_tools[].category`, ADR-0044 decision 1). A tool that is
 //! not declared is `write`: safe, but it asks more often than a declared
 //! `read` tool would under a policy that names `write`.
+//!
+//! The contract also names, per toolkit type, the tools that stay undeclared
+//! on purpose (`asks_by_design`, ADR-0080): a tool that notifies people,
+//! publishes, removes something, takes a raw request or calls a model. The
+//! list is data and no approval decision reads it. A test holds every served
+//! tool of a family either declared or on it, so a new tool is not silently
+//! `write`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::LazyLock;
 
@@ -93,8 +100,14 @@ impl fmt::Display for ToolCategory {
 /// Toolkit type key → tool key → category.
 type Declarations = HashMap<String, HashMap<String, ToolCategory>>;
 
+/// Toolkit type key → the keys of its tools that stay undeclared on purpose.
+type AsksByDesign = HashMap<String, HashSet<String>>;
+
 static DECLARED: LazyLock<Declarations> =
     LazyLock::new(|| parse_contract(CONTRACT).unwrap_or_default());
+
+static ASKS_BY_DESIGN: LazyLock<AsksByDesign> =
+    LazyLock::new(|| parse_asks_by_design(CONTRACT).unwrap_or_default());
 
 /// A stored toolkit type the contract lists under another name.
 const STORED_TYPES: [(&str, &str); 1] = [("k8s", "kubernetes")];
@@ -124,7 +137,44 @@ fn parse_contract(raw: &str) -> Option<Declarations> {
             return None;
         }
     }
+    // The list of tools that ask by design is part of the contract: a
+    // contract whose list is malformed is not read at all.
+    asks_by_design_of(&contract, &declared)?;
     Some(declared)
+}
+
+/// The `asks_by_design` list of one contract, or `None` for a malformed
+/// contract or list. The key is optional: a contract without it names none.
+fn parse_asks_by_design(raw: &str) -> Option<AsksByDesign> {
+    let contract: Value = serde_json::from_str(raw).ok()?;
+    let declared = parse_contract(raw)?;
+    asks_by_design_of(&contract, &declared)
+}
+
+/// Read and check the list: an object of toolkit type to a list of tool
+/// names; a name is a string, listed once, and not also declared.
+fn asks_by_design_of(contract: &Value, declared: &Declarations) -> Option<AsksByDesign> {
+    let mut asks = AsksByDesign::new();
+    let Some(listed) = contract.get("asks_by_design") else {
+        return Some(asks);
+    };
+    for (toolkit, tools) in listed.as_object()? {
+        let toolkit_key = canonical_key(toolkit)?;
+        let mut entries = HashSet::new();
+        for tool in tools.as_array()? {
+            let tool_key = canonical_key(tool.as_str()?)?;
+            let declared_here = declared
+                .get(&toolkit_key)
+                .is_some_and(|tools| tools.contains_key(&tool_key));
+            if declared_here || !entries.insert(tool_key) {
+                return None;
+            }
+        }
+        if asks.insert(toolkit_key, entries).is_some() {
+            return None;
+        }
+    }
+    Some(asks)
 }
 
 /// The guardrails match key: lower case, ASCII letters and digits only. The
@@ -185,6 +235,16 @@ pub fn declared_category(toolkit_type: &str, tool_name: &str) -> Option<ToolCate
         .iter()
         .find_map(|key| tools.get(key))
         .copied()
+}
+
+/// Whether the contract lists the tool as one that stays undeclared on
+/// purpose (it notifies people, publishes, removes something, takes a raw
+/// request or calls a model). Data only: no approval decision reads it.
+#[must_use]
+pub fn asks_by_design(toolkit_type: &str, tool_name: &str) -> bool {
+    contract_toolkit_key(toolkit_type)
+        .and_then(|key| ASKS_BY_DESIGN.get(&key))
+        .is_some_and(|tools| tool_keys(tool_name).iter().any(|key| tools.contains(key)))
 }
 
 /// The category an approved MCP server's pin gives the tool, if the
@@ -253,6 +313,13 @@ mod tests {
             r#"{"contract":"elitea.tool-categories.v1","default_category":"read","toolkits":{}}"#,
             r#"{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"x":{"a":"admin"}}}"#,
             r#"{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"x":{"a":"read","A":"write"}}}"#,
+            // The asks_by_design list: not an object, a name that is not a
+            // string, a name twice, a name that is also declared.
+            r#"{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{},"asks_by_design":[]}"#,
+            r#"{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{},"asks_by_design":{"x":"a"}}"#,
+            r#"{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{},"asks_by_design":{"x":[1]}}"#,
+            r#"{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{},"asks_by_design":{"x":["a","A"]}}"#,
+            r#"{"contract":"elitea.tool-categories.v1","default_category":"write","toolkits":{"x":{"a":"read"}},"asks_by_design":{"x":["a"]}}"#,
         ] {
             assert!(parse_contract(raw).is_none(), "{raw}");
         }
@@ -559,6 +626,7 @@ mod tests {
     fn the_tools_that_ask_by_design_stay_undeclared() {
         for (toolkit, tools) in ASKS_BY_DESIGN {
             for tool in *tools {
+                assert!(asks_by_design(toolkit, tool), "{toolkit}.{tool}");
                 assert!(
                     declared_category(toolkit, tool).is_none(),
                     "{toolkit}.{tool}"
@@ -626,6 +694,33 @@ mod tests {
             let policy = ApprovalPolicy::adr_default(tier);
             assert!(policy.rule_for(ToolCategory::Write).is_none(), "{tier}");
             assert!(policy.rule_for(ToolCategory::Read).is_none(), "{tier}");
+        }
+    }
+
+    #[test]
+    fn the_asks_by_design_list_is_data_and_changes_no_category() {
+        // Listed tools, a routing prefix on the name, a stored alias of the
+        // toolkit type: all found; a declared tool and an unknown one are not.
+        assert!(asks_by_design("jira", "execute_generic_rq"));
+        assert!(asks_by_design("Jira", "jira___execute_generic_rq"));
+        assert!(!asks_by_design("jira", "create_issue"));
+        assert!(!asks_by_design("jira", "get_issue_that_does_not_exist"));
+        assert!(!asks_by_design("unknown_kit", "execute_generic_rq"));
+        // The list moves no tool to another category: it asks as `write`.
+        assert_eq!(
+            tool_category("jira", None, "execute_generic_rq"),
+            ToolCategory::Write
+        );
+        // No tool is both declared and on the list, in the compiled-in contract.
+        let contract: Value = serde_json::from_str(CONTRACT).expect("json");
+        for (toolkit, tools) in contract["asks_by_design"].as_object().expect("list") {
+            for tool in tools.as_array().expect("tools") {
+                let tool = tool.as_str().expect("name");
+                assert!(
+                    declared_category(toolkit, tool).is_none(),
+                    "{toolkit}.{tool}"
+                );
+            }
         }
     }
 

@@ -48,6 +48,17 @@ pub(crate) enum AdoBoardsToolKind {
     SearchWorkItemsByText,
 }
 
+/// The names of every tool the family serves, from its own enumeration. The
+/// tool category drift test (ADR-0080) holds each one declared in the
+/// category contract or on its `asks_by_design` list.
+#[cfg(test)]
+pub(in crate::toolkits) fn served_tool_names() -> Vec<String> {
+    AdoBoardsToolKind::served(true)
+        .into_iter()
+        .map(|kind| AdoToolKind::name(kind).to_owned())
+        .collect()
+}
+
 impl AdoBoardsToolKind {
     pub(crate) const ALL: [Self; 13] = [
         Self::ListProjects,

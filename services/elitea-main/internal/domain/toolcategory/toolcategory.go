@@ -9,6 +9,12 @@
 // A tool that the contract does not list is `write`. That is safe (a write
 // needs an approval wherever a write does) but noisy, so a toolkit port
 // declares its tools in the contract.
+//
+// The contract also lists, per toolkit type, the tools that stay undeclared on
+// purpose (`asks_by_design`, ADR-0080): a tool that notifies people, publishes,
+// removes something, takes a raw request or calls a model. The list is data;
+// no approval decision reads it, and a test fails when a served tool is
+// neither declared nor on it.
 package toolcategory
 
 import (
@@ -68,6 +74,7 @@ type contract struct {
 	Categories      []Category                     `json:"categories"`
 	DefaultCategory Category                       `json:"default_category"`
 	Toolkits        map[string]map[string]Category `json:"toolkits"`
+	AsksByDesign    map[string][]string            `json:"asks_by_design"`
 }
 
 // declared maps a canonical toolkit type to its tools' categories, by
@@ -106,6 +113,35 @@ func load(raw []byte) (map[string]map[string]Category, error) {
 				return nil, fmt.Errorf("toolcategory: %s.%s is listed twice", toolkit, tool)
 			}
 			entries[name] = category
+		}
+		out[key] = entries
+	}
+	if _, err := loadAsksByDesign(document.AsksByDesign, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// loadAsksByDesign checks the list of tools that stay undeclared on purpose
+// and answers it by canonical toolkit type and tool name: a toolkit type is
+// listed once, a tool once, and no tool is also declared.
+func loadAsksByDesign(listed map[string][]string, declarations map[string]map[string]Category) (map[string]map[string]bool, error) {
+	out := make(map[string]map[string]bool, len(listed))
+	for toolkit, tools := range listed {
+		key := CanonicalKey(toolkit)
+		if key == "" || out[key] != nil {
+			return nil, fmt.Errorf("toolcategory: asks_by_design lists toolkit %q empty or twice", toolkit)
+		}
+		entries := make(map[string]bool, len(tools))
+		for _, tool := range tools {
+			name := CanonicalKey(tool)
+			if name == "" || entries[name] {
+				return nil, fmt.Errorf("toolcategory: asks_by_design lists %s.%s empty or twice", toolkit, tool)
+			}
+			if _, isDeclared := declarations[key][name]; isDeclared {
+				return nil, fmt.Errorf("toolcategory: %s.%s is both declared and in asks_by_design", toolkit, tool)
+			}
+			entries[name] = true
 		}
 		out[key] = entries
 	}
@@ -170,6 +206,56 @@ func lookup(toolkitType, toolName string) (Category, bool) {
 		current = reduced
 	}
 	return Default, false
+}
+
+// asksByDesign maps a canonical toolkit type to the canonical names of its
+// tools that stay undeclared on purpose.
+var asksByDesign = mustLoadAsks(contractJSON)
+
+func mustLoadAsks(raw []byte) map[string]map[string]bool {
+	var document contract
+	if err := json.Unmarshal(raw, &document); err != nil {
+		panic(err)
+	}
+	asks, err := loadAsksByDesign(document.AsksByDesign, declared)
+	if err != nil {
+		panic(err)
+	}
+	return asks
+}
+
+// AsksByDesign answers whether the contract lists the tool as one that stays
+// undeclared on purpose: it notifies people, publishes, removes something,
+// takes a raw request or calls a model. It is data only: the tool is still
+// `write` for the approval policy, and no decision reads this answer. A tool
+// name with a routing prefix is matched as Of matches it.
+func AsksByDesign(toolkitType, toolName string) bool {
+	key := CanonicalKey(toolkitType)
+	if alias, ok := storedTypes[key]; ok {
+		key = alias
+	}
+	tools := asksByDesign[key]
+	if tools == nil {
+		return false
+	}
+	current := strings.ToLower(strings.TrimSpace(toolName))
+	for current != "" {
+		if tools[CanonicalKey(current)] {
+			return true
+		}
+		reduced := current
+		if _, suffix, found := strings.Cut(reduced, "___"); found {
+			reduced = strings.TrimSpace(suffix)
+		}
+		if _, suffix, found := strings.Cut(reduced, ":"); found {
+			reduced = strings.TrimSpace(suffix)
+		}
+		if reduced == "" || reduced == current {
+			break
+		}
+		current = reduced
+	}
+	return false
 }
 
 // Parse answers the category a value names, and whether it names one.

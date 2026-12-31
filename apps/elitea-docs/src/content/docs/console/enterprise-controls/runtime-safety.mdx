@@ -803,6 +803,8 @@ The categories of the built-in tools are declared in one contract, [`libs/proto/
 | `code_execution` | Data Analysis `pandas_analyze_data`, `run_analysis_code`; Sandbox `pyodide_sandbox`, `stateful_pyodide_sandbox`; the Code sandbox internal tool `run_code`; SQL `execute_sql`; BigQuery `execute` |
 | `payment` | No built-in tool yet |
 
+The contract also lists, per toolkit type, the tools that stay undeclared on purpose: tools that notify people, publish, remove something, take a raw request such as `execute_generic_rq`, or call a model. They are `write` for the approval policy, and a test fails when a built-in tool is neither declared nor on that list.
+
 The tools of a custom MCP server take the category that the approver gave each tool when the connector request was approved (the pinned tools carry it). A tool without a category is `write`.
 
 A tool call needs a human approval when one of these rules applies:
