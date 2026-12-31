@@ -171,6 +171,8 @@ mod mcp_tests;
 mod memory_tests;
 #[cfg(test)]
 mod microsoft_graph_common_tests;
+#[cfg(test)]
+mod microsoft_mock;
 #[cfg(all(test, feature = "toolkit-office"))]
 mod office_test_support;
 #[cfg(test)]

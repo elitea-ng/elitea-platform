@@ -48,6 +48,8 @@ use super::families::index_tools::{
 };
 use super::families::jira;
 use super::families::memory::{MemoryToolName, MemoryToolsetError, build_memory_toolset};
+use super::families::microsoft_delegated::config::DelegatedConfigError;
+use super::families::microsoft_delegated::toolset::DelegatedToolsetError;
 use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
 #[cfg(feature = "toolkit-sql")]
@@ -2501,6 +2503,26 @@ const fn openapi_toolset_materialization_error(
         | openapi::tools::OpenApiToolsetErrorCode::InvalidDefinition => invalid_configuration(),
         openapi::tools::OpenApiToolsetErrorCode::ResourceExhausted => resource_exhausted(),
         openapi::tools::OpenApiToolsetErrorCode::UnsupportedCapability => unsupported_toolkit(),
+    }
+}
+
+const fn delegated_config_error(error: DelegatedConfigError) -> ToolsetMaterializationError {
+    match error {
+        DelegatedConfigError::CredentialMissing => {
+            ToolsetMaterializationError::refused(UnsupportedSetting::CredentialMissing)
+        }
+        DelegatedConfigError::AppUnavailable => {
+            ToolsetMaterializationError::refused(UnsupportedSetting::MicrosoftAppUnavailable)
+        }
+        DelegatedConfigError::Invalid => settings_invalid(),
+        DelegatedConfigError::TooLarge => resource_exhausted(),
+    }
+}
+
+const fn delegated_toolset_error(error: DelegatedToolsetError) -> ToolsetMaterializationError {
+    match error {
+        DelegatedToolsetError::UnsupportedSelection => unsupported_toolkit(),
+        DelegatedToolsetError::Invalid => invalid_configuration(),
     }
 }
 

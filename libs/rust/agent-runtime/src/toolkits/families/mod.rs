@@ -48,12 +48,13 @@ pub mod index_tools;
 pub(crate) mod index_tools;
 pub(crate) mod jira;
 pub(crate) mod keycloak;
-// The Outlook, Teams, ms_graph and Dataverse families (#2257 to #2260) are the
-// callers of its client, rules and batch; `SharePoint` already uses its token
-// lookup and requirement.
+pub(crate) mod microsoft_delegated;
+// The Outlook family (#2258) uses its client; the Teams, ms_graph and Dataverse
+// families (#2257 to #2260) are the callers of its rules and batch;
+// `SharePoint` uses its token lookup and requirement.
 #[allow(
     dead_code,
-    reason = "the client, rules and batch are used by the Microsoft families that land after it"
+    reason = "the rules and the batch are used by the Microsoft families that land after it"
 )]
 pub(crate) mod microsoft_graph_common;
 // Public only to the worker's composition suites (`test-support`).
@@ -168,6 +169,9 @@ pub(crate) enum UnsupportedSetting {
     /// tool on the governed allowlist: the run's token reaches only the
     /// provider bridge's index reads, so the toolkit is left out.
     ProviderToolkitNotGoverned,
+    /// A Microsoft credential under a Default app that cannot be used, so the
+    /// platform added no app to it.
+    MicrosoftAppUnavailable,
     /// A read only toolkit whose selected tools all change something
     /// (`toolkits::toolkit_access`).
     AccessReadOnly,
@@ -193,6 +197,7 @@ impl UnsupportedSetting {
                 | Self::CredentialMissing
                 | Self::CredentialUnavailable
                 | Self::ToolkitSettings
+                | Self::MicrosoftAppUnavailable
                 | Self::AccessReadOnly
         )
     }
@@ -262,6 +267,9 @@ impl UnsupportedSetting {
             }
             Self::ToolkitSettings => {
                 "the toolkit's settings or its credential are not usable: check the credential it uses and its settings, then save the toolkit again"
+            }
+            Self::MicrosoftAppUnavailable => {
+                "the Default app of the toolkit's Microsoft credential cannot be used: it was turned off or removed, or it allows none of the permissions of the credential; choose another Default app in the credential, or ask an administrator to check the app"
             }
             Self::AccessRulesMissing => {
                 "this version of the platform does not say which tools of this toolkit type only read, so the toolkit was left out; tell an administrator"
