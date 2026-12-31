@@ -333,22 +333,23 @@ type AdmitDelegatedLaunchRequest struct {
 
 // AdmitDelegatedLaunchOutcome describes whether the launch is admitted or refused.
 type AdmitDelegatedLaunchOutcome struct {
-	Admitted              bool
-	RefusalCode           string
-	RefusalMessage        string
-	ApplicationID         objectids.ApplicationID
-	VersionID             objectids.ApplicationVersionID
-	Kind                  string
-	Name                  string
-	FrozenApplicationJSON []byte
-	GrantJSON             []byte
-	RequiredToolkitTypes  []string
-	RequiredDataClasses   []string
-	LaunchID              string
-	LaunchDigestSHA256    string
-	DefinitionSHA256      string
-	AdmittedDepth         uint32
-	AllowedPurposes       []string
+	Admitted               bool
+	RefusalCode            string
+	RefusalMessage         string
+	ApplicationID          objectids.ApplicationID
+	VersionID              objectids.ApplicationVersionID
+	Kind                   string
+	Name                   string
+	FrozenApplicationJSON  []byte
+	GrantJSON              []byte
+	RequiredToolkitTypes   []string
+	RequiredDataClasses    []string
+	LaunchID               string
+	LaunchDigestSHA256     string
+	DefinitionSHA256       string
+	AdmittedDepth          uint32
+	AllowedPurposes        []string
+	DurableThreadSupported bool
 }
 
 // OrchestratorCapabilityBackend backs SearchCapabilities, DescribeCapability,

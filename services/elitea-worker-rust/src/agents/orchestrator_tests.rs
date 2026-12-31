@@ -59,6 +59,7 @@ fn test_receipt(depth: u32) -> DelegatedLaunchReceipt {
         digest_sha256: "b".repeat(64),
         definition_sha256: "c".repeat(64),
         admitted_depth: depth,
+        durable_thread_supported: true,
     }
 }
 
@@ -70,6 +71,7 @@ fn test_admit_response_with_receipt(
         resp.launch_digest_sha256 = "b".repeat(64);
         resp.definition_sha256 = "c".repeat(64);
         resp.admitted_depth = 1;
+        resp.durable_thread_supported = true;
     }
     resp
 }
@@ -951,6 +953,7 @@ async fn build_test_launch_deps(
         resume: None,
         presentations: None,
         steering_lease: None,
+        root_tool_pipelines: None,
     });
     (deps, captured)
 }
@@ -3286,4 +3289,393 @@ async fn mixed_root_workspace_toolset_is_held_after_launch_capability_pause() {
     assert!(is_held_call_result(&ws_result));
     assert_eq!(launch_calls.load(Ordering::Acquire), 1);
     assert_eq!(workspace_calls.load(Ordering::Acquire), 0);
+}
+
+#[test]
+fn drained_child_telemetry_ignores_member_pause_and_propagates_fatal_codes() {
+    let mut telemetry = super::orchestrator::DrainedChildTelemetry::default();
+    let mut resolved_member = Event::new("inv-member");
+    resolved_member.llm_response.interrupted = true;
+    resolved_member.provider_metadata.insert(
+        super::events::FANOUT_MEMBER_PAUSE_KEY.to_owned(),
+        "true".to_owned(),
+    );
+    telemetry.observe_event(&resolved_member);
+    assert!(telemetry.paused.is_none());
+
+    let completed = super::orchestrator::outcome_from_tool_result(
+        Ok(json!({"response": "done"})),
+        telemetry,
+        vec!["orchestrator".to_owned()],
+    )
+    .expect("completed");
+    assert!(
+        matches!(completed, OrchestratorLaunchOutcome::Completed { output, .. } if output == "done")
+    );
+
+    // Even if `telemetry.paused` was set, `Ok(...)` without nested interrupt IDs must NOT synthesize Paused.
+    let mut stale_pause_telemetry = super::orchestrator::DrainedChildTelemetry::default();
+    stale_pause_telemetry.paused = Some(super::orchestrator::ObservedChildPause {
+        interrupt_kind: "human_input".to_owned(),
+        prompt: "stale".to_owned(),
+        interrupt_id: "stale-id".to_owned(),
+    });
+    let still_completed = super::orchestrator::outcome_from_tool_result(
+        Ok(json!({"response": "finished"})),
+        stale_pause_telemetry,
+        vec!["orchestrator".to_owned()],
+    )
+    .expect("must not synthesize paused");
+    assert!(matches!(
+        still_completed,
+        OrchestratorLaunchOutcome::Completed { .. }
+    ));
+
+    // WRITER_NOT_CURRENT_CODE and DISPATCH_UNRECORDED_CODE propagate fatally.
+    for code in [
+        super::graph::fanout_control::WRITER_NOT_CURRENT_CODE,
+        super::dispatch_journal::DISPATCH_UNRECORDED_CODE,
+    ] {
+        let err = super::orchestrator::outcome_from_tool_result(
+            Err(adk_rust::AdkError::new(
+                adk_rust::ErrorComponent::Tool,
+                adk_rust::ErrorCategory::Internal,
+                code,
+                "fatal",
+            )),
+            super::orchestrator::DrainedChildTelemetry::default(),
+            vec!["orchestrator".to_owned()],
+        )
+        .expect_err("fatal error must propagate");
+        assert!(err.starts_with(code), "got {err}");
+
+        let mut fatal_telemetry = super::orchestrator::DrainedChildTelemetry::default();
+        fatal_telemetry.fatal = Some(code);
+        let err = super::orchestrator::outcome_from_tool_result(
+            Ok(json!({"response": "ignored"})),
+            fatal_telemetry,
+            vec!["orchestrator".to_owned()],
+        )
+        .expect_err("fatal telemetry must propagate");
+        assert_eq!(err, code);
+    }
+}
+
+#[test]
+fn max_child_spawns_zero_allows_replay_eligibility_and_blocks_fresh_spawn() {
+    let budget = RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+        root_execution_id: "exec-wake".to_owned(),
+        max_total_tokens: 1000,
+        max_total_cost_micros: 5000,
+        hard_deadline_unix_ms: i64::MAX / 2,
+        max_child_spawns: 0,
+        max_delegation_depth: 6,
+    });
+    assert!(budget.try_reserve_spawn(1, 100).is_err());
+    assert!(budget.check_replay_eligibility(1, 100).is_ok());
+    assert!(budget.check_replay_eligibility(7, 100).is_err());
+
+    let expiring = RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+        root_execution_id: "exec-exp".to_owned(),
+        max_total_tokens: 1000,
+        max_total_cost_micros: 5000,
+        hard_deadline_unix_ms: 500,
+        max_child_spawns: 4,
+        max_delegation_depth: 6,
+    });
+    assert!(expiring.check_replay_eligibility(1, 500).is_err());
+    assert!(expiring.try_reserve_spawn(1, 500).is_err());
+}
+
+#[test]
+fn durable_thread_supported_false_is_preserved_from_admission() {
+    let resp = elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchResponse {
+        admitted: true,
+        launch_id: "a".repeat(64),
+        launch_digest_sha256: "b".repeat(64),
+        definition_sha256: "c".repeat(64),
+        admitted_depth: 1,
+        durable_thread_supported: false,
+        ..elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchResponse::default()
+    };
+    let receipt = DelegatedLaunchReceipt::from_admission(&resp).expect("receipt");
+    assert!(!receipt.durable_thread_supported);
+    let mut supported_resp = resp;
+    supported_resp.durable_thread_supported = true;
+    let supported_receipt =
+        DelegatedLaunchReceipt::from_admission(&supported_resp).expect("receipt");
+    assert!(supported_receipt.durable_thread_supported);
+}
+
+struct SpyOrchestratorAdmission {
+    threads: Arc<super::graph::tool_pipeline_threads::ToolPipelineThreads>,
+    admitted: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl super::graph::tool_pipeline_threads::ToolPipelineAdmission for SpyOrchestratorAdmission {
+    fn tool_threads(&self) -> Arc<super::graph::tool_pipeline_threads::ToolPipelineThreads> {
+        Arc::clone(&self.threads)
+    }
+
+    async fn admit_tool_pipeline(
+        &self,
+        _agent_thread: &str,
+        _lineage: &super::application_pipeline::PipelineToolCallLineage,
+        _definition_sha256: Option<[u8; 32]>,
+        _descendant_paths: &[String],
+    ) -> Result<
+        super::graph::tool_pipeline_threads::AdmittedToolPipeline,
+        adk_rust::graph::GraphError,
+    > {
+        Err(adk_rust::graph::GraphError::InvalidGraph(
+            "unused in spy".to_owned(),
+        ))
+    }
+
+    fn admit_orchestrator_agent(
+        &self,
+        agent_thread: &str,
+    ) -> Result<(), adk_rust::graph::GraphError> {
+        self.admitted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(agent_thread.to_owned());
+        Ok(())
+    }
+}
+
+fn test_admitted_agent_launch(durable_thread_supported: bool) -> AdmittedCapabilityLaunch {
+    let mut call_ev = Event::with_id("batch-1", "inv-1");
+    call_ev.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME.to_owned(),
+            args: json!({"kind": "agent", "id": ApplicationId::from_test_number(10), "task": "go"}),
+            id: Some("call-1".to_owned()),
+            thought_signature: None,
+        }],
+    });
+    let lineage = super::application_pipeline::PipelineToolCallLineage::from_call(&call_ev, 0)
+        .expect("lineage");
+    let resp = elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchResponse {
+        admitted: true,
+        launch_id: "a".repeat(64),
+        launch_digest_sha256: "b".repeat(64),
+        definition_sha256: "c".repeat(64),
+        admitted_depth: 2,
+        durable_thread_supported,
+        ..elitea_platform_rpc::internal_tools::AdmitDelegatedLaunchResponse::default()
+    };
+    let receipt = DelegatedLaunchReceipt::from_admission(&resp).expect("receipt");
+    AdmittedCapabilityLaunch {
+        kind: "agent".to_owned(),
+        application_id: ApplicationId::from_test_number(10),
+        version_id: ApplicationVersionId::from_test_number(20),
+        name: "helper".to_owned(),
+        task: "go".to_owned(),
+        inputs: json!({}),
+        raw_arguments: json!({}),
+        frozen_application_json: Vec::new(),
+        parent_agent_path: Vec::new(),
+        effective_llm_settings: None,
+        parent_delegation_scope: DelegationScope::root(
+            Arc::new(DelegationPolicy::default()),
+            GrantSet::default(),
+        ),
+        launch_receipt: receipt,
+        call_lineage: lineage,
+        tool_context: None,
+    }
+}
+
+fn assert_steering_and_fanout_gates(expected_legacy: String) {
+    assert!(super::orchestrator::should_refuse_fanout_without_durable_threads(false, true));
+    assert!(!super::orchestrator::should_refuse_fanout_without_durable_threads(false, false));
+    assert!(!super::orchestrator::should_refuse_fanout_without_durable_threads(true, true));
+    let lease: Arc<dyn crate::state::StateWriterLease> =
+        Arc::new(crate::state::TestStateWriterLease::current());
+    let pipe_cfg = super::application_tools::OrchestratorLaunchChildConfig {
+        tool_name: super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME.to_owned(),
+        pipeline_binding: Some(
+            super::application_pipeline::OrchestratorPipelineLaunchBinding {
+                launch_id: "a".repeat(64),
+                launch_digest_sha256: "b".repeat(64),
+                definition_sha256: [0x11; 32],
+                child_thread_id: expected_legacy,
+                application_id: None,
+                version_id: None,
+                admitted_depth: 1,
+            },
+        ),
+    };
+    let (child_lease, forwarded_tp) = super::orchestrator::child_steering_and_root_pipelines(
+        Some(&lease),
+        None,
+        Some(&pipe_cfg),
+        false,
+    );
+    assert!(child_lease.is_none());
+    assert!(forwarded_tp.is_none());
+    let (agent_lease, _) =
+        super::orchestrator::child_steering_and_root_pipelines(Some(&lease), None, None, true);
+    assert!(agent_lease.is_some());
+}
+
+#[tokio::test]
+async fn build_agent_orchestrator_scope_keeps_thread_without_registrar() {
+    let (mut deps_arc, _captured) = build_test_launch_deps(BTreeMap::new(), vec![]).await;
+    let spy = Arc::new(SpyOrchestratorAdmission {
+        threads: Arc::new(super::graph::tool_pipeline_threads::ToolPipelineThreads::new(4)),
+        admitted: Mutex::new(Vec::new()),
+    });
+    let deps_mut = Arc::get_mut(&mut deps_arc).expect("unique deps");
+    deps_mut.conversation_thread_id = "conv-root".to_owned();
+    deps_mut.saved_child_registrar = None;
+    deps_mut.root_tool_pipelines = Some(super::application_tools::RootToolPipelineBinding {
+        admission: Arc::clone(&spy)
+            as Arc<dyn super::graph::tool_pipeline_threads::ToolPipelineAdmission>,
+        parallel_binding: None,
+    });
+    let tool_ctx = RootAgentTurnContext {
+        invocation_id: "inv-1".to_owned(),
+        call_id: "call-1".to_owned(),
+        content: Content::new("user"),
+        actions: Mutex::new(adk_rust::EventActions::default()),
+    };
+
+    let durable_launch = test_admitted_agent_launch(true);
+    let expected_durable =
+        super::pipeline::saved_child_scope_provider::orchestrator_launch_durable_thread(
+            "conv-root",
+            "batch-1",
+            1,
+            "call-1",
+            durable_launch.call_lineage.identity_fields().4,
+            &ApplicationId::from_test_number(10).to_string(),
+            &ApplicationVersionId::from_test_number(20).to_string(),
+        )
+        .expect("durable thread");
+    let durable_scope = super::orchestrator::build_agent_orchestrator_scope(
+        deps_arc.as_ref(),
+        &durable_launch,
+        &tool_ctx,
+        Vec::new(),
+    )
+    .expect("durable scope ok")
+    .expect("durable scope present");
+    assert!(durable_scope.parent_scope.is_none());
+    assert_eq!(durable_scope.agent_thread, expected_durable);
+    assert_eq!(durable_scope.enclosing_depth, 2);
+    assert_eq!(durable_scope.launch_branch_depth, 1);
+    assert_eq!(
+        spy.admitted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_slice(),
+        std::slice::from_ref(&expected_durable)
+    );
+
+    spy.admitted
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+    let legacy_launch = test_admitted_agent_launch(false);
+    let expected_legacy =
+        super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+            "conv-root",
+            &"a".repeat(64),
+            &"b".repeat(64),
+        )
+        .expect("legacy thread");
+    let legacy_scope = super::orchestrator::build_agent_orchestrator_scope(
+        deps_arc.as_ref(),
+        &legacy_launch,
+        &tool_ctx,
+        Vec::new(),
+    )
+    .expect("legacy scope ok")
+    .expect("legacy scope present");
+    assert!(legacy_scope.parent_scope.is_none());
+    assert_eq!(legacy_scope.agent_thread, expected_legacy);
+    assert_ne!(legacy_scope.agent_thread, expected_durable);
+    assert!(
+        spy.admitted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
+    );
+    assert_steering_and_fanout_gates(expected_legacy);
+}
+
+#[tokio::test]
+async fn finalize_launch_outcome_propagates_fatal_fencing_and_dispatch_codes() {
+    let runtime = test_runtime_for_finalize();
+    for code in [
+        super::graph::fanout_control::WRITER_NOT_CURRENT_CODE,
+        super::dispatch_journal::DISPATCH_UNRECORDED_CODE,
+    ] {
+        let err = super::orchestrator::finalize_launch_outcome(
+            &runtime,
+            ApplicationId::from_test_number(10),
+            ApplicationVersionId::from_test_number(20),
+            "helper",
+            &["orchestrator".to_owned()],
+            Err(code.to_owned()),
+        )
+        .expect_err("fatal code must propagate as AdkError");
+        assert_eq!(err.code, code);
+    }
+    let soft = super::orchestrator::finalize_launch_outcome(
+        &runtime,
+        ApplicationId::from_test_number(10),
+        ApplicationVersionId::from_test_number(20),
+        "helper",
+        &["orchestrator".to_owned()],
+        Err("ordinary failure".to_owned()),
+    )
+    .expect_err("ordinary error returns tool error");
+    assert_ne!(
+        soft.code,
+        super::graph::fanout_control::WRITER_NOT_CURRENT_CODE
+    );
+}
+
+fn test_runtime_for_finalize() -> OrchestratorRuntime {
+    struct NoopLauncher;
+    #[async_trait]
+    impl LaunchCapabilityRunner for NoopLauncher {
+        async fn launch(
+            &self,
+            _launch: AdmittedCapabilityLaunch,
+        ) -> Result<OrchestratorLaunchOutcome, String> {
+            Err("unused".to_owned())
+        }
+    }
+    let client = InternalToolClient::new(serve(None, Some(FakeInternalTools::new("actor"))));
+    let budget = Arc::new(RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+        root_execution_id: "exec-fin".to_owned(),
+        max_total_tokens: 1000,
+        max_total_cost_micros: 5000,
+        hard_deadline_unix_ms: i64::MAX / 2,
+        max_child_spawns: 4,
+        max_delegation_depth: 6,
+    }));
+    let scope = DelegationScope::root(Arc::new(DelegationPolicy::default()), GrantSet::default());
+    OrchestratorRuntime {
+        client,
+        bearer_token: Zeroizing::new("tok".to_owned()),
+        project_id: ProjectId::from_test_number(1),
+        parent_execution_id: "exec-fin".to_owned(),
+        parent_generation: 1,
+        claim_id: "claim-1".to_owned(),
+        fence_token: Zeroizing::new(vec![0x11; 32]),
+        budget,
+        delegation_scope: scope,
+        egress: Arc::new(PublicPolicy::default()),
+        launcher: Arc::new(NoopLauncher),
+        active_ancestors: Mutex::new(Vec::new()),
+        resume: None,
+        fallback_llm_settings: None,
+    }
 }
