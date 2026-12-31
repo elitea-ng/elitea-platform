@@ -3739,18 +3739,19 @@ func (e EditorTestRunPhase) Valid() bool {
 
 // Defines values for ErrorErrorCode.
 const (
-	ErrorErrorCodeAccessDenied       ErrorErrorCode = "AccessDenied"
-	ErrorErrorCodeAlreadyExists      ErrorErrorCode = "AlreadyExists"
-	ErrorErrorCodeDigestMismatch     ErrorErrorCode = "DigestMismatch"
-	ErrorErrorCodeInternal           ErrorErrorCode = "Internal"
-	ErrorErrorCodeInvalidArgument    ErrorErrorCode = "InvalidArgument"
-	ErrorErrorCodeInvalidKey         ErrorErrorCode = "InvalidKey"
-	ErrorErrorCodeMediaTypeMismatch  ErrorErrorCode = "MediaTypeMismatch"
-	ErrorErrorCodeNotFound           ErrorErrorCode = "NotFound"
-	ErrorErrorCodeNotImplemented     ErrorErrorCode = "NotImplemented"
-	ErrorErrorCodePreconditionFailed ErrorErrorCode = "PreconditionFailed"
-	ErrorErrorCodeQuotaExceeded      ErrorErrorCode = "QuotaExceeded"
-	ErrorErrorCodeTooLarge           ErrorErrorCode = "TooLarge"
+	ErrorErrorCodeAccessDenied          ErrorErrorCode = "AccessDenied"
+	ErrorErrorCodeAlreadyExists         ErrorErrorCode = "AlreadyExists"
+	ErrorErrorCodeDigestMismatch        ErrorErrorCode = "DigestMismatch"
+	ErrorErrorCodeInternal              ErrorErrorCode = "Internal"
+	ErrorErrorCodeInvalidArgument       ErrorErrorCode = "InvalidArgument"
+	ErrorErrorCodeInvalidKey            ErrorErrorCode = "InvalidKey"
+	ErrorErrorCodeMediaTypeMismatch     ErrorErrorCode = "MediaTypeMismatch"
+	ErrorErrorCodeMultipartNotAvailable ErrorErrorCode = "multipart_not_available"
+	ErrorErrorCodeNotFound              ErrorErrorCode = "NotFound"
+	ErrorErrorCodeNotImplemented        ErrorErrorCode = "NotImplemented"
+	ErrorErrorCodePreconditionFailed    ErrorErrorCode = "PreconditionFailed"
+	ErrorErrorCodeQuotaExceeded         ErrorErrorCode = "QuotaExceeded"
+	ErrorErrorCodeTooLarge              ErrorErrorCode = "TooLarge"
 )
 
 // Valid indicates whether the value is a known member of the ErrorErrorCode enum.
@@ -3769,6 +3770,8 @@ func (e ErrorErrorCode) Valid() bool {
 	case ErrorErrorCodeInvalidKey:
 		return true
 	case ErrorErrorCodeMediaTypeMismatch:
+		return true
+	case ErrorErrorCodeMultipartNotAvailable:
 		return true
 	case ErrorErrorCodeNotFound:
 		return true

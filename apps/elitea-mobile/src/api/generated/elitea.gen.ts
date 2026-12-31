@@ -5096,7 +5096,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "NotFound" | "AlreadyExists" | "AccessDenied" | "InvalidArgument" | "InvalidKey" | "TooLarge" | "QuotaExceeded" | "PreconditionFailed" | "NotImplemented" | "Internal" | "DigestMismatch" | "MediaTypeMismatch";
+                code: "NotFound" | "AlreadyExists" | "AccessDenied" | "InvalidArgument" | "InvalidKey" | "TooLarge" | "QuotaExceeded" | "PreconditionFailed" | "NotImplemented" | "Internal" | "DigestMismatch" | "MediaTypeMismatch" | "multipart_not_available";
                 /** @description Closed set — one optional key. Not an open map: `details` is populated at exactly one site in the service (internal/api/v2/artifacts/grants.go:339), so it is typed here rather than carrying an x-elitea-passthrough marker. Widen this schema, do not re-open it, if a future handler adds a second diagnostic key. */
                 details?: {
                     /** @description The only diagnostic key any artifact handler emits. Set solely by rejectCommit (internal/api/v2/artifacts/grants.go:333-343), when a commitTransferGrant verification failure (TooLarge / MediaTypeMismatch / DigestMismatch / QuotaExceeded — its five call sites at grants.go:438, 450, 462, 468, 504) is followed by a FAILED cleanup delete of the just-uploaded object; the value is that delete's error string. Every other error response goes through writeError (internal/api/v2/artifacts/handler.go:100-104), which emits code+message only and no details member at all. */

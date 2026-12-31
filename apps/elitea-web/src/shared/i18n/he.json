@@ -8850,6 +8850,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "אף אחד אינו מחזיק בתפקיד המערכת הישן",
   "pages.admin.access.posture.check.no_emergency_path": "קיים נתיב חירום",
   "pages.admin.access.posture.check.no_notice_channel": "אפשר לשלוח הודעות גישת חירום",
+  "pages.admin.access.posture.check.object_encryption_off": "קבצים פרטיים מוצפנים",
+  "pages.admin.access.posture.check.reserved_named_buckets": "דליים בשמות שמורים",
   "pages.admin.access.posture.check.sealed_credential_expired": "אין פרטי גישה חתומים שפגו",
   "pages.admin.access.posture.check.sealed_credential_expiring": "אין פרטי גישה חתומים שפגים בתוך 30 ימים",
   "pages.admin.access.posture.check.sealed_without_network_range": "טווח הרשת של דף ההתחברות החתום",

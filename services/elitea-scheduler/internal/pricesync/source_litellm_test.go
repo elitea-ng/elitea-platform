@@ -372,11 +372,12 @@ func TestLiteLLMFetchStopsAtTheSizeCap(t *testing.T) {
 	}
 }
 
-func heapInUse() uint64 {
+// Signed: the heap may also be smaller afterwards.
+func heapInUse() int64 {
 	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	return m.HeapAlloc
+	return int64(m.HeapAlloc)
 }
 
 // A body announced as too long is refused before a byte is read; a body of
