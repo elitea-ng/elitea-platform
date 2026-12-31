@@ -1,32 +1,31 @@
 //! A change is sent once.
 //!
-//! The shared Graph client tries a request again after a 503, whatever its
-//! method. That is right for a read, and wrong for a message: a server error
-//! does not say whether the message was posted. This transport stops that
-//! before the client sees it: a change that gets a server error, a redirect, a
-//! timeout or a lost connection ends as [`GraphErrorKind::ConnectionLost`],
-//! which the client does not repeat. A 429 is a clear refusal, so the client
-//! still waits for `Retry-After` and sends again.
+//! The Graph client sends a request again after a 503, whatever its method.
+//! That is right for a read. For a change it is wrong: a server error does not
+//! say whether the mail was sent or the event was made, and a second request
+//! could do it twice. This transport stops that before the client sees it. A
+//! change that gets a server error, a redirect, a timeout or a lost connection
+//! ends as [`GraphErrorKind::ConnectionLost`], which the client does not
+//! repeat. A 429 is a clear refusal, so the client still waits for
+//! `Retry-After` and sends again.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use reqwest::{Method, Request, StatusCode};
+use reqwest::{Request, StatusCode};
 use serde_json::{Map, Value};
 
 use crate::toolkits::families::microsoft_graph_common::{
     GraphError, GraphErrorKind, GraphTransport, RawResponse,
 };
 
-/// The one POST of this family that only reads.
-const SEARCH_PATH: &str = "/search/query";
-
-pub(crate) struct SendOnceTransport {
+/// The transport of a request that changes something.
+pub(in crate::toolkits) struct SendOnceTransport {
     inner: Arc<dyn GraphTransport>,
 }
 
 impl SendOnceTransport {
-    pub(crate) fn new(inner: Arc<dyn GraphTransport>) -> Self {
+    pub(in crate::toolkits) fn new(inner: Arc<dyn GraphTransport>) -> Self {
         Self { inner }
     }
 }
@@ -34,12 +33,7 @@ impl SendOnceTransport {
 #[async_trait]
 impl GraphTransport for SendOnceTransport {
     async fn execute(&self, request: Request, max_body: usize) -> Result<RawResponse, GraphError> {
-        let reads = request.method() == Method::GET || request.url().path().ends_with(SEARCH_PATH);
-        let answer = self.inner.execute(request, max_body).await;
-        if reads {
-            return answer;
-        }
-        match answer {
+        match self.inner.execute(request, max_body).await {
             Ok(raw)
                 if raw.status.is_server_error()
                     || raw.status.is_redirection()
@@ -68,6 +62,6 @@ fn describes(raw: &RawResponse) -> bool {
 fn unclear() -> GraphError {
     GraphError::new(
         GraphErrorKind::ConnectionLost,
-        "Microsoft Graph gave no clear answer",
+        "Microsoft Graph gave no clear answer, so it is not known whether the change was made. Do not repeat the call: ask the person to look first",
     )
 }

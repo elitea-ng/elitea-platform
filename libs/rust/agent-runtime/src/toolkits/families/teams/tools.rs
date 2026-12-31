@@ -11,7 +11,6 @@ use super::catalogue::tool_args_schema;
 use super::client::{
     ChatFilter, ChatTarget, ChatView, Message, MessageFilter, Search, TeamsClient, too_slow,
 };
-use super::send_once::SendOnceTransport;
 use crate::toolkits::families::microsoft_delegated::arguments::Arguments;
 use crate::toolkits::families::microsoft_delegated::config::DelegatedToolkitConfig;
 use crate::toolkits::families::microsoft_delegated::graph::GraphAccount;
@@ -105,7 +104,6 @@ pub(in crate::toolkits) fn build_over(
     transport: Arc<dyn GraphTransport>,
 ) -> Result<MaterializedDelegatedToolset, DelegatedToolsetError> {
     build(&FAMILY, toolkit_name, config, policy, |account| {
-        let transport = Arc::new(SendOnceTransport::new(transport));
         Ok(Arc::new(TeamsClient::new(GraphAccount::with_transport(
             account, transport,
         ))))

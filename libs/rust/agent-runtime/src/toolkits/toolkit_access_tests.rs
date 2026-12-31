@@ -114,7 +114,7 @@ fn the_compiled_in_contract_is_well_formed() {
 #[test]
 fn a_type_that_must_have_the_setting_is_refused_without_rules() {
     static NONE: LazyLock<HashMap<String, AccessRules>> = LazyLock::new(HashMap::new);
-    assert!(!ACCESS_TYPES.is_empty());
+    assert_ne!(ACCESS_TYPES, [] as [&str; 0]);
     for tool_type in ACCESS_TYPES {
         assert!(
             matches!(AccessScope::of(tool_type, &Map::new()), Ok(Some(_))),

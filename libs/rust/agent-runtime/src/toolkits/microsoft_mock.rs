@@ -11,12 +11,17 @@ use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, RETRY_AFTER};
 use reqwest::{Request, StatusCode};
 use serde_json::{Map, Value, json};
 
-use super::families::microsoft_graph_common::{GraphError, GraphTransport, RawResponse};
+use super::families::microsoft_graph_common::{
+    GraphError, GraphErrorKind, GraphTransport, RawResponse,
+};
 use super::policy::ToolAdmissionPolicy;
 
 pub(super) const AUTHORITY: &str = "https://login.microsoftonline.com/tenant";
 pub(super) const CREDENTIAL: &str = "00000000-0000-4000-8000-000000000124";
 pub(super) const TOKEN: &str = "delegated-access-token";
+
+/// The status of a reply that never comes: the connection was lost.
+pub(super) const LOST: u16 = 0;
 
 /// One request as Graph saw it.
 #[derive(Clone, Debug)]
@@ -91,6 +96,9 @@ impl GraphTransport for MockGraph {
             .expect("replies")
             .pop_front()
             .expect("the mock Graph ran out of replies");
+        if status == LOST {
+            return Err(GraphError::new(GraphErrorKind::ConnectionLost, "lost"));
+        }
         let mut headers = HeaderMap::new();
         if status == 429 {
             headers.insert(RETRY_AFTER, HeaderValue::from_static("1"));

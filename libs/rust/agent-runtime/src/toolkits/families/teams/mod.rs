@@ -18,6 +18,5 @@
 
 pub(crate) mod catalogue;
 pub(in crate::toolkits) mod client;
-pub(in crate::toolkits) mod send_once;
 pub(in crate::toolkits) mod text;
 pub(crate) mod tools;

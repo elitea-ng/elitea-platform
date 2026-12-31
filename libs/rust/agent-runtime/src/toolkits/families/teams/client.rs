@@ -19,7 +19,7 @@ use super::text::{
 };
 use crate::toolkits::families::microsoft_delegated::config::is_address;
 use crate::toolkits::families::microsoft_delegated::graph::{
-    GraphAccount, Predicate, graph_url, item_id, odata_text,
+    GraphAccount, Predicate, graph_url, item_id, odata_text, when_unclear,
 };
 use crate::toolkits::families::microsoft_delegated::toolset::Failure;
 use crate::toolkits::families::microsoft_graph_common::{
@@ -27,6 +27,8 @@ use crate::toolkits::families::microsoft_graph_common::{
 };
 
 const PAGE: &str = "50";
+/// The answer to the creation of a chat was lost.
+const CHAT_UNCLEAR: &str = "Microsoft Teams gave no clear answer when the chat was opened. The message was not sent. Look for the chat with list_chats before you try again";
 const MAX_TEAMS: usize = 1_000;
 pub(in crate::toolkits) const MAX_CHATS: usize = 500;
 const MAX_MESSAGES: usize = 1_000;
@@ -858,7 +860,13 @@ impl TeamsClient {
             "size": size,
         }]});
         let answer = self
-            .post(&["search", "query"], body, permission::SEARCH)
+            .graph
+            .query(
+                graph_url(&["search", "query"], &[])?,
+                &[],
+                body,
+                permission::SEARCH,
+            )
             .await?;
         let mut hits = Vec::new();
         let mut more = false;
@@ -939,20 +947,12 @@ impl TeamsClient {
         if let (true, Some(topic)) = (group, topic) {
             chat["topic"] = json!(topic);
         }
-        let unclear = || {
-            unclear(
-                "Microsoft Teams gave no clear answer when the chat was opened. The message was not sent. Look for the chat with list_chats before you try again",
-            )
-        };
         let chat = self
             .post(&["chats"], chat, permission::NEW_CHAT)
             .await
-            .map_err(|failure| match failure.graph_kind() {
-                Some(GraphErrorKind::ConnectionLost) => unclear(),
-                _ => failure,
-            })?;
+            .map_err(|failure| when_unclear(failure, CHAT_UNCLEAR))?;
         let id = chat.get("id").and_then(Value::as_str).map(str::to_owned);
-        checked_thread(id.ok_or_else(unclear)?).map_err(|_| unclear())
+        checked_thread(id.ok_or_else(|| unclear(CHAT_UNCLEAR))?).map_err(|_| unclear(CHAT_UNCLEAR))
     }
 
     /// The chat with the people, and whether it was created now.
@@ -1075,7 +1075,7 @@ impl TeamsClient {
     }
 
     /// One send. (An answer that cannot be read is still a success: see
-    /// `send_once`.)
+    /// `GraphAccount::change`.)
     async fn send(
         &self,
         path: &[&str],
@@ -1084,17 +1084,17 @@ impl TeamsClient {
         wrong_address: &str,
         check: &str,
     ) -> Result<Map<String, Value>, Failure> {
-        self.post(path, payload, needs)
-            .await
-            .map_err(|failure| match failure.graph_kind() {
-                Some(GraphErrorKind::ConnectionLost) => unclear(format!(
-                    "Microsoft Teams gave no clear answer, so the message may or may not be sent. It was not sent a second time. {check}"
-                )),
-                _ if status(&failure) == Some(413) => Failure::Input(
+        let sentence = format!(
+            "Microsoft Teams gave no clear answer, so the message may or may not be sent. It was not sent a second time. {check}"
+        );
+        self.post(path, payload, needs).await.map_err(|failure| {
+            if status(&failure) == Some(413) {
+                return Failure::Input(
                     "the message is too long for Microsoft Teams. Nothing was sent. Make it shorter, or send it in parts".to_owned(),
-                ),
-                _ => at_address(failure, wrong_address),
-            })
+                );
+            }
+            at_address(when_unclear(failure, &sentence), wrong_address)
+        })
     }
 }
 
@@ -1146,7 +1146,7 @@ fn at_address(failure: Failure, look_up: &str) -> Failure {
 }
 
 /// The change may have been made: nobody repeats it.
-fn unclear(sentence: impl Into<String>) -> Failure {
+fn unclear(sentence: &str) -> Failure {
     Failure::Graph(GraphError::new(GraphErrorKind::ConnectionLost, sentence))
 }
 

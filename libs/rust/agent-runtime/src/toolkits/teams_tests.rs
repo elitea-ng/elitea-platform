@@ -664,19 +664,26 @@ async fn a_group_is_found_by_its_exact_members_or_created() {
 
 #[tokio::test]
 async fn an_unclear_answer_to_a_send_is_never_followed_by_a_second_send() {
-    let arguments = json!({"chat": CHAT, "message": "hi"});
-    let unclear = |error: &AdkError| {
-        assert!(error.message.contains("may or may not be sent"), "{error}");
-        assert!(!error.retry.should_retry);
-    };
-    for status in [500, 503, 504] {
-        let graph = MockGraph::new(vec![graph_error(status, "x")]);
-        unclear(&refusal(&graph, "send_chat_message", arguments.clone()).await);
-        assert_eq!(posts(&graph), 1);
+    for (tool, arguments) in [
+        ("send_chat_message", json!({"chat": CHAT, "message": "hi"})),
+        (
+            "send_channel_message",
+            json!({"team": TEAM, "channel": CHANNEL, "message": "hi"}),
+        ),
+    ] {
+        let unclear = |error: &AdkError| {
+            assert!(error.message.contains("may or may not be sent"), "{error}");
+            assert!(!error.retry.should_retry);
+        };
+        for status in [500, 503, 504] {
+            let graph = MockGraph::new(vec![graph_error(status, "x")]);
+            unclear(&refusal(&graph, tool, arguments.clone()).await);
+            assert_eq!(posts(&graph), 1, "{tool} {status}");
+        }
+        let lost = toolset(Silent::after(Vec::new(), true));
+        let error = run(&lost.toolset, tool, arguments).await;
+        unclear(&error.expect_err("no clear answer"));
     }
-    let lost = toolset(Silent::after(Vec::new(), true));
-    let error = run(&lost.toolset, "send_chat_message", arguments).await;
-    unclear(&error.expect_err("no clear answer"));
 }
 
 #[tokio::test]
