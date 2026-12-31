@@ -2904,6 +2904,7 @@ dependencies = [
  "axum",
  "bytes",
  "elitea-engine-core",
+ "elitea-faults",
  "elitea-llm-wire",
  "elitea-model-rpc",
  "elitea-trace-grpc",

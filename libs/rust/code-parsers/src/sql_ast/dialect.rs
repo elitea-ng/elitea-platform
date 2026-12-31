@@ -104,6 +104,20 @@ fn has_signal(signals: &[RecognitionSignal], target: RecognitionSignal) -> bool 
     false
 }
 
+/// `ARRAY [1, 2]` (PostgreSQL) is a subscript list, not a bracketed name.
+fn follows_array_keyword(bytes: &[u8], open_pos: usize) -> bool {
+    let mut end = open_pos;
+    while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+        end -= 1;
+    }
+    if end < 5 {
+        return false;
+    }
+    let word = slice_bytes(bytes, end - 5, end);
+    let boundary = end == 5 || !is_ident_cont(bytes[end - 6]);
+    boundary && bytes_eq_icase(word, b"array")
+}
+
 fn is_valid_tsql_bracket_ident(bytes: &[u8], open_pos: usize, next_pos: usize) -> bool {
     if open_pos > 0 {
         let prev = bytes[open_pos - 1];
@@ -112,6 +126,9 @@ fn is_valid_tsql_bracket_ident(bytes: &[u8], open_pos: usize, next_pos: usize) -
         }
     }
     if next_pos <= open_pos + 2 {
+        return false;
+    }
+    if follows_array_keyword(bytes, open_pos) {
         return false;
     }
     let inner = trim_ascii_slice(slice_bytes(bytes, open_pos + 1, next_pos - 1));
@@ -278,7 +295,10 @@ impl<'a> WordWindow<'a> {
             || (bytes_eq_icase(self.prev1, b"database") && bytes_eq_icase(w, b"link"))
         {
             push_unique(signals, RecognitionSignal::OraclePackageOrBody);
-        } else if (bytes_eq_icase(self.prev1, b"label") && bytes_eq_icase(w, b"on"))
+        // `LABEL ON TABLE|COLUMN ...`; `JOIN public.label ON (...)` is a join.
+        } else if (bytes_eq_icase(self.prev2, b"label")
+            && bytes_eq_icase(self.prev1, b"on")
+            && matches_any_icase(w, &[b"table", b"column", b"index", b"alias", b"sequence"]))
             || (bytes_eq_icase(self.prev1, b"final") && bytes_eq_icase(w, b"table"))
             || (bytes_eq_icase(self.prev1, b"summary") && bytes_eq_icase(w, b"table"))
         {
@@ -465,7 +485,15 @@ fn is_sqlplus_ignored_signal_line(trimmed: &[u8]) -> bool {
     }
     if matches_any_icase(
         cmd,
-        &[b"prompt", b"spool", b"whenever", b"define", b"undefine"],
+        &[
+            b"prompt",
+            b"spool",
+            b"whenever",
+            b"define",
+            b"undefine",
+            b"rem",
+            b"remark",
+        ],
     ) {
         return true;
     }
@@ -679,7 +707,12 @@ fn skip_delimited_signal(
         scan.at_stmt_boundary = false;
         note_pg_as_body(prev_word, scan, signals);
         return Some(
-            match skip_single_quote(bytes, cur, false) {
+            // After a MySQL signal (backtick names) a backslash escapes a quote.
+            match skip_single_quote(
+                bytes,
+                cur,
+                has_signal(signals, RecognitionSignal::MysqlBacktickQuotes),
+            ) {
                 SkipLexResult::Advanced(n) | SkipLexResult::Unterminated(n) => n,
             }
             .min(limit),
@@ -772,7 +805,7 @@ fn skip_quoted_or_comment_signal(
             .min(limit),
         );
     }
-    if (b == b'q' || b == b'Q')
+    if matches!(b, b'q' | b'Q' | b'n' | b'N')
         && let Some(close) = match_oracle_q_quote(bytes, cur)
     {
         scan.at_stmt_boundary = false;

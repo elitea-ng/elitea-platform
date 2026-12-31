@@ -328,6 +328,7 @@ async fn run(
         settings: PageSettings::new(repository.clone()).with_record(wiki_id.clone()),
         stop: context.stop_signal(),
         thinking: Some(Arc::new(move |text: String| thinking.thinking(text))),
+        admission: crate::llm::refusal_text::AdmissionStreak::default(),
     });
     let drafted =
         generate_pages(generator, &target.structure(), &target.repository_context).await?;
@@ -438,7 +439,8 @@ async fn embed_sections(
         Err(error) if error == EngineError::cancelled() => return Err(error),
         Err(error) => {
             return Ok(Some(format!(
-                "The page's sections could not be embedded, so wiki search matches its words only: {error}"
+                "The page's sections could not be embedded, so wiki search matches its words only: {}",
+                crate::generate::person_text(&error)
             )));
         }
     };

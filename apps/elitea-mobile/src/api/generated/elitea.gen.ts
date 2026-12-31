@@ -4201,6 +4201,13 @@ export interface components {
             reasoning_tool_steps?: boolean;
             /** @description `compat` only. */
             section?: string;
+            /** @description `reviewed` only (client contract 2.6, issue 4905). Present when another model has the same name and the gateway uses that one, never this one. It names the model that is used. Absent when this model is used, when the gateway does not say (for example an older gateway), and when the model that is used is not in this list. */
+            shadowed_by?: {
+                /** @description The name of the model that is used (the same text as `name`). */
+                name: string;
+                /** @description True when the model that is used belongs to the platform's public project, not to the project asked about. */
+                shared: boolean;
+            };
             /** @description `reviewed` only. */
             shared?: boolean;
             /** @description `reviewed` only. */

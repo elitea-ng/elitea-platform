@@ -7,15 +7,15 @@ use super::ast_support::{
 };
 use super::model::{
     Certainty, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, DynamicSqlForm, DynamicSqlSite,
-    EnclosingScope, LimitHit, NamePart, NameSegment, ParamMode, RoutineKey, RoutineParam,
-    SkipReason, SkippedStatement, SqlDeclKind, SqlDescription, SqlDialect, SqlName, SqlSpan,
-    StatementContext, StatementMeta, StatementOutcome, TriggerAction, TriggerEvent, TriggerTiming,
-    UncertaintyReason,
+    EnclosingScope, LimitHit, NamePart, NameSegment, ParamMode, Placeholder, PlaceholderStyle,
+    RoutineKey, RoutineParam, SkipReason, SkippedStatement, SqlDeclKind, SqlDescription,
+    SqlDialect, SqlName, SqlSpan, StatementContext, StatementMeta, StatementOutcome, TriggerAction,
+    TriggerEvent, TriggerTiming, UncertaintyReason,
 };
 use super::splitter::{
     LineIndex, ParseSession, SkipLexResult, TsqlFlowSkip, bytes_eq_icase, check_bulk_insert_limit,
     collect_head_words, is_ident_cont, is_ident_start, line_end, skip_block_comment,
-    skip_quoted_ident, skip_single_quote, slice_bytes, slice_str, trim_ascii_range,
+    skip_quoted_ident, skip_single_quote, slice_bytes, slice_has_byte, slice_str, trim_ascii_range,
 };
 use crate::visit_support::{byte_bounds, raw_node_text};
 use tree_sitter::{Node, Parser};
@@ -291,6 +291,16 @@ impl TsqlCtx<'_, '_, '_> {
                 }
             };
         }
+        // An SSMS template parameter (`PK_<table_name, sysname, T>`) is a value the
+        // reader does not have: the name is a placeholder, not a certain identifier.
+        let is_template = slice_has_byte(raw_bytes, b'<') && slice_has_byte(raw_bytes, b'>');
+        if is_template {
+            return NameSegment::Placeholder(Placeholder {
+                name: Some(raw.to_owned()),
+                style: PlaceholderStyle::HostExpression,
+                span,
+            });
+        }
         NameSegment::Identifier(NamePart {
             text: raw.to_owned(),
             quoted: false,
@@ -364,9 +374,13 @@ fn try_split_tsql_batch_on_semis(
     if segs.len() <= 1 {
         return false;
     }
+    // A jump (`RETURN`, `GOTO`, ...) in one segment holds for the segments after
+    // it in the same batch; it ends with the batch.
+    let before = *session.tsql_noexec;
     for (s, e) in segs {
         parse_tsql_batch_inner(ctx, slice_str(chunk, s, e), chunk_base + s, session, true);
     }
+    *session.tsql_noexec = before;
     true
 }
 
@@ -445,7 +459,8 @@ fn parse_tsql_batch_inner(
         if try_split_tsql_batch_on_semis(ctx, chunk, chunk_base, session, already_split) {
             return;
         }
-        if try_parse_tsql_compat_retry(ctx, &mut parser, chunk, chunk_base, session) {
+        if try_parse_tsql_compat_retry(ctx, &mut parser, chunk, chunk_base, session, already_split)
+        {
             return;
         }
         push_skipped_batch(ctx, chunk, chunk_base, session, SkipReason::SyntaxError);
@@ -466,15 +481,41 @@ fn parse_tsql_batch_inner(
         stmt_decl_ctx_state: StmtDeclCtxState::None,
     };
     walk_root_batches(&mut tctx, root);
+    if already_split {
+        let jump = tctx.after_jump;
+        *tctx.session.tsql_noexec = (*tctx.session.tsql_noexec).max(jump);
+    }
 }
 
+/// A batch that is not read can still hold a `USE` or a `SET NOEXEC`, which change
+/// what every later statement means: the context is then unknown.
 fn invalidate_context_on_skipped_use(stmt_bytes: &[u8], session: &mut ParseSession<'_>) {
-    let words = collect_head_words(stmt_bytes, 0, stmt_bytes.len(), SqlDialect::TSql, 2);
-    if let Some(&(s, e)) = words.first()
-        && bytes_eq_icase(slice_bytes(stmt_bytes, s, e), b"use")
-    {
+    let mut cur = 0usize;
+    let mut saw_use = false;
+    let mut saw_noexec = false;
+    while cur < stmt_bytes.len() {
+        if let Some(next) = skip_tsql_quoted_or_comment(stmt_bytes, cur) {
+            cur = next;
+            continue;
+        }
+        if is_ident_start(stmt_bytes[cur]) {
+            let start = cur;
+            while cur < stmt_bytes.len() && is_ident_cont(stmt_bytes[cur]) {
+                cur += 1;
+            }
+            let word = slice_bytes(stmt_bytes, start, cur);
+            saw_use |= bytes_eq_icase(word, b"use");
+            saw_noexec |= bytes_eq_icase(word, b"noexec");
+            continue;
+        }
+        cur += 1;
+    }
+    if saw_use {
         session.current_context.database = None;
         session.current_context.certainty = Certainty::Uncertain(UncertaintyReason::ContextUnknown);
+    }
+    if saw_noexec {
+        *session.tsql_noexec = TsqlFlowSkip::Uncertain;
     }
 }
 
@@ -779,24 +820,27 @@ fn is_legacy_index_opt(bytes: &[u8], tok: CompatTok) -> bool {
     OPTS.iter().any(|kw| bytes_eq_icase(w, kw))
 }
 
-fn match_balanced_parens_tok(toks: &[CompatTok], lparen_idx: usize) -> Option<usize> {
-    if toks.get(lparen_idx).map(|t| t.kind) != Some(CompatTokKind::LParen) {
-        return None;
-    }
-    let mut depth = 0usize;
-    let mut cur = lparen_idx;
-    while let Some(&t) = toks.get(cur) {
+/// The index of the `)` that closes each `(` token (`None` for any other token and
+/// for a `(` that is never closed), computed once per statement. A search from each
+/// `(` to the end was quadratic on `with(with(with(...`.
+fn paren_match_table(toks: &[CompatTok]) -> Vec<Option<usize>> {
+    let mut table = vec![None; toks.len()];
+    let mut open: Vec<usize> = Vec::new();
+    for (i, t) in toks.iter().enumerate() {
         if t.kind == CompatTokKind::LParen {
-            depth += 1;
-        } else if t.kind == CompatTokKind::RParen {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return Some(cur);
-            }
+            open.push(i);
+        } else if t.kind == CompatTokKind::RParen
+            && let Some(l) = open.pop()
+            && let Some(slot) = table.get_mut(l)
+        {
+            *slot = Some(i);
         }
-        cur += 1;
     }
-    None
+    table
+}
+
+fn match_balanced_parens_tok(parens: &[Option<usize>], lparen_idx: usize) -> Option<usize> {
+    parens.get(lparen_idx).copied().flatten()
 }
 
 fn is_name_part_tok(bytes: &[u8], tok: CompatTok) -> bool {
@@ -868,7 +912,12 @@ fn collect_quoted_ident_off_edits(
     }
 }
 
-fn collect_drop_index_with_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec<CompatEdit>) {
+fn collect_drop_index_with_edits(
+    bytes: &[u8],
+    toks: &[CompatTok],
+    parens: &[Option<usize>],
+    edits: &mut Vec<CompatEdit>,
+) {
     let mut in_drop_index = false;
     let mut i = 0usize;
     while i < toks.len() {
@@ -896,7 +945,7 @@ fn collect_drop_index_with_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut V
         }
         if in_drop_index
             && tok_is_word(bytes, toks[i], b"with")
-            && let Some(rparen) = match_balanced_parens_tok(toks, i + 1)
+            && let Some(rparen) = match_balanced_parens_tok(parens, i + 1)
         {
             edits.push(CompatEdit {
                 start: toks[i].start,
@@ -910,7 +959,12 @@ fn collect_drop_index_with_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut V
     }
 }
 
-fn collect_spatial_index_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec<CompatEdit>) {
+fn collect_spatial_index_edits(
+    bytes: &[u8],
+    toks: &[CompatTok],
+    parens: &[Option<usize>],
+    edits: &mut Vec<CompatEdit>,
+) {
     let mut in_spatial_index = false;
     let mut after_col_list = false;
     let mut paren_depth = 0usize;
@@ -953,7 +1007,7 @@ fn collect_spatial_index_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec
             if toks[i].kind == CompatTokKind::LParen {
                 if !after_col_list
                     && paren_depth == 0
-                    && let Some(rp) = match_balanced_parens_tok(toks, i)
+                    && let Some(rp) = match_balanced_parens_tok(parens, i)
                 {
                     after_col_list = true;
                     i = rp + 1;
@@ -975,7 +1029,7 @@ fn collect_spatial_index_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec
                     continue;
                 }
                 if tok_is_word(bytes, toks[i], b"with")
-                    && let Some(rp) = match_balanced_parens_tok(toks, i + 1)
+                    && let Some(rp) = match_balanced_parens_tok(parens, i + 1)
                 {
                     edits.push(CompatEdit {
                         start: toks[i].start,
@@ -1043,14 +1097,19 @@ fn collect_select_into_on_fg_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut
     }
 }
 
-fn collect_graph_connection_edits(bytes: &[u8], toks: &[CompatTok], edits: &mut Vec<CompatEdit>) {
+fn collect_graph_connection_edits(
+    bytes: &[u8],
+    toks: &[CompatTok],
+    parens: &[Option<usize>],
+    edits: &mut Vec<CompatEdit>,
+) {
     let mut i = 0usize;
     while i < toks.len() {
         if !tok_is_word(bytes, toks[i], b"connection") {
             i += 1;
             continue;
         }
-        let Some(rparen) = match_balanced_parens_tok(toks, i + 1) else {
+        let Some(rparen) = match_balanced_parens_tok(parens, i + 1) else {
             i += 1;
             continue;
         };
@@ -1352,13 +1411,14 @@ fn try_normalize_tsql_compat(
     if toks.is_empty() {
         return None;
     }
+    let parens = paren_match_table(&toks);
     let mut edits: Vec<CompatEdit> = Vec::new();
     collect_quoted_ident_off_edits(stmt_src, bytes, &toks, quoted_ident_off, &mut edits);
     collect_unparen_index_with_edits(bytes, &toks, &mut edits);
-    collect_drop_index_with_edits(bytes, &toks, &mut edits);
-    collect_spatial_index_edits(bytes, &toks, &mut edits);
+    collect_drop_index_with_edits(bytes, &toks, &parens, &mut edits);
+    collect_spatial_index_edits(bytes, &toks, &parens, &mut edits);
     collect_select_into_on_fg_edits(bytes, &toks, &mut edits);
-    collect_graph_connection_edits(bytes, &toks, &mut edits);
+    collect_graph_connection_edits(bytes, &toks, &parens, &mut edits);
     collect_compat_phrase_edits(bytes, &toks, &mut edits);
     if edits.is_empty() {
         return None;
@@ -1408,6 +1468,7 @@ fn try_parse_tsql_compat_retry(
     chunk: &str,
     chunk_base: usize,
     session: &mut ParseSession<'_>,
+    already_split: bool,
 ) -> bool {
     let Some((normalized, file_map)) =
         try_normalize_tsql_compat(chunk, chunk_base, *session.tsql_quoted_identifier_off)
@@ -1440,6 +1501,10 @@ fn try_parse_tsql_compat_retry(
         stmt_decl_ctx_state: StmtDeclCtxState::None,
     };
     walk_root_batches(&mut tctx, retry_root);
+    if already_split {
+        let jump = tctx.after_jump;
+        *tctx.session.tsql_noexec = (*tctx.session.tsql_noexec).max(jump);
+    }
     true
 }
 
@@ -1938,16 +2003,26 @@ fn handle_tsql_tx_control(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) {
         return;
     }
     if has_direct_child_kind(node, "ROLLBACK") && !has_direct_child_kind(node, "SAVE") {
-        if let Some((d0, desc0)) = tctx.session.tsql_tx_start.take() {
+        // A `ROLLBACK` ends every open level; `ROLLBACK name` (a savepoint or a
+        // named transaction) is not followed, so all since the start are uncertain.
+        if let Some((d0, desc0, _)) = tctx.session.tsql_tx_start.take() {
             tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
         }
     } else if has_direct_child_kind(node, "COMMIT") {
-        *tctx.session.tsql_tx_start = None;
-    } else if has_direct_child_kind(node, "BEGIN") && tctx.session.tsql_tx_start.is_none() {
-        *tctx.session.tsql_tx_start = Some((
-            tctx.build.result.declarations.len(),
-            tctx.build.result.descriptions.len(),
-        ));
+        // An inner `COMMIT` only lowers `@@TRANCOUNT`.
+        *tctx.session.tsql_tx_start = match tctx.session.tsql_tx_start.take() {
+            Some((d, s, depth)) if depth > 1 => Some((d, s, depth - 1)),
+            _ => None,
+        };
+    } else if has_direct_child_kind(node, "BEGIN") {
+        *tctx.session.tsql_tx_start = Some(match tctx.session.tsql_tx_start.take() {
+            Some((d, s, depth)) => (d, s, depth.saturating_add(1)),
+            None => (
+                tctx.build.result.declarations.len(),
+                tctx.build.result.descriptions.len(),
+                1,
+            ),
+        });
     }
 }
 
@@ -2575,6 +2650,9 @@ fn extract_column_def(
     stmt_idx: u32,
     stmt_span: SqlSpan,
 ) {
+    if tctx.build.declarations_full() {
+        return;
+    }
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
     };
@@ -2650,6 +2728,10 @@ fn inspect_column_options_meta(col_node: Node<'_>) -> (Option<bool>, bool) {
     (nullable, has_default)
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over the constraint kinds of a column"
+)]
 fn emit_inline_column_constraints(
     tctx: &mut TsqlCtx<'_, '_, '_>,
     col_node: Node<'_>,
@@ -2688,7 +2770,8 @@ fn emit_inline_column_constraints(
                 stmt_span,
                 cert,
             );
-            d.own_columns = vec![col_ref.clone()];
+            d.own_columns = find_child_kind(ch, "column_list")
+                .map_or_else(|| vec![col_ref.clone()], |cl| collect_column_list(tctx, cl));
             d.target_name = table_name.cloned();
             tctx.build.push_decl(d);
             continue;
@@ -2717,7 +2800,8 @@ fn emit_inline_column_constraints(
                 stmt_span,
                 cert,
             );
-            fk.own_columns = vec![col_ref.clone()];
+            fk.own_columns = find_child_kind(ch, "column_list")
+                .map_or_else(|| vec![col_ref.clone()], |cl| collect_column_list(tctx, cl));
             fk.target_name = target_name;
             fk.target_columns = target_columns;
             tctx.build.push_decl(fk);
@@ -2751,7 +2835,10 @@ fn emit_inline_column_constraints(
                 stmt_span,
                 cert,
             );
-            d.own_columns = vec![col_ref.clone()];
+            // `b int CONSTRAINT pk PRIMARY KEY (a, b)`: the constraint names its own
+            // column list, which is not just the column it follows.
+            d.own_columns = find_child_kind(ch, "column_list")
+                .map_or_else(|| vec![col_ref.clone()], |cl| collect_column_list(tctx, cl));
             tctx.build.push_decl(d);
             continue;
         }
@@ -3133,24 +3220,30 @@ fn extract_create_trigger(
     let body_node = node.child_by_field_name("body");
     let body_id = body_node.map(|b| b.id());
     let mut events = Vec::new();
+    // One cursor, so each child's field name is read in O(1): `field_name_for_child`
+    // walks from the first child, and comments between the events are children too.
     let mut ev_cursor = node.walk();
-    for (idx, ch) in node.children(&mut ev_cursor).enumerate() {
-        if body_id.is_some_and(|bid| ch.id() == bid) {
-            continue;
-        }
-        let is_event_field =
-            node.field_name_for_child(u32::try_from(idx).unwrap_or(u32::MAX)) == Some("event");
-        if is_event_field || matches!(ch.kind(), "INSERT" | "UPDATE" | "DELETE") {
-            match ch.kind() {
-                "INSERT" => push_trigger_event(&mut events, TriggerEvent::Insert),
-                "UPDATE" => push_trigger_event(&mut events, TriggerEvent::Update),
-                "DELETE" => push_trigger_event(&mut events, TriggerEvent::Delete),
-                _ if is_event_field => push_trigger_event(&mut events, TriggerEvent::Ddl),
-                _ => {}
+    if ev_cursor.goto_first_child() {
+        loop {
+            let ch = ev_cursor.node();
+            if body_id.is_none_or(|bid| ch.id() != bid) {
+                let is_event_field = ev_cursor.field_name() == Some("event");
+                if is_event_field || matches!(ch.kind(), "INSERT" | "UPDATE" | "DELETE") {
+                    match ch.kind() {
+                        "INSERT" => push_trigger_event(&mut events, TriggerEvent::Insert),
+                        "UPDATE" => push_trigger_event(&mut events, TriggerEvent::Update),
+                        "DELETE" => push_trigger_event(&mut events, TriggerEvent::Delete),
+                        _ if is_event_field => push_trigger_event(&mut events, TriggerEvent::Ddl),
+                        _ => {}
+                    }
+                }
+            }
+            if !ev_cursor.goto_next_sibling() {
+                break;
             }
         }
     }
-    let cert = Certainty::Certain.with_name(&name);
+    let cert = Certainty::Certain.with_name(&name).with_name(&table);
     let span = tctx.span_for_node(name_node);
     let mut decl = make_decl(
         stmt_idx,
@@ -3530,9 +3623,11 @@ fn extract_create_or_alter_index(
     let own_columns = find_child_kind(node, "column_list")
         .map(|cl| collect_column_list(tctx, cl))
         .unwrap_or_default();
+    // A placeholder in the name or in the table makes the fact not certain.
     let cert = name
         .as_ref()
         .map_or(Certainty::Certain, |n| Certainty::Certain.with_name(n));
+    let cert = table.as_ref().map_or(cert, |t| cert.with_name(t));
     let span = name_node.map_or(stmt_span, |n| tctx.span_for_node(n));
     let mut decl = make_decl(
         stmt_idx,
@@ -4649,6 +4744,11 @@ fn parse_sp_rename_new_name_segment(
     let raw_s = lit.node_start + *lit.map.get(ts)?;
     let raw_e = lit.node_start + *lit.map.get(te)?;
     let actual_span = tctx.span_for_range(raw_s, raw_e);
+    // The new name of `sp_rename` is the text of the string, not an identifier
+    // to unquote: `'[b]'` names a column `[b]`. Such a name is not read.
+    if matches!(bytes.get(ts), Some(b'[' | b'"')) {
+        return None;
+    }
     if let Some((mut seg, consumed)) = parse_name_segment(s, ts, te, &LineIndex::new(s))
         && consumed == te
     {

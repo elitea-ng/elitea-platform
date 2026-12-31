@@ -248,6 +248,13 @@ export const getListConfigurationModelsResponseMock = (
     id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     gateway_model_id: "Claude Haiku 5.5",
+    shadowed_by: faker.helpers.arrayElement([
+      {
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        shared: faker.datatype.boolean(),
+      },
+      undefined,
+    ]),
     display_name: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),

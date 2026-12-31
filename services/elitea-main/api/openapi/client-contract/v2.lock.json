@@ -5969,6 +5969,21 @@
                       "section": {
                         "type": "string"
                       },
+                      "shadowed_by": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "shared"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "shared": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
                       "shared": {
                         "type": "boolean"
                       },
