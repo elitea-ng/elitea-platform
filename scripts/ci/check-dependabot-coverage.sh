@@ -53,6 +53,8 @@ libs/rust/vendor/agent-desktop/macos/Cargo.toml vendored agent-desktop-macos 1.2
 libs/rust/vendor/agent-desktop/windows/Cargo.toml vendored agent-desktop-windows 1.2.0, same source and rule as agent-desktop/core above
 libs/rust/vendor/agent-desktop/linux/Cargo.toml vendored agent-desktop-linux 1.2.0, same source and rule as agent-desktop/core above
 libs/rust/vendor/sqlx-postgres/Cargo.toml patched sqlx-postgres 0.9.1 source (libs/rust/vendor/README.md), patched into the libs/rust workspace and elitea-worker-rust: their Cargo.lock files scan its dependency closure; upstream revision and local patches move together
+libs/rust/vendor/tree-sitter-postgres/Cargo.toml vendored tree-sitter-postgres 19.0.0 with compacted sparse parse tables (libs/rust/vendor/README.md), path dependency of libs/rust/code-parsers: all five workspace Cargo.lock files scan its dependency closure; grammar tables and compaction move only by re-vendoring
+libs/rust/vendor/tree-sitter-tsql/Cargo.toml vendored tree-sitter-tsql grammar with compacted sparse parse tables (libs/rust/vendor/README.md), path dependency of libs/rust/code-parsers: all five workspace Cargo.lock files scan its dependency closure; grammar tables and compaction move only by re-vendoring
 libs/rust/adk-gateway/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/agent-runtime/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/browser-session/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member

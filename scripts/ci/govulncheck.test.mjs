@@ -18,7 +18,7 @@ test("go.work's use block is read, one directory per line", () => {
 });
 
 test("every tracked go.mod is scanned or excluded; the gateway is always scanned with GOWORK=off", () => {
-  const tracked = [...dirs.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/adr/tasks/x/files/go.mod"];
+  const tracked = [...dirs.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/adr/tasks/x/files/go.mod", "tools/loadgen/go.mod"];
   const { modules, problems } = coverage(tracked, goWork(dirs));
   assert.deepEqual(problems, []);
   assert.deepEqual(modules.at(-1), { dir: GATEWAY, workOff: true });
@@ -49,7 +49,7 @@ test("main fails on a finding, passes an allowlisted one, and scans the gateway 
   const tracked = fs.readFileSync(path.join(root, "go.work"), "utf8");
   const mods = workModules(tracked);
   const calls = [];
-  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod"].join("\n") };
+  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod", "tools/loadgen/go.mod"].join("\n") };
   const mk = (status, text) => (cmd, args, opts) => {
     if (cmd === "git") return git;
     if (cmd === "go") return { status: 0, stdout: "" };
@@ -73,7 +73,7 @@ test("the repository's own go.mod files are all covered", () => {
 
 test("GOVULN_SCOPE picks the workspace modules or the gateway", () => {
   const mods = workModules(fs.readFileSync(path.join(root, "go.work"), "utf8"));
-  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod"].join("\n") };
+  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod", "tools/loadgen/go.mod"].join("\n") };
   const quiet = () => {};
   for (const [scope, want] of [["workspace", mods.length], ["gateway", 1], ["all", mods.length + 1]]) {
     let n = 0;
@@ -85,7 +85,7 @@ test("GOVULN_SCOPE picks the workspace modules or the gateway", () => {
 
 test("go mod download runs before each govulncheck, in the same module and GOWORK", () => {
   const mods = workModules(fs.readFileSync(path.join(root, "go.work"), "utf8"));
-  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod"].join("\n") };
+  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod", "tools/loadgen/go.mod"].join("\n") };
   const order = [];
   const run = (cmd, args, opts) => {
     if (cmd === "git") return git;
@@ -119,7 +119,7 @@ test("a download retries with a 10/20/30 s backoff and gives up after four tries
 
 test("a module whose download fails is not scanned and fails the run", () => {
   const mods = workModules(fs.readFileSync(path.join(root, "go.work"), "utf8"));
-  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod"].join("\n") };
+  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod", "tools/loadgen/go.mod"].join("\n") };
   let scans = 0;
   const run = (cmd) => (cmd === "git" ? git : cmd === "go" ? { status: 1, stderr: "x" } : (scans += 1, { status: 0 }));
   const quiet = () => {};
@@ -173,7 +173,7 @@ test("a database fetch failure is retried with a 10/20/30 s backoff; a finding a
 
 test("main passes a module whose database fetch recovers and fails one whose outage lasts", () => {
   const mods = workModules(fs.readFileSync(path.join(root, "go.work"), "utf8"));
-  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod"].join("\n") };
+  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod", "tools/loadgen/go.mod"].join("\n") };
   const quiet = () => {};
   let n = 0;
   const recovers = (cmd) => (cmd === "git" ? git : cmd === "go" ? { status: 0 } : (n += 1, n === 1 ? { status: 1, stderr: outage } : { status: 0, stdout: "" }));
@@ -187,7 +187,7 @@ test("main passes a module whose database fetch recovers and fails one whose out
 
 test("once one module's outage lasted, later modules get a single attempt", () => {
   const mods = workModules(fs.readFileSync(path.join(root, "go.work"), "utf8"));
-  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod"].join("\n") };
+  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod", "tools/loadgen/go.mod"].join("\n") };
   const quiet = () => {};
   let scans = 0;
   const waits = [];

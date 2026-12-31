@@ -251,7 +251,8 @@ describe('ratchet mode: findings', () => {
 
 describe('ratchet mode: exempt', () => {
   EXEMPT.forEach(([name], i) => {
-    it(name, () => expect(results[FINDINGS.length + i]).toEqual([]));
+    // A size is another kind: elitea/raw-size reports it, not this rule.
+    it(name, () => expect(results[FINDINGS.length + i].filter((text) => !text.startsWith('[raw-size]'))).toEqual([]));
   });
 });
 
