@@ -3,7 +3,7 @@
 import { generateCatalogue } from './catalogue.mjs';
 import { selectCases, WORLDS } from './cases.mjs';
 import { MARK_SIZE } from './score.mjs';
-import { MAX_STEPS } from './sim.mjs';
+import { MAX_REPLIES, MAX_STEPS } from './sim.mjs';
 import { seedOf } from './rng.mjs';
 
 export const DEFAULT_REPEATS = 3;
@@ -38,10 +38,10 @@ export function catalogueFor({ seed, world, size, kinds }) {
 /** The seed of the model's sampling for one job, so that a rerun asks the same. */
 export const jobSeed = (seed, job) => seedOf(seed, jobKey(job)) % 2_000_000_000;
 
-/** What a run costs in model requests: the least, the usual, the most (a job stops after MAX_STEPS requests). */
+/** What a run costs in model requests: the least, the usual, the most (MAX_STEPS requests in each turn, and a turn more for each reply). */
 export function costOf({ jobs, tokenCalls }) {
   const least = jobs.length * 1;
   const usual = jobs.length * 3;
-  const most = jobs.length * MAX_STEPS;
+  const most = jobs.length * MAX_STEPS * (1 + MAX_REPLIES);
   return { jobs: jobs.length, least: least + tokenCalls, usual: usual + tokenCalls, most: most + tokenCalls };
 }

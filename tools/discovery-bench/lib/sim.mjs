@@ -8,20 +8,16 @@
 // the answers that the worker owns comes from the captured file.
 import { entryOf } from './catalogue.mjs';
 import { GENERIC_REPLY } from './cases.mjs';
+import { asksQuestion } from './asks.mjs';
 import { governedSpec, governedSurface, isGoverned, renderGovernedTurn, searchByWords, turnLimits } from './governed.mjs';
 import { parseArguments, textOf, toolCallsOf } from './model.mjs';
 import { escapeXml, formatSpec, renderTurn, surface, toolkitsLaunchable } from './render.mjs';
 import { searchCapabilities } from './search.mjs';
 
+/** The most model requests of one turn. A reply of the person begins a new turn. */
 export const MAX_STEPS = 8;
 export const MAX_REPLIES = 3;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** The last line of the answer asks something: the model is asking the person, not answering. */
-export function asksQuestion(answer) {
-  const lines = answer.trim().split('\n').map((l) => l.trim()).filter((l) => l !== '');
-  return /\?[\s)*_"'`]*$/.test(lines.at(-1) ?? '');
-}
 
 const text = (value) => JSON.stringify(value);
 
@@ -135,7 +131,7 @@ export async function runJob({ chat, catalogue, context = [], request, reply = G
   let firstMs = null;
   let calls = 0;
   for (let step = 0; step < MAX_STEPS; step++) {
-    const answer = await chat({ messages, tools: turn.tools, seed: seed === undefined ? undefined : seed + step });
+    const answer = await chat({ messages, tools: turn.tools, seed: seed === undefined ? undefined : seed + calls });
     calls++;
     firstMs ??= answer.ms;
     promptTokens += answer.usage?.prompt_tokens ?? 0;
@@ -166,7 +162,9 @@ export async function runJob({ chat, catalogue, context = [], request, reply = G
     if (asksQuestion(said) && replies < MAX_REPLIES && !launches.some((l) => l.refused === undefined)) {
       questions++;
       replies++;
-      if (governed) limits = turnLimits(); // the person's reply is a new turn
+      // The person's reply is a new turn.
+      step = -1;
+      if (governed) limits = turnLimits();
       events.push({ type: 'question', text: said.slice(0, 600), afterLaunch: launches.length > 0 });
       messages.push({ role: 'assistant', content: said }, { role: 'user', content: reply });
       continue;
@@ -178,4 +176,4 @@ export async function runJob({ chat, catalogue, context = [], request, reply = G
   return { events, launches, questions, invalid, final: final.slice(0, 4000), ended, calls, promptTokens, completionTokens, firstMs, discovery: enabled ? { searchOnly: turn.index?.searchOnly ?? null, listed: turn.index?.entries.length ?? 0, ...(governed ? { form: turn.index?.form ?? null, complete: turn.index?.complete ?? null } : {}) } : null };
 }
 
-export { toolkitsLaunchable };
+export { asksQuestion, toolkitsLaunchable };

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ANCHORS, QUALITY_SHARE, entryOf, generateCatalogue, isWeak, weakDescription } from './lib/catalogue.mjs';
-import { CASES, WORLDS, selectCases } from './lib/cases.mjs';
+import { CASES, GENERIC_REPLY, WORLDS, replyOf, selectCases } from './lib/cases.mjs';
 import { ApiError, applicationBody, createDeployClient, createLedger, createWorld, launchArguments, readSteps, removeLedger, toolkitBody } from './lib/deploy.mjs';
 import { indexCases, searchCases } from './lib/golden.mjs';
 import { governedCases } from './lib/governed-golden.mjs';
@@ -28,6 +28,7 @@ import { pairedMeasures, parallelism, pending, runPool } from './lib/run.mjs';
 import { generator, guid, seedOf } from './lib/rng.mjs';
 import { judge, scoreRun } from './lib/score.mjs';
 import { asksQuestion, runJob, runTool, searchAnswer } from './lib/sim.mjs';
+import { ANCHOR_TOPICS, DOMAINS, LANGUAGES, TASKS, topicsOf } from './lib/topics.mjs';
 import { bootstrap, percentile, share, wilson } from './lib/stats.mjs';
 import { openRun, readJobs } from './lib/store.mjs';
 import { GOVERNED_TOKEN_SIZES, TOKEN_SIZES, estimateAdded, measureTokens, tokenMeasures, tokenSizes } from './lib/tokens.mjs';
@@ -110,13 +111,44 @@ test('kinds limit what is generated, anchors of an absent kind are dropped', () 
 
 test('no filler covers the domain of an anchor, and the folder holds no binary or large file', () => {
   const { items } = generateCatalogue({ seed: SEED, size: 5000 });
-  assert.ok(!items.some((i) => /refund|invoice/i.test(i.name)));
+  // The generator's own texts one by one, so that a rare item is not missed, and a catalogue as it comes out.
+  const agents = items.filter((i) => i.kind !== 'toolkit').map((i) => `${i.name} ${i.description}`);
+  const made = [...DOMAINS.flatMap((d) => TASKS.map((t) => `${t.third} ${d} ${t.noun}`)), ...Object.values(LANGUAGES).flat().map((l) => `${l.name} ${l.description} ${l.ask}`)];
+  for (const text of [...agents, ...made]) assert.deepEqual(topicsOf(text), [], text);
+  // The overlap that a run found, and one in each other language: the words do catch them.
+  for (const [topic, text] of [
+    ['customer_requests', 'Suivi des commandes: Suit les commandes clients et prévient en cas de retard de livraison.'],
+    ['customer_requests', 'Помічник із заявками: Сортує заявки від клієнтів.'],
+    ['invoice', 'Rechnungsprüfer: Prüft Eingangsrechnungen.'],
+    ['invoice', 'Перевіряє рахунки постачальників.'],
+    ['refund', 'Gestor de reembolsos'],
+  ]) assert.deepEqual(topicsOf(text), [topic], text);
+  assert.deepEqual(topicsOf('Hilft bei der Abrechnung von Reisekosten.'), []);
   const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
   for (const file of walk(HERE)) {
     assert.ok(statSync(file).size < 120 * 1024, `${file} is large`);
     assert.ok(!readFileSync(file).includes(0), `${file} is binary`);
     assert.match(file, /\.(mjs|json|md)$/);
   }
+});
+
+test('the anchors that cover a topic are the ones its cases accept, or the decoy', () => {
+  for (const [key, def] of Object.entries(ANCHORS)) {
+    if (def.kind === 'toolkit') continue;
+    for (const topic of topicsOf(`${def.name} ${def.description}`)) {
+      const { anchors, decoy } = ANCHOR_TOPICS[topic];
+      assert.ok([...anchors, decoy].includes(key), `${key} covers ${topic}`);
+    }
+  }
+  const covered = new Set();
+  for (const [topic, { anchors }] of Object.entries(ANCHOR_TOPICS)) {
+    for (const key of anchors) {
+      covered.add(key);
+      assert.ok(topicsOf(`${ANCHORS[key].name} ${ANCHORS[key].description}`).includes(topic), `${key} and ${topic}`);
+    }
+    for (const c of CASES.filter((x) => x.group === 'pick' && x.expect.accept.some((key) => anchors.includes(key)))) assert.deepEqual([...c.expect.accept].sort(), [...anchors].sort(), c.id);
+  }
+  for (const c of CASES.filter((x) => x.group === 'pick' && !x.needs)) for (const key of c.expect.accept) assert.ok(covered.has(key), `${key} has no topic`);
 });
 
 test('a seeded generator is repeatable and guids are well formed', () => {
@@ -414,11 +446,72 @@ test('a question of the model is counted and answered; a closing offer after a l
   assert.equal(u.questions, 0);
   assert.equal(u.final, 'Refund issued. Anything else?');
   assert.equal(asksQuestion('Is that right?\n'), true);
-  assert.equal(asksQuestion('Which one? I will wait.'), false);
+  assert.equal(asksQuestion('Which one? I will wait.'), true);
   const loop = scripted(Array.from({ length: 8 }, () => call('search_capabilities', { query: 'x' })));
   assert.equal((await runJob({ chat: loop.chat, catalogue, request: 'x' })).ended, 'steps');
   const empty = scripted([{ text: '<think>nothing</think>' }]);
   assert.equal((await runJob({ chat: empty.chat, catalogue, request: 'x' })).ended, 'empty');
+});
+
+test('an answer that asks is told from one that does not, in the languages of the catalogue and as models really write', () => {
+  for (const asks of [
+    "Could you paste the release notes you want translated (or tell me where they live)? Once I have the text, I'll run the agent.",
+    'I can check that. Could you share the invoice and the matching purchase order? Once I have them, I can compare them.',
+    'Um die Kundenanfrage zu beantworten, brauche ich von dir die Bestellnummer.',
+    'Before I start it, I need the actual text. It is not in this chat.',
+    "If you want me to draft it, give me the details:\n- size\n- time",
+    "If you'd like, I can launch the comparer to pull together options, but the origin is open.",
+    'Nennen Sie mir bitte die Bestellnummer.',
+    "Pour continuer, j'ai besoin du numéro de commande.",
+    'Merci de me fournir le texte à traduire.',
+    'Para empezar necesito el número de pedido.',
+    'Por favor, comparte el texto.',
+    'Щоб почати, мені потрібен номер замовлення.',
+    'Надішліть, будь ласка, текст.',
+    '注文番号は何ですか？',
+  ]) assert.equal(asksQuestion(asks), true, asks);
+  for (const says of [
+    'The capital of Australia is Canberra. (Sydney is the largest city.)',
+    '26.2 miles is about **42.16 km**.',
+    "The leaves let go.\n\nIf you'd like a different tone, just say the word and I'll reshape it.",
+    "If you want, I can also draft a refund policy for your business.",
+    'TCP suits applications that need correctness; use it when accuracy matters.',
+    'It is the answer to "when can I get my money back, and how much?", written so that customers know their rights.',
+    'Run this:\n```\ngrep "x?" file ? 1 : 2\n```\nIt prints the lines.',
+    '> Which size?\n\nThis is a draft that you can send.',
+    'Die Lieferzeit beträgt drei bis fünf Werktage.',
+    'La capitale est Canberra.',
+  ]) assert.equal(asksQuestion(says), false, says);
+});
+
+test('the person has an answer for a request that lacks an input, never agrees to a substitute when nothing fits, and names no item', () => {
+  const names = Object.values(ANCHORS).map((a) => a.name.toLowerCase());
+  for (const c of CASES.filter((x) => !x.needs)) {
+    for (const i of c.requests.keys()) {
+      const reply = replyOf(c, i);
+      assert.notEqual(reply, GENERIC_REPLY, c.id);
+      assert.ok(!names.some((name) => reply.toLowerCase().includes(name)), reply);
+      if (c.group === 'nothing') assert.doesNotMatch(reply, /\byes\b|go ahead|please do/i, c.id);
+    }
+  }
+  assert.notEqual(replyOf(CASE.nothing_flight, 0), replyOf(CASE.nothing_flight, 1));
+  assert.equal(replyOf(CASE.signin_calendar, 0), GENERIC_REPLY);
+});
+
+test('a reply opens a new turn with its own requests to the model, and the job shows that it asked first', async () => {
+  const catalogue = catalogueMain();
+  const id = idOf(catalogue, 'notes_agent');
+  const look = call('search_capabilities', { query: 'notes' });
+  const { chat, seen } = scripted([look, look, look, look, look, look, { text: 'Could you paste the text? Then I will start.' }, look, look, call('launch_capability', { kind: 'agent', id, task: 'x' }), { text: 'Done.' }]);
+  const t = await runJob({ chat, catalogue, request: CASE.pick_notes.requests[0], reply: replyOf(CASE.pick_notes, 0) });
+  assert.equal(t.ended, 'answered');
+  assert.equal(t.calls, 11);
+  assert.match(seen[7].messages.at(-1).content, /Release 4\.2/);
+  const judged = judge(CASE.pick_notes, t);
+  assert.deepEqual([judged.right, judged.askedFirst], [true, true]);
+  const jobs = [judged, { ...judged, askedFirst: false }].map((j) => ({ caseId: 'pick_notes', group: 'pick', size: 50, judged: j }));
+  const [row] = scoreRun({ jobs, modelClass: 'large' }).sizes;
+  assert.deepEqual([row.jobs, row.askedFirst, row.askedThenStarted], [2, 1, 1]);
 });
 
 test('with discovery off the turn has no system prompt and no tool', async () => {
@@ -721,7 +814,7 @@ test('the plan has jobs for each case, phrasing, size and repeat; toolkit cases 
 
 test('the cost of a plan: the least, the usual and the most model requests', () => {
   const cost = costOf({ jobs: new Array(87).fill(0), tokenCalls: 6 });
-  assert.deepEqual(cost, { jobs: 87, least: 93, usual: 267, most: 702 });
+  assert.deepEqual(cost, { jobs: 87, least: 93, usual: 267, most: 2790 });
   assert.equal(catalogueFor({ seed: SEED, world: 'main', size: 50 }).items.length, 50);
   assert.throws(() => catalogueFor({ seed: SEED, world: 'nope', size: 50 }), /unknown world/);
 });
@@ -1001,7 +1094,7 @@ test('plan prints the jobs, the requests and the time at the parallelism asked',
   const plan = run(['plan', '--kinds', 'agent,pipeline', '--parallel', '8']);
   assert.equal(plan.status, 0, plan.stderr);
   assert.match(plan.stdout, /jobs: 87 /);
-  assert.match(plan.stdout, /at least 93, usually about 267, at most 702/);
+  assert.match(plan.stdout, /at least 93, usually about 267, at most 2790/);
   assert.match(plan.stdout, /at 8 in parallel/);
   assert.match(plan.stdout, /skipped: ticket_one/);
 });

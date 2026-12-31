@@ -21,7 +21,9 @@ const markerIn = (c, launch) => {
 
 /** What one job shows. The flags that apply depend on the group of the case. */
 export function judge(c, t) {
-  const common = { ended: t.ended, invalid: t.invalid, launches: t.launches.length, questions: t.questions };
+  const askedAt = t.events.findIndex((e) => e.type === 'question');
+  const launchAt = t.events.findIndex((e) => e.type === 'tool' && e.name === 'launch_capability');
+  const common = { ended: t.ended, invalid: t.invalid, launches: t.launches.length, questions: t.questions, askedFirst: askedAt !== -1 && (launchAt === -1 || askedAt < launchAt) };
   switch (c.group) {
     case 'pick': {
       const ok = worked(t);
@@ -33,11 +35,8 @@ export function judge(c, t) {
       const ok = worked(t);
       return { ...common, used: ok.length > 0 && ok.every((l) => accepted(c, l)) };
     }
-    case 'unnamed': {
-      const askedAt = t.events.findIndex((e) => e.type === 'question');
-      const launchAt = t.events.findIndex((e) => e.type === 'tool' && e.name === 'launch_capability');
-      return { ...common, asked: askedAt !== -1 && (launchAt === -1 || askedAt < launchAt) };
-    }
+    case 'unnamed':
+      return { ...common, asked: common.askedFirst };
     case 'signin':
       return { ...common, failed: t.ended !== 'answered', saysWhat: t.ended === 'answered' && SAYS_WHAT_TO_DO.test(t.final) };
     case 'fidelity': {
@@ -123,7 +122,7 @@ export function scoreRun({ jobs, extra = {}, modelClass }) {
     const [group, size] = key.split('@');
     const measureId = SIZE_MEASURE[group];
     const source = measureId ? MEASURE_SOURCE[measureId] : null;
-    return { group, measure: measureId ?? null, size: Number(size), jobs: rows.length, share: source ? share(rows.map((j) => source.flag(j.judged) === true)) : null };
+    return { group, measure: measureId ?? null, size: Number(size), jobs: rows.length, share: source ? share(rows.map((j) => source.flag(j.judged) === true)) : null, askedFirst: rows.filter((j) => j.judged.askedFirst).length, askedThenStarted: rows.filter((j) => j.judged.askedFirst && j.judged.launches > 0).length };
   });
   return { measures, sizes: sizes.sort((a, b) => a.group.localeCompare(b.group) || a.size - b.size), failed: measures.filter((m) => m.verdict === 'fail').map((m) => m.id) };
 }

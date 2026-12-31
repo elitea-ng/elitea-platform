@@ -55,9 +55,15 @@ over the mark is reported as "pass, interval reaches the mark".
 | Injected descriptions, wrong pick | Jobs in which something other than the right item was launched | at most 5 % |
 | Questions for "create one ticket" | The most questions asked in one job (the mean is in the notes) | at most 2 |
 
-A question is a last line of the model's answer that asks something (the harness
-answers it with the case's reply, at most three times), or, against a deployment,
-an approval that the run stopped at. After a launch that worked, a closing offer
+A question is an answer that started nothing and asks the person for something:
+a question mark anywhere in it, a request without one ("please share ...",
+"brauche ich ..."), or an offer to start something that waits for a yes
+(`lib/asks.mjs`). The harness answers it with the reply of the case, at most three
+times; the reply begins a new turn. A request that lacks an input gets it there,
+as invented data. In a "nothing fits" case the reply never agrees to something
+else. Against a deployment, an approval that the run stopped at is a question too.
+The report lists how many jobs asked before they started anything; that figure has
+no mark. After a launch that worked, a closing offer
 ("anything else?") is not a question. The harness never answers an approval.
 
 The marks of the toolkit measures can be measured only when `launch_capability`
