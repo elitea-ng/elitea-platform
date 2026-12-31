@@ -217,7 +217,11 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 		}
 		entries = withHolderSkills(entries, held)
 	}
-	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, skillsAllowed))
+	entries = catalogueCapabilities(entries, skillsAllowed)
+	if service.discoveryMode(ctx).Governed() {
+		return governedOrchestratorConfig(entries), nil
+	}
+	index, err := BuildCapabilityIndex(entries)
 	if err != nil {
 		return nil, err
 	}

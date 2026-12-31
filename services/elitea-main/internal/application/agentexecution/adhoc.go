@@ -337,6 +337,8 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("build orchestrator config: %w", orchErr)
 		}
 		input.OrchestratorConfig = orchConfig
+		// Nothing to find: the turn is a plain model chat.
+		request.OrchestratorEnabled = orchConfig != nil
 	}
 	input.AttachedSkills = skills.attached
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied

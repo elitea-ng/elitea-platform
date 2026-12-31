@@ -329,6 +329,37 @@ message OrchestratorConfigV1 {
   uint32 total_capabilities = 4;
   uint32 max_delegation_depth = 5;
   reserved 6 to 15;
+  // Set when the installation's Auto-discovery mode is past `legacy`
+  // (ADR-0080). It then replaces capability_index_json as what the model
+  // reads; that field is empty and search_only_mode is true, which is how Main
+  // bounds the run's toolkits. ABSENT: the index and the three tools as before.
+  // Workers are upgraded before Main, because a worker from an earlier release
+  // refuses this tag.
+  CapabilityListV1 capability_list = 16;
+}
+
+// How much of each item a capability list shows.
+enum CapabilityListFormV1 {
+  CAPABILITY_LIST_FORM_V1_UNSPECIFIED = 0;
+  // Names, each with a short line.
+  CAPABILITY_LIST_FORM_V1_LINES = 1;
+  // Names only.
+  CAPABILITY_LIST_FORM_V1_NAMES = 2;
+  // The number of items per kind and the toolkit types present.
+  CAPABILITY_LIST_FORM_V1_COUNTS = 3;
+}
+
+// The list of the project's items in the prompt of an Orchestrator turn: the
+// biggest form that fits 1,200 tokens (4,800 bytes).
+message CapabilityListV1 {
+  CapabilityListFormV1 form = 1;
+  // The rendered list with its `<capability_index>` tag. Names and lines are
+  // escaped by Main; the worker sends the text as it is.
+  string text = 2;
+  // True when `text` names every agent and pipeline the actor can start, so
+  // that there is nothing to search for.
+  bool complete = 3;
+  reserved 4 to 15;
 }
 
 // The run's sub-agent policy (ADR-0050 decision 4).

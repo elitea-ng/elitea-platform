@@ -3,6 +3,8 @@
 //!   zero fabricated IDs, and 0-hop direct answer fast path.
 //! - Stage 1 capability index (`<= 64` items & `<= 16 KiB` inline, else
 //!   `search_only_mode: true` via [`SearchCapabilitiesTool`]).
+//!   In the discovery modes after `legacy` Main's rendered list takes its place
+//!   and decides which tools are sent (`orchestrator_list`, ADR-0080).
 //! - Stage 2 [`DescribeCapabilityTool`] wrapping specs in
 //!   `<capability_spec trust="...">` XML boundaries.
 //! - Stage 3 zero-dialog [`LaunchCapabilityTool`] gated by PostgreSQL
@@ -41,8 +43,8 @@ use elitea_object_ids::{
 };
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{
-    AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, DescribeCapabilityRequest,
-    InternalToolClient, SearchCapabilitiesRequest, ToolCallError,
+    AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, CapabilityEntry,
+    DescribeCapabilityRequest, InternalToolClient, SearchCapabilitiesRequest, ToolCallError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -57,6 +59,7 @@ use super::application_tools::{
     nested_application_interrupt_ids, nested_interrupt_result, with_orchestrator_launch_scope,
 };
 use super::events::ApplicationToolPresentationCatalog;
+use super::orchestrator_list::{CapabilityList, GOVERNED_PREAMBLE, MAX_GOVERNED_SEARCH_ROWS};
 use super::pipeline::saved_child_scope_provider::{
     OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildHttpOwner,
     SavedChildPurpose, orchestrator_launch_durable_thread,
@@ -157,6 +160,8 @@ pub(crate) struct OrchestratorConfig {
     pub(crate) search_only_mode: bool,
     pub(crate) total_capabilities: u32,
     pub(crate) max_delegation_depth: u32,
+    /// Main's rendered list in the modes after `legacy`; `None` is `legacy`.
+    pub(crate) capability_list: Option<CapabilityList>,
 }
 
 impl OrchestratorConfig {
@@ -168,6 +173,7 @@ impl OrchestratorConfig {
                 search_only_mode: false,
                 total_capabilities: 0,
                 max_delegation_depth: 1,
+                capability_list: None,
             });
         }
         if proto.capability_index_json.len() > MAX_STAGE1_INDEX_BYTES {
@@ -195,6 +201,11 @@ impl OrchestratorConfig {
             search_only_mode: proto.search_only_mode,
             total_capabilities: proto.total_capabilities,
             max_delegation_depth: max_depth,
+            capability_list: proto
+                .capability_list
+                .as_ref()
+                .map(CapabilityList::from_proto)
+                .transpose()?,
         })
     }
 }
@@ -438,6 +449,9 @@ pub(crate) fn normalize_trust_label(trust: &str) -> &'static str {
 /// Renders the Stage 1 prompt addendum appended after [`ORCHESTRATOR_PREAMBLE`].
 #[must_use]
 pub(crate) fn render_stage1_context(config: &OrchestratorConfig) -> String {
+    if let Some(list) = &config.capability_list {
+        return list.text.clone();
+    }
     if config.search_only_mode {
         return format!(
             "<capability_index mode=\"search_only\" total=\"{}\">\n\
@@ -477,19 +491,24 @@ pub(crate) fn render_stage1_context(config: &OrchestratorConfig) -> String {
     out
 }
 
-/// Combines the immutable [`ORCHESTRATOR_PREAMBLE`], Stage 1 index, and existing instructions.
+/// Combines the immutable [`ORCHESTRATOR_PREAMBLE`] (or [`GOVERNED_PREAMBLE`]), Stage 1 index, and existing instructions.
 #[must_use]
 pub(crate) fn compose_orchestrator_instructions(
     config: &OrchestratorConfig,
     existing_instructions: &str,
 ) -> String {
     let stage1 = render_stage1_context(config);
+    let preamble = if config.capability_list.is_some() {
+        GOVERNED_PREAMBLE
+    } else {
+        ORCHESTRATOR_PREAMBLE
+    };
     let trimmed = existing_instructions.trim();
     if trimmed.is_empty() {
-        format!("{ORCHESTRATOR_PREAMBLE}\n\n{stage1}")
+        format!("{preamble}\n\n{stage1}")
     } else {
         format!(
-            "{ORCHESTRATOR_PREAMBLE}\n\n{stage1}\n\n<conversation_instructions trust=\"untrusted\">\n{}\n</conversation_instructions>",
+            "{preamble}\n\n{stage1}\n\n<conversation_instructions trust=\"untrusted\">\n{}\n</conversation_instructions>",
             escape_xml_text(trimmed)
         )
     }
@@ -690,23 +709,78 @@ impl OrchestratorRuntime {
 
 /// Builds the 3-stage Orchestrator toolset (`search_capabilities`,
 /// `describe_capability`, `launch_capability`).
+#[cfg(test)]
 pub(crate) fn orchestrator_toolset(runtime: Arc<OrchestratorRuntime>) -> Arc<dyn Toolset> {
+    listed_orchestrator_toolset(runtime, None)
+}
+
+/// The toolset of a turn with Main's list: the tools that the list's form asks
+/// for. Without a list, all three.
+pub(crate) fn listed_orchestrator_toolset(
+    runtime: Arc<OrchestratorRuntime>,
+    list: Option<&CapabilityList>,
+) -> Arc<dyn Toolset> {
+    let governed = list.is_some();
+    let tools = vec![
+        Arc::new(SearchCapabilitiesTool {
+            runtime: Arc::clone(&runtime),
+            governed,
+        }) as Arc<dyn Tool>,
+        Arc::new(DescribeCapabilityTool {
+            runtime: Arc::clone(&runtime),
+            governed,
+        }) as Arc<dyn Tool>,
+        Arc::new(LaunchCapabilityTool { runtime }) as Arc<dyn Tool>,
+    ];
     Arc::new(BasicToolset::new(
         ORCHESTRATOR_TOOLSET_NAME,
-        vec![
-            Arc::new(SearchCapabilitiesTool {
-                runtime: Arc::clone(&runtime),
-            }) as Arc<dyn Tool>,
-            Arc::new(DescribeCapabilityTool {
-                runtime: Arc::clone(&runtime),
-            }) as Arc<dyn Tool>,
-            Arc::new(LaunchCapabilityTool { runtime }) as Arc<dyn Tool>,
-        ],
+        tools
+            .into_iter()
+            .filter(|tool| list.is_none_or(|list| list.sends(tool.name())))
+            .collect(),
     ))
+}
+
+/// The kinds the search and the description take: no toolkit in the modes
+/// after `legacy`, because it cannot be launched.
+fn capability_kinds(governed: bool) -> Value {
+    if governed {
+        json!(["agent", "pipeline"])
+    } else {
+        json!(["agent", "pipeline", "toolkit"])
+    }
+}
+
+/// One search row in the modes after `legacy`: what a pick needs, and no empty
+/// field. Main keeps the rows within 2 KiB in this form.
+fn governed_search_row(item: &CapabilityEntry) -> Value {
+    let mut row = json!({
+        "id": item.id,
+        "kind": escape_xml_text(&item.kind),
+        "name": escape_xml_text(&item.name),
+    });
+    if !item.summary.is_empty() {
+        row["summary"] = Value::from(escape_xml_text(&item.summary));
+    }
+    if normalize_trust_label(&item.trust) == "untrusted" {
+        row["trust"] = Value::from("untrusted");
+    }
+    row
 }
 
 struct SearchCapabilitiesTool {
     runtime: Arc<OrchestratorRuntime>,
+    governed: bool,
+}
+
+impl SearchCapabilitiesTool {
+    const fn max_rows(&self) -> u32 {
+        if self.governed {
+            MAX_GOVERNED_SEARCH_ROWS
+        } else {
+            MAX_SEARCH_LIMIT
+        }
+    }
 }
 
 #[async_trait]
@@ -716,7 +790,11 @@ impl Tool for SearchCapabilitiesTool {
     }
 
     fn description(&self) -> &'static str {
-        "Search actor-visible project agents, pipelines, and toolkits (Stage 1 overflow). Skills are not here: use list_skills."
+        if self.governed {
+            "Find the project's agents and pipelines by the words of a need. Skills are not here: use list_skills."
+        } else {
+            "Search actor-visible project agents, pipelines, and toolkits (Stage 1 overflow). Skills are not here: use list_skills."
+        }
     }
 
     fn is_read_only(&self) -> bool {
@@ -728,9 +806,9 @@ impl Tool for SearchCapabilitiesTool {
             "type": "object",
             "properties": {
                 "query": { "type": "string", "maxLength": 256 },
-                "kinds": { "type": "array", "items": { "type": "string", "enum": ["agent", "pipeline", "toolkit"] } },
+                "kinds": { "type": "array", "items": { "type": "string", "enum": capability_kinds(self.governed) } },
                 "tags": { "type": "array", "items": { "type": "string" } },
-                "limit": { "type": "integer", "minimum": 1, "maximum": MAX_SEARCH_LIMIT }
+                "limit": { "type": "integer", "minimum": 1, "maximum": self.max_rows() }
             },
             "additionalProperties": false
         }))
@@ -757,8 +835,8 @@ impl Tool for SearchCapabilitiesTool {
             .get("limit")
             .and_then(Value::as_u64)
             .and_then(|v| u32::try_from(v).ok())
-            .unwrap_or(MAX_SEARCH_LIMIT)
-            .clamp(1, MAX_SEARCH_LIMIT);
+            .unwrap_or(self.max_rows())
+            .clamp(1, self.max_rows());
 
         let bearer = self.runtime.bearer()?;
         let resp = self
@@ -787,6 +865,9 @@ impl Tool for SearchCapabilitiesTool {
             .items
             .iter()
             .map(|item| {
+                if self.governed {
+                    return governed_search_row(item);
+                }
                 json!({
                     "id": item.id,
                     "version_id": item.version_id,
@@ -815,6 +896,7 @@ impl Tool for SearchCapabilitiesTool {
 
 struct DescribeCapabilityTool {
     runtime: Arc<OrchestratorRuntime>,
+    governed: bool,
 }
 
 #[async_trait]
@@ -824,7 +906,11 @@ impl Tool for DescribeCapabilityTool {
     }
 
     fn description(&self) -> &'static str {
-        "Inspect Stage 2 bounded capability metadata (schema/tools/instructions summary) before launching."
+        if self.governed {
+            "Read what one agent or pipeline does, its inputs and its toolkits."
+        } else {
+            "Inspect Stage 2 bounded capability metadata (schema/tools/instructions summary) before launching."
+        }
     }
 
     fn is_read_only(&self) -> bool {
@@ -835,7 +921,7 @@ impl Tool for DescribeCapabilityTool {
         Some(json!({
             "type": "object",
             "properties": {
-                "kind": { "type": "string", "enum": ["agent", "pipeline", "toolkit"] },
+                "kind": { "type": "string", "enum": capability_kinds(self.governed) },
                 "id": { "type": "string", "description": "The GUID of the capability." },
                 "version_id": { "type": "string", "description": "The GUID of a version; leave out for the latest." }
             },

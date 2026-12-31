@@ -1,0 +1,167 @@
+package agentexecution
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
+)
+
+const (
+	// CapabilityListTokens is the most the list in the prompt may take,
+	// estimated as bytes / 4. There is no limit on the number of entries.
+	CapabilityListTokens = 1200
+	// CapabilityListBytes is the same limit in bytes, which the worker checks.
+	CapabilityListBytes = CapabilityListTokens * 4
+	// capabilityLineRunes is the longest line beside a name.
+	capabilityLineRunes = 120
+)
+
+// capabilityListKinds is the order and the heading of each kind.
+var capabilityListKinds = []struct{ kind, plural, heading string }{
+	{"agent", "agents", "agents (id, name)"},
+	{"pipeline", "pipelines", "pipelines (id, name)"},
+	{"toolkit", "toolkits", "toolkits (id, name)"},
+	{"skill", "skills", "skills (name, for load_skill)"},
+}
+
+// governedOrchestratorConfig is the Orchestrator's config in the modes after
+// legacy (ADR-0080): the list in the prompt replaces the index. It is nil, so
+// that the turn is a plain model chat with no added token, when the actor sees
+// no agent and no pipeline. Skills alone do not need the Orchestrator: every
+// model chat has the skill tools.
+func governedOrchestratorConfig(entries []CapabilityEntry) *runtimev1.OrchestratorConfigV1 {
+	listed := make([]CapabilityEntry, 0, len(entries))
+	launchable := 0
+	for _, entry := range entries {
+		// A toolkit cannot be launched, so it is not listed.
+		if !entry.ID.Valid() || strings.TrimSpace(entry.Name) == "" || !validCapabilityKind(entry.Kind) || entry.Kind == "toolkit" {
+			continue
+		}
+		if entry.Kind != "skill" {
+			launchable++
+		}
+		listed = append(listed, entry)
+	}
+	if launchable == 0 {
+		return nil
+	}
+	return &runtimev1.OrchestratorConfigV1{
+		Enabled: true,
+		// The worker reads the list instead. Main reads the flag to bound the
+		// run's toolkits (workerdelegation.SeedsFromInput).
+		SearchOnlyMode:     true,
+		TotalCapabilities:  uint32(len(listed)),
+		MaxDelegationDepth: uint32(max(applicationcomposition.MaxAgentTiers, 1)),
+		CapabilityList:     RenderCapabilityList(listed),
+	}
+}
+
+// RenderCapabilityList renders the biggest form that fits
+// CapabilityListTokens: names with a short line, names only, or the number per
+// kind. An item with a weak description is in neither of the first two, which
+// then say how many are left out, and is counted in the third.
+func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1 {
+	sorted := slices.Clone(entries)
+	slices.SortFunc(sorted, func(a, b CapabilityEntry) int {
+		// The id only makes the order of two items of one name stable.
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name), a.ID.Compare(b.ID))
+	})
+	unlisted := 0
+	for _, entry := range sorted {
+		if entry.Kind != "skill" && chatdiscovery.WeakDescription(entry.Name, entry.Summary) {
+			unlisted++
+		}
+	}
+	for _, form := range []runtimev1.CapabilityListFormV1{
+		runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_LINES,
+		runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_NAMES,
+	} {
+		text := renderNamedCapabilities(sorted, unlisted, form == runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_LINES)
+		if len(text) <= CapabilityListBytes {
+			return &runtimev1.CapabilityListV1{Form: form, Text: text, Complete: unlisted == 0}
+		}
+	}
+	return &runtimev1.CapabilityListV1{
+		Form: runtimev1.CapabilityListFormV1_CAPABILITY_LIST_FORM_V1_COUNTS,
+		Text: renderCapabilityCounts(sorted),
+	}
+}
+
+func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "<capability_index total=\"%d\">\n", len(sorted))
+	for _, group := range capabilityListKinds {
+		first := true
+		for _, entry := range sorted {
+			if entry.Kind != group.kind || chatdiscovery.WeakDescription(entry.Name, entry.Summary) {
+				continue
+			}
+			if first {
+				out.WriteString(group.heading + ":\n")
+				first = false
+			}
+			if entry.Kind != "skill" {
+				out.WriteString(entry.ID.String() + " ")
+			}
+			out.WriteString(escapeCapabilityText(oneLine(entry.Name)))
+			if entry.Trust == "untrusted" {
+				out.WriteString(" (from another project)")
+			}
+			if lines {
+				out.WriteString(": " + escapeCapabilityText(truncateUTF8Runes(oneLine(entry.Summary), capabilityLineRunes)))
+			}
+			out.WriteByte('\n')
+			if out.Len() > CapabilityListBytes {
+				return out.String() // too long already
+			}
+		}
+	}
+	if unlisted > 0 {
+		fmt.Fprintf(&out, "Not listed: %d more agents or pipelines. Find them with search_capabilities.\n", unlisted)
+	}
+	out.WriteString("</capability_index>")
+	return out.String()
+}
+
+func renderCapabilityCounts(sorted []CapabilityEntry) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "<capability_index total=\"%d\">\nToo many to list by name.\n", len(sorted))
+	var toolkitTypes []string
+	for _, group := range capabilityListKinds {
+		count := 0
+		for _, entry := range sorted {
+			if entry.Kind != group.kind {
+				continue
+			}
+			count++
+			if entry.Kind == "toolkit" && len(entry.Tags) > 0 {
+				toolkitTypes = append(toolkitTypes, escapeCapabilityText(oneLine(entry.Tags[0])))
+			}
+		}
+		if count > 0 {
+			fmt.Fprintf(&out, "%s: %d\n", group.plural, count)
+		}
+	}
+	const end = "Find agents and pipelines with search_capabilities.\n</capability_index>"
+	slices.Sort(toolkitTypes)
+	for i, toolkitType := range slices.Compact(toolkitTypes) {
+		separator := ", "
+		if i == 0 {
+			separator = "toolkit types: "
+		}
+		if out.Len()+len(separator)+len(toolkitType)+1+len(end) > CapabilityListBytes {
+			break
+		}
+		out.WriteString(separator + toolkitType)
+	}
+	if len(toolkitTypes) > 0 {
+		out.WriteByte('\n')
+	}
+	out.WriteString(end)
+	return out.String()
+}

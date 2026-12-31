@@ -216,6 +216,7 @@ fn orchestrator_binding() -> AuthorizedNativeCommandBinding {
             search_only_mode: false,
             total_capabilities: 0,
             max_delegation_depth: 2,
+            capability_list: None,
         },
     )
     .expect("orchestrator config");

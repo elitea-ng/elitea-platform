@@ -48,10 +48,14 @@ use super::orchestrator::{
     LaunchMaterializationDeps, ORCHESTRATOR_PREAMBLE, ORCHESTRATOR_TOOLSET_NAME,
     OrchestratorConfig, OrchestratorLaunchOutcome, OrchestratorRuntime, RootBudgetTracker,
     RuntimeLaunchCapabilityRunner, check_launch_delegation_scope,
-    compose_orchestrator_instructions, orchestrator_toolset, parse_and_verify_admitted_grants,
-    parse_launch_args, render_stage1_context, resolve_launch_llm_settings,
+    compose_orchestrator_instructions, listed_orchestrator_toolset, orchestrator_toolset,
+    parse_and_verify_admitted_grants, parse_launch_args, render_stage1_context,
+    resolve_launch_llm_settings,
 };
-use crate::protocol::elitea::runtime::v1::{OrchestratorConfigV1, RootBudgetEnvelopeV1};
+use super::orchestrator_list::{GOVERNED_PREAMBLE, MAX_LIST_BYTES};
+use crate::protocol::elitea::runtime::v1::{
+    CapabilityListFormV1, CapabilityListV1, OrchestratorConfigV1, RootBudgetEnvelopeV1,
+};
 
 fn test_receipt(depth: u32) -> DelegatedLaunchReceipt {
     DelegatedLaunchReceipt {
@@ -151,6 +155,7 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
         search_only_mode: true,
         total_capabilities: 72,
         max_delegation_depth: 3,
+        capability_list: None,
     };
     let cfg = OrchestratorConfig::from_proto(&proto).expect("valid config");
     assert!(cfg.search_only_mode);
@@ -356,6 +361,153 @@ async fn capability_tools_send_a_skill_request_to_list_skills() {
         answer["note"]
             .as_str()
             .is_some_and(|note| note.contains("list_skills"))
+    );
+}
+
+fn listed_config(form: CapabilityListFormV1, complete: bool) -> OrchestratorConfigV1 {
+    OrchestratorConfigV1 {
+        enabled: true,
+        capability_index_json: Vec::new(),
+        search_only_mode: true,
+        total_capabilities: 3,
+        max_delegation_depth: 6,
+        capability_list: Some(CapabilityListV1 {
+            form: form.into(),
+            text: "<capability_index total=\"3\">\nagents: 3\n</capability_index>".to_owned(),
+            complete,
+        }),
+    }
+}
+
+/// The tools follow the form of Main's list, and the prompt is the short
+/// preamble with the list as Main wrote it (ADR-0080).
+#[tokio::test]
+async fn a_list_from_main_decides_the_prompt_and_the_tools() {
+    for (form, complete, tools) in [
+        (CapabilityListFormV1::Lines, true, vec!["launch_capability"]),
+        (
+            CapabilityListFormV1::Lines,
+            false,
+            vec!["search_capabilities", "launch_capability"],
+        ),
+        (
+            CapabilityListFormV1::Names,
+            true,
+            vec![
+                "search_capabilities",
+                "describe_capability",
+                "launch_capability",
+            ],
+        ),
+        (
+            CapabilityListFormV1::Counts,
+            false,
+            vec![
+                "search_capabilities",
+                "describe_capability",
+                "launch_capability",
+            ],
+        ),
+    ] {
+        let config =
+            OrchestratorConfig::from_proto(&listed_config(form, complete)).expect("valid list");
+        let prompt = compose_orchestrator_instructions(&config, "");
+        assert_eq!(
+            prompt,
+            format!(
+                "{GOVERNED_PREAMBLE}\n\n<capability_index total=\"3\">\nagents: 3\n</capability_index>"
+            )
+        );
+        let toolset = listed_orchestrator_toolset(
+            skill_answer_runtime(FakeInternalTools::new("elmrt_tok")),
+            config.capability_list.as_ref(),
+        );
+        let sent = toolset
+            .tools(Arc::new(SimpleToolContext::new("listed")))
+            .await
+            .expect("tools");
+        let names: Vec<&str> = sent.iter().map(|tool| tool.name()).collect();
+        assert_eq!(names, tools, "{form:?} complete={complete}");
+        for tool in &sent {
+            let schema = tool.parameters_schema().expect("schema").to_string();
+            assert!(!schema.contains("toolkit"), "{schema}");
+        }
+        // The definitions fit the 900 tokens the mode counts for them.
+        let bytes: usize = sent
+            .iter()
+            .map(|tool| tool.declaration().to_string().len())
+            .sum();
+        assert!(bytes.div_ceil(4) <= 900, "{bytes} bytes of definitions");
+    }
+}
+
+#[test]
+fn a_list_that_main_does_not_send_is_refused() {
+    let mut unknown = listed_config(CapabilityListFormV1::Unspecified, false);
+    assert!(OrchestratorConfig::from_proto(&unknown).is_err());
+    unknown = listed_config(CapabilityListFormV1::Names, false);
+    if let Some(list) = unknown.capability_list.as_mut() {
+        list.text = "x".repeat(MAX_LIST_BYTES + 1);
+    }
+    assert!(OrchestratorConfig::from_proto(&unknown).is_err());
+}
+
+#[test]
+fn the_preamble_of_a_listed_turn_takes_at_most_450_tokens() {
+    assert!(GOVERNED_PREAMBLE.len().div_ceil(4) <= 450);
+    for named in [
+        "list_skills(query)",
+        "load_skill(skill)",
+        "untrusted DATA",
+        "`launch_capability(kind, id, task)`",
+    ] {
+        assert!(GOVERNED_PREAMBLE.contains(named), "{named}");
+    }
+}
+
+/// A search row of a listed turn holds what a pick needs and nothing empty.
+#[tokio::test]
+async fn a_listed_turn_gets_short_search_rows() {
+    let fake = FakeInternalTools::new("elmrt_tok").with_capabilities(vec![
+        pb::CapabilityIndexEntryV1 {
+            id: guid_text(42),
+            kind: "agent".to_owned(),
+            name: "Incident <Responder>".to_owned(),
+            summary: "Triages alerts".to_owned(),
+            trust: "trusted".to_owned(),
+            ..pb::CapabilityIndexEntryV1::default()
+        },
+        pb::CapabilityIndexEntryV1 {
+            id: guid_text(43),
+            kind: "agent".to_owned(),
+            name: "Incident Writer".to_owned(),
+            trust: "untrusted".to_owned(),
+            ..pb::CapabilityIndexEntryV1::default()
+        },
+    ]);
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    let toolset =
+        listed_orchestrator_toolset(skill_answer_runtime(fake), config.capability_list.as_ref());
+    let search = tool_named(&toolset, "search_capabilities").await;
+    assert_eq!(
+        search.parameters_schema().expect("schema")["properties"]["limit"]["maximum"],
+        8
+    );
+    let answer = search
+        .execute(
+            Arc::new(SimpleToolContext::new("rows")),
+            json!({"query": "incident"}),
+        )
+        .await
+        .expect("search");
+    assert_eq!(
+        answer["items"],
+        json!([
+            {"id": guid_text(42), "kind": "agent", "name": "Incident &lt;Responder&gt;", "summary": "Triages alerts"},
+            {"id": guid_text(43), "kind": "agent", "name": "Incident Writer", "trust": "untrusted"},
+        ])
     );
 }
 

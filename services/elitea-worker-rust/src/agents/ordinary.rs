@@ -844,7 +844,10 @@ impl OrdinaryNativeAgentAssembler {
                     launcher,
                     active_ancestors: std::sync::Mutex::new(Vec::new()),
                 });
-                let orch_toolset = super::orchestrator::orchestrator_toolset(orch_runtime);
+                let orch_toolset = super::orchestrator::listed_orchestrator_toolset(
+                    orch_runtime,
+                    orch_cfg.capability_list.as_ref(),
+                );
                 let orch_toolset = match deps.resume.as_ref() {
                     Some(resume) => resume.turn_hold().hold_orchestrator(orch_toolset),
                     None => orch_toolset,
