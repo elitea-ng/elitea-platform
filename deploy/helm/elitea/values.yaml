@@ -9458,6 +9458,34 @@ worker:
     # `read_tools` and `call_tool` when the definitions are large, `full` always
     # sends every definition.
     toolSurface: ""
+    # How the streamed text of a model turn reaches the chat (ADR-0074). A
+    # model sends its answer in many small pieces; one output frame per piece
+    # costs one disk write and one round trip to elitea-main each. The worker
+    # gathers the pieces of one answer into fewer frames:
+    #   * The first piece of an answer, and the first after a tool call or after
+    #     a change between the thinking text and the answer text, goes out at
+    #     once, so the first words never wait. Gathering starts with the second.
+    #   * A gathered frame goes out after `outputDeltaFlushMillis` or when it
+    #     holds `outputDeltaFlushBytes` of text, whichever is first, and before
+    #     any other frame of the run: a tool call, a pause, the end of the turn,
+    #     an error, a cancellation. The text is exactly the text streamed, in
+    #     the same order; the screen shows the same words in larger steps.
+    #   * A gathered frame is sent before it is written to the worker's disk
+    #     spool, and written there when elitea-main has not acknowledged it
+    #     after half a second, on any error, or before the worker stops. A
+    #     worker that is killed in the moment between sending and writing loses
+    #     that one frame; the run is then recovered as a new claim, which
+    #     continues from the last frame elitea-main holds.
+    # outputDeltaFlushMillis: 10..1000, or 0 for one frame per piece (the
+    # setting of earlier versions). outputDeltaFlushBytes: 512..16384, counted
+    # as the bytes the text takes in the frame. Both are written to runtime.json
+    # (`output_delta_flush_millis`, `output_delta_flush_bytes`) only when they
+    # are not the default, so a worker of an earlier version, which refuses a
+    # key it does not know, can run beside a newer chart during an upgrade.
+    # Metrics: elitea_worker_output_batches_total,
+    # elitea_worker_output_batch_bytes, elitea_worker_spool_fsync_total.
+    outputDeltaFlushMillis: 100
+    outputDeltaFlushBytes: 4096
     # Indexing only (main.runtime.indexIngestDispatch; ADR-0030 I1, ADR-0031): where
     # the worker finds elitea-vector, as `host:port`, reached with the
     # worker's own runtime mTLS identity (agent-worker-client.crt, issued by

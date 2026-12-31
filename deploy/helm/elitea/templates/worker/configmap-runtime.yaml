@@ -44,7 +44,7 @@ data:
       "spool_root" $r.spoolRoot
       "spool_key_path" (printf "%s/worker-output-spool-key" $material)
       "agent_checkpoint_connection_path" (printf "%s/agent-checkpoint-connection" $material)
-      "limits" $r.limits
+      "limits" (deepCopy $r.limits)
     }}
     {{- /* The deployment's PUBLIC base URL, for links the Rust worker puts in an
     answer (a chart's Markdown image): platformOrigin is elitea-main's in-cluster platform listener,
@@ -69,6 +69,23 @@ data:
     registry declares. */}}
     {{- if $r.webEgressAllowlist }}
     {{- $_ := set $config "web_egress_allowlist" $r.webEgressAllowlist }}
+    {{- end }}
+    {{- /* The text gathering of a streamed turn (ADR-0074; values.yaml has the
+    explanation). Written only when not the default: a worker of the version
+    before it refuses an unknown key. */}}
+    {{- $flushMillis := int64 (dig "outputDeltaFlushMillis" 100 $r) }}
+    {{- $flushBytes := int64 (dig "outputDeltaFlushBytes" 4096 $r) }}
+    {{- if and (ne $flushMillis 0) (or (lt $flushMillis 10) (gt $flushMillis 1000)) }}
+    {{- fail (printf "worker.runtime.outputDeltaFlushMillis must be 0 or 10..1000, not %d" $flushMillis) }}
+    {{- end }}
+    {{- if or (lt $flushBytes 512) (gt $flushBytes 16384) }}
+    {{- fail (printf "worker.runtime.outputDeltaFlushBytes must be 512..16384, not %d" $flushBytes) }}
+    {{- end }}
+    {{- if ne $flushMillis 100 }}
+    {{- $_ := set (get $config "limits") "output_delta_flush_millis" $flushMillis }}
+    {{- end }}
+    {{- if ne $flushBytes 4096 }}
+    {{- $_ := set (get $config "limits") "output_delta_flush_bytes" $flushBytes }}
     {{- end }}
     {{- if .Values.natsClient.tls.enabled }}
     {{- $_ := set $config "nats_ca_path" (printf "%s/ca.crt" (trimSuffix "/" .Values.natsClient.tls.mountPath)) }}

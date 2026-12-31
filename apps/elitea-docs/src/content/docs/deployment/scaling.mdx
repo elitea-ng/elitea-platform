@@ -206,6 +206,23 @@ To see whether the pool is the limit, read the worker's `db_pool_acquire_wait_se
 
 The fleet's capacity is the cap times the replica ceiling. 1000 concurrent agent flows need about 1000 live streams: four elitea-main replicas at 256 each.
 
+## Streamed text: fewer frames per answer
+
+A model sends its answer in many small pieces. Each piece used to be one output frame: one write to the worker's disk spool, one round trip to elitea-main and one database write there. With many chats streaming at once this is the load that limits a worker, not the model.
+
+The worker now gathers the pieces of one answer into fewer frames. Two settings control it, both under `worker.runtime`:
+
+| Setting | Default | Range | Meaning |
+|---|---|---|---|
+| `outputDeltaFlushMillis` | 100 | 10 to 1000, or 0 | How long gathered text waits before it is sent. 0 sends one frame per piece, as earlier versions did. |
+| `outputDeltaFlushBytes` | 4096 | 512 to 16384 | The most text one gathered frame holds, counted as the bytes the text takes in the frame. |
+
+The first piece of an answer, and the first piece after a tool call or after a change between thinking text and answer text, is sent at once, so the first words never wait. Gathering starts with the second piece. Gathered text is always sent before the next frame of the run (a tool call, a pause, the end of the turn, an error, a cancellation), so the text on the screen is the same text in the same order, in larger steps. A model that streams 20 pieces per second sends about 10 frames per second with the defaults instead of 20.
+
+The spool write of a gathered frame happens after the frame is sent, when elitea-main has not acknowledged it within 500 milliseconds, on an error, or when the worker stops. The common case, an acknowledgement within a few milliseconds, therefore writes nothing to the disk for that frame. If a worker process is killed in the moment between sending and acknowledgement, the frame is lost and the run is recovered as a new claim from the last frame elitea-main holds; the text is never shown twice or out of order. Read `elitea_worker_output_batches_total`, `elitea_worker_output_batch_bytes` and `elitea_worker_spool_fsync_total` to see the effect (see [Agent worker metrics](/deployment/configuration/#agent-worker-metrics)).
+
+Raise `outputDeltaFlushMillis` to trade smoothness of the text for fewer frames; a value above 250 makes the text visibly step. The chart writes the two settings to the worker's configuration only when they differ from the default, so a worker of an earlier version, which refuses a setting it does not know, can run beside the new chart during an upgrade.
+
 ## High availability
 
 The defaults run NATS and Qdrant as single nodes. Two overlays make them highly available:
