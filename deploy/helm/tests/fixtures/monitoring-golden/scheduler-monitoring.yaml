@@ -68,7 +68,6 @@ spec:
           annotations:
             summary: "The budget write-back consumer is near its MaxAckPending"
             description: "{{ $value | humanizePercentage }} of budget-writeback's 40000 ack-pending slots are held by deliveries waiting on a redelivery. When the window is full, write-back stops taking new deltas for every scope until slots free. Check the scheduler's ERROR/WARN log for the failing apply (database, schema or grants) and /readyz/budget-writeback."
-
         # ADR-0078 (issue 4874): the consumer is configured but not attached to
         # its stream (NATS unreachable, the consumer not created, or the NATS
         # settings refused) for more than 5 minutes. Deltas wait in the stream
