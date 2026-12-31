@@ -31,6 +31,8 @@ use super::StateWriterLease;
 
 mod counters;
 pub(crate) use counters::probe_columns as probe_counter_columns;
+#[cfg(test)]
+pub(super) use counters::{ColumnsProbe, probe_columns_once};
 
 const SESSION_FAMILY: &str = "adk-session.2.0.0.v1";
 const MAX_SHARED_STATE_BYTES: usize = 1024 * 1024;

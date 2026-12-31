@@ -306,8 +306,8 @@ else
   fail "the worker pod does not carry exactly one safe-to-evict=false annotation by default"
 fi
 helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" --set worker.safeToEvict=true > "$work/evict-on.yaml"
-if grep -q 'safe-to-evict' "$work/evict-on.yaml" && ! grep -q 'safe-to-evict: "false"' "$work/evict-on.yaml"; then
-  fail "worker.safeToEvict=true still marks the pod not safe to evict"
+if grep -q 'cluster-autoscaler.kubernetes.io/safe-to-evict' "$work/evict-on.yaml"; then
+  fail "worker.safeToEvict=true still renders a safe-to-evict annotation"
 else
   pass "worker.safeToEvict=true leaves the annotation out"
 fi

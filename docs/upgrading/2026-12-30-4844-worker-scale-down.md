@@ -4,4 +4,4 @@
 
 **Who is affected.** Installations that autoscale the worker. A fleet that used to drop many pods at once after a busy period now needs several minutes to come back to its floor. A cluster autoscaler no longer removes a node only because a worker pod could be moved off it, so some nodes can stay up longer.
 
-**What to do.** Nothing. To go back to the earlier behaviour, set `worker.autoscaling.scaleDownMaxPods` and `scaleDownMaxPercent` high (100 percent) and `worker.safeToEvict: true`.
+**What to do.** Nothing. With the default a large fleet shrinks by one pod a minute (a fleet of 40 needs most of an hour to go back to its floor); raise `worker.autoscaling.scaleDownMaxPods` (and `scaleDownMaxPercent`, the stricter of the two applies) to let it shrink faster. To go back to the earlier behaviour, set `worker.autoscaling.scaleDownMaxPods` and `scaleDownMaxPercent` high (100 percent) and `worker.safeToEvict: true`.

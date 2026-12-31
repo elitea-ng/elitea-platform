@@ -363,3 +363,64 @@ async fn counters_decide_like_the_scan_in_ten_thousand_cases() {
     assert!(admitted > 0 && refused > 0, "the caps straddle the totals");
     fixture.db.pool.close().await;
 }
+
+#[tokio::test]
+async fn counters_that_are_too_high_are_counted_again_when_they_say_full() {
+    let limits = SessionLimits {
+        max_events: 4,
+        ..SessionLimits::default()
+    };
+    let Some(fixture) = Fixture::new(limits).await else {
+        return;
+    };
+    fixture.append(event("one", "user")).await.expect("write");
+    fixture.append(event("two", "agent")).await.expect("write");
+    // What an older worker leaves when it deletes the session: counters that
+    // look exact (counted through the next ordinal) but are too high.
+    sqlx::query(
+        "UPDATE elitea_runtime.agent_session_writers SET event_count = 50 \
+         WHERE session_id = 'session-1'",
+    )
+    .execute(&fixture.db.pool)
+    .await
+    .expect("raise the counters");
+
+    fixture
+        .append(event("three", "user"))
+        .await
+        .expect("a session with room is not refused because of a wrong counter");
+    let (next, count, bytes, counted) = writer_row(&fixture).await;
+    assert_eq!((next, counted), (4, 4), "exact again");
+    assert_eq!((count, bytes), stored_totals(&fixture).await);
+    assert_eq!(count, 3);
+    fixture.db.pool.close().await;
+}
+
+#[tokio::test]
+async fn the_probe_tells_present_absent_and_unknown_columns_apart() {
+    use crate::state::{ColumnsProbe, probe_columns_once};
+    let Some(fixture) = Fixture::new(SessionLimits::default()).await else {
+        return;
+    };
+    assert_eq!(
+        probe_columns_once(&fixture.db.pool).await,
+        ColumnsProbe::Present
+    );
+    sqlx::query(
+        "ALTER TABLE elitea_runtime.agent_session_writers \
+         DROP COLUMN counted_through_ordinal CASCADE",
+    )
+    .execute(&fixture.db.pool)
+    .await
+    .expect("drop the column");
+    assert_eq!(
+        probe_columns_once(&fixture.db.pool).await,
+        ColumnsProbe::Absent
+    );
+    fixture.db.pool.close().await;
+    // A closed pool cannot be asked, however often: unknown, never "present".
+    assert_eq!(
+        probe_columns_once(&fixture.db.pool).await,
+        ColumnsProbe::Unknown
+    );
+}

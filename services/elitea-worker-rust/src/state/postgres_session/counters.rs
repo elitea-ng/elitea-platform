@@ -34,25 +34,71 @@ pub(crate) fn columns_present() -> bool {
     COLUMNS_PRESENT.load(Ordering::Relaxed)
 }
 
-/// Look for the columns of migration 0022 and remember the answer. Only an
-/// "undefined column" answer turns the counters off; any other failure leaves
-/// them on, and the first write reports it.
-pub(crate) async fn probe_columns(pool: &PgPool) {
+/// What the probe found.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ColumnsProbe {
+    Present,
+    /// The server said "undefined column" (SQLSTATE 42703).
+    Absent,
+    /// The server could not be asked, however often.
+    Unknown,
+}
+
+const PROBE_TRIES: u32 = 5;
+const PROBE_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Ask whether the columns of migration 0022 exist. A failure that is not the
+/// answer "undefined column" is asked again (a restarting server or a busy
+/// pool at boot), up to five times.
+pub(crate) async fn probe_columns_once(pool: &PgPool) -> ColumnsProbe {
     let probes = [
         "SELECT payload_digest FROM elitea_runtime.agent_session_events LIMIT 0",
         "SELECT event_count, stored_bytes, counted_through_ordinal \
          FROM elitea_runtime.agent_session_writers LIMIT 0",
     ];
     for probe in probes {
-        if let Err(sqlx::Error::Database(error)) = sqlx::query(probe).execute(pool).await
-            && error.code().as_deref() == Some("42703")
-        {
+        let mut tries = 0;
+        loop {
+            match sqlx::query(probe).execute(pool).await {
+                Ok(_) => break,
+                Err(sqlx::Error::Database(error)) if error.code().as_deref() == Some("42703") => {
+                    return ColumnsProbe::Absent;
+                }
+                Err(error) => {
+                    tries += 1;
+                    if tries >= PROBE_TRIES {
+                        tracing::warn!(error = %error, "the capacity counter probe failed");
+                        return ColumnsProbe::Unknown;
+                    }
+                    tokio::time::sleep(PROBE_RETRY_DELAY).await;
+                }
+            }
+        }
+    }
+    ColumnsProbe::Present
+}
+
+/// Look for the columns of migration 0022 and remember the answer. The
+/// counters stay on only when the columns were seen: an unanswered probe turns
+/// them off, because a write that names a missing column fails while a write
+/// without the counters only scans the session as before (a restart asks
+/// again).
+pub(crate) async fn probe_columns(pool: &PgPool) {
+    match probe_columns_once(pool).await {
+        ColumnsProbe::Present => {}
+        ColumnsProbe::Absent => {
             COLUMNS_PRESENT.store(false, Ordering::Relaxed);
             tracing::warn!(
                 "the session tables lack the capacity counters (agentstate migration 0022): \
                  event writes scan the session as before"
             );
-            return;
+        }
+        ColumnsProbe::Unknown => {
+            COLUMNS_PRESENT.store(false, Ordering::Relaxed);
+            tracing::warn!(
+                "the capacity counters could not be checked at start: event writes scan the \
+                 session as before until the worker restarts"
+            );
         }
     }
 }
@@ -156,9 +202,14 @@ impl PostgresSessionService {
                 .fetch_one(&mut **transaction)
                 .await
                 .map_err(storage_error)?;
-        if counted_through == next_ordinal {
-            return Ok(self.totals_fit(count, bytes, candidate_bytes));
+        if counted_through == next_ordinal && self.totals_fit(count, bytes, candidate_bytes) {
+            return Ok(true);
         }
+        // Either the counters stand behind, or they say the session is full.
+        // An older worker that deleted the session leaves counters that are
+        // too high and exact-looking; counting the rows once here (a session
+        // that is full is about to pay the full classification anyway) turns
+        // them right again.
         let (count, bytes) = self.stored_totals(transaction).await?;
         self.store_counters(transaction, count, bytes, next_ordinal)
             .await?;

@@ -25,6 +25,8 @@ pub(crate) use postgres_session::probe_counter_columns;
 pub(crate) use postgres_session::{
     ClassifiedEvent, SessionWriterAuthority, refresh_span, session_read_error,
 };
+#[cfg(test)]
+pub(crate) use postgres_session::{ColumnsProbe, probe_columns_once};
 pub use postgres_session::{PostgresSessionError, PostgresSessionService, SessionLimits};
 #[cfg(test)]
 pub(crate) use postgres_session::{

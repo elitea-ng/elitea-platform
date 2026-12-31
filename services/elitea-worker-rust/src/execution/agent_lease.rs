@@ -1376,7 +1376,8 @@ where
 {
     let mut attempt = 0_u32;
     let renewal = loop {
-        match control.renew_lease(lease).await {
+        let budget = attempt_budget(lease.lease_expires_at_unix_millis(), attempt, clock, config)?;
+        match bounded(budget, control.renew_lease(lease)).await {
             Ok(renewal) => break renewal,
             Err(error) => {
                 let wait = transient_wait(
@@ -1391,18 +1392,18 @@ where
             }
         }
     };
+    // The read of the desired state is judged by the expiry the renewal just
+    // granted, which is what the lease will hold if this poll succeeds. The
+    // renewal itself becomes the baseline (`commit_renewal`) only below, once
+    // both calls are done and the margin is checked.
+    let renewed_expiry = renewal.lease_expires_at_unix_millis;
     let mut attempt = 0_u32;
     let observed = loop {
-        match control.observe_lease(lease).await {
+        let budget = attempt_budget(renewed_expiry, attempt, clock, config)?;
+        match bounded(budget, control.observe_lease(lease)).await {
             Ok(observed) => break observed,
             Err(error) => {
-                let wait = transient_wait(
-                    error,
-                    attempt,
-                    lease.lease_expires_at_unix_millis(),
-                    clock,
-                    config,
-                )?;
+                let wait = transient_wait(error, attempt, renewed_expiry, clock, config)?;
                 attempt = attempt.saturating_add(1);
                 tokio::time::sleep(wait).await;
             }
@@ -1435,6 +1436,47 @@ where
     ))
 }
 
+/// How long one attempt may take: until the lease ends, less the state-write
+/// margin. A call that hangs would otherwise outlast the lease while the run
+/// goes on starting model and tool calls. The first attempt of a poll with no
+/// such time left is still made, unbounded by this (the renewal is what
+/// extends the lease); a later attempt with none left ends the poll.
+fn attempt_budget<K>(
+    lease_expires_at_unix_millis: i64,
+    attempt: u32,
+    clock: &K,
+    config: ValidatedLeaseConfig,
+) -> Result<Option<Duration>, ClaimLeaseError>
+where
+    K: UnixMillisClock,
+{
+    let left = lease_expires_at_unix_millis
+        .saturating_sub(clock.now_unix_millis())
+        .saturating_sub(config.state_write_margin_millis);
+    match u64::try_from(left) {
+        Ok(millis) if millis > 0 => Ok(Some(Duration::from_millis(millis))),
+        _ if attempt == 0 => Ok(None),
+        _ => Err(ClaimLeaseError::Control(AgentControlError::Transport(
+            ControlGrpcError::Unavailable("the lease has no time left to try the call again"),
+        ))),
+    }
+}
+
+/// `call`, cut at `budget`; the cut is an unreachable Main like any other.
+async fn bounded<T>(
+    budget: Option<Duration>,
+    call: impl Future<Output = Result<T, AgentControlError>>,
+) -> Result<T, AgentControlError> {
+    let Some(budget) = budget else {
+        return call.await;
+    };
+    tokio::time::timeout(budget, call)
+        .await
+        .unwrap_or(Err(AgentControlError::Transport(
+            ControlGrpcError::Unavailable("the control call outlasted the lease margin"),
+        )))
+}
+
 /// The first wait after a transient control failure.
 const TRANSIENT_RETRY_INITIAL: Duration = Duration::from_millis(200);
 /// The most tries after the first one in a single poll.
@@ -1455,9 +1497,19 @@ pub(crate) fn transient_backoff(attempt: u32, sample: u64) -> Duration {
 /// A non-cryptographic uniform sample; a failed read only removes the jitter.
 fn jitter_sample() -> u64 {
     use ring::rand::{SecureRandom as _, SystemRandom};
+    #[cfg(test)]
+    if let Some(fixed) = FIXED_JITTER.get() {
+        return fixed;
+    }
     let mut bytes = [0_u8; 8];
     let _ = SystemRandom::new().fill(&mut bytes);
     u64::from_le_bytes(bytes)
+}
+
+// Test-only: a fixed sample for the test's own thread, so the waits are exact.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FIXED_JITTER: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
 /// Decide what follows one failed control call. A short hiccup of Main (the

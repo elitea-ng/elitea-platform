@@ -1425,6 +1425,10 @@ LIMIT 1
     ) -> Result<Option<Checkpoint>, PostgresCheckpointError> {
         let authority = self.scope.authority.for_thread(thread_id.to_owned())?;
         let scope = CheckpointScope { authority };
+        // A short read-only transaction: with unnamed statements the Parse and
+        // the Bind travel with a Sync between them, and a transaction pooler
+        // may change the backend in between outside a transaction.
+        let mut transaction = begin_transaction(&self.pool).await?;
         let row = sqlx::query(
             r"
 SELECT checkpoint_id, thread_id, state, step, pending_nodes, metadata,
@@ -1448,10 +1452,11 @@ LIMIT 1
         .bind(CHECKPOINT_FAMILY)
         .bind(scope.authority.definition_digest.as_slice())
         .bind(&scope.authority.thread_id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *transaction)
         .await
         .map_err(storage_error)?;
         note_round_trip();
+        transaction.rollback().await.map_err(storage_error)?;
         row.map(|row| Self::decode_row_for_scope(&row, &scope, self.limits))
             .transpose()
     }
@@ -2346,12 +2351,15 @@ async fn begin_bounded(
     pool: &PgPool,
 ) -> Result<Transaction<'static, Postgres>, PostgresCheckpointError> {
     // The statement is formatted from two duration constants, never input.
-    pool.begin_with(sqlx::AssertSqlSafe(
-        super::postgres_session::bounded_begin_statement(
+    // `pool::begin` sends it as one simple query and begins again on a dead
+    // connection (ADR-0074).
+    crate::state::pool::begin(
+        pool,
+        &super::postgres_session::bounded_begin_statement(
             super::postgres_session::WRITER_LOCK_TIMEOUT,
             super::postgres_session::IDLE_TRANSACTION_TIMEOUT,
         ),
-    ))
+    )
     .await
     .map_err(storage_error)
 }

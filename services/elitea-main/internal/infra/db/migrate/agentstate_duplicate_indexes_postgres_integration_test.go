@@ -233,8 +233,20 @@ func planQueries() map[string]string {
 	return map[string]string{
 		"latest checkpoint": checkpointColumns + checkpointScope + " ORDER BY save_ordinal DESC LIMIT 1",
 		"checkpoint list":   checkpointColumns + checkpointScope + " ORDER BY save_ordinal DESC",
-		"session read":      eventColumns + sessionScope + " ORDER BY event_ordinal",
-		"session newest":    eventColumns + sessionScope + " ORDER BY event_ordinal DESC LIMIT 100",
+		// The fan-out resume reads the newest checkpoint of many threads at once,
+		// one backwards index probe per thread and no sort of the wide rows.
+		"child batch": `SELECT c.checkpoint_id, c.state
+FROM unnest(ARRAY['thread-3', 'thread-77', 'thread-500']) AS wanted(thread_id)
+CROSS JOIN LATERAL (
+    SELECT checkpoint_id, state FROM elitea_runtime.agent_graph_checkpoints
+    WHERE ` + planScope + `
+      AND checkpoint_family = 'adk-graph.2.0.0.v1'
+      AND definition_digest = decode(repeat('11', 32), 'hex')
+      AND thread_id = wanted.thread_id
+    ORDER BY save_ordinal DESC LIMIT 1
+) AS c`,
+		"session read":   eventColumns + sessionScope + " ORDER BY event_ordinal",
+		"session newest": eventColumns + sessionScope + " ORDER BY event_ordinal DESC LIMIT 100",
 	}
 }
 
@@ -244,6 +256,7 @@ func TestAgentStateQueriesUseTheUniqueIndexesWithoutTheDuplicates(t *testing.T) 
 	unique := map[string]string{
 		"latest checkpoint": uniqueIndexOf(t, ctx, pool, "agent_graph_checkpoints"),
 		"checkpoint list":   uniqueIndexOf(t, ctx, pool, "agent_graph_checkpoints"),
+		"child batch":       uniqueIndexOf(t, ctx, pool, "agent_graph_checkpoints"),
 		"session read":      uniqueIndexOf(t, ctx, pool, "agent_session_events"),
 		"session newest":    uniqueIndexOf(t, ctx, pool, "agent_session_events"),
 	}
@@ -253,6 +266,7 @@ func TestAgentStateQueriesUseTheUniqueIndexesWithoutTheDuplicates(t *testing.T) 
 		t.Logf("plan of the %s query: %s", name, plan)
 		require.Contains(t, plan, `"Index Name": "`+unique[name]+`"`, name)
 		require.NotContains(t, plan, "Seq Scan", name)
+		require.NotContains(t, plan, `"Node Type": "Sort"`, name)
 	}
 }
 
