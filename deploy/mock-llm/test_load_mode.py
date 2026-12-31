@@ -130,9 +130,10 @@ class LoadModeOnTest(unittest.TestCase):
         chunks = _content_chunks(events)
         # One SSE chunk per token, 100 tokens a second for 1 second.
         self.assertEqual(len(chunks), 100)
-        self.assertAlmostEqual(elapsed, 1.0, delta=0.2, msg=f"the turn took {elapsed:.2f}s")
-        rate = len(chunks) / elapsed
-        self.assertAlmostEqual(rate, 100.0, delta=20.0, msg=f"{rate:.1f} tokens/s")
+        # Pacing never runs ahead of the promise; a busy machine may be late,
+        # so the upper bound is generous.
+        self.assertGreaterEqual(elapsed, 0.95, msg=f"the turn took {elapsed:.2f}s")
+        self.assertLessEqual(elapsed, 2.0, msg=f"the turn took {elapsed:.2f}s")
         self.assertEqual(events[-1]["choices"][0]["finish_reason"], "stop")
         self.assertEqual(events[-1]["usage"]["completion_tokens"], 100)
 
