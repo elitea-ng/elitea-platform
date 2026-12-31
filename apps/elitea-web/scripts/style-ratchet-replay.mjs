@@ -28,7 +28,9 @@
  * True or false alarm, per grown folder and kind: the findings of the grown
  * files that sit on lines the PR added (`git diff -U0 -M X^1 X`, new side).
  * As many or more than the growth → true: the PR wrote them. Fewer → false:
- * the count grew by values the PR did not write.
+ * the count grew by values the PR did not write. No one line puts a page off a
+ * template, so a page is written by the PR that changes its file or the file of
+ * one of its routes.
  *
  * Unpaired moves met: each file the failure message names as new at the head
  * (decision 3.2). Only for this report, not for the check, git is asked
@@ -39,13 +41,13 @@
  * Read-only towards the repository; trees go to a temp folder.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-import { PAGE_TEMPLATE_GUIDE, findPages, pageFindings } from './lib/page-template-core.mjs';
+import { PAGE_TEMPLATE_GUIDE, findPages, pageFindings, parseExceptions } from './lib/page-template-core.mjs';
 import {
   KINDS,
   compareCounts,
@@ -67,6 +69,7 @@ const CONFIG = join(SCRIPT_DIR, 'style-ratchet.oxlintrc.json');
 const EXPORTER = join(SCRIPT_DIR, 'style-ratchet-base.mjs');
 const OXLINT = join(APP_DIR, 'node_modules', '.bin', 'oxlint');
 const LOW_SIMILARITY = '20%';
+const exceptions = parseExceptions(readFileSync(join(SCRIPT_DIR, 'page-template-exceptions.json'), 'utf8'));
 
 function parseArgs(argv) {
   const args = { days: '14', since: null, until: 'origin/main', json: null, md: null };
@@ -293,7 +296,7 @@ try {
     const [sha, date, subject] = line.split('\t');
     const parent = git(['rev-parse', `${sha}^1`]).stdout.trim();
     const headPages = pagesOf(sha);
-    const head = countFindings([...diagnostics(sha), ...pageFindings(headPages.pages)]);
+    const head = countFindings([...diagnostics(sha), ...pageFindings(headPages.pages, { exceptions })]);
 
     const diff = git(['diff', '--name-status', '-M', parent, sha, '--', SRC]);
     const nameStatus = diff.stdout;
@@ -305,7 +308,7 @@ try {
       ...diagnostics(parent)
         .filter((d) => moved.has(String(d.filename)))
         .map((d) => ({ ...d, filename: moved.get(String(d.filename)) })),
-      ...pageFindings(pagesOf(parent).pages, { renames }),
+      ...pageFindings(pagesOf(parent).pages, { renames, exceptions }),
     ]);
     const unpaired = unpairedFiles(nameStatus, PREFIX);
     const growth = compareCounts(base, head);
@@ -314,11 +317,13 @@ try {
     const delta = Object.fromEntries(KINDS.map((kind) => [kind, after[kind] - before[kind]]));
 
     const added = growth.length > 0 ? addedLines(parent, sha) : new Map();
+    const routesOf = new Map(headPages.pages.map((page) => [`${page.path}:${page.line}`, page.routes]));
     const rows = growth.map(({ folder, kind, before: b, after: a, files }) => {
-      const onAdded = files.reduce(
-        (sum, { path, hits }) => sum + hits.filter((hit) => added.get(path)?.has(hit.line)).length,
-        0,
-      );
+      const isWritten = (path, { line }) =>
+        kind === 'page-off-template'
+          ? [path, ...routesOf.get(`${path}:${line}`)].some((file) => added.has(file))
+          : added.get(path)?.has(line);
+      const onAdded = files.reduce((sum, { path, hits }) => sum + hits.filter((hit) => isWritten(path, hit)).length, 0);
       return {
         folder,
         kind,

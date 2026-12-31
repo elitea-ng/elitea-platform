@@ -36,7 +36,14 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-import { PAGE_TEMPLATE_GUIDE, findPages, pageFindings, parseExceptions, requireResolved } from './lib/page-template-core.mjs';
+import {
+  PAGE_TEMPLATE_GUIDE,
+  findPages,
+  formatUnresolved,
+  pageFindings,
+  parseExceptions,
+  requireResolved,
+} from './lib/page-template-core.mjs';
 import {
   RENAMES_MANIFEST,
   UNPAIRED_MANIFEST,
@@ -159,8 +166,9 @@ function requireSrc(tree) {
 }
 
 /**
- * Counts a copy of the head's src/ with the disable comments taken out. The
- * base tree is already such a copy: style-ratchet-base.mjs writes it.
+ * Counts a copy of the head's src/ with the disable comments taken out, and
+ * gives the routes whose page is not found. The base tree is already such a
+ * copy: style-ratchet-base.mjs writes it.
  */
 function headRatchetCounts(oxlint, root) {
   requireSrc(root);
@@ -174,7 +182,8 @@ function headRatchetCounts(oxlint, root) {
       mkdirSync(dirname(join(copy, path)), { recursive: true });
       writeFileSync(join(copy, path), text);
     }
-    return styleRatchetCounts(oxlint, copy, headPages(copy));
+    const { findings, unresolved } = headPages(copy);
+    return { head: styleRatchetCounts(oxlint, copy, findings), unresolved };
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
@@ -190,11 +199,11 @@ function sourceTree(tree, oldPath = new Map()) {
   return { paths: [...onDisk.keys()], read: (path) => readFileSync(onDisk.get(path), 'utf8') };
 }
 
-/** Pages of the head that are on no page template. A route whose page is not found stops the check. */
+/** Pages of the head that are on no page template, and the routes whose page is not found. */
 function headPages(tree) {
   const { pages, unresolved } = findPages(sourceTree(tree));
-  requireResolved(unresolved);
-  return pageFindings(pages, { exceptions: parseExceptions(readFileSync(PAGE_EXCEPTIONS, 'utf8')) });
+  const findings = pageFindings(pages, { exceptions: parseExceptions(readFileSync(PAGE_EXCEPTIONS, 'utf8')) });
+  return { findings, unresolved };
 }
 
 /** The same for the base, read with its old paths. The PR does not answer for a route of the base. */
@@ -224,10 +233,13 @@ function styleRatchetCounts(oxlint, tree, pages) {
 function styleRatchet(oxlint, root, base) {
   const name = '10-style-ratchet';
   let head;
+  let unresolved;
   let baseCounts;
   let unpaired;
   try {
-    head = headRatchetCounts(oxlint, root);
+    ({ head, unresolved } = headRatchetCounts(oxlint, root));
+    // A PR answers for such a route; a run with no base only prints it.
+    if (base) requireResolved(unresolved);
     baseCounts = base ? styleRatchetCounts(oxlint, base, basePages(base)) : null;
     // The files git did not pair, written next to the base tree (decision 3.2).
     if (base) {
@@ -241,7 +253,7 @@ function styleRatchet(oxlint, root, base) {
   }
   if (!baseCounts) {
     console.log(`theme-gate ${name}: REPORT — no --base tree (nightly, dispatch or a local run; see style-ratchet-base.mjs), counts per folder:`);
-    for (const line of formatCounts(head)) console.log(`  ${line}`);
+    for (const line of [...formatCounts(head), ...formatUnresolved(unresolved)]) console.log(`  ${line}`);
     return false;
   }
   const growth = compareCounts(baseCounts, head);
