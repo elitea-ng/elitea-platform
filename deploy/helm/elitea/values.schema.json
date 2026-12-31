@@ -243,6 +243,303 @@
     "main": {
       "type": "object",
       "properties": {
+        "env": {
+          "type": "object",
+          "description": "The ConfigMap of elitea-main. Only the rules that a template can not make are checked here: the file encryption root provider (ADR-0063) refuses an incomplete block when the chart renders.",
+          "allOf": [
+            {
+              "if": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_NAMESPACE": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_NAMESPACE"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_MOUNT": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_MOUNT"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_KEY": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_TRANSIT_KEY"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT": {
+                        "const": "transit"
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT"
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "required": [
+                  "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE"
+                ],
+                "properties": {
+                  "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE is required when any ELITEA_OBJECT_ENCRYPTION_TRANSIT_* value is set or ELITEA_OBJECT_ENCRYPTION_ROOT is transit (the chart refuses an incomplete provider)."
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_AWSKMS_ENDPOINT": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_AWSKMS_ENDPOINT"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT": {
+                        "const": "awskms"
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT"
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "required": [
+                  "ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID"
+                ],
+                "properties": {
+                  "ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID is required when any ELITEA_OBJECT_ENCRYPTION_AWSKMS_* value is set or ELITEA_OBJECT_ENCRYPTION_ROOT is awskms (the chart refuses an incomplete provider)."
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT": {
+                        "const": "gcpkms"
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT"
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "required": [
+                  "ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY"
+                ],
+                "properties": {
+                  "ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY is required when any ELITEA_OBJECT_ENCRYPTION_GCPKMS_* value is set or ELITEA_OBJECT_ENCRYPTION_ROOT is gcpkms (the chart refuses an incomplete provider)."
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_AZUREKV_SCOPE": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_AZUREKV_SCOPE"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT": {
+                        "const": "azurekv"
+                      }
+                    },
+                    "required": [
+                      "ELITEA_OBJECT_ENCRYPTION_ROOT"
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "required": [
+                  "ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID"
+                ],
+                "properties": {
+                  "ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID is required when any ELITEA_OBJECT_ENCRYPTION_AZUREKV_* value is set or ELITEA_OBJECT_ENCRYPTION_ROOT is azurekv (the chart refuses an incomplete provider)."
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "ELITEA_OBJECT_ENCRYPTION_ROOT": {
+                  "enum": [
+                    "",
+                    "ring",
+                    "transit",
+                    "awskms",
+                    "gcpkms",
+                    "azurekv"
+                  ]
+                }
+              }
+            }
+          ]
+        },
         "podLabels": {
           "description": "Extra labels on the elitea-main pods (#3623), for example azure.workload.identity/use: \"true\" for Azure Workload Identity. Merged with the chart's labels; a key the chart sets (the selector labels) fails the render. A value is a string (quote a number: YAML would read it as a float and print a large one as 1.2e+07) or a boolean, rendered as \"true\" or \"false\".",
           "type": "object",

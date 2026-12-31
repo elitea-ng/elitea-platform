@@ -4191,6 +4191,54 @@ main:
     ELITEA_SECRETSTORE_VAULT_NAMESPACE: ""        # Vault Enterprise only
     ELITEA_SECRETSTORE_VAULT_READINESS_SCOPE: ""
 
+    # --- Root of the project keys of the file encryption (ADR-0063) ------------
+    # Off unless set. ELITEA_OBJECT_ENCRYPTION_ROOT (set by the encrypting store)
+    # names the provider that wraps NEW project keys: ring (the default, the vault
+    # key ring), transit, awskms, gcpkms or azurekv. Every provider whose variables
+    # are set below is also readable, so keys move between roots with
+    #   elitea-main storage-encryption rewrap --to <provider>
+    # (resumable; it opens each key under the new root before the old wrapping is
+    # replaced; keep the old provider set until it reports nothing remaining).
+    # An incomplete provider block is refused when the chart renders and again at
+    # start, and no value is ever logged. Credentials: workload identity only (an
+    # AWS static key, a Google key file and an Azure secret are refused). Bind the
+    # identity to the pod with main.serviceAccount.annotations (IRSA, Pod
+    # Identity, GKE Workload Identity, AKS) and main.podLabels
+    # (azure.workload.identity/use: "true"). The requests go to one host (the
+    # endpoint named here) through the egress guard, which allows a public address
+    # or the named host; add that host to a NetworkPolicy you manage. Reading the
+    # pod's own identity (metadata or token files) is not part of that guard.
+    #
+    # OpenBao or Vault Transit: https only, a login by JWT or Kubernetes. The
+    # address, CA, login and token file fall back to the ELITEA_SECRETSTORE_VAULT_*
+    # values above; the role does not (grant it encrypt and decrypt on the one
+    # key and nothing else; the key is derived, aes256-gcm96, not exportable).
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR: ""
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE: ""
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD: ""   # jwt | kubernetes
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT: ""
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE: ""
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_NAMESPACE: ""     # Vault Enterprise only
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE: ""          # required for this provider
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_MOUNT: ""         # default transit
+    ELITEA_OBJECT_ENCRYPTION_TRANSIT_KEY: ""           # default elitea-object-store
+    # AWS KMS: the ARN of a symmetric key or alias (it names region and account).
+    # Credentials come from the pod identity. Endpoint: optional, for a VPC
+    # endpoint (default kms.<region>.amazonaws.com).
+    ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID: ""
+    ELITEA_OBJECT_ENCRYPTION_AWSKMS_ENDPOINT: ""
+    # Google Cloud KMS: projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>
+    # (a symmetric key, not a version). Endpoint: optional, default
+    # https://cloudkms.googleapis.com.
+    ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY: ""
+    ELITEA_OBJECT_ENCRYPTION_GCPKMS_ENDPOINT: ""
+    # Azure Key Vault: https://<vault>/keys/<name>/<version>, an RSA key that
+    # allows wrapKey and unwrapKey. A new key version is a new value here; rows
+    # of the old version keep opening. Scope: optional, default
+    # https://vault.azure.net/.default (change it for a sovereign cloud).
+    ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID: ""
+    ELITEA_OBJECT_ENCRYPTION_AZUREKV_SCOPE: ""
+
     # --- SIEM audit export (ADR-0042 decision 3, #1494) -----------------------
     # Sends the security audit events and the admin audit trail
     # (centry.audit_events) to the customer's SIEM as one versioned envelope,

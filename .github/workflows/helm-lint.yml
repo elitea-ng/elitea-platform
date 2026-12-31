@@ -145,6 +145,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-main-vault-keyring.sh
 
+      # ADR-0063: the chart refuses an incomplete provider block of the file
+      # encryption root and renders a complete one.
+      - name: the file encryption root provider block is checked when the chart renders
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-object-key-roots.sh
+
       - name: the compose upgrade job reads the vault key ring as elitea-main does
         if: ${{ !cancelled() }}
         run: |

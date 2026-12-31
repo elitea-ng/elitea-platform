@@ -23,6 +23,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/awskms"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/azurekv"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/gcpkms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/transit"
 )
@@ -32,7 +33,7 @@ import (
 const EnvRoot = "ELITEA_OBJECT_ENCRYPTION_ROOT"
 
 // Providers lists the providers that exist.
-var Providers = []string{objectkeys.ProviderRing, transit.Provider, awskms.Provider, gcpkms.Provider}
+var Providers = []string{objectkeys.ProviderRing, transit.Provider, awskms.Provider, gcpkms.Provider, azurekv.Provider}
 
 // ErrInvalid refuses the start. Its text names a variable or a provider, never a value.
 var ErrInvalid = errors.New("object encryption root is invalid")
@@ -134,6 +135,17 @@ func Build(ctx context.Context, lookup func(string) (string, bool), ring *vaultk
 			return Set{}, err
 		}
 		add(gcpkms.Provider, root)
+	}
+	if azurekv.Configured(lookup) {
+		cfg, err := azurekv.ConfigFromEnv(lookup)
+		if err != nil {
+			return Set{}, err
+		}
+		root, err := azurekv.New(cfg)
+		if err != nil {
+			return Set{}, err
+		}
+		add(azurekv.Provider, root)
 	}
 	if _, ok := set.Roots[active]; !ok {
 		if active == objectkeys.ProviderRing {
