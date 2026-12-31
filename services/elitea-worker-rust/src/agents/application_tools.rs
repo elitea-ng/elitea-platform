@@ -56,6 +56,8 @@ mod materialization;
 #[cfg(test)]
 mod materialization_tests;
 #[cfg(test)]
+mod root_park_crash_tests;
+#[cfg(test)]
 mod session_lock_tests;
 mod static_resume;
 use super::application_pipeline::{PipelineStaticToolResume, static_pipeline_tool_pause};
@@ -10662,7 +10664,8 @@ nodes:
         );
     }
 
-    fn fanout_wake_fixture() -> (Vec<Event>, ApplicationToolPresentationCatalog, String) {
+    pub(super) fn fanout_wake_fixture() -> (Vec<Event>, ApplicationToolPresentationCatalog, String)
+    {
         let mut root_call = Event::with_id("root-batch-1", "inv-root");
         root_call.branch = APPLICATION_BRANCH_ROOT.to_owned();
         root_call.llm_response.content = Some(Content {
@@ -10904,7 +10907,7 @@ nodes:
         assert_eq!(err.code, application_event_channel_error().code);
     }
 
-    struct EmptyDecisionSource;
+    pub(super) struct EmptyDecisionSource;
     #[async_trait]
     impl elitea_agent_runtime::graph::fanout::runner::DecisionSource for EmptyDecisionSource {
         async fn fetch(
@@ -10926,8 +10929,8 @@ nodes:
             Ok(())
         }
     }
-    struct ScriptedAgent {
-        events: std::sync::Mutex<Option<Vec<adk_rust::Result<Event>>>>,
+    pub(super) struct ScriptedAgent {
+        pub(super) events: std::sync::Mutex<Option<Vec<adk_rust::Result<Event>>>>,
     }
     #[async_trait]
     impl Agent for ScriptedAgent {
@@ -10950,11 +10953,11 @@ nodes:
             Ok(Box::pin(adk_rust::futures::stream::iter(items)))
         }
     }
-    struct DummyInvCtx {
-        agent: Arc<dyn Agent>,
-        session: Box<dyn Session>,
-        user_content: Content,
-        run_config: RunConfig,
+    pub(super) struct DummyInvCtx {
+        pub(super) agent: Arc<dyn Agent>,
+        pub(super) session: Box<dyn Session>,
+        pub(super) user_content: Content,
+        pub(super) run_config: RunConfig,
     }
     impl ReadonlyContext for DummyInvCtx {
         fn invocation_id(&self) -> &'static str {
@@ -11034,7 +11037,7 @@ nodes:
             Ok(None)
         }
     }
-    struct NoopWakeLlm;
+    pub(super) struct NoopWakeLlm;
     #[async_trait]
     impl Llm for NoopWakeLlm {
         fn name(&self) -> &'static str {
@@ -11049,7 +11052,7 @@ nodes:
         }
     }
 
-    fn wake_test_receipt(pt1_branch: String) -> RootFanoutParkReceipt {
+    pub(super) fn wake_test_receipt(pt1_branch: String) -> RootFanoutParkReceipt {
         RootFanoutParkReceipt {
             schema: ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
             parked_execution_id: "a".repeat(32),
@@ -11070,7 +11073,7 @@ nodes:
         }
     }
 
-    fn append_dead_wake_suffix(
+    pub(super) fn append_dead_wake_suffix(
         events: &[Event],
         owner_e2: &super::super::dispatch_journal::DispatchOwner,
     ) -> Vec<Event> {
@@ -11235,7 +11238,7 @@ nodes:
         (events, apps, receipt)
     }
 
-    fn wake_journal(
+    pub(super) fn wake_journal(
         sessions: &Arc<adk_rust::session::InMemorySessionService>,
         owner: super::super::dispatch_journal::DispatchOwner,
     ) -> super::super::dispatch_journal::DispatchJournal {
@@ -11333,7 +11336,7 @@ nodes:
         assert_stale_decision_error(&sup_err);
     }
 
-    fn assert_stale_decision_error(err: &NativeAgentAssemblyError) {
+    pub(super) fn assert_stale_decision_error(err: &NativeAgentAssemblyError) {
         assert_eq!(err.code(), NativeAgentAssemblyErrorCode::InvalidInput);
         assert_eq!(
             err.cause()
@@ -11409,7 +11412,7 @@ nodes:
         ev
     }
 
-    fn append_wake_batch(
+    pub(super) fn append_wake_batch(
         events: &mut Vec<Event>,
         id_prefix: &str,
         inv: &str,
