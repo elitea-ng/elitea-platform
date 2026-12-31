@@ -1,10 +1,10 @@
-import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from './shareLink';
+import { buildEntityShareLink, getLifecycleBasename, type LinkedEntity } from './shareLink';
 
 /**
  * The link to the copy that a fork made. The copy lives in another project,
  * and the project segment of the link selects it.
  */
-export function copyLink(projectId: string, entity: LifecycleEntity, copyId: string): string {
+export function copyLink(projectId: string, entity: LinkedEntity, copyId: string): string {
   return buildEntityShareLink({
     origin: window.location.origin,
     basename: getLifecycleBasename(),

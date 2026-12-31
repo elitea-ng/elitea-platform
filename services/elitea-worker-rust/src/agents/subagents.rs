@@ -544,6 +544,9 @@ impl SubAgentHost for WorkerSubAgents {
         child: &ChildIdentity,
         mut builder: LlmAgentBuilder,
     ) -> LlmAgentBuilder {
+        // #4929: a child that used its steps answers from what it found.
+        builder =
+            builder.answer_at_step_limit(elitea_agent_runtime::step_limit::ANSWER_INSTRUCTION);
         if let Some(plan) = &self.instruction_plan {
             builder = plan.clone().bind_builder(builder);
         }
@@ -751,6 +754,7 @@ impl WorkerSubAgents {
             .model(budgeted_model)
             .generate_content_config(generation_config)
             .max_iterations(retained.remaining_steps.max(1))
+            .answer_at_step_limit(elitea_agent_runtime::step_limit::ANSWER_INSTRUCTION)
             .free_iteration(surface.free_iteration())
             .disallow_transfer_to_parent(true)
             .disallow_transfer_to_peers(true)

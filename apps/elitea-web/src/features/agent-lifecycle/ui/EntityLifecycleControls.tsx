@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -11,21 +11,18 @@ import { t } from '@/shared/i18n';
 import { useAgentRegistry } from '../api/governanceApi';
 import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
-import { forkErrorMessage, lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
-import { copyLink, navigateToCopy } from '../lib/navigateToCopy';
-import { buildForkReport, type ForkReport } from '../lib/forkReport';
-import { previewForkDocument, withoutSkills } from '../lib/forkPreview';
-import { useCreatableProjects } from '../model/useCreatableProjects';
-import { useForkDocument } from '../model/useForkDocument';
+import { lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
+import { navigateToCopy } from '../lib/navigateToCopy';
 import { useAgentPublishPolicy, useLifecycleGrants, type AgentPublishPolicy, type LifecycleGrants } from '../model/useLifecycleGates';
 import { EntityLifecycleMenu, type EntityMenuActions, type PublishMenuActions } from './EntityLifecycleMenu';
-import { ForkEntityDialog, type ForkTargetProject } from './ForkEntityDialog';
+import type { ForkTargetProject } from './ForkEntityDialog';
 import { GovernanceDialog } from './GovernanceDialog';
 import { tierNeedsChangeRequest } from './governanceLabels';
 import { PublishVersionDialog } from './PublishVersionDialog';
 import { ReleaseHistoryDialog } from './ReleaseHistoryDialog';
 import { RequestPublishDialog } from './RequestPublishDialog';
 import { UnpublishVersionDialog } from './UnpublishVersionDialog';
+import { useForkFlow } from './useForkFlow';
 import { idOrNone, type VersionId } from '@elitea/client-core/ids';
 
 /**
@@ -89,11 +86,6 @@ export function EntityLifecycleControls({
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
   const [publishOpen, setPublishOpen] = useState(false);
-  const [forkOpen, setForkOpen] = useState(false);
-  // Counts the openings of the Fork dialog: each one reads its own document.
-  const [forkSession, setForkSession] = useState(0);
-  const [forkReport, setForkReport] = useState<ForkReport>();
-  const [forkTarget, setForkTarget] = useState<string>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [governanceOpen, setGovernanceOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
@@ -107,14 +99,18 @@ export function EntityLifecycleControls({
   const riskTier = registry.data?.risk_tier;
   const grants = useLifecycleGrants(projectId);
   const publishPolicy = useAgentPublishPolicy(projectId);
-  // A fork creates in the target, so only projects where the caller can create are offered (#4975).
-  const forkTargets = useCreatableProjects(projects, forkOpen);
-  // The document is read each time the dialog opens: the dialog shows it, and the fork sends it.
-  const forkDocument = useForkDocument(projectId, entityId, idOrNone(activeVersionId), forkOpen, forkSession);
-  const forkPreview = useMemo(
-    () => (forkDocument.document === undefined ? undefined : previewForkDocument(forkDocument.document)),
-    [forkDocument.document],
-  );
+  // The one Fork flow of every page: the dialog, the read of the document, the write.
+  const fork = useForkFlow({
+    kind: entity === 'agents' ? 'agent' : 'pipeline',
+    projectId,
+    entityId,
+    entityName,
+    versionId: idOrNone(activeVersionId),
+    projects,
+    link: entity,
+    openCopy,
+    onError: setError,
+  });
 
   const share = useCallback(
     (versionId: VersionId | undefined) => {
@@ -160,9 +156,7 @@ export function EntityLifecycleControls({
         {...forkHandler(grants.fork, () => {
           setError(undefined);
           setNotice(undefined);
-          setForkReport(undefined);
-          setForkSession((count) => count + 1);
-          setForkOpen(true);
+          fork.start();
         })}
         {...(hasVersionActions
           ? {
@@ -265,48 +259,7 @@ export function EntityLifecycleControls({
         versionId={versionId}
         onClose={() => setHistoryOpen(false)}
       />
-      <ForkEntityDialog
-        open={forkOpen}
-        entityName={entityName}
-        entityType={entity === 'agents' ? 'agent' : 'pipeline'}
-        sourceProjectId={projectId}
-        projects={forkTargets.projects}
-        projectsChecking={forkTargets.isChecking}
-        preview={forkPreview}
-        previewLoading={forkDocument.isLoading}
-        previewFailed={forkDocument.isError}
-        onRetryPreview={forkDocument.retry}
-        isForking={lifecycle.fork.isPending}
-        error={lifecycle.fork.error === null ? undefined : forkErrorMessage(lifecycle.fork.error)}
-        report={forkReport}
-        onClose={() => setForkOpen(false)}
-        onOpenCopy={() => {
-          setForkOpen(false);
-          if (forkReport?.copyId === undefined || forkTarget === undefined) return;
-          openCopy(copyLink(forkTarget, entity, forkReport.copyId));
-        }}
-        onFork={(targetProjectId, droppedSkills) => {
-          // Fork is off until the document of this opening is there, so it is never read again here.
-          if (entityId === undefined || targetProjectId === projectId || forkDocument.document === undefined) return;
-          lifecycle.fork.mutate(
-            {
-              entityId: entityId,
-              targetProjectId,
-              versionId,
-              document: withoutSkills(forkDocument.document, droppedSkills),
-            },
-            {
-              onSuccess: (outcome) => {
-                // The dialog stays open and turns into "Fork Complete": it lists what was
-                // created and what failed. A 207 is the errors channel; it shows there.
-                setForkTarget(targetProjectId);
-                setForkReport(buildForkReport(outcome, { id: entityId, name: entityName }));
-              },
-              onError: (cause) => setError(forkErrorMessage(cause)),
-            },
-          );
-        }}
-      />
+      {fork.dialog}
     </Box>
   );
 }
