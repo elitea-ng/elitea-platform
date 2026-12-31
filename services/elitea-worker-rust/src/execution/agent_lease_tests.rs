@@ -1584,7 +1584,7 @@ async fn the_waits_between_tries_double_up_to_the_cap() {
     state.renew_failures.store(6, Ordering::SeqCst);
     let monitor = ClaimLeaseMonitor::start(
         client(Arc::clone(&state)),
-        test_lease_starting_execution(NOW + 600_000),
+        test_lease_starting_execution(NOW + 60_000),
         Arc::new(|| NOW),
         config(Duration::from_secs(10)),
     );
@@ -1607,12 +1607,12 @@ async fn the_waits_between_tries_double_up_to_the_cap() {
 async fn a_call_that_hangs_is_cut_at_the_end_of_the_lease_less_the_margin() {
     let state = Arc::new(FakeState::default());
     state.stall_renew.store(true, Ordering::SeqCst);
-    // The control deadline is far longer than the lease: only the lease bounds
+    // The control deadline (the longest allowed, 5 min) is longer than the lease: only the lease bounds
     // the call. The wall clock follows the paused clock.
     let started = tokio::time::Instant::now();
     let clock = Arc::new(move || NOW + i64::try_from(started.elapsed().as_millis()).unwrap_or(0));
     let monitor = ClaimLeaseMonitor::start(
-        client_with_deadline(Arc::clone(&state), Duration::from_secs(3_600)),
+        client_with_deadline(Arc::clone(&state), Duration::from_mins(5)),
         test_lease_starting_execution(NOW + 60_000),
         clock,
         config(Duration::from_secs(10)),
