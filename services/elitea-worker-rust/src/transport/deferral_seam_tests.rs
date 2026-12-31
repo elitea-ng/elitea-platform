@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 /// The production files that name `call_tool` or `read_tools` (the constants
 /// or the strings), and why.
-const NAMING_THE_TWO_TOOLS: [(&str, &str); 9] = [
+const NAMING_THE_TWO_TOOLS: [(&str, &str); 10] = [
     (
         "libs/rust/agent-runtime/src/tool_deferral.rs",
         "the split, the reading of a call, the texts",
@@ -31,6 +31,10 @@ const NAMING_THE_TWO_TOOLS: [(&str, &str); 9] = [
     (
         "libs/rust/agent-runtime/src/context.rs",
         "the context management counts the tools like the split",
+    ),
+    (
+        "libs/rust/agent-runtime/src/discovery_floor.rs",
+        "the closed list of tools that never ask; the tool behind `call_tool` asks by itself",
     ),
     (
         "libs/rust/agent-runtime/src/step_limit.rs",

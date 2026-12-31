@@ -13,19 +13,23 @@ const FLOOR: Option<bool> = Some(true);
 const SUB_APPLICATION: u128 = 62;
 const SUB_VERSION: u128 = 72;
 
-/// A policy that asks for no tool by itself at this tier.
-fn quiet_policy(tier: RiskTier) -> Arc<ToolAdmissionPolicy> {
-    Arc::new(
-        ToolAdmissionPolicy::new(&[], &BTreeMap::new())
-            .expect("an empty policy")
-            .with_approval_policy(Arc::new(ApprovalPolicy::adr_default(tier))),
-    )
+/// A tool policy that names no sensitive tool.
+fn quiet_policy() -> Arc<ToolAdmissionPolicy> {
+    Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("an empty policy"))
 }
 
 impl Harness {
+    /// A run at this tier: its approval policy does not name the category of
+    /// the fixture's tool.
     fn at(mut self, tier: RiskTier) -> Self {
-        self.policy = quiet_policy(tier);
+        self.policy = quiet_policy();
+        self.approval = Arc::new(ApprovalPolicy::adr_default(tier));
         self
+    }
+
+    /// The command of a run of this harness.
+    fn command(&self, floor: Option<bool>) -> AuthorizedNativeCommandBinding {
+        orchestrator_binding_under(floor).with_approval_policy(Arc::clone(&self.approval))
     }
 
     /// The fixture's tool says it only reads, which is no declared category.
@@ -37,12 +41,7 @@ impl Harness {
     }
 
     async fn run(&self, request: &super::super::super::request::AgentExecutionRequest) -> Run {
-        drive_bound(
-            &self.assembler(),
-            request,
-            orchestrator_binding_under(FLOOR),
-        )
-        .await
+        drive_bound(&self.assembler(), request, self.command(FLOOR)).await
     }
 }
 
@@ -104,7 +103,7 @@ async fn without_the_floor_the_same_launch_is_judged_by_the_policy_alone() {
         let run = drive_bound(
             &harness.assembler(),
             &root_request(1),
-            orchestrator_binding_under(floor),
+            harness.command(floor),
         )
         .await;
         finished(&run);
@@ -266,7 +265,7 @@ async fn a_pipeline_nested_in_a_launched_pipeline_asks() {
 /// A grant for exactly the tool of these tests, and a policy that names the
 /// tool itself: the approval policy or the administrator's list.
 async fn run_with_grant(harness: &Harness, floor: Option<bool>) -> Run {
-    let binding = orchestrator_binding_under(floor).with_unattended_grant(Some(
+    let binding = harness.command(floor).with_unattended_grant(Some(
         super::super::super::unattended::UnattendedGrant::fixture(
             &[("release intelligence", "lookup_release")],
             false,
@@ -275,20 +274,19 @@ async fn run_with_grant(harness: &Harness, floor: Option<bool>) -> Run {
     drive_bound(&harness.assembler(), &root_request(1), binding).await
 }
 
-fn naming_policies() -> [(&'static str, Arc<ToolAdmissionPolicy>); 2] {
+/// The two rules that name the tool before the floor does, by the source on
+/// the card.
+fn naming_policies() -> [(&'static str, Arc<ToolAdmissionPolicy>, Arc<ApprovalPolicy>); 2] {
     let listed = serde_json::json!({"toolkit_security": {
         "sensitive_tools": {"mcp": ["lookup_release"]}}});
     [
         (
             "policy",
-            Arc::new(
-                ToolAdmissionPolicy::new(&[], &BTreeMap::new())
-                    .expect("an empty policy")
-                    .with_approval_policy(Arc::new(ApprovalPolicy::new(
-                        RiskTier::High,
-                        [elitea_agent_runtime::tool_category::ToolCategory::DEFAULT],
-                    ))),
-            ),
+            quiet_policy(),
+            Arc::new(ApprovalPolicy::new(
+                RiskTier::High,
+                [elitea_agent_runtime::tool_category::ToolCategory::DEFAULT],
+            )),
         ),
         (
             "platform",
@@ -296,6 +294,7 @@ fn naming_policies() -> [(&'static str, Arc<ToolAdmissionPolicy>); 2] {
                 ToolAdmissionPolicy::from_runtime_config(listed.as_object().expect("an object"))
                     .expect("a policy with a sensitive tool"),
             ),
+            ApprovalPolicy::none(),
         ),
     ]
 }
@@ -304,7 +303,7 @@ fn naming_policies() -> [(&'static str, Arc<ToolAdmissionPolicy>); 2] {
 /// does not answer for the person.
 #[tokio::test(flavor = "current_thread")]
 async fn a_grant_answers_for_no_tool_of_a_launched_agent_or_pipeline() {
-    for (source, policy) in naming_policies() {
+    for (source, policy, approval) in naming_policies() {
         for kind in ["agent", "pipeline"] {
             let mut harness = if kind == "agent" {
                 Harness::new(outcomes("release 1.2 is shipped"))
@@ -318,6 +317,7 @@ async fn a_grant_answers_for_no_tool_of_a_launched_agent_or_pipeline() {
                 .read_only()
             };
             harness.policy = Arc::clone(&policy);
+            harness.approval = Arc::clone(&approval);
             let run = run_with_grant(&harness, FLOOR).await;
             assert!(run.paused, "{source} {kind}: {:#?}", run.frames);
             assert_eq!(harness.lookups(), 0, "{source} {kind}");
@@ -328,6 +328,7 @@ async fn a_grant_answers_for_no_tool_of_a_launched_agent_or_pipeline() {
         // The same grant does answer without the floor.
         let mut harness = Harness::new(outcomes("release 1.2 is shipped"));
         harness.policy = policy;
+        harness.approval = approval;
         finished(&run_with_grant(&harness, None).await);
         assert_eq!(harness.lookups(), 1, "{source}");
     }
@@ -390,7 +391,7 @@ async fn an_unattended_sub_agent_is_not_offered_a_tool_the_floor_asks_for() {
         .read_only();
         let mut request = root_request(1);
         request.payload.tools.push(remote_mcp_tool());
-        let binding = orchestrator_binding_under(floor).with_unattended_grant(Some(
+        let binding = harness.command(floor).with_unattended_grant(Some(
             super::super::super::unattended::UnattendedGrant::fixture(&[], false),
         ));
         finished(&drive_bound(&harness.assembler(), &request, binding).await);

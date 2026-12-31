@@ -228,8 +228,10 @@ fn every_workspace_tool_has_a_category_that_agrees_with_what_it_does() {
             .find(|(toolset, tool, _)| {
                 *toolset == crate::workspace_tools::TOOLSET_NAME && *tool == spec.name
             })
-            .map(|(_, _, category)| *category)
-            .unwrap_or_else(|| panic!("{} has no category", spec.name));
+            .map_or_else(
+                || panic!("{} has no category", spec.name),
+                |(_, _, category)| *category,
+            );
         assert_eq!(
             category == ToolCategory::Read,
             spec.read_only,

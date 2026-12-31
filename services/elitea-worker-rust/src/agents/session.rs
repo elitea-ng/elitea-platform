@@ -1818,6 +1818,16 @@ impl AuthorizedNativeCommandBinding {
         }
     }
 
+    /// The fixture under the approval policy Main would send with the command.
+    /// The assemblers read it here and not from the policy they were built with.
+    #[cfg(test)]
+    pub(super) fn with_approval_policy(
+        self,
+        approval: Arc<elitea_agent_runtime::approval_policy::ApprovalPolicy>,
+    ) -> Self {
+        Self { approval, ..self }
+    }
+
     #[cfg(test)]
     pub(super) fn fixture_for_execution(execution_id: &str) -> Self {
         Self {

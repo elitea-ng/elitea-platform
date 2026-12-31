@@ -328,6 +328,9 @@ pub(crate) fn submit_hosts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::sensitive_tools::SensitiveToolCatalog;
+    use crate::toolkits::ToolAdmissionPolicy;
+    use elitea_agent_runtime::toolkits::web_meter;
     use serde_json::json;
 
     /// The spec engine and size follow the engine Main named.
@@ -478,5 +481,200 @@ mod tests {
         let grant = crate::agents::unattended::UnattendedGrant::fixture(&[], false)
             .with_browser_submits(&["shop.example.com"]);
         assert_eq!(submit_hosts(Some(&grant)), ["shop.example.com"]);
+    }
+
+    const SHOP: &str = "<browser_content nonce=\"0123456789abcdef0123456789abcdef\">\n# snapshot s1\n# url \"https://shop.example.com/cart\"\n# title \"Cart\"\n- button \"Submit\" [ref=e4]\n\n</browser_content nonce=\"0123456789abcdef0123456789abcdef\">";
+
+    /// A session on the page of [`SHOP`] that records the tools it ran.
+    #[derive(Default)]
+    struct ShopSession(std::sync::Mutex<Vec<String>>);
+
+    #[async_trait]
+    impl BrowserSession for ShopSession {
+        async fn call(
+            &self,
+            _call_id: &str,
+            name: &str,
+            _arguments: &Value,
+        ) -> Result<
+            elitea_agent_runtime::toolkits::SessionAnswer,
+            elitea_agent_runtime::toolkits::SessionError,
+        > {
+            self.0.lock().expect("calls").push(name.to_owned());
+            let result = if name == "browser_snapshot" {
+                json!({"status": "ok", "snapshot": "s1", "refs": 1, "truncated": false,
+                    "omitted": 0, "content": SHOP})
+            } else {
+                json!({"status": "ok"})
+            };
+            Ok(elitea_agent_runtime::toolkits::SessionAnswer {
+                result,
+                image: None,
+            })
+        }
+
+        async fn end(&self, _now: bool) {}
+    }
+
+    struct FreeMeter;
+
+    #[async_trait]
+    impl web_meter::Meter for FreeMeter {
+        fn attribution_execution_id(&self) -> &'static str {
+            "execution-1"
+        }
+
+        async fn admit(
+            &self,
+            _op: &web_meter::MeteredOp,
+        ) -> Result<web_meter::Admission, web_meter::MeterError> {
+            Ok(web_meter::Admission {
+                admission_id: "admission-1".to_owned(),
+                unit: "second".to_owned(),
+                nano_usd_per_unit: 0,
+            })
+        }
+
+        async fn settle(
+            &self,
+            _request: &web_meter::SettleRequest,
+        ) -> Result<web_meter::Settlement, web_meter::MeterError> {
+            Ok(web_meter::Settlement {
+                billed_nano_usd: 0,
+                duplicate: false,
+            })
+        }
+    }
+
+    /// A model that reads the page, submits its form, and answers.
+    struct SubmittingModel(std::sync::atomic::AtomicUsize);
+
+    #[async_trait]
+    impl adk_rust::Llm for SubmittingModel {
+        fn name(&self) -> &'static str {
+            "submitting"
+        }
+
+        async fn generate_content(
+            &self,
+            _request: adk_rust::LlmRequest,
+            _stream: bool,
+        ) -> adk_rust::Result<adk_rust::LlmResponseStream> {
+            let call = |name: &str, args: Value| adk_rust::Content {
+                role: "model".to_owned(),
+                parts: vec![adk_rust::Part::FunctionCall {
+                    id: Some(name.to_owned()),
+                    name: name.to_owned(),
+                    args,
+                    thought_signature: None,
+                }],
+            };
+            let content = match self.0.fetch_add(1, std::sync::atomic::Ordering::AcqRel) {
+                0 => call("browser_snapshot", json!({})),
+                1 => call("browser_click", json!({"ref": "e4"})),
+                _ => adk_rust::Content::new("model").with_text("submitted"),
+            };
+            Ok(Box::pin(adk_rust::futures::stream::iter([Ok(
+                adk_rust::LlmResponse {
+                    content: Some(content),
+                    turn_complete: true,
+                    ..adk_rust::LlmResponse::default()
+                },
+            )])))
+        }
+    }
+
+    /// Run a turn that submits a form on a host the grant names, with the
+    /// questions of `catalog` and the browser's own gate, bound as a sub-agent
+    /// binds them. Answers whether the turn asked, and the tools that ran.
+    async fn submit_turn(catalog: &SensitiveToolCatalog) -> (bool, Vec<String>) {
+        use adk_rust::futures::StreamExt as _;
+        use adk_rust::session::SessionService as _;
+
+        let grant = crate::agents::unattended::UnattendedGrant::fixture(&[], false)
+            .with_browser_submits(&["shop.example.com"]);
+        let session = Arc::new(ShopSession::default());
+        let host = BrowserToolHost::new(
+            Arc::clone(&session) as Arc<dyn BrowserSession>,
+            Arc::new(FreeMeter),
+            BrowserRun::new(
+                RunOrigin::Unattended,
+                submit_hosts(Some(&grant)),
+                ApprovalPolicy::none(),
+                BrowserBudget::new(BrowserLimits::default(), RunCapsMeter::unlimited()),
+            ),
+        );
+        let policy = Arc::new(
+            ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+                .expect("an empty policy"),
+        );
+        let toolset = elitea_agent_runtime::toolkits::offered_browser_toolset(
+            OFFERED_TOOLKIT_NAME,
+            &policy,
+            &host,
+        )
+        .expect("the browser toolset");
+        let mut builder = adk_rust::agent::LlmAgentBuilder::new("child")
+            .model(Arc::new(SubmittingModel(
+                std::sync::atomic::AtomicUsize::new(0),
+            )))
+            .toolset(toolset)
+            .tool_call_confirmation(BrowserGate::compose(Arc::clone(host.run()), None));
+        for name in catalog.tool_names() {
+            builder = builder.require_tool_confirmation(name);
+        }
+        let sessions = Arc::new(adk_rust::session::InMemorySessionService::new());
+        sessions
+            .create(adk_rust::session::CreateRequest {
+                app_name: "app".to_owned(),
+                user_id: "user".to_owned(),
+                session_id: Some("session".to_owned()),
+                state: std::collections::HashMap::new(),
+            })
+            .await
+            .expect("session");
+        let mut events = adk_rust::runner::Runner::builder()
+            .app_name("app")
+            .agent(Arc::new(builder.build().expect("agent")))
+            .session_service(sessions as Arc<dyn adk_rust::session::SessionService>)
+            .build()
+            .expect("runner")
+            .run(
+                adk_rust::UserId::new("user").expect("user"),
+                adk_rust::SessionId::new("session").expect("session"),
+                adk_rust::Content::new("user").with_text("buy it"),
+            )
+            .await
+            .expect("run");
+        let mut asked = false;
+        while let Some(event) = events.next().await {
+            asked |= event.expect("event").actions.tool_confirmation.is_some();
+        }
+        let ran = session.0.lock().expect("calls").clone();
+        (asked, ran)
+    }
+
+    /// A grant's `browser_submits` answers the browser's own question. It does
+    /// not answer the floor's, which stands on the name of the tool.
+    #[tokio::test]
+    async fn the_submit_grant_does_not_answer_under_the_discovery_floor() {
+        let own = SensitiveToolCatalog::default()
+            .with_browser_tools([(OFFERED_TOOLKIT_NAME, "browser_click")])
+            .expect("the browser tool");
+        let (asked, ran) = submit_turn(&own).await;
+        assert!(!asked, "the grant answers without the floor");
+        assert_eq!(ran, ["browser_snapshot", "browser_click"]);
+
+        let floor = ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+            .expect("an empty policy")
+            .with_discovery_floor();
+        let floored = own.for_started_subagents(
+            &SensitiveToolCatalog::default(),
+            &floor,
+            [(OFFERED_TOOLKIT_NAME, "browser_click")],
+        );
+        let (asked, ran) = submit_turn(&floored).await;
+        assert!(asked, "a person answers under the floor");
+        assert_eq!(ran, ["browser_snapshot"]);
     }
 }

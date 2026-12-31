@@ -272,6 +272,8 @@ struct Harness {
     fake: FakeInternalTools,
     captured: Arc<Mutex<Vec<CapturedModelRequest>>>,
     policy: Arc<crate::toolkits::ToolAdmissionPolicy>,
+    /// The approval policy of the command (the run's tier).
+    approval: Arc<elitea_agent_runtime::approval_policy::ApprovalPolicy>,
     read_only: bool,
 }
 
@@ -312,6 +314,7 @@ impl Harness {
             fake,
             captured,
             policy: sensitive_mcp_policy(),
+            approval: elitea_agent_runtime::approval_policy::ApprovalPolicy::none(),
             read_only: false,
         }
     }
