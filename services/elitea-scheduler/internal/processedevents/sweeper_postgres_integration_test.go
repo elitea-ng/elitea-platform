@@ -232,3 +232,31 @@ func TestTheSweeperWaitsForTheIndexAndTheMigrationIsRepeatable(t *testing.T) {
 		t.Fatalf("with the index: stats %+v err %v; want the 5 old rows deleted", stats, err)
 	}
 }
+
+// An INVALID index, which an interrupted CREATE INDEX CONCURRENTLY leaves, is
+// dropped and built again by the migration; IF NOT EXISTS alone would accept
+// it and the sweeper would refuse for ever.
+func TestTheMigrationRebuildsAnInvalidIndex(t *testing.T) {
+	pool := newLedgerPool(t, false)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx,
+		`CREATE INDEX processed_event_ids_processed_at_idx ON gateway.processed_event_ids (processed_at)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx,
+		`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'gateway.processed_event_ids_processed_at_idx'::regclass`); err != nil {
+		t.Skipf("the test role cannot mark an index invalid: %v", err)
+	}
+	migration, err := os.ReadFile(filepath.Join(migrationDir, "0456_processed_event_ids_processed_at_index.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(migration)); err != nil {
+		t.Fatalf("migration: %v", err)
+	}
+	var valid bool
+	if err := pool.QueryRow(ctx,
+		`SELECT indisvalid FROM pg_index WHERE indexrelid = 'gateway.processed_event_ids_processed_at_idx'::regclass`).Scan(&valid); err != nil || !valid {
+		t.Fatalf("index valid=%v err=%v; want it rebuilt valid", valid, err)
+	}
+}

@@ -2110,7 +2110,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 458: shared/0458_native_auth_retention_indexes.sql, the partial indexes the
 	// native sign-in retention sweeper reads (ADR-0078, issue 4877).
-	require.EqualValues(t, 458, Head(shared))
+	//
+	// 459: shared/0459_native_sessions_revoked_index.sql, the partial index of
+	// the sessions, in a file of its own after 0458.
+	require.EqualValues(t, 459, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

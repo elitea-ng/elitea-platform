@@ -62,9 +62,6 @@ const (
 	DefaultPause      = 50 * time.Millisecond
 	// MinimumWindow is the shortest time a row is kept.
 	MinimumWindow = 14 * 24 * time.Hour
-	// DefaultStreamMaxAge is the MaxAge the nats-bootstrap Job gives the
-	// stream when nothing is set.
-	DefaultStreamMaxAge = 72 * time.Hour
 )
 
 // The reasons a pass deletes nothing for, as the refusal counter labels them.
@@ -92,8 +89,9 @@ type StreamMaxAge func(ctx context.Context) (time.Duration, error)
 
 // Config bounds one pass.
 type Config struct {
-	// SettingMaxAge is the text of ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE;
-	// empty takes DefaultStreamMaxAge. "0" is a stream without a limit.
+	// SettingMaxAge is the text of ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE.
+	// Empty is "not set": when the stream age cannot be read either, nothing
+	// is deleted (no age is assumed). "0" is a stream without a limit.
 	SettingMaxAge string
 	Interval      time.Duration
 	BatchSize     int
@@ -161,7 +159,7 @@ func (s *Sweeper) Interval() time.Duration { return s.cfg.Interval }
 func ParseMaxAge(text string) (time.Duration, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return DefaultStreamMaxAge, nil
+		return 0, errors.New("max age is empty")
 	}
 	for suffix, unit := range map[string]time.Duration{"d": 24 * time.Hour, "w": 7 * 24 * time.Hour} {
 		if number, ok := strings.CutSuffix(text, suffix); ok {
@@ -208,6 +206,15 @@ func (s *Sweeper) resolveAge(ctx context.Context) (age time.Duration, reason str
 		default:
 			known = append(known, a)
 		}
+	}
+	if strings.TrimSpace(s.cfg.SettingMaxAge) == "" {
+		// Not set. The stream age is the only thing that can say how long a
+		// delta can wait; no age is assumed.
+		if len(known) == 0 {
+			s.logger.Error("processedevents: the stream age could not be read and ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE is not set; deleting nothing")
+			return 0, ReasonBadSetting
+		}
+		return known[0], ""
 	}
 	setting, err := ParseMaxAge(s.cfg.SettingMaxAge)
 	switch {

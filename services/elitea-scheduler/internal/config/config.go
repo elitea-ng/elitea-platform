@@ -81,8 +81,9 @@ type Config struct {
 	// ProcessedEventsStreamMaxAge is the MaxAge of GATEWAY_BUDGET_DELTAS as the
 	// dedup ledger's retention reads it when the stream itself cannot be read
 	// (ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE; the chart renders the
-	// bootstrap Job's own value). Empty takes 72h, the bootstrap default; "0"
-	// is a stream without a limit, which makes the sweeper delete nothing.
+	// bootstrap Job's own value). Empty is "not set": with no readable stream
+	// either, the sweeper deletes nothing. "0" is a stream without a limit,
+	// which makes the sweeper delete nothing.
 	ProcessedEventsStreamMaxAge string
 }
 

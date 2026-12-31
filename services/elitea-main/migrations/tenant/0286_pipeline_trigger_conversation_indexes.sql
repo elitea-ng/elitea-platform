@@ -19,7 +19,8 @@
 -- parameter would hide it in a reused plan).
 --
 -- GUARDED, as tenant 0255: created only where the table and its columns exist.
--- IDEMPOTENT (IF NOT EXISTS). No BEGIN/COMMIT: the ledgered runner wraps each
+-- IDEMPOTENT (IF NOT EXISTS; an INVALID index left by an interrupted
+-- CONCURRENTLY build is dropped and built again). No BEGIN/COMMIT: the ledgered runner wraps each
 -- file. Plain CREATE INDEX rather than CONCURRENTLY, which cannot run inside
 -- that transaction: it blocks writes to chat_conversations of the project while
 -- it builds (see the upgrade note).
@@ -36,9 +37,15 @@ BEGIN
              AND attname IN ('source', 'meta')
              AND NOT attisdropped
        ) = 2 THEN
+        IF EXISTS (SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('chat_conversations_pipeline_schedule_idx') AND NOT indisvalid) THEN
+            DROP INDEX chat_conversations_pipeline_schedule_idx;
+        END IF;
         CREATE INDEX IF NOT EXISTS chat_conversations_pipeline_schedule_idx
             ON chat_conversations ((meta ->> 'schedule_id'))
             WHERE source = 'pipeline_trigger';
+        IF EXISTS (SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('chat_conversations_pipeline_trigger_idx') AND NOT indisvalid) THEN
+            DROP INDEX chat_conversations_pipeline_trigger_idx;
+        END IF;
         CREATE INDEX IF NOT EXISTS chat_conversations_pipeline_trigger_idx
             ON chat_conversations ((meta ->> 'trigger_id'))
             WHERE source = 'pipeline_trigger';
@@ -52,6 +59,9 @@ BEGIN
              AND attname IN ('conversation_id', 'is_streaming')
              AND NOT attisdropped
        ) = 2 THEN
+        IF EXISTS (SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('chat_message_group_streaming_idx') AND NOT indisvalid) THEN
+            DROP INDEX chat_message_group_streaming_idx;
+        END IF;
         CREATE INDEX IF NOT EXISTS chat_message_group_streaming_idx
             ON chat_message_group (conversation_id)
             WHERE is_streaming;

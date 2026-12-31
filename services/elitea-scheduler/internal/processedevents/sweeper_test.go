@@ -123,7 +123,7 @@ func TestAStreamWithoutAgeLimitDeletesNothing(t *testing.T) {
 // Without the index no batch runs: each would read the whole table.
 func TestNothingIsDeletedWithoutTheIndex(t *testing.T) {
 	store := &fakeStore{index: false, rows: 10}
-	s := newSweeper(t, store, nil, Config{})
+	s := newSweeper(t, store, nil, Config{SettingMaxAge: "72h"})
 	stats, err := s.Sweep(context.Background())
 	if err != nil || stats.Refused != ReasonNoIndex || len(store.sizes) != 0 {
 		t.Fatalf("stats = %+v err = %v batches %v, want a refusal for the missing index", stats, err, store.sizes)
@@ -155,9 +155,24 @@ func TestTheSettingIsTheFallbackAndTheLargerAgeCounts(t *testing.T) {
 	}
 }
 
+// With no readable stream age and no setting, nothing is deleted: no age is
+// assumed (issue 4872). With the stream age, an empty setting is fine.
+func TestNoAgeAtAllDeletesNothing(t *testing.T) {
+	store := &fakeStore{index: true, rows: 10}
+	s := newSweeper(t, store, streamAge(0, errors.New("down")), Config{})
+	store.index = true
+	if stats, _ := s.Sweep(context.Background()); stats.Refused != ReasonBadSetting || len(store.sizes) != 0 {
+		t.Fatalf("stats = %+v batches %v, want a refusal and no delete", stats, store.sizes)
+	}
+	s = newSweeper(t, &fakeStore{}, nil, Config{})
+	if stats, _ := s.Sweep(context.Background()); stats.Refused != ReasonBadSetting {
+		t.Fatalf("no reader and no setting: stats = %+v, want a refusal", stats)
+	}
+}
+
 func TestParseMaxAge(t *testing.T) {
 	for text, want := range map[string]time.Duration{
-		"": DefaultStreamMaxAge, "72h": 72 * time.Hour, "3d": 72 * time.Hour, "2w": 14 * 24 * time.Hour,
+		"72h": 72 * time.Hour, "3d": 72 * time.Hour, "2w": 14 * 24 * time.Hour,
 		"90m": 90 * time.Minute, "0": 0, "-1": 0, "0s": 0,
 	} {
 		got, err := ParseMaxAge(text)
@@ -165,7 +180,7 @@ func TestParseMaxAge(t *testing.T) {
 			t.Errorf("ParseMaxAge(%q) = %s, %v; want %s", text, got, err, want)
 		}
 	}
-	for _, text := range []string{"soon", "xd", "1.5d"} {
+	for _, text := range []string{"", "soon", "xd", "1.5d"} {
 		if _, err := ParseMaxAge(text); err == nil {
 			t.Errorf("ParseMaxAge(%q) was accepted", text)
 		}
