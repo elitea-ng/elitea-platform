@@ -1418,6 +1418,10 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 		options = append(options, projectprovisioning.WithWorkspaceStore(cfg.WorkspaceStore))
 	}
 	if cfg.ObjectStore != nil {
+		// The objects that no bucket row names (#4516).
+		if purger, purgerErr := storage.NewProjectContentPurger(cfg.ObjectStore); purgerErr == nil {
+			options = append(options, projectprovisioning.WithProjectContent(purger))
+		}
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
 		objectsRepo, objectsErr := dbrepos.NewArtifactObjectsRepository(cfg.Pool)
 		if bucketsErr == nil && objectsErr == nil {

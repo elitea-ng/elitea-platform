@@ -132,6 +132,11 @@ var ErrWorkspaceNotRemoved = errors.New("projectprovisioning: workspace store wa
 // those bytes again. The cleanup journal retries the purge.
 var ErrArtifactsNotRemoved = errors.New("projectprovisioning: artifact buckets were not purged")
 
+// ErrProjectContentNotRemoved reports a delete that removed the project and
+// left objects that no bucket row names: a bucket without a row, or a platform
+// scope that carries the project in its keys. The cleanup journal retries.
+var ErrProjectContentNotRemoved = errors.New("projectprovisioning: project content without a bucket row was not purged")
+
 // ErrProjectIDInCleanup reports a Provision that drew a project id whose delete
 // has not finished cleaning up. The create is refused and rolled back; the id is
 // consumed and the next create draws another.
@@ -326,10 +331,15 @@ func cleanupSteps() []cleanupStep {
 // never delays the schema, and so the base list's indices
 // are stable for the code and tests that address them.
 func (p *Provisioner) cleanupSteps(cleanup *deletionCleanup) []cleanupStep {
-	if cleanup == nil {
-		return cleanupSteps()
-	}
 	steps := cleanupSteps()
+	// The content that no bucket row names (#4516), where an object store is
+	// composed. After the base list, so that its indices stay.
+	if p.content != nil {
+		steps = append(steps, projectContentStep())
+	}
+	if cleanup == nil {
+		return steps
+	}
 	// The legacy PgVector drop, when the row or this replica owes it, after
 	// the base steps and before the engines (legacy_vector_database.go).
 	if p.legacyVectorStepOwed(cleanup) {
@@ -342,6 +352,23 @@ func (p *Provisioner) cleanupSteps(cleanup *deletionCleanup) []cleanupStep {
 // the response reports them. They are reported OK once the decision commits.
 func decisionSteps() []string {
 	return []string{StepProjectSecrets, StepSystemToken, StepSystemUser, StepProjectPermissions}
+}
+
+// projectContentStep removes the objects that the bucket rows do not name: the
+// buckets without a row (icons, avatars, agent media, skill files), and the
+// platform scopes that carry the project in their keys (run evidence, code
+// frames, sandbox packages). It lists by prefix, so it needs no row, and a
+// repeat finds only what is left. Run after the artifact step; a failure stays
+// pending in the journal and is retried like the others.
+func projectContentStep() cleanupStep {
+	return cleanupStep{name: StepProjectContent, notDone: ErrProjectContentNotRemoved, run: cleanupProjectContent}
+}
+
+func cleanupProjectContent(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, _ *deletionCleanup) (string, error) {
+	if p.content == nil {
+		return "skipped: no object store is composed on this replica", nil
+	}
+	return "", p.content.PurgeProjectContent(ctx, projectID)
 }
 
 // withState adapts a create step's remove function to a journal step.

@@ -104,6 +104,10 @@ const (
 	// purge names the objects by.
 	StepWorkspaceStore = "workspace_store"
 	StepProjectAdmin   = "project_admin"
+	// StepProjectContent is reported by Deprovision only, and only where an
+	// object store is composed: the objects of the project that no bucket row
+	// names, and everything else under its prefix (storage.ProjectContentPurger).
+	StepProjectContent = "project_content"
 	// StepDeepWikiData and StepInventoryData are reported by Deprovision only,
 	// and only where the application's engine is wired (WithApplicationData):
 	// the deletion of the project's wiki search indexes, or of its Inventory

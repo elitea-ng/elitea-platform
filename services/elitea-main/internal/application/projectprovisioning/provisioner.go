@@ -154,6 +154,14 @@ type WorkspaceStorePurger interface {
 	PurgeOrphanedProjects(ctx context.Context, limit int) ([]objectids.ProjectID, error)
 }
 
+// ProjectContentPurger deletes the objects of a project that no bucket row names
+// (icons, avatars, agent media, skill files, run evidence, code frames and
+// sandbox packages), and everything else under its prefix. It is satisfied by
+// storage.ProjectContentPurger.
+type ProjectContentPurger interface {
+	PurgeProjectContent(ctx context.Context, projectID objectids.ProjectID) error
+}
+
 // ProjectVaultBootstrapper creates and removes a project's secrets vault. It is
 // satisfied by internal/api/v2/secrets.Handler.
 //
@@ -200,6 +208,9 @@ type Provisioner struct {
 	// workspace purges the project's workspace segments on delete; nil where
 	// no workspace store is composed (cleanupWorkspaceStore).
 	workspace WorkspaceStorePurger
+	// content purges what no bucket row names on delete (StepProjectContent);
+	// nil where no object store is composed.
+	content ProjectContentPurger
 	// commit ends the deciding transaction of a delete. Nil is tx.Commit; a test
 	// replaces it to simulate a commit that reports an error.
 	commit        func(context.Context, pgx.Tx) error
@@ -259,6 +270,13 @@ func WithArtifactBuckets(buckets ArtifactBootstrapper) Option {
 // objects leaves the workspace_store step pending (#3853).
 func WithWorkspaceStore(purger WorkspaceStorePurger) Option {
 	return func(p *Provisioner) { p.workspace = purger }
+}
+
+// WithProjectContent supplies the purger of the content that has no bucket row.
+// Without it a delete has no project_content step, as a deployment with no
+// object store has nothing to purge.
+func WithProjectContent(purger ProjectContentPurger) Option {
+	return func(p *Provisioner) { p.content = purger }
 }
 
 // WithProjectVault supplies the secrets-vault bootstrapper (#373). It is an
