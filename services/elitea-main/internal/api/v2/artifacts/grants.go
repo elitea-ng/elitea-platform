@@ -221,7 +221,7 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 	// A presigned single-shot PUT addresses a STAGING key, never grantID
 	// itself: see grantStagingKey.
 	grantKey := grantID
-	if req.MaxBytes > multipartThreshold && h.store.Capabilities().NativeMultipart {
+	if req.MaxBytes > multipartThreshold && storage.CapabilitiesFor(h.store, ref).NativeMultipart {
 		id, err := h.store.StartMultipart(r.Context(), ref, storage.PutOptions{ContentType: req.ContentType})
 		if err != nil {
 			h.writeStorageError(r.Context(), w, "start multipart upload", err)
@@ -230,7 +230,7 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 		idStr := string(id)
 		uploadID = &idStr
 	} else {
-		if h.store.Capabilities().Presign {
+		if storage.CapabilitiesFor(h.store, ref).Presign {
 			grantKey = grantStagingKey(grantID)
 		}
 		url, err = h.grantURL(r.Context(), projectIDStr, bucket, grantKey, req.ContentType)
@@ -337,7 +337,7 @@ func parseGrantDigest(w http.ResponseWriter, req transferGrantRequest) (alg *str
 // There is no download branch. See methodPut for why a GET grant cannot
 // address an object.
 func (h *Handler) grantURL(ctx context.Context, projectIDStr, bucket, key, contentType string) (string, error) {
-	if h.store.Capabilities().Presign {
+	if h.presignsFor(projectIDStr, bucket, key) {
 		ref, err := storage.NewObjectRef(projectIDStr, bucket, key)
 		if err != nil {
 			return "", err
@@ -685,4 +685,16 @@ func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter
 		"updated_at": row.UpdatedAt,
 	})
 	return true
+}
+
+// presignsFor reports whether an upload address can be presigned for this
+// object. Private content has none while it is encrypted: the bytes must pass
+// through Elitea to be encrypted, so the grant falls back to the upload route of
+// Elitea itself.
+func (h *Handler) presignsFor(projectIDStr, bucket, key string) bool {
+	ref, err := storage.NewObjectRef(projectIDStr, bucket, key)
+	if err != nil {
+		return h.store.Capabilities().Presign
+	}
+	return storage.CapabilitiesFor(h.store, ref).Presign
 }
