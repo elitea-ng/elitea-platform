@@ -420,6 +420,8 @@ pub async fn run_profiles(paths: &[PathBuf]) -> Result<(), StartupError> {
             ));
         }
     }
+    // The first endpoint is the probed one; the gate borrows nothing of it.
+    let gate = ListenerGate::new(&endpoints);
     let configs = configs
         .into_iter()
         .map(|config| {
@@ -428,7 +430,6 @@ pub async fn run_profiles(paths: &[PathBuf]) -> Result<(), StartupError> {
         })
         .collect::<Result<Vec<_>, StartupError>>()?;
     let mut tasks = tokio::task::JoinSet::new();
-    let gate = ListenerGate::new(&endpoints);
     for (config, compiled) in configs {
         tasks.spawn(run_config(config, compiled, gate.clone()));
     }
