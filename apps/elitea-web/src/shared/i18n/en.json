@@ -3658,6 +3658,7 @@
   "routes.settings.usage.title": "Usage",
   "settings.usage.error": "Failed to load usage for this project.",
   "settings.usage.limit": "Limit",
+  "settings.usage.limitHidden": "A limit is set. Its amount is visible to project administrators.",
   "settings.usage.noCeiling": "This project has no enforced spend ceiling this period.",
   "settings.usage.platformDefaultLimit": "This limit is the platform default. It counts for the whole project, not for each person.",
   "settings.usage.noData": "No billed usage has been recorded for this period yet.",

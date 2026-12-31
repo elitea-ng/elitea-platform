@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "مصرف",
   "settings.usage.error": "بارگذاری مصرف این پروژه ناموفق بود.",
   "settings.usage.limit": "سقف",
+  "settings.usage.limitHidden": "یک محدودیت تعیین شده است. مقدار آن برای مدیران پروژه قابل مشاهده است.",
   "settings.usage.noCeiling": "این پروژه در این دوره سقف هزینه اعمال‌شده‌ای ندارد.",
   "settings.usage.platformDefaultLimit": "این محدودیت پیش‌فرض پلتفرم است. برای کل پروژه حساب می‌شود، نه برای هر فرد.",
   "settings.usage.noData": "هنوز مصرف صورت‌حساب‌شده‌ای برای این دوره ثبت نشده است.",

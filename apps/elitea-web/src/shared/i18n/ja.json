@@ -3480,6 +3480,7 @@
   "routes.settings.usage.title": "使用状況",
   "settings.usage.error": "このプロジェクトの使用状況を読み込めませんでした。",
   "settings.usage.limit": "上限",
+  "settings.usage.limitHidden": "上限が設定されています。金額はプロジェクト管理者に表示されます。",
   "settings.usage.noCeiling": "このプロジェクトには、この期間に適用される支出上限がありません。",
   "settings.usage.platformDefaultLimit": "この上限はプラットフォームの既定値です。人ごとではなく、プロジェクト全体で集計されます。",
   "settings.usage.noData": "この期間に請求された使用量はまだ記録されていません。",

@@ -3480,6 +3480,7 @@
   "routes.settings.usage.title": "Użycie",
   "settings.usage.error": "Nie udało się wczytać użycia tego projektu.",
   "settings.usage.limit": "Limit",
+  "settings.usage.limitHidden": "Ustawiono limit. Jego kwota jest widoczna dla administratorów projektu.",
   "settings.usage.noCeiling": "Ten projekt nie ma w tym okresie egzekwowanego pułapu wydatków.",
   "settings.usage.platformDefaultLimit": "Ten limit jest domyślnym limitem platformy. Dotyczy całego projektu, a nie każdej osoby osobno.",
   "settings.usage.noData": "Nie zarejestrowano jeszcze rozliczonego użycia w tym okresie.",

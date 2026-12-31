@@ -55,7 +55,7 @@ export const ProjectBudget = zod
       .enum(["tiered_hybrid", "fail_open", "fail_closed"])
       .nullable()
       .describe(
-        "The per-project NATS-failure policy the gateway applies when the\nbudget counter is unreachable.\n\nNULL means this project authors none and inherits the platform\nbaseline (`LLM_BUDGET_NATS_FAIL_MODE`). That is a distinct state\nfrom any of the three modes, so it is reported as null rather\nthan resolved to the baseline here — a client that showed the\ninherited value as if it were authored would make a later change\nto the baseline look like a change nobody made.\n",
+        "The per-project NATS-failure policy the gateway applies when the\nbudget counter is unreachable.\n\nNULL means this project authors none and inherits the platform\nbaseline (`LLM_BUDGET_NATS_FAIL_MODE`). That is a distinct state\nfrom any of the three modes, so it is reported as null rather\nthan resolved to the baseline here — a client that showed the\ninherited value as if it were authored would make a later change\nto the baseline look like a change nobody made.\n\nA project with no budget of its own that the platform default\nholds (`limit_source: governance_default`) has the fail mode of\nthat default rule, which is what the gateway applies to it; null\nwhen the rule names none.\n",
       ),
   })
   .and(BudgetState);

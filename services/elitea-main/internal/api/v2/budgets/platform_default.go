@@ -11,8 +11,12 @@ package budgets
 // sees a refusal can find where the limit came from.
 //
 // The selection below is a transcription of the gateway's, because the two must
-// answer alike: the API never shows a limit the gateway does not enforce, and
-// never hides one it does. What it keeps:
+// answer alike. Both read the rules, so they answer alike up to the gateway's
+// refresh of its rules (every 30 seconds by default): for that long after an
+// operator changes a rule, the gateway still enforces the earlier one. The
+// shared table of cases (testdata/governance/default_budget_cases.json) is read
+// by the gateway's tests and by this package's, and a change to it starts both
+// suites. What the selection keeps:
 //
 //   - rows are read in the gateway's order (section, type, name), and among
 //     rows that select the project the first with the most constrained scope
@@ -45,7 +49,9 @@ import (
 // budget, not a limit of the project's own (issue 4903).
 const limitSourceGovernanceDefault = "governance_default"
 
-// The same bounds as the gateway's compile step.
+// The same bounds as the gateway's compile step. The shared table of cases
+// (testdata/governance/default_budget_cases.json), which the gateway's own
+// tests read too, is what keeps the two alike.
 const (
 	maxScopeIDs         = 100
 	defaultSoftAlertPct = 80
@@ -67,6 +73,9 @@ type platformDefault struct {
 	limit string
 	// softAlertPct is the percentage at which the gateway warns.
 	softAlertPct int
+	// failMode is the rule's own fail mode, as the gateway applies it; empty
+	// leaves the platform baseline.
+	failMode string
 }
 
 // platformBudgetRules reads the platform's budget rules once, for a request
@@ -83,17 +92,25 @@ func (h *Handler) platformBudgetRules(ctx context.Context) ([]map[string]any, er
 		if err := rows.Scan(&raw); err != nil {
 			return nil, fmt.Errorf("budgets: scan a platform budget rule: %w", err)
 		}
-		var data map[string]any
-		if err := json.Unmarshal(raw, &data); err != nil {
-			// The gateway cannot read it either; it enforces nothing from it.
-			continue
-		}
-		rules = append(rules, data)
+		rules = append(rules, decodeBudgetRule(raw))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("budgets: read the platform budget rules: %w", err)
 	}
 	return rules, nil
+}
+
+// decodeBudgetRule reads a rule's data as the gateway's store does
+// (policy.Store.Load): data that is not an object is no data. The gateway then
+// reads it as an empty rule, which is a rule for every project with no ceiling,
+// and that rule counts like any other (it can stand in front of a later one),
+// so it is kept here and not skipped.
+func decodeBudgetRule(raw []byte) map[string]any {
+	var data map[string]any
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return nil
+	}
+	return data
 }
 
 // budgetRule is one rule the gateway would keep, reduced to what the choice of
@@ -104,6 +121,7 @@ type budgetRule struct {
 	limitUSD     float64
 	hasLimit     bool
 	softAlertPct int
+	failMode     string
 }
 
 // selectPlatformDefault answers the limit the gateway applies to projectID when
@@ -136,6 +154,7 @@ func selectPlatformDefault(rules []map[string]any, projectID objectids.ProjectID
 	return platformDefault{
 		limit:        strconv.FormatFloat(best.limitUSD, 'f', -1, 64),
 		softAlertPct: best.softAlertPct,
+		failMode:     best.failMode,
 	}, true
 }
 
@@ -208,7 +227,8 @@ func readBudgetRule(data map[string]any) (rule budgetRule, readable bool) {
 	if rule.softAlertPct < 1 || rule.softAlertPct > 100 {
 		return budgetRule{}, false
 	}
-	switch stringValue(fields, "nats_fail_mode") {
+	rule.failMode = stringValue(fields, "nats_fail_mode")
+	switch rule.failMode {
 	case "", "tiered_hybrid", "fail_open", "fail_closed":
 	default:
 		return budgetRule{}, false

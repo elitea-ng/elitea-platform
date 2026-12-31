@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "שימוש",
   "settings.usage.error": "טעינת השימוש בפרויקט הזה נכשלה.",
   "settings.usage.limit": "מגבלה",
+  "settings.usage.limitHidden": "מוגדרת מגבלה. הסכום שלה גלוי למנהלי הפרויקט.",
   "settings.usage.noCeiling": "לפרויקט הזה אין תקרת הוצאה נאכפת בתקופה הזו.",
   "settings.usage.platformDefaultLimit": "מגבלה זו היא ברירת המחדל של הפלטפורמה. היא נספרת עבור הפרויקט כולו, לא עבור כל אדם.",
   "settings.usage.noData": "עדיין לא נרשם שימוש מחויב בתקופה הזו.",

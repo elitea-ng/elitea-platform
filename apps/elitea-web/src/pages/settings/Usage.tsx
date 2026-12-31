@@ -74,6 +74,22 @@ function DefaultLimitNote({ source }: { readonly source: string | undefined }) {
   );
 }
 
+/**
+ * The Limit figure. A person who may not see amounts has no `effective_limit`
+ * in the payload, and "Unlimited" would then be wrong for a scope that has a
+ * limit: say that one is set and who sees its amount.
+ */
+function limitFigure(usage: ProjectUsage): string {
+  const limited = usage.limit_source === 'explicit' || usage.limit_source === 'governance_default';
+  if (usage.can_see_amounts === false && limited) {
+    return t('settings.usage.limitHidden', 'A limit is set. Its amount is visible to project administrators.');
+  }
+  if (usage.effective_limit === null || usage.effective_limit === undefined) {
+    return t('settings.usage.unlimited', 'Unlimited');
+  }
+  return money(usage.effective_limit);
+}
+
 function UsageBody({ usage, scope }: { readonly usage: ProjectUsage; readonly scope: UsageScope }) {
   const percentUsed = usage.percent_used;
   const warningPct = usage.warning_pct ?? 80;
@@ -88,11 +104,7 @@ function UsageBody({ usage, scope }: { readonly usage: ProjectUsage; readonly sc
         />
         <UsageFigure
           label={t('settings.usage.limit', 'Limit')}
-          value={
-            usage.effective_limit === null || usage.effective_limit === undefined
-              ? t('settings.usage.unlimited', 'Unlimited')
-              : money(usage.effective_limit)
-          }
+          value={limitFigure(usage)}
         />
         <UsageFigure
           label={t('settings.usage.remaining', 'Remaining')}

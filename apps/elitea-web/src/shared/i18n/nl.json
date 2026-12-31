@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "Gebruik",
   "settings.usage.error": "Het gebruik van dit project laden mislukt.",
   "settings.usage.limit": "Limiet",
+  "settings.usage.limitHidden": "Er is een limiet ingesteld. Het bedrag is zichtbaar voor projectbeheerders.",
   "settings.usage.noCeiling": "Dit project heeft in deze periode geen gehandhaafd bestedingsplafond.",
   "settings.usage.platformDefaultLimit": "Deze limiet is de standaard van het platform. Ze geldt voor het hele project, niet per persoon.",
   "settings.usage.noData": "Voor deze periode is nog geen gefactureerd gebruik vastgelegd.",

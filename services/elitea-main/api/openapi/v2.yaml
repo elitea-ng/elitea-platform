@@ -1396,6 +1396,11 @@ components:
                 than resolved to the baseline here — a client that showed the
                 inherited value as if it were authored would make a later change
                 to the baseline look like a change nobody made.
+
+                A project with no budget of its own that the platform default
+                holds (`limit_source: governance_default`) has the fail mode of
+                that default rule, which is what the gateway applies to it; null
+                when the rule names none.
         - $ref: '#/components/schemas/BudgetState'
 
     MemberBudget:
@@ -64503,7 +64508,9 @@ paths:
         person, and a default stored with a period other than monthly counts as
         monthly. With `governance_default`, `monthly_limit` stays null and
         `enabled` false, because the project authored nothing; the limit is
-        `effective_limit`.
+        `effective_limit`, and `nats_fail_mode` is the default rule's. The
+        gateway reads the rules every 30 seconds, so for that long after an
+        operator changes the default it still enforces the earlier one.
 
         `spend_available` distinguishes "no calls billed yet this period" from
         "no usage data": the accrued figure comes from the budget write-back

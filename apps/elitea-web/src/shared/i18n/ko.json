@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "사용량",
   "settings.usage.error": "이 프로젝트의 사용량을 불러오지 못했습니다.",
   "settings.usage.limit": "한도",
+  "settings.usage.limitHidden": "한도가 설정되어 있습니다. 금액은 프로젝트 관리자에게 표시됩니다.",
   "settings.usage.noCeiling": "이 프로젝트에는 이번 기간에 적용되는 지출 상한이 없습니다.",
   "settings.usage.platformDefaultLimit": "이 한도는 플랫폼 기본값입니다. 사람마다가 아니라 프로젝트 전체에 대해 계산됩니다.",
   "settings.usage.noData": "이번 기간에 기록된 청구 사용량이 아직 없습니다.",

@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "Nutzung",
   "settings.usage.error": "Die Nutzung für dieses Projekt konnte nicht geladen werden.",
   "settings.usage.limit": "Limit",
+  "settings.usage.limitHidden": "Es gilt ein Limit. Der Betrag ist für Projektadministratoren sichtbar.",
   "settings.usage.noCeiling": "Dieses Projekt hat in diesem Zeitraum keine durchgesetzte Ausgabenobergrenze.",
   "settings.usage.platformDefaultLimit": "Dieses Limit ist der Standard der Plattform. Es gilt für das ganze Projekt, nicht für jede einzelne Person.",
   "settings.usage.noData": "Für diesen Zeitraum wurde noch keine abgerechnete Nutzung erfasst.",

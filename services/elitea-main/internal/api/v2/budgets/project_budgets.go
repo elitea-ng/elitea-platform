@@ -361,6 +361,12 @@ func (h *Handler) projectBudget(ctx context.Context, projectID objectids.Project
 		}
 		if limit, ok := selectPlatformDefault(rules, projectID); ok {
 			applyPlatformDefault(&resolved.budgetState, limit)
+			// The fail mode of the project is the rule's: there is no row of
+			// its own. Empty leaves the platform baseline, as null does.
+			if limit.failMode != "" {
+				mode := limit.failMode
+				resolved.NatsFailMode = &mode
+			}
 		}
 	default:
 		return projectBudgetState{}, fmt.Errorf("budgets: read project budget policy: %w", err)

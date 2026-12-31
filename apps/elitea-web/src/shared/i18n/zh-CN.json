@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "用量",
   "settings.usage.error": "加载此项目的用量失败。",
   "settings.usage.limit": "限额",
+  "settings.usage.limitHidden": "已设置限额。具体金额对项目管理员可见。",
   "settings.usage.noCeiling": "此项目本期没有强制执行的支出上限。",
   "settings.usage.platformDefaultLimit": "此限额为平台默认值。它按整个项目计算，而不是按每个人计算。",
   "settings.usage.noData": "本期尚未记录任何计费用量。",

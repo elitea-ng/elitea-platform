@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "Utilisation",
   "settings.usage.error": "Échec du chargement de l’utilisation pour ce projet.",
   "settings.usage.limit": "Limite",
+  "settings.usage.limitHidden": "Une limite est définie. Son montant est visible pour les administrateurs du projet.",
   "settings.usage.noCeiling": "Ce projet n’a aucun plafond de dépenses appliqué pour cette période.",
   "settings.usage.platformDefaultLimit": "Cette limite est la valeur par défaut de la plateforme. Elle s'applique à l'ensemble du projet, et non à chaque personne.",
   "settings.usage.noData": "Aucune utilisation facturée n’a encore été enregistrée pour cette période.",

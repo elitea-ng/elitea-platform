@@ -3481,6 +3481,7 @@
   "routes.settings.usage.title": "الاستخدام",
   "settings.usage.error": "فشل تحميل استخدام هذا المشروع.",
   "settings.usage.limit": "الحد",
+  "settings.usage.limitHidden": "هناك حد مُعيَّن. مقداره مرئي لمسؤولي المشروع.",
   "settings.usage.noCeiling": "ليس لهذا المشروع سقف إنفاق مفروض في هذه الفترة.",
   "settings.usage.platformDefaultLimit": "هذا الحد هو الافتراضي للمنصة. ويُحتسب على المشروع كله، لا على كل شخص.",
   "settings.usage.noData": "لم يُسجَّل أي استخدام مفوتر لهذه الفترة بعد.",

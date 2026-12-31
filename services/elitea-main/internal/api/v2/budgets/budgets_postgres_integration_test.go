@@ -973,7 +973,7 @@ VALUES ('budget', 'governance', $1, $2::jsonb, true)`, name, data); err != nil {
 
 func TestProjectBudgetReportsThePlatformDefaultWhenTheProjectHasNoRow(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
-	plantPlatformBudget(t, pool, "default", `{"budget":{"limit_usd":200,"period":"weekly","soft_alert_pct":50}}`)
+	plantPlatformBudget(t, pool, "default", `{"budget":{"limit_usd":200,"period":"weekly","soft_alert_pct":50,"nats_fail_mode":"fail_closed"}}`)
 	plantAccumulator(t, pool, "project", fmt.Sprint(budgetProjectID), budgetProjectID,
 		periodStart(), periodEnd(), "120.00")
 
@@ -981,6 +981,9 @@ func TestProjectBudgetReportsThePlatformDefaultWhenTheProjectHasNoRow(t *testing
 		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
+	// The gateway applies the fail mode of the rule to this project.
+	wantString(t, body, "nats_fail_mode", "fail_closed")
+	wantString(t, body, "budget_period", "monthly")
 	wantString(t, body, "limit_source", "governance_default")
 	wantNumber(t, body, "effective_limit", "200")
 	wantNumber(t, body, "remaining", "80")
@@ -1014,6 +1017,10 @@ func TestProjectBudgetReportsThePlatformDefaultWhenTheProjectHasNoRow(t *testing
 	requireStatus(t, member, http.StatusOK)
 	redacted := decodeMap(t, member)
 	wantString(t, redacted, "limit_source", "governance_default")
+	// What redaction keeps: the percentage and the warning, not the money.
+	wantNumber(t, redacted, "percent_used", "60.00")
+	wantBool(t, redacted, "warning_active", true)
+	wantBool(t, redacted, "can_see_amounts", false)
 	for _, field := range []string{"effective_limit", "remaining", "monthly_limit", "spend"} {
 		wantAbsent(t, redacted, field)
 	}

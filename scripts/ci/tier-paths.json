@@ -134,6 +134,7 @@
       "tier": "fast",
       "paths": [
         "services/elitea-main/**",
+        "testdata/governance/**",
         "services/elitea-scheduler/**",
         "apps/elitea-web/src/entities/notification/model/types.ts",
         "apps/elitea-mobile/src/features/notifications/notificationModel.ts",
@@ -257,6 +258,7 @@
       "tier": "fast",
       "paths": [
         "services/elitea-llm-gateway/**",
+        "testdata/governance/**",
         ".github/workflows/ci-gateway.yml",
         "scripts/ci/check-authn-refusal-signals.mjs",
         "scripts/ci/check-authn-refusal-signals.exemptions.json",
