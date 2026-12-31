@@ -22,6 +22,36 @@ const memberRole = "editor"
 
 const pageSize = 100
 
+// phases adds up the time the users' steps took, over all the workers, so a
+// run can say what its time went to (a long run is slow in one step, not in all).
+var phases struct {
+	signIn, personal, mint, conversations atomic.Int64 // nanoseconds
+	polls, users, conversationsMade       atomic.Int64
+}
+
+func resetPhases() {
+	for _, v := range []*atomic.Int64{&phases.signIn, &phases.personal, &phases.mint, &phases.conversations,
+		&phases.polls, &phases.users, &phases.conversationsMade} {
+		v.Store(0)
+	}
+}
+
+func phaseSummary() string {
+	users := phases.users.Load()
+	if users == 0 {
+		return "phases: no user signed in during this run"
+	}
+	ms := func(v *atomic.Int64, n int64) int64 {
+		if n == 0 {
+			return 0
+		}
+		return v.Load() / n / int64(time.Millisecond)
+	}
+	return fmt.Sprintf("phases per new user (average, summed over workers): sign-in %d ms, personal project %d ms (%.1f reads), token %d ms; conversations per user %d ms (%d ms each)",
+		ms(&phases.signIn, users), ms(&phases.personal, users), float64(phases.polls.Load())/float64(users), ms(&phases.mint, users),
+		ms(&phases.conversations, users), ms(&phases.conversations, phases.conversationsMade.Load()))
+}
+
 // counts reports what a run found and what it made, for the line it prints.
 type counts struct{ found, made atomic.Int64 }
 
@@ -36,6 +66,7 @@ func Run(ctx context.Context, cfg Config, out io.Writer) error {
 	started := time.Now()
 	plan := cfg.Plan()
 	resetTraffic()
+	resetPhases()
 
 	if err := checkDisposable(ctx, cfg); err != nil {
 		return err
@@ -88,6 +119,7 @@ func Run(ctx context.Context, cfg Config, out io.Writer) error {
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "users and conversations took %s\n", time.Since(usersStarted).Round(time.Second))
+	_, _ = fmt.Fprintf(out, "%s\n", phaseSummary())
 	if err := ensureMemberships(ctx, admin, manifest, out); err != nil {
 		_ = WriteManifest(cfg.ManifestPath, manifest)
 		return err
@@ -398,12 +430,18 @@ func seedUser(ctx context.Context, admin *client, cfg Config, plan Plan, m *Mani
 		if err != nil {
 			return entry, err
 		}
+		t0 := time.Now()
 		if entry.ID, err = signIn(ctx, session, entry.Email); err != nil {
 			return entry, err
 		}
+		phases.signIn.Add(int64(time.Since(t0)))
+		phases.users.Add(1)
+		t0 = time.Now()
 		if entry.PersonalProjectID, err = waitPersonalProject(ctx, session, cfg, m.Model.PublicProject); err != nil {
 			return entry, err
 		}
+		phases.personal.Add(int64(time.Since(t0)))
+		t0 = time.Now()
 		var minted struct {
 			Token string `json:"token"`
 		}
@@ -417,12 +455,18 @@ func seedUser(ctx context.Context, admin *client, cfg Config, plan Plan, m *Mani
 		if !strings.HasPrefix(minted.Token, "elitea_pat_") {
 			return entry, errors.New("the installation minted no token")
 		}
+		phases.mint.Add(int64(time.Since(t0)))
 		entry.Token = minted.Token
 		stats.made.Add(1)
 		api = admin.withBearer(entry.Token)
 	}
 	var err error
+	t0 := time.Now()
 	entry.Conversations, err = ensureConversations(ctx, api, plan, i, entry.PersonalProjectID, conversations)
+	phases.conversations.Add(int64(time.Since(t0)))
+	if !reuse {
+		phases.conversationsMade.Add(int64(plan.ConversationsPerUser))
+	}
 	return entry, err
 }
 
@@ -439,6 +483,7 @@ func waitPersonalProject(ctx context.Context, c *client, cfg Config, publicProje
 		var author struct {
 			PersonalProjectID string `json:"personal_project_id"`
 		}
+		phases.polls.Add(1)
 		if err := c.do(ctx, http.MethodGet, "/api/v2/social/author/", nil, &author); err != nil {
 			return "", fmt.Errorf("read the author: %w", err)
 		}
