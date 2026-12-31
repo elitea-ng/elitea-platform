@@ -1284,7 +1284,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
     /// is dropped and the terminal is delivered. Any other failure to send the
     /// text leaves a frame whose delivery is unknown, and the terminal cannot
     /// be bound safely behind it.
-    async fn settle_held_before_terminal(
+    pub(super) async fn settle_held_before_terminal(
         &mut self,
         verified: &VerifiedAgentCommand,
     ) -> Result<(), FreshAgentTerminalError> {
