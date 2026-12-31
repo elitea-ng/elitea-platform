@@ -1,4 +1,3 @@
-import { parseObjectId } from '@elitea/client-core/ids';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -18,17 +17,13 @@ import { EntityListSidebar, ListSelectionSection, pageBodySx, pageSx, useListSea
 import { usePermissionSet } from '@/widgets/sidebar';
 
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
+// Cross-page import (#901 precedent): one rule for the "Forked from" link of agents and of pipelines.
+import { useForkSourceLinks, type ForkedFromLink } from '@/pages/agents/lib/useForkSourceLinks';
 import { PipelineListPanel, type PipelineListRow } from './ui/PipelineListPanel';
 
 
-function forkedFromId(application: Application): string | undefined {
-  if (!application.is_forked) return undefined;
-  const parentEntityId = application.meta?.['parent_entity_id'];
-  return parseObjectId(parentEntityId) ?? undefined;
-}
-
-function toRow(application: Application, onSelectForkedFrom: (id: string) => void): PipelineListRow {
-  const forkedFrom = forkedFromId(application);
+function toRow(application: Application, forkedFromOf: (application: Application) => ForkedFromLink | undefined): PipelineListRow {
+  const forkedFrom = forkedFromOf(application);
   const badge = workshopList.statusBadge(application.status);
   return {
     id: application.id,
@@ -41,7 +36,7 @@ function toRow(application: Application, onSelectForkedFrom: (id: string) => voi
     tags: application.tags ?? [],
     createdAt: application.created_at,
     ...(badge === undefined ? {} : { badge }),
-    ...(forkedFrom === undefined ? {} : { forkedFrom: { onClick: () => onSelectForkedFrom(forkedFrom) } }),
+    ...(forkedFrom === undefined ? {} : { forkedFrom }),
   };
 }
 
@@ -114,6 +109,7 @@ export function PipelinesWorkshop(): ReactNode {
   const facets = useMemo(() => workshopList.facets(list.wire?.facets), [list.wire]);
   const copy = emptyCopy(list.filtered);
   const open = (id: string): void => void navigate({ to: '/pipelines/$tab/$agentId', params: { tab: 'all', agentId: id } });
+  const forkedFromOf = useForkSourceLinks(projectId, 'pipelines');
   const newAction = permissions.has(PERMISSIONS.applications.create)
     ? { label: t('pages.pipelines.pipelines.create', 'New pipeline'), testId: 'pipelines-create', onClick: () => void navigate({ to: '/pipelines/create' }) }
     : undefined;
@@ -183,7 +179,7 @@ export function PipelinesWorkshop(): ReactNode {
             permissions={permissions}
           >
             <PipelineListPanel
-              rows={ordered.rows.map((application) => toRow(application, open))}
+              rows={ordered.rows.map((application) => toRow(application, forkedFromOf))}
               isLoading={list.isLoading}
               isError={list.isError}
               errorMessage={t('pages.pipelines.privateList.error', 'Failed to load pipelines.')}
