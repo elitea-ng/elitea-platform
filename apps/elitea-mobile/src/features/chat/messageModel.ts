@@ -1,6 +1,6 @@
 import { identity } from '@/config/identity';
 import type { components } from '@/api/generated/elitea.gen';
-import { budgetRefusalText, budgetScopeOf } from '@/features/usage/budgetRefusal';
+import { budgetRefusalText, budgetScopeOf, providerQuotaText } from '@/features/usage/budgetRefusal';
 import { parseServerTime } from '@/lib/time';
 import { classifyMessage, participantKindOf, type MessageClass } from '@elitea/client-core/conversation';
 import type { BlockedNotice, CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/stream';
@@ -269,6 +269,8 @@ function groupError(group: Record<string, unknown>): string | null {
   if (meta?.is_error !== true) return null;
   const budget = budgetScopeOf(meta.error_code);
   if (budget !== null) return budgetRefusalText(budget);
+  const providerQuota = providerQuotaText(meta.error_code);
+  if (providerQuota !== null) return providerQuota;
   const reason = typeof meta.error === 'string' ? meta.error.trim() : '';
   return reason !== '' ? reason.slice(0, 500) : 'This answer failed.';
 }

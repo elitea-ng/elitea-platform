@@ -42,7 +42,7 @@ func TestFailureNoticeCodeTable(t *testing.T) {
 			}
 		}
 	}
-	for _, code := range []string{"INTERNAL", "AUTHORIZATION_FAILED", "MODEL_REQUEST_REJECTED", "MODEL_UNAVAILABLE", "CANCELLED", "RESOURCE_EXHAUSTED", ""} {
+	for _, code := range []string{"INTERNAL", "AUTHORIZATION_FAILED", "MODEL_REQUEST_REJECTED", "MODEL_UNAVAILABLE", "CANCELLED", "RESOURCE_EXHAUSTED", FailureCodeModelProviderQuotaRefused, ""} {
 		if notice := FailureBlockedNotice(code, true); notice != nil {
 			t.Errorf("%s has a notice: %+v", code, notice)
 		}

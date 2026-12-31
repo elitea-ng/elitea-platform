@@ -18,6 +18,9 @@ pub(super) fn gateway_refusal_hint(code: &str) -> &'static str {
         | "model_gateway.project_budget_exhausted" => {
             "the budget for model calls is used up; ask an administrator to raise it"
         }
+        "model_gateway.provider_quota_refused" => {
+            "the model provider refused the request because of its own quota or billing; ask an administrator to check the provider account"
+        }
         "model_gateway.rejected" => {
             "the model does not exist for this project or did not accept the request; check the model chosen in the toolkit settings"
         }
@@ -54,6 +57,7 @@ mod tests {
             "model_gateway.forbidden",
             "model_gateway.unauthorized",
             "model_gateway.budget_exhausted",
+            "model_gateway.provider_quota_refused",
             "model_gateway.rejected",
         ];
         let hints: std::collections::BTreeSet<_> = known

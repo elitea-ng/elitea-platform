@@ -1714,6 +1714,10 @@ async fn native_budget_refusal_names_the_refusing_scope() {
             &br#"{"error":{"type":"budget_exceeded","code":"insufficient_quota","message":"secret"}}"#[..],
             "model_gateway.budget_exhausted",
         ),
+        (
+            &br#"{"error":{"type":"budget_exceeded","code":"insufficient_quota","scope":"provider","message":"secret"}}"#[..],
+            "model_gateway.provider_quota_refused",
+        ),
     ] {
         let response = Response::builder()
             .status(StatusCode::PAYMENT_REQUIRED)
