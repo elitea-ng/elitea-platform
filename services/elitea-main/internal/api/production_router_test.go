@@ -2406,6 +2406,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/elitea_core/connector_requests/prompt_lib/{projectID}/{requestID}/submit",
 		"POST /api/v2/elitea_core/connector_requests/prompt_lib/{projectID}/{requestID}/withdraw",
 		"POST /api/v2/elitea_core/conversation_fork/prompt_lib/{projectID}/{conversationID}",
+		"POST /api/v2/elitea_core/conversation_import/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/conversation_name/prompt_lib/{projectID}/{conversationID}",
 		"POST /api/v2/elitea_core/conversation_skills/prompt_lib/{projectID}/{conversationID}",
 		"POST /api/v2/elitea_core/conversations/prompt_lib/{projectID}",

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -102,6 +103,27 @@ FROM (
 WHERE j.execution_id = $1 AND j.generation = $2`,
 		executionID, generation, streamID, messageID); err != nil {
 		return fmt.Errorf("record the continued run's start: %w", err)
+	}
+	return nil
+}
+
+// recordNestedAgents records the saved agents a run holds as sub-agents
+// (elitea_runtime.execution_nested_agents, shared 0460), in the transaction
+// that admits the run or its launch, so that stopping one of these agents
+// stops the run in flight. It writes nothing for an empty list.
+func recordNestedAgents(
+	ctx context.Context, tx sqlExecutor, executionID string, generation int64,
+	projectID objectids.ProjectID, applications []objectids.ApplicationID,
+) error {
+	if len(applications) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_nested_agents (execution_id, generation, project_id, application_id)
+SELECT $1, $2, $3::uuid, unnest($4::uuid[])
+ON CONFLICT DO NOTHING`,
+		executionID, generation, projectID, objectids.PGs(applications)); err != nil {
+		return fmt.Errorf("record the run's sub-agents: %w", err)
 	}
 	return nil
 }
