@@ -311,13 +311,13 @@ async fn a_refused_request_names_the_missing_permission() {
         ),
         (
             "move_message",
-            json!({"message_id": "M1", "destination_folder": "archive"}),
+            json!({"message_id": "M1", "subject": "s", "destination_folder": "archive"}),
             1,
             "Mail.ReadWrite",
         ),
         (
             "delete_message",
-            json!({"message_id": "M1"}),
+            json!({"message_id": "M1", "subject": "s"}),
             1,
             "Mail.ReadWrite",
         ),
@@ -412,7 +412,11 @@ async fn a_hostile_body_is_returned_as_plain_data() {
 async fn an_id_that_could_change_the_address_is_refused_before_any_request() {
     for id in ["../users", "a/b", "a?x=1", "a b", "", "a%2Fb"] {
         for tool in ["get_message", "delete_message", "mark_as_read"] {
-            let (answer, graph) = call(Vec::new(), tool, json!({"message_id": id})).await;
+            let mut arguments = json!({"message_id": id});
+            if tool == "delete_message" {
+                arguments["subject"] = json!("s");
+            }
+            let (answer, graph) = call(Vec::new(), tool, arguments).await;
             assert_eq!(
                 answer.expect_err(id).category,
                 ErrorCategory::InvalidInput,
@@ -826,6 +830,14 @@ fn draft() -> (u16, Value) {
     )
 }
 
+/// The message a change names: from a@example.test to me@example.test.
+fn original() -> (u16, Value) {
+    (
+        200,
+        message("M1", "2026-09-23T10:00:00Z", "a@example.test", true),
+    )
+}
+
 #[tokio::test]
 async fn a_mail_is_made_as_a_draft_and_sent() {
     let (answer, graph) = call(
@@ -1014,31 +1026,29 @@ async fn an_address_that_is_not_one_is_refused_and_not_repeated() {
 async fn a_reply_goes_to_the_sender_or_to_all() {
     for (reply_all, action) in [(false, "createReply"), (true, "createReplyAll")] {
         let (answer, graph) = call(
-            vec![draft(), (202, Value::Null)],
+            vec![original(), draft(), (202, Value::Null)],
             "reply_to_message",
-            json!({"message_id": "M1", "body": "Thanks", "reply_all": reply_all}),
+            json!({"message_id": "M1", "subject": "Subject M1", "to": ["A@example.test"],
+                "body": "Thanks", "reply_all": reply_all}),
         )
         .await;
         assert_eq!(answer.expect("sent")["in_reply_to"], "M1");
-        assert_eq!(graph.calls()[0], format!("POST /messages/M1/{action}"));
+        assert_eq!(graph.calls()[1], format!("POST /messages/M1/{action}"));
         assert_eq!(
-            graph.seen()[0].body,
+            graph.seen()[1].body,
             json!({"comment": "Thanks\n\nGenerated with Elitea AI"})
         );
     }
     let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let (answer, graph) = call(
         vec![
+            original(),
             graph_error(403, "ErrorAccessDenied"),
-            (
-                200,
-                message("M1", "2026-09-23T10:00:00Z", "a@example.test", true),
-            ),
             (202, Value::Null),
             page(&[json!({"id": "S1", "sentDateTime": now, "toRecipients": []})]),
         ],
         "reply_to_message",
-        json!({"message_id": "M1", "body": "Thanks"}),
+        json!({"message_id": "M1", "subject": "Subject M1", "to": ["a@example.test"], "body": "Thanks"}),
     )
     .await;
     assert_eq!(answer.expect("sent")["message_id"], "S1");
@@ -1058,34 +1068,240 @@ async fn a_message_is_marked_moved_and_deleted() {
     assert_eq!(graph.seen()[0].body, json!({"isRead": false}));
 
     let (answer, graph) = call(
-        vec![(201, json!({"id": "M1", "subject": "Plan"}))],
+        vec![
+            original(),
+            page(&[folder("F2", "Projects", 0, 0)]),
+            place("BIN", "ROOT"),
+            place("ROOT", "TOP"),
+            place("F2", "ROOT"),
+            (201, json!({"id": "M1", "subject": "Subject M1"})),
+        ],
         "move_message",
-        json!({"message_id": "M1", "destination_folder": "Archive"}),
+        json!({"message_id": "M1", "subject": "Subject M1", "destination_folder": "Projects"}),
     )
     .await;
-    assert_eq!(answer.expect("moved")["subject"], "Plan");
-    assert_eq!(graph.seen()[0].body, json!({"destinationId": "archive"}));
+    assert_eq!(answer.expect("moved")["subject"], "Subject M1");
+    assert_eq!(graph.seen()[5].body, json!({"destinationId": "F2"}));
 
     let (answer, graph) = call(
-        vec![(201, json!({"id": "M1"}))],
+        vec![original(), (201, json!({"id": "M1"}))],
         "delete_message",
-        json!({"message_id": "M1"}),
+        json!({"message_id": "M1", "subject": "RE: subject m1"}),
     )
     .await;
     assert_eq!(answer.expect("deleted"), "Message moved to Deleted Items");
     assert_eq!(
-        graph.seen()[0].body,
+        graph.seen()[1].body,
         json!({"destinationId": "deleteditems"})
     );
 
     let (answer, graph) = call(
-        vec![(204, Value::Null)],
+        vec![original(), (204, Value::Null)],
         "delete_message",
-        json!({"message_id": "M1", "permanent": true}),
+        json!({"message_id": "M1", "subject": "Subject M1", "permanent": true}),
     )
     .await;
     assert_eq!(answer.expect("deleted"), "Message permanently deleted");
-    assert_eq!(graph.calls(), ["DELETE /messages/M1"]);
+    assert_eq!(graph.calls(), ["GET /messages/M1", "DELETE /messages/M1"]);
+}
+
+/// Where a folder is, as the family asks for it.
+fn place(id: &str, parent: &str) -> (u16, Value) {
+    (
+        200,
+        json!({"id": id, "displayName": id, "parentFolderId": parent}),
+    )
+}
+
+/// A move does not ask the person, so it must not be a delete by another name.
+#[tokio::test]
+async fn a_move_to_deleted_items_is_refused_however_the_folder_is_named() {
+    let bin = "B".repeat(48);
+    let hidden = "C".repeat(48);
+    let known = || vec![place(&bin, "ROOT"), place("ROOT", "TOP")];
+    let localized = folder(&bin, "Gelöschte Elemente", 1, 0);
+    for (destination, replies, sentence) in [
+        ("deleteditems", vec![], "delete_message"),
+        (" DeletedItems ", vec![], "delete_message"),
+        (
+            "Gelöschte Elemente",
+            [
+                vec![page(std::slice::from_ref(&localized))],
+                known(),
+                vec![place(&bin, "ROOT")],
+            ]
+            .concat(),
+            "delete_message",
+        ),
+        (
+            bin.as_str(),
+            [known(), vec![place(&bin, "ROOT")]].concat(),
+            "delete_message",
+        ),
+        (
+            "Gelöschte Elemente/Old/Older",
+            [
+                vec![
+                    page(std::slice::from_ref(&localized)),
+                    page(&[folder("F8", "Old", 1, 0)]),
+                    page(&[folder("F9", "Older", 0, 0)]),
+                ],
+                known(),
+                vec![place("F9", "F8"), place("F8", &bin)],
+            ]
+            .concat(),
+            "delete_message",
+        ),
+        // The recoverable items are not below the root of the mail folders.
+        (
+            hidden.as_str(),
+            [
+                known(),
+                vec![
+                    place(&hidden, "RECOVERABLE"),
+                    place("RECOVERABLE", "TOP"),
+                    (200, json!({"id": "TOP", "displayName": "Top"})),
+                ],
+            ]
+            .concat(),
+            "nothing was moved",
+        ),
+    ] {
+        let requests = 1 + replies.len();
+        let (answer, graph) = call(
+            [vec![original()], replies].concat(),
+            "move_message",
+            json!({"message_id": "M1", "subject": "Subject M1", "destination_folder": destination}),
+        )
+        .await;
+        let error = answer.expect_err(destination);
+        assert_eq!(error.category, ErrorCategory::InvalidInput);
+        assert!(error.message.contains(sentence), "{}", error.message);
+        assert_eq!(graph.seen().len(), requests, "{destination}");
+        assert!(graph.calls().iter().all(|call| call.starts_with("GET ")));
+    }
+}
+
+/// The person approves what the call names, so a wrong pair of id and subject
+/// changes nothing and gives the real subject.
+#[tokio::test]
+async fn a_change_of_another_message_than_the_named_one_is_refused() {
+    for (tool, more) in [
+        ("delete_message", json!({})),
+        ("delete_message", json!({"permanent": true})),
+        ("move_message", json!({"destination_folder": "Archive"})),
+        (
+            "reply_to_message",
+            json!({"body": "Thanks", "to": ["a@example.test"]}),
+        ),
+    ] {
+        let mut arguments = more;
+        arguments["message_id"] = json!("M1");
+        arguments["subject"] = json!("Newsletter");
+        let (answer, graph) = call(vec![original()], tool, arguments.clone()).await;
+        let error = answer.expect_err(tool);
+        assert_eq!(error.category, ErrorCategory::InvalidInput);
+        assert!(
+            error.message.contains("\"Subject M1\""),
+            "{}",
+            error.message
+        );
+        assert_eq!(graph.calls(), ["GET /messages/M1"], "{tool}");
+
+        arguments
+            .as_object_mut()
+            .expect("arguments")
+            .remove("subject");
+        let (answer, graph) = call(Vec::new(), tool, arguments).await;
+        assert!(
+            answer
+                .expect_err(tool)
+                .message
+                .contains("subject is required")
+        );
+        assert!(graph.seen().is_empty());
+    }
+}
+
+/// `to` is what the person reads: nobody else gets the reply.
+#[tokio::test]
+async fn a_reply_to_other_people_than_the_named_ones_is_refused() {
+    let mut team = original().1;
+    team["replyTo"] = json!([person("desk@example.test")]);
+    team["ccRecipients"] = json!([person("b@example.test")]);
+    for (to, reply_all) in [
+        (json!(["a@example.test"]), false),
+        (json!(["desk@example.test", "b@example.test"]), false),
+        (json!(["desk@example.test"]), true),
+        (json!(["desk@example.test", "x@example.test"]), true),
+    ] {
+        let (answer, graph) = call(
+            vec![(200, team.clone())],
+            "reply_to_message",
+            json!({"message_id": "M1", "subject": "Subject M1", "to": to, "body": "Hi",
+                "reply_all": reply_all}),
+        )
+        .await;
+        let error = answer.expect_err("other people");
+        assert!(
+            error.message.contains("desk@example.test"),
+            "{}",
+            error.message
+        );
+        assert_eq!(error.message.contains("b@example.test"), reply_all);
+        assert_eq!(graph.calls(), ["GET /messages/M1"]);
+    }
+
+    // One address of a reply to all can be the person's own. The draft shows
+    // that it is somebody else: it is removed and nothing is sent.
+    let mut reply = draft().1;
+    reply["toRecipients"] = json!([person("desk@example.test")]);
+    reply["ccRecipients"] = json!([person("b@example.test")]);
+    let ask = |to: Value| {
+        json!({"message_id": "M1", "subject": "Subject M1", "to": to, "body": "Hi",
+            "reply_all": true})
+    };
+    let (answer, graph) = call(
+        vec![
+            (200, team.clone()),
+            (201, reply.clone()),
+            (204, Value::Null),
+        ],
+        "reply_to_message",
+        ask(json!(["desk@example.test", "me@example.test"])),
+    )
+    .await;
+    let error = answer.expect_err("somebody is not named");
+    assert!(
+        error.message.contains("b@example.test, desk@example.test"),
+        "{}",
+        error.message
+    );
+    assert_eq!(graph.calls()[2], "DELETE /messages/D1");
+
+    // The list of that failure is accepted.
+    let (answer, _) = call(
+        vec![(200, team.clone()), (201, reply), (202, Value::Null)],
+        "reply_to_message",
+        ask(json!(["desk@example.test", "b@example.test"])),
+    )
+    .await;
+    assert_eq!(answer.expect("sent")["status"], "sent");
+
+    // Without a draft nothing shows who is left out: everybody is named.
+    let (answer, graph) = call(
+        vec![(200, team), graph_error(403, "ErrorAccessDenied")],
+        "reply_to_message",
+        ask(json!(["desk@example.test", "b@example.test"])),
+    )
+    .await;
+    assert!(
+        answer
+            .expect_err("not sent")
+            .message
+            .contains("me@example.test")
+    );
+    assert_eq!(graph.seen().len(), 2);
 }
 
 /// The token of the claim is the one under the credential's own key.

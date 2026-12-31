@@ -90,10 +90,16 @@
           "description": "If True, permanently delete (cannot be undone). If False, move to Deleted Items. Example: False unless the user explicitly asks to erase it",
           "title": "Permanent",
           "type": "boolean"
+        },
+        "subject": {
+          "description": "Subject of the message with message_id, as the other tools returned it. It is shown to the person who approves the call and must match the message. For a message without a subject: '(no subject)'",
+          "title": "Subject",
+          "type": "string"
         }
       },
       "required": [
-        "message_id"
+        "message_id",
+        "subject"
       ],
       "title": "DeleteMessage",
       "type": "object"
@@ -528,10 +534,16 @@
           "description": "The unique identifier of the message to move (id from list_messages). Example: 'AAMkAGI2...'",
           "title": "Message Id",
           "type": "string"
+        },
+        "subject": {
+          "description": "Subject of the message with message_id, as the other tools returned it. It is shown to the person who approves the call and must match the message. For a message without a subject: '(no subject)'",
+          "title": "Subject",
+          "type": "string"
         }
       },
       "required": [
         "message_id",
+        "subject",
         "destination_folder"
       ],
       "title": "MoveMessage",
@@ -554,10 +566,25 @@
           "description": "Reply to all recipients (To and Cc) instead of only the sender. Example: True for a team thread",
           "title": "Reply All",
           "type": "boolean"
+        },
+        "subject": {
+          "description": "Subject of the message with message_id, as the other tools returned it. It is shown to the person who approves the call and must match the message. For a message without a subject: '(no subject)'",
+          "title": "Subject",
+          "type": "string"
+        },
+        "to": {
+          "description": "The people who get the reply: the reply address of the message or else its sender; with reply_all also its To and Cc, without the user's own address. They are shown to the person who approves the call and must match the message. For more than 20 people, give the number for each domain. Examples: ['ann@example.com'], ['18 at example.com', '4 at example.org']",
+          "items": {
+            "type": "string"
+          },
+          "title": "To",
+          "type": "array"
         }
       },
       "required": [
         "message_id",
+        "subject",
+        "to",
         "body"
       ],
       "title": "ReplyToMessage",

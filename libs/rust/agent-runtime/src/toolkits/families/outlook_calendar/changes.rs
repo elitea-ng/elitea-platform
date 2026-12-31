@@ -6,13 +6,14 @@ use reqwest::Method;
 use ring::rand::{SecureRandom as _, SystemRandom};
 use serde_json::{Map, Value, json};
 
-use super::reads::{Calendar, attendees_of, format_event};
+use super::reads::{Calendar, Span, attendees_of, format_event, is_all_day};
 use super::times::{Period, Zone};
 use crate::toolkits::families::microsoft_delegated::arguments::Arguments;
 use crate::toolkits::families::microsoft_delegated::config::is_address;
 use crate::toolkits::families::microsoft_delegated::graph::{
     address_text, field, item_id, parse_local, when_unclear,
 };
+use crate::toolkits::families::microsoft_delegated::named::check_title;
 use crate::toolkits::families::microsoft_delegated::toolset::Failure;
 use crate::toolkits::families::microsoft_graph_common::GraphError;
 
@@ -180,7 +181,14 @@ impl Calendar {
             ));
         }
 
-        let event = self.event_to_change(id).await?;
+        let event = self
+            .named_event(
+                arguments,
+                "id,subject,start,end,isOrganizer,isAllDay,isOnlineMeeting,attendees",
+            )
+            .await?;
+        only_as_organizer(&event)?;
+        check_start(arguments, &event, &zone)?;
         if body.get("body").is_some() && event.get("isOnlineMeeting") == Some(&json!(true)) {
             return Err(Failure::Input(
                 "the event has an online meeting, and the link to join is a part of its text: a new text would remove it. Change the text in Outlook".to_owned(),
@@ -209,28 +217,30 @@ impl Calendar {
         Ok(changed("updated", &updated, &zone))
     }
 
-    /// The event as it is. Only its organizer can change it for everyone: a
-    /// change of an attendee's copy would look done and reach nobody.
-    async fn event_to_change(&self, id: &str) -> Result<Value, Failure> {
-        let url = self.graph.url(
-            &["events", id],
-            &[(
-                "$select",
-                "id,isOrganizer,isAllDay,isOnlineMeeting,attendees",
-            )],
-        )?;
+    /// The event a call names with its id and its title. The person who
+    /// approves the call reads the title, so it must be the real one.
+    async fn named_event(&self, arguments: &Arguments, fields: &str) -> Result<Value, Failure> {
+        let id = item_id("event_id", arguments.required("event_id")?)?;
+        let title = arguments.required("event_title")?;
+        let url = self.graph.url(&["events", id], &[("$select", fields)])?;
         let event = Value::Object(self.graph.get(url, &[], WRITE).await?);
-        if event.get("isOrganizer") == Some(&json!(false)) {
-            return Err(Failure::Input(
-                "only the organizer can change this event. Use respond_to_event to answer the invitation".to_owned(),
-            ));
-        }
+        check_title(
+            "event_title",
+            title,
+            "event",
+            event.get("subject").and_then(Value::as_str),
+        )?;
         Ok(event)
     }
 
     pub(super) async fn respond_to_event(&self, arguments: &Arguments) -> Result<Value, Failure> {
         let id = item_id("event_id", arguments.required("event_id")?)?;
         let response = arguments.required("response")?;
+        let zone = self.zone(arguments)?;
+        let event = self
+            .named_event(arguments, "id,subject,start,end,isAllDay")
+            .await?;
+        check_start(arguments, &event, &zone)?;
         let action = match response {
             "accept" => "accept",
             "tentative" => "tentativelyAccept",
@@ -248,11 +258,54 @@ impl Calendar {
 
     pub(super) async fn cancel_event(&self, arguments: &Arguments) -> Result<Value, Failure> {
         let id = item_id("event_id", arguments.required("event_id")?)?;
+        let zone = self.zone(arguments)?;
+        let event = self
+            .named_event(arguments, "id,subject,start,end,isAllDay,isOrganizer")
+            .await?;
+        only_as_organizer(&event)?;
+        check_start(arguments, &event, &zone)?;
         let body = json!({"comment": arguments.text("comment").unwrap_or_default()});
         self.change(Method::POST, &["events", id, "cancel"], Some(body))
             .await?;
         Ok(json!({"status": "cancelled", "event_id": id}))
     }
+}
+
+/// Only the organizer can change an event for everyone: a change of an
+/// attendee's copy would look done and reach nobody.
+fn only_as_organizer(event: &Value) -> Result<(), Failure> {
+    if event.get("isOrganizer") == Some(&json!(false)) {
+        return Err(Failure::Input(
+            "only the organizer can change this event. Use respond_to_event to answer the invitation".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Refuse when `event_start` is not the start of the event: every occurrence
+/// of a repeating event has the same title.
+fn check_start(arguments: &Arguments, event: &Value, zone: &Zone) -> Result<(), Failure> {
+    let given = arguments.required("event_start")?.trim();
+    let start = Span::of(event)
+        .ok_or_else(|| Failure::Input("the event has no start that can be read".to_owned()))?
+        .start;
+    let (same, shown) = if is_all_day(event) {
+        // A date, whatever the zone.
+        let date = match parse_local(given) {
+            Some(time) => time.date(),
+            None => zone.local(zone.read("event_start", given)?).date(),
+        };
+        (date == start.date(), start.date().to_string())
+    } else {
+        let start = start.and_utc();
+        (zone.read("event_start", given)? == start, zone.text(start))
+    };
+    if same {
+        return Ok(());
+    }
+    Err(Failure::Input(format!(
+        "event_start is not the start of this event, so nothing was changed. The event starts at {shown}. If that is the event the person means, call again with this event_start"
+    )))
 }
 
 fn zone_refused(error: &GraphError) -> bool {

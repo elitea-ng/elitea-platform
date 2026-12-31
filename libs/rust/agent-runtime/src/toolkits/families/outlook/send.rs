@@ -4,6 +4,7 @@
 //! that later finds its replies. An account that may send but not write
 //! drafts sends directly, and the copy is looked up in Sent Items.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -17,6 +18,9 @@ use crate::toolkits::families::microsoft_delegated::graph::{
     address_text, field, instant_text, is_id, item_id, may_have_happened, odata_text,
     parse_instant, when_unclear,
 };
+use crate::toolkits::families::microsoft_delegated::named::{
+    People, addresses, check_title, compare_people, wrong_people,
+};
 use crate::toolkits::families::microsoft_delegated::toolset::Failure;
 use crate::toolkits::families::microsoft_graph_common::{GraphError, GraphErrorKind};
 
@@ -25,12 +29,15 @@ const SEND: &str = "Mail.Send";
 /// The limit Exchange Online puts on one message.
 const MAX_RECIPIENTS: usize = 500;
 const SENT_FIELDS: &str = "id,conversationId,internetMessageId,subject,toRecipients,sentDateTime";
+const NAME_FIELDS: &str = "id,subject";
+const REPLY_FIELDS: &str = "id,conversationId,subject,from,replyTo,toRecipients,ccRecipients";
 /// The copy in Sent Items appears a little after the mail is sent.
 const LOOKUP_DELAYS: [Duration; 3] = [
     Duration::from_secs(1),
     Duration::from_secs(2),
     Duration::from_secs(4),
 ];
+const OTHER_PEOPLE: &str = "Microsoft would send this reply to other people than the message names, so nothing was sent. Use send_mail and name the people";
 const NO_COPY_NOTE: &str = "The message was sent, but its Sent Items copy was not found yet, so message_id / conversation_id are unavailable. Do not resend.";
 const MAYBE_SENT: &str = "Microsoft gave no clear answer: the message may have been sent. Do not send it again; ask the person to look in Sent Items first";
 const MAYBE_A_DRAFT: &str = "Microsoft gave no clear answer. The message was not sent, but a draft of it may be in Drafts. Do not repeat the call; tell the person";
@@ -49,8 +56,44 @@ impl Mail {
             .await
     }
 
+    /// The message a call names with its id and its subject. The person who
+    /// approves the call reads the subject, so it must be the real one.
+    async fn named_message<'a>(
+        &self,
+        arguments: &'a Arguments,
+        fields: &str,
+        needed: &str,
+    ) -> Result<(&'a str, Value), Failure> {
+        let id = item_id("message_id", arguments.required("message_id")?)?;
+        let subject = arguments.required("subject")?;
+        let url = self.graph.url(&["messages", id], &[("$select", fields)])?;
+        let message = Value::Object(self.graph.get(url, &[], needed).await?);
+        check_title(
+            "subject",
+            subject,
+            "message",
+            message.get("subject").and_then(Value::as_str),
+        )?;
+        Ok((id, message))
+    }
+
+    async fn remove_draft(&self, id: &str) {
+        if let Ok(url) = self.graph.url(&["messages", id], &[])
+            && self
+                .graph
+                .change(Method::DELETE, url, &[], None, WRITE)
+                .await
+                .is_err()
+        {
+            tracing::warn!(
+                code = "draft_not_removed",
+                "outlook: an unsent draft was left in the mailbox"
+            );
+        }
+    }
+
     /// Send a draft, and remove it when Graph refuses to send it.
-    async fn send_draft(&self, draft: &Map<String, Value>) -> Result<(), Failure> {
+    async fn send_draft(&self, draft: &Value) -> Result<(), Failure> {
         let id = draft
             .get("id")
             .and_then(Value::as_str)
@@ -74,18 +117,7 @@ impl Mail {
                 "the draft is no longer there. {MAYBE_SENT}"
             )));
         }
-        if let Ok(url) = self.graph.url(&["messages", id], &[])
-            && self
-                .graph
-                .change(Method::DELETE, url, &[], None, WRITE)
-                .await
-                .is_err()
-        {
-            tracing::warn!(
-                code = "draft_not_removed",
-                "outlook: an unsent draft was left in the mailbox"
-            );
-        }
+        self.remove_draft(id).await;
         Err(failure)
     }
 
@@ -180,8 +212,9 @@ impl Mail {
         }
         match self.post(&["messages"], Some(message.clone()), WRITE).await {
             Ok(draft) => {
+                let draft = Value::Object(draft);
                 self.send_draft(&draft).await?;
-                Ok(Value::Object(sent_result(Some(&Value::Object(draft)), &to)))
+                Ok(Value::Object(sent_result(Some(&draft), &to)))
             }
             Err(failure) if failure.graph_kind() == Some(GraphErrorKind::Forbidden) => {
                 let started = search_start();
@@ -199,10 +232,45 @@ impl Mail {
         }
     }
 
+    /// Who gets a reply: the reply address of the message, else its sender,
+    /// and with `reply_all` its To and Cc. The address of the account itself
+    /// is left out when it is known.
+    fn reply_people(&self, original: &Value, reply_all: bool) -> BTreeSet<String> {
+        let mut people = addresses(original.get("replyTo"));
+        if people.is_empty() {
+            let sender = address_text(original.get("from")).to_lowercase();
+            people.extend((!sender.is_empty()).then_some(sender));
+        }
+        if reply_all {
+            let mut others = addresses(original.get("toRecipients"));
+            others.extend(addresses(original.get("ccRecipients")));
+            if let Some(mailbox) = self.graph.mailbox() {
+                others.remove(&mailbox.to_lowercase());
+            }
+            people.extend(others);
+        }
+        people
+    }
+
     pub(super) async fn reply_to_message(&self, arguments: &Arguments) -> Result<Value, Failure> {
-        let id = item_id("message_id", arguments.required("message_id")?)?;
+        let reply_all = arguments.flag("reply_all");
+        let given = arguments.list("to");
+        if given.is_empty() {
+            return Err(Failure::Input(
+                "to must name the people who get the reply".to_owned(),
+            ));
+        }
+        let (id, original) = self.named_message(arguments, REPLY_FIELDS, READ).await?;
+        let people = self.reply_people(&original, reply_all);
+        // Graph leaves the person out of a reply to all, and only the draft
+        // shows which address that is.
+        let not_named = match compare_people(&given, &people) {
+            People::Same => BTreeSet::new(),
+            People::Without(rest) if reply_all && rest.len() == 1 => rest,
+            People::Without(_) | People::Others => return Err(wrong_people("to", &people)),
+        };
         let comment = json!({"comment": arguments.text("body").unwrap_or_default()});
-        let (draft_action, direct_action) = if arguments.flag("reply_all") {
+        let (draft_action, direct_action) = if reply_all {
             ("createReplyAll", "replyAll")
         } else {
             ("createReply", "reply")
@@ -216,11 +284,32 @@ impl Mail {
             .await
         {
             Ok(draft) => {
+                let draft = Value::Object(draft);
+                let reached = all_recipients(&draft);
+                if reached
+                    .iter()
+                    .any(|address| not_named.contains(address) || !people.contains(address))
+                {
+                    if let Some(id) = draft
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|id| is_id(id))
+                    {
+                        self.remove_draft(id).await;
+                    }
+                    return Err(if reached.is_subset(&people) {
+                        wrong_people("to", &reached)
+                    } else {
+                        Failure::Input(OTHER_PEOPLE.to_owned())
+                    });
+                }
                 self.send_draft(&draft).await?;
-                sent_result(Some(&Value::Object(draft)), &[])
+                sent_result(Some(&draft), &[])
             }
             Err(failure) if failure.graph_kind() == Some(GraphErrorKind::Forbidden) => {
-                let original = self.message_reference("message_id", id, "").await?;
+                if !not_named.is_empty() {
+                    return Err(wrong_people("to", &people));
+                }
                 let started = search_start();
                 self.post(&["messages", id, direct_action], Some(comment), SEND)
                     .await
@@ -269,14 +358,15 @@ impl Mail {
     }
 
     pub(super) async fn move_message(&self, arguments: &Arguments) -> Result<Value, Failure> {
-        let id = item_id("message_id", arguments.required("message_id")?)?;
         let destination = arguments.required("destination_folder")?;
         if is_all_folders(destination) {
             return Err(Failure::Input(
                 "destination_folder must name one folder".to_owned(),
             ));
         }
+        let (id, _) = self.named_message(arguments, NAME_FIELDS, WRITE).await?;
         let folder = self.resolve_folder(destination).await?;
+        self.check_not_deleted(&folder).await?;
         let moved = Value::Object(self.move_to(id, &folder).await?);
         Ok(json!({
             "id": field(&moved, "id"),
@@ -286,7 +376,7 @@ impl Mail {
     }
 
     pub(super) async fn delete_message(&self, arguments: &Arguments) -> Result<Value, Failure> {
-        let id = item_id("message_id", arguments.required("message_id")?)?;
+        let (id, _) = self.named_message(arguments, NAME_FIELDS, WRITE).await?;
         if arguments.flag("permanent") {
             let url = self.graph.url(&["messages", id], &[])?;
             self.graph
@@ -297,6 +387,14 @@ impl Mail {
         self.move_to(id, "deleteditems").await?;
         Ok(json!("Message moved to Deleted Items"))
     }
+}
+
+/// Everybody a draft goes to.
+fn all_recipients(draft: &Value) -> BTreeSet<String> {
+    ["toRecipients", "ccRecipients", "bccRecipients"]
+        .iter()
+        .flat_map(|name| addresses(draft.get(name)))
+        .collect()
 }
 
 /// The earliest time a mail sent now can have: clocks differ a little.

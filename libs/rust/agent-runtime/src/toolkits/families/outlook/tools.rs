@@ -57,7 +57,7 @@ const TOOLS: &[ToolSpec] = &[
         name: "move_message",
         effect: true,
         action: "move the message",
-        description: "Move an email to a different folder",
+        description: "Move an email to a different folder. Not for Deleted Items: use delete_message",
     },
     ToolSpec {
         name: "delete_message",

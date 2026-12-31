@@ -5,7 +5,9 @@
 //! its seven tools, as pydantic emits them. Main compares them with the
 //! captured upstream fixture
 //! (`runtimecomposition/testdata/sdk-fixtures/teams.json`). The Access setting
-//! is this platform's own and comes from the shared access contract.
+//! is this platform's own and comes from the shared access contract. So are
+//! `team_name` and `channel_name`, and the descriptions of `chat`, `topic` and
+//! `recipients`: they name the target of a send to the person who approves it.
 
 use std::sync::LazyLock;
 

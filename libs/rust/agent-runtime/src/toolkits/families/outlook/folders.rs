@@ -36,6 +36,10 @@ const MAX_DEPTH: usize = 32;
 /// Every folder with children costs one request.
 const MAX_WALK_REQUESTS: usize = 200;
 const MAX_AMBIGUOUS_SHOWN: usize = 10;
+const DELETED_ITEMS: &str = "deleteditems";
+const IS_A_DELETE: &str = "destination_folder is Deleted Items or a folder in it, so this would delete the message. Use delete_message, which asks the person first";
+const NOT_IN_THE_TREE: &str =
+    "destination_folder is not one of the folders that list_folders shows, so nothing was moved";
 
 struct Folder {
     id: String,
@@ -182,6 +186,39 @@ impl Mail {
             &[("$select", "id,displayName,parentFolderId")],
         )?;
         self.graph.get(url, &[], READ).await
+    }
+
+    /// Refuse a folder in which a message counts as deleted. A move does not
+    /// ask the person, and a delete does. The folder is climbed to the root by
+    /// the ids Graph returns, so its name or language does not matter. The
+    /// recoverable items are not below the root, so they are refused too.
+    pub(super) async fn check_not_deleted(&self, folder: &str) -> Result<(), Failure> {
+        let is_a_delete = || Failure::Input(IS_A_DELETE.to_owned());
+        let not_in_the_tree = || Failure::Input(NOT_IN_THE_TREE.to_owned());
+        if folder == DELETED_ITEMS {
+            return Err(is_a_delete());
+        }
+        let deleted = Value::Object(self.folder(DELETED_ITEMS).await?);
+        let deleted = folder_id(&deleted).ok_or_else(not_in_the_tree)?;
+        let root = Value::Object(self.folder("msgfolderroot").await?);
+        let root = folder_id(&root).ok_or_else(not_in_the_tree)?;
+        let mut current = folder.to_owned();
+        for _ in 0..MAX_DEPTH {
+            let node = Value::Object(self.folder(&current).await?);
+            let parent = node.get("parentFolderId").and_then(Value::as_str);
+            let here = [folder_id(&node), parent];
+            if here.contains(&Some(deleted)) {
+                return Err(is_a_delete());
+            }
+            if here.contains(&Some(root)) {
+                return Ok(());
+            }
+            match parent {
+                Some(parent) if is_id(parent) => parent.clone_into(&mut current),
+                _ => break,
+            }
+        }
+        Err(not_in_the_tree())
     }
 
     /// The path of a folder known by id, found by climbing to the root.

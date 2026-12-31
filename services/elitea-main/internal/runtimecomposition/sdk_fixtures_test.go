@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,8 @@ func sdkFixtureFiles(t *testing.T) []string {
 }
 
 // A native toolkit type serves exactly what the SDK declares for it: same
-// tool names, same argument schemas, same settings fields.
+// tool names, same argument schemas, same settings fields. The additions of
+// this platform are named below.
 func TestNativeToolkitTypesMatchTheirCapturedUpstreamFixtures(t *testing.T) {
 	served := rustOnlyNewTypes(t)
 	for _, file := range sdkFixtureFiles(t) {
@@ -66,6 +68,8 @@ func TestNativeToolkitTypesMatchTheirCapturedUpstreamFixtures(t *testing.T) {
 			continue
 		}
 		withoutPlatformAccess(t, fixture.Type, entry.Settings)
+		withoutPlatformArguments(t, fixture.Type, entry.ArgsSchemas)
+		withoutPlatformTargets(t, fixture, entry.ArgsSchemas)
 		if diffs := fixture.DiffToolkit(entry.Settings, entry.ArgsSchemas); len(diffs) != 0 {
 			t.Errorf("%s drifted from %s@%s:\n%s", fixture.Type, fixture.Upstream.Repo,
 				fixture.Upstream.Commit[:8], strings.Join(diffs, "\n"))
@@ -86,6 +90,75 @@ func withoutPlatformAccess(t *testing.T, toolkitType string, settings map[string
 		t.Errorf("%s has access rules and does not serve the access setting", toolkitType)
 	}
 	delete(properties, "access")
+}
+
+// platformArguments are the required arguments that this platform adds to the
+// SDK's tools, by toolkit type and tool. A person approves these calls, and
+// the question shows the arguments: an id says nothing, so the call also names
+// the mail and the people. The worker compares the names with the real mail
+// before it changes anything.
+var platformArguments = map[string]map[string][]string{
+	"outlook": {
+		"reply_to_message": {"subject", "to"},
+		"move_message":     {"subject"},
+		"delete_message":   {"subject"},
+	},
+}
+
+// withoutPlatformArguments removes the platformArguments of a type. Each of
+// them must be served and required.
+func withoutPlatformArguments(t *testing.T, toolkitType string, schemas map[string]map[string]any) {
+	t.Helper()
+	for tool, names := range platformArguments[toolkitType] {
+		properties, _ := schemas[tool]["properties"].(map[string]any)
+		required, _ := schemas[tool]["required"].([]any)
+		for _, name := range names {
+			at := slices.Index(required, any(name))
+			if _, served := properties[name]; !served || at < 0 {
+				t.Errorf("%s.%s does not require the platform argument %s", toolkitType, tool, name)
+				continue
+			}
+			delete(properties, name)
+			required = slices.Delete(required, at, at+1)
+		}
+		if schemas[tool] != nil {
+			schemas[tool]["required"] = required
+		}
+	}
+}
+
+// platformTargets are the arguments that name the target of a Teams send to the
+// person who approves it, by tool. true: an optional argument that this platform
+// adds. false: an SDK argument whose description this platform writes, because
+// it now also names a chat given by its ID.
+var platformTargets = map[string]map[string]map[string]bool{
+	"teams": {
+		"send_chat_message":    {"chat": false, "topic": false, "recipients": false},
+		"send_channel_message": {"team_name": true, "channel_name": true},
+	},
+}
+
+// withoutPlatformTargets removes the added platformTargets of a type and gives
+// the others the description of the SDK. Each of them must be served.
+func withoutPlatformTargets(t *testing.T, fixture sdkfixture.Fixture, schemas map[string]map[string]any) {
+	t.Helper()
+	for tool, names := range platformTargets[fixture.Type] {
+		properties, _ := schemas[tool]["properties"].(map[string]any)
+		upstream, _ := fixture.Tools[tool]["properties"].(map[string]any)
+		for name, added := range names {
+			served, ok := properties[name].(map[string]any)
+			if !ok {
+				t.Errorf("%s.%s does not serve the argument %s", fixture.Type, tool, name)
+				continue
+			}
+			if added {
+				delete(properties, name)
+				continue
+			}
+			original, _ := upstream[name].(map[string]any)
+			served["description"] = original["description"]
+		}
+	}
 }
 
 // The first worked example: the tavily toolkit type is in the served catalogue
