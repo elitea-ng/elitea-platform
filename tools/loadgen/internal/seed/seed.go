@@ -35,6 +35,7 @@ func (c *counts) String() string {
 func Run(ctx context.Context, cfg Config, out io.Writer) error {
 	started := time.Now()
 	plan := cfg.Plan()
+	resetTraffic()
 
 	if err := checkDisposable(ctx, cfg); err != nil {
 		return err
@@ -79,11 +80,14 @@ func Run(ctx context.Context, cfg Config, out io.Writer) error {
 		return err
 	}
 
+	usersStarted := time.Now()
 	if manifest.Users, err = ensureUsers(ctx, admin, cfg, plan, manifest, previous, out); err != nil {
 		// What was made before the failure is kept: the next run starts there.
 		_ = WriteManifest(cfg.ManifestPath, manifest)
+		_, _ = fmt.Fprintf(out, "%s\n", trafficSummary())
 		return err
 	}
+	_, _ = fmt.Fprintf(out, "users and conversations took %s\n", time.Since(usersStarted).Round(time.Second))
 	if err := ensureMemberships(ctx, admin, manifest, out); err != nil {
 		_ = WriteManifest(cfg.ManifestPath, manifest)
 		return err
@@ -91,6 +95,7 @@ func Run(ctx context.Context, cfg Config, out io.Writer) error {
 	if err := WriteManifest(cfg.ManifestPath, manifest); err != nil {
 		return err
 	}
+	_, _ = fmt.Fprintf(out, "%s\n", trafficSummary())
 	_, _ = fmt.Fprintf(out, "done in %s; manifest written to %s (mode 0600, it holds the users' tokens)\n",
 		time.Since(started).Round(time.Second), cfg.ManifestPath)
 	return nil
@@ -304,9 +309,26 @@ func ensureUsers(ctx context.Context, admin *client, cfg Config, plan Plan, m *M
 		}
 	}
 	users := make([]UserEntry, plan.Users)
+	finished := make([]bool, plan.Users)
 	var stats, conversations counts
 	var done atomic.Int64
+	var checkpoint sync.Mutex
+	// kept returns the users that are finished (or were in the earlier run), in order, so that a run that stops
+	// halfway (an error, a timeout) leaves their tokens in the manifest.
+	kept := func() []UserEntry {
+		var list []UserEntry
+		for i, ok := range finished {
+			if ok {
+				list = append(list, users[i])
+			} else if earlier[i].Token != "" {
+				// Not reached yet in this run: the earlier run's entry stays.
+				list = append(list, earlier[i])
+			}
+		}
+		return list
+	}
 
+	begun := time.Now()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
@@ -325,10 +347,15 @@ func ensureUsers(ctx context.Context, admin *client, cfg Config, plan Plan, m *M
 					failOnce.Do(func() { failure = fmt.Errorf("user %d: %w", i, err); cancel() })
 					continue
 				}
-				users[i] = entry
+				checkpoint.Lock()
+				users[i], finished[i] = entry, true
 				if n := done.Add(1); n%250 == 0 {
-					_, _ = fmt.Fprintf(out, "users: %d of %d\n", n, plan.Users)
+					_, _ = fmt.Fprintf(out, "users: %d of %d after %s\n", n, plan.Users, time.Since(begun).Round(time.Second))
+					partial := *m
+					partial.Users = kept()
+					_ = WriteManifest(cfg.ManifestPath, &partial)
 				}
+				checkpoint.Unlock()
 			}
 		}()
 	}
@@ -338,7 +365,8 @@ func ensureUsers(ctx context.Context, admin *client, cfg Config, plan Plan, m *M
 	close(jobs)
 	wg.Wait()
 	if failure != nil {
-		return nil, failure
+		m.Users = kept()
+		return m.Users, failure
 	}
 	_, _ = fmt.Fprintf(out, "users: %d (%s)\n", plan.Users, stats.String())
 	_, _ = fmt.Fprintf(out, "conversations: %d (%s)\n", plan.Users*plan.ConversationsPerUser, conversations.String())

@@ -452,3 +452,23 @@ func TestANameUnderLocalhostIsTheLoopbackAddress(t *testing.T) {
 		t.Fatalf("idp.localhost did not reach the loopback server: %v", err)
 	}
 }
+
+func TestTheRunReportsWhatItMetAndKeepsFinishedUsersWhenItStops(t *testing.T) {
+	f := newFake(t)
+	f.convLimit = 40
+	cfg := configFor(t, f)
+	var out bytes.Buffer
+	if err := Run(context.Background(), cfg, &out); err == nil {
+		t.Fatal("the run was meant to stop")
+	}
+	m, err := ReadManifest(cfg.ManifestPath)
+	if err != nil || m == nil {
+		t.Fatalf("no manifest after a stopped run: %v", err)
+	}
+	if len(m.Users) == 0 || len(m.Users) >= cfg.Plan().Users {
+		t.Fatalf("the manifest holds %d of %d users, want some but not all", len(m.Users), cfg.Plan().Users)
+	}
+	if !strings.Contains(out.String(), "requests:") || !strings.Contains(out.String(), "retried after 429:") {
+		t.Fatalf("the run printed no account of what it met:\n%s", out.String())
+	}
+}

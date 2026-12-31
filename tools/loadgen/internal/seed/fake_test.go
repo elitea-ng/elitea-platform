@@ -22,6 +22,7 @@ type fakeInstallation struct {
 	mu          sync.Mutex
 	realIdP     bool // the sign-in page has no "Subject" form
 	flaky       int  // answer this many 503s before the first real answer
+	convLimit   int  // refuse conversation writes once this many were made (0: never)
 	users       map[string]*fakeUser
 	sessions    map[string]string // session cookie -> email
 	tokens      map[string]string // bearer -> email
@@ -374,6 +375,10 @@ func (f *fakeInstallation) createConv(w http.ResponseWriter, r *http.Request) {
 	}
 	// The same client request id answers the conversation already made.
 	c, seen := f.convs[project][body.Key]
+	if !seen && f.convLimit > 0 && f.writes >= f.convLimit {
+		f.json(w, 403, map[string]any{"error": "the limit of the test"})
+		return
+	}
 	if !seen {
 		f.writes++
 		c = fakeConv{id: f.newID(), name: body.Name}

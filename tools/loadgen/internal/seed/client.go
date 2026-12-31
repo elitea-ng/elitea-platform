@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -96,6 +97,26 @@ func scrub(body []byte) string {
 	return text
 }
 
+// traffic counts what a run sent and what the installation answered with a
+// refusal it asks to be retried (or a broken connection), so a run reports what
+// it met and the retry cannot hide a limit of the installation.
+var traffic struct {
+	requests, tooMany, unavailable, transport atomic.Int64
+}
+
+func resetTraffic() {
+	traffic.requests.Store(0)
+	traffic.tooMany.Store(0)
+	traffic.unavailable.Store(0)
+	traffic.transport.Store(0)
+}
+
+// trafficSummary is the line a run prints about what it met.
+func trafficSummary() string {
+	return fmt.Sprintf("requests: %d; retried after 429: %d, after 502/503/504: %d, after a broken connection: %d",
+		traffic.requests.Load(), traffic.tooMany.Load(), traffic.unavailable.Load(), traffic.transport.Load())
+}
+
 // retryable statuses are the ones a busy installation answers while it catches
 // up; the seed waits and asks again instead of failing a 40-minute run.
 func retryable(status int) bool {
@@ -137,8 +158,10 @@ func (c *client) do(ctx context.Context, method, path string, body, out any) err
 			request.Header.Set("Elitea-Reason-Code", "maintenance")
 			request.Header.Set("Elitea-Reason", url.PathEscape("load test data"))
 		}
+		traffic.requests.Add(1)
 		response, err := c.hc.Do(request)
 		if err != nil {
+			traffic.transport.Add(1)
 			// A transport error names the host the caller typed, never a secret.
 			last = fmt.Errorf("%s %s: %s", method, path, redactURLError(err))
 			continue
@@ -150,6 +173,11 @@ func (c *client) do(ctx context.Context, method, path string, body, out any) err
 			continue
 		}
 		if retryable(response.StatusCode) {
+			if response.StatusCode == http.StatusTooManyRequests {
+				traffic.tooMany.Add(1)
+			} else {
+				traffic.unavailable.Add(1)
+			}
 			last = &apiError{method, path, response.StatusCode, scrub(raw)}
 			continue
 		}
