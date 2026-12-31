@@ -263,6 +263,76 @@ async fn a_pipeline_nested_in_a_launched_pipeline_asks() {
     finished(&asks_then_runs_once(&harness).await);
 }
 
+/// A grant for exactly the tool of these tests, and a policy that names the
+/// tool itself: the approval policy or the administrator's list.
+async fn run_with_grant(harness: &Harness, floor: Option<bool>) -> Run {
+    let binding = orchestrator_binding_under(floor).with_unattended_grant(Some(
+        super::super::super::unattended::UnattendedGrant::fixture(
+            &[("release intelligence", "lookup_release")],
+            false,
+        ),
+    ));
+    drive_bound(&harness.assembler(), &root_request(1), binding).await
+}
+
+fn naming_policies() -> [(&'static str, Arc<ToolAdmissionPolicy>); 2] {
+    let listed = serde_json::json!({"toolkit_security": {
+        "sensitive_tools": {"mcp": ["lookup_release"]}}});
+    [
+        (
+            "policy",
+            Arc::new(
+                ToolAdmissionPolicy::new(&[], &BTreeMap::new())
+                    .expect("an empty policy")
+                    .with_approval_policy(Arc::new(ApprovalPolicy::new(
+                        RiskTier::High,
+                        [elitea_agent_runtime::tool_category::ToolCategory::DEFAULT],
+                    ))),
+            ),
+        ),
+        (
+            "platform",
+            Arc::new(
+                ToolAdmissionPolicy::from_runtime_config(listed.as_object().expect("an object"))
+                    .expect("a policy with a sensitive tool"),
+            ),
+        ),
+    ]
+}
+
+/// Another rule may name the tool first; under the floor a saved grant still
+/// does not answer for the person.
+#[tokio::test(flavor = "current_thread")]
+async fn a_grant_answers_for_no_tool_of_a_launched_agent_or_pipeline() {
+    for (source, policy) in naming_policies() {
+        for kind in ["agent", "pipeline"] {
+            let mut harness = if kind == "agent" {
+                Harness::new(outcomes("release 1.2 is shipped"))
+            } else {
+                Harness::with_published(
+                    "pipeline",
+                    &tool_pipeline(),
+                    Vec::new(),
+                    pipeline_outcomes(),
+                )
+                .read_only()
+            };
+            harness.policy = Arc::clone(&policy);
+            let run = run_with_grant(&harness, FLOOR).await;
+            assert!(run.paused, "{source} {kind}: {:#?}", run.frames);
+            assert_eq!(harness.lookups(), 0, "{source} {kind}");
+            let cards = cards(&run.frames);
+            let card = &cards[0]["response_metadata"]["hitl_interrupts"][0];
+            assert_eq!(card["approval_rule"]["source"], source, "{kind}: {card}");
+        }
+        // The same grant does answer without the floor.
+        let mut harness = Harness::new(outcomes("release 1.2 is shipped"));
+        harness.policy = policy;
+        finished(&run_with_grant(&harness, None).await);
+        assert_eq!(harness.lookups(), 1, "{source}");
+    }
+}
+
 /// The root's `spawn_agent` and `wait_agent` calls, in one turn.
 fn spawn_and_wait() -> TestModelGatewayOutcome {
     let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[

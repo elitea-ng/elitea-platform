@@ -153,6 +153,10 @@ pub struct SensitiveToolPolicy {
     tool_name: Box<str>,
     policy_message: Box<str>,
     rule: ApprovalRule,
+    /// The run that asks is under the discovery floor. A property of the
+    /// question, not of its rule: the platform and the policy rule name a
+    /// tool first, and the floor holds for that tool too.
+    discovery_floor: bool,
 }
 
 impl SensitiveToolPolicy {
@@ -189,6 +193,22 @@ impl SensitiveToolPolicy {
         self.rule
     }
 
+    /// Whether only a person may answer this question, because the run is
+    /// under the discovery floor ([`crate::discovery_floor`]): no saved grant
+    /// lifts it, whichever [`Self::rule`] it names.
+    #[must_use]
+    pub const fn under_discovery_floor(&self) -> bool {
+        self.discovery_floor
+    }
+
+    /// This question asked in a run under the discovery floor. There is no
+    /// way back.
+    #[must_use]
+    pub const fn with_discovery_floor(mut self) -> Self {
+        self.discovery_floor = true;
+        self
+    }
+
     /// The cloud workspace's `run_command` when its command is destructive
     /// or escaping (ADR-0034 decision 9, ADR-0029 addendum item 3): asked
     /// as a server HITL interrupt before it runs.
@@ -201,6 +221,7 @@ impl SensitiveToolPolicy {
             tool_name: "run_command".into(),
             policy_message: "This command is destructive or reaches outside the workspace (a recursive delete, a history rewrite or push, a publish, privilege, or a write outside the workspace). Approve it to run it in the cloud workspace.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 
@@ -217,6 +238,7 @@ impl SensitiveToolPolicy {
             tool_name: "open_pull_request".into(),
             policy_message: "The agent wants to push a new branch with this thread's commits to the folder's GitHub or GitLab repository and open a pull request (a merge request on GitLab). Approve it to push and open it.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 
@@ -231,6 +253,7 @@ impl SensitiveToolPolicy {
             tool_name: "git_push".into(),
             policy_message: "The agent wants to push this thread's commits to the folder's GitHub or GitLab repository as a new branch. Nothing existing is overwritten. Approve it to push.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 }
@@ -249,6 +272,7 @@ impl SensitiveToolPolicy {
             tool_name: tool_name.into(),
             policy_message: "The agent wants the cloud browser to submit a form, upload a file, or use a control that sends, deletes, signs, buys or pays on the page it shows. Approve it to let the browser do it.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 
@@ -263,6 +287,7 @@ impl SensitiveToolPolicy {
             tool_name: "run_skill_script".into(),
             policy_message: "The agent wants to execute a Python script from an untrusted cross-project skill in an air-gapped sandbox. Review the skill publisher, script path, SHA-256 digest, and input artifacts before approving.".into(),
             rule: ApprovalRule::Builtin,
+            discovery_floor: false,
         }
     }
 }
@@ -742,6 +767,7 @@ impl ToolAdmissionPolicy {
             tool_name: tool_name.into(),
             policy_message: policy_message.into(),
             rule,
+            discovery_floor: self.discovery_floor(),
         }
     }
 }
