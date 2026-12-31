@@ -6103,6 +6103,27 @@ main:
     maxReplicas: 8
     targetCPUUtilizationPercentage: 70
     targetMemoryUtilizationPercentage: 80
+    # The HPA's spec.behavior, rendered as written. The default holds a
+    # scale-down back for 300 seconds, so a short drop in load does not remove
+    # pods that the next wave has to rebuild; scale-up is untouched. Set it to
+    # null to render no behavior at all.
+    behavior:
+      scaleDown:
+        stabilizationWindowSeconds: 300
+
+  # GOMEMLIMIT as a percent of main.resources.limits.memory (Gi or Mi), so the
+  # Go collector works harder before the kernel's OOM killer acts. 0 (the
+  # default) sets nothing. values-gke.yaml sets 75. Go reads the CPU limit
+  # itself, so GOMAXPROCS is not set here.
+  #
+  # GOMEMLIMIT counts only the memory the Go runtime manages (heap, stacks,
+  # runtime structures). The PDF engine (PDFium compiled to WebAssembly, run by
+  # wazero) keeps its compiled machine code in memory mapped outside the Go
+  # heap, which the limit does not count; its linear memory is an ordinary Go
+  # allocation, which it does count. The rest of the container's limit must
+  # therefore hold that compiled code, the thread stacks and the program
+  # itself: do not set the percent above 75 without measuring a PDF load.
+  goMemLimitPercent: 0
 
   # Rendered only while the component's floor (autoscaling.minReplicas, else
   # replicaCount) is above one: minAvailable 1 over a single replica would

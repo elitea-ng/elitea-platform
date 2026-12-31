@@ -2244,6 +2244,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return fmt.Errorf("compose the cloud executor adapters: %w", err)
 	}
 	var runtimeRoot *runtimecomposition.Runtime
+	// Closed by the readiness monitor after its first pass (OnFirstPass).
+	readinessFirstPass := make(chan struct{})
 	// One outage tracker per process (FU-299 C3): the readiness monitor
 	// reports a dependency lost here, and the runtime's background runners
 	// log their failures from that dependency at DEBUG meanwhile.
@@ -2885,6 +2887,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return fmt.Errorf("compose the delegation assertion mint: %w", mintErr)
 		}
 		runtimeRoot, err = runtimecomposition.New(ctx, runtimeConfig, runtimecomposition.Dependencies{
+			Ready:                            readinessFirstPass,
 			Outages:                          outages,
 			RuntimeRefusals:                  runtimeRefusalSignals(signalBuffer),
 			WorkerSignals:                    workerSignalStore(installedSecuritySignals.Load(), pool),
@@ -3851,6 +3854,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return monitorErr
 	}
 	readinessMonitor.WithOutages(outages)
+	// The PDF engine's compile waits for this (runtimecomposition.Dependencies
+	// .Ready): the first readiness pass comes first.
+	readinessMonitor.OnFirstPass(func() { close(readinessFirstPass) })
 	// Logs each dependency's loss and recovery once per outage, also when
 	// nothing probes Main. It ends with run, before the deferred pool closes,
 	// so it never reads a pool Main closed on its way out as an outage.

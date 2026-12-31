@@ -1320,6 +1320,14 @@ Each setting below keeps today's behaviour at its default unless the
 | --- | --- | --- | --- |
 | `main.admin.port` | `ELITEA_ADMIN_ADDR` (`:<port>`; `off` switches the listener off) | 8081 | The probes' listener: `/healthz`, `/readyz` and `/startupz` with a fixed body that names no dependency. On no Service and no Ingress; the NetworkPolicy admits `networkPolicies.probeFrom` to it. The kubelet's startup and readiness probes read it, so no probe starts the binary. |
 
+| `main.autoscaling.behavior` | none (HPA `spec.behavior`) | `scaleDown.stabilizationWindowSeconds: 300` | A scale-down waits 300 s before it removes a pod, so a short drop in load does not rebuild pods the next wave needs. Scale-up is unchanged. `null` renders no behavior. Applies only with `main.autoscaling.enabled`. |
+| `main.goMemLimitPercent` | `GOMEMLIMIT` (bytes, derived) | 0 (off); `values-gke.yaml` sets 85 | The Go soft memory limit as a percent of `main.resources.limits.memory` (Gi or Mi), so the collector works harder before the kernel's OOM killer acts. `GOMAXPROCS` is not set: Go reads the CPU limit itself. |
+
+The PDF engine is compiled once the pod's first readiness check has run, no
+longer in the same moment the process starts, so the first checks do not
+compete with it for the pod's CPU limit. A failure of the compile still only
+logs; the first PDF then compiles it.
+
 The load balancer health check of an installation is that installation's own
 setting. Point it at the public `/healthz` on port 8080: it is the only path
 the public port answers to every caller. `/readyz` and `/startupz` on the

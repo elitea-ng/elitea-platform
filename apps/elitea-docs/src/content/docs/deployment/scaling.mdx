@@ -32,6 +32,8 @@ Every Elitea workload either has an autoscaler or is a singleton for a stated re
 
 Every KEDA ScaledObject also has a **CPU trigger** (`targetCPUUtilizationPercentage`, 70 % by default). The HPA that KEDA makes takes the larger of the two, so the component still scales when Prometheus or the database cannot be read.
 
+The elitea-main autoscaler holds a scale-down back for 300 seconds (`main.autoscaling.behavior.scaleDown.stabilizationWindowSeconds`), so a short drop in load does not remove pods that the next wave has to rebuild. Scale-up is unchanged. Set `main.autoscaling.behavior: null` to render no behavior. `main.goMemLimitPercent` (default `0`, off) sets Go's soft memory limit to that percent of `main.resources.limits.memory`, in whole `Gi` or `Mi`, so the collector works harder before the kernel's OOM killer acts; `values-gke.yaml` sets 75. The limit counts only the memory the Go runtime manages, and the PDF engine keeps its compiled code outside it, so leave room: do not go above 75 without measuring a PDF load.
+
 A CPU HPA without metrics-server reports `FailedGetResourceMetric` and holds the Deployment at `minReplicas`. That is the old fixed count, not an outage. Turn an autoscaler off with `<component>.autoscaling.enabled: false`; the Deployment then runs `replicaCount`.
 
 While an autoscaler owns a Deployment, the chart renders **no `replicas:` field** on it. A value there would be written back by every `helm upgrade` and every Argo CD sync, snap the fleet to `replicaCount`, and leave the autoscaler to scale it out again.

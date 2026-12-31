@@ -324,6 +324,12 @@ spec:
             {{- end }}
             - name: ELITEA_ADMIN_ADDR
               value: {{ printf ":%d" (.Values.main.admin.port | int) | quote }}
+            {{- with include "elitea-main.goMemLimit" . }}
+            # main.goMemLimitPercent of main.resources.limits.memory, in bytes:
+            # the collector works harder before the kernel's OOM killer acts.
+            - name: GOMEMLIMIT
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .Values.main.fileConfig.brandPack.enabled }}
             - name: BRAND_PACK_PATH
               value: {{ .Values.main.fileConfig.brandPack.mountPath }}

@@ -175,6 +175,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-main-pod-labels.sh
 
+      # ADR-0075 / ADR-0076: the HPA's scale-down window, GOMEMLIMIT from a
+      # percent of the memory limit, and the other elitea-main performance
+      # settings of the chart.
+      - name: elitea-main performance settings render as written
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-main-perf.sh
+
       # ADR-0059 R2.6a (#2520): a sealed break-glass credential is issued in
       # the workload and printed once. The chart never creates one, runs no
       # Job that issues one, and stores none in a Secret.

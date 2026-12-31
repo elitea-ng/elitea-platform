@@ -66,6 +66,37 @@ root redirect — are made in Go. The hop is browser traffic relayed, not a
 service-to-service call, so it is plain HTTP to the web Service, the same
 Service a browser-facing route once named directly.
 */}}
+{{/*
+elitea-main.goMemLimit — the GOMEMLIMIT value in bytes: main.goMemLimitPercent
+percent of main.resources.limits.memory. Empty while the percent is 0 (the
+default), so the Go runtime keeps its own behaviour and the pod's env is
+unchanged. Go sets no soft limit by itself, so a pod that nears its limit
+meets the kernel's OOM killer before the collector works harder; a soft limit
+below the hard one makes it work harder first. Only Gi and Mi limits are read
+(the same rule as the DeepWiki worker's cap), and a percent above 0 needs one.
+*/}}
+{{- define "elitea-main.goMemLimit" -}}
+{{- $pct := (.Values.main.goMemLimitPercent | default 0) | int -}}
+{{- if lt $pct 0 -}}
+{{- fail (printf "main.goMemLimitPercent is %d; use 0 (off) or a percent from 1 to 100." $pct) -}}
+{{- end -}}
+{{- if gt $pct 100 -}}
+{{- fail (printf "main.goMemLimitPercent is %d; use 0 (off) or a percent from 1 to 100." $pct) -}}
+{{- end -}}
+{{- if gt $pct 0 -}}
+{{- $limit := (((.Values.main.resources | default dict).limits | default dict).memory | default "") | toString -}}
+{{- $bytes := 0 -}}
+{{- if regexMatch "^[0-9]+Gi$" $limit -}}
+{{- $bytes = mul (trimSuffix "Gi" $limit | atoi) 1073741824 -}}
+{{- else if regexMatch "^[0-9]+Mi$" $limit -}}
+{{- $bytes = mul (trimSuffix "Mi" $limit | atoi) 1048576 -}}
+{{- else -}}
+{{- fail (printf "main.goMemLimitPercent is %d, so main.resources.limits.memory must be a whole number of Gi or Mi to derive GOMEMLIMIT from, got %q" $pct $limit) -}}
+{{- end -}}
+{{- div (mul (int64 $bytes) (int64 $pct)) 100 -}}
+{{- end -}}
+{{- end }}
+
 {{- define "elitea-main.webUpstream" -}}
 {{- if .Values.web.enabled -}}
 {{- printf "http://%s:%v" (include "elitea-web.fullname" .) .Values.web.service.port -}}

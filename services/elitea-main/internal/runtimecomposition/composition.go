@@ -112,6 +112,10 @@ const (
 )
 
 type Dependencies struct {
+	// Ready, when set, is closed after the first readiness pass. Start-up
+	// work that is not needed to answer the first request (the PDF engine's
+	// compile) waits for it. Nil starts that work at once.
+	Ready         <-chan struct{}
 	AdmissionPool *pgxpool.Pool
 	// CredentialProfile is the credential governance profile every admission
 	// is pinned to (ADR-0039, #1111). Required: the admission repositories
@@ -2312,7 +2316,10 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// Compile PDFium now, not inside the first PDF request's wait:
 		// compiling takes seconds, and without this even a one-page PDF
 		// can answer "processing" on a fresh process.
-		go warmAttachmentExtractor(extractor, dependencies.Logger)
+		// It starts after the first readiness pass (Dependencies.Ready), so
+		// the compile does not compete with the first checks for the pod's
+		// CPU. A failure still only logs.
+		go warmAfterReady(ctx, dependencies.Ready, func() { warmAttachmentExtractor(extractor, dependencies.Logger) })
 	}
 	// runtimeArtifacts is the `artifact` toolkit family's own plane (#906).
 	// Before it, an artifact toolkit attached to an agent was skipped at

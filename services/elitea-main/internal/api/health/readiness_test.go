@@ -293,3 +293,29 @@ func probeRequest(path string) *http.Request {
 	request.RemoteAddr = "127.0.0.1:41000"
 	return request
 }
+
+// OnFirstPass runs once, after the first evaluation is applied, and not again.
+func TestMonitorCallsOnFirstPassOnceAfterTheFirstEvaluation(t *testing.T) {
+	var logs bytes.Buffer
+	monitor, err := NewMonitor([]Check{{Name: "db", Critical: true, Probe: fixed(StateOK, "")}},
+		slog.New(slog.NewTextHandler(&logs, nil)), 5*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passes := make(chan struct{}, 4)
+	monitor.OnFirstPass(func() { passes <- struct{}{} })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { monitor.Run(ctx); close(done) }()
+	select {
+	case <-passes:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnFirstPass never ran")
+	}
+	time.Sleep(60 * time.Millisecond) // several more ticks
+	cancel()
+	<-done
+	if len(passes) != 0 {
+		t.Fatalf("OnFirstPass ran %d more time(s)", len(passes))
+	}
+}
