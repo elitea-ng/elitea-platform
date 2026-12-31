@@ -481,6 +481,11 @@ jobs:
           bash deploy/helm/tests/render-upgrade.sh
           # The Job that runs the self-check has the pod of the elitea-main Deployment.
           bash deploy/helm/tests/render-upgrade-parity.sh
+          # The start hooks (issue 4982): their waves and weights, the plan, and a
+          # model of the Argo CD sync with the health rule of a paused ScaledObject.
+          bash deploy/helm/tests/render-upgrade-start.sh
+          # Helm stores the chart and the manifests in one Secret of 1 MiB at most.
+          bash deploy/helm/tests/release-size.sh
 
       # Observability (ADR-0058 §11): the collector's client-certificate
       # switch (#2440: off renders the goldens byte for byte, on renders the

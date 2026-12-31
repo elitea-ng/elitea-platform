@@ -362,6 +362,7 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   const open = collector.readAll("upgrade-open");
   const preLines = parseJsonLog(pre);
   const openLines = parseJsonLog(open);
+  const startLines = parseJsonLog(collector.readAll("upgrade-start"));
   const at = (name) => `${label}: ${name}`;
 
   report.check(at("the steps of the window ran in order"), inOrder(stepsStarted(preLines), WINDOW_STEPS), `saw ${stepsStarted(preLines).join(", ") || "none"}`);
@@ -373,6 +374,12 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   // A pod that is killed in time to say so logs its stop as an error; the next instance resumes.
   const errors = preLines.filter((l) => l.level === "ERROR" && !String(l.err ?? "").includes("stopped by a signal"));
   report.check(at("no line of the pre step is an error"), errors.length === 0, errors.map((l) => l.msg).slice(0, 3).join("; "));
+  // The servers start in the order of the sync (issue 4982): wave 0 brings up the servers of that wave
+  // and the open step ends the run. The wave of the worker follows when the release has a worker.
+  const startedWaves = startLines.filter((l) => l.msg === "start step").map((l) => l.wave);
+  report.check(at("the start step of wave 0 ran and its servers were ready"),
+    startedWaves.includes(0) && logHas(startLines, "the servers of this wave are ready"), `waves seen: ${startedWaves.join(", ") || "none"}`);
+  report.check(at("the start steps ran in order"), startedWaves.every((w, i) => i === 0 || startedWaves[i - 1] <= w), startedWaves.join(", "));
   report.check(at("the open step ended with the platform open"), logHas(openLines, "the platform is open on the converted database"), "");
   const table = parseWindowTable(open);
   const problems = windowTableProblems(table.rows, { kills: CASE === "killed-job" });
