@@ -666,6 +666,20 @@ else
   fail "a fixture engine with no elitea-vector does not render: $fixture_novector"
 fi
 
+# #4870: subapps.safeToEvict. The default leaves the pod as it is; true asks
+# the cluster autoscaler to leave the nodes of both hosts alone.
+echo "== subapps.safeToEvict =="
+evict_annotation() {
+  printf '%s' "$1" | yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-inventory") | .spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]' -
+}
+default_evict="$(render $COMPLETE)" || fail "the default does not render: $default_evict"
+expect "by default the inventory pod has no safe-to-evict annotation" "$(evict_annotation "$default_evict")" "null"
+guarded="$(render $COMPLETE --set subapps.safeToEvict=true)" || fail "subapps.safeToEvict=true does not render: $guarded"
+expect "subapps.safeToEvict=true marks the inventory pod not safe to evict" "$(evict_annotation "$guarded")" "false"
+# Nothing else changes: the two renders differ in the annotation lines only.
+changed="$(diff <(printf '%s\n' "$default_evict") <(printf '%s\n' "$guarded") | grep '^[<>]' | grep -v 'annotations:\|safe-to-evict' || true)"
+[ -z "$changed" ] || fail "subapps.safeToEvict=true changes more than the annotation of the inventory pod: $changed"
+
 if [ "$failures" -ne 0 ]; then
   echo "render-inventory: $failures assertion(s) failed" >&2
   exit 1

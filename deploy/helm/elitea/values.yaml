@@ -7580,6 +7580,24 @@ llmGateway:
   tolerations: []
   affinity: {}
 
+# ── The sub-application hosts: DeepWiki and Inventory (ADR-0077) ────────────
+#
+# What both hosts share. A host runs an invocation on the pod that accepted it,
+# start to end, so a pod that is moved ends the builds on it after the drain
+# time. A node scale-down, a node upgrade and GKE Autopilot do move pods, and
+# Autopilot caps the grace period of a moved pod at 600 seconds, which a build
+# of a large repository can outlast.
+subapps:
+  # false (the default) leaves the pods as they are. true puts
+  # cluster-autoscaler.kubernetes.io/safe-to-evict: "false" on the DeepWiki and
+  # Inventory pods, so the cluster autoscaler never removes a node to pack
+  # nodes while one of them runs; a node that holds such a pod stays up, which
+  # costs money, and it does not stop a node upgrade or a drain of the node
+  # that an operator or the cloud starts (those still end the build after the
+  # grace period). Note the direction: true means "pin the pods", unlike
+  # worker.safeToEvict, where false pins them.
+  safeToEvict: false
+
 # ── DeepWiki provider service (ADR-0022) ─────────────────────────────────────
 #
 # ON by default (S10). The pod is the Go sub-application host plus the
