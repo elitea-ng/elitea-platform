@@ -258,6 +258,9 @@ func (r *OrchestratorCapabilitiesRepository) SearchCapabilities(
 	ctx context.Context,
 	req agentexecutionapp.SearchCapabilitiesRequest,
 ) (agentexecutionapp.SearchCapabilitiesOutcome, error) {
+	if req.ByWords {
+		return r.searchCapabilitiesByWords(ctx, req)
+	}
 	entries, err := r.ListActorVisibleCapabilities(ctx, req.ProjectID, req.ActorUserID)
 	if err != nil {
 		return agentexecutionapp.SearchCapabilitiesOutcome{}, err
@@ -1517,13 +1520,11 @@ LIMIT 65`, schema), projectID, calleeID)
 	return encoded, digest, nil, nil
 }
 
-func listVisibleApplicationCapabilities(
-	ctx context.Context,
-	tx sqlExecutor,
-	schema string,
-	projectID objectids.ProjectID,
-	access foldervisibility.Access,
-) ([]agentexecutionapp.CapabilityEntry, error) {
+// visibleApplicationsSQL selects the agents and pipelines of a project that the
+// actor can see, one row each: id, version, kind, name, description, tags and
+// whether it comes from another project. The listing and the search by words
+// share it, so a search never ranks or counts what a listing leaves out.
+func visibleApplicationsSQL(schema string, projectID objectids.ProjectID, access foldervisibility.Access) (string, []any) {
 	query := fmt.Sprintf(`
 SELECT DISTINCT ON (a.id)
        a.id,
@@ -1555,6 +1556,17 @@ LEFT JOIN %[1]s.tags AS t ON t.id = avta.tag_id`, schema)
 	query += where + `
 GROUP BY a.id, av.id, av.agent_type, a.name, a.description, a.shared_owner_id, av.name, av.created_at
 ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.created_at DESC, av.id DESC`
+	return query, args
+}
+
+func listVisibleApplicationCapabilities(
+	ctx context.Context,
+	tx sqlExecutor,
+	schema string,
+	projectID objectids.ProjectID,
+	access foldervisibility.Access,
+) ([]agentexecutionapp.CapabilityEntry, error) {
+	query, args := visibleApplicationsSQL(schema, projectID, access)
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list visible application capabilities: %w", err)

@@ -281,6 +281,9 @@ type SearchCapabilitiesRequest struct {
 	Kinds       []string
 	Tags        []string
 	Limit       int
+	// ByWords asks for the search by words of the modes after legacy
+	// (ADR-0080). The service sets it; a caller's value is ignored.
+	ByWords bool
 }
 
 // SearchCapabilitiesOutcome holds matched bounded capability entries.
@@ -383,6 +386,11 @@ func (s *OrchestratorCapabilityService) discoveryOff(ctx context.Context, projec
 	return s.discovery != nil && s.discovery.Off(ctx, projectID)
 }
 
+// governed is true in the modes after legacy.
+func (s *OrchestratorCapabilityService) governed(ctx context.Context) bool {
+	return s.discovery != nil && s.discovery.DiscoveryMode(ctx).Governed()
+}
+
 // NewOrchestratorCapabilityService creates a capability discovery/launch service.
 func NewOrchestratorCapabilityService(backend OrchestratorCapabilityBackend) (*OrchestratorCapabilityService, error) {
 	if backend == nil {
@@ -405,9 +413,14 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if s.discoveryOff(ctx, req.ProjectID) {
 		return SearchCapabilitiesOutcome{}, nil
 	}
+	req.ByWords = s.governed(ctx)
+	maxRows := MaxSearchCapabilitiesLimit
+	if req.ByWords {
+		maxRows = GovernedSearchRows
+	}
 	limit := req.Limit
-	if limit <= 0 || limit > MaxSearchCapabilitiesLimit {
-		limit = MaxSearchCapabilitiesLimit
+	if limit <= 0 || limit > maxRows {
+		limit = maxRows
 	}
 	req.Limit = limit
 	req.Query = strings.TrimSpace(req.Query)
@@ -418,6 +431,10 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	// alone answers nothing, and the others rank without them, so the limit
 	// and the total count only what is returned.
 	req.Kinds = searchableCapabilityKinds(req.Kinds)
+	if req.ByWords {
+		// A toolkit cannot be launched, so it is not found either (ADR-0080).
+		req.Kinds = slices.DeleteFunc(req.Kinds, func(kind string) bool { return kind == "toolkit" })
+	}
 	if len(req.Kinds) == 0 {
 		return SearchCapabilitiesOutcome{}, nil
 	}
@@ -435,6 +452,9 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	out.Items = items
 	if len(out.Items) > limit {
 		out.Items = out.Items[:limit]
+	}
+	if req.ByWords {
+		out.Items = boundSearchRows(out.Items)
 	}
 	return out, nil
 }
