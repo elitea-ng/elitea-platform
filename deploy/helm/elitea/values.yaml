@@ -2444,6 +2444,27 @@ upgrade:
   # namespace (an object store, for example) has that label too: name it here.
   # The pods of a Deployment named here are not counted as writers either.
   exempt: []
+  # Where the upgrade pods run. Each one that is left empty takes elitea-main's
+  # value (main.nodeSelector, main.tolerations, main.priorityClassName), so the
+  # defaults change nothing. Set them when the job must not depend on the node
+  # pool of the servers it stops: the upgrade runs for as long as the window
+  # (about two hours for a large installation), and a node of a managed
+  # cluster can be replaced or drained in that time. The pod is then started
+  # again on another node and the run goes on from its record; give the job a
+  # pool that is not scaled down, or a priorityClassName that the cluster does
+  # not evict first.
+  nodeSelector: {}
+  tolerations: []
+  priorityClassName: ""
+  # Whether the start steps and the open step compare the image of each
+  # Deployment with the image of the new manifest before they start it. The
+  # comparison tolerates another registry or path in front of the last segment
+  # of the name, and a digest after the tag. Turn it off (false) only when
+  # something else rewrites the image address in a way that no longer matches
+  # (a registry mirror, a digest pin, an admission webhook) AND you have checked
+  # by hand that every Deployment of the release shows the new release. With it
+  # off a Deployment of the old version can start on the converted database.
+  verifyImages: true
   # The resources of every upgrade workload (the container "elitea-upgrade").
   # The conversion runs 8 units at once, the object copy runs 32 workers, and the
   # self-check starts a whole elitea-main, so this is not the size of the old

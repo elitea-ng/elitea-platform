@@ -251,6 +251,46 @@ func (f *fence) Open(ctx context.Context, env Env) error {
 	return f.p.open(ctx, env, saved)
 }
 
+// starter is what a platform adds when it has a start step (Kubernetes): the
+// servers of one wave, in the order of the sync.
+type starter interface {
+	start(ctx context.Context, env Env, saved []Item, wave int) error
+}
+
+// versionChecker is what a platform adds when it can tell an old server from a
+// new one before it starts anything.
+type versionChecker interface {
+	CheckVersions(ctx context.Context, env Env, saved []Item) error
+}
+
+// Start brings up the servers of one wave (see Starter). A platform that has no
+// start step does nothing: the open step starts everything there.
+func (f *fence) Start(ctx context.Context, env Env, wave int) error {
+	saved, err := f.saved(ctx, env)
+	if err != nil {
+		return err
+	}
+	s, ok := f.p.(starter)
+	if !ok {
+		env.Log.InfoContext(ctx, "this platform has no start step; the open step starts the servers", "platform", f.p.name())
+		return nil
+	}
+	return s.start(ctx, env, saved, wave)
+}
+
+// CheckVersions refuses while a server that is to start is still the old version.
+func (f *fence) CheckVersions(ctx context.Context, env Env) error {
+	v, ok := f.p.(versionChecker)
+	if !ok {
+		return nil
+	}
+	saved, err := f.saved(ctx, env)
+	if err != nil {
+		return err
+	}
+	return v.CheckVersions(ctx, env, saved)
+}
+
 // Health is the light check of the writers: they run, and they are ready.
 func (f *fence) Health(ctx context.Context, env Env) error {
 	saved, err := f.saved(ctx, env)
@@ -364,6 +404,28 @@ func (l *lazyPlatform) ready(ctx context.Context, env Env, saved []Item) error {
 		return err
 	}
 	return p.ready(ctx, env, saved)
+}
+
+func (l *lazyPlatform) start(ctx context.Context, env Env, saved []Item, wave int) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	if s, ok := p.(starter); ok {
+		return s.start(ctx, env, saved, wave)
+	}
+	return nil
+}
+
+func (l *lazyPlatform) CheckVersions(ctx context.Context, env Env, saved []Item) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	if v, ok := p.(versionChecker); ok {
+		return v.CheckVersions(ctx, env, saved)
+	}
+	return nil
 }
 
 // NewKubeFenceFromEnv is NewKubeFence with the in-cluster settings read on
