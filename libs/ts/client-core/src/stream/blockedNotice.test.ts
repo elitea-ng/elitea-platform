@@ -290,7 +290,7 @@ describe('gatewayRefusalNotice (a desktop local turn, ADR-0058 E6.5)', () => {
     assert.equal(kind('model_gateway.project_budget_exhausted'), 'budget_exceeded');
     assert.equal(kind('model_gateway.budget_exhausted'), 'budget_exceeded');
     assert.equal(kind('model_gateway.forbidden'), 'access_denied');
-    for (const code of ['model_gateway.unavailable', 'model_gateway.rejected', 'MODEL_RATE_LIMITED', 'toString', '__proto__', '']) {
+    for (const code of ['model_gateway.unavailable', 'model_gateway.rejected', 'model_gateway.provider_quota_refused', 'MODEL_RATE_LIMITED', 'toString', '__proto__', '']) {
       assert.equal(gatewayRefusalNotice({ code }), undefined, code);
     }
   });

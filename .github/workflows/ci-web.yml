@@ -695,6 +695,39 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node scripts/check-stale-disclosure.mjs
 
+  # The web image's nginx, run for real (#4857): apps/elitea-web/scripts/check-nginx.mjs
+  # renders nginx.conf and spa.conf, runs `nginx -t`, starts nginx over the
+  # app build and asks it for gzip, brand revalidation, no-store on the shell
+  # and the config, and /healthz. On the pool, like the other web jobs:
+  # its image carries nginx (nginx-light is the full Ubuntu nginx plus the echo
+  # module, gzip_static included) and the job needs no docker and no root. The
+  # script FAILS when nginx is missing: a check
+  # that passes without nginx checks nothing.
+  nginx-config:
+    name: Web image nginx (config test + headers)
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
+      - uses: ./.github/actions/eng-runner-env
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Restore the npm cache (pull requests read, main writes)
+        uses: ./.github/actions/npm-cache
+        with:
+          cache-dependency-path: apps/elitea-web/package-lock.json
+      - name: Install (locked)
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
+      - name: Build the app (the files nginx serves)
+        run: npm run build:app
+      - name: nginx -t, compression, headers, /healthz
+        run: |
+          export PATH="$PATH:/usr/sbin"
+          nginx -V 2>&1 | head -1
+          node scripts/check-nginx.mjs
+
   build:
     # `build` and the old `gate-bundle-secret` job both ran `npm run build` on
     # their own runner and then read `dist/`. One build now feeds both checks.

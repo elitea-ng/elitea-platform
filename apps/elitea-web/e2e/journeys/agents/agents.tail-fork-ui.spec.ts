@@ -3,18 +3,22 @@
  * own UI (`ForkEntityDialog.tsx`) and the "Forked from" indicator
  * (`ApplicationInformation.tsx`'s `ForkedFromRow`), neither of which
  * `agents.publishing.spec.ts`'s "fork copies the agent into the chosen
- * project" test drives: that test forks into the CURRENT project (the
- * dialog's pre-selected default), so it never opens the target-project
- * dropdown, and it never re-opens the COPY's own editor to look at its
- * Information panel.
+ * project" test covers: that test drives the happy path, while these look at
+ * the dialog's own parts (title, MAIN ENTITY summary, the project list) and at
+ * what the COPY shows about the original.
  *
- * ELITEA-0676 (dialog title, MAIN ENTITY summary, source project excluded
- * from the target dropdown) is PARTIALLY real: measured directly against
- * `ForkEntityDialog.tsx`/`useForkTargetProjects.ts` — the title and MAIN
- * ENTITY summary are real; the target list is NOT filtered (source project
- * rendering-ordering only).
+ * The dialog starts with NO project and never offers the project the entity is
+ * in, so every journey that forks needs a second project that the signed-in
+ * persona may create in: `createScratchProject`. The dialog reads the fork
+ * document when it OPENS, so the wait for that read is registered before the
+ * click that opens it. The copy lives in the TARGET project: it is read,
+ * opened and deleted there.
  *
- * ELITEA-0670 ("Forked from" link on the card/table list view) is now FIXED
+ * ELITEA-0676 (dialog title, MAIN ENTITY summary, source project not in the
+ * target list) is real: `ForkEntityDialog.tsx` filters the source project out
+ * of the list it is given.
+ *
+ * ELITEA-0670 ("Forked from" link on the card/table list view) is FIXED
  * (#915): the List endpoint's own `is_forked` used to read
  * `applications.shared_id`, an unrelated catalog/publish column `Fork` never
  * writes, so a forked row's list entry always answered `is_forked: false`
@@ -22,16 +26,22 @@
  * `meta.parent_entity_id`/`parent_project_id`, the same pair
  * `ApplicationInformation.tsx`'s own "Forked from" row already reads off the
  * version detail — is what `List` reads now, merged onto the already-
- * permissive per-row `meta` so `shared/ui/EntityCardList`'s new
+ * permissive per-row `meta` so `shared/ui/EntityCardList`'s
  * `EntityListItem.forkedFrom` slot (`EntityCard.tsx`/`EntityListTable.tsx`)
- * has an id to link to. `ApplicationInformation.tsx`'s own in-editor row
- * stays plain non-navigable text (unchanged, disclosed deviation).
+ * has an id to link to. The original is in ANOTHER project than the copy, so
+ * the table link selects the original's project first
+ * (`useForkSourceLinks`). `ApplicationInformation.tsx`'s own in-editor row
+ * stays plain non-navigable text: it reads the original by its project id and
+ * shows its name.
  */
 import { test, expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createAgent, deleteAgent } from '../../fixtures/api';
+import { ensureProjectSelected } from '../../fixtures/project';
+import { openMuiSelect } from '../../fixtures/muiSelect';
+import { createScratchProject, deleteScratchProject, type ScratchProject } from '../../fixtures/scratchProject';
 
 function uniqueName(stem: string): string {
   return `${AUTOTEST_PREFIX}${stem}-${String(Date.now()).slice(-7)}`;
@@ -44,6 +54,36 @@ async function openAgentEditor(page: Page, agentId: string): Promise<void> {
 
 async function openLifecycleMenu(page: Page): Promise<void> {
   await page.getByTestId('agent-lifecycle-menu-button').click();
+}
+
+/**
+ * Opens the Fork dialog and waits for the fork document it reads on opening.
+ * The wait is registered before the click that causes the read.
+ */
+async function openForkDialog(page: Page): Promise<Locator> {
+  await openLifecycleMenu(page);
+  const documentRead = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.url().includes('/export_import/') &&
+      response.url().includes('fork=true'),
+  );
+  await page.getByTestId('agent-fork-menuitem').click();
+  const dialog = page.getByTestId('fork-entity-dialog');
+  await expect(dialog).toBeVisible();
+  expect((await documentRead).ok(), 'the fork document must be read when the dialog opens').toBe(true);
+  return dialog;
+}
+
+/** Chooses the target project in the dialog's select, then presses Fork and returns the fork's answer status. */
+async function forkInto(page: Page, dialog: Locator, project: ScratchProject): Promise<number> {
+  await openMuiSelect(dialog.getByRole('combobox'));
+  await page.getByRole('option', { name: project.name }).click();
+  const forkResponse = page.waitForResponse(
+    (response) => /\/fork\/prompt_lib\//.test(response.url()) && response.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Fork', exact: true }).click();
+  return (await forkResponse).status();
 }
 
 async function forkedCopyId(
@@ -59,40 +99,39 @@ async function forkedCopyId(
   return rows.filter((row) => row.name === name && String(row.id) !== sourceId).map((row) => String(row.id))[0];
 }
 
-/* onetest: ELITEA-0676 — the Fork dialog opens titled "Fork parameters", shows the MAIN ENTITY name and type, and the Fork action is named "Fork". */
+/* onetest: ELITEA-0676 — the Fork dialog opens titled "Fork parameters", shows the MAIN ENTITY name and type, starts with no project chosen, and the Fork action is named "Fork" and is off until a project is chosen. */
 test('the fork dialog is titled "Fork parameters" and names the entity being forked', async ({ page, request }) => {
   const name = uniqueName('forkdialog');
   const agent = await createAgent(request, name);
   try {
     await openAgentEditor(page, agent.id);
-    await openLifecycleMenu(page);
-    await page.getByTestId('agent-fork-menuitem').click();
+    const dialog = await openForkDialog(page);
 
-    const dialog = page.getByTestId('fork-entity-dialog');
-    await expect(dialog).toBeVisible();
     await expect(dialog.getByText('Fork parameters')).toBeVisible();
     await expect(dialog.getByTestId('fork-entity-name')).toHaveText(name);
     await expect(dialog.getByText('Type: agent')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Fork', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('combobox')).toHaveText('Select project');
+    await expect(page.getByRole('button', { name: 'Fork', exact: true })).toBeDisabled();
   } finally {
     await deleteAgent(request, agent.id);
   }
 });
 
-/* onetest: ELITEA-0676 — the fork target-project dropdown excludes the source project: `useForkTargetProjects`
-   (src/pages/agents/lib/useForkTargetProjects.ts) now filters the current project out of the target dropdown. */
+/* onetest: ELITEA-0676 — the fork target-project dropdown excludes the source project: `ForkEntityDialog`
+   (src/features/agent-lifecycle/ui/ForkEntityDialog.tsx) filters the project the entity lives in out of the list. */
 test('the fork target-project dropdown excludes the source project', async ({ page, request }) => {
   const name = uniqueName('forkdropdown');
   const agent = await createAgent(request, name);
+  let target: ScratchProject | undefined;
   try {
+    // A second project that the persona may create in, so the list is not empty.
+    target = await createScratchProject('fork-dropdown');
     await openAgentEditor(page, agent.id);
-    await openLifecycleMenu(page);
-    await page.getByTestId('agent-fork-menuitem').click();
-    await expect(page.getByTestId('fork-entity-dialog')).toBeVisible();
+    const dialog = await openForkDialog(page);
 
-    await page.getByTestId('fork-target-project').click();
+    await openMuiSelect(dialog.getByRole('combobox'));
     const options = page.getByRole('option');
-    await expect(options.first()).toBeVisible({ timeout: 5_000 });
+    await expect(options.filter({ hasText: target.name })).toBeVisible({ timeout: 20_000 });
 
     // The SAME route the dropdown itself reads (`GET /projects/project/
     // default/{publicProjectId}`) — read directly, so "must be absent" is
@@ -105,61 +144,67 @@ test('the fork target-project dropdown excludes the source project', async ({ pa
     await expect(options.filter({ hasText: String(currentProjectName) })).toHaveCount(0);
   } finally {
     await deleteAgent(request, agent.id);
+    await deleteScratchProject(target);
   }
 });
 
 /* onetest: ELITEA-0670 (info-panel half, real) — the forked copy's own Information panel names the original agent under "Forked from:". */
 test('the forked copy names its original under "Forked from:" on its own Information panel', async ({ page, request }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const name = uniqueName('forkedinfo');
   const agent = await createAgent(request, name);
+  let target: ScratchProject | undefined;
   let copyId: string | undefined;
   try {
+    target = await createScratchProject('fork-info');
     await openAgentEditor(page, agent.id);
-    await openLifecycleMenu(page);
-    await page.getByTestId('agent-fork-menuitem').click();
-    await expect(page.getByTestId('fork-entity-dialog')).toBeVisible();
-    const forkResponse = page.waitForResponse(
-      (response) => /\/fork\/prompt_lib\//.test(response.url()) && response.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Fork', exact: true }).click();
-    const forked = await forkResponse;
-    expect([201, 207]).toContain(forked.status());
+    const dialog = await openForkDialog(page);
+    expect([201, 207]).toContain(await forkInto(page, dialog, target));
 
-    copyId = await forkedCopyId(request, DEFAULT_PROJECT_ID, name, agent.id);
-    expect(copyId, 'the fork wrote no second row for this name').toBeDefined();
+    // The dialog stays open as "Fork Complete"; "Got it" opens the copy in the target project.
+    const complete = page.getByTestId('fork-complete-dialog');
+    await expect(complete.getByText('Fork Complete')).toBeVisible();
 
-    await openAgentEditor(page, copyId ?? '');
+    copyId = await forkedCopyId(request, target.id, name, agent.id);
+    expect(copyId, 'the fork wrote no second row in the target project').toBeDefined();
+
+    await page.getByTestId('fork-complete-got-it').click();
+    await expect(page).toHaveURL(new RegExp(`/agents/all/${copyId ?? ''}`), { timeout: 30_000 });
+    await expect(page.getByTestId('edit-application-configuration-tab-panel')).toBeVisible({ timeout: 20_000 });
+
     await page.getByTestId('agent-information-section').click();
     await expect(page.getByText('Forked from:')).toBeVisible({ timeout: 10_000 });
+    // The original lives in ANOTHER project: the row reads it there and shows its name.
     await expect(page.getByText(name, { exact: true }).last()).toBeVisible();
   } finally {
-    if (copyId !== undefined) await deleteAgent(request, copyId);
+    if (copyId !== undefined && target !== undefined) await deleteAgent(request, copyId, target.id);
     await deleteAgent(request, agent.id);
+    await deleteScratchProject(target);
   }
 });
 
 /* onetest: ELITEA-0670 (#915, FIXED) — "Forked from" now renders as a working navigation link on the Agents dashboard's card view, on top of the entity's own Information panel row. */
 test('"Forked from" is a working link, visible on the Agents dashboard card and table rows', async ({ page, request }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const name = uniqueName('forkedcard');
   const agent = await createAgent(request, name);
+  let target: ScratchProject | undefined;
   let copyId: string | undefined;
   try {
+    target = await createScratchProject('fork-card');
     await openAgentEditor(page, agent.id);
-    await openLifecycleMenu(page);
-    await page.getByTestId('agent-fork-menuitem').click();
-    await expect(page.getByTestId('fork-entity-dialog')).toBeVisible();
-    const forkResponse = page.waitForResponse(
-      (response) => /\/fork\/prompt_lib\//.test(response.url()) && response.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Fork', exact: true }).click();
-    const forked = await forkResponse;
-    expect([201, 207]).toContain(forked.status());
+    const dialog = await openForkDialog(page);
+    expect([201, 207]).toContain(await forkInto(page, dialog, target));
+    await expect(page.getByTestId('fork-complete-dialog')).toBeVisible();
 
-    copyId = await forkedCopyId(request, DEFAULT_PROJECT_ID, name, agent.id);
-    expect(copyId, 'the fork wrote no second row for this name').toBeDefined();
+    copyId = await forkedCopyId(request, target.id, name, agent.id);
+    expect(copyId, 'the fork wrote no second row in the target project').toBeDefined();
 
+    // The copy is in the target project, so the list is read in that project: "Got it" opens the copy
+    // there and selects the project, then the list follows.
+    await page.getByTestId('fork-complete-got-it').click();
+    await expect(page).toHaveURL(new RegExp(`/agents/all/${copyId ?? ''}`), { timeout: 30_000 });
+    await ensureProjectSelected(page, target.name);
     await page.goto(`${BASE_URL}/app/agents/my`);
     await page.getByPlaceholder(/search/i).fill(name);
 
@@ -176,14 +221,16 @@ test('"Forked from" is a working link, visible on the Agents dashboard card and 
     await expect(card.getByRole('link', { name: /forked from/i }), 'and it must NOT be a nested control').toHaveCount(0);
 
     // TABLE view: a real link to the original — a `<tr>` carries no widget
-    // role, so a link inside it nests nothing.
+    // role, so a link inside it nests nothing. The original is in another
+    // project: the link selects that project, then opens the agent there.
     await page.getByTestId('agent-table-view-button').click();
     const forkedLink = page.getByTestId('entity-row-forked-from').first();
     await expect(forkedLink, 'the table view must show a "Forked from" link').toBeVisible({ timeout: 20_000 });
     await forkedLink.click();
     await expect(page).toHaveURL(new RegExp(`/agents/all/${agent.id}`));
   } finally {
-    if (copyId !== undefined) await deleteAgent(request, copyId);
+    if (copyId !== undefined && target !== undefined) await deleteAgent(request, copyId, target.id);
     await deleteAgent(request, agent.id);
+    await deleteScratchProject(target);
   }
 });

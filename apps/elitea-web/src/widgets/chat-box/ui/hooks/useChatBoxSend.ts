@@ -31,6 +31,7 @@ import {
 } from "./useChatBoxSend.helpers";
 import { addressedIdsOf, isPeopleOnlyPayload, NO_TARGET, startParticipantId, targetForAddressed, type ResolvedTarget } from "./useChatBoxSend.floor";
 import { useResolveSendUnattendedGrant } from "./useChatBoxSend.unattended";
+import { useChatStreamNotice, type ChatStreamNotice } from "./useChatStreamNotice";
 import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /** @public Params for `useChatBoxSend`. */
@@ -118,6 +119,7 @@ export interface UseChatBoxSendResult {
   }) => Promise<StreamStartOutcome>;
   readonly isStreaming: boolean;
   readonly isStopping: boolean;
+  readonly streamNotice: ChatStreamNotice; readonly retryStream: () => void; // the lost-connection state and its Retry (#4861)
   /**
    * Observe a turn that was in flight when the page loaded (#6654). `false`
    * ⇒ nothing was opened: no project or conversation, or a run is owned.
@@ -171,8 +173,9 @@ export function useChatBoxSend(
   const answerer = turn !== undefined && turn.conversationUuid === params.conversationUuid ? turn.target : target;
   const onContextChanged = contextManagementApi.useRefreshStatus();
   const screenKey = 'screenKey' in params ? params.screenKey : params.conversationUuid;
+  const streamNotice = useChatStreamNotice();
   const transport = useChatStreamTransport({
-    onContextChanged,
+    onContextChanged, onStreamError: streamNotice.onStreamError, onConnectionChange: streamNotice.onConnectionChange,
     onToolSettled: useBuilderResultRefresh(),
     setChatHistory,
     ...(screenKey !== undefined ? { conversationUuid: screenKey } : {}),
@@ -391,7 +394,7 @@ export function useChatBoxSend(
 
   return {
     startStreamedExecution, continueStreamedExecution, regenerateStreamedExecution, reattachStreamedExecution,
-    isStreaming: transport.isStreaming, isStopping: transport.isStopping, stopStreamedExecution: transport.stop, streamTarget: transport.runTarget,
+    isStreaming: transport.isStreaming, isStopping: transport.isStopping, streamNotice, retryStream: transport.retryStream, stopStreamedExecution: transport.stop, streamTarget: transport.runTarget,
     createConversationForSend, uploadAttachmentsForSend,
   };
 }

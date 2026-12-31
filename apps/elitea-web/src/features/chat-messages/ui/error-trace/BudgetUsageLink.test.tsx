@@ -52,6 +52,14 @@ describe('BudgetUsageLink (#6732)', () => {
     expect(budgetUsageHref('/app/', 'PROJECT_BUDGET_EXHAUSTED')).toBe('/app/settings/analytics?tab=spend');
   });
 
+  it('offers no usage view for a refusal by the model provider (#4904)', () => {
+    const { container } = render(<BudgetUsageLink code="MODEL_PROVIDER_QUOTA_REFUSED" />);
+    expect(container).toBeEmptyDOMElement();
+    expect(isBudgetFailureCode('MODEL_PROVIDER_QUOTA_REFUSED')).toBe(false);
+    const output = JSON.stringify({ error: { code: 'model_gateway.provider_quota_refused', public_code: 'MODEL_PROVIDER_QUOTA_REFUSED' } });
+    expect(toolResultBudgetCode(output)).toBeUndefined();
+  });
+
   it('renders nothing for another failure', () => {
     const { container } = render(<BudgetUsageLink code="MODEL_TIMEOUT" />);
     expect(container).toBeEmptyDOMElement();

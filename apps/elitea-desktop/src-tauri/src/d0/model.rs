@@ -914,6 +914,10 @@ pub struct ModelRetry {
 /// (`elitea_agent_runtime::context_management::is_overflow`).
 pub const CONTEXT_LENGTH_EXCEEDED: &str = "model_gateway.context_length_exceeded";
 
+/// The code of a refusal by the model provider for its own quota or billing,
+/// which is no budget of the platform (`error.scope: "provider"`).
+const PROVIDER_QUOTA_REFUSED: &str = "model_gateway.provider_quota_refused";
+
 /// A 400 or 413 whose error names the context length (OpenAI's
 /// `context_length_exceeded` code, or a provider's message that says so).
 /// Read by value lookups only, never echoed.
@@ -948,6 +952,11 @@ fn refusal_message(code: &str) -> &'static str {
         // A refusal the page shows as a blocked notice: the page words it
         // from the code (client-core's texts), so this is only the line for
         // the log and for a page that predates the notice.
+        // The provider's own quota, which a notice does not name: the reason
+        // is the provider's, and a person asks an administrator about it.
+        PROVIDER_QUOTA_REFUSED => {
+            "the model provider refused the request because of its own quota or billing; ask an administrator to check the provider account"
+        }
         code if notice_kind(code).is_some() => "the model gateway refused the request",
         "model_gateway.unauthorized" => "the platform refused the sign-in; sign in again",
         "model_gateway.upstream_timeout" => "the model did not answer in time",
@@ -1847,6 +1856,31 @@ mod tests {
         assert_eq!(other, RefusalDetail::default());
         // The neutral line names no control.
         assert!(!refusal_message(guardrail).contains("guardrail"));
+    }
+
+    #[test]
+    fn a_refusal_by_the_provider_names_the_provider_and_no_budget() {
+        let body = br#"{"error":{"type":"budget_exceeded","code":"insufficient_quota","scope":"provider"}}"#;
+        assert_eq!(refusal_code(402, body), PROVIDER_QUOTA_REFUSED);
+        let line = refusal_message(PROVIDER_QUOTA_REFUSED);
+        assert!(
+            line.contains("model provider") && line.contains("provider account"),
+            "{line}"
+        );
+        assert!(
+            !line.contains("budget") && !line.contains("gateway"),
+            "{line}"
+        );
+        // It is no blocked notice, so the conversation records that line.
+        assert_eq!(
+            recorded_refusal(PROVIDER_QUOTA_REFUSED, line, &RefusalDetail::default()),
+            line
+        );
+        // The project's own budget keeps its words.
+        assert_ne!(
+            refusal_message("model_gateway.project_budget_exhausted"),
+            line
+        );
     }
 
     #[test]

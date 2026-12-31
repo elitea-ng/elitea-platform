@@ -81,6 +81,10 @@ pub fn halting(error: &EngineError) -> Option<EngineError> {
             "the project's LLM budget is exhausted",
             "Raise the project's budget",
         ),
+        FinalRefusal::Budget(BudgetScope::Provider) => (
+            "the model provider refused the request because of its own quota or billing",
+            "Check the quota and billing of the provider account",
+        ),
         FinalRefusal::Budget(BudgetScope::Unscoped) => (
             "the LLM budget or the model provider's quota is exhausted",
             "Raise the budget or the provider's quota",

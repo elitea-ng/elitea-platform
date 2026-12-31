@@ -896,6 +896,8 @@ mod tests {
                 output_max_streams: 128,
                 output_ack_timeout_millis: 15_000,
                 output_stream_deadline_millis: 300_000,
+                output_delta_flush_millis: 100,
+                output_delta_flush_bytes: 4096,
                 lease_poll_interval_millis: 10_000,
                 shutdown_timeout_millis: 30_000,
             },

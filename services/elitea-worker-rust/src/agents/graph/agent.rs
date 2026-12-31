@@ -137,6 +137,11 @@ pub(crate) fn model_gateway_error_spec(
             "model_gateway.member_budget_exhausted",
             "the member model budget is exhausted",
         ),
+        "model_gateway.provider_quota_refused" => (
+            ErrorCategory::InvalidInput,
+            "model_gateway.provider_quota_refused",
+            "the model provider refused the request because of its own quota or billing",
+        ),
         "model_gateway.rejected" => (
             ErrorCategory::InvalidInput,
             "model_gateway.rejected",

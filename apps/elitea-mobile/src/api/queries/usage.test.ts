@@ -70,6 +70,16 @@ describe('usage (client contract 1.3, captured shapes)', () => {
     expect(usageLine(usageOf(cappedMember)!)).toBe('85% of the budget');
   });
 
+  // Client contract 2.5: a project with no limit of its own is held to the platform default.
+  it('reads the platform default as the limit of a project that has none of its own', () => {
+    const body = { ...cappedOwner, limit_source: 'governance_default', enabled: false, monthly_limit: null };
+    const u = usageOf(body)!;
+    expect(u).toMatchObject({ unlimited: false, limit: 10, percentUsed: 85, warning: true });
+    expect(usageLine(u)).toBe('$8.50 of $10.00 (85%)');
+    const { monthly_limit: _ml, effective_limit: _el, spend: _sp, remaining: _rm, currency: _cu, ...hidden } = body;
+    expect(usageLine(usageOf({ ...hidden, can_see_amounts: false })!)).toBe('85% of the budget');
+  });
+
   // F3: spend_available false means the server has no accumulator row for the
   // period, which is "no usage data", not "$0.00 spent".
   it('a limit with no accumulator row reads as "no usage data", not $0.00 of the limit', () => {

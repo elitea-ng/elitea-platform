@@ -5140,3 +5140,51 @@ fn project_root_fanout_parked_accepts_mixed_turn_and_rejects_mismatched_receipts
         );
     }
 }
+
+/// An event that fails after its text was merged leaves the turn as it was:
+/// the incomplete output shows what was projected, not the text of the event
+/// that was refused.
+#[test]
+fn a_model_event_that_fails_leaves_the_turn_text_as_it_was() {
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+    projector
+        .project(&event(
+            "turn",
+            1,
+            true,
+            false,
+            vec![Part::Text {
+                text: "Hello".into(),
+            }],
+        ))
+        .unwrap();
+    // The closing event carries more text and a pipeline node that is not a
+    // valid identity, so its step cannot be projected.
+    let mut closing = event(
+        "turn",
+        2,
+        false,
+        true,
+        vec![Part::Text {
+            text: ", world".into(),
+        }],
+    );
+    closing.provider_metadata.insert(
+        crate::agents::graph::PIPELINE_NODE_METADATA_KEY.into(),
+        "not a node!".into(),
+    );
+    assert_eq!(
+        projection_error(projector.project(&closing)).code(),
+        AgentEventProjectionErrorCode::InvalidState
+    );
+    let frames: Vec<_> = projector
+        .preserve_incomplete_output(timestamp(3))
+        .unwrap()
+        .into_iter()
+        .map(|e| current(&e))
+        .collect();
+    let step = &frames[0]["response_metadata"]["thinking_steps"][0];
+    assert_eq!(step["text"], "Hello");
+}

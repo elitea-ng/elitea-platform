@@ -171,7 +171,7 @@ function CardFooter({ item, onTagClick }: { readonly item: EntityListItem; reado
       )}
       {item.forkedFrom !== undefined && (
         <Tooltip
-          title={t('shared.entityList.forkedFromTooltip', 'Forked from another entity. Switch to the table view to open the original.')}
+          title={item.forkedFrom.unavailableReason ?? t('shared.entityList.forkedFromTooltip', 'Forked from another entity. Switch to the table view to open the original.')}
           placement="top"
         >
           <Typography

@@ -1,7 +1,6 @@
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -9,6 +8,7 @@ import { useGetApplication } from '@/shared/api/generated/applications/applicati
 import { ThreadTargetLine, type StoredThreadTarget } from '@/entities/thread-target';
 import type { ApplicationDetail } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { CopyToClipboardButton } from '@/shared/ui/CopyToClipboardButton';
 import { AuxiliaryTextButton } from '@/shared/ui/ShowMoreButton';
@@ -16,6 +16,7 @@ import { AuxiliaryTextButton } from '@/shared/ui/ShowMoreButton';
 import { useSelectedProjectId } from '../api/useSelectedProjectId';
 import { usePipelineTriggerType } from '../lib/usePipelineTriggerType';
 
+import { ForkedFromRow, type ForkedFromRowProps, type ForkListing } from './ForkedFromRow';
 import { StyledShowContextModal } from './StyledShowContextModal';
 
 
@@ -77,6 +78,8 @@ interface ForkedApplicationParams {
   readonly isForked: boolean;
   readonly forkedProjectId: string | undefined;
   readonly forkedApplicationId: string | undefined;
+  /** The source is in the Marketplace: it is read through its listing, not as an agent of the public project. */
+  readonly isCatalogSource: boolean;
 }
 interface ForkedApplicationName {
   readonly name: string | undefined;
@@ -84,16 +87,10 @@ interface ForkedApplicationName {
   readonly error: unknown;
 }
 
-/** Duck-typed against `EliteaApiError`, same pattern `useSharepointCheckConnection.hooks.ts`'s `isEliteaApiErrorLike` establishes. */
-function isForbiddenError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('failure' in error)) return false;
-  return (error as { readonly failure?: { readonly status?: number } }).failure?.status === 403;
-}
-
 /** Split out of `ApplicationInformation` purely to keep its own complexity under the §3.5 budget (12) — the `enabled` guard's three-way `&&` was itself a meaningful chunk of that function's branch count. */
-function useForkedApplicationName({ isForked, forkedProjectId, forkedApplicationId }: ForkedApplicationParams): ForkedApplicationName {
+function useForkedApplicationName({ isForked, forkedProjectId, forkedApplicationId, isCatalogSource }: ForkedApplicationParams): ForkedApplicationName {
   const forkQuery = useGetApplication(forkedProjectId ?? '', forkedApplicationId ?? '', {
-    query: { enabled: isForked && forkedProjectId !== undefined && forkedApplicationId !== undefined },
+    query: { enabled: isForked && !isCatalogSource && forkedProjectId !== undefined && forkedApplicationId !== undefined },
   });
   return {
     name: (forkQuery.data?.data as ApplicationDetail | undefined)?.name,
@@ -156,36 +153,6 @@ function PipelineTriggerRows({ triggerType, schedule, projectId, target }: Pipel
   );
 }
 
-interface ForkedFromRowProps {
-  readonly originalApplicationName: string | undefined;
-  readonly error: unknown;
-}
-
-/** Baseline (`ApplicationInformation.jsx:138-149`): `LabelLinkWithToolTip`, `disabled={error?.status === 403}` — ported as a plain `Tooltip` + dimmed `Typography` (see module doc comment for the dropped `href`). */
-function ForkedFromRow({ originalApplicationName, error }: ForkedFromRowProps): ReactNode {
-  const isForbidden = isForbiddenError(error);
-  return (
-    <Box sx={pipelineLinkSx}>
-      <Typography variant="bodyMedium">{t('agents.applicationInformation.forkedFromLabel', 'Forked from:')}</Typography>
-      <Tooltip
-        title={
-          isForbidden
-            ? t('agents.applicationInformation.forkedFromForbiddenTooltip', 'You do not have permission to see the original agent')
-            : t('agents.applicationInformation.forkedFromTooltip', 'Go to original agent')
-        }
-      >
-        <Typography
-          variant="bodyMedium"
-          sx={isForbidden ? forkedFromDisabledSx : undefined}
-          aria-disabled={isForbidden}
-        >
-          {originalApplicationName ?? t('agents.applicationInformation.originalAgentFallback', 'Original agent')}
-        </Typography>
-      </Tooltip>
-    </Box>
-  );
-}
-
 function PipelineShowRow({ onShow }: { readonly onShow: () => void }): ReactNode {
   return (
     <Box sx={pipelineLinkSx}>
@@ -210,9 +177,8 @@ interface ApplicationInformationRowsProps {
   readonly schedule: ScheduleTriggerDetails;
   /** The project and the trigger's row: a `workspace_thread` target shows as "Runs on <thread>". */
   readonly triggerThread: { readonly projectId: string | undefined; readonly target: StoredThreadTarget | undefined };
-  readonly isForked: boolean;
-  readonly originalApplicationName: string | undefined;
-  readonly forkedApplicationError: unknown;
+  /** The "Forked from" row, or undefined when the version is not a fork. */
+  readonly fork: ForkedFromRowProps | undefined;
   readonly showPipeline: boolean;
   readonly onShowPipeline: () => void;
 }
@@ -226,9 +192,7 @@ function ApplicationInformationRows({
   triggerType,
   schedule,
   triggerThread,
-  isForked,
-  originalApplicationName,
-  forkedApplicationError,
+  fork,
   showPipeline,
   onShowPipeline,
 }: ApplicationInformationRowsProps): ReactNode {
@@ -250,7 +214,7 @@ function ApplicationInformationRows({
       {isPipeline && (
         <PipelineTriggerRows triggerType={triggerType} schedule={schedule} projectId={triggerThread.projectId} target={triggerThread.target} />
       )}
-      {isForked && <ForkedFromRow originalApplicationName={originalApplicationName} error={forkedApplicationError} />}
+      {fork !== undefined && <ForkedFromRow {...fork} />}
       {showPipeline && <PipelineShowRow onShow={onShowPipeline} />}
     </Box>
   );
@@ -264,6 +228,8 @@ export interface ApplicationInformationProps {
   isForked?: boolean;
   forkedProjectId?: string | undefined;
   forkedApplicationId?: string | undefined;
+  /** The Marketplace listing the fork was made from, when it came from the Marketplace. */
+  forkedListing?: ForkListing | undefined;
   pipelineInstructions?: string;
   showPipeline?: boolean;
   style?: SxProps<Theme>;
@@ -311,13 +277,16 @@ export function ApplicationInformation({
   isForked = false,
   forkedProjectId,
   forkedApplicationId,
+  forkedListing,
   pipelineInstructions = '',
   showPipeline = false,
   style,
 }: ApplicationInformationProps): ReactNode {
   const projectId = useSelectedProjectId();
 
-  const forkedApplication = useForkedApplicationName({ isForked, forkedProjectId, forkedApplicationId });
+  const publicProjectId = usePublicProjectId();
+  const isCatalogSource = forkedProjectId !== undefined && publicProjectId !== '' && forkedProjectId === publicProjectId;
+  const forkedApplication = useForkedApplicationName({ isForked, forkedProjectId, forkedApplicationId, isCatalogSource });
   const trigger = usePipelineTriggerType({ isPipeline, projectId, versionId });
   const scheduleDetails = useScheduleTriggerDetails(trigger.schedule);
 
@@ -338,9 +307,7 @@ export function ApplicationInformation({
       triggerType={trigger.type}
       schedule={scheduleDetails}
       triggerThread={{ projectId, target: trigger.target }}
-      isForked={isForked}
-      originalApplicationName={forkedApplication.name}
-      forkedApplicationError={forkedApplication.error}
+      fork={isForked ? { originalApplicationName: forkedApplication.name, error: forkedApplication.error, listing: forkedListing, isCatalogSource } : undefined}
       showPipeline={showPipeline}
       onShowPipeline={onShowPipelineModal}
     />
@@ -385,4 +352,3 @@ const pipelineLinkSx: SxProps<Theme> = {
 };
 
 
-const forkedFromDisabledSx: SxProps<Theme> = { color: 'text.disabled', cursor: 'not-allowed' };

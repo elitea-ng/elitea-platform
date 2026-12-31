@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { t } from "@/shared/i18n";
 import {
+  outageRetryDelayMs,
   streamReconnectDelayMs,
   useExecutionEventStream,
   withResumeCursor,
@@ -38,6 +39,8 @@ export interface ChatStreamConnectionHandlers {
    * Report an extended outage once. Keep observing the same execution.
    */
   readonly onConnectionInterrupted: (reason: string) => void;
+  /** The connection works again after an outage that `onConnectionInterrupted` reported. */
+  readonly onConnectionRestored?: (() => void) | undefined;
   /**
    * The stream failed before it ever opened or delivered a frame (a 403, a
    * 404, a pruned log). Return `true` to give up instead of retrying; the
@@ -55,6 +58,8 @@ export interface ChatStreamConnection {
   readonly isStreaming: boolean;
   /** Subscribe to `baseUrl`, from the beginning, with a fresh retry budget. */
   readonly open: (baseUrl: string) => void;
+  /** Reopen now, from the last cursor, with a fresh retry budget: the person's Retry. A no-op while a stream is open. */
+  readonly retryNow: () => void;
   /** Close the connection and cancel any pending reopen. Reconnects stop for good. */
   readonly close: () => void;
 }
@@ -93,28 +98,37 @@ export function useChatStreamConnection(
     retryTimerRef.current = undefined;
   }, []);
 
+  /** The outage reported to the person is over: the connection works again, or the run it was about ended (Stop, a conversation switch, a new send). */
+  const restored = useCallback(() => {
+    if (!outageReportedRef.current) return;
+    outageReportedRef.current = false;
+    handlersRef.current.onConnectionRestored?.();
+  }, []);
+
   const close = useCallback(() => {
     doneRef.current = true;
     clearRetry();
+    restored();
     setConnection(null);
-  }, [clearRetry]);
+  }, [clearRetry, restored]);
 
   const open = useCallback(
     (baseUrl: string) => {
       clearRetry();
       cursorRef.current = null;
       attemptRef.current = 0;
-      outageReportedRef.current = false;
+      restored();
       openedRef.current = false;
       doneRef.current = false;
       setConnection({ baseUrl, url: baseUrl });
     },
-    [clearRetry],
+    [clearRetry, restored],
   );
 
   const onOpen = useCallback(() => {
     openedRef.current = true;
-  }, []);
+    restored();
+  }, [restored]);
 
   const onCursor = useCallback((cursor: string) => {
     cursorRef.current = cursor;
@@ -122,8 +136,8 @@ export function useChatStreamConnection(
     // A delivered frame is proof the connection works, so the next drop starts
     // its backoff from the top instead of inheriting a spent budget.
     attemptRef.current = 0;
-    outageReportedRef.current = false;
-  }, []);
+    restored();
+  }, [restored]);
 
   const onNodeEvent = useCallback((frame: ExecutionEventData) => {
     openedRef.current = true;
@@ -167,7 +181,8 @@ export function useChatStreamConnection(
     // Bound the request rate, not the lifetime of the durable execution.
     // Keep the counter bounded during long outages.
     if (shortDelay !== undefined) attemptRef.current = attempt;
-    const delay = shortDelay ?? 30_000;
+    // Both waits are full jitters (ADR-0076): clients that lost one pod do not come back together.
+    const delay = shortDelay ?? outageRetryDelayMs();
     clearRetry();
     // Drop the failed connection NOW rather than at reopen time: it is dead
     // either way, and clearing the URL first is what makes the reopen re-run
@@ -181,6 +196,13 @@ export function useChatStreamConnection(
       });
     }, delay);
   }, [connection, close, clearRetry]);
+
+  const retryNow = useCallback(() => {
+    if (doneRef.current) return;
+    clearRetry();
+    attemptRef.current = 0;
+    setConnection((current) => (current === null || current.url !== null ? current : { baseUrl: current.baseUrl, url: withResumeCursor(current.baseUrl, cursorRef.current) }));
+  }, [clearRetry]);
 
   // No `onReplayReset`, and that is the handling rather than an omission.
   // `execution.replay_reset` says the durable log was pruned past the cursor
@@ -209,7 +231,7 @@ export function useChatStreamConnection(
   useEffect(() => clearRetry, [clearRetry]);
 
   return useMemo(
-    () => ({ isStreaming: connection !== null, open, close }),
-    [connection, open, close],
+    () => ({ isStreaming: connection !== null, open, close, retryNow }),
+    [connection, open, close, retryNow],
   );
 }

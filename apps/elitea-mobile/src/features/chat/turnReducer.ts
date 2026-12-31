@@ -15,7 +15,7 @@ import {
 } from '@elitea/client-core/stream';
 
 import type { ExecutionFailed, Frame, NodeEvent } from '@/features/chat/frames';
-import { budgetRefusalText, budgetScopeOf, type BudgetScope } from '@/features/usage/budgetRefusal';
+import { budgetRefusalText, budgetScopeOf, providerQuotaText, type BudgetScope } from '@/features/usage/budgetRefusal';
 import { CAP_REACHED_CODE, capReachedNotice } from '@/features/chat/blockedNotice';
 import { skippedOfFrame } from '@/features/chat/skippedNotice';
 import {
@@ -215,6 +215,11 @@ function executionFailure(failure: ExecutionFailed): TurnError {
   if (budget !== null) {
     // A policy outcome, not a fault: a plain message, and retrying cannot help. `budget` marks it for the notices route.
     return { message: budgetRefusalText(budget), retryable: false, budget, ...notice };
+  }
+  const providerQuota = providerQuotaText(failure.code);
+  if (providerQuota !== null) {
+    // The provider's own quota, not a budget of this workspace: its sentence, no usage card, and a retry cannot help.
+    return { message: providerQuota, retryable: false, ...noticeCode(failure.code), ...notice };
   }
   const message = failure.safe_message?.trim() || GENERIC_FAILURE;
   if (failure.code === CAP_REACHED_CODE) {

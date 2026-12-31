@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.4"
+  x-elitea-client-contract: "2.5"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -1303,11 +1303,16 @@ components:
                 includes a scope that has a monthly_limit but is disabled.
             limit_source:
               type: string
-              enum: [explicit, unlimited]
+              enum: [explicit, governance_default, unlimited]
               description: |
-                Where the enforced limit came from. The reference had a third
-                value, `default`, for a platform-wide fallback; this platform
-                has none.
+                Where the enforced limit came from. `explicit` is the scope's
+                own limit. `governance_default` is the platform default budget,
+                which holds a project that has no limit of its own: the limit
+                is then `effective_limit`, it counts per project and not per
+                person, and a default stored with a period other than monthly
+                counts as monthly. `unlimited` means no limit is enforced.
+                Only project reads report `governance_default`; a member's
+                limit is `explicit` or `unlimited`.
             currency:
               type: string
               enum: [USD]
@@ -1391,6 +1396,11 @@ components:
                 than resolved to the baseline here — a client that showed the
                 inherited value as if it were authored would make a later change
                 to the baseline look like a change nobody made.
+
+                A project with no budget of its own that the platform default
+                holds (`limit_source: governance_default`) has the fail mode of
+                that default rule, which is what the gateway applies to it; null
+                when the rule names none.
         - $ref: '#/components/schemas/BudgetState'
 
     MemberBudget:
@@ -64492,10 +64502,15 @@ paths:
         calendar month, and the derived remaining/percent figures.
 
         `limit_source` says where the enforced limit came from: `explicit` when
-        one is set and enabled for this project, `unlimited` otherwise. The
-        reference had a third value, `default`, for a platform-wide fallback
-        limit; this platform has none — gateway.project_budget is the only
-        limit there is.
+        one is set and enabled for this project, `governance_default` when the
+        project has none of its own and the platform default budget applies,
+        `unlimited` otherwise. The platform default counts per project, not per
+        person, and a default stored with a period other than monthly counts as
+        monthly. With `governance_default`, `monthly_limit` stays null and
+        `enabled` false, because the project authored nothing; the limit is
+        `effective_limit`, and `nats_fail_mode` is the default rule's. The
+        gateway reads the rules every 30 seconds, so for that long after an
+        operator changes the default it still enforces the earlier one.
 
         `spend_available` distinguishes "no calls billed yet this period" from
         "no usage data": the accrued figure comes from the budget write-back
@@ -64566,8 +64581,9 @@ paths:
 
         The response is the resulting state, which can differ from what was
         sent: a null `monthly_limit` or `enabled: false` leaves the project
-        unlimited, so `effective_limit` and `limit_source` are the fields worth
-        reading back.
+        unlimited, or leaves it under the platform default, so
+        `effective_limit` and `limit_source` are the fields worth reading
+        back.
 
         `currency` other than `USD` is rejected rather than stored. Nothing in
         the money path converts, so an accepted label would sit on a limit the

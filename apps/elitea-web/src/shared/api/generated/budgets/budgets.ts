@@ -148,10 +148,15 @@ export const getGetProjectBudgetUrl = (projectId: string) => {
  * calendar month, and the derived remaining/percent figures.
  *
  * `limit_source` says where the enforced limit came from: `explicit` when
- * one is set and enabled for this project, `unlimited` otherwise. The
- * reference had a third value, `default`, for a platform-wide fallback
- * limit; this platform has none — gateway.project_budget is the only
- * limit there is.
+ * one is set and enabled for this project, `governance_default` when the
+ * project has none of its own and the platform default budget applies,
+ * `unlimited` otherwise. The platform default counts per project, not per
+ * person, and a default stored with a period other than monthly counts as
+ * monthly. With `governance_default`, `monthly_limit` stays null and
+ * `enabled` false, because the project authored nothing; the limit is
+ * `effective_limit`, and `nats_fail_mode` is the default rule's. The
+ * gateway reads the rules every 30 seconds, so for that long after an
+ * operator changes the default it still enforces the earlier one.
  *
  * `spend_available` distinguishes "no calls billed yet this period" from
  * "no usage data": the accrued figure comes from the budget write-back
@@ -640,8 +645,9 @@ export const getSetProjectBudgetUrl = (projectId: string) => {
  *
  * The response is the resulting state, which can differ from what was
  * sent: a null `monthly_limit` or `enabled: false` leaves the project
- * unlimited, so `effective_limit` and `limit_source` are the fields worth
- * reading back.
+ * unlimited, or leaves it under the platform default, so
+ * `effective_limit` and `limit_source` are the fields worth reading
+ * back.
  *
  * `currency` other than `USD` is rejected rather than stored. Nothing in
  * the money path converts, so an accepted label would sit on a limit the

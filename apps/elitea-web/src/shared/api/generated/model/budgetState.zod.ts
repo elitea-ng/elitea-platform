@@ -62,9 +62,9 @@ export const BudgetState = BudgetPeriodWindow.and(
         "The ENFORCED ceiling. Null when the scope is unlimited — which\nincludes a scope that has a monthly_limit but is disabled.\n",
       ),
     limit_source: zod
-      .enum(["explicit", "unlimited"])
+      .enum(["explicit", "governance_default", "unlimited"])
       .describe(
-        "Where the enforced limit came from. The reference had a third\nvalue, `default`, for a platform-wide fallback; this platform\nhas none.\n",
+        "Where the enforced limit came from. `explicit` is the scope's\nown limit. `governance_default` is the platform default budget,\nwhich holds a project that has no limit of its own: the limit\nis then `effective_limit`, it counts per project and not per\nperson, and a default stored with a period other than monthly\ncounts as monthly. `unlimited` means no limit is enforced.\nOnly project reads report `governance_default`; a member's\nlimit is `explicit` or `unlimited`.\n",
       ),
     currency: zod
       .enum(["USD"])

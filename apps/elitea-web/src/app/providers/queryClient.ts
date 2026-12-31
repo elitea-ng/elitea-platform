@@ -1,6 +1,7 @@
 import { QueryClient, type DefaultOptions } from '@tanstack/react-query';
 
 import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { jitteredDelayMs } from '@/shared/api/sse';
 
 /**
  * The HTTP status a rejected query carries, or `undefined` when the rejection
@@ -27,6 +28,16 @@ function httpStatusOf(error: unknown): number | undefined {
   const { failure } = error;
   return failure.kind === 'http' ? failure.status : undefined;
 }
+
+/** The `Retry-After` of a 429 or 503 a rejected query carries, in seconds. */
+function retryAfterOf(error: unknown): number | undefined {
+  if (!(error instanceof EliteaApiError)) return undefined;
+  const { failure } = error;
+  return failure.kind === 'http' ? failure.retryAfterSeconds : undefined;
+}
+
+/** A `Retry-After` longer than this is not waited out by a query: it is not retried (never sooner, only later by a person's own action). */
+const MAX_RETRY_AFTER_SECONDS = 120;
 
 /**
  * `true` when the server has already given its final answer, so repeating the
@@ -156,7 +167,23 @@ export const QUERY_DEFAULT_OPTIONS: DefaultOptions = {
      */
     retry: (failureCount: number, error: unknown): boolean => {
       if (isFinalClientAnswer(error)) return false;
+      // The server asked for a longer pause than a screen should hold a spinner for.
+      if ((retryAfterOf(error) ?? 0) > MAX_RETRY_AFTER_SECONDS) return false;
       return failureCount < 1;
+    },
+    /**
+     * The library's backoff (1 s, 2 s, ... up to 30 s) as a full jitter, so
+     * the queries of many tabs that failed together do not retry together,
+     * and never shorter than the `Retry-After` of a 429 or a 503 (ADR-0076).
+     */
+    retryDelay: (failureCount: number, error: unknown): number => {
+      const ceiling = Math.min(1_000 * 2 ** failureCount, 30_000);
+      const status = httpStatusOf(error);
+      // A first retry of a 429 or a 503 that named no pause still waits a
+      // second, and the jitter goes on top: a server that says "too busy" is
+      // not asked again in the same instant.
+      if (failureCount === 0 && (status === 429 || status === 503) && retryAfterOf(error) === undefined) return 1_000 + jitteredDelayMs(ceiling);
+      return jitteredDelayMs(ceiling, retryAfterOf(error));
     },
     /**
      * Kept equal to the library default (`true`), pinned for the same
