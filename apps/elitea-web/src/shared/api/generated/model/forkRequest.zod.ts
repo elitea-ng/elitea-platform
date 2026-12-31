@@ -49,7 +49,7 @@ export const ForkRequest = zod
     applications: zod
       .array(ForkApplicationInput)
       .describe(
-        "Required. A body with no `applications` key, or one whose value is not an array, is refused with 400 (internal/api/v2/eliteacore/handler.go:2970-2973). An array that IS present and IS empty takes the fast path and answers 201 with the empty envelope (:2975-2980).\n",
+        "Required. A body with no `applications` key, or one whose value is not an array, is refused with 400 (internal/api/v2/eliteacore/handler.go:2970-2973). An array that IS present and IS empty forks no agent: the skills and toolkits of the body are still copied, which is how one skill or one toolkit is forked. With none of them the answer is 201 with the empty envelope.\n",
       ),
     skills: zod
       .array(SkillForkInput)
