@@ -53,6 +53,8 @@ The question names the target in words, not only by its ID. When the agent uses 
 | Group chat | Its topic, or the other people if it has no topic |
 | 1:1 chat | The email of the other person |
 
+If you have more than 500 chats, or more than 1,000 teams or channels, a name alone is not enough to send: the agent must give the ID and the name.
+
 For more than 20 people the question shows how many there are for each domain, such as `18 at contoso.com`.
 
 To read the target, the send tools use permissions of **Read only**: `Chat.Read` for a chat, `Team.ReadBasic.All` and `Channel.ReadBasic.All` for a channel. If one is missing, nothing is sent and the error names it.
@@ -80,7 +82,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 - **Find chat messages** reads one chat, named by its ID, the topic of a group chat, or a person's email. By default it returns only unread messages of other people from that chat. It does not read channels: use **Search teams messages** for those.
 - **Send chat message** goes to an existing chat, or to people by email. One person is your 1:1 chat. Several people are the group chat with exactly those members, which is created if there is none.
 - **Send channel message** posts to a channel, or replies to a post.
-- To mention a person, which notifies them, the message contains `@[anna@contoso.com]`. A plain `@Anna` notifies nobody.
+- To mention a person, which notifies them, the message contains `@[anna@contoso.com]`. A plain `@Anna` notifies nobody. Mentions take only emails, and the name in the message comes from Microsoft. Finding a person by email uses `User.ReadBasic.All`, which **Read only** already has.
 
 ## Limits
 

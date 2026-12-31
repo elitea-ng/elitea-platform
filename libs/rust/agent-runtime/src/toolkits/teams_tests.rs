@@ -750,10 +750,56 @@ async fn a_team_or_channel_id_needs_its_real_name_beside_it() {
 }
 
 #[tokio::test]
+async fn a_name_found_in_a_cut_list_is_enough_to_read_and_not_to_send() {
+    let many = |name: &str, id: &str, count: usize| {
+        let mut items = vec![json!({"id": id, "topic": name, "displayName": name})];
+        items.extend((0..count).map(|n| json!({"id": "19:x@thread.v2", "topic": format!("t{n}")})));
+        page(&items)
+    };
+    let to_chat = json!({"chat": "Release", "message": "hi"});
+    let chats = many("Release", CHAT, 500);
+    let says = "the chat ID with topic";
+    sends_nothing(
+        vec![chats.clone()],
+        "send_chat_message",
+        to_chat.clone(),
+        says,
+    )
+    .await;
+
+    let graph = MockGraph::new(vec![many("Release", CHAT, 499), sent()]);
+    call(&graph, "send_chat_message", to_chat)
+        .await
+        .expect("the whole list was seen");
+
+    let read = json!({"chat": "Release", "since": "2026-09-01"});
+    let chat = (200, json!({"id": CHAT, "chatType": "group"}));
+    let graph = MockGraph::new(vec![chats, chat, me(), list(&json!([]))]);
+    call(&graph, "find_chat_messages", read)
+        .await
+        .expect("a read");
+
+    let post = "send_channel_message";
+    let by_team = json!({"team": "Platform", "channel": CHANNEL, "message": "hi"});
+    let teams = many("Platform", TEAM, 1_000);
+    sends_nothing(vec![teams], post, by_team, "the team ID with team_name").await;
+    let by_channel = json!({"team": TEAM, "channel": "News", "message": "hi"});
+    let channels = many("News", CHANNEL, 1_000);
+    let says = "the channel ID with channel_name";
+    sends_nothing(vec![channels], post, by_channel, says).await;
+}
+
+#[tokio::test]
 async fn nothing_the_person_reads_is_only_an_id() {
     let tool = "send_chat_message";
     let by_id = json!({"recipients": [ANNA], "message": "hi"});
     sends_nothing(Vec::new(), tool, by_id, "must be emails").await;
+    let mentioned = json!({"recipients": ["anna@contoso.com"], "mentions": [BEN], "message": "hi"});
+    sends_nothing(Vec::new(), tool, mentioned, "mentions must be emails").await;
+    let mut in_text = to_channel();
+    in_text["message"] = json!(format!("@[{ANNA}] look"));
+    let post = "send_channel_message";
+    sends_nothing(Vec::new(), post, in_text, "mentions must be emails").await;
     let two_names = json!({"chat": "Release", "topic": "Launch", "message": "hi"});
     sends_nothing(Vec::new(), tool, two_names, "already names the chat").await;
 }
@@ -794,6 +840,35 @@ async fn a_mention_makes_the_message_html_with_its_text_escaped() {
     );
     assert_eq!(body["importance"], "high");
     assert_eq!(body["mentions"][1]["mentioned"]["user"]["id"], ANNA);
+}
+
+#[tokio::test]
+async fn html_cannot_show_one_name_and_notify_another_person() {
+    for tag in [
+        "<at id=\"0\">Ben</at>",
+        "<AT\tid=0>Ben</AT>",
+        "< at id=0>Ben",
+        "Ben</ at>",
+        "Hi <at",
+    ] {
+        let mut arguments = to_chat();
+        arguments["html"] = json!(true);
+        arguments["message"] = json!(tag);
+        arguments["mentions"] = json!(["anna@contoso.com"]);
+        sends_nothing(Vec::new(), "send_chat_message", arguments, "<at> tag").await;
+    }
+    // Other tags stay, and the name is the one Microsoft gives.
+    let graph = MockGraph::new(vec![anna(), chat_with_topic(), sent()]);
+    let mut arguments = to_chat();
+    arguments["html"] = json!(true);
+    arguments["message"] = json!("<b>Hi</b> <attr>x</attr> @[anna@contoso.com]");
+    call(&graph, "send_chat_message", arguments)
+        .await
+        .expect("sent");
+    let content = body(&graph, 2)["body"]["content"].clone();
+    let content = content.as_str().expect("text");
+    assert!(content.contains("<at id=\"0\">Anna Lee</at>"), "{content}");
+    assert!(content.starts_with("<b>Hi</b> <attr>"), "{content}");
 }
 
 #[tokio::test]

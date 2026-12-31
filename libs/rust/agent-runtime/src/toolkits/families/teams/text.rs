@@ -292,6 +292,18 @@ pub(super) fn message_parts(message: &str) -> Vec<Part<'_>> {
     parts
 }
 
+/// Whether HTML has a mention tag of its own, also one written loosely
+/// (`</ AT`). Such a tag could show one name and notify the person of another
+/// mention.
+pub(super) fn has_mention_tag(html: &str) -> bool {
+    let html = html.to_ascii_lowercase();
+    html.split('<').skip(1).any(|tag| {
+        tag.trim_start_matches(|c: char| c.is_whitespace() || c == '/')
+            .strip_prefix("at")
+            .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '-'))
+    })
+}
+
 /// The body of a message under construction, with the people it mentions.
 pub(super) struct MessageBody {
     html: bool,

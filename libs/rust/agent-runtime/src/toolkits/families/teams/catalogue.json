@@ -393,7 +393,7 @@
             }
           ],
           "default": null,
-          "description": "People to @mention, as emails/UPNs or Azure AD user IDs (display names are not accepted). Each becomes a real @mention that notifies the person. To place a mention inside the text, write @[email] where it should appear, e.g. message='Thanks @[anna@contoso.com], please review by 3pm' posts 'Thanks @Anna Kowalski, please review by 3pm'. People in mentions that are not placed inline are tagged at the start of the message. Do not type a plain '@name': it is just text and notifies no one. Example: mentions=['anna@contoso.com', 'ben@contoso.com'] with message='Please review' posts '@Anna Kowalski @Ben Miller Please review'",
+          "description": "People to @mention, as emails (user IDs and display names are not accepted: the person who approves the call must be able to read them). Each becomes a real @mention that notifies the person. To place a mention inside the text, write @[email] where it should appear, e.g. message='Thanks @[anna@contoso.com], please review by 3pm' posts 'Thanks @Anna Kowalski, please review by 3pm'. People in mentions that are not placed inline are tagged at the start of the message. Do not type a plain '@name': it is just text and notifies no one. Example: mentions=['anna@contoso.com', 'ben@contoso.com'] with message='Please review' posts '@Anna Kowalski @Ben Miller Please review'",
           "title": "Mentions"
         },
         "message": {
@@ -506,7 +506,7 @@
             }
           ],
           "default": null,
-          "description": "People to @mention, as emails/UPNs or Azure AD user IDs (display names are not accepted). Each becomes a real @mention that notifies the person. To place a mention inside the text, write @[email] where it should appear, e.g. message='Thanks @[anna@contoso.com], please review by 3pm' posts 'Thanks @Anna Kowalski, please review by 3pm'. People in mentions that are not placed inline are tagged at the start of the message. Do not type a plain '@name': it is just text and notifies no one. Example: mentions=['anna@contoso.com', 'ben@contoso.com'] with message='Please review' posts '@Anna Kowalski @Ben Miller Please review'",
+          "description": "People to @mention, as emails (user IDs and display names are not accepted: the person who approves the call must be able to read them). Each becomes a real @mention that notifies the person. To place a mention inside the text, write @[email] where it should appear, e.g. message='Thanks @[anna@contoso.com], please review by 3pm' posts 'Thanks @Anna Kowalski, please review by 3pm'. People in mentions that are not placed inline are tagged at the start of the message. Do not type a plain '@name': it is just text and notifies no one. Example: mentions=['anna@contoso.com', 'ben@contoso.com'] with message='Please review' posts '@Anna Kowalski @Ben Miller Please review'",
           "title": "Mentions"
         },
         "message": {

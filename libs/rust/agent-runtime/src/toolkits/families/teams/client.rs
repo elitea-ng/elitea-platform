@@ -14,8 +14,9 @@ use tokio::sync::OnceCell;
 use tokio::time::Instant;
 
 use super::text::{
-    self, MessageBody, Part, Person, compact, created, cut, format_day, format_time, html_to_text,
-    is_guid, is_thread_id, message_parts, message_text, pick_by_name, time_argument,
+    self, MessageBody, Part, Person, compact, created, cut, format_day, format_time,
+    has_mention_tag, html_to_text, is_guid, is_thread_id, message_parts, message_text,
+    pick_by_name, time_argument,
 };
 use crate::toolkits::families::microsoft_delegated::config::is_address;
 use crate::toolkits::families::microsoft_delegated::graph::{
@@ -124,6 +125,26 @@ pub(super) struct Message<'a> {
     pub(super) html: bool,
     pub(super) mentions: Vec<&'a str>,
     pub(super) importance: Option<&'a str>,
+}
+
+/// Why a name is looked up.
+#[derive(Clone, Copy)]
+enum Reason {
+    Read,
+    Send,
+}
+
+impl Reason {
+    /// A list that was cut can hide a second thing of the same name. A read
+    /// of the wrong one does no harm, and a message there does.
+    fn accepts(self, cut: bool, thing: &str, give: &str) -> Result<(), Failure> {
+        match self {
+            Self::Send if cut => Err(Failure::Input(format!(
+                "there are too many to be sure that only one {thing} has this name, so nothing was sent. Give {give}"
+            ))),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Where `send_chat_message` sends.
@@ -358,7 +379,7 @@ impl TeamsClient {
         ))
     }
 
-    async fn team_id(&self, team: &str) -> Result<String, Failure> {
+    async fn team_id(&self, team: &str, reason: Reason) -> Result<String, Failure> {
         if is_guid(team) {
             return Ok(team.to_owned());
         }
@@ -372,6 +393,7 @@ impl TeamsClient {
             )
             .await?;
         let id = pick_by_name(&teams.items, "displayName", team, "Team", LOOK_UP_TEAM)?;
+        reason.accepts(teams.has_more, "team", "the team ID with team_name")?;
         if is_guid(&id) {
             Ok(id)
         } else {
@@ -386,7 +408,7 @@ impl TeamsClient {
         limit: usize,
         links: bool,
     ) -> Result<Value, Failure> {
-        let team_id = self.team_id(team).await?;
+        let team_id = self.team_id(team, Reason::Read).await?;
         let found = self
             .list(
                 &["teams", &team_id, "channels"],
@@ -445,6 +467,12 @@ impl TeamsClient {
             "Channel",
             LOOK_UP_CHANNEL,
         )?;
+        // Only a send looks a channel up.
+        Reason::Send.accepts(
+            channels.has_more,
+            "channel",
+            "the channel ID with channel_name",
+        )?;
         checked_thread(id)
     }
 
@@ -455,19 +483,17 @@ impl TeamsClient {
         limit: usize,
         keep: &(dyn Fn(&Value) -> bool + Send + Sync),
         members: bool,
-    ) -> Result<Vec<Value>, Failure> {
+    ) -> Result<Collected, Failure> {
         let query = [("$top", PAGE), ("$expand", "members")];
         let query = &query[..if members { 2 } else { 1 }];
-        let found = self
-            .list(
-                &["me", "chats"],
-                query,
-                (permission::CHATS, ""),
-                (limit, MAX_CHATS),
-                Some(keep),
-            )
-            .await?;
-        Ok(found.items)
+        self.list(
+            &["me", "chats"],
+            query,
+            (permission::CHATS, ""),
+            (limit, MAX_CHATS),
+            Some(keep),
+        )
+        .await
     }
 
     /// The chat whose members are exactly `members`.
@@ -487,13 +513,14 @@ impl TeamsClient {
         };
         self.chats_where(1, &keep, true)
             .await?
+            .items
             .first()
             .map(|chat| checked_thread(chat["id"].as_str().unwrap_or_default().to_owned()))
             .transpose()
     }
 
     /// A chat by ID, by the topic of a group chat, or by a person's email.
-    async fn chat_id(&self, chat: &str) -> Result<String, Failure> {
+    async fn chat_id(&self, chat: &str, reason: Reason) -> Result<String, Failure> {
         if is_thread_id("chat", chat)? {
             if chat.ends_with("@thread.tacv2") {
                 return Err(Failure::Input("chat is the ID of a channel, not of a chat. Use send_channel_message or search_teams_messages for a channel, or list_chats to find the chat".to_owned()));
@@ -512,7 +539,9 @@ impl TeamsClient {
         let chats = self
             .chats_where(MAX_CHATS, &|chat| chat["topic"].is_string(), false)
             .await?;
-        checked_thread(pick_by_name(&chats, "topic", chat, "Chat", LOOK_UP_CHAT)?)
+        let id = pick_by_name(&chats.items, "topic", chat, "Chat", LOOK_UP_CHAT)?;
+        reason.accepts(chats.has_more, "chat", "the chat ID with topic")?;
+        checked_thread(id)
     }
 
     pub(super) async fn list_chats(&self, filter: &ChatFilter<'_>) -> Result<Value, Failure> {
@@ -623,7 +652,7 @@ impl TeamsClient {
         &self,
         filter: &MessageFilter<'_>,
     ) -> Result<Value, Failure> {
-        let chat_id = self.chat_id(filter.chat).await?;
+        let chat_id = self.chat_id(filter.chat, Reason::Read).await?;
         let chat = self
             .get(&["chats", &chat_id], &[], permission::CHATS, WRONG_CHAT)
             .await?;
@@ -908,10 +937,17 @@ impl TeamsClient {
         if message.text.trim().is_empty() {
             return Err(Failure::Input("message must not be empty".to_owned()));
         }
+        if message.html && has_mention_tag(message.text) {
+            return Err(Failure::Input(
+                "message has an <at> tag, so nothing was sent. Write @[email] where the mention goes: Microsoft gives the name".to_owned(),
+            ));
+        }
+        emails_only("mentions", &message.mentions)?;
         let parts = message_parts(message.text);
         let mut placed = HashMap::new();
         for part in &parts {
             if let Part::Mention(who) = part {
+                emails_only("mentions", &[*who])?;
                 placed.insert(*who, self.person(who).await?);
             }
         }
@@ -1069,7 +1105,7 @@ impl TeamsClient {
         let payload = self.message(message, None).await?;
         let (chat_id, chat_created) = match target {
             ChatTarget::Chat(chat, topic, people) if is_thread_id("chat", chat)? => {
-                let id = self.chat_id(chat).await?;
+                let id = self.chat_id(chat, Reason::Send).await?;
                 self.check_chat(&id, *topic, people).await?;
                 (id, false)
             }
@@ -1087,13 +1123,9 @@ impl TeamsClient {
                 ));
             }
             ChatTarget::Chat(chat, ..) if is_email(chat) => self.chat_with(&[*chat], None).await?,
-            ChatTarget::Chat(chat, ..) => (self.chat_id(chat).await?, false),
+            ChatTarget::Chat(chat, ..) => (self.chat_id(chat, Reason::Send).await?, false),
             ChatTarget::People(people, topic) => {
-                if people.iter().any(|who| !is_email(who)) {
-                    return Err(Failure::Input(
-                        "recipients must be emails: the person who approves the message cannot read an ID".to_owned(),
-                    ));
-                }
+                emails_only("recipients", people)?;
                 self.chat_with(people, *topic).await?
             }
         };
@@ -1158,7 +1190,7 @@ impl TeamsClient {
         // A reply has no subject of its own.
         let subject = subject.filter(|_| reply_to.is_none());
         let payload = self.message(message, subject).await?;
-        let team_id = self.team_id(target.team).await?;
+        let team_id = self.team_id(target.team, Reason::Send).await?;
         let channel_id = self.channel_id(&team_id, target.channel).await?;
         let given = ("team_name", target.team_name);
         if is_guid(target.team) {
@@ -1229,6 +1261,16 @@ impl TeamsClient {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/// The people of a send, as the person who approves it reads them.
+fn emails_only(argument: &str, people: &[&str]) -> Result<(), Failure> {
+    if people.iter().all(|who| is_email(who.trim())) {
+        return Ok(());
+    }
+    Err(Failure::Input(format!(
+        "{argument} must be emails: the person who approves the message cannot read an ID"
+    )))
+}
 
 /// A second name beside a name must be the same one.
 fn same_name(

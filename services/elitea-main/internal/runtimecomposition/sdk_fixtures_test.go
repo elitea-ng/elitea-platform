@@ -130,11 +130,11 @@ func withoutPlatformArguments(t *testing.T, toolkitType string, schemas map[stri
 // platformTargets are the arguments that name the target of a Teams send to the
 // person who approves it, by tool. true: an optional argument that this platform
 // adds. false: an SDK argument whose description this platform writes, because
-// it now also names a chat given by its ID.
+// it now also names a chat given by its ID, or takes only emails.
 var platformTargets = map[string]map[string]map[string]bool{
 	"teams": {
-		"send_chat_message":    {"chat": false, "topic": false, "recipients": false},
-		"send_channel_message": {"team_name": true, "channel_name": true},
+		"send_chat_message":    {"chat": false, "topic": false, "recipients": false, "mentions": false},
+		"send_channel_message": {"team_name": true, "channel_name": true, "mentions": false},
 	},
 }
 

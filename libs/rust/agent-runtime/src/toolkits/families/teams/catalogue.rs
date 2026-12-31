@@ -6,8 +6,8 @@
 //! captured upstream fixture
 //! (`runtimecomposition/testdata/sdk-fixtures/teams.json`). The Access setting
 //! is this platform's own and comes from the shared access contract. So are
-//! `team_name` and `channel_name`, and the descriptions of `chat`, `topic` and
-//! `recipients`: they name the target of a send to the person who approves it.
+//! `team_name` and `channel_name`, and the descriptions of `chat`, `topic`,
+//! `recipients` and `mentions`: they name the target of a send to the person who approves it.
 
 use std::sync::LazyLock;
 
