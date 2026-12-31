@@ -48,7 +48,7 @@ export const stateItemViewValueBoxSx: SxProps<Theme> = (theme: Theme) => ({
   flex: 1,
   borderRadius: theme.vars.shape.radiusMd,
   padding: `${theme.spacing(1)} ${theme.spacing(2)}`,
-  border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `.0625rem solid ${theme.vars.palette.role.border}`,
   overflow: 'auto',
 });
 
@@ -131,7 +131,7 @@ export const headerSx: SxProps<Theme> = (theme: Theme) => ({
 export const headerActionsSx: SxProps<Theme> = {
   height: '100%',
   display: 'flex',
-  gap: '.5rem',
+  gap: 1,
   justifyContent: 'flex-end',
   alignItems: 'center',
 };

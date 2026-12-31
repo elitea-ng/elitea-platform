@@ -264,14 +264,14 @@ const containerSx: SxProps<Theme> = {
 };
 
 const errorSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.text.error,
+  color: theme.vars.palette.role.danger,
 });
 
 const toolbarSx: SxProps<Theme> = {
   position: 'absolute',
   display: 'flex',
   justifyContent: 'flex-end',
-  gap: '0.25rem',
+  gap: 0.5,
   top: '0.3125rem',
   right: '0.75rem',
   zIndex: 999,

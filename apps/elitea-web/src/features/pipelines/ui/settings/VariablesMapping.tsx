@@ -106,7 +106,6 @@ function VariablesMappingItem({ fieldLabel, fieldName, fieldValue, onChangeMappi
       <Typography
         component="div"
         variant="subtitle"
-        color="text.secondary"
         sx={labelChipSx}
       >
         {label}
@@ -252,15 +251,15 @@ const accordionSlotSx: { accordion: SxProps<Theme>; summary: SxProps<Theme>; tit
     borderRadius: theme.vars.shape.radiusMd,
     minHeight: '2rem',
   }),
-  title: (theme: Theme) => ({ color: theme.vars.palette.text.secondary }),
-  details: { paddingLeft: '0rem' },
+  title: (theme: Theme) => ({ color: theme.vars.palette.role.text }),
+  details: { paddingLeft: 0 },
 };
 
 const itemContainerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'flex-start',
-  paddingTop: '1rem',
+  paddingTop: 2,
 };
 
 const labelChipSx: SxProps<Theme> = (theme: Theme) => ({
@@ -273,7 +272,7 @@ const labelChipSx: SxProps<Theme> = (theme: Theme) => ({
 });
 
 const fieldRowSx: SxProps<Theme> = {
-  marginTop: '1rem',
+  marginTop: 2,
   display: 'flex',
   gap: '1.1875rem',
   width: '100%',
@@ -290,5 +289,5 @@ const valueWrapperSx: SxProps<Theme> = {
 };
 
 const selectSx: SxProps<Theme> = {
-  marginBottom: '0rem',
+  marginBottom: 0,
 };

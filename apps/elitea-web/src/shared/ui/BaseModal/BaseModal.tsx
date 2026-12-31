@@ -23,6 +23,7 @@ import Typography from '@mui/material/Typography';
 
 import { BaseBtn } from '../BaseBtn';
 import { t } from '@/shared/i18n';
+import { contentSx, modalSize, paperSx } from './BaseModal.styles';
 import { useScrollableRegion } from './useScrollableRegion';
 
 /** @public */
@@ -48,6 +49,10 @@ export interface ModalHeaderOptions {
    * is at its 12-prop budget.
    */
   dialogRole?: 'dialog' | 'alertdialog';
+  /** The id of the text in `content` that describes the dialog to a screen reader. */
+  describedBy?: string;
+  /** The dialog has finished opening: the place to focus a field (`autoFocus` is refused by jsx-a11y). */
+  onOpened?: () => void;
 }
 
 /** @public */
@@ -78,9 +83,9 @@ export interface BaseModalProps {
   /**
    * `variant="complex"` only. `true` expands to a large, near-fullscreen surface
    * (no action bar). `'wide'` is a wide surface that keeps the action bar, for
-   * content that needs columns (#2097).
+   * content that needs columns (#2097). `'medium'` is between it and the default, for a table.
    */
-  fullscreen?: boolean | 'wide';
+  fullscreen?: boolean | 'wide' | 'medium';
   'data-testid'?: string;
   footer?: ReactNode;
   /** Header row extras — title icon, heading level, header actions, close-button test id. */
@@ -223,49 +228,9 @@ function ModalHeader({ title, header, isSimple, onClose, titleId }: ModalHeaderP
   );
 }
 
-function paperWidth(isSimple: boolean, isWide: boolean): string {
-  if (isSimple) return '31.25rem';
-  return isWide ? '70rem' : '37.5rem';
-}
-
-function paperSx(isSimple: boolean, isFullscreen: boolean, isWide: boolean) {
-  return (theme: Theme) => ({
-    display: 'flex',
-    flexDirection: 'column' as const,
-    alignItems: 'flex-start' as const,
-    width: isFullscreen ? '80vw' : paperWidth(isSimple, isWide),
-    maxWidth: isFullscreen ? '80vw' : isWide ? '92vw' : '60%',
-    ...(isFullscreen ? { height: 'calc(100vh - 10rem)' } : {}),
-    backgroundImage: 'none',
-    background: isSimple
-      ? theme.vars.palette.background.modal.simple
-      : theme.vars.palette.background.tabPanel,
-  });
-}
-
-function contentSx(isSimple: boolean, isFullscreen: boolean, hasActions: boolean) {
-  return (theme: Theme) => ({
-    width: '100%',
-    overflow: 'auto' as const,
-    // A simple dialog's content takes the paper's height (MUI caps the paper
-    // at the viewport) less its header and actions, so a short window or a
-    // title that wraps does not leave a sliver of content above the buttons.
-    maxHeight: isFullscreen || isSimple ? 'none' : 'calc(100vh - 23.75rem)',
-    boxSizing: 'border-box' as const,
-    color: theme.vars.palette.text.secondary,
-    // MUI takes the top padding off the content that follows a title, so the content touched the line under the title.
-    // `&&` has the weight of that rule, and comes after it.
-    ...(isSimple ? {} : { '&&': { paddingTop: theme.spacing(2) } }),
-    ...(isFullscreen ? { flex: 1, minHeight: 0 } : {}),
-    ...(isSimple ? { flex: '1 1 auto', minHeight: 0 } : {}),
-    ...(isSimple
-      ? { background: 'transparent' }
-      : {
-          background: theme.vars.palette.background.secondary,
-          borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-          ...(hasActions ? { borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}` } : {}),
-        }),
-  });
+/** The transition calls back once the dialog is open; its own props stay as MUI sets them. */
+function openedSlot(header: ModalHeaderOptions | undefined): { onEntered?: () => void } {
+  return header?.onOpened === undefined ? {} : { onEntered: header.onOpened };
 }
 
 /**
@@ -312,10 +277,11 @@ export function BaseModal({
   actions,
 }: BaseModalProps): ReactNode {
   const titleId = useId();
-  const isSimple = variant === 'simple';
-  const isFullscreen = variant === 'complex' && fullscreen === true;
-  const isWide = variant === 'complex' && fullscreen === 'wide';
-  const hasActions = Boolean(actions?.node || onConfirm);
+  const size = modalSize(variant, fullscreen);
+  const isSimple = size === 'simple';
+  const isFullscreen = size === 'full';
+  // The full size has no action bar, whatever the caller gives.
+  const hasActions = !isFullscreen && Boolean(actions?.node || onConfirm);
 
   // `Dialog`'s own `onClose` prop already fires on Escape (MUI's Modal
   // listens natively and calls `onClose(event, 'escapeKeyDown')`) — an
@@ -334,6 +300,7 @@ export function BaseModal({
     <Dialog
       open={open}
       aria-labelledby={titleId}
+      aria-describedby={header?.describedBy}
       role={header?.dialogRole ?? 'dialog'}
       maxWidth={false}
       data-testid={dataTestId}
@@ -341,7 +308,8 @@ export function BaseModal({
       onKeyDown={handleKeyDown}
       slotProps={{
         backdrop: { sx: (theme: Theme) => ({ backgroundColor: theme.vars.palette.role.scrim }) },
-        paper: { sx: paperSx(isSimple, isFullscreen, isWide) },
+        paper: { sx: paperSx(size) },
+        transition: openedSlot(header),
       }}
     >
       <ModalHeader
@@ -354,21 +322,20 @@ export function BaseModal({
 
       <DialogContent
         ref={region.ref}
-        sx={contentSx(isSimple, isFullscreen, hasActions)}
+        sx={contentSx(isSimple, isFullscreen, hasActions, region.scrolls)}
         {...region.props}
       >
         {content}
       </DialogContent>
 
-      {hasActions && !isFullscreen && (
+      {hasActions && (
         <DialogActions
           sx={(theme: Theme) => ({
             justifyContent: 'flex-end',
             alignSelf: 'flex-end',
             alignItems: 'center',
-            padding: `${theme.spacing(1.5)} ${theme.spacing(3)}`,
-            gap: theme.spacing(1.5),
-            height: '3.75rem',
+            padding: theme.spacing(1.5, 3, 3),
+            gap: theme.spacing(1),
             ...(isSimple ? { background: theme.vars.palette.background.modal.simple } : {}),
           })}
         >

@@ -111,7 +111,6 @@ export const PipelineToolsSection = memo(function PipelineToolsSection({
               {groups.length === 0 ? (
                 <Typography
                   variant="bodySmall"
-                  color="text.primary"
                   data-testid="pipeline-tools-section-empty"
                 >
                   {t(

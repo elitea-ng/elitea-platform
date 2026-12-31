@@ -136,7 +136,7 @@ const chatBodyContainerSx: SxProps<Theme> = {
   alignSelf: 'stretch',
   position: 'relative',
   borderRadius: (theme) => theme.vars.shape.radiusLg,
-  border: (theme) => `1px solid ${theme.vars.palette.border.lines}`,
+  border: (theme) => `1px solid ${theme.vars.palette.role.border}`,
   background: (theme) => theme.vars.palette.background.eliteaDefault,
   boxSizing: 'border-box',
   flex: '1 1 auto',
@@ -200,7 +200,7 @@ export function IndexChat(props: IndexChatProps): ReactNode {
   return (
     <Box sx={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
       <Box sx={contentContainerSx}>
-        <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0, gap: '0.5rem', marginBottom: '.875rem' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', minWidth: 0, gap: 1, marginBottom: '.875rem' }}>
           <Box sx={{ minWidth: 0, flex: '1 1 0' }}>
             {isHistoryMode ? (
               <Box />
@@ -214,7 +214,7 @@ export function IndexChat(props: IndexChatProps): ReactNode {
               />
             )}
           </Box>
-          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, flexShrink: 0 }}>
             <FullScreenToggle
               isFullScreenChat={isFullScreenChat}
               setIsFullScreenChat={toggleFullScreenChat}

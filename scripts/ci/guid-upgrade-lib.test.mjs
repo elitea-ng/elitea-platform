@@ -14,6 +14,7 @@ import {
   Report,
   WINDOW_STEPS,
   carryOverGenerated,
+  chooseChart,
   gitTag,
   imageTag,
   inOrder,
@@ -294,4 +295,19 @@ test("an interrupted step counts as finished only after a kill and a later ok", 
   assert.equal(windowTableProblems(resumed).length, 1);
   assert.equal(windowTableProblems([row("work", "interrupted")], { kills: true }).length, 1);
   assert.equal(windowTableProblems([row("work", "error"), row("work", "ok")], { kills: true }).length, 1);
+});
+
+test("chooseChart: the source directory by default, the packed copy on request, nothing else", () => {
+  const repo = fileURLToPath(new URL("../../", import.meta.url));
+  const out = mkdtempSync(join(tmpdir(), "choose-chart-"));
+  try {
+    assert.equal(chooseChart(repo, out, "source"), "deploy/helm/elitea");
+    const dir = chooseChart(repo, out, "packed");
+    assert.equal(dir, join(out, "chart-packed", "elitea"));
+    assert.ok(existsSync(join(dir, "Chart.yaml")));
+    assert.ok(!/\{\{-? ?\/\*[^*]{40}/.test(readFileSync(join(dir, "templates", "main", "deployment.yaml"), "utf8")), "the packed chart still holds a long template comment");
+    assert.throws(() => chooseChart(repo, out, "both"), /use source or packed/);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });

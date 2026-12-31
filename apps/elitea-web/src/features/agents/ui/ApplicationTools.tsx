@@ -280,11 +280,14 @@ const containerSx: SxProps<Theme> = {
 };
 
 const toolMenuWrapperSx: SxProps<Theme> = {
-  margin: '0.75rem 0',
+  my: 1.5,
+  mx: 0,
 };
 
 const internalToolsTitleSx: SxProps<Theme> = {
-  margin: '0.5rem 0 1rem',
+  mt: 1,
+  mx: 0,
+  mb: 2,
 };
 
 const internalToolsContainerSx: SxProps<Theme> = {
@@ -295,13 +298,13 @@ const internalToolsContainerSx: SxProps<Theme> = {
 const internalToolsGridSx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(max(15rem, calc(50% - 0.25rem)), 1fr))',
-  gap: '0.5rem',
+  gap: 1,
   width: '100%',
 };
 
 const showMoreContainerSx: SxProps<Theme> = {
   display: 'flex',
   justifyContent: 'flex-start',
-  marginTop: '0.75rem',
+  marginTop: 1.5,
 };
 

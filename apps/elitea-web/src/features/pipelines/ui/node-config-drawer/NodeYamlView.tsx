@@ -17,7 +17,7 @@ export interface NodeYamlViewProps {
 const rootSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
+  gap: 1,
   flex: 1,
   minHeight: '20rem',
 };
@@ -25,13 +25,13 @@ const rootSx: SxProps<Theme> = {
 const editorSx: SxProps<Theme> = (theme) => ({
   flex: 1,
   minHeight: 0,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusMd,
   overflow: 'hidden',
 });
 
 const errorSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.error.main,
+  color: theme.vars.palette.role.danger,
 });
 
 export const NodeYamlView = memo(function NodeYamlView({

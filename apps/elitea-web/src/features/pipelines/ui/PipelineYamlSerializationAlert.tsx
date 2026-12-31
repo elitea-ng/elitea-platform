@@ -5,7 +5,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 
-const alertSx: SxProps<Theme> = { marginBottom: '0.5rem' };
+const alertSx: SxProps<Theme> = { marginBottom: 1 };
 
 export interface PipelineYamlSerializationAlertProps {
   readonly error: string | undefined;

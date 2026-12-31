@@ -12313,5 +12313,8 @@
   "features.agents.internalTools.webSearchInfo": "Let the agent search the web and read pages. Each search costs money and sends its query to an outside company.",
   "features.agents.internalTools.webSearchTitle": "Web search",
   "features.chatMessages.skippedCapabilities.webSearch": "Web search",
-  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project"
+  "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project",
+  "features.agentLifecycle.error.forkForbidden": "You cannot create in the chosen project. Ask a project admin for the permission to create, or choose another project.",
+  "features.agentLifecycle.fork.checking": "Checking the projects where you can create.",
+  "features.agentLifecycle.fork.noProjects": "You cannot create in any other project, so there is nowhere to copy to."
 }

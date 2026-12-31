@@ -234,7 +234,7 @@ function InstructionsAiEditRow({ slot }: { readonly slot?: ReactNode | undefined
   return <Box data-testid="agent-instructions-ai-edit-slot" sx={instructionsAiEditSlotSx}>{slot}</Box>;
 }
 
-const sectionSlotSx: SxProps<Theme> = { marginTop: '1rem' };
+const sectionSlotSx: SxProps<Theme> = { marginTop: 2 };
 
 function SectionSlot({ slot }: { readonly slot: ReactNode }): ReactNode {
   if (!slot) return null;

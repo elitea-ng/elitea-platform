@@ -19,9 +19,12 @@ export interface NodeTypeCardProps {
 const cardRootSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'flex-start',
-  gap: '0.5rem',
+  gap: 1,
   minHeight: '4.5rem',
-  padding: '0.5rem 1rem 0.5rem 0.75rem',
+  pt: 1,
+  pr: 2,
+  pb: 1,
+  pl: 1.5,
   boxSizing: 'border-box',
   borderRadius: ({ vars }) => vars.shape.radiusLg,
   cursor: 'pointer',
@@ -81,14 +84,12 @@ export const NodeTypeCard = memo(function NodeTypeCard({ type, onSelect }: NodeT
       <Box sx={textContainerSx}>
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
           noWrap
         >
           {displayName}
         </Typography>
         <Typography
           variant="bodySmall"
-          color="text.primary"
           sx={descriptionSx}
         >
           {description}

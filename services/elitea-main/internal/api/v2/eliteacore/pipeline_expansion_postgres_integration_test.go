@@ -60,7 +60,7 @@ func TestImportAndForkRefuseOverBudgetPipelineExpansion(t *testing.T) {
 		} {
 			t.Run(route+"/"+tc.name, func(t *testing.T) {
 				pool := newImportLinkPool(t)
-				code, body := call(t, eliteacore.NewHandler(pool), budgetCaseYAML(t, tc.name))
+				code, body := call(t, eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), budgetCaseYAML(t, tc.name))
 				versions := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`)
 				if !tc.refused {
 					if code != http.StatusCreated || versions != 1 {

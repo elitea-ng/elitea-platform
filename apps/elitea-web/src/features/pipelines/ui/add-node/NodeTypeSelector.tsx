@@ -38,13 +38,13 @@ export interface NodeTypeSelectorProps {
 const buildPaperSx = (layout: NodeTypeSelectorLayout, isCentered: boolean): SxProps<Theme> => ({
   display: 'flex',
   flexDirection: 'column',
-  marginTop: isCentered ? 0 : '0.5rem',
+  marginTop: isCentered ? 0 : 1,
   padding: '1rem 1rem 1.25rem',
   boxSizing: 'border-box',
   maxWidth: toRem(layout.maxWidth),
   maxHeight: toRem(layout.maxHeight),
   borderRadius: ({ vars }) => vars.shape.radiusLg,
-  border: ({ vars }) => `0.0625rem solid ${vars.palette.border.lines}`,
+  border: ({ vars }) => `0.0625rem solid ${vars.palette.role.border}`,
   backgroundColor: ({ vars }) => vars.palette.background.secondary,
   boxShadow: ({ vars }) => vars.palette.boxShadow.default,
 });
@@ -52,7 +52,7 @@ const buildPaperSx = (layout: NodeTypeSelectorLayout, isCentered: boolean): SxPr
 const titleSx: SxProps<Theme> = {
   display: 'block',
   flexShrink: 0,
-  marginBottom: '1rem',
+  marginBottom: 2,
 };
 
 const buildGridSx = (columns: 1 | 2, rowsCount: number): SxProps<Theme> => ({
@@ -60,7 +60,7 @@ const buildGridSx = (columns: 1 | 2, rowsCount: number): SxProps<Theme> => ({
   gridTemplateColumns: `repeat(${columns}, minmax(0, 16.125rem))`,
   gridTemplateRows: `repeat(${rowsCount}, auto)`,
   gridAutoFlow: 'column',
-  gap: '0.5rem',
+  gap: 1,
   minHeight: 0,
   overflowY: 'auto',
 });
@@ -143,7 +143,6 @@ export const NodeTypeSelector = memo(function NodeTypeSelector({
     >
       <Typography
         variant="headingSmall"
-        color="text.secondary"
         sx={titleSx}
       >
         {t('features.pipelines.addNode.selectNodeType', 'Select node type')}

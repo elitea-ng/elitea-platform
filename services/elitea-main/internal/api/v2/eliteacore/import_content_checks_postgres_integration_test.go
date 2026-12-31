@@ -30,7 +30,7 @@ func contentCheckVersion(meta map[string]any) map[string]any {
 
 func TestImportRefusesAnInvalidCitationsSetting(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := importLinkRouter(eliteacore.NewHandler(pool))
+	router := importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)))
 	for name, meta := range map[string]map[string]any{
 		"citations":       {"citations": "always"},
 		"output contract": {"output_contract": map[string]any{"type": "format", "format": "xml"}},
@@ -73,7 +73,7 @@ func decodeImportRefusal(t *testing.T, recorder *httptest.ResponseRecorder) impo
 
 func TestForkRefusesAnInvalidCitationsSetting(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := forkRouter(eliteacore.NewHandler(pool), true)
+	router := forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), true)
 	body := map[string]any{"applications": []any{map[string]any{
 		"id": "77", "owner_id": "9", "name": "forked agent",
 		"versions": []any{contentCheckVersion(map[string]any{"citations": true})},

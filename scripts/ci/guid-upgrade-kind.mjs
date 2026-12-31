@@ -43,6 +43,7 @@ import {
   Report,
   WINDOW_STEPS,
   background,
+  chooseChart,
   gitTag,
   imageTag,
   inOrder,
@@ -346,10 +347,12 @@ function writeNewValues() {
 
 /* ── the upgrade ───────────────────────────────────────────────────────── */
 
+let chartDir = "deploy/helm/elitea"; // chooseChart() may replace it by the packed copy
+
 function helmUpgrade(values, extra, logName) {
   return background(
     "helm",
-    ["--kube-context", CTX, "upgrade", RELEASE, "deploy/helm/elitea", "-n", NS, "-f", values, "--timeout", TIMEOUT, ...extra],
+    ["--kube-context", CTX, "upgrade", RELEASE, chartDir, "-n", NS, "-f", values, "--timeout", TIMEOUT, ...extra],
     join(LOGS, `helm-${logName}.log`),
     { cwd: REPO },
   );
@@ -651,6 +654,7 @@ async function leg(report, collector) {
   console.log("== this commit's images and chart");
   loadNewImages();
   must("bash", [join(REPO, "deploy/helm/elitea/build-deps.sh")], { quiet: true });
+  chartDir = chooseChart(REPO, OUT);
   const values = writeNewValues();
   const before = deployments();
   const sigBefore = signature();

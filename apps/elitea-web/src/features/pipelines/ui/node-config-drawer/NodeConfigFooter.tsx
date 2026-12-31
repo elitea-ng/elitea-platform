@@ -30,27 +30,29 @@ const rootSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  padding: '1rem 1.5rem',
-  borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  py: 2,
+  px: 3,
+  borderTop: `0.0625rem solid ${theme.vars.palette.role.border}`,
   flexShrink: 0,
-  gap: '0.5rem',
+  gap: 1,
 });
 
 const entrypointStateSx: SxProps<Theme> = (theme) => ({
   display: 'inline-flex',
   alignItems: 'center',
   height: '1.75rem',
-  padding: '0 1rem',
+  py: 0,
+  px: 2,
   boxSizing: 'border-box',
   borderRadius: theme.vars.shape.radiusLg,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   cursor: 'default',
 });
 
 const actionsSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.5rem',
+  gap: 1,
 };
 
 const iconBtnSx: SxProps<Theme> = {
@@ -80,7 +82,7 @@ function EntrypointSlot({
   if (isEntrypoint) {
     return (
       <Box sx={entrypointStateSx} data-testid="pipeline-node-panel-entrypoint-state">
-        <Typography variant="labelSmall" color="text.secondary">
+        <Typography variant="labelSmall">
           {t('pipelines.nodeConfigPanel.entrypoint', 'Entrypoint')}
         </Typography>
       </Box>

@@ -36,7 +36,7 @@ const rootSx: SxProps<Theme> = (theme) => ({
   flexDirection: 'column',
   padding: '0.125rem',
   borderRadius: theme.vars.shape.radiusSm,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   backgroundColor: theme.vars.palette.background.paper,
 });
 

@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type MouseEvent, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import ListItem from '@mui/material/ListItem';
@@ -7,6 +7,7 @@ import ListItemText from '@mui/material/ListItemText';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { isEmptyNode } from '../lib/isEmptyNode';
+import { chosenRowFill, chosenRowForcedColors, chosenRowInk } from '../lib/rowFill';
 
 /**
  * Whether the rows of the list around are dense. `ListRows` sets it once for all its rows; `null` means there is
@@ -26,16 +27,19 @@ export type ListRowsProps = ListRowsNameProps & {
   readonly children: ReactNode;
   /** Dense rows (2rem), as in a navigation column. Default rows are 2.5rem, as a menu item. */
   readonly dense?: boolean | undefined;
+  /** The rows lie on one framed surface: a list that stands alone on a page or in a panel, not in a menu or a card. */
+  readonly framed?: boolean | undefined;
   readonly 'data-testid'?: string | undefined;
 };
 
 /**
- * A plain list of `ListRow`s: a `<ul>` with no surface of its own. MUI's `<List>` is not used, because the
+ * A plain list of `ListRow`s: a `<ul>` with no surface of its own unless it is `framed`. MUI's `<List>` is not used, because the
  * theme draws every `MuiList` as a menu (`shared/brand/mui-overrides/MuiList.ts`).
  */
 export function ListRows({
   children,
   dense = false,
+  framed = false,
   'aria-label': label,
   'aria-labelledby': labelledBy,
   'data-testid': testId,
@@ -49,7 +53,7 @@ export function ListRows({
         aria-label={label}
         aria-labelledby={labelledBy}
         data-testid={testId}
-        sx={listSx}
+        sx={framed ? framedListSx : listSx}
       >
         {children}
       </Box>
@@ -75,16 +79,20 @@ interface ListRowBaseProps {
    * and makes them inert, so nothing on a row that looks unavailable can be used.
    */
   readonly actions?: ReactNode;
+  /** `data-*` attributes of the row, for a script or a test that finds it by its id. */
+  readonly dataAttributes?: Readonly<Record<`data-${string}`, string>> | undefined;
   readonly 'data-testid'?: string | undefined;
 }
 
 interface StaticListRowProps extends ListRowBaseProps {
+  readonly href?: never;
   readonly onClick?: never;
   readonly selected?: never;
   readonly disabled?: never;
 }
 
 interface InteractiveListRowProps extends ListRowBaseProps {
+  readonly href?: never;
   /** The row's action. It gets nothing: the screen knows which row it is. */
   readonly onClick: () => void;
   /** The current row of the list; announced as `aria-current`. */
@@ -92,7 +100,20 @@ interface InteractiveListRowProps extends ListRowBaseProps {
   readonly disabled?: boolean | undefined;
 }
 
-export type ListRowProps = StaticListRowProps | InteractiveListRowProps;
+interface LinkListRowProps extends ListRowBaseProps {
+  /** The row is a link: its address can be copied, and a click with Ctrl or Cmd, or a middle click, opens it in a new tab. */
+  readonly href: string;
+  /**
+   * Runs before the browser follows the link, for example to go there without a page load. A click that asks for a
+   * new tab or a window (Ctrl, Cmd, Shift, Alt) stays the browser's and does not come here.
+   */
+  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
+  /** The current row of the list; announced as `aria-current`. */
+  readonly selected?: boolean | undefined;
+  readonly disabled?: never;
+}
+
+export type ListRowProps = StaticListRowProps | InteractiveListRowProps | LinkListRowProps;
 
 /**
  * A row outside `ListRows` renders an `<li>` with no list around it. Development and tests report it once; a
@@ -105,13 +126,61 @@ function reportOrphanRow(): void {
   console.error('ListRow: render it inside ListRows; outside a list it is an <li> with no <ul> around it.');
 }
 
-/** One row of a `ListRows` list: static, or a button with selected and disabled states. */
+interface RowButtonProps {
+  readonly href: string | undefined;
+  readonly onClick: InteractiveListRowProps['onClick'] | LinkListRowProps['onClick'];
+  readonly selected: boolean;
+  readonly disabled: boolean;
+  readonly dense: boolean;
+  readonly children: ReactNode;
+}
+
+/** A click with a modifier: the browser opens a new tab or a window, or saves the page. */
+function isBrowserClick(event: MouseEvent): boolean {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+/** The click area of a row: a link when it has an address, else a button. */
+function RowButton({ href, onClick, selected, disabled, dense, children }: RowButtonProps): ReactNode {
+  return (
+    <ListItemButton
+      {...(href === undefined ? {} : { href })}
+      selected={selected}
+      disabled={disabled}
+      aria-current={selected ? 'true' : undefined}
+      onClick={(event: MouseEvent<HTMLElement>) => {
+        // A button's action gets nothing; a link's handler gets the event, so it can stop the page load.
+        if (href === undefined) (onClick as () => void)();
+        else if (!isBrowserClick(event)) onClick?.(event);
+      }}
+      sx={buttonSx(dense)}
+    >
+      {children}
+    </ListItemButton>
+  );
+}
+
+function RowActions({ disabled, children }: { readonly disabled: boolean; readonly children: ReactNode }): ReactNode {
+  if (isEmptyNode(children)) return null;
+  return (
+    <Box
+      inert={disabled}
+      sx={disabled ? disabledActionsSx : actionsSx}
+    >
+      {children}
+    </Box>
+  );
+}
+
+/** One row of a `ListRows` list: static, a button with selected and disabled states, or a link. */
 export function ListRow({
   primary,
   secondary,
   start,
   end,
   actions,
+  dataAttributes,
+  href,
   onClick,
   selected,
   disabled,
@@ -120,7 +189,7 @@ export function ListRow({
   const listDense = useContext(DenseContext);
   if (listDense === null) reportOrphanRow();
   const dense = listDense === true;
-  const interactive = typeof onClick === 'function';
+  const interactive = href !== undefined || typeof onClick === 'function';
   const isSelected = interactive && selected === true;
   const isDisabled = interactive && disabled === true;
   const content = (
@@ -129,6 +198,7 @@ export function ListRow({
       <ListItemText
         primary={primary}
         secondary={isEmptyNode(secondary) ? undefined : secondary}
+        slotProps={{ primary: { sx: primarySx } }}
         sx={textSx}
       />
       {!isEmptyNode(end) && <Box sx={slotSx}>{end}</Box>}
@@ -137,32 +207,24 @@ export function ListRow({
   return (
     <ListItem
       disablePadding
+      {...dataAttributes}
       data-testid={testId}
       sx={interactive ? interactiveItemSx(isSelected, isDisabled) : itemSx}
     >
       {interactive ? (
-        <ListItemButton
+        <RowButton
+          href={href}
+          onClick={onClick}
           selected={isSelected}
           disabled={isDisabled}
-          aria-current={isSelected ? 'true' : undefined}
-          onClick={() => {
-            onClick();
-          }}
-          sx={buttonSx(dense)}
+          dense={dense}
         >
           {content}
-        </ListItemButton>
+        </RowButton>
       ) : (
         <Box sx={staticSx(dense)}>{content}</Box>
       )}
-      {!isEmptyNode(actions) && (
-        <Box
-          inert={isDisabled}
-          sx={isDisabled ? disabledActionsSx : actionsSx}
-        >
-          {actions}
-        </Box>
-      )}
+      <RowActions disabled={isDisabled}>{actions}</RowActions>
     </ListItem>
   );
 }
@@ -174,6 +236,18 @@ const listSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
 };
+
+const framedListSx: SxProps<Theme> = (theme: Theme) => ({
+  listStyle: 'none',
+  margin: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  flexShrink: 0,
+  padding: 0.5,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+  borderRadius: theme.vars.shape.radiusMd,
+  background: theme.vars.palette.background.card.default,
+});
 
 const itemBaseSx = { display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 } as const;
 const itemSx: SxProps<Theme> = itemBaseSx;
@@ -206,18 +280,18 @@ function interactiveItemSx(selected: boolean, disabled: boolean): SxProps<Theme>
     ...itemBaseSx,
     borderRadius: theme.vars.shape.radiusSm,
     ...(selected && {
-      backgroundColor: theme.vars.palette.role.selected,
-      // Forced colours drop the fill, so the current row also gets an outline there (not colour alone).
-      '@media (forced-colors: active)': { outline: '0.0625rem solid Highlight', outlineOffset: '-0.0625rem' },
+      backgroundColor: chosenRowFill(theme),
+      ...chosenRowForcedColors,
+      ...chosenRowInk,
     }),
     // A disabled row cannot be hovered into a state, so it carries no hover rules.
     ...(!disabled && {
       '&:hover': {
         backgroundColor: selected
-          ? theme.vars.palette.background.select.selected.hover
+          ? chosenRowFill(theme)
           : theme.vars.palette.role.hover,
         '@media (hover: none)': {
-          backgroundColor: selected ? theme.vars.palette.role.selected : 'transparent',
+          backgroundColor: selected ? chosenRowFill(theme) : 'transparent',
         },
       },
     }),
@@ -251,3 +325,6 @@ const actionsBaseSx = { display: 'flex', alignItems: 'center', gap: 0.5, flexShr
 const actionsSx: SxProps<Theme> = actionsBaseSx;
 /** The same dimming as the disabled button. */
 const disabledActionsSx: SxProps<Theme> = { ...actionsBaseSx, opacity: 0.5 };
+
+/** The name of the row is the strong line; the second one stays muted. */
+const primarySx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text });

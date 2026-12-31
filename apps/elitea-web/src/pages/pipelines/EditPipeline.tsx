@@ -82,12 +82,12 @@ function resolvePipelineViewMode(isReadOnly: boolean) {
 }
 
 /** The editor's controls (versions, save/cancel, actions) in the page toolbar. */
-const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', minWidth: 0, gap: '0.75rem' };
+const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', minWidth: 0, gap: 1.5 };
 const contentSx: SxProps<Theme> = {
   flex: 1,
   minHeight: 0,
   overflowY: 'auto',
-  padding: '1.5rem',
+  padding: 3,
 };
 
 interface EditPipelineParams {

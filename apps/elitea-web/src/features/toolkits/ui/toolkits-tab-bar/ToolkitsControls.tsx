@@ -75,7 +75,7 @@ const containerSx: SxProps<Theme> = (theme: Theme) => ({
     left: 0,
     top: '0.25rem',
     bottom: '0.25rem',
-    borderLeft: `1px solid ${theme.vars.palette.border.lines}`,
+    borderLeft: `1px solid ${theme.vars.palette.role.border}`,
   },
 });
 

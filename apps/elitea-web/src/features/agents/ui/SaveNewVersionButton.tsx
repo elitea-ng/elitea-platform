@@ -192,7 +192,7 @@ export const SaveNewVersionButton = forwardRef<SaveNewVersionButtonHandle, SaveN
           <DialogTitle>
             <Stack
               direction="row"
-              sx={{ alignItems: 'center', gap: '0.5rem' }}
+              sx={{ alignItems: 'center', gap: 1 }}
             >
               <CheckCircleOutlineIcon
                 color="success"
@@ -203,7 +203,7 @@ export const SaveNewVersionButton = forwardRef<SaveNewVersionButtonHandle, SaveN
             </Stack>
           </DialogTitle>
           <DialogContent>
-            <Box sx={{ minWidth: '20rem', paddingTop: '0.5rem' }}>
+            <Box sx={{ minWidth: '20rem', paddingTop: 1 }}>
               <TextField
                 fullWidth
                 variant="standard"

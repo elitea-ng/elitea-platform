@@ -33,10 +33,10 @@ import { useIndexesTabState } from './lib/useIndexesTabState';
 import type { IndexesTabState } from './lib/useIndexesTabState';
 import { useToolkitDetail } from './lib/useToolkitDetail';
 
-const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const contentSx: SxProps<Theme> = { flex: 1, minHeight: 0 };
 /** The refused save's own words. Without it a rejected `PUT` left the screen looking exactly like a successful one. */
-const saveErrorSx: SxProps<Theme> = { flexShrink: 0, padding: '0.5rem 1.5rem' };
+const saveErrorSx: SxProps<Theme> = { flexShrink: 0, py: 1, px: 3 };
 const indexesPanelSx: SxProps<Theme> = { height: '100%', display: 'flex', minHeight: 0 };
 
 export interface EditToolkitDeps {

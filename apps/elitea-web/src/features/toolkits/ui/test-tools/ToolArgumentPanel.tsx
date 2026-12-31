@@ -85,8 +85,8 @@ const scrollableSectionSx: SxProps<Theme> = (theme) => ({
   flex: 1,
   overflowY: 'auto',
   overflowX: 'hidden',
-  paddingRight: '.5rem',
-  marginRight: '-.5rem',
+  paddingRight: 1,
+  marginRight: -1,
   '&::-webkit-scrollbar': { width: '.375rem' },
   '&::-webkit-scrollbar-track': { background: 'transparent' },
   '&::-webkit-scrollbar-thumb': { background: theme.vars.palette.divider, borderRadius: theme.vars.shape.radiusSm },
@@ -94,9 +94,9 @@ const scrollableSectionSx: SxProps<Theme> = (theme) => ({
 });
 
 const runToolBtnSx: SxProps<Theme> = (theme) => ({
-  marginTop: '1rem',
-  paddingRight: '0.5rem',
-  paddingTop: '1rem',
+  marginTop: 2,
+  paddingRight: 1,
+  paddingTop: 2,
   borderTop: `.0625rem solid ${theme.vars.palette.divider}`,
   position: 'sticky',
   bottom: 0,

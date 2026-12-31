@@ -15,7 +15,7 @@ import type { EditPipelineVersionFields } from '../lib/useEditPipelineVersionFie
 import { usePipelineVersionControls } from '../lib/usePipelineVersionControls';
 import type { AgentId } from '@elitea/client-core/ids';
 
-const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
+const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
 
 export interface EditPipelineVersionBarProps {
   readonly projectId: string | undefined;

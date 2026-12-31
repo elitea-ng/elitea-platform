@@ -106,4 +106,4 @@ export function ToolActionsItems({
   );
 }
 
-const stackSx: SxProps<Theme> = { marginTop: '0.5rem', gap: '1rem', flexWrap: 'wrap' };
+const stackSx: SxProps<Theme> = { marginTop: 1, gap: 2, flexWrap: 'wrap' };

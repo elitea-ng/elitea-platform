@@ -11,7 +11,8 @@ import { t } from '@/shared/i18n';
 import { useAgentRegistry } from '../api/governanceApi';
 import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
-import { lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
+import { forkErrorMessage, lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
+import { useCreatableProjects } from '../model/useCreatableProjects';
 import { useAgentPublishPolicy, useLifecycleGrants, type AgentPublishPolicy, type LifecycleGrants } from '../model/useLifecycleGates';
 import { EntityLifecycleMenu, type EntityMenuActions, type PublishMenuActions } from './EntityLifecycleMenu';
 import { ForkEntityDialog, type ForkTargetProject } from './ForkEntityDialog';
@@ -98,6 +99,8 @@ export function EntityLifecycleControls({
   const riskTier = registry.data?.risk_tier;
   const grants = useLifecycleGrants(projectId);
   const publishPolicy = useAgentPublishPolicy(projectId);
+  // A fork creates in the target, so only projects where the caller can create are offered (#4975).
+  const forkTargets = useCreatableProjects(projects, forkOpen);
 
   const share = useCallback(
     (versionId: VersionId | undefined) => {
@@ -251,10 +254,11 @@ export function EntityLifecycleControls({
         entityName={entityName}
         entityType={entity === 'agents' ? 'agent' : 'pipeline'}
         notes={activeVersionNotes}
-        projects={projects}
+        projects={forkTargets.projects}
+        projectsChecking={forkTargets.isChecking}
         defaultProjectId={projectId}
         isForking={lifecycle.fork.isPending}
-        error={firstErrorMessage(lifecycle.fork.error, null)}
+        error={lifecycle.fork.error === null ? undefined : forkErrorMessage(lifecycle.fork.error)}
         onClose={() => setForkOpen(false)}
         onFork={(targetProjectId) => {
           if (entityId === undefined) return;
@@ -274,7 +278,7 @@ export function EntityLifecycleControls({
                     : t('features.agentLifecycle.notice.forked', 'A copy was created in the chosen project.'),
                 );
               },
-              onError: (cause) => setError(lifecycleErrorMessage(cause)),
+              onError: (cause) => setError(forkErrorMessage(cause)),
             },
           );
         }}

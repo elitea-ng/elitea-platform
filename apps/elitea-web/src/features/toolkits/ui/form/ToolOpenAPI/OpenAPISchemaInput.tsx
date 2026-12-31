@@ -271,12 +271,13 @@ export function OpenAPISchemaInput({
   );
 }
 
-const baseContainerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', marginTop: '0.5rem' };
+const baseContainerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', marginTop: 1 };
 
 const formControlSx: SxProps<Theme> = {
   width: '100%',
   height: '25rem',
-  padding: '0.5rem 0rem',
+  py: 1,
+  px: 0,
   boxSizing: 'border-box',
   position: 'relative',
   display: 'flex',
@@ -289,7 +290,7 @@ const editorWrapperSx = (isDragOver: boolean): SxProps<Theme> => (theme: Theme) 
   position: 'relative',
   borderRadius: theme.vars.shape.radiusMd,
   overflow: 'hidden',
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   backgroundColor: isDragOver ? theme.vars.palette.text.contextHighLight : 'transparent',
   // Reveal on focus-within as well as hover. `display: none` used to be the
   // only state of the toggle until a mouse hovered. That removed the toggle

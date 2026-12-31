@@ -4,7 +4,7 @@ import { PipelineEditorMode } from '@/shared/lib/enums';
 
 import { computeFlowWrapperSx } from './flowWrapperStyles';
 
-const stubTheme = { vars: { palette: { border: { lines: 'mock-border-color' } }, shape: { radiusMd: '0.5rem' } } };
+const stubTheme = { vars: { palette: { role: { border: 'mock-border-color' } }, shape: { radiusMd: '0.5rem' } } };
 
 describe('computeFlowWrapperSx', () => {
   it('display is undefined (visible) in Flow mode', () => {

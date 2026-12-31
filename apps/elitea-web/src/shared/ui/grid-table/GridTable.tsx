@@ -103,7 +103,6 @@ export function GridTableBody({ children, 'data-testid': dataTestId, label }: Gr
 const tableSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 1.5,
   width: '100%',
   minHeight: 0,
   flex: 1,
