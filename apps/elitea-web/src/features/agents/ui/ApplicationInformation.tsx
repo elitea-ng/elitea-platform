@@ -78,7 +78,7 @@ interface ForkedApplicationParams {
   readonly isForked: boolean;
   readonly forkedProjectId: string | undefined;
   readonly forkedApplicationId: string | undefined;
-  /** The source is in the Agent Hub: it is read through its listing, not as an agent of the public project. */
+  /** The source is in the Marketplace: it is read through its listing, not as an agent of the public project. */
   readonly isCatalogSource: boolean;
 }
 interface ForkedApplicationName {
@@ -228,7 +228,7 @@ export interface ApplicationInformationProps {
   isForked?: boolean;
   forkedProjectId?: string | undefined;
   forkedApplicationId?: string | undefined;
-  /** The Marketplace listing the fork was made from, when it came from the Agent Hub. */
+  /** The Marketplace listing the fork was made from, when it came from the Marketplace. */
   forkedListing?: ForkListing | undefined;
   pipelineInstructions?: string;
   showPipeline?: boolean;

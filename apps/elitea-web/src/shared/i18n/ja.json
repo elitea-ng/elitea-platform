@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "検索プロバイダーが接続されていません",
   "features.agents.internalTools.webSearchInfo": "エージェントが Web を検索し、ページを読めるようにします。検索のたびに費用がかかり、検索クエリは外部の企業に送信されます。",
   "features.chatMessages.skippedCapabilities.webSearch": "Web 検索",
-  "features.agents.internalTools.webSearchNotAllowed": "このプロジェクトでは Web 検索は許可されていません"
+  "features.agents.internalTools.webSearchNotAllowed": "このプロジェクトでは Web 検索は許可されていません",
+  "pages.agents.forkSource.deleted": "元のエージェントは削除されたため、リンクは無効です。",
+  "pages.agents.forkSource.noAccess": "元のエージェントのプロジェクトのメンバーではないため、リンクは無効です。",
+  "pages.agents.forkSource.unlisted": "元のエージェントはMarketplaceにないため、リンクは無効です。",
+  "agents.applicationInformation.marketplaceListing": "Marketplaceの掲載",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "元のエージェントはMarketplaceにありますが、掲載が特定できません",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "元のエージェントは削除されました",
+  "shared.apiError.aborted": "リクエストはキャンセルされました。",
+  "shared.apiError.auth": "セッションが終了しました。もう一度サインインしてください。",
+  "shared.apiError.network": "サーバーが応答しませんでした。接続を確認して、もう一度お試しください。",
+  "shared.apiError.refused": "サーバーがリクエストを拒否しました（{{status}}）。もう一度お試しいただき、解決しない場合はサポートにお問い合わせください。",
+  "features.agentLifecycle.error.forkForbidden": "選択したプロジェクトでは作成できません。プロジェクト管理者に作成の権限を依頼するか、別のプロジェクトを選択してください。",
+  "features.agentLifecycle.fork.checking": "作成できるプロジェクトを確認しています。",
+  "features.agentLifecycle.fork.noProjects": "ほかに作成できるプロジェクトがないため、コピー先がありません。"
 }

@@ -19,7 +19,7 @@ describe('resolveForkSource (#4972)', () => {
     expect(resolveForkSource({ parent_entity_id: SOURCE, parent_project_id: OTHER }, context)).toEqual({ kind: 'agent', projectId: OTHER, agentId: SOURCE, sameProject: false });
   });
 
-  it('opens the listing of a fork from the Agent Hub', () => {
+  it('opens the listing of a fork from the Marketplace', () => {
     expect(resolveForkSource({ parent_entity_id: SOURCE, parent_project_id: PUBLIC, origin_listing_id: LISTING }, context)).toEqual({ kind: 'listing', listingId: LISTING });
   });
 

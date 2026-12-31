@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "کوئی تلاش فراہم کنندہ منسلک نہیں ہے",
   "features.agents.internalTools.webSearchInfo": "ایجنٹ کو ویب پر تلاش کرنے اور صفحات پڑھنے کی اجازت دیتا ہے۔ ہر تلاش پر پیسے لگتے ہیں اور اس کی استفسار ایک بیرونی کمپنی کو بھیجی جاتی ہے۔",
   "features.chatMessages.skippedCapabilities.webSearch": "ویب تلاش",
-  "features.agents.internalTools.webSearchNotAllowed": "اس پروجیکٹ میں ویب تلاش کی اجازت نہیں ہے"
+  "features.agents.internalTools.webSearchNotAllowed": "اس پروجیکٹ میں ویب تلاش کی اجازت نہیں ہے",
+  "pages.agents.forkSource.deleted": "اصل حذف کر دیا گیا ہے، اس لیے لنک بند ہے۔",
+  "pages.agents.forkSource.noAccess": "آپ اصل کے پروجیکٹ کے رکن نہیں ہیں، اس لیے لنک بند ہے۔",
+  "pages.agents.forkSource.unlisted": "اصل اب Marketplace میں نہیں ہے، اس لیے لنک بند ہے۔",
+  "agents.applicationInformation.marketplaceListing": "Marketplace لسٹنگ",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "اصل Marketplace میں ہے، لیکن اس کی لسٹنگ معلوم نہیں",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "اصل ایجنٹ حذف کر دیا گیا",
+  "shared.apiError.aborted": "درخواست منسوخ کر دی گئی۔",
+  "shared.apiError.auth": "آپ کا سیشن ختم ہو گیا ہے۔ دوبارہ سائن اِن کریں۔",
+  "shared.apiError.network": "سرور نے جواب نہیں دیا۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+  "shared.apiError.refused": "سرور نے درخواست مسترد کر دی ({{status}})۔ دوبارہ کوشش کریں، یا اگر خرابی برقرار رہے تو سپورٹ سے رابطہ کریں۔",
+  "features.agentLifecycle.error.forkForbidden": "آپ منتخب کردہ پروجیکٹ میں کچھ نہیں بنا سکتے۔ پروجیکٹ ایڈمنسٹریٹر سے بنانے کی اجازت مانگیں، یا کوئی دوسرا پروجیکٹ منتخب کریں۔",
+  "features.agentLifecycle.fork.checking": "ان پروجیکٹس کی جانچ ہو رہی ہے جن میں آپ بنا سکتے ہیں۔",
+  "features.agentLifecycle.fork.noProjects": "آپ کسی اور پروجیکٹ میں نہیں بنا سکتے، اس لیے کاپی کرنے کی کوئی جگہ نہیں ہے۔"
 }

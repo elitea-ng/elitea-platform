@@ -81,7 +81,7 @@ function forkOrigin(activeVersion: ApplicationVersionDetail | undefined): {
   readonly isForked: boolean;
   readonly forkedProjectId: string | undefined;
   readonly forkedApplicationId: string | undefined;
-  /** The Marketplace listing of a fork from the Agent Hub (`origin_listing_id`), when the version names one. */
+  /** The Marketplace listing of a fork from the Marketplace (`origin_listing_id`), when the version names one. */
   readonly forkedListing: { readonly id: string; readonly name: string } | undefined;
 } {
   const meta: Record<string, unknown> = activeVersion?.meta ?? {};

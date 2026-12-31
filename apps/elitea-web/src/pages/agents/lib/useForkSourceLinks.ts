@@ -32,7 +32,7 @@ function forkReasonText(reason: ForkSourceReason): string {
     case 'deleted':
       return t('pages.agents.forkSource.deleted', 'The original was deleted, so the link is off.');
     case 'unlisted':
-      return t('pages.agents.forkSource.unlisted', 'The original is no longer in the Agent Hub, so the link is off.');
+      return t('pages.agents.forkSource.unlisted', 'The original is no longer in the Marketplace, so the link is off.');
   }
 }
 
@@ -65,7 +65,7 @@ async function sourceGoneReason(source: Extract<ForkSource, { readonly kind: 'ag
   return undefined;
 }
 
-/** Opens the listing of a published source found by its agent id, or marks the row "no longer in the Agent Hub". A failed lookup keeps the link: the next click asks again. */
+/** Opens the listing of a published source found by its agent id, or marks the row "no longer in the Marketplace". A failed lookup keeps the link: the next click asks again. */
 async function openCatalogListing(
   entityId: string,
   projectId: string,
@@ -89,7 +89,7 @@ function rowKey(application: Application): string {
  * The "Forked from" links of a list of agents or pipelines (#4972).
  *
  * A source in another project opens in that project (the project is selected
- * first), a source from the Agent Hub opens its Marketplace listing. When the
+ * first), a source from the Marketplace opens its Marketplace listing. When the
  * person is not a member of the source project, the row says so from the start.
  * When the source is gone (deleted, or no longer listed), the click finds out,
  * and the row shows the words with the reason and keeps no link.

@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "هیچ ارائه‌دهندهٔ جستجویی متصل نیست",
   "features.agents.internalTools.webSearchInfo": "به عامل اجازه می‌دهد در وب جستجو کند و صفحه‌ها را بخواند. هر جستجو هزینه دارد و پرسش آن را برای یک شرکت بیرونی ارسال می‌کند.",
   "features.chatMessages.skippedCapabilities.webSearch": "جستجوی وب",
-  "features.agents.internalTools.webSearchNotAllowed": "جستجوی وب در این پروژه مجاز نیست"
+  "features.agents.internalTools.webSearchNotAllowed": "جستجوی وب در این پروژه مجاز نیست",
+  "pages.agents.forkSource.deleted": "نسخه اصلی حذف شده است، بنابراین پیوند غیرفعال است.",
+  "pages.agents.forkSource.noAccess": "شما عضو پروژه نسخه اصلی نیستید، بنابراین پیوند غیرفعال است.",
+  "pages.agents.forkSource.unlisted": "نسخه اصلی دیگر در Marketplace نیست، بنابراین پیوند غیرفعال است.",
+  "agents.applicationInformation.marketplaceListing": "فهرست Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "نسخه اصلی در Marketplace است، اما فهرست آن مشخص نیست",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "عامل اصلی حذف شده است",
+  "shared.apiError.aborted": "درخواست لغو شد.",
+  "shared.apiError.auth": "نشست شما پایان یافته است. دوباره وارد شوید.",
+  "shared.apiError.network": "سرور پاسخ نداد. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+  "shared.apiError.refused": "سرور درخواست را رد کرد ({{status}}). دوباره تلاش کنید یا اگر خطا ادامه داشت با پشتیبانی تماس بگیرید.",
+  "features.agentLifecycle.error.forkForbidden": "شما نمی‌توانید در پروژه انتخاب‌شده چیزی ایجاد کنید. از مدیر پروژه اجازه ایجاد بخواهید یا پروژه دیگری انتخاب کنید.",
+  "features.agentLifecycle.fork.checking": "در حال بررسی پروژه‌هایی که می‌توانید در آن‌ها ایجاد کنید.",
+  "features.agentLifecycle.fork.noProjects": "شما در هیچ پروژه دیگری نمی‌توانید چیزی ایجاد کنید، بنابراین مقصدی برای کپی وجود ندارد."
 }

@@ -30,7 +30,7 @@ export interface ForkedFromRowProps {
   readonly originalApplicationName: string | undefined;
   /** The query's raw `EliteaApiError`, so the row can tell a 403 or a 404 apart from "still loading". */
   readonly error: unknown;
-  /** The listing of a fork from the Agent Hub: the row opens its page. */
+  /** The listing of a fork from the Marketplace: the row opens its page. */
   readonly listing: ForkListing | undefined;
   readonly isCatalogSource: boolean;
 }
@@ -39,14 +39,14 @@ export interface ForkedFromRowProps {
 function unavailableReason(status: number | undefined, isCatalogSource: boolean): string | undefined {
   if (status === HTTP_FORBIDDEN) return t('agents.applicationInformation.forkedFromForbiddenTooltip', 'You do not have permission to see the original agent');
   if (status === HTTP_NOT_FOUND) return t('agents.applicationInformation.forkedFromDeletedTooltip', 'The original agent was deleted');
-  if (isCatalogSource) return t('agents.applicationInformation.forkedFromCatalogTooltip', 'The original is in the Agent Hub, and its listing is not known');
+  if (isCatalogSource) return t('agents.applicationInformation.forkedFromCatalogTooltip', 'The original is in the Marketplace, and its listing is not known');
   return undefined;
 }
 
 /**
  * The "Forked from" row of the Information panel (#4972).
  *
- * A source from the Agent Hub opens its Marketplace listing. Any other source is plain text: this panel does not know
+ * A source from the Marketplace opens its Marketplace listing. Any other source is plain text: this panel does not know
  * how to switch the project, so it links nowhere. The reason is in a tooltip when the original is not visible: no
  * permission (403), or deleted (404). The list rows open the original.
  */
@@ -61,7 +61,7 @@ export function ForkedFromRow({ originalApplicationName, error, listing, isCatal
           onClick={() => void navigate({ to: '/marketplace/$kind/$listingId', params: { kind: 'agents', listingId: listing.id } })}
           data-testid="application-information-forked-listing"
         >
-          {listing.name === '' ? t('agents.applicationInformation.agentHubListing', 'Agent Hub listing') : listing.name}
+          {listing.name === '' ? t('agents.applicationInformation.marketplaceListing', 'Marketplace listing') : listing.name}
         </AuxiliaryTextButton>
       </Box>
     );
