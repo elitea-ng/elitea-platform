@@ -200,6 +200,19 @@ func (g *Gate) hasFindable(ctx context.Context, projectID objectids.ProjectID) b
 	return findable
 }
 
+// Forget drops what the gate remembers about the project's findable items, so
+// the next question reads them again. An item switch calls it: the answer is
+// then right at once on this instance, and at most FindableTTL late on any
+// other.
+func (g *Gate) Forget(projectID objectids.ProjectID) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	delete(g.cache, projectID)
+	g.mu.Unlock()
+}
+
 // State answers the project's own switch.
 func (g *Gate) State(ctx context.Context, projectID objectids.ProjectID) (ProjectState, error) {
 	if g == nil || g.projects == nil {

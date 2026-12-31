@@ -121,7 +121,7 @@ func (h *Handler) writeAgentFile(ctx context.Context, tx pgx.Tx, in agentInput, 
 		if wish.selected != nil {
 			settings["selected_tools"] = wish.selected
 		}
-		toolID, err := h.insertImportedToolkit(ctx, tx, s, in.projectID, entityName(wish.name), wish.kind, settings, ownerProject.ID(), user.ID(), "")
+		toolID, err := h.insertImportedToolkit(ctx, tx, s, in.projectID, entityName(wish.name), wish.kind, settings, ownerProject.ID(), user.ID(), "", false)
 		if err != nil {
 			return applied, fmt.Errorf("make the toolkit %q: %w", wish.name, err)
 		}

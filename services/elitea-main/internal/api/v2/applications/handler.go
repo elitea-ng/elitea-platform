@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/discoveryoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
@@ -532,6 +533,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 		"notes":                 notes,
 		"llm_settings":          llmSettings,
 		"meta":                  meta,
+		"discovery_off":         discoveryOffOf(meta),
 		"conversation_starters": starters,
 		"pipeline_settings":     pipelineSettings,
 		"author_id":             authorIDStr,
@@ -789,6 +791,8 @@ func versionFromBody(vBody map[string]any, authorID objectids.UserID) *applicati
 	}
 	// #3751 — a deployment without the Code sandbox stores no switch for it.
 	internaltools.DropUnavailable(meta)
+	// Auto-discovery is written by its own route only (ADR-0080).
+	discoveryoff.Drop(meta)
 	if vars, ok := vBody["variables"].([]any); ok && len(vars) > 0 {
 		meta["variables"] = vars
 	}
@@ -962,6 +966,7 @@ func versionDetailsResponse(ver applications.Version, user auth.User, userID str
 		"created_at":            ver.CreatedAt,
 		"author":                map[string]any{"id": userID, "email": user.Email, "name": user.Name},
 		"meta":                  ver.Meta,
+		"discovery_off":         discoveryoff.Off(ver.Meta),
 		"notes":                 notes,
 		"is_forked":             false,
 		"is_default":            ver.IsDefault,
@@ -1428,6 +1433,8 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	input.CopySkillsFromVersionID = optionalSkillSourceVersionID[objectids.SkillVersionID](body["copy_skills_from_version_id"])
 	input.CopyToolsFromVersionID = optionalSkillSourceVersionID[objectids.ApplicationVersionID](body["copy_tools_from_version_id"])
 	previousProjectSkills := h.latestProjectSkills(r.Context(), projectID, applicationID)
+	// A new version is as findable as the version it is made from (ADR-0080).
+	h.inheritDiscovery(r.Context(), projectID, applicationID, input)
 	ver, err := h.repo.CreateVersion(r.Context(), projectID, applicationID, *input)
 	if err != nil {
 		apierr.Write(w, err)
@@ -1645,6 +1652,9 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 		}
 		// #3751 — as on create: no sandbox switch where there is no sandbox.
 		internaltools.DropUnavailable(meta)
+		// A general save keeps the stored Auto-discovery value: the meta is
+		// merged key by key, so a key left out is a key kept (ADR-0080).
+		discoveryoff.Drop(meta)
 		v.Meta = meta
 	}
 	// #307 — `variables` had NO branch here at all, so the agent editor's
@@ -2502,6 +2512,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 		"welcome_message":       welcomeVal,
 		"llm_settings":          llmSettings,
 		"meta":                  meta,
+		"discovery_off":         discoveryOffOf(meta),
 		"conversation_starters": starters,
 		"pipeline_settings":     pipelineSettings,
 		"author_id":             authorIDStr,

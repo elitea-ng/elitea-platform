@@ -50,6 +50,7 @@ Settings › General shows the project's icon, name, and teammate count (hidden 
 - **Off:** the **Orchestrator** button is hidden in the chats of this project, and every message is answered as a plain model chat, whatever the button said before. A running answer finds and starts nothing new, and what it already started goes on. A chat that waits for an answer resumes as before.
 - **On again:** the button comes back with the choice each chat had.
 - **An administrator can end it for the whole deployment** in Console › Platform › Configuration › Auto-discovery. A project switch cannot turn it back on.
+- **One agent, pipeline or toolkit can be left out.** Each has its own Auto-discovery switch, in its editor; the project's switch does not change it, and it does not change the project's. An item that is off is also not counted when the project is checked for something to find.
 - **A project with nothing to find:** where the deployment's release guard is past its default, a project with no agent, pipeline, toolkit or skill shows no button and sends no search tools, so a chat there costs the same as a plain model chat. The release guard starts at its default, which keeps today's behavior for every project.
 
 <Screenshot id="settings-general" alt="Project General settings with project details and default modules" />

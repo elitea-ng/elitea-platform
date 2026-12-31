@@ -70,7 +70,7 @@ func newImportSecretID() (string, error) {
 // pool (one transaction per row is begun here) or the caller's transaction.
 func (h *Handler) insertImportedToolkit(
 	ctx context.Context, q relationQuerier, schema, projectID, name, toolkitType string,
-	settings map[string]any, ownerID objectids.ProjectID, authorID objectids.UserID, description string,
+	settings map[string]any, ownerID objectids.ProjectID, authorID objectids.UserID, description string, discoveryOff bool,
 ) (objectids.ToolkitID, error) {
 	// The toolkit target scope: the one place every import, fork and agent
 	// file writes a toolkit row, so none of them can skip it.
@@ -93,7 +93,7 @@ func (h *Handler) insertImportedToolkit(
 	insert := func(row relationQuerier) (objectids.ToolkitID, error) {
 		var id objectids.ToolkitID
 		err := row.QueryRow(ctx, importToolkitInsertSQL(schema),
-			name, toolkitType, settingsJSON, ownerID, authorID, description).Scan(&id)
+			name, toolkitType, settingsJSON, ownerID, authorID, description, discoveryOff).Scan(&id)
 		return id, err
 	}
 	if len(mutations) == 0 {

@@ -88,6 +88,7 @@ import (
 	v2httpactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/httpactions"
 	v2indextypes "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indextypes"
 	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
+	v2itemdiscovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/itemdiscovery"
 	v2mandateattachments "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mandateattachments"
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 	v2memories "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/memories"
@@ -1941,6 +1942,7 @@ func newToolkitHandler(
 	prebuiltMCPStore *mcpregistry.PrebuiltStore,
 	journal *toolkitcleanup.Journal,
 	connectorGate *connectorapproval.Gate,
+	chatDiscovery *chatdiscoveryapp.Gate,
 ) *v2toolkits.Handler {
 	options := []v2toolkits.Option{
 		v2toolkits.WithConnectorGate(connectorGate),
@@ -1984,8 +1986,8 @@ func newToolkitHandler(
 		// Whether the chat's Auto-discovery is available for the project
 		// (ADR-0080): the installation, the project's switch, and whether the
 		// project has anything to find.
-		if gate := newChatDiscoveryGate(cfg.Pool); gate != nil {
-			options = append(options, v2toolkits.WithChatDiscovery(gate))
+		if chatDiscovery != nil {
+			options = append(options, v2toolkits.WithChatDiscovery(chatDiscovery))
 		}
 	}
 	if cfg.Pool != nil {
@@ -2734,7 +2736,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	if err != nil {
 		slog.Error("connector catalogue: compose the gate", "err", err)
 	}
-	toolkitHandler := newToolkitHandler(cfg, prebuiltMCPStore, cleanupJournal, connectorGate)
+	// One Auto-discovery gate for the capability answer, the project switch and
+	// the item switches, so an item switch forgets the answer this process
+	// gave (ADR-0080).
+	chatDiscoveryGate := newChatDiscoveryGate(cfg.Pool)
+	var itemDiscoveryFlush v2itemdiscovery.Flusher
+	if chatDiscoveryGate != nil {
+		itemDiscoveryFlush = chatDiscoveryGate
+	}
+	itemDiscovery := v2itemdiscovery.NewHandler(cfg.Pool, auditRecorder, itemDiscoveryFlush)
+	toolkitHandler := newToolkitHandler(cfg, prebuiltMCPStore, cleanupJournal, connectorGate, chatDiscoveryGate)
 	// The governed provider bridge's two toolkit reads (#4015): bound, not
 	// mounted. The scope names the run token's provider-tools audience and
 	// the path's project, so the token reads only its own project here.
@@ -5156,6 +5167,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						Get("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", appHandler.GetVersion)
 					r.With(projectPermission("models.applications.version.update")).
 						Put("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", appHandler.UpdateVersion)
+					// The Auto-discovery switch of one version (ADR-0080): the
+					// only writer of meta.discovery_off, with the permission
+					// that edits the version.
+					r.With(projectPermission("models.applications.version.update")).
+						Put(v2itemdiscovery.VersionPath, itemDiscovery.PutVersion)
 					r.With(projectPermission("models.applications.version.delete")).
 						Delete("/version/prompt_lib/{projectID}/{applicationID}/{versionID}", appHandler.DeleteVersion)
 					// PATCH on this path is a READ, not a partial update (#336).
@@ -5378,6 +5394,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Get("/tool/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.Get)
 				r.With(toolkitGate("models.applications.tool.update")).
 					Put("/tool/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.Update)
+				// The Auto-discovery switch of one toolkit (ADR-0080).
+				r.With(toolkitGate("models.applications.tool.update")).
+					Put(v2itemdiscovery.ToolkitPath, itemDiscovery.PutToolkit)
 				r.With(requireToolPatch).
 					Patch("/tool/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.Update)
 				r.With(toolkitGate("models.applications.tool.delete")).
@@ -6786,7 +6805,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				projectCloudExecutor := newProjectCloudExecutorHandler(cfg.Pool)
 				// The project's own Auto-discovery switch (ADR-0080): read by
 				// any member, written by the project admin.
-				projectChatDiscovery := newProjectChatDiscoveryHandler(cfg.Pool)
+				projectChatDiscovery := newProjectChatDiscoveryHandler(chatDiscoveryGate)
 				// The project admin's kill switch (ADR-0041 decision 1):
 				// one agent of the project, or the whole project. Resolved
 				// in the project, so the project admin's safety.suspend
@@ -7902,8 +7921,7 @@ func newChatDiscoveryGate(pool *pgxpool.Pool) *chatdiscoveryapp.Gate {
 
 // newProjectChatDiscoveryHandler serves a project's Auto-discovery switch.
 // Without a database every call answers 503.
-func newProjectChatDiscoveryHandler(pool *pgxpool.Pool) *v2projectchatdiscovery.Handler {
-	gate := newChatDiscoveryGate(pool)
+func newProjectChatDiscoveryHandler(gate *chatdiscoveryapp.Gate) *v2projectchatdiscovery.Handler {
 	if gate == nil {
 		return v2projectchatdiscovery.NewHandler(nil)
 	}
