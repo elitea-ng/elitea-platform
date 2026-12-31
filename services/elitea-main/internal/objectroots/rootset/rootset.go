@@ -22,6 +22,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/awskms"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/gcpkms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/transit"
 )
 
@@ -30,7 +32,7 @@ import (
 const EnvRoot = "ELITEA_OBJECT_ENCRYPTION_ROOT"
 
 // Providers lists the providers that exist.
-var Providers = []string{objectkeys.ProviderRing, transit.Provider}
+var Providers = []string{objectkeys.ProviderRing, transit.Provider, awskms.Provider, gcpkms.Provider}
 
 // ErrInvalid refuses the start. Its text names a variable or a provider, never a value.
 var ErrInvalid = errors.New("object encryption root is invalid")
@@ -110,6 +112,28 @@ func Build(ctx context.Context, lookup func(string) (string, bool), ring *vaultk
 			return Set{}, err
 		}
 		add(transit.Provider, root)
+	}
+	if awskms.Configured(lookup) {
+		cfg, err := awskms.ConfigFromEnv(lookup)
+		if err != nil {
+			return Set{}, err
+		}
+		root, err := awskms.New(ctx, cfg)
+		if err != nil {
+			return Set{}, err
+		}
+		add(awskms.Provider, root)
+	}
+	if gcpkms.Configured(lookup) {
+		cfg, err := gcpkms.ConfigFromEnv(lookup)
+		if err != nil {
+			return Set{}, err
+		}
+		root, err := gcpkms.New(ctx, cfg)
+		if err != nil {
+			return Set{}, err
+		}
+		add(gcpkms.Provider, root)
 	}
 	if _, ok := set.Roots[active]; !ok {
 		if active == objectkeys.ProviderRing {
