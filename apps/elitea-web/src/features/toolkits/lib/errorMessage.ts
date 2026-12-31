@@ -1,12 +1,9 @@
 import { readableErrorMessage } from '@/shared/api/serverErrorMessage';
 
 /**
- * Local duplicate of `features/agents/lib/errorMessage.ts` (byte-for-byte;
- * `no-sideways-features` forbids importing it) — same three-line rationale:
- * this slice's hand-registered `api/configurations.ts` fetchers go through
- * `eliteaFetch` and throw a real `EliteaApiError` (`mutator.ts`'s
- * `describeFailure`) on failure, which already carries a readable
- * `.message`; no old-app RTK-Query-shaped dispatch table is needed.
+ * The sentence for a person when a toolkit call fails: the sentence of the
+ * server, or one for the kind of failure (`readableErrorMessage`). The
+ * `message` of an `EliteaApiError` is a request line, not a sentence.
  */
 export function toolkitFormErrorMessage(error: unknown): string {
   return readableErrorMessage(error);
