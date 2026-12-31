@@ -117,6 +117,8 @@ export async function runJob({ chat, catalogue, context = [], request, reply = G
       }
       continue;
     }
+    // The limit of this tool ended the answer, not the model: an error of the run, not a miss of the model.
+    if (answer.finish === 'length') throw new Error('the answer was cut off at the token limit');
     if (said === '') {
       ended = 'empty';
       break;

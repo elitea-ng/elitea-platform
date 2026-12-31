@@ -1005,3 +1005,9 @@ test('an endpoint that cannot be reached stops the run before the first job, wit
   await assert.rejects(probe(chat), /EHOSTUNREACH/);
   assert.equal(calls, 2);
 });
+
+test('an answer that the token limit cut off is an error of the run, not a miss of the model', async () => {
+  const catalogue = catalogueMain();
+  const cut = async () => ({ message: { role: 'assistant', content: '' }, finish: 'length', usage: null, ms: 1 });
+  await assert.rejects(runJob({ chat: cut, catalogue, request: 'x' }), /cut off/);
+});

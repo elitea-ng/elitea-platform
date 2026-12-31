@@ -4,6 +4,9 @@
 // standard field or, for a server that leaves them in the text, as a tagged
 // JSON block; and the reasoning text, which is not an answer.
 
+// Room for the reasoning of a model that thinks before it answers.
+const MAX_ANSWER_TOKENS = 4096;
+
 const RETRY = new Set([408, 429, 500, 502, 503, 504]);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -67,7 +70,7 @@ export const textOf = (message) => stripReasoning(typeof message?.content === 's
 export function createChat({ address, model, key, temperature = 0.6, extraBody = {}, timeoutMs = 180_000, tries = 3, retryMs = 1000, fetchImpl = globalThis.fetch }) {
   const url = `${chatBase(address)}/chat/completions`;
   if (typeof model !== 'string' || model === '') throw new Error('no model name');
-  return async function chat({ messages, tools = [], seed, maxTokens = 1024 }) {
+  return async function chat({ messages, tools = [], seed, maxTokens = MAX_ANSWER_TOKENS }) {
     const body = { model, messages, temperature, max_tokens: maxTokens, stream: false, ...(tools.length > 0 ? { tools, tool_choice: 'auto' } : {}), ...(seed === undefined ? {} : { seed }), ...extraBody };
     const headers = { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) };
     for (let attempt = 1; ; attempt++) {
