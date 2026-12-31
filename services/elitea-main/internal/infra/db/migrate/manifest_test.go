@@ -2119,7 +2119,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 459: shared/0459_native_sessions_revoked_index.sql, the partial index of
 	// the sessions, in a file of its own after 0458.
-	require.EqualValues(t, 459, Head(shared))
+	//
+	// 460: shared/0460_execution_nested_agents.sql, the saved agents a run was
+	// given as sub-agents, so that stopping an agent also stops the runs that
+	// hold it as a sub-agent.
+	require.EqualValues(t, 460, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

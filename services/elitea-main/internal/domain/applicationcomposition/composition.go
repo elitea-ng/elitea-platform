@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -1254,4 +1255,58 @@ func aliased(node *yaml.Node) *yaml.Node {
 		return node.Alias
 	}
 	return node
+}
+
+// MaxDescendants bounds the versions Descendants reads.
+const MaxDescendants = 256
+
+// Descendants answers the saved agents and pipelines attached, at any depth,
+// below root (root itself excluded), sorted and unique, by application. A
+// version that cannot be read is not followed. The walk stops at
+// MaxDescendants distinct versions and reports ok false: the caller then
+// holds an incomplete list.
+func Descendants(ctx context.Context, source Source, root Identity) (found []objectids.ApplicationID, ok bool, err error) {
+	seen := map[Identity]bool{root: true}
+	frontier := []Identity{root}
+	unique := map[objectids.ApplicationID]bool{}
+	for len(frontier) > 0 {
+		if batch, isBatch := source.(Prefetcher); isBatch {
+			if err := batch.Prefetch(ctx, frontier); err != nil {
+				return nil, false, err
+			}
+		}
+		var next []Identity
+		for _, id := range frontier {
+			version, readable, err := source.Version(ctx, id)
+			if err != nil {
+				return nil, false, err
+			}
+			if !readable {
+				continue
+			}
+			for _, attachment := range version.Attachments {
+				child := attachment.Identity
+				if seen[child] {
+					continue
+				}
+				if len(seen) > MaxDescendants {
+					return sortedApplications(unique), false, nil
+				}
+				seen[child] = true
+				unique[child.ApplicationID] = true
+				next = append(next, child)
+			}
+		}
+		frontier = next
+	}
+	return sortedApplications(unique), true, nil
+}
+
+func sortedApplications(set map[objectids.ApplicationID]bool) []objectids.ApplicationID {
+	out := make([]objectids.ApplicationID, 0, len(set))
+	for id := range set {
+		out = append(out, id)
+	}
+	slices.SortFunc(out, objectids.Compare[objectids.ApplicationID])
+	return out
 }

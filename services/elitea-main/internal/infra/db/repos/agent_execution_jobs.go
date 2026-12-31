@@ -757,7 +757,8 @@ WHERE execution_id = $1 AND generation = $2`,
 		// the same participant, to the same addressees.
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.agent_execution_jobs AS job
-SET participant_id = parked.participant_id, addressed_to = parked.addressed_to
+SET participant_id = parked.participant_id, addressed_to = parked.addressed_to,
+    application_id = COALESCE(job.application_id, parked.application_id)
 FROM elitea_runtime.agent_execution_jobs AS parked
 WHERE job.execution_id = $1 AND job.generation = $2
   AND parked.execution_id = $3 AND parked.generation = $4`,
@@ -799,6 +800,10 @@ WHERE execution_id = $1 AND generation = $2`,
 	}
 	if err := stampAdmissionSafety(ctx, pgxExecutor{queryer: tx}, admission.Record.Job.ID,
 		int64(admission.Record.Job.Generation), admissionSafetyRecord{ToolkitTypes: toolkitTypes}); err != nil {
+		return executionapp.AdmissionOutcome{}, nil, err
+	}
+	if err := recordNestedAgents(ctx, pgxExecutor{queryer: tx}, admission.Record.Job.ID,
+		int64(admission.Record.Job.Generation), resourceProject, admission.NestedApplications); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, err
 	}
 	if admission.CurrentFanoutWakeTurn == nil {

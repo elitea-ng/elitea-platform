@@ -657,7 +657,17 @@ impl RuntimeContextClient {
             let body = rpc
                 .get_application_version(request)
                 .await
-                .map_err(|status| context_status(status, None))?
+                // `FailedPrecondition` is Main's answer for a saved agent
+                // that a suspension covers (no other outcome of this call
+                // uses it): the definition is refused, not the claim.
+                .map_err(|status| {
+                    context_status(
+                        status,
+                        Some(RuntimeContextError::Rejected(
+                            "the saved agent is suspended",
+                        )),
+                    )
+                })?
                 .into_inner()
                 .version_json;
             load_application_response(

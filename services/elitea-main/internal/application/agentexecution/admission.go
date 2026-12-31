@@ -140,7 +140,18 @@ type Admission struct {
 	// unique; never nil. The admission stores them on the execution
 	// (execution_jobs.toolkit_types, shared 0201) so a toolkit_type
 	// suspension can cancel the run while it is in flight.
-	ToolkitTypes          []string
+	ToolkitTypes []string
+	// NestedApplications are the saved agents and pipelines the run was
+	// given as sub-agents: those of its frozen toolkit set and, with the
+	// sub-agent walk (WithNestedMemoryToolkits), of every sub-agent below,
+	// sorted and unique. The admission records them
+	// (elitea_runtime.execution_nested_agents) so that stopping one of
+	// these agents stops the run in flight.
+	NestedApplications []objectids.ApplicationID
+	// WakeApplicationID is the agent a fan-out wake resumes (the parked
+	// run's frozen application); zero for any other run. The kill switch
+	// checks the wake against it.
+	WakeApplicationID     objectids.ApplicationID
 	Record                executiondomain.Admission
 	Binding               executiondomain.AgentExecutionBinding
 	CurrentTurn           *CurrentApplicationTurn
@@ -222,6 +233,15 @@ func (a Admission) ParticipantID() objectids.ParticipantID {
 		return a.CurrentContinueTurn.TargetParticipantID
 	}
 	return objectids.ParticipantID{}
+}
+
+// RunApplicationID is the agent whose suspension covers the run: the agent of
+// ApplicationID, or the agent a fan-out wake resumes.
+func (a Admission) RunApplicationID() objectids.ApplicationID {
+	if id := a.ApplicationID(); id.Valid() {
+		return id
+	}
+	return a.WakeApplicationID
 }
 
 type AtomicAdmissionStore interface {
@@ -398,9 +418,13 @@ func (s *AdmissionService) Submit(
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
 	}
 
-	memoryToolkits, toolkitTypes, err := s.runToolkitSet(ctx, request)
+	memoryToolkits, toolkitTypes, nestedApplications, err := s.runToolkitSet(ctx, request)
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err
+	}
+	var wakeApplication objectids.ApplicationID
+	if request.CurrentFanoutWakeTurn != nil && request.CapabilityID == executiondomain.AgentApplicationCapability {
+		wakeApplication = frozenApplicationID(request.Input)
 	}
 	if err := CheckAssertedScope(request.AssertedScope, toolkitTypes); err != nil {
 		return executionapp.AdmissionOutcome{}, err
@@ -416,6 +440,8 @@ func (s *AdmissionService) Submit(
 	outcome, err := s.store.AdmitAgentExecution(ctx, Admission{
 		MemoryToolkitIDs:          memoryToolkits,
 		ToolkitTypes:              toolkitTypes,
+		NestedApplications:        nestedApplications,
+		WakeApplicationID:         wakeApplication,
 		Record:                    record,
 		Binding:                   binding,
 		CurrentTurn:               request.CurrentTurn.Clone(),
@@ -728,35 +754,35 @@ const (
 // sub-agent its frozen toolkit set names, read from the run's project. A
 // read failure fails the admission: the execution is never stored with a
 // guessed set.
-func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequest) ([]objectids.ToolkitID, []string, error) {
+func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequest) ([]objectids.ToolkitID, []string, []objectids.ApplicationID, error) {
 	raw, err := frozenToolkitsRaw(request.CapabilityID, request.Input)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
+		return nil, nil, nil, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
 	}
 	ids, children, err := toolkitEntries(raw)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
+		return nil, nil, nil, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
 	}
 	types := toolkitTypeEntries(raw)
 	if s.nested == nil || len(children) == 0 {
 		if err := s.checkRetired(ctx, request, childApplications(children)); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		filtered, err := s.filterHiddenMemoryToolkits(ctx, request, ids)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		return filtered, finishToolkitTypes(types), nil
+		return filtered, finishToolkitTypes(types), childApplications(children), nil
 	}
 	project, ok := objectids.Param[objectids.ProjectID](request.Identity.ResourceProjectID)
 	if !ok {
-		return nil, nil, ErrInvalidAgentAdmission
+		return nil, nil, nil, ErrInvalidAgentAdmission
 	}
 	seen := map[childRef]bool{}
 	frontier := children
 	for depth := 0; len(frontier) > 0; depth++ {
 		if depth >= maxNestedMemoryDepth {
-			return nil, nil, fmt.Errorf("%w: sub-agents nest deeper than %d", ErrInvalidAgentAdmission, maxNestedMemoryDepth)
+			return nil, nil, nil, fmt.Errorf("%w: sub-agents nest deeper than %d", ErrInvalidAgentAdmission, maxNestedMemoryDepth)
 		}
 		var unseen []childRef
 		for _, child := range frontier {
@@ -765,13 +791,13 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 			}
 			seen[child] = true
 			if len(seen) > maxNestedMemoryVersions {
-				return nil, nil, fmt.Errorf("%w: more than %d sub-agent versions", ErrInvalidAgentAdmission, maxNestedMemoryVersions)
+				return nil, nil, nil, fmt.Errorf("%w: more than %d sub-agent versions", ErrInvalidAgentAdmission, maxNestedMemoryVersions)
 			}
 			unseen = append(unseen, child)
 		}
 		hiddenApps, err := s.hiddenNestedAppsForLevel(ctx, project, request, unseen)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		var next []childRef
 		for _, child := range unseen {
@@ -780,11 +806,11 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 			}
 			tools, err := s.nested.NestedApplicationTools(ctx, project, child.Application, child.Version)
 			if err != nil {
-				return nil, nil, fmt.Errorf("read a sub-agent's toolkits for the run's memory toolkits: %w", err)
+				return nil, nil, nil, fmt.Errorf("read a sub-agent's toolkits for the run's memory toolkits: %w", err)
 			}
 			childIDs, grandchildren, err := toolkitEntries(tools)
 			if err != nil {
-				return nil, nil, fmt.Errorf("%w: a sub-agent's frozen toolkit set: %v", ErrInvalidAgentAdmission, err)
+				return nil, nil, nil, fmt.Errorf("%w: a sub-agent's frozen toolkit set: %v", ErrInvalidAgentAdmission, err)
 			}
 			ids = append(ids, childIDs...)
 			types = append(types, toolkitTypeEntries(tools)...)
@@ -798,15 +824,15 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 	}
 	slices.SortFunc(nestedApplications, objectids.Compare[objectids.ApplicationID])
 	if err := s.checkRetired(ctx, request, slices.Compact(nestedApplications)); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	slices.SortFunc(ids, objectids.Compare[objectids.ToolkitID])
 	ids = slices.Compact(ids)
 	filtered, err := s.filterHiddenMemoryToolkits(ctx, request, ids)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return filtered, finishToolkitTypes(types), nil
+	return filtered, finishToolkitTypes(types), slices.Compact(nestedApplications), nil
 }
 
 // hiddenNestedAppsForLevel returns the folder-hidden application ids in level

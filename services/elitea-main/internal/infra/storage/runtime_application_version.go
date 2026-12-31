@@ -8,6 +8,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 )
@@ -113,6 +114,23 @@ type RuntimeApplicationVersionService struct {
 	freezer           agentexecutionapp.CurrentApplicationVersionFreezer
 	dataClasses       ApplicationDataClassReader
 	dbActionRules     dbaction.RuleLoader
+	suspensions       SuspensionChecker
+}
+
+// SuspensionChecker is the kill switch's live check (*safety.Gate).
+type SuspensionChecker interface {
+	Check(ctx context.Context, subject safety.Subject) error
+}
+
+// WithSuspensionGate makes the service refuse a saved agent that a suspension
+// covers, with the typed refusal (safety.ErrExecutionSuspended). The worker
+// then leaves that sub-agent out and goes on with the rest. A nil gate leaves
+// the service as it was.
+func (service *RuntimeApplicationVersionService) WithSuspensionGate(gate SuspensionChecker) *RuntimeApplicationVersionService {
+	if service != nil && gate != nil {
+		service.suspensions = gate
+	}
+	return service
 }
 
 // WithDataClasses makes every served child carry its declared data classes
@@ -211,6 +229,21 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		)
 	}
 
+	// Stopping an agent covers its runs as a sub-agent: the live state, with
+	// the gate's bound, before the definition is read.
+	if service.suspensions != nil {
+		switch err := service.suspensions.Check(ctx, safety.Subject{
+			ProjectID: authorization.ResourceProjectID, ApplicationID: applicationID,
+		}); {
+		case err == nil:
+		case errors.Is(err, safety.ErrExecutionSuspended):
+			return RuntimeApplicationVersionContext{}, err
+		default:
+			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(
+				runtimeContextStageNestedVersionRead,
+			)
+		}
+	}
 	record, frozen, err := freezeSavedApplicationVersion(
 		ctx,
 		service.versions,
