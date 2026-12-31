@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -274,12 +275,16 @@ func TestAgentStateQueriesUseTheUniqueIndexesWithoutTheDuplicates(t *testing.T) 
 	}
 }
 
-// walBytesOfInserts is the write-ahead log written by `inserts` rows of
-// checkpoints and events, divided by their number.
-func walBytesOfInserts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, first, last int) float64 {
+// walRecordsOfInserts is the number of write-ahead log records that one new
+// checkpoint row costs, over 100 rows for each of the threads first to last.
+//
+// It reads the statement's own counter. The position of the server's log is no
+// measure for one statement: every other session of the server moves it, and
+// the tests of other packages use the same server. Records are counted, not
+// bytes, because a page image after a server checkpoint adds bytes to a record
+// at a moment the test does not choose.
+func walRecordsOfInserts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, first, last int) float64 {
 	t.Helper()
-	var before string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT pg_current_wal_lsn()::text").Scan(&before))
 	_, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO elitea_runtime.agent_graph_checkpoint_writers
  (tenant_id, resource_project_id, projection_project_id, capability_id, checkpoint_family, definition_digest,
@@ -287,7 +292,11 @@ INSERT INTO elitea_runtime.agent_graph_checkpoint_writers
 SELECT 't', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222',
        'agent.execute.application.v1', 'adk-graph.2.0.0.v1', decode(repeat('11', 32), 'hex'),
        'wal-' || g, 'c', 'e', 1, 1, 1, now()
-FROM generate_series(%[1]d, %[2]d) g;
+FROM generate_series(%[1]d, %[2]d) g`, first, last))
+	require.NoError(t, err)
+	var raw []byte
+	require.NoError(t, pool.QueryRow(ctx, fmt.Sprintf(`
+EXPLAIN (ANALYZE, WAL, FORMAT JSON)
 INSERT INTO elitea_runtime.agent_graph_checkpoints
  (tenant_id, resource_project_id, projection_project_id, capability_id, checkpoint_family, definition_digest,
   thread_id, checkpoint_id, state, step, pending_nodes, metadata, created_at, created_at_rfc3339, attempts,
@@ -296,29 +305,28 @@ SELECT 't', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222
        'agent.execute.application.v1', 'adk-graph.2.0.0.v1', decode(repeat('11', 32), 'hex'),
        'wal-' || t, 'cp-' || t || '-' || o, '{"k":"v"}', o, '[]', '{}', now(), '2026-12-30T00:00:00.000000Z',
        '{}', '{}', o, 'c', 'e', 1, 1, 1
-FROM generate_series(%[1]d, %[2]d) t, generate_series(1, 100) o`, first, last))
-	require.NoError(t, err)
-	var bytes float64
-	require.NoError(t, pool.QueryRow(ctx, "SELECT ($1::pg_lsn - $2::pg_lsn)::float8", currentLSN(t, ctx, pool), before).Scan(&bytes))
-	return bytes / float64((last-first+1)*100)
-}
-
-func currentLSN(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
-	t.Helper()
-	var lsn string
-	require.NoError(t, pool.QueryRow(ctx, "SELECT pg_current_wal_lsn()::text").Scan(&lsn))
-	return lsn
+FROM generate_series(%[1]d, %[2]d) t, generate_series(1, 100) o`, first, last)).Scan(&raw))
+	var plans []struct {
+		Plan struct {
+			Records float64 `json:"WAL Records"`
+		} `json:"Plan"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &plans))
+	require.Len(t, plans, 1)
+	require.Positive(t, plans[0].Plan.Records)
+	return plans[0].Plan.Records / float64((last-first+1)*100)
 }
 
 func TestAgentStateDroppingTheDuplicateIndexLowersTheLogWrittenPerCheckpoint(t *testing.T) {
 	ctx, pool := agentStateAtHead(t)
 	putTheDuplicatesBack(t, ctx, pool)
-	with := walBytesOfInserts(t, ctx, pool, 1, 100)
+	with := walRecordsOfInserts(t, ctx, pool, 1, 100)
 	_, err := pool.Exec(ctx, migrationSQL(t))
 	require.NoError(t, err)
-	without := walBytesOfInserts(t, ctx, pool, 101, 200)
-	t.Logf("WAL bytes per checkpoint: %.0f with the duplicate index, %.0f without it", with, without)
-	require.Less(t, without, with)
+	without := walRecordsOfInserts(t, ctx, pool, 101, 200)
+	t.Logf("WAL records per checkpoint: %.2f with the duplicate index, %.2f without it", with, without)
+	// One index entry is one record, so a dropped index saves about one per row.
+	require.InDelta(t, 1, with-without, 0.2)
 }
 
 func TestMigrationTextHasNoConcurrentlyAndAShortLockTimeout(t *testing.T) {
