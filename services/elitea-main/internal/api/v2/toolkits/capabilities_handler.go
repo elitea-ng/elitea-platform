@@ -94,6 +94,22 @@ func WithCodeSandbox(languages []string) Option {
 	return func(h *Handler) { h.codeSandboxLanguages = internaltools.SandboxLanguages(languages) }
 }
 
+// ChatDiscoverySource says whether Auto-discovery in chats is available
+// (ADR-0080): "" when it is, otherwise one reason: "platform_forbidden",
+// "project_off" or "nothing_to_find". It answers only for the installation
+// when no project is named.
+type ChatDiscoverySource interface {
+	PlatformReason(ctx context.Context) string
+	Reason(ctx context.Context, projectID objectids.ProjectID) string
+}
+
+// WithChatDiscovery supplies the Auto-discovery answer of RuntimeCapabilities
+// (`chat_discovery`). Without it the field is absent and a client keeps
+// offering the toggle as it did before the field existed.
+func WithChatDiscovery(source ChatDiscoverySource) Option {
+	return func(h *Handler) { h.chatDiscovery = source }
+}
+
 // internalToolCapability names one of the platform's toggleable internal chat
 // tools and whether the CONFIGURED worker runs it for real.
 type internalToolCapability struct {
@@ -194,6 +210,18 @@ type RuntimeCapabilitiesResponse struct {
 	// "toolkit_type_not_allowed" when the platform or the project does not
 	// allow the `web` toolkit type. Absent otherwise.
 	InternalToolReasons map[string]string `json:"internal_tool_reasons,omitempty"`
+	// ChatDiscovery says whether the chat's Auto-discovery (the Orchestrator
+	// toggle) is available for the request's project, and why not when it is
+	// not (client contract 2.8). Absent when the deployment states no answer.
+	ChatDiscovery *ChatDiscoveryAnswer `json:"chat_discovery,omitempty"`
+}
+
+// ChatDiscoveryAnswer is the wire shape of RuntimeCapabilitiesResponse.ChatDiscovery.
+type ChatDiscoveryAnswer struct {
+	Available bool `json:"available"`
+	// Reason is "platform_forbidden", "project_off" or "nothing_to_find" when
+	// Available is false, and absent otherwise.
+	Reason string `json:"reason,omitempty"`
 }
 
 // RuntimeCapabilities serves which worker this deployment runs and what it
@@ -257,7 +285,24 @@ func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 		CodeSandboxLanguages: h.reportedCodeSandboxLanguages(),
 		AllowProjectOwnLLMs:  h.allowProjectOwnLLMs,
 		InternalToolTokens:   keepready.ModuleTokens(),
+		ChatDiscovery:        h.chatDiscoveryFor(r),
 	})
+}
+
+// chatDiscoveryFor answers Auto-discovery for the request's project (the one
+// the route's gate admitted), or for the installation alone when it names
+// none. A project id that does not parse is answered as no project.
+func (h *Handler) chatDiscoveryFor(r *http.Request) *ChatDiscoveryAnswer {
+	if h.chatDiscovery == nil {
+		return nil
+	}
+	reason := ""
+	if projectID, ok := objectids.Param[objectids.ProjectID](r.URL.Query().Get("project_id")); ok {
+		reason = h.chatDiscovery.Reason(r.Context(), projectID)
+	} else {
+		reason = h.chatDiscovery.PlatformReason(r.Context())
+	}
+	return &ChatDiscoveryAnswer{Available: reason == "", Reason: reason}
 }
 
 // reportedCodeSandboxLanguages is the sandbox's language list as the endpoint

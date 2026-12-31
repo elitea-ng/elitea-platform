@@ -27,7 +27,10 @@ type ChatDiscoverySwitchRepository struct {
 	mutations *CurrentConfigurationMutationRepository
 }
 
-var _ chatdiscoveryapp.ProjectStore = (*ChatDiscoverySwitchRepository)(nil)
+var (
+	_ chatdiscoveryapp.ProjectStore   = (*ChatDiscoverySwitchRepository)(nil)
+	_ chatdiscoveryapp.FindableSource = (*ChatDiscoverySwitchRepository)(nil)
+)
 
 // NewChatDiscoverySwitchRepository builds the repository.
 func NewChatDiscoverySwitchRepository(pool *pgxpool.Pool) (*ChatDiscoverySwitchRepository, error) {
@@ -73,6 +76,39 @@ SELECT data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1`, schema)
 		}
 	}
 	return setting.Enabled == nil || *setting.Enabled, nil
+}
+
+// ProjectHasFindable is true when the project has an agent, a pipeline, a
+// toolkit or a skill: anything the Orchestrator's search could return. It is
+// one cheap EXISTS per table, over the project and not the actor, so it
+// over-approximates (a folder restriction can hide the only item from one
+// person) and never under-approximates. The item switch (ADR-0080, S2) is not
+// read yet: until it lands the answer ignores it.
+func (r *ChatDiscoverySwitchRepository) ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
+	schema, err := tenantSchema(projectID.String())
+	if err != nil {
+		return false, chatdiscoveryapp.ErrProjectNotFound
+	}
+	var hasSkills bool
+	if err := r.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".skills").Scan(&hasSkills); err != nil {
+		return false, fmt.Errorf("chat discovery: look for the skills table: %w", err)
+	}
+	skills := "false"
+	if hasSkills {
+		skills = fmt.Sprintf(`EXISTS (SELECT 1 FROM %s.skills)`, schema)
+	}
+	var findable bool
+	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT EXISTS (SELECT 1 FROM %[1]s.applications AS a WHERE %[3]s)
+    OR EXISTS (SELECT 1 FROM %[1]s.elitea_tools WHERE type <> 'application')
+    OR %[2]s`, schema, skills, NotSystemApplicationSQL("a"))).Scan(&findable)
+	if undefinedTable(err) {
+		return false, chatdiscoveryapp.ErrProjectNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("chat discovery: look for something to find: %w", err)
+	}
+	return findable, nil
 }
 
 // errChatDiscoverySwitchUnchanged ends a mutation that has nothing to write

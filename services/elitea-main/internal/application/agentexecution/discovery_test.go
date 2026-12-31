@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 // discoveryGateStub is the installation's setting and the project's switch as
@@ -281,6 +283,40 @@ func TestSwitchedOffProjectFindsAndLaunchesNothing(t *testing.T) {
 		}
 		if describeErr != nil || launchErr != nil || !launch.Admitted {
 			t.Errorf("switched on: describe=%v launch=%v admitted=%v, want both to work", describeErr, launchErr, launch.Admitted)
+		}
+	}
+}
+
+type emptyLibrary struct{}
+
+func (emptyLibrary) ProjectHasFindable(context.Context, objectids.ProjectID) (bool, error) {
+	return false, nil
+}
+
+type modeSetting struct{ mode chatdiscovery.Mode }
+
+func (s modeSetting) Get(context.Context) (platformconfig.ChatDiscoverySettings, error) {
+	return platformconfig.ChatDiscoverySettings{Mode: s.mode}, nil
+}
+
+// A project with nothing to find starts a plain model chat, with no
+// Orchestrator tools in the request, once the release guard is past legacy.
+// Under legacy it keeps today's behaviour.
+func TestAProjectWithNothingToFindPaysNoOrchestratorTokensPastLegacy(t *testing.T) {
+	for _, mode := range chatdiscovery.Modes {
+		gate := chatdiscoveryapp.NewGate(modeSetting{mode: mode}).WithFindable(emptyLibrary{})
+		service, admissions := discoveryStartService(t, gate)
+		req := leadAdhocRequest()
+		req.OrchestratorEnabled = true
+		if _, err := service.StartCurrentAdhoc(context.Background(), req); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		got := admissions.requests[0].Input.GetOrchestratorConfig()
+		if mode.Governed() && got != nil {
+			t.Errorf("%s: an empty project got an orchestrator config", mode)
+		}
+		if !mode.Governed() && !got.GetEnabled() {
+			t.Errorf("%s: legacy lost the orchestrator for an empty project", mode)
 		}
 	}
 }

@@ -1244,7 +1244,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		discoveryGate := chatdiscoveryapp.NewGate(
 			platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
 				return platformconfig.LoadChatDiscoverySettings(ctx, dependencies.AdmissionPool)
-			}, platformconfig.ChatDiscoverySettingsTTL)).WithProjects(chatDiscoverySwitch)
+			}, platformconfig.ChatDiscoverySettingsTTL)).WithProjects(chatDiscoverySwitch).WithFindable(chatDiscoverySwitch)
 		orchestratorCapRepo, orchCapErr := repos.NewOrchestratorCapabilitiesRepository(dependencies.AdmissionPool)
 		if orchCapErr != nil {
 			return nil, fmt.Errorf("construct orchestrator capabilities repository: %w", orchCapErr)

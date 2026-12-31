@@ -64,7 +64,9 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/api/v2/supportassistant/store.go":                 1,
 	// The test seed inserts the agent a test names. It reads and updates no
 	// other row, so no system agent can reach it.
-	"internal/infra/db/dbtest/seed.go":                   1,
+	"internal/infra/db/dbtest/seed.go": 1,
+	// Whether a project has anything for Auto-discovery to find: the statement names NotSystemApplicationSQL.
+	"internal/infra/db/repos/chat_discovery_switch.go":   1,
 	"internal/infra/db/repos/agent_breaker.go":           1,
 	"internal/infra/db/repos/agent_heartbeats.go":        1,
 	"internal/infra/db/repos/agent_lifecycle.go":         2,

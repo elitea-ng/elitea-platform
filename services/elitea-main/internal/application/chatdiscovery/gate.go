@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
@@ -40,16 +42,56 @@ type ProjectState struct {
 	Enabled bool `json:"enabled"`
 }
 
+// FindableSource says whether a project has anything an Auto-discovery search
+// could return: an agent, a pipeline, a toolkit or a skill. It is a project
+// fact, not an actor's: it ignores folder restrictions, so it can say yes when
+// one person finds nothing, and never says no while there is something.
+type FindableSource interface {
+	ProjectHasFindable(ctx context.Context, projectID objectids.ProjectID) (bool, error)
+}
+
+// FindableTTL bounds how stale the answer of a FindableSource may be. A
+// project that gains its first item reads "nothing to find" for at most this
+// long, in every Main process.
+const FindableTTL = 5 * time.Second
+
+// The reasons Auto-discovery is unavailable for a project, as the capability
+// answer names them (client contract 2.8).
+const (
+	ReasonPlatformForbidden = "platform_forbidden"
+	ReasonProjectOff        = "project_off"
+	ReasonNothingToFind     = "nothing_to_find"
+)
+
+type findableEntry struct {
+	findable bool
+	expires  time.Time
+}
+
 // Gate answers what the installation and the project allow.
 type Gate struct {
 	settings SettingsReader
 	projects ProjectStore
+	findable FindableSource
+	now      func() time.Time
+
+	mu    sync.Mutex
+	cache map[objectids.ProjectID]findableEntry
 }
 
 // NewGate builds the gate. A nil reader means no setting was ever saved: the
 // defaults, which are today's behaviour.
 func NewGate(settings SettingsReader) *Gate {
-	return &Gate{settings: settings}
+	return &Gate{settings: settings, now: time.Now}
+}
+
+// WithFindable attaches the probe behind "nothing to find". Without it a
+// project always has something to find.
+func (g *Gate) WithFindable(source FindableSource) *Gate {
+	if g != nil {
+		g.findable = source
+	}
+	return g
 }
 
 // WithProjects attaches the store of the project switch. Without it every
@@ -89,25 +131,73 @@ func (g *Gate) Forbidden(ctx context.Context) bool {
 	return !ok || settings.Forbidden
 }
 
-// Off is true when something switched Auto-discovery off for this project's
-// turn: the installation forbids it, or the project administrator did. The
-// project and item switches work in every mode. A project switch that cannot
-// be read counts as off, for the same reason an unreadable installation
-// setting does.
-func (g *Gate) Off(ctx context.Context, projectID objectids.ProjectID) bool {
+// Reason says why Auto-discovery is off for this project's turn, or "" when it
+// is on. The installation's emergency switch comes first, then the project's;
+// "nothing to find" applies only once the release guard is past legacy, so a
+// project that switched nothing off keeps today's behaviour in legacy. The
+// project and item switches work in every mode. A switch that cannot be read
+// counts as off, for the same reason an unreadable installation setting does;
+// an unreadable "anything findable" probe counts as findable, which is today's
+// behaviour.
+func (g *Gate) Reason(ctx context.Context, projectID objectids.ProjectID) string {
 	if g.Forbidden(ctx) {
-		return true
+		return ReasonPlatformForbidden
 	}
-	if g == nil || g.projects == nil {
-		return false
+	if g == nil {
+		return ""
 	}
-	enabled, err := g.projects.ProjectEnabled(ctx, projectID)
+	if g.projects != nil {
+		enabled, err := g.projects.ProjectEnabled(ctx, projectID)
+		if err != nil {
+			slog.WarnContext(ctx, "Auto-discovery project switch could not be read",
+				slog.String("project_id", projectID.String()), slog.Any("error", err))
+			return ReasonProjectOff
+		}
+		if !enabled {
+			return ReasonProjectOff
+		}
+	}
+	if g.findable != nil && g.DiscoveryMode(ctx).Governed() && !g.hasFindable(ctx, projectID) {
+		return ReasonNothingToFind
+	}
+	return ""
+}
+
+// PlatformReason is Reason without a project: what the installation alone
+// says.
+func (g *Gate) PlatformReason(ctx context.Context) string {
+	if g.Forbidden(ctx) {
+		return ReasonPlatformForbidden
+	}
+	return ""
+}
+
+// Off is true when Reason names one.
+func (g *Gate) Off(ctx context.Context, projectID objectids.ProjectID) bool {
+	return g.Reason(ctx, projectID) != ""
+}
+
+// hasFindable answers the probe through a short cache.
+func (g *Gate) hasFindable(ctx context.Context, projectID objectids.ProjectID) bool {
+	g.mu.Lock()
+	entry, ok := g.cache[projectID]
+	g.mu.Unlock()
+	if ok && g.now().Before(entry.expires) {
+		return entry.findable
+	}
+	findable, err := g.findable.ProjectHasFindable(ctx, projectID)
 	if err != nil {
-		slog.WarnContext(ctx, "Auto-discovery project switch could not be read",
+		slog.WarnContext(ctx, "Auto-discovery could not tell whether the project has anything to find",
 			slog.String("project_id", projectID.String()), slog.Any("error", err))
 		return true
 	}
-	return !enabled
+	g.mu.Lock()
+	if g.cache == nil {
+		g.cache = map[objectids.ProjectID]findableEntry{}
+	}
+	g.cache[projectID] = findableEntry{findable: findable, expires: g.now().Add(FindableTTL)}
+	g.mu.Unlock()
+	return findable
 }
 
 // State answers the project's own switch.
