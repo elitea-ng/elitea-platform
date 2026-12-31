@@ -19,6 +19,9 @@ type Conn struct{ c *client }
 var (
 	ErrConnRefused     = errors.New("vault: login or request refused")
 	ErrConnUnavailable = errors.New("vault: no answer")
+	// ErrConnEgress: the egress guard refused the address of the server. It is
+	// a setting (the allowlist) and not an outage.
+	ErrConnEgress = errors.New("vault: the egress guard refused the address")
 )
 
 const connOp secretstore.Op = "transit"
@@ -42,6 +45,8 @@ func (v *Conn) Do(ctx context.Context, role, method, path string, body []byte) (
 	switch {
 	case err == nil:
 		return status, raw, nil
+	case errors.Is(err, errEgressRefused):
+		return 0, nil, ErrConnEgress
 	case errors.Is(err, secretstore.ErrUnavailable):
 		return 0, nil, ErrConnUnavailable
 	}

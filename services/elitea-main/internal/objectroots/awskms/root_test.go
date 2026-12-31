@@ -17,8 +17,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/smithy-go"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
@@ -43,6 +45,10 @@ type fakeKMS struct {
 	lastAuth string
 	failWith string // an error name to answer instead, with status failStatus
 	status   int
+	// retryAfter, when set, is sent as a Retry-After header of the error answers.
+	retryAfter string
+	// html answers 200 with a page of a proxy, in place of the operation.
+	html bool
 }
 
 func newFakeKMS(t *testing.T) (*fakeKMS, *httptest.Server) {
@@ -66,6 +72,9 @@ func (f *fakeKMS) answer(w http.ResponseWriter, status int, body any) {
 }
 
 func (f *fakeKMS) fail(w http.ResponseWriter, status int, name string) {
+	if f.retryAfter != "" {
+		w.Header().Set("Retry-After", f.retryAfter)
+	}
 	f.answer(w, status, map[string]string{"__type": name, "message": "text that must never be kept: " + testKeyARN})
 }
 
@@ -98,6 +107,9 @@ func (f *fakeKMS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		!strings.Contains(r.Header.Get("Authorization"), "/eu-west-1/kms/aws4_request") ||
 		!strings.Contains(r.Header.Get("Authorization"), "x-amz-target") || r.Header.Get("X-Amz-Date") == "":
 		f.fail(w, 400, "InvalidSignatureException")
+	case f.html:
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html><body>Sign in to the network to continue</body></html>"))
 	case down:
 		f.fail(w, 500, "KMSInternalException")
 	case refuse:
@@ -148,9 +160,18 @@ func (f *fakeKMS) decrypt(w http.ResponseWriter, body map[string]any) {
 	f.answer(w, 200, map[string]string{"Plaintext": base64.StdEncoding.EncodeToString(plain), "KeyId": testKeyARN})
 }
 
+// workloadCredentials are short-lived, as every workload identity gives them.
 func workloadCredentials(source string) aws.CredentialsProvider {
 	return aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
-		return aws.Credentials{AccessKeyID: "AKID", SecretAccessKey: "secret", SessionToken: "token", Source: source}, nil
+		return aws.Credentials{AccessKeyID: "AKID", SecretAccessKey: "secret", SessionToken: "token", Source: source,
+			CanExpire: true, Expires: time.Now().Add(time.Hour)}, nil
+	})
+}
+
+// staticCredentials are a key that never expires, wherever it was read from.
+func staticCredentials(source string) aws.CredentialsProvider {
+	return aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+		return aws.Credentials{AccessKeyID: "AKID", SecretAccessKey: "secret", Source: source}, nil
 	})
 }
 
@@ -213,15 +234,131 @@ func TestUnwrapNamesTheKeyOfTheRow(t *testing.T) {
 	require.Equal(t, "IncorrectKeyException", failure.Code)
 }
 
-func TestStaticCredentialsAreRefusedBeforeAnyRequest(t *testing.T) {
-	for _, source := range []string{"EnvConfigCredentials", "SharedConfigCredentials", "StaticCredentials", "SSOProvider", ""} {
+// A key that cannot expire is refused, whatever its source is called; the
+// credentials of an assumed role, a web identity and Pod Identity can expire.
+func TestKeysThatNeverExpireAreRefusedBeforeAnyRequest(t *testing.T) {
+	for _, source := range []string{"EnvConfigCredentials", "SharedConfigCredentials", "StaticCredentials", "ProcessProvider", ""} {
 		f, server := newFakeKMS(t)
-		root := newTestRoot(t, server, workloadCredentials(source))
+		root := newTestRoot(t, server, staticCredentials(source))
 		_, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
 		require.ErrorIs(t, err, objectroots.ErrMisconfigured, source)
 		require.ErrorIs(t, err, objectroots.ErrRefused, source)
 		require.Zero(t, f.Calls(), "nothing was sent with a static key: %q", source)
 	}
+	for _, source := range []string{"AssumeRoleProvider", "WebIdentityCredentials", "CredentialsEndpointProvider", "EC2RoleProvider", "SomethingNew"} {
+		_, server := newFakeKMS(t)
+		root := newTestRoot(t, server, workloadCredentials(source))
+		_, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+		require.NoError(t, err, source)
+	}
+}
+
+// Who the identity is decides whether to try again. A trust policy that does
+// not name the pod is a refusal that no retry changes; an STS that is not there is an outage.
+func TestIdentityErrorsAreRefusedOrUnreachableByWhoIsAtFault(t *testing.T) {
+	cases := map[string]struct {
+		err     error
+		refused bool
+	}{
+		"a client fault of the identity service": {&smithy.GenericAPIError{Code: "AccessDenied", Message: "Not authorized to perform sts:AssumeRoleWithWebIdentity", Fault: smithy.FaultClient}, true},
+		"an invalid identity token":              {&smithy.GenericAPIError{Code: "InvalidIdentityToken", Fault: smithy.FaultClient}, true},
+		"a fault of the server":                  {&smithy.GenericAPIError{Code: "ServiceUnavailable", Fault: smithy.FaultServer}, false},
+		"a network error":                        {errors.New("dial tcp 10.0.0.1:443: i/o timeout"), false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f, server := newFakeKMS(t)
+			calls := 0
+			root := newTestRoot(t, server, aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+				calls++
+				return aws.Credentials{}, tc.err
+			}))
+			_, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+			require.Equal(t, tc.refused, errors.Is(err, objectroots.ErrRefused))
+			require.Equal(t, !tc.refused, errors.Is(err, objectroots.ErrUnreachable))
+			require.Zero(t, f.Calls())
+			if tc.refused {
+				require.Equal(t, 1, calls, "a refusal is not tried again")
+			} else {
+				require.Equal(t, objectroots.DefaultAttempts, calls)
+			}
+			require.NotContains(t, err.Error(), "10.0.0.1")
+			require.NotContains(t, err.Error(), "sts:AssumeRole")
+		})
+	}
+}
+
+// InvalidCiphertextException and IncorrectKeyException are about the one
+// wrapped key: a move between roots counts the row and goes on.
+func TestTheErrorsAboutOneWrappedKeyAreRowRefusals(t *testing.T) {
+	f, server := newFakeKMS(t)
+	root := newTestRoot(t, server, workloadCredentials("WebIdentityCredentials"))
+	wrapped, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, err)
+
+	other := objcrypt.KeyRef{Project: projectRef(t).Project, Version: 9}
+	_, err = root.Unwrap(context.Background(), other, wrapped) // the encryption context differs
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+
+	wrapped.RootKeyID = strings.Replace(testKeyARN, "1234abcd", "99999999", 1)
+	_, err = root.Unwrap(context.Background(), projectRef(t), wrapped)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+
+	// AccessDenied and a disabled key are about the root, for every row.
+	for _, name := range []string{"AccessDeniedException", "DisabledException", "KMSInvalidStateException"} {
+		f.failWith, f.status = name, 400
+		_, err = root.Unwrap(context.Background(), projectRef(t), wrapped)
+		require.ErrorIs(t, err, objectroots.ErrRefused, name)
+		require.NotErrorIs(t, err, objectroots.ErrRowRefused, name)
+	}
+}
+
+func TestAThrottleWithRetryAfterIsWaitedForWithinTheBound(t *testing.T) {
+	f, server := newFakeKMS(t)
+	f.failWith, f.status, f.retryAfter = "ThrottlingException", 400, "2"
+	endpoint, _ := url.Parse(server.URL)
+	var waits []time.Duration
+	root := NewWithClient(Config{KeyID: testKeyARN, Region: "eu-west-1", Endpoint: endpoint}, workloadCredentials("WebIdentityCredentials"),
+		objectroots.PinTransport(http.DefaultTransport, endpoint.Host),
+		objectroots.Policy{Sleep: func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }})
+	_, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrUnreachable)
+	require.Equal(t, []time.Duration{2 * time.Second, 2 * time.Second}, waits)
+
+	f.retryAfter, waits = "600", nil
+	before := f.Calls()
+	_, err = root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrUnreachable)
+	require.Equal(t, before+1, f.Calls(), "a pause that is longer than the bound is not waited for")
+	require.Empty(t, waits)
+}
+
+func TestAPageOfAProxyIsTriedOnceMoreAndThenNotUnderstood(t *testing.T) {
+	f, server := newFakeKMS(t)
+	f.html = true
+	root := newTestRoot(t, server, workloadCredentials("WebIdentityCredentials"))
+	_, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrNotUnderstood)
+	require.Equal(t, 2, f.Calls())
+	require.NotContains(t, err.Error(), "Sign in")
+}
+
+func TestAnOutageIsMarkedDownForAShortTime(t *testing.T) {
+	f, server := newFakeKMS(t)
+	endpoint, _ := url.Parse(server.URL)
+	root := NewWithClient(Config{KeyID: testKeyARN, Region: "eu-west-1", Endpoint: endpoint}, workloadCredentials("WebIdentityCredentials"),
+		objectroots.PinTransport(http.DefaultTransport, endpoint.Host),
+		objectroots.Policy{Sleep: conformance.NoSleep, Breaker: objectroots.NewBreaker()})
+	f.Down(true)
+	for range 2 {
+		_, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+		require.ErrorIs(t, err, objectroots.ErrUnreachable)
+	}
+	calls := f.Calls()
+	_, err := root.Wrap(context.Background(), projectRef(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrDown)
+	require.Equal(t, calls, f.Calls(), "no request while it is marked down")
 }
 
 func TestTheRequestIsSignedForKMS(t *testing.T) {

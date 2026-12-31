@@ -17,7 +17,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"cloud.google.com/go/compute/metadata"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 
@@ -44,6 +46,7 @@ type fakeKMS struct {
 	failWith string
 	status   int
 	badCRC   bool // answer a wrong ciphertext checksum
+	html     bool // answer 200 with a page of a proxy
 }
 
 func aeadOf() cipher.AEAD {
@@ -95,6 +98,9 @@ func (f *fakeKMS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.fail(w, 400, "INVALID_ARGUMENT")
 	case r.Header.Get("Authorization") != "Bearer "+f.currentToken():
 		f.fail(w, 401, "UNAUTHENTICATED")
+	case f.html:
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html><body>Sign in to the network to continue</body></html>"))
 	case down:
 		f.fail(w, 503, "UNAVAILABLE")
 	case refuse:
@@ -291,6 +297,92 @@ func TestTheTokenServer(t *testing.T) {
 	_, err = root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
 	require.ErrorIs(t, err, objectroots.ErrRefused)
 	require.Equal(t, 1, f.Calls())
+}
+
+func TestTheTokenServerAnswersByWhoIsAtFault(t *testing.T) {
+	cases := map[string]struct {
+		err     error
+		refused bool
+	}{
+		"the metadata server has no such account": {&metadata.Error{Code: 404, Message: "no service account"}, true},
+		"the metadata server is failing":          {&metadata.Error{Code: 503}, false},
+		"the federation does not trust the pod":   {&oauth2.RetrieveError{Response: &http.Response{StatusCode: 403}}, true},
+		"the federation is busy":                  {&oauth2.RetrieveError{Response: &http.Response{StatusCode: 429}}, false},
+		"the federation answers 500":              {&oauth2.RetrieveError{Response: &http.Response{StatusCode: 500}}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, server := newFakeKMS(t)
+			root := newTestRoot(t, server, nil, failingToken{tc.err})
+			_, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+			require.Equal(t, tc.refused, errors.Is(err, objectroots.ErrRefused))
+			require.Equal(t, !tc.refused, errors.Is(err, objectroots.ErrUnreachable))
+			require.NotContains(t, err.Error(), "no service account")
+		})
+	}
+}
+
+type slowToken struct{ release chan struct{} }
+
+func (s slowToken) Token() (*oauth2.Token, error) {
+	<-s.release
+	return &oauth2.Token{AccessToken: "ya29.test"}, nil
+}
+
+// The token call takes no context. It must not keep a read waiting for longer than the attempt.
+func TestTheTokenCallRespectsTheTimeOfTheAttempt(t *testing.T) {
+	_, server := newFakeKMS(t)
+	endpoint, _ := url.Parse(server.URL)
+	release := make(chan struct{})
+	defer close(release)
+	root := NewWithClient(Config{Key: testKey, Endpoint: endpoint}, slowToken{release}, objectroots.PinTransport(http.DefaultTransport, endpoint.Host),
+		objectroots.Policy{Attempts: 2, AttemptTimeout: 40 * time.Millisecond, Sleep: conformance.NoSleep})
+	start := time.Now()
+	_, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrUnreachable)
+	require.Less(t, time.Since(start), 3*time.Second)
+}
+
+func TestAnUnwrapThatGoogleDoesNotAcceptIsARowRefusal(t *testing.T) {
+	f, server := newFakeKMS(t)
+	root := newTestRoot(t, server, f, staticToken("ya29.test"))
+	wrapped, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, err)
+	other := objcrypt.KeyRef{Project: ref(t).Project, Version: 9} // other additional data
+	_, err = root.Unwrap(context.Background(), other, wrapped)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+
+	// A right that is missing is about the root, not the row.
+	f.failWith, f.status = "PERMISSION_DENIED", 403
+	_, err = root.Unwrap(context.Background(), ref(t), wrapped)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+	require.NotErrorIs(t, err, objectroots.ErrRowRefused)
+}
+
+func TestAPageOfAProxyIsTriedOnceMoreAndThenNotUnderstood(t *testing.T) {
+	f, server := newFakeKMS(t)
+	root := newTestRoot(t, server, f, staticToken("ya29.test"))
+	f.html = true
+	_, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrNotUnderstood)
+	require.Equal(t, 2, f.Calls())
+}
+
+func TestAnImpersonatedAccountIsAcceptedOnlyWhenItStartsFromAFederation(t *testing.T) {
+	good := `{"type":"impersonated_service_account","service_account_impersonation_url":"https://iamcredentials.googleapis.com/x","source_credentials":{"type":"external_account"}}`
+	require.NoError(t, checkCredentialType([]byte(good)))
+	for name, raw := range map[string]string{
+		"from a key":   `{"type":"impersonated_service_account","source_credentials":{"type":"service_account","private_key":"x"}}`,
+		"from a user":  `{"type":"impersonated_service_account","source_credentials":{"type":"authorized_user","refresh_token":"x"}}`,
+		"from nothing": `{"type":"impersonated_service_account"}`,
+	} {
+		err := checkCredentialType([]byte(raw))
+		require.ErrorIs(t, err, objectroots.ErrMisconfigured, name)
+		require.Contains(t, err.Error(), "external_account", "the refusal says what to use")
+		require.NotContains(t, err.Error(), "private_key")
+		require.NotContains(t, err.Error(), "refresh_token")
+	}
 }
 
 func TestAKeyFileIsRefused(t *testing.T) {

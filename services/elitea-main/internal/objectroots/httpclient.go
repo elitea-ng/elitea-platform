@@ -4,16 +4,17 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
@@ -23,30 +24,59 @@ const MaxResponseBytes = 1 << 20
 // ErrWrongHost: a request names another host than the one the client is for.
 var ErrWrongHost = errors.New("object key root: the request names another host")
 
-// Guard builds the egress guard for one root host. The host is the only
-// destination that may resolve to a private address (a private endpoint of a
-// cloud, or an OpenBao in the cluster); every other private, link-local,
-// loopback and metadata address stays refused, whatever the name.
-func Guard(endpoint *url.URL) (*egress.Guard, error) {
+// EnvEgressAllowlist names the private destinations that the roots may reach:
+// the private endpoint of a cloud (PrivateLink, Azure private link, Private
+// Service Connect) or an OpenBao inside the cluster. It uses the grammar of the
+// other ELITEA_*_EGRESS_ALLOWLIST settings: CIDR blocks and IP literals (a host
+// name or a wildcard permits no private address, because nothing about a name
+// says where it resolves). Empty, the default, refuses every private address:
+// a root on a public address needs nothing here. Loopback is permitted only by
+// naming it. Link-local, multicast, reserved and cloud-metadata addresses stay
+// refused whatever it says.
+const EnvEgressAllowlist = "ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST"
+
+// ErrInvalidAllowlist refuses the start. Its text names the variable, never a value.
+var ErrInvalidAllowlist = errors.New("object encryption egress allowlist is invalid")
+
+// AllowlistFromEnv reads EnvEgressAllowlist: entries separated by commas.
+func AllowlistFromEnv(lookup func(string) (string, bool)) ([]string, error) {
+	raw, _ := lookup(EnvEgressAllowlist)
+	var entries []string
+	for _, part := range strings.Split(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			entries = append(entries, part)
+		}
+	}
+	if _, err := egress.ParseAllowlist(entries); err != nil {
+		return nil, fmt.Errorf("%w: %s has an entry that is not a host, an IP or a CIDR block", ErrInvalidAllowlist, EnvEgressAllowlist)
+	}
+	return entries, nil
+}
+
+// Guard builds the egress guard of a root, over the allowlist of the operator
+// (EnvEgressAllowlist). The host of the root is NOT put on it: a host name
+// permits no private address, so it would only look like a permission. A root
+// on a public address needs no entry; a root on a private address needs its
+// range or IP named.
+func Guard(endpoint *url.URL, allow []string, opts ...egress.Option) (*egress.Guard, error) {
 	if endpoint == nil || endpoint.Hostname() == "" {
 		return nil, errors.New("object key root: the endpoint has no host")
 	}
-	allowlist, err := egresslib.Parse([]string{endpoint.Hostname()})
+	allowlist, err := egress.ParseAllowlist(allow)
 	if err != nil {
-		return nil, fmt.Errorf("object key root: the endpoint host is not a valid egress entry: %w", err)
+		return nil, fmt.Errorf("%w: the allowlist is not valid", ErrInvalidAllowlist)
 	}
-	return egress.New(allowlist, egress.RequireHTTPS()), nil
+	return egress.New(allowlist, append([]egress.Option{egress.RequireHTTPS()}, opts...)...), nil
 }
 
 // NewHTTPClient returns a client that reaches the host of endpoint only, over
-// https, through the egress guard, with no proxy and no redirect. extraHosts are
-// more hosts that the same client may reach (none by default).
-func NewHTTPClient(endpoint *url.URL, extraHosts ...string) (*http.Client, error) {
-	guard, err := Guard(endpoint)
+// https, through the egress guard, with no proxy and no redirect.
+func NewHTTPClient(endpoint *url.URL, allow []string) (*http.Client, error) {
+	guard, err := Guard(endpoint, allow)
 	if err != nil {
 		return nil, err
 	}
-	return PinTransport(guard.RoundTripper(), endpoint.Host, extraHosts...), nil
+	return PinTransport(guard.RoundTripper(), endpoint.Host), nil
 }
 
 // PinTransport wraps next so that it only sends requests to the given hosts.
@@ -75,25 +105,84 @@ func (p pinned) RoundTrip(r *http.Request) (*http.Response, error) {
 	return p.next.RoundTrip(r)
 }
 
+// Reply is what a root answered.
+type Reply struct {
+	Status int
+	Body   []byte
+	// RetryAfter is the pause the root asked for (Retry-After), 0 if none.
+	RetryAfter time.Duration
+}
+
 // Do sends r and reads at most MaxResponseBytes of the answer. A failure to get
 // an answer is an *Error of kind ErrUnreachable, or ErrMisconfigured when the
 // cause is on our side (a refusal of the egress guard, a certificate that does
 // not verify, an address that the guard refuses, a request that names another
 // host). A name that does not resolve is a root that cannot be reached.
-func Do(client *http.Client, provider, op string, r *http.Request) (status int, body []byte, err error) {
+func Do(client *http.Client, provider, op string, r *http.Request) (Reply, error) {
 	response, err := client.Do(r)
 	if err != nil {
-		return 0, nil, transportError(provider, op, err)
+		return Reply{}, transportError(provider, op, err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, MaxResponseBytes+1))
 	if err != nil {
-		return 0, nil, transportError(provider, op, err)
+		return Reply{}, transportError(provider, op, err)
 	}
 	if len(raw) > MaxResponseBytes {
-		return 0, nil, NewError(ErrRefused, provider, op, "the answer is too large", response.StatusCode, "")
+		return Reply{}, NewError(ErrRefused, provider, op, "the answer is too large", response.StatusCode, "")
 	}
-	return response.StatusCode, raw, nil
+	return Reply{Status: response.StatusCode, Body: raw, RetryAfter: parseRetryAfter(response.Header.Get("Retry-After"))}, nil
+}
+
+// parseRetryAfter reads delta-seconds or an HTTP date. Anything else is 0.
+func parseRetryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if seconds, err := strconv.Atoi(value); err == nil && seconds >= 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return max(0, time.Until(at))
+	}
+	return 0
+}
+
+// StatusError is the failure for a status that is not a success: its kind comes
+// from StatusKind and it carries the pause that the root asked for.
+func StatusError(reply Reply, provider, op, reason, code string) *Error {
+	kind := StatusKind(reply.Status)
+	return NewError(kind, provider, op, reason, reply.Status, code).WithRetryAfter(reply.RetryAfter)
+}
+
+// Decode reads the JSON of a success answer into v. An answer that is not JSON
+// (the page of a proxy or a captive portal) is ErrNotUnderstood: it is tried
+// once more, and then reported.
+func Decode(provider, op string, reply Reply, v any) error {
+	if err := json.Unmarshal(reply.Body, v); err != nil {
+		return NewError(ErrNotUnderstood, provider, op, "the answer is not understood", reply.Status, "")
+	}
+	return nil
+}
+
+// Within runs fn and gives up when ctx ends. For calls that take no context
+// (an oauth2.TokenSource): the call goes on in the background until it returns,
+// and its result is dropped. The failure is "not reachable", like any timeout.
+func Within[T any](ctx context.Context, provider, op string, fn func() (T, error)) (T, error) {
+	type result struct {
+		value T
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		value, err := fn()
+		done <- result{value, err}
+	}()
+	select {
+	case r := <-done:
+		return r.value, r.err
+	case <-ctx.Done():
+		var zero T
+		return zero, NewError(ErrUnreachable, provider, op, "the credentials were not fetched in time", 0, "")
+	}
 }
 
 // transportError drops the cause on purpose: a *url.Error carries the URL.

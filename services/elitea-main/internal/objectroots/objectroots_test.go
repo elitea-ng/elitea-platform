@@ -146,20 +146,20 @@ func TestThePinnedClientReachesOnlyItsHostAndFollowsNoRedirect(t *testing.T) {
 
 	request, err := objectroots.NewRequest(context.Background(), home.URL+"/x", "application/json", []byte("{}"))
 	require.NoError(t, err)
-	status, body, err := objectroots.Do(client, "p", "wrap", request)
+	reply, err := objectroots.Do(client, "p", "wrap", request)
 	require.NoError(t, err)
-	require.Equal(t, 200, status)
-	require.Equal(t, "ok", string(body))
+	require.Equal(t, 200, reply.Status)
+	require.Equal(t, "ok", string(reply.Body))
 
 	request, _ = objectroots.NewRequest(context.Background(), other.URL, "application/json", nil)
-	_, _, err = objectroots.Do(client, "p", "wrap", request)
+	_, err = objectroots.Do(client, "p", "wrap", request)
 	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
 	require.Zero(t, elsewhere.Load())
 
 	request, _ = objectroots.NewRequest(context.Background(), home.URL+"/redirect", "application/json", nil)
-	status, _, err = objectroots.Do(client, "p", "wrap", request)
+	reply, err = objectroots.Do(client, "p", "wrap", request)
 	require.NoError(t, err)
-	require.Equal(t, http.StatusFound, status, "the redirect is an answer, and it is not followed")
+	require.Equal(t, http.StatusFound, reply.Status, "the redirect is an answer, and it is not followed")
 	require.Zero(t, elsewhere.Load())
 }
 
@@ -171,7 +171,7 @@ func TestAnAnswerAboveTheLimitIsRefused(t *testing.T) {
 	serverURL, _ := url.Parse(server.URL)
 	client := objectroots.PinTransport(http.DefaultTransport, serverURL.Host)
 	request, _ := objectroots.NewRequest(context.Background(), server.URL, "application/json", nil)
-	_, _, err := objectroots.Do(client, "p", "wrap", request)
+	_, err := objectroots.Do(client, "p", "wrap", request)
 	require.ErrorIs(t, err, objectroots.ErrRefused)
 }
 
@@ -184,23 +184,23 @@ func TestAConnectionThatFailsIsUnreachableAndCarriesNoAddress(t *testing.T) {
 	server.Close()
 	client := objectroots.PinTransport(http.DefaultTransport, serverURL.Host)
 	request, _ := objectroots.NewRequest(context.Background(), address+"/secret-path", "application/json", nil)
-	_, _, err := objectroots.Do(client, "p", "wrap", request)
+	_, err := objectroots.Do(client, "p", "wrap", request)
 	require.ErrorIs(t, err, objectroots.ErrUnreachable)
 	require.NotContains(t, err.Error(), "secret-path")
 	require.NotContains(t, err.Error(), serverURL.Host)
 }
 
 func TestTheGuardWantsAHostAndHttps(t *testing.T) {
-	_, err := objectroots.NewHTTPClient(&url.URL{Scheme: "https"})
+	_, err := objectroots.NewHTTPClient(&url.URL{Scheme: "https"}, nil)
 	require.Error(t, err)
 	endpoint, _ := url.Parse("https://kms.example.test")
-	client, err := objectroots.NewHTTPClient(endpoint)
+	client, err := objectroots.NewHTTPClient(endpoint, nil)
 	require.NoError(t, err)
 	request, _ := objectroots.NewRequest(context.Background(), "http://kms.example.test/", "application/json", nil)
-	_, _, err = objectroots.Do(client, "p", "wrap", request)
+	_, err = objectroots.Do(client, "p", "wrap", request)
 	require.Error(t, err, "plain http is not sent")
 	request, _ = objectroots.NewRequest(context.Background(), "https://other.example.test/", "application/json", nil)
-	_, _, err = objectroots.Do(client, "p", "wrap", request)
+	_, err = objectroots.Do(client, "p", "wrap", request)
 	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
 }
 

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"cloud.google.com/go/compute/metadata"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 
@@ -47,7 +48,7 @@ var _ objcrypt.RootWrapper = (*Root)(nil)
 // New builds the root from the application default credentials of the workload.
 // A service account key file is refused. It does not call KMS.
 func New(ctx context.Context, cfg Config) (*Root, error) {
-	client, err := objectroots.NewHTTPClient(cfg.Endpoint)
+	client, err := objectroots.NewHTTPClient(cfg.Endpoint, cfg.Allow)
 	if err != nil {
 		return nil, err
 	}
@@ -58,20 +59,34 @@ func New(ctx context.Context, cfg Config) (*Root, error) {
 	if err := checkCredentialType(creds.JSON); err != nil {
 		return nil, err
 	}
-	return NewWithClient(cfg, creds.TokenSource, client, objectroots.Policy{}), nil
+	return NewWithClient(cfg, creds.TokenSource, client, objectroots.Policy{Breaker: objectroots.NewBreaker()}), nil
 }
 
-// checkCredentialType refuses a key file. The metadata server has no file.
+// checkCredentialType refuses a credentials file that holds a key. The metadata
+// server of GKE has no file. A federated identity (external_account) holds no
+// key; an impersonated service account holds none itself, and is accepted only
+// when the identity it starts from holds none either.
 func checkCredentialType(raw []byte) error {
 	if len(raw) == 0 {
 		return nil
 	}
 	var file struct {
-		Type string `json:"type"`
+		Type   string          `json:"type"`
+		Source json.RawMessage `json:"source_credentials"`
 	}
 	_ = json.Unmarshal(raw, &file)
-	if file.Type == "external_account" {
+	switch file.Type {
+	case "external_account":
 		return nil
+	case "impersonated_service_account":
+		var source struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(file.Source, &source) == nil && source.Type == "external_account" {
+			return nil
+		}
+		return objectroots.NewError(objectroots.ErrMisconfigured, Provider, "credentials",
+			"an impersonated service account that starts from a key or a user login is refused: start from GKE Workload Identity or workload identity federation (external_account)", 0, "")
 	}
 	return objectroots.NewError(objectroots.ErrMisconfigured, Provider, "credentials",
 		"a key file is refused: use GKE Workload Identity or workload identity federation", 0, "")
@@ -161,7 +176,8 @@ func (r *Root) call(ctx context.Context, op, key, method string, request map[str
 	}
 	defer clear(body)
 	return objectroots.Retry(ctx, r.policy, func(ctx context.Context) error {
-		token, err := r.tokens.Token()
+		// The token call takes no context: it is bounded by the attempt's timeout here.
+		token, err := objectroots.Within(ctx, Provider, op, r.tokens.Token)
 		if err != nil {
 			return tokenError(op, err)
 		}
@@ -170,46 +186,61 @@ func (r *Root) call(ctx context.Context, op, key, method string, request map[str
 			return err
 		}
 		httpRequest.Header.Set("Authorization", "Bearer "+token.AccessToken)
-		status, raw, err := objectroots.Do(r.client, Provider, op, httpRequest)
-		defer clear(raw)
+		reply, err := objectroots.Do(r.client, Provider, op, httpRequest)
+		defer clear(reply.Body)
 		if err != nil {
 			return err
 		}
-		if status == http.StatusOK {
-			if json.Unmarshal(raw, into) != nil {
-				return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the answer is not understood", status, "")
-			}
-			return nil
+		if reply.Status == http.StatusOK {
+			return objectroots.Decode(Provider, op, reply, into)
 		}
-		return failure(op, status, raw)
+		return failure(op, reply)
 	})
 }
 
-// tokenError: a token server that answers no to us is a refusal; one that is
-// not there is not reachable.
+// tokenError: a token server that answers no to us (a federation that does not
+// trust the pod, a service account that is not bound) is a refusal; one that is
+// not there, busy or slow is not reachable. An error that Within made is
+// already a classified one.
 func tokenError(op string, err error) error {
+	var classified *objectroots.Error
+	if errors.As(err, &classified) {
+		return err
+	}
+	status := 0
 	var retrieve *oauth2.RetrieveError
-	if errors.As(err, &retrieve) && retrieve.Response != nil && objectroots.StatusKind(retrieve.Response.StatusCode) == objectroots.ErrRefused {
-		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the token server refused the workload identity", retrieve.Response.StatusCode, "")
+	var metadataError *metadata.Error
+	switch {
+	case errors.As(err, &retrieve) && retrieve.Response != nil:
+		status = retrieve.Response.StatusCode
+	case errors.As(err, &metadataError):
+		status = metadataError.Code
+	}
+	if status >= 400 && status < 500 && status != 408 && status != 425 && status != 429 {
+		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the token server refused the workload identity", status, "")
 	}
 	return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "no access token could be fetched", 0, "")
 }
 
 // failure reads the status name of a Google API error. The message is not kept.
-func failure(op string, status int, raw []byte) error {
+func failure(op string, reply objectroots.Reply) error {
 	var answer struct {
 		Error struct {
 			Status string `json:"status"`
 		} `json:"error"`
 	}
-	_ = json.Unmarshal(raw, &answer)
-	kind := objectroots.StatusKind(status)
-	if transient[answer.Error.Status] {
-		kind = objectroots.ErrUnreachable
+	_ = json.Unmarshal(reply.Body, &answer)
+	name := answer.Error.Status
+	switch {
+	case transient[name]:
+		return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "Cloud KMS did not do the request", reply.Status, name).WithRetryAfter(reply.RetryAfter)
+	case op == "unwrap" && name == "INVALID_ARGUMENT":
+		// The ciphertext, its checksum or its additional data was not accepted.
+		return objectroots.NewError(objectroots.ErrRowRefused, Provider, op, "Cloud KMS does not open this wrapped key", reply.Status, name)
 	}
-	reason := "Cloud KMS refused the request"
-	if kind == objectroots.ErrUnreachable {
-		reason = "Cloud KMS did not do the request"
+	failed := objectroots.StatusError(reply, Provider, op, "Cloud KMS refused the request", name)
+	if errors.Is(failed, objectroots.ErrUnreachable) {
+		failed.Reason = "Cloud KMS did not do the request"
 	}
-	return objectroots.NewError(kind, Provider, op, reason, status, answer.Error.Status)
+	return failed
 }

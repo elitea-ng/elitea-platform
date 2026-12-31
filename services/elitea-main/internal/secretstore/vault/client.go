@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore"
 )
 
@@ -263,8 +264,23 @@ func mapTransport(op secretstore.Op, err error) error {
 	if errors.As(err, &certErr) {
 		return secretstore.Errorf(secretstore.ErrMisconfigured, op, "TLS verification failed")
 	}
+	var refused *egress.AddressRefusedError
+	if errors.As(err, &refused) {
+		// Still ErrUnavailable for every existing caller; Conn.Do tells it apart.
+		return egressRefusal{secretstore.Errorf(secretstore.ErrUnavailable, op, "the egress guard refused the address")}
+	}
 	return secretstore.Errorf(secretstore.ErrUnavailable, op, "transport failure")
 }
+
+// egressRefusal is an ErrUnavailable that the egress guard caused: the address
+// is not permitted by the allowlist, which our own configuration decides.
+type egressRefusal struct{ error }
+
+func (e egressRefusal) Unwrap() error { return e.error }
+
+func (e egressRefusal) Is(target error) bool { return target == errEgressRefused }
+
+var errEgressRefused = errors.New("vault: the egress guard refused the address")
 
 // vaultErrors is the error body shape. Its text is only matched, never
 // returned: it can echo a path.

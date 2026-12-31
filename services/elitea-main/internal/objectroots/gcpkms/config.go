@@ -21,6 +21,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 )
 
 // The environment of the provider.
@@ -48,6 +50,8 @@ type Config struct {
 	// Key is projects/*/locations/*/keyRings/*/cryptoKeys/*.
 	Key      string
 	Endpoint *url.URL
+	// Allow is ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST.
+	Allow []string
 }
 
 // Configured reports whether any variable of the provider is set.
@@ -69,7 +73,11 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		value, _ := lookup(name)
 		return strings.TrimSpace(value)
 	}
-	cfg := Config{Key: get(EnvKey)}
+	allow, err := objectroots.AllowlistFromEnv(lookup)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg := Config{Key: get(EnvKey), Allow: allow}
 	if !keyName.MatchString(cfg.Key) {
 		return Config{}, fmt.Errorf("%w: %s must be projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>", ErrInvalidConfig, EnvKey)
 	}

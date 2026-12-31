@@ -5,12 +5,18 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -277,6 +284,82 @@ func TestAnUnknownCiphertextShapeIsRefused(t *testing.T) {
 	root := NewWithConn(conn, Config{Role: "r", Mount: DefaultMount, Key: DefaultKey}, objectroots.Policy{Sleep: conformance.NoSleep})
 	_, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
 	require.ErrorIs(t, err, objectroots.ErrRefused)
+}
+
+// A ciphertext that does not open with this context is about the one row.
+func TestADecryptThatTheServerRefusesIsARowRefusalAndAMissingRightIsNot(t *testing.T) {
+	f := newFakeTransit()
+	root := newTestRoot(f)
+	wrapped, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, err)
+	other := objcrypt.KeyRef{Project: ref(t).Project, Version: 9}
+	_, err = root.Unwrap(context.Background(), other, wrapped)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+
+	f.Refuse(true)
+	_, err = root.Unwrap(context.Background(), ref(t), wrapped)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+	require.NotErrorIs(t, err, objectroots.ErrRowRefused)
+}
+
+func TestAPageOfAProxyIsTriedOnceMoreAndThenNotUnderstood(t *testing.T) {
+	var calls int
+	conn := connFunc(func(context.Context, string, string, string, []byte) (int, []byte, error) {
+		calls++
+		return 200, []byte("<html><body>Sign in to the network</body></html>"), nil
+	})
+	root := NewWithConn(conn, Config{Role: "r", Mount: DefaultMount, Key: DefaultKey}, objectroots.Policy{Sleep: conformance.NoSleep})
+	_, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrNotUnderstood)
+	require.Equal(t, 2, calls)
+}
+
+func TestAnAddressTheGuardRefusesIsASettingAndNotAnOutage(t *testing.T) {
+	conn := connFunc(func(context.Context, string, string, string, []byte) (int, []byte, error) {
+		return 0, nil, vault.ErrConnEgress
+	})
+	root := NewWithConn(conn, Config{Role: "r", Mount: DefaultMount, Key: DefaultKey}, objectroots.Policy{Sleep: conformance.NoSleep})
+	_, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
+	require.NotErrorIs(t, err, objectroots.ErrUnreachable)
+	require.Contains(t, err.Error(), objectroots.EnvEgressAllowlist, "the refusal names the setting that fixes it")
+}
+
+func selfSignedPEM(t *testing.T) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test"}, NotBefore: time.Now().Add(-time.Hour),
+		NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// The real client, the real guard: an OpenBao on a private address is refused
+// until the operator names its range, and the refusal is a configuration error.
+func TestAPrivateServerIsRefusedByTheGuardUntilItsRangeIsNamed(t *testing.T) {
+	env := map[string]string{
+		EnvAddr: "https://10.0.0.5:8200", EnvCAFile: writeFile(t, "ca.pem", selfSignedPEM(t)), EnvAuthMethod: "jwt", EnvAuthMount: "jwt",
+		EnvTokenFile: writeFile(t, "token", "jwt"), EnvRole: "elitea-object-store",
+	}
+	look := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+	cfg, err := ConfigFromEnv(look)
+	require.NoError(t, err)
+	root, err := New(cfg)
+	require.NoError(t, err)
+	_, err = root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
+	require.NotErrorIs(t, err, objectroots.ErrUnreachable)
+
+	env[objectroots.EnvEgressAllowlist] = "10.0.0.0/8"
+	cfg, err = ConfigFromEnv(look)
+	require.NoError(t, err)
+	require.Equal(t, []string{"10.0.0.0/8"}, cfg.Allow)
+	env[objectroots.EnvEgressAllowlist] = "not an entry!"
+	_, err = ConfigFromEnv(look)
+	require.ErrorIs(t, err, objectroots.ErrInvalidAllowlist)
 }
 
 func writeFile(t *testing.T, name, content string) string {

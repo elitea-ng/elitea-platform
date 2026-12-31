@@ -63,7 +63,7 @@ if ! bao secrets list -format=json | grep -q '"transit/"'; then
 fi
 if ! bao read transit/keys/elitea-object-store >/dev/null 2>&1; then
   bao write -f transit/keys/elitea-object-store \
-    type=aes256-gcm96 derived=true exportable=false allow_plaintext_backup=true >/dev/null
+    type=aes256-gcm96 derived=true exportable=false >/dev/null
 fi
 bao policy write elitea-object-store - >/dev/null <<EOF
 path "transit/encrypt/elitea-object-store" { capabilities = ["update"] }

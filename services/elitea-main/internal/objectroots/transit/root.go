@@ -39,7 +39,7 @@ func New(cfg Config) (*Root, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NewWithConn(conn, cfg, objectroots.Policy{}), nil
+	return NewWithConn(conn, cfg, objectroots.Policy{Breaker: objectroots.NewBreaker()}), nil
 }
 
 // NewWithConn is New over a connection of the caller's (tests).
@@ -121,20 +121,24 @@ func (r *Root) call(ctx context.Context, op, verb, name string, body []byte) (tr
 		status, raw, err := r.conn.Do(ctx, r.role, http.MethodPost, path, body)
 		defer clear(raw)
 		switch {
+		case errors.Is(err, vault.ErrConnEgress):
+			return objectroots.NewError(objectroots.ErrMisconfigured, Provider, op,
+				"the egress guard refused the address of the server (name its range in "+objectroots.EnvEgressAllowlist+")", 0, "")
 		case errors.Is(err, vault.ErrConnUnavailable):
 			return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "no answer", 0, "")
 		case err != nil:
 			return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the login was refused", 0, "")
 		case status == http.StatusOK:
 			decoded = transitData{}
-			if json.Unmarshal(raw, &decoded) != nil {
-				return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the answer is not understood", status, "")
-			}
-			return nil
+			return objectroots.Decode(Provider, op, objectroots.Reply{Status: status, Body: raw}, &decoded)
 		case status >= 300 && status < 400:
 			// A standby node sends us to the active one. We do not follow, and
 			// another try can reach the active node.
 			return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "the node is not the active one", status, "")
+		case status == http.StatusBadRequest && verb == "decrypt":
+			// Transit says 400 for a ciphertext that does not open with this
+			// context (the project or the version differs, or it was altered).
+			return objectroots.NewError(objectroots.ErrRowRefused, Provider, op, "the root does not open this wrapped key", status, "")
 		}
 		// 503 is a sealed or standby server, 429 and 5xx are busy.
 		return objectroots.NewError(objectroots.StatusKind(status), Provider, op, "the root answered with an error", status, "")

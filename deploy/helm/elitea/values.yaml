@@ -4201,13 +4201,26 @@ main:
     # replaced; keep the old provider set until it reports nothing remaining).
     # An incomplete provider block is refused when the chart renders and again at
     # start, and no value is ever logged. Credentials: workload identity only (an
-    # AWS static key, a Google key file and an Azure secret are refused). Bind the
-    # identity to the pod with main.serviceAccount.annotations (IRSA, Pod
-    # Identity, GKE Workload Identity, AKS) and main.podLabels
-    # (azure.workload.identity/use: "true"). The requests go to one host (the
-    # endpoint named here) through the egress guard, which allows a public address
-    # or the named host; add that host to a NetworkPolicy you manage. Reading the
-    # pod's own identity (metadata or token files) is not part of that guard.
+    # AWS key that never expires, a Google key file and an Azure secret are
+    # refused). Bind the identity to the pod with main.serviceAccount.annotations
+    # (IRSA, Pod Identity, GKE Workload Identity, AKS) and main.podLabels
+    # (azure.workload.identity/use: "true").
+    #
+    # Every request to a root goes through the egress guard, to the one host
+    # named in the provider's variables, over https, with no HTTP proxy. The guard
+    # refuses a PRIVATE address unless it is named in the allowlist below: a
+    # root on a public address (the default cloud endpoints) needs nothing; a
+    # private endpoint (PrivateLink, Azure private link, Private Service
+    # Connect) or an OpenBao in the cluster needs its range or IP named. A host
+    # NAME permits nothing private, so the root's own host is never enough.
+    # Link-local, multicast, reserved and cloud-metadata addresses stay refused
+    # whatever it says. Reading the pod's own identity (the metadata endpoint,
+    # the token file) is not a request to a root and is not part of this guard.
+    # Main has no egress NetworkPolicy in this chart; add one yourself if you
+    # want the cluster to enforce the same.
+    # Same grammar as ELITEA_WEBHOOK_EGRESS_ALLOWLIST: CIDR blocks and IPs,
+    # separated by commas, for example "10.20.0.0/16,10.30.1.5".
+    ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST: ""
     #
     # OpenBao or Vault Transit: https only, a login by JWT or Kubernetes. The
     # address, CA, login and token file fall back to the ELITEA_SECRETSTORE_VAULT_*

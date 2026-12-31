@@ -8,6 +8,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -32,6 +33,9 @@ type otherRoot struct {
 	wrapErr    error
 	unwrapErr  error
 	wrongBack  bool // Unwrap of a wrapping made here returns other bytes
+	version    int  // the key version that wraps now; 0 is 1
+	wrapErrAt  int  // wrapErr applies from this wrap call on (0: from the first)
+	rowRefused map[objectids.ProjectID]bool
 	onWrap     func(ref objcrypt.KeyRef)
 	wrapCalls  int
 	unwrapSeen int
@@ -49,12 +53,28 @@ func newOtherRoot(t testing.TB, name string) *otherRoot {
 	return &otherRoot{name: name, aead: aead}
 }
 
-func (o *otherRoot) KeyID() string { return o.name + ":v1" }
+func (o *otherRoot) KeyID() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.keyIDLocked()
+}
+
+func (o *otherRoot) keyIDLocked() string {
+	v := o.version
+	if v == 0 {
+		v = 1
+	}
+	return o.name + ":v" + strconv.Itoa(v)
+}
 
 func (o *otherRoot) Wrap(_ context.Context, ref objcrypt.KeyRef, key []byte) (objcrypt.WrappedKey, error) {
 	o.mu.Lock()
 	o.wrapCalls++
 	err, hook := o.wrapErr, o.onWrap
+	if o.wrapErrAt > 0 && o.wrapCalls < o.wrapErrAt {
+		err = nil
+	}
+	id := o.keyIDLocked()
 	o.mu.Unlock()
 	if hook != nil {
 		hook(ref)
@@ -66,14 +86,17 @@ func (o *otherRoot) Wrap(_ context.Context, ref objcrypt.KeyRef, key []byte) (ob
 	if _, err := rand.Read(nonce); err != nil {
 		return objcrypt.WrappedKey{}, err
 	}
-	return objcrypt.WrappedKey{RootKeyID: o.KeyID(), Ciphertext: o.aead.Seal(nonce, nonce, key, []byte(objectroots.Binding(ref)))}, nil
+	return objcrypt.WrappedKey{RootKeyID: id, Ciphertext: o.aead.Seal(nonce, nonce, key, []byte(objectroots.Binding(ref)))}, nil
 }
 
 func (o *otherRoot) Unwrap(_ context.Context, ref objcrypt.KeyRef, w objcrypt.WrappedKey) ([]byte, error) {
 	o.mu.Lock()
 	o.unwrapSeen++
-	err, wrong := o.unwrapErr, o.wrongBack
+	err, wrong, row := o.unwrapErr, o.wrongBack, o.rowRefused[ref.Project]
 	o.mu.Unlock()
+	if row {
+		return nil, objectroots.NewError(objectroots.ErrRowRefused, o.name, "unwrap", "this wrapped key does not open", 400, "")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +195,12 @@ func (f moveFixture) keysOf(t *testing.T, s *Store) []*objcrypt.ProjectKey {
 	return keys
 }
 
+// bare drops the key id of the target, which a test compares on its own.
+func bare(r RewrapResult) RewrapResult {
+	r.TargetKeyID = ""
+	return r
+}
+
 func TestKeysMoveFromTheRingToAnotherRootAndBack(t *testing.T) {
 	f := newMoveFixture(t, 5)
 	ctx := context.Background()
@@ -179,7 +208,7 @@ func TestKeysMoveFromTheRingToAnotherRootAndBack(t *testing.T) {
 
 	result, err := Rewrap(ctx, f.pool, f.options("transit"))
 	require.NoError(t, err)
-	require.Equal(t, RewrapResult{Examined: 5, Moved: 5}, result)
+	require.Equal(t, RewrapResult{Examined: 5, Moved: 5}, bare(result))
 	require.Equal(t, 5, f.rowsOn(t, "transit"))
 	require.Zero(t, f.rowsOn(t, ProviderRing))
 	// Three batches of at most two rows, one audit event each.
@@ -194,12 +223,12 @@ func TestKeysMoveFromTheRingToAnotherRootAndBack(t *testing.T) {
 	// Run again: nothing is left to move.
 	result, err = Rewrap(ctx, f.pool, f.options("transit"))
 	require.NoError(t, err)
-	require.Equal(t, RewrapResult{}, result)
+	require.Equal(t, RewrapResult{}, bare(result))
 
 	// And back.
 	result, err = Rewrap(ctx, f.pool, f.options(ProviderRing))
 	require.NoError(t, err)
-	require.Equal(t, RewrapResult{Examined: 5, Moved: 5}, result)
+	require.Equal(t, RewrapResult{Examined: 5, Moved: 5}, bare(result))
 	require.Equal(t, 5, f.rowsOn(t, ProviderRing))
 	back := f.keysOf(t, f.store(t, ProviderRing))
 	for i := range before {
@@ -242,7 +271,7 @@ func TestBothRootsOpenKeysWhileTheMoveIsHalfDone(t *testing.T) {
 	// The next pass finishes it.
 	result, err = Rewrap(context.Background(), f.pool, f.options("transit"))
 	require.NoError(t, err)
-	require.Equal(t, RewrapResult{Examined: 2, Moved: 2}, result)
+	require.Equal(t, RewrapResult{Examined: 2, Moved: 2}, bare(result))
 }
 
 type stored struct {
@@ -272,7 +301,7 @@ func TestTheOldWrappingIsKeptWhenTheNewOneDoesNotOpen(t *testing.T) {
 	f.other.wrongBack = true // the target hands back other bytes
 	result, err := Rewrap(context.Background(), f.pool, f.options("transit"))
 	require.NoError(t, err)
-	require.Equal(t, RewrapResult{Examined: 3, Failed: 3, Remaining: 3}, result)
+	require.Equal(t, RewrapResult{Examined: 3, Failed: 3, Remaining: 3}, bare(result))
 	require.Equal(t, was, f.snapshot(t), "no row was changed")
 	require.Empty(t, f.audit.events)
 }
@@ -298,6 +327,113 @@ func TestARootThatIsNotReachableStopsThePassAndItCanBeResumed(t *testing.T) {
 	require.Zero(t, result.Remaining)
 }
 
+// The pass stops in the middle: what was committed stays, the rest is left as it was.
+func TestARootThatGoesAwayInTheMiddleStopsThePassAndItIsResumed(t *testing.T) {
+	f := newMoveFixture(t, 5)
+	f.other.mu.Lock()
+	f.other.wrapErr = objectroots.NewError(objectroots.ErrUnreachable, "transit", "wrap", "no answer", 0, "")
+	f.other.wrapErrAt = 4 // the probe and the two rows of the first batch are done
+	f.other.mu.Unlock()
+	result, err := Rewrap(context.Background(), f.pool, f.options("transit"))
+	require.ErrorIs(t, err, objectroots.ErrUnreachable)
+	require.Equal(t, 2, result.Moved)
+	require.Equal(t, 2, f.rowsOn(t, "transit"))
+	require.Equal(t, 3, f.rowsOn(t, ProviderRing))
+
+	f.other.mu.Lock()
+	f.other.wrapErr = nil
+	f.other.mu.Unlock()
+	result, err = Rewrap(context.Background(), f.pool, f.options("transit"))
+	require.NoError(t, err)
+	require.Equal(t, 3, result.Moved)
+	require.Zero(t, result.Remaining)
+}
+
+// One row that does not open must not end the move of the others.
+func TestARowThatTheRootSaysDoesNotOpenIsCountedAndThePassGoesOn(t *testing.T) {
+	f := newMoveFixture(t, 4)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	before := f.snapshot(t)
+
+	f.other.mu.Lock()
+	f.other.rowRefused = map[objectids.ProjectID]bool{f.projects[1]: true}
+	f.other.mu.Unlock()
+	result, err := Rewrap(ctx, f.pool, f.options(ProviderRing))
+	require.NoError(t, err, "a row is not a reason to stop")
+	require.Equal(t, RewrapResult{Examined: 4, Moved: 3, Failed: 1, Remaining: 1}, bare(result))
+	after := f.snapshot(t)
+	require.Equal(t, before[f.projects[1].String()], after[f.projects[1].String()], "the row that did not open is as it was")
+	require.Equal(t, "transit", after[f.projects[1].String()].provider)
+	require.Equal(t, 3, f.rowsOn(t, ProviderRing))
+
+	// A refusal that is the same for every row ends the pass at the first.
+	f.other.mu.Lock()
+	f.other.rowRefused = nil
+	f.other.unwrapErr = objectroots.NewError(objectroots.ErrRefused, "transit", "unwrap", "refused", 403, "")
+	f.other.mu.Unlock()
+	f.other.unwrapSeen = 0
+	_, err = Rewrap(ctx, f.pool, f.options(ProviderRing))
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+	require.NotErrorIs(t, err, objectroots.ErrRowRefused)
+	require.Equal(t, 1, f.other.unwrapSeen)
+}
+
+// A move inside one provider: another key, key ring or key version.
+func TestRowsUnderAnotherKeyOfTheSameProviderAreMoved(t *testing.T) {
+	f := newMoveFixture(t, 3)
+	ctx := context.Background()
+	result, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	require.Equal(t, "transit:v1", result.TargetKeyID)
+
+	before := f.keysOf(t, f.store(t, "transit"))
+	f.other.mu.Lock()
+	f.other.version = 2 // the configured key is another one now
+	f.other.mu.Unlock()
+	result, err = Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	require.Equal(t, RewrapResult{Examined: 3, Moved: 3, TargetKeyID: "transit:v2"}, result)
+	for _, row := range f.snapshot(t) {
+		require.Equal(t, "transit", row.provider)
+		require.Equal(t, "transit:v2", row.rootKey)
+	}
+	after := f.keysOf(t, f.store(t, "transit"))
+	for i := range before {
+		require.True(t, same(t, before[i], after[i]))
+	}
+	result, err = Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	require.Equal(t, RewrapResult{TargetKeyID: "transit:v2"}, result, "idempotent: nothing is left")
+}
+
+func TestTheTargetKeyIsConfirmedAndRecorded(t *testing.T) {
+	f := newMoveFixture(t, 2)
+	ctx := context.Background()
+	was := f.snapshot(t)
+	id, err := TargetKeyID(ctx, f.other)
+	require.NoError(t, err)
+	require.Equal(t, "transit:v1", id)
+	require.Equal(t, was, f.snapshot(t), "the probe stores nothing")
+
+	opts := f.options("transit")
+	opts.ConfirmKeyID = "transit:v7"
+	result, err := Rewrap(ctx, f.pool, opts)
+	require.ErrorIs(t, err, ErrTargetChanged)
+	require.Equal(t, "transit:v1", result.TargetKeyID)
+	require.Equal(t, was, f.snapshot(t), "nothing moves to a key that was not confirmed")
+	require.Empty(t, f.audit.events)
+
+	opts.ConfirmKeyID = id
+	_, err = Rewrap(ctx, f.pool, opts)
+	require.NoError(t, err)
+	require.NotEmpty(t, f.audit.events)
+	for _, e := range f.audit.events {
+		require.Contains(t, e.Reasons, "target_key:transit:v1")
+	}
+}
+
 func TestARootThatRefusesStopsThePass(t *testing.T) {
 	f := newMoveFixture(t, 3)
 	was := f.snapshot(t)
@@ -317,6 +453,9 @@ func TestARowThatChangedMeanwhileIsNotOverwritten(t *testing.T) {
 	ctx := context.Background()
 	var resealed []byte
 	f.other.onWrap = func(ref objcrypt.KeyRef) {
+		if ref.Project != f.projects[0] {
+			return // the probe key of the target is not a stored one
+		}
 		var rootKey string
 		var blob []byte
 		require.NoError(t, f.pool.QueryRow(ctx, `SELECT root_key_id, wrapped_kek FROM elitea_storage.project_keys WHERE project_guid = $1`,
@@ -360,43 +499,107 @@ func TestADryRunWritesNothing(t *testing.T) {
 	opts.DryRun, opts.Audit = true, nil
 	result, err := Rewrap(context.Background(), f.pool, opts)
 	require.NoError(t, err)
-	require.Equal(t, RewrapResult{Examined: 3, Moved: 3, Remaining: 3}, result)
+	require.Equal(t, RewrapResult{Examined: 3, Moved: 3, Remaining: 3}, bare(result))
 	require.Equal(t, was, f.snapshot(t))
 }
 
-func TestTheStartRefusesARootThatCannotOpenTheStoredKeys(t *testing.T) {
+func TestTheStartRefusesARootThatRefusesTheStoredKeys(t *testing.T) {
 	f := newMoveFixture(t, 2)
 	ctx := context.Background()
 	roots := map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other}
-	require.NoError(t, StartCheck(ctx, f.pool, roots))
-
-	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	result, err := StartCheck(ctx, f.pool, roots)
 	require.NoError(t, err)
-	require.NoError(t, StartCheck(ctx, f.pool, roots))
+	require.Equal(t, StartCheckResult{Groups: 1, Opened: 1}, result)
+
+	_, err = Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	result, err = StartCheck(ctx, f.pool, roots)
+	require.NoError(t, err)
+	require.Equal(t, StartCheckResult{Groups: 1, Opened: 1}, result)
 
 	// The old provider's configuration is gone while rows still name it.
 	back := f.options(ProviderRing)
 	_, err = Rewrap(ctx, f.pool, back)
 	require.NoError(t, err)
-	err = StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{"transit": f.other})
+	_, err = StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{"transit": f.other})
 	require.ErrorIs(t, err, ErrProvider)
 
 	// The provider is there and does not open them: a Transit key that was replaced.
 	_, err = Rewrap(ctx, f.pool, f.options("transit"))
 	require.NoError(t, err)
-	err = StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": newOtherRoot(t, "transit")})
+	_, err = StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": newOtherRoot(t, "transit")})
 	require.ErrorIs(t, err, ErrCannotOpen)
 
-	// A root that does not answer is reported as such, so the caller can try again.
+	// The root answers and says no: a right that was taken away, a key that is disabled.
+	f.other.mu.Lock()
+	f.other.unwrapErr = objectroots.NewError(objectroots.ErrRefused, "transit", "unwrap", "refused", 403, "")
+	f.other.mu.Unlock()
+	_, err = StartCheck(ctx, f.pool, roots)
+	require.ErrorIs(t, err, ErrCannotOpen)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+
+	// And so does a row that the root says does not open.
+	f.other.mu.Lock()
+	f.other.unwrapErr = nil
+	f.other.rowRefused = map[objectids.ProjectID]bool{f.projects[0]: true, f.projects[1]: true}
+	f.other.mu.Unlock()
+	_, err = StartCheck(ctx, f.pool, roots)
+	require.ErrorIs(t, err, ErrCannotOpen)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+}
+
+// A root that cannot be reached does not stop a healthy installation: the
+// result says so, the caller logs it, and the encrypted paths fail closed.
+func TestTheStartGoesOnWhenARootCannotBeReached(t *testing.T) {
+	f := newMoveFixture(t, 3)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	// Two groups on the root that is down.
+	_, err = f.pool.Exec(ctx, `UPDATE elitea_storage.project_keys SET root_key_id = 'transit:v0' WHERE project_guid = $1`, f.projects[0])
+	require.NoError(t, err)
 	f.other.mu.Lock()
 	f.other.unwrapErr = objectroots.NewError(objectroots.ErrUnreachable, "transit", "unwrap", "no answer", 0, "")
 	f.other.mu.Unlock()
-	err = StartCheck(ctx, f.pool, roots)
+	f.other.unwrapSeen = 0
+	roots := map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other}
+	result, err := StartCheck(ctx, f.pool, roots)
+	require.NoError(t, err, "not reachable is not fatal")
+	require.True(t, result.Degraded())
+	require.Equal(t, []string{"transit"}, result.Unreachable)
+	require.Equal(t, 2, result.Groups)
+	require.Equal(t, 1, f.other.unwrapSeen, "one failure is enough to know: the other groups of the provider are skipped")
+	require.NotErrorIs(t, err, ErrCannotOpen)
+
+	// The same root answering no is fatal.
+	f.other.mu.Lock()
+	f.other.unwrapErr = objectroots.NewError(objectroots.ErrMisconfigured, "transit", "unwrap", "no", 0, "")
+	f.other.mu.Unlock()
+	_, err = StartCheck(ctx, f.pool, roots)
 	require.ErrorIs(t, err, ErrCannotOpen)
-	require.ErrorIs(t, err, objectroots.ErrUnreachable)
+}
+
+// Every group is looked at: the providers that sort last are not cut off.
+func TestEveryGroupOfEveryProviderIsChecked(t *testing.T) {
+	f := newMoveFixture(t, 4)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	for i, id := range []string{"transit:v1", "transit:v2", "transit:v3", "transit:v4"} {
+		_, err = f.pool.Exec(ctx, `UPDATE elitea_storage.project_keys SET root_key_id = $2 WHERE project_guid = $1`, f.projects[i], id)
+		require.NoError(t, err)
+	}
+	// One project goes back to the ring, which sorts before.
+	_, err = Rewrap(ctx, f.pool, RewrapOptions{To: ProviderRing, Roots: f.options(ProviderRing).Roots, BatchSize: 1, MaxRows: 1, Principal: "x", Audit: f.audit})
+	require.NoError(t, err)
+	result, err := StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other})
+	require.NoError(t, err)
+	require.Equal(t, StartCheckResult{Groups: 4, Opened: 4}, result)
 }
 
 func TestTheCheckPassesWithNoStoredKey(t *testing.T) {
 	db := dbtest.New(t)
-	require.NoError(t, StartCheck(context.Background(), db.Pool, map[string]objcrypt.RootWrapper{}))
+	result, err := StartCheck(context.Background(), db.Pool, map[string]objcrypt.RootWrapper{})
+	require.NoError(t, err)
+	require.Equal(t, StartCheckResult{}, result)
 }

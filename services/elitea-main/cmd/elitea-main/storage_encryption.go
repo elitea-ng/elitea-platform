@@ -5,7 +5,7 @@ package main
 //
 // Usage:
 //
-//	elitea-main storage-encryption rewrap --to <provider> [--batch N] [--max-rows N] [--dry-run] [--json]
+//	elitea-main storage-encryption rewrap --to <provider> [--confirm <key id>] [--batch N] [--max-rows N] [--dry-run] [--json]
 //
 // REWRAP moves the project keys to another root: from the vault key ring to
 // OpenBao Transit, to a cloud KMS or back, or from one cloud to another. It
@@ -23,9 +23,19 @@ package main
 // idempotent: run it again until it reports nothing remaining. After the pass it
 // opens one key of every provider and root key id that is stored.
 //
-// Exit codes: 0 done (nothing remaining), 2 some keys did not move (they are
-// counted, and left as they were), 3 a root was not reachable (run it again
-// later), 4 a root refused (find the cause first), 1 another failure, 64 usage.
+// The command prints the key that the target wraps under (its root key id)
+// before it starts. Without --dry-run it moves nothing until you give that id
+// back with --confirm: a move to the wrong key (an alias that points at another
+// key, the wrong key ring, a new key version) is the one mistake that nothing
+// else catches. A key in the same provider is moved too: running it with --to
+// the provider that is already the root moves the keys that are under another
+// key of it. The id is recorded in the audit event of each batch.
+//
+// Exit codes: 0 done (nothing remaining), 2 some keys did not move or are left
+// (they are counted and left as they were: a key that does not open stays
+// unchanged and the pass goes on), 3 a root was not reachable (run it again
+// later), 4 a root refused (find the cause first), 1 another failure, 64 usage
+// (also: --confirm is missing or is not the id that the target wraps under).
 
 import (
 	"context"
@@ -61,16 +71,17 @@ func runStorageEncryption(ctx context.Context, args []string, lookup func(string
 
 func storageEncryptionUsage(w io.Writer) {
 	_, _ = fmt.Fprintf(w, `usage:
-  elitea-main storage-encryption rewrap --to <provider> [--batch N] [--max-rows N] [--dry-run] [--json]
+  elitea-main storage-encryption rewrap --to <provider> [--confirm <key id>] [--batch N] [--max-rows N] [--dry-run] [--json]
 
 providers: %s
 Reads DATABASE_URL, the vault key ring and the ELITEA_OBJECT_ENCRYPTION_* variables.
-Exit codes: 0 done, 2 keys left, 3 a root was not reachable, 4 a root refused, 1 failed, 64 usage.
+Exit codes: 0 done, 2 keys left or not opened, 3 a root was not reachable, 4 a root refused, 1 failed, 64 usage.
 `, strings.Join(rootset.Providers, ", "))
 }
 
 type rewrapRequest struct {
 	to      string
+	confirm string
 	batch   int
 	maxRows int
 	dryRun  bool
@@ -86,6 +97,7 @@ func parseStorageEncryptionArgs(args []string, stderr io.Writer) (rewrapRequest,
 	flags := flag.NewFlagSet("storage-encryption rewrap", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&req.to, "to", "", "the provider that wraps the keys after the move")
+	flags.StringVar(&req.confirm, "confirm", "", "the key id that the target wraps under, as printed by a dry run")
 	flags.IntVar(&req.batch, "batch", 50, "keys per transaction (1 to 500)")
 	flags.IntVar(&req.maxRows, "max-rows", 0, "stop after this many keys (0: all)")
 	flags.BoolVar(&req.dryRun, "dry-run", false, "open and wrap every key, and write nothing")
@@ -138,50 +150,80 @@ func runStorageEncryptionWith(ctx context.Context, args []string, lookup func(st
 }
 
 func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots rootset.Set, req rewrapRequest, stdout, stderr io.Writer) int {
+	target, _ := roots.Root(req.to)
+	keyID, err := objectkeys.TargetKeyID(ctx, target)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: "+err.Error())
+		return rewrapExit(err)
+	}
+	if !req.json {
+		_, _ = fmt.Fprintf(stdout, "target %s wraps under key id %s\n", req.to, keyID)
+	}
+	if !req.dryRun && req.confirm != keyID {
+		_, _ = fmt.Fprintf(stderr, "nothing was moved. Check that this is the key you mean, then run again with --confirm %s\n", keyID)
+		return 64
+	}
 	var appender securityaudit.Appender
 	if !req.dryRun {
-		var err error
 		if appender, err = securityaudit.NewPostgresAppender(storageEncryptionAuditSrc); err != nil {
 			_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: "+err.Error())
 			return 1
 		}
 	}
-	result, err := objectkeys.Rewrap(ctx, pool, objectkeys.RewrapOptions{
+	options := objectkeys.RewrapOptions{
 		To: req.to, Roots: roots.Roots, BatchSize: req.batch, MaxRows: req.maxRows, DryRun: req.dryRun,
 		Principal: "operator", Audit: appender,
-	})
+	}
+	if !req.dryRun {
+		options.ConfirmKeyID = req.confirm
+	}
+	result, err := objectkeys.Rewrap(ctx, pool, options)
 	if err != nil {
 		printRewrap(stdout, req, result, false)
 		_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: "+err.Error())
-		switch {
-		case errors.Is(err, objectroots.ErrUnreachable):
-			return 3
-		case errors.Is(err, objectroots.ErrRefused):
-			return 4
+		if errors.Is(err, objectkeys.ErrTargetChanged) {
+			return 64
 		}
-		return 1
+		return rewrapExit(err)
 	}
 	verified := false
 	if !req.dryRun {
-		if err := objectkeys.StartCheck(ctx, pool, roots.Roots); err != nil {
+		check, err := objectkeys.StartCheck(ctx, pool, roots.Roots)
+		if err != nil {
 			printRewrap(stdout, req, result, false)
 			_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: the check after the move failed: "+err.Error())
 			return 1
 		}
-		verified = true
+		verified = !check.Degraded()
+		if check.Degraded() {
+			_, _ = fmt.Fprintf(stderr, "storage-encryption rewrap: the final check could not reach %s; run it again later\n", strings.Join(check.Unreachable, ", "))
+		}
 	}
 	printRewrap(stdout, req, result, verified)
-	if result.Failed > 0 || (!req.dryRun && result.Remaining > 0) {
+	if result.Failed > 0 || (!req.dryRun && result.Remaining > 0) || (!req.dryRun && !verified) {
 		return 2
 	}
 	return 0
+}
+
+// rewrapExit maps a failure to the exit code of the command.
+func rewrapExit(err error) int {
+	switch {
+	case errors.Is(err, objectroots.ErrRowRefused):
+		return 2
+	case errors.Is(err, objectroots.ErrUnreachable):
+		return 3
+	case errors.Is(err, objectroots.ErrRefused):
+		return 4
+	}
+	return 1
 }
 
 func printRewrap(w io.Writer, req rewrapRequest, r objectkeys.RewrapResult, verified bool) {
 	if req.json {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"to": req.to, "dry_run": req.dryRun, "examined": r.Examined, "moved": r.Moved, "changed": r.Changed,
-			"failed": r.Failed, "remaining": r.Remaining, "verified": verified,
+			"failed": r.Failed, "remaining": r.Remaining, "verified": verified, "target_key_id": r.TargetKeyID,
 		})
 		return
 	}

@@ -23,6 +23,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 )
 
 // The environment of the provider.
@@ -47,6 +49,8 @@ type Config struct {
 	Region string
 	// Endpoint is the URL of the KMS API.
 	Endpoint *url.URL
+	// Allow is ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST.
+	Allow []string
 }
 
 // Configured reports whether any variable of the provider is set.
@@ -74,7 +78,11 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	if match == nil {
 		return Config{}, fmt.Errorf("%w: %s must be the ARN of the KMS key or of its alias", ErrInvalidConfig, EnvKeyID)
 	}
-	cfg := Config{KeyID: match[0], Region: match[2]}
+	allow, err := objectroots.AllowlistFromEnv(lookup)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg := Config{KeyID: match[0], Region: match[2], Allow: allow}
 	if raw := get(EnvEndpoint); raw != "" {
 		endpoint, err := url.Parse(raw)
 		if err != nil || endpoint.Scheme != "https" || endpoint.Host == "" || endpoint.User != nil ||

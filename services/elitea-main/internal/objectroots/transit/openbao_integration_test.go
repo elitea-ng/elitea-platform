@@ -124,10 +124,9 @@ func newOpenBao(t *testing.T) openBao {
 	publicPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: publicDER}))
 
 	a.call(http.MethodPost, "/v1/sys/mounts/"+mount, map[string]any{"type": "transit"}, 0)
-	// ADR-0063 decision 3: aes256-gcm96, derived, not exportable, plaintext
-	// backup allowed, deletion not allowed (the default).
+	// aes256-gcm96, derived, not exportable; deletion is not allowed (the default).
 	a.call(http.MethodPost, "/v1/"+mount+"/keys/"+DefaultKey, map[string]any{
-		"type": "aes256-gcm96", "derived": true, "exportable": false, "allow_plaintext_backup": true,
+		"type": "aes256-gcm96", "derived": true, "exportable": false,
 	}, 0)
 	rules := fmt.Sprintf(`path "%[1]s/encrypt/%[2]s" { capabilities = ["update"] }
 path "%[1]s/decrypt/%[2]s" { capabilities = ["update"] }
@@ -159,9 +158,15 @@ path "%[1]s/decrypt/%[2]s" { capabilities = ["update"] }
 	require.NoError(t, os.WriteFile(tokenFile, []byte(jwt), 0o600))
 	parsed, err := url.Parse(addr)
 	require.NoError(t, err)
+	// The test server is on loopback, so the guard must be told: the same
+	// setting that an operator uses for a server on a private address.
+	allow := []string{"127.0.0.1"}
+	guard, err := objectroots.Guard(parsed, allow)
+	require.NoError(t, err)
 	cfg := Config{
-		Vault: vault.Config{Addr: parsed, CAPEM: caPEM, AuthMethod: vault.AuthJWT, AuthMount: authMount, TokenFile: tokenFile},
-		Role:  "elitea-object-store", Mount: mount, Key: DefaultKey,
+		Vault: vault.Config{Addr: parsed, CAPEM: caPEM, AuthMethod: vault.AuthJWT, AuthMount: authMount, TokenFile: tokenFile,
+			DialContext: guard.DialContext},
+		Role: "elitea-object-store", Mount: mount, Key: DefaultKey, Allow: allow,
 	}
 	conn, err := vault.Open(cfg.Vault)
 	require.NoError(t, err)
@@ -261,5 +266,20 @@ func TestOpenBaoALoginThatIsRefusedIsRefused(t *testing.T) {
 	require.NoError(t, err)
 	_, err = root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
 	require.ErrorIs(t, err, objectroots.ErrRefused)
+	require.NotErrorIs(t, err, objectroots.ErrUnreachable)
+}
+
+// The same server, the same login, and no allowlist: the guard refuses the
+// loopback address, and the refusal is a setting and not an outage.
+func TestOpenBaoIsRefusedByTheGuardWithoutTheAllowlist(t *testing.T) {
+	f := newOpenBao(t)
+	cfg := f.cfg
+	guard, err := objectroots.Guard(cfg.Vault.Addr, nil)
+	require.NoError(t, err)
+	cfg.Vault.DialContext = guard.DialContext
+	root, err := New(cfg)
+	require.NoError(t, err)
+	_, err = root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
 	require.NotErrorIs(t, err, objectroots.ErrUnreachable)
 }

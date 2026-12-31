@@ -79,5 +79,9 @@ renders "azurekv" "ELITEA_OBJECT_ENCRYPTION_AZUREKV_KEY_ID=https://kv.vault.azur
 renders "a second provider while the ring is the root" "ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:alias/elitea" \
   --set "${P}AWSKMS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:alias/elitea"
 
+# A private endpoint is reached by naming its range; the setting reaches the pod.
+renders "the egress allowlist" "ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST=10.20.0.0/16" \
+  --set "${P}EGRESS_ALLOWLIST=10.20.0.0/16"
+
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)" >&2; exit 1; fi
 echo "all checks passed"

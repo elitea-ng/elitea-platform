@@ -26,6 +26,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 )
 
 // The environment of the provider.
@@ -52,6 +54,8 @@ type Config struct {
 	// Vault is the base URL of the vault.
 	Vault *url.URL
 	Scope string
+	// Allow is ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST.
+	Allow []string
 }
 
 // Configured reports whether any variable of the provider is set.
@@ -80,7 +84,13 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		id.RawQuery != "" || id.Fragment != "" || !keyPath.MatchString(id.Path) {
 		return Config{}, fmt.Errorf("%w: %s must be https://<vault host>/keys/<name>/<version>", ErrInvalidConfig, EnvKeyID)
 	}
-	cfg := Config{KeyID: id.String(), Vault: &url.URL{Scheme: "https", Host: id.Host}, Scope: get(EnvScope)}
+	allow, err := objectroots.AllowlistFromEnv(lookup)
+	if err != nil {
+		return Config{}, err
+	}
+	// Host names are case-insensitive: compare and send them in lower case.
+	id.Host = strings.ToLower(id.Host)
+	cfg := Config{KeyID: id.String(), Vault: &url.URL{Scheme: "https", Host: id.Host}, Scope: get(EnvScope), Allow: allow}
 	if cfg.Scope == "" {
 		cfg.Scope = DefaultScope
 	}

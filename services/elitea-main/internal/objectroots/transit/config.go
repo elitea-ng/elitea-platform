@@ -73,6 +73,8 @@ type Config struct {
 	Role  string
 	Mount string
 	Key   string
+	// Allow is ELITEA_OBJECT_ENCRYPTION_EGRESS_ALLOWLIST.
+	Allow []string
 }
 
 // Configured reports whether any variable of the provider is set.
@@ -155,7 +157,10 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	if !namePattern.MatchString(cfg.Key) {
 		return bad(EnvKey, "must be a key name (letters, digits, _ and -)")
 	}
-	guard, err := objectroots.Guard(addr)
+	if cfg.Allow, err = objectroots.AllowlistFromEnv(lookup); err != nil {
+		return Config{}, err
+	}
+	guard, err := objectroots.Guard(addr, cfg.Allow)
 	if err != nil {
 		return bad(EnvAddr, "has no usable host")
 	}

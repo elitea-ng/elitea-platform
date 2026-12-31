@@ -2,12 +2,14 @@ package objectkeys
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
@@ -45,6 +47,10 @@ type RewrapOptions struct {
 	Principal string
 	// Audit records each batch. Required unless DryRun.
 	Audit securityaudit.Appender
+	// ConfirmKeyID, when set, is the root key id that the operator was shown
+	// (TargetKeyID) and agreed to. The pass refuses to start when the target
+	// wraps under another key now.
+	ConfirmKeyID string
 }
 
 // RewrapResult counts a pass.
@@ -60,6 +66,35 @@ type RewrapResult struct {
 	Failed int `json:"failed"`
 	// Remaining is the number of rows that are not on the target after the pass.
 	Remaining int `json:"remaining"`
+	// TargetKeyID is the root key id that the target wraps under now. A row
+	// that is on the target's provider with another root key id is moved too:
+	// that is a move between keys, key rings or key versions of one provider.
+	TargetKeyID string `json:"target_key_id"`
+}
+
+// ErrTargetChanged: the target wraps under another key than the one that was
+// confirmed.
+var ErrTargetChanged = errors.New("objectkeys: the target root wraps under another key than the one that was confirmed")
+
+// TargetKeyID asks the target which root key id it wraps under now, by wrapping
+// a key that is thrown away (nothing is stored). It is what a pass moves the
+// rows to, and what an operator is shown before the pass starts. The id is
+// resolved by the root, so an alias that points at a key is seen as that key.
+func TargetKeyID(ctx context.Context, target objcrypt.RootWrapper) (string, error) {
+	project, err := objectids.ParseProjectID(uuid.NewString())
+	if err != nil {
+		return "", err
+	}
+	key := make([]byte, objcrypt.KeySize)
+	if _, err := rand.Read(key); err != nil {
+		return "", err
+	}
+	defer clear(key)
+	wrapped, err := target.Wrap(ctx, objcrypt.KeyRef{Project: project, Version: 1}, key)
+	if err != nil {
+		return "", fmt.Errorf("objectkeys: wrap a probe key under the target: %w", err)
+	}
+	return wrapped.RootKeyID, nil
 }
 
 type storedKey struct {
@@ -74,7 +109,7 @@ const (
 	rewrapRows = `
 SELECT id::text, project_guid::text, version, provider, root_key_id, wrapped_kek
   FROM elitea_storage.project_keys
- WHERE provider <> $1 AND id > $2::uuid
+ WHERE (provider <> $1 OR root_key_id <> $4) AND id > $2::uuid
  ORDER BY id
  LIMIT $3`
 
@@ -85,7 +120,7 @@ UPDATE elitea_storage.project_keys
    AND octet_length($4::bytea) > 0`
 
 	censusProviders = `SELECT provider, count(*) FROM elitea_storage.project_keys GROUP BY provider ORDER BY provider`
-	countOff        = `SELECT count(*) FROM elitea_storage.project_keys WHERE provider <> $1`
+	countOff        = `SELECT count(*) FROM elitea_storage.project_keys WHERE provider <> $1 OR root_key_id <> $2`
 )
 
 const nilUUID = "00000000-0000-0000-0000-000000000000"
@@ -102,15 +137,19 @@ const nilUUID = "00000000-0000-0000-0000-000000000000"
 //     dropped for one that was not tried.
 //   - The write names the old wrapping (provider, root key id, bytes) in its WHERE
 //     clause. A row that changed meanwhile is left for the next pass.
-//   - It is resumable and idempotent: a row on the target is not selected, so a
-//     pass that stopped anywhere is simply run again.
+//   - It is resumable and idempotent: a row that is on the target (its provider
+//     and the root key id that the target wraps under now) is not selected, so a
+//     pass that stopped anywhere is simply run again. A row on the target's
+//     provider under another key (a move to another key, key ring or key
+//     version of one provider) is selected.
 //   - Both roots are readable all the time (Options.Readable of the Store): every
 //     row is on exactly one of them and opens with it.
 //   - A root that is not reachable ends the pass with an error that is
 //     objectroots.ErrUnreachable (run it again later). A root that refuses ends
 //     it with an error that is objectroots.ErrRefused (do not run it again before
-//     the cause is found). A row that does not open under the ring is counted as
-//     failed and the pass goes on.
+//     the cause is found). A row that the root says does not open
+//     (objectroots.ErrRowRefused, or a ring row that does not open) is counted
+//     as failed and the pass goes on; the caller reports it (exit code 2).
 func Rewrap(ctx context.Context, db RewrapDB, opts RewrapOptions) (RewrapResult, error) {
 	target := opts.Roots[opts.To]
 	if db == nil || target == nil || opts.To == "" {
@@ -126,14 +165,21 @@ func Rewrap(ctx context.Context, db RewrapDB, opts RewrapOptions) (RewrapResult,
 	if err := requireRoots(ctx, db, opts.Roots); err != nil {
 		return RewrapResult{}, err
 	}
-	var result RewrapResult
+	targetKeyID, err := TargetKeyID(ctx, target)
+	if err != nil {
+		return RewrapResult{}, err
+	}
+	if opts.ConfirmKeyID != "" && opts.ConfirmKeyID != targetKeyID {
+		return RewrapResult{TargetKeyID: targetKeyID}, ErrTargetChanged
+	}
+	result := RewrapResult{TargetKeyID: targetKeyID}
 	cursor := nilUUID
 	for opts.MaxRows == 0 || result.Examined < opts.MaxRows {
 		limit := batch
 		if opts.MaxRows > 0 && opts.MaxRows-result.Examined < limit {
 			limit = opts.MaxRows - result.Examined
 		}
-		rows, err := readRows(ctx, db, opts.To, cursor, limit)
+		rows, err := readRows(ctx, db, opts.To, targetKeyID, cursor, limit)
 		if err != nil {
 			return result, err
 		}
@@ -151,14 +197,14 @@ func Rewrap(ctx context.Context, db RewrapDB, opts RewrapOptions) (RewrapResult,
 			result.Moved += len(moves)
 			continue
 		}
-		moved, err := commit(ctx, db, opts, moves)
+		moved, err := commit(ctx, db, opts, targetKeyID, moves)
 		result.Moved += moved
 		result.Changed += len(moves) - moved
 		if err != nil {
 			return result, err
 		}
 	}
-	remaining, err := countOffTarget(ctx, db, opts.To)
+	remaining, err := countOffTarget(ctx, db, opts.To, targetKeyID)
 	if err != nil {
 		return result, err
 	}
@@ -186,8 +232,8 @@ func requireRoots(ctx context.Context, db RewrapDB, roots map[string]objcrypt.Ro
 	return rows.Err()
 }
 
-func readRows(ctx context.Context, db RewrapDB, to, cursor string, limit int) ([]storedKey, error) {
-	rows, err := db.Query(ctx, rewrapRows, to, cursor, limit)
+func readRows(ctx context.Context, db RewrapDB, to, targetKeyID, cursor string, limit int) ([]storedKey, error) {
+	rows, err := db.Query(ctx, rewrapRows, to, cursor, limit, targetKeyID)
 	if err != nil {
 		return nil, fmt.Errorf("objectkeys: read project keys: %w", err)
 	}
@@ -253,12 +299,16 @@ func prepare(ctx context.Context, rows []storedKey, opts RewrapOptions, target o
 	return moves, failed, nil
 }
 
-// rootFailure: the root, and not the one row, is the problem.
+// rootFailure: the root, and not the one row, is the problem. A refusal that is
+// about the one wrapped key (objectroots.ErrRowRefused) is the row's.
 func rootFailure(err error) bool {
+	if errors.Is(err, objectroots.ErrRowRefused) {
+		return false
+	}
 	return errors.Is(err, objectroots.ErrUnreachable) || errors.Is(err, objectroots.ErrRefused)
 }
 
-func commit(ctx context.Context, db RewrapDB, opts RewrapOptions, moves []move) (int, error) {
+func commit(ctx context.Context, db RewrapDB, opts RewrapOptions, targetKeyID string, moves []move) (int, error) {
 	if len(moves) == 0 {
 		return 0, nil
 	}
@@ -288,7 +338,7 @@ func commit(ctx context.Context, db RewrapDB, opts RewrapOptions, moves []move) 
 		event := securityaudit.SecurityEvent{
 			Type: securityaudit.TypeConfigChanged, Action: ActionRewrapped, PrincipalRef: opts.Principal,
 			ResourceType: "object_key_root", ResourceID: opts.To,
-			Reasons: []string{"to:" + opts.To, "from:" + fmt.Sprint(from), "moved:" + strconv.Itoa(moved)},
+			Reasons: []string{"to:" + opts.To, "target_key:" + targetKeyID, "from:" + fmt.Sprint(from), "moved:" + strconv.Itoa(moved)},
 		}
 		if err := opts.Audit.Append(ctx, tx, event); err != nil {
 			return 0, err
@@ -300,8 +350,8 @@ func commit(ctx context.Context, db RewrapDB, opts RewrapOptions, moves []move) 
 	return moved, nil
 }
 
-func countOffTarget(ctx context.Context, db RewrapDB, to string) (int, error) {
-	rows, err := db.Query(ctx, countOff, to)
+func countOffTarget(ctx context.Context, db RewrapDB, to, targetKeyID string) (int, error) {
+	rows, err := db.Query(ctx, countOff, to, targetKeyID)
 	if err != nil {
 		return 0, fmt.Errorf("objectkeys: count the project keys: %w", err)
 	}

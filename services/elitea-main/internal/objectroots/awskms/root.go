@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -14,7 +15,9 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/smithy-go"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
@@ -28,13 +31,12 @@ const (
 	contentType = "application/x-amz-json-1.1"
 )
 
-// The credential providers of the workload. Anything else is a key that lives
-// in a file or in the environment.
-var workloadSources = map[string]bool{
-	"WebIdentityCredentials":      true, // IRSA
-	"CredentialsEndpointProvider": true, // EKS Pod Identity, ECS
-	"EC2RoleProvider":             true, // instance role
-}
+// rowRefused are the errors that are about the one wrapped key that was sent:
+// the ciphertext does not open for this encryption context, or was made by
+// another key. They are final, and a move between roots counts the row and
+// goes on. (AccessDenied, DisabledException and the like are about the root
+// and end the pass.)
+var rowRefused = map[string]bool{"InvalidCiphertextException": true, "IncorrectKeyException": true}
 
 // transient are the errors that the KMS API Reference says can be tried again,
 // and the throttling answers.
@@ -61,7 +63,7 @@ var _ objcrypt.RootWrapper = (*Root)(nil)
 // New builds the root from the credential chain of the workload. It does not
 // call KMS.
 func New(ctx context.Context, cfg Config) (*Root, error) {
-	client, err := objectroots.NewHTTPClient(cfg.Endpoint)
+	client, err := objectroots.NewHTTPClient(cfg.Endpoint, cfg.Allow)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +71,7 @@ func New(ctx context.Context, cfg Config) (*Root, error) {
 	if err != nil {
 		return nil, objectroots.NewError(objectroots.ErrMisconfigured, Provider, "credentials", "the credential chain could not be loaded", 0, "")
 	}
-	return NewWithClient(cfg, loaded.Credentials, client, objectroots.Policy{}), nil
+	return NewWithClient(cfg, loaded.Credentials, client, objectroots.Policy{Breaker: objectroots.NewBreaker()}), nil
 }
 
 // NewWithClient is New over credentials and a client of the caller's (tests).
@@ -149,14 +151,15 @@ func (r *Root) call(ctx context.Context, op, target string, request map[string]a
 	return objectroots.Retry(ctx, r.policy, func(ctx context.Context) error {
 		credentials, err := r.creds.Retrieve(ctx)
 		if err != nil {
-			if ctx.Err() != nil {
-				return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "the credentials could not be fetched in time", 0, "")
-			}
-			return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "the credentials could not be fetched", 0, "")
+			return identityError(ctx, op, err)
 		}
-		if !workloadSources[credentials.Source] {
+		// A key that cannot expire is a long-lived key, wherever it comes from
+		// (the environment, a shared config file, a static provider). The
+		// credentials of a workload identity (web identity, Pod Identity, an
+		// instance role, an assumed role) are short-lived and say so.
+		if !credentials.CanExpire {
 			return objectroots.NewError(objectroots.ErrMisconfigured, Provider, op,
-				"the credentials are a static key or a profile: use IRSA, EKS Pod Identity or an instance role", 0, "")
+				"the credentials never expire (a static key): use IRSA, EKS Pod Identity or an instance role", 0, "")
 		}
 		httpRequest, err := objectroots.NewRequest(ctx, r.endpoint+"/", contentType, body)
 		if err != nil {
@@ -166,31 +169,47 @@ func (r *Root) call(ctx context.Context, op, target string, request map[string]a
 		if err := r.signer.SignHTTP(ctx, credentials, httpRequest, hash, service, r.region, r.now()); err != nil {
 			return objectroots.NewError(objectroots.ErrMisconfigured, Provider, op, "the request could not be signed", 0, "")
 		}
-		status, raw, err := objectroots.Do(r.client, Provider, op, httpRequest)
-		defer clear(raw)
+		reply, err := objectroots.Do(r.client, Provider, op, httpRequest)
+		defer clear(reply.Body)
 		if err != nil {
 			return err
 		}
-		if status == http.StatusOK {
-			if json.Unmarshal(raw, into) != nil {
-				return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the answer is not understood", status, "")
-			}
-			return nil
+		if reply.Status == http.StatusOK {
+			return objectroots.Decode(Provider, op, reply, into)
 		}
-		return failure(op, status, raw)
+		return failure(op, reply)
 	})
+}
+
+// identityError tells a credential chain that cannot be reached from one that
+// answered no. A wrong trust policy or a rejected web identity token is a
+// client-side fault of the STS call: the same try gives the same answer.
+func identityError(ctx context.Context, op string, err error) error {
+	if ctx.Err() != nil {
+		return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "the credentials could not be fetched in time", 0, "")
+	}
+	var api smithy.APIError
+	if errors.As(err, &api) && api.ErrorFault() == smithy.FaultClient {
+		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the identity was not accepted (check the trust policy of the role)", 0, api.ErrorCode())
+	}
+	var response *awshttp.ResponseError
+	if errors.As(err, &response) && response.HTTPStatusCode() >= 400 && response.HTTPStatusCode() < 500 &&
+		response.HTTPStatusCode() != http.StatusRequestTimeout && response.HTTPStatusCode() != http.StatusTooManyRequests {
+		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the identity was not accepted (check the trust policy of the role)", response.HTTPStatusCode(), "")
+	}
+	return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "the credentials could not be fetched", 0, "")
 }
 
 var typePattern = regexp.MustCompile(`[A-Za-z0-9]+$`)
 
 // failure reads the documented error name from an error answer. The text of the
 // answer is never kept.
-func failure(op string, status int, raw []byte) error {
+func failure(op string, reply objectroots.Reply) error {
 	var answer struct {
 		Type string `json:"__type"`
 		Code string `json:"code"`
 	}
-	_ = json.Unmarshal(raw, &answer)
+	_ = json.Unmarshal(reply.Body, &answer)
 	name := answer.Type
 	if name == "" {
 		name = answer.Code
@@ -199,13 +218,14 @@ func failure(op string, status int, raw []byte) error {
 		name = name[i+1:]
 	}
 	name = typePattern.FindString(name)
-	kind := objectroots.StatusKind(status)
-	if transient[name] {
-		kind = objectroots.ErrUnreachable
+	failed := objectroots.StatusError(reply, Provider, op, "KMS refused the request", name)
+	switch {
+	case transient[name]:
+		failed = objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "KMS did not do the request", reply.Status, name).WithRetryAfter(reply.RetryAfter)
+	case rowRefused[name] && op == "unwrap":
+		failed = objectroots.NewError(objectroots.ErrRowRefused, Provider, op, "KMS does not open this wrapped key", reply.Status, name)
+	case errors.Is(failed, objectroots.ErrUnreachable):
+		failed.Reason = "KMS did not do the request"
 	}
-	reason := "KMS refused the request"
-	if kind == objectroots.ErrUnreachable {
-		reason = "KMS did not do the request"
-	}
-	return objectroots.NewError(kind, Provider, op, reason, status, name)
+	return failed
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 )
 
 // The two kinds of failure of a root. Compare with errors.Is.
@@ -14,6 +15,17 @@ var (
 	ErrRefused = errors.New("object key root: refused")
 	// ErrMisconfigured is a refusal that our own configuration causes.
 	ErrMisconfigured = fmt.Errorf("%w: the configuration cannot work", ErrRefused)
+	// ErrRowRefused is a refusal that is about ONE wrapped key: the root works
+	// and the identity is accepted, but this ciphertext does not open for this
+	// project or version (AWS InvalidCiphertextException, IncorrectKeyException,
+	// Google INVALID_ARGUMENT on decrypt, Transit 400 on decrypt, an Azure
+	// binding mismatch). A move between roots counts the row and goes on; every
+	// other refusal ends the pass, because it is the same for every row.
+	ErrRowRefused = fmt.Errorf("%w: this wrapped key does not open", ErrRefused)
+	// ErrNotUnderstood: the answer was a success status and not an answer of
+	// the root (an HTML page of a proxy or a captive portal). It is tried once
+	// more and then reported; it counts as the root being not reachable.
+	ErrNotUnderstood = fmt.Errorf("%w: the answer is not understood", ErrUnreachable)
 )
 
 // Error is a failure of one call to a root. It carries no text of the root's
@@ -28,7 +40,9 @@ type Error struct {
 	// Code is the name of the error that the vendor documents (for example
 	// "KMSInternalException"), kept only when it looks like such a name.
 	Code string
-	kind error
+	// RetryAfter is the pause that the root asked for (Retry-After), 0 if none.
+	RetryAfter time.Duration
+	kind       error
 }
 
 var codePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
@@ -40,6 +54,14 @@ func NewError(kind error, provider, op, reason string, status int, code string) 
 		code = ""
 	}
 	return &Error{Provider: provider, Op: op, Reason: reason, Status: status, Code: code, kind: kind}
+}
+
+// WithRetryAfter records the pause that the root asked for.
+func (e *Error) WithRetryAfter(d time.Duration) *Error {
+	if d > 0 {
+		e.RetryAfter = d
+	}
+	return e
 }
 
 // Error implements error.

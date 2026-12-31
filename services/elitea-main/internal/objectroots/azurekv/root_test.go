@@ -20,6 +20,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
@@ -47,6 +48,12 @@ type fakeVault struct {
 	last     map[string]string
 	failWith string
 	status   int
+	// kidHost, when set, is the host that the answers spell in "kid".
+	kidHost string
+	// html answers 200 with a page of a proxy.
+	html bool
+	// retryAfter is sent with the error answers.
+	retryAfter string
 }
 
 func newFakeVault(t *testing.T) (*fakeVault, *httptest.Server) {
@@ -70,6 +77,9 @@ func (f *fakeVault) answer(w http.ResponseWriter, status int, body any) {
 }
 
 func (f *fakeVault) fail(w http.ResponseWriter, status int, code string) {
+	if f.retryAfter != "" {
+		w.Header().Set("Retry-After", f.retryAfter)
+	}
 	f.answer(w, status, map[string]any{"error": map[string]string{"code": code, "message": "text that must never be kept"}})
 }
 
@@ -88,6 +98,9 @@ func (f *fakeVault) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.fail(w, 400, "BadParameter")
 	case r.Header.Get("Authorization") != "Bearer tok":
 		f.fail(w, 401, "Unauthorized")
+	case f.html:
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html><body>Sign in to the network to continue</body></html>"))
 	case down:
 		f.fail(w, 503, "ServiceUnavailable")
 	case refuse:
@@ -123,7 +136,11 @@ func (f *fakeVault) operate(w http.ResponseWriter, parts []string, body map[stri
 		f.fail(w, 400, "BadParameter")
 		return
 	}
-	f.answer(w, 200, map[string]string{"kid": f.baseURL + "/keys/" + parts[1] + "/" + parts[2], "value": base64.RawURLEncoding.EncodeToString(out)})
+	base := f.baseURL
+	if f.kidHost != "" {
+		base = "http://" + f.kidHost
+	}
+	f.answer(w, 200, map[string]string{"kid": base + "/keys/" + parts[1] + "/" + parts[2], "value": base64.RawURLEncoding.EncodeToString(out)})
 }
 
 type token struct{ err error }
@@ -287,4 +304,120 @@ func TestConfig(t *testing.T) {
 		_, err := ConfigFromEnv(look(env))
 		require.ErrorIs(t, err, ErrInvalidConfig, name)
 	}
+}
+
+// Host names are case-insensitive: the answer spells the host as it likes, and
+// a configuration written in upper case is the same vault.
+func TestTheHostIsComparedInLowerCase(t *testing.T) {
+	f, server := newFakeVault(t)
+	serverURL, _ := url.Parse(server.URL)
+	port := serverURL.Port()
+	configured := "http://LocalHost:" + port // the configuration spells it one way,
+	f.kidHost = "LOCALHOST:" + port          // the answers another, and the dial uses the name as it is
+	vault, _ := url.Parse(configured)
+	root := NewWithClient(Config{KeyID: configured + "/keys/elitea/" + version1, Vault: vault, Scope: DefaultScope}, token{},
+		objectroots.PinTransport(http.DefaultTransport, "localhost:"+port), objectroots.Policy{Sleep: conformance.NoSleep})
+	wrapped, err := root.Wrap(context.Background(), ref(t, 1), bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, err, "an answer that spells the vault host in upper case is the same vault")
+	opened, err := root.Unwrap(context.Background(), ref(t, 1), wrapped)
+	require.NoError(t, err)
+	require.Equal(t, bytes.Repeat([]byte{7}, 32), opened)
+
+	cfg, err := ConfigFromEnv(func(k string) (string, bool) {
+		if k == EnvKeyID {
+			return "https://ELITEA-KV.Vault.Azure.NET/keys/object-store/" + version1, true
+		}
+		return "", false
+	})
+	require.NoError(t, err)
+	require.Equal(t, "https://elitea-kv.vault.azure.net", cfg.Vault.String())
+	require.Equal(t, "https://elitea-kv.vault.azure.net/keys/object-store/"+version1, cfg.KeyID)
+	own := NewWithClient(cfg, token{}, http.DefaultClient, objectroots.Policy{})
+	require.True(t, own.ownKey("https://Elitea-KV.vault.azure.net/keys/object-store/"+version2))
+	require.False(t, own.ownKey("https://other.vault.azure.net/keys/object-store/"+version2))
+}
+
+// The digest is plain SHA-256 of the binding, in the payload after the key.
+func TestThePayloadIsTheKeyAndTheDigestOfTheBinding(t *testing.T) {
+	f, server := newFakeVault(t)
+	root := newTestRoot(t, server, version1, token{})
+	key := bytes.Repeat([]byte{7}, 32)
+	_, err := root.Wrap(context.Background(), ref(t, 1), key)
+	require.NoError(t, err)
+	in, err := base64.RawURLEncoding.DecodeString(f.last["value"])
+	require.NoError(t, err)
+	want := sha256.Sum256([]byte(digestLabel + objectroots.Binding(ref(t, 1))))
+	require.Equal(t, key, in[:32])
+	require.Equal(t, want[:], in[32:])
+	require.Equal(t, apiVersion, "2025-07-01")
+}
+
+func TestBytesThatTheVaultCannotOpenAreARowRefusal(t *testing.T) {
+	f, server := newFakeVault(t)
+	root := newTestRoot(t, server, version1, token{})
+	wrapped, err := root.Wrap(context.Background(), ref(t, 1), bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, err)
+	wrapped.Ciphertext[0] ^= 0xff
+	_, err = root.Unwrap(context.Background(), ref(t, 1), wrapped)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+
+	// A right that is missing is about the vault.
+	f.failWith, f.status = "Forbidden", 403
+	_, err = root.Unwrap(context.Background(), ref(t, 1), wrapped)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+	require.NotErrorIs(t, err, objectroots.ErrRowRefused)
+
+	// The other row refusal: the binding is another project or version.
+	f.failWith = ""
+	good, err := root.Wrap(context.Background(), ref(t, 1), bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, err)
+	_, err = root.Unwrap(context.Background(), ref(t, 2), good)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+}
+
+func TestEntraAnswersByWhoIsAtFault(t *testing.T) {
+	cases := map[string]struct {
+		err     error
+		refused bool
+	}{
+		"the federated credential does not match": {&azidentity.AuthenticationFailedError{RawResponse: &http.Response{StatusCode: 401}}, true},
+		"the client id is unknown":                {&azidentity.AuthenticationFailedError{RawResponse: &http.Response{StatusCode: 400}}, true},
+		"entra is failing":                        {&azidentity.AuthenticationFailedError{RawResponse: &http.Response{StatusCode: 503}}, false},
+		"entra throttles":                         {&azidentity.AuthenticationFailedError{RawResponse: &http.Response{StatusCode: 429}}, false},
+		"entra times out":                         {&azidentity.AuthenticationFailedError{RawResponse: &http.Response{StatusCode: 408}}, false},
+		"a response error of 403":                 {&azcore.ResponseError{StatusCode: 403}, true},
+		"no network":                              {errors.New("no route to host"), false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f, server := newFakeVault(t)
+			root := newTestRoot(t, server, version1, token{err: tc.err})
+			_, err := root.Wrap(context.Background(), ref(t, 1), bytes.Repeat([]byte{7}, 32))
+			require.Equal(t, tc.refused, errors.Is(err, objectroots.ErrRefused))
+			require.Equal(t, !tc.refused, errors.Is(err, objectroots.ErrUnreachable))
+			require.Zero(t, f.Calls())
+		})
+	}
+}
+
+func TestAThrottleWithRetryAfterIsWaitedFor(t *testing.T) {
+	f, server := newFakeVault(t)
+	f.failWith, f.status, f.retryAfter = "TooManyRequests", 429, "1"
+	vault, _ := url.Parse(server.URL)
+	var waits []time.Duration
+	root := NewWithClient(Config{KeyID: server.URL + "/keys/elitea/" + version1, Vault: vault, Scope: DefaultScope}, token{},
+		objectroots.PinTransport(http.DefaultTransport, vault.Host),
+		objectroots.Policy{Sleep: func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }})
+	_, err := root.Wrap(context.Background(), ref(t, 1), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrUnreachable)
+	require.Equal(t, []time.Duration{time.Second, time.Second}, waits)
+}
+
+func TestAPageOfAProxyIsTriedOnceMoreAndThenNotUnderstood(t *testing.T) {
+	f, server := newFakeVault(t)
+	f.html = true
+	root := newTestRoot(t, server, version1, token{})
+	_, err := root.Wrap(context.Background(), ref(t, 1), bytes.Repeat([]byte{7}, 32))
+	require.ErrorIs(t, err, objectroots.ErrNotUnderstood)
+	require.Equal(t, 2, f.Calls())
 }
