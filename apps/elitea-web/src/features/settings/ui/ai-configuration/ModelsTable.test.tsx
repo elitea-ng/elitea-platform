@@ -74,4 +74,23 @@ describe('ModelsTable', () => {
     );
     expect(screen.getByTestId('model-remove-m1')).toBeDisabled();
   });
+
+  it('says on a model the gateway never uses which model holds its name', () => {
+    renderWithQueryAndTheme(
+      <ModelsTable providerKey="k" providerName="X" rows={[row({ shadowedBy: { name: 'gpt-4o-main', shared: false } })]} actions={actions()} canSetDefault checkingId={undefined} />,
+    );
+    expect(screen.getByTestId('model-shadowed-m1')).toHaveTextContent('Not used. gpt-4o-main holds this name instead.');
+  });
+
+  it('names a platform model as the platform\'s', () => {
+    renderWithQueryAndTheme(
+      <ModelsTable providerKey="k" providerName="X" rows={[row({ shadowedBy: { name: 'gpt-4o-main', shared: true } })]} actions={actions()} canSetDefault checkingId={undefined} />,
+    );
+    expect(screen.getByTestId('model-shadowed-m1')).toHaveTextContent('Not used. gpt-4o-main of the platform holds this name instead.');
+  });
+
+  it('draws a model that is used without a note', () => {
+    renderWithQueryAndTheme(<ModelsTable providerKey="k" providerName="X" rows={[row()]} actions={actions()} canSetDefault checkingId={undefined} />);
+    expect(screen.queryByTestId('model-shadowed-m1')).not.toBeInTheDocument();
+  });
 });

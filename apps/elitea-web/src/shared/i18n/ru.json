@@ -11703,6 +11703,8 @@
   "ai-providers.remove.providerModels": "Модели, которые его используют, перестанут работать: {{names}}.",
   "ai-providers.remove.providerTitle": "Удалить провайдера?",
   "ai-providers.remove.text": "Будет удалено: ",
+  "ai-providers.shadowed.own": "Не используется. Это имя вместо него носит {{name}}.",
+  "ai-providers.shadowed.platform": "Не используется. Это имя вместо него носит {{name}} платформы.",
   "ai-providers.status.checking": "Проверка...",
   "ai-providers.status.failed": "Сбой подключения",
   "ai-providers.status.fixAskAdmin": "Попросите администратора проекта исправить подключение.",

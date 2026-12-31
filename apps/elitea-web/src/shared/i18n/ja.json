@@ -11703,6 +11703,8 @@
   "ai-providers.remove.providerModels": "これを使うモデルは使えなくなります: {{names}}。",
   "ai-providers.remove.providerTitle": "プロバイダーを削除しますか?",
   "ai-providers.remove.text": "削除する対象: ",
+  "ai-providers.shadowed.own": "使われていません。代わりに {{name}} がこの名前を持っています。",
+  "ai-providers.shadowed.platform": "使われていません。代わりにプラットフォームの {{name}} がこの名前を持っています。",
   "ai-providers.status.checking": "確認中...",
   "ai-providers.status.failed": "接続に失敗しました",
   "ai-providers.status.fixAskAdmin": "プロジェクト管理者に接続の修正を依頼してください。",

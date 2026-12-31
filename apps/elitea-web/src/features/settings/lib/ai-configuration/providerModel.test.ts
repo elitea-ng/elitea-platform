@@ -7,6 +7,8 @@ import {
   originOf,
   providerRefOf,
   providerRemovalImpact,
+  shadowedByKey,
+  shadowedByOf,
   statusOf,
   type BuildInput,
 } from './providerModel';
@@ -144,6 +146,44 @@ describe('buildPageModel', () => {
   it('carries the capabilities of the catalogue model', () => {
     const { models } = buildPageModel(input({ configurationsBySection: sections, capabilitiesByModel: new Map([[`gpt-4o<<>>${PROJECT}`, ['vision']]]) }));
     expect(models.find((row) => row.id === 'm1')?.capabilities).toEqual(['vision']);
+  });
+
+  it('carries the model that holds the name of a model the gateway never uses', () => {
+    const shadowed = new Map([[`gpt-4o<<>>${PROJECT}`, { name: 'gpt-4o-main', shared: true }]]);
+    const { models } = buildPageModel(input({ configurationsBySection: sections, shadowedByModel: shadowed }));
+    expect(models.find((row) => row.id === 'm1')?.shadowedBy).toEqual({ name: 'gpt-4o-main', shared: true });
+  });
+
+  it('leaves a model unmarked when the catalogue says nothing about it', () => {
+    const { models } = buildPageModel(input({ configurationsBySection: sections }));
+    expect(models.every((row) => row.shadowedBy === undefined)).toBe(true);
+  });
+});
+
+describe('shadowedByKey', () => {
+  it('keys each mark as the page keys a model, and skips the items that carry none', () => {
+    const marks = shadowedByKey([
+      { name: 'gpt-4o', project_id: PROJECT, shadowed_by: { name: 'gpt-4o-main', shared: false } },
+      { name: 'gpt-4o-main', project_id: PROJECT },
+      { name: 'other', project_id: PUBLIC, shadowed_by: { name: 'other-main', shared: false } },
+    ]);
+    expect([...marks.keys()]).toEqual([`gpt-4o<<>>${PROJECT}`, `other<<>>${PUBLIC}`]);
+    expect(marks.get(`gpt-4o<<>>${PROJECT}`)).toEqual({ name: 'gpt-4o-main', shared: false });
+  });
+});
+
+describe('shadowedByOf', () => {
+  it('reads the model that holds the name', () => {
+    expect(shadowedByOf({ shadowed_by: { name: 'gpt-4o', shared: false } })).toEqual({ name: 'gpt-4o', shared: false });
+    expect(shadowedByOf({ shadowed_by: { name: 'gpt-4o', shared: true } })).toEqual({ name: 'gpt-4o', shared: true });
+  });
+
+  it('reads an older server, and anything that is not the shape, as nothing', () => {
+    expect(shadowedByOf({})).toBeUndefined();
+    expect(shadowedByOf({ shadowed_by: null })).toBeUndefined();
+    expect(shadowedByOf({ shadowed_by: 'gpt-4o' })).toBeUndefined();
+    expect(shadowedByOf({ shadowed_by: { shared: true } })).toBeUndefined();
+    expect(shadowedByOf({ shadowed_by: { name: '  ', shared: true } })).toBeUndefined();
   });
 });
 

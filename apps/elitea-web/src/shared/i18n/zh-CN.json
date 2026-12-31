@@ -11703,6 +11703,8 @@
   "ai-providers.remove.providerModels": "使用它的模型将无法工作:{{names}}。",
   "ai-providers.remove.providerTitle": "删除提供商?",
   "ai-providers.remove.text": "这将删除 ",
+  "ai-providers.shadowed.own": "未使用。该名称由 {{name}} 占用。",
+  "ai-providers.shadowed.platform": "未使用。该名称由平台的 {{name}} 占用。",
   "ai-providers.status.checking": "正在检查...",
   "ai-providers.status.failed": "连接失败",
   "ai-providers.status.fixAskAdmin": "请项目管理员修复连接。",
