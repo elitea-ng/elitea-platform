@@ -79,7 +79,7 @@ jobs:
           start "$REPLICAS" 18100
           node capacity-check.mjs --url "$(join "${urls[@]}")" --pid "$(join "${pids[@]}")" --streams "$STREAMS" --out "$RUNNER_TEMP/capacity-n.json"
           cleanup
-          node --input-type=module -e '
+          node --input-type=module - <<'JS'
             import { readFileSync, appendFileSync } from "node:fs";
             const one = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/capacity-1.json", "utf8"));
             const many = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/capacity-n.json", "utf8"));
@@ -89,7 +89,7 @@ jobs:
               "|---|---|---|---|---|---|---|---|---|", row(one), row(many), ""].join("\n");
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\n");
             console.log(out);
-          '
+          JS
       - uses: actions/upload-artifact@v7
         if: always()
         with:
