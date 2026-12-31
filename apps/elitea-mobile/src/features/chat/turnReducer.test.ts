@@ -42,7 +42,7 @@ describe('turnReducer over fixtures', () => {
 
   it('shows a tool status line while a tool runs', () => {
     const { state, history } = play('tool-call');
-    expect(history.some((s) => s.status === 'Using web_search…')).toBe(true);
+    expect(history.some((s) => s.status === 'Searching the web…')).toBe(true);
     expect(state).toMatchObject({ phase: 'done', status: null, content: 'Found two results.' });
   });
 

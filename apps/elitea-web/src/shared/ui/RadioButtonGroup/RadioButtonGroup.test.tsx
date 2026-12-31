@@ -1,8 +1,11 @@
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Radio from '@mui/material/Radio';
+import RadioGroup from '@mui/material/RadioGroup';
 import { within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderWithTheme } from '../lib/testTheme';
+import { markupOf, renderWithTheme } from '../lib/testTheme';
 import { RadioButtonGroup } from '.';
 
 const ITEMS = [
@@ -155,7 +158,7 @@ describe('RadioButtonGroup', () => {
         wrapRow
       />,
     );
-    expect(getByRole('radiogroup')).toBeInTheDocument();
+    expect(getByRole('radiogroup').firstElementChild).toHaveStyle({ flexWrap: 'wrap' });
   });
 
   it('gives the group an accessible name, falling back to a default', () => {
@@ -178,4 +181,81 @@ describe('RadioButtonGroup', () => {
     );
     expect(getByRole('radiogroup', { name: 'Choose an option' })).toBeInTheDocument();
   });
+});
+
+describe('RadioButtonGroup, a column', () => {
+  const noop = () => {};
+
+  /**
+   * The promise of the column: a screen that moves from the MUI parts keeps its group as it is. The one difference is the
+   * ripple of a press and of the keyboard focus, which `BaseCheckbox` turns off in every group.
+   */
+  it.each(['small', 'medium'] as const)('is the MUI RadioGroup with what stands under an option: %s', (size) => {
+    expect(
+      markupOf(
+        <RadioButtonGroup
+          direction="column"
+          size={size}
+          aria-label="How to hire"
+          value="install"
+          onChange={noop}
+          items={[
+            { value: 'install', label: 'Install', testId: 'mode-install', after: <p>Pinned to this version</p> },
+            { value: 'fork', label: 'Fork', disabled: true },
+          ]}
+        />,
+      ),
+    ).toBe(
+      markupOf(
+        <RadioGroup aria-label="How to hire" value="install" onChange={noop}>
+          <FormControlLabel value="install" control={<Radio size={size} disableRipple />} label="Install" data-testid="mode-install" />
+          <p>Pinned to this version</p>
+          <FormControlLabel value="fork" control={<Radio size={size} disableRipple />} label="Fork" disabled />
+        </RadioGroup>,
+      ),
+    );
+  });
+
+  it('shows the description and the hint of an option', () => {
+    const { getByRole } = renderWithTheme(<RadioButtonGroup direction="column" items={ITEMS} onChange={noop} />);
+    expect(getByRole('radio', { name: 'Option A The first option.' })).toBeInTheDocument();
+    expect(getByRole('radio', { name: 'Option B' }).closest('label')?.querySelector('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
+describe.each(['row', 'column'] as const)('RadioButtonGroup, %s', (direction) => {
+  it('takes its name from a heading the person sees, and only from it', () => {
+    const { getByRole } = renderWithTheme(
+      <>
+        <h3 id="rating">Your rating</h3>
+        <RadioButtonGroup direction={direction} items={ITEMS} onChange={() => {}} aria-labelledby="rating" />
+      </>,
+    );
+    const group = getByRole('radiogroup', { name: 'Your rating' });
+    expect(group).not.toHaveAttribute('aria-label');
+  });
+
+  it('puts what stands after an option outside its label, and the test ids on the group and the option', () => {
+    const { getByTestId } = renderWithTheme(
+      <RadioButtonGroup
+        direction={direction}
+        aria-label="Mode"
+        data-testid="mode"
+        items={[{ value: 'a', label: 'A', testId: 'mode-a', after: <a href="#more">More</a> }]}
+        onChange={() => {}}
+      />,
+    );
+    expect(getByTestId('mode')).toHaveAttribute('role', 'radiogroup');
+    expect(within(getByTestId('mode-a')).getByRole('radio', { name: 'A' })).toBeInTheDocument();
+    expect(within(getByTestId('mode-a')).queryByRole('link')).toBeNull();
+    expect(within(getByTestId('mode')).getByRole('link', { name: 'More' })).toBeInTheDocument();
+  });
+});
+
+it('RadioButtonGroup refuses the distances of a row in a column, and two names', () => {
+  // @ts-expect-error a column has no gap between columns
+  const gap = <RadioButtonGroup direction="column" columnGap="1rem" items={ITEMS} onChange={() => {}} />;
+  // @ts-expect-error one name for one group
+  const names = <RadioButtonGroup aria-label="A" aria-labelledby="b" items={ITEMS} onChange={() => {}} />;
+  expect([gap, names]).toHaveLength(2);
 });

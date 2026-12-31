@@ -9,6 +9,7 @@ declare const theme: {
 export const allowedSx = {
   inherit: { fontSize: 'inherit' },
   member: { fontSize: theme.typography.bodySmall.fontSize },
+  strong: { fontSize: theme.typography.labelStrong.fontSize },
   conditional: (dense: boolean) => ({
     fontSize: dense ? theme.typography.bodySmall.fontSize : theme.typography.bodyMedium.fontSize,
   }),

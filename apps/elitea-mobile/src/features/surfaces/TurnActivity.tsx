@@ -15,10 +15,16 @@ export const TURN_ACTIVITY = 'EliteaTurn';
 const TurnActivityLayout = (props: TurnActivityProps, environment: LiveActivityEnvironment) => {
   'widget';
   // the signal colour per scheme (design-tokens.json accent: light #4A4DE8, dark #00BFE6); white on
-  // the dimmed Always-On lock screen. Grounds are the app's own: Paper (light) and surface (dark).
+  // the dimmed Always-On lock screen. Grounds are the app's own: Paper (light) and surface (dark);
+  // the dimmed screen always has the dark one, so that its white symbol shows.
   const dark = environment.colorScheme === 'dark';
   const accent = environment.isLuminanceReduced ? '#FFFFFF' : dark ? '#00BFE6' : '#4A4DE8';
-  const ground = dark ? '#12172B' : '#FFFFFF';
+  const darkGround = dark || environment.isLuminanceReduced;
+  const ground = darkGround ? '#12172B' : '#FFFFFF';
+  // The banner names its text colours. The lock screen draws primary and secondary text for its own
+  // wallpaper, not for the ground this banner paints: white text on the white ground.
+  const bannerText = foregroundStyle(darkGround ? '#F2F4FA' : '#0B0B18');
+  const bannerMuted = foregroundStyle(darkGround ? '#9AA3B8' : '#5A6478');
   const symbols = {
     working: 'sparkles',
     tool: 'wrench.and.screwdriver.fill',
@@ -50,11 +56,11 @@ const TurnActivityLayout = (props: TurnActivityProps, environment: LiveActivityE
       <HStack spacing={12} modifiers={[padding({ all: 14 }), activityBackgroundTint(ground)]}>
         <Image systemName={symbol} color={accent} size={24} />
         <VStack alignment="leading" spacing={2}>
-          <Text modifiers={[font({ textStyle: 'headline', design: 'rounded' }), lineLimit(1)]}>{props.title}</Text>
-          <Text modifiers={[font({ textStyle: 'subheadline' }), muted, lineLimit(1)]}>{props.detail}</Text>
+          <Text modifiers={[font({ textStyle: 'headline', design: 'rounded' }), bannerText, lineLimit(1)]}>{props.title}</Text>
+          <Text modifiers={[font({ textStyle: 'subheadline' }), bannerMuted, lineLimit(1)]}>{props.detail}</Text>
         </VStack>
         <Spacer />
-        {elapsed([font({ textStyle: 'caption' }), muted], 56)}
+        {elapsed([font({ textStyle: 'caption' }), bannerMuted], 56)}
       </HStack>
     ),
     compactLeading: <Image systemName={symbol} color={accent} />,

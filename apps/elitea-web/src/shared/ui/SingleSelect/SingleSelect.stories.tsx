@@ -1,3 +1,4 @@
+import Stack from '@mui/material/Stack';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 
@@ -138,5 +139,43 @@ export const WithoutLabelHasAccessibleName: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('combobox', { name: 'Choose a model' })).toBeInTheDocument();
+  },
+};
+
+/** The border with the label in it, as screens draw it with a MUI `TextField` and `select`: each state. */
+export const Framed: Story = {
+  render: () => (
+    <Stack spacing={3} sx={{ alignItems: 'flex-start' }}>
+      <SingleSelect label="Empty" value="" options={options} onChange={fn()} field={{ shape: 'framed', fullWidth: true }} />
+      <SingleSelect
+        label="Small"
+        value="claude"
+        options={options}
+        onChange={fn()}
+        field={{ shape: 'framed', size: 'small', helperText: 'Used for new chats' }}
+      />
+      <SingleSelect label="Placeholder" value="" placeholder="Choose a model" options={options} onChange={fn()} field={{ shape: 'framed' }} />
+      <SingleSelect label="Wrong" value="claude" options={options} onChange={fn()} error="Not available" field={{ shape: 'framed' }} />
+      <SingleSelect label="Disabled" value="claude" options={options} onChange={fn()} disabled field={{ shape: 'framed' }} />
+    </Stack>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // The label of every field stands in its border.
+    await expect(canvasElement.querySelectorAll('fieldset > legend')).toHaveLength(5);
+    await expect(canvas.getByRole('combobox', { name: 'Small' })).toHaveAccessibleDescription('Used for new chats');
+    await expect(canvas.getByRole('combobox', { name: 'Placeholder' })).toHaveTextContent('Choose a model');
+    await expect(canvas.getByRole('combobox', { name: 'Wrong' })).toHaveAccessibleDescription('Not available');
+  },
+};
+
+/** The open list is the one of every `SingleSelect`: the chosen row has the check mark. */
+export const FramedOpen: Story = {
+  args: { label: 'Model', value: 'claude', field: { shape: 'framed' } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(within(canvasElement).getByRole('combobox', { name: 'Model' }));
+    await expect(body.getByRole('option', { name: 'Claude' }).querySelector('svg')).not.toBeNull();
+    await expect(body.getByRole('option', { name: 'GPT-4o' }).querySelector('svg')).toBeNull();
   },
 };

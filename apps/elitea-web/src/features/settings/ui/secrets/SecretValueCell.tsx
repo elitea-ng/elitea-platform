@@ -76,7 +76,6 @@ export const SecretValueCell = memo(function SecretValueCell({
     <Box sx={styles.container}>
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
         sx={styles.text}
         noWrap
       >
@@ -114,7 +113,7 @@ const styles: Record<string, SxProps<Theme>> = {
   container: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.25rem',
+    gap: 0.5,
     width: '100%',
   },
   text: {
@@ -122,7 +121,7 @@ const styles: Record<string, SxProps<Theme>> = {
     minWidth: 0,
   },
   icon: {
-    padding: '0.25rem',
+    padding: 0.5,
     minWidth: 0,
   },
 };

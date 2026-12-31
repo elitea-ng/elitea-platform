@@ -81,7 +81,8 @@ export function WorkspacePillView({
   // The same leading edge as the large title and the search field above it (D7).
   const margin = useLayoutMargin();
   const host = displayHost(origin);
-  const { title, caption } = workspacePillLines(host, name, project);
+  // In the bar there is no room for "Name · Project": the project over the host.
+  const { title, caption } = inBar && project ? { title: project, caption: host } : workspacePillLines(host, name, project);
   return (
     <View style={inBar ? { maxWidth } : [styles.wrap, { paddingHorizontal: margin }]}>
       <Pressable

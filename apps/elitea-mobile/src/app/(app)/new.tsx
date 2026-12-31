@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { StatusScreen } from '@/components/StatusScreen';
@@ -7,6 +7,7 @@ import { NewChatView } from '@/features/chat/newChat/NewChatView';
 import { useNewChat } from '@/features/chat/newChat/useNewChat';
 import { canDictateOnDevice } from '@/features/speech/dictation';
 import { useSession } from '@/state/session';
+import { Button } from '@/ui';
 import type { ObjectId } from '@/api/ids';
 
 /**
@@ -28,17 +29,36 @@ function NewChat({ projectId }: { projectId: ObjectId }) {
   const { intent } = useLocalSearchParams<{ intent?: string }>();
   const chat = useNewChat(projectId, intent);
   const [dictation] = useState(canDictateOnDevice);
-  if (chat.picking) return <NewChatPicker projectId={projectId} onPick={chat.pick} onCancel={chat.cancel} />;
-  return (
-    <NewChatView
-      projectId={projectId}
-      target={chat.target}
-      chosen={chat.chosen}
-      prefill={chat.prefill}
-      dictation={dictation}
-      autoDictate={chat.autoDictate && dictation}
-      onChoose={chat.openList}
-      onStart={chat.start}
+  // One way out at a time, always in the bar: Back from the list, Cancel from New chat.
+  const bar = (
+    <Stack.Screen
+      options={{
+        title: chat.picking ? 'Agents and models' : 'New chat',
+        headerLeft: () => <Button title={chat.picking ? 'Back' : 'Cancel'} variant="plain" size="small" onPress={chat.picking ? chat.cancel : () => router.back()} />,
+      }}
     />
+  );
+  if (chat.picking) {
+    return (
+      <>
+        {bar}
+        <NewChatPicker projectId={projectId} onPick={chat.pick} />
+      </>
+    );
+  }
+  return (
+    <>
+      {bar}
+      <NewChatView
+        projectId={projectId}
+        target={chat.target}
+        chosen={chat.chosen}
+        prefill={chat.prefill}
+        dictation={dictation}
+        autoDictate={chat.autoDictate && dictation}
+        onChoose={chat.openList}
+        onStart={chat.start}
+      />
+    </>
   );
 }

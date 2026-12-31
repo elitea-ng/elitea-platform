@@ -9,6 +9,10 @@ import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
+jest.mock('expo-router', () => ({
+  Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => options?.headerRight?.() ?? null },
+}));
+
 let mockRows = memoriesOf(memoriesList);
 let mockError: unknown = null;
 const mockForget = jest.fn(async (ids: readonly string[] | 'all') => {
@@ -65,8 +69,11 @@ it('the Delete action sits on the element a screen reader focuses', async () => 
   expect(api.deleteMemory).toHaveBeenCalledWith(gid(90503), gid(2));
 });
 
-it('each memory has a visible Delete button, its own element, on the same path as the swipe (S9)', async () => {
+it('Edit shows a Delete button on each memory, its own element, on the same path as the swipe (S9)', async () => {
   await render(<MemoryScreen />);
+  expect(screen.queryByRole('button', { name: /^Delete memory/ })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
   const button = screen.getByRole('button', { name: 'Delete memory: My team ships on Thursdays.' });
   for (let node = button.parent; node; node = node.parent) expect(node.props.accessible).not.toBe(true);
   await fireEvent.press(button);

@@ -258,7 +258,8 @@ server it is hidden, not broken.
   `DATA_CONTROL_DEFAULTS`). An enterprise admin turns each off; a discovery document can
   only tighten them after sign-in, and the tightening is persisted with the server policy.
 - **Message actions.** A long press on a message, or its "•••" button (VoiceOver's way in),
-  opens a sheet: Copy, Copy code (each fenced block, by language), Share, Read aloud,
+  opens a sheet: Copy, Copy code (each fenced block, by language), Select text (a part of it),
+  Share, Read aloud,
   Good / Bad (with an optional comment, at most 2000 characters; tapping your rating again
   retracts it) and Regenerate. Copy, code copy, share and export need `allow_share_out`;
   with it off the sheet says the workspace does not allow it. Feedback needs 1.3, a

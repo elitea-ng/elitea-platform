@@ -15,11 +15,11 @@ const draw = () =>
   render(<ChatEmptyState agentName="Research" iconUri={null} welcome={WELCOME} suggestions={[STARTER]} onSuggestion={jest.fn()} bottomInset={80} />);
 
 describe('ChatEmptyState at large text sizes (HIG: no truncation)', () => {
-  it('clamps the welcome and the starters at standard sizes, to keep the grid even', async () => {
+  it('clamps the welcome and the starters at standard sizes, to keep the tiles even', async () => {
     mockFontScale = 1;
     await draw();
     expect(screen.getByText(WELCOME).props.numberOfLines).toBe(6);
-    expect(screen.getByText(STARTER).props.numberOfLines).toBe(3);
+    expect(screen.getByText(STARTER).props.numberOfLines).toBe(2);
   });
 
   it('shows them in full at accessibility sizes', async () => {

@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -59,8 +60,8 @@ export const MuiTab: EliteaComponents['MuiTab'] = {
         },
         '& .MuiSvgIcon-root': {
           color: 'inherit',
-          width: '1rem',
-          height: '1rem',
+          width: sizeRem(16),
+          height: sizeRem(16),
         },
         '&.Mui-selected': {
           color: theme.vars.palette.background.tab.active,
