@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "Er is geen zoekprovider gekoppeld",
   "features.agents.internalTools.webSearchInfo": "Laat de agent op het web zoeken en pagina’s lezen. Elke zoekopdracht kost geld en stuurt de zoekvraag naar een extern bedrijf.",
   "features.chatMessages.skippedCapabilities.webSearch": "Zoeken op het web",
-  "features.agents.internalTools.webSearchNotAllowed": "Zoeken op het web is in dit project niet toegestaan"
+  "features.agents.internalTools.webSearchNotAllowed": "Zoeken op het web is in dit project niet toegestaan",
+  "pages.agents.forkSource.deleted": "Het origineel is verwijderd, daarom werkt de link niet.",
+  "pages.agents.forkSource.noAccess": "Je bent geen lid van het project van het origineel, daarom werkt de link niet.",
+  "pages.agents.forkSource.unlisted": "Het origineel staat niet meer in de Marketplace, daarom werkt de link niet.",
+  "agents.applicationInformation.marketplaceListing": "Marketplace-aanbod",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "Het origineel staat in de Marketplace, maar het aanbod is niet bekend",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "De oorspronkelijke agent is verwijderd",
+  "shared.apiError.aborted": "Het verzoek is geannuleerd.",
+  "shared.apiError.auth": "Je sessie is beëindigd. Meld je opnieuw aan.",
+  "shared.apiError.network": "De server antwoordde niet. Controleer je verbinding en probeer het opnieuw.",
+  "shared.apiError.refused": "De server weigerde het verzoek ({{status}}). Probeer het opnieuw of neem contact op met support als het blijft mislukken.",
+  "features.agentLifecycle.error.forkForbidden": "Je kunt niets maken in het gekozen project. Vraag een projectbeheerder om toestemming om te maken of kies een ander project.",
+  "features.agentLifecycle.fork.checking": "Er wordt gecontroleerd in welke projecten je iets kunt maken.",
+  "features.agentLifecycle.fork.noProjects": "Je kunt in geen enkel ander project iets maken, dus er is geen plek om naartoe te kopiëren."
 }

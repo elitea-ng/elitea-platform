@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "לא מחובר ספק חיפוש",
   "features.agents.internalTools.webSearchInfo": "מאפשר לסוכן לחפש באינטרנט ולקרוא דפים. כל חיפוש עולה כסף ושולח את השאילתה שלו לחברה חיצונית.",
   "features.chatMessages.skippedCapabilities.webSearch": "חיפוש באינטרנט",
-  "features.agents.internalTools.webSearchNotAllowed": "חיפוש באינטרנט אינו מותר בפרויקט הזה"
+  "features.agents.internalTools.webSearchNotAllowed": "חיפוש באינטרנט אינו מותר בפרויקט הזה",
+  "pages.agents.forkSource.deleted": "המקור נמחק, ולכן הקישור מושבת.",
+  "pages.agents.forkSource.noAccess": "אינך חבר בפרויקט של המקור, ולכן הקישור מושבת.",
+  "pages.agents.forkSource.unlisted": "המקור כבר לא נמצא ב-Marketplace, ולכן הקישור מושבת.",
+  "agents.applicationInformation.marketplaceListing": "רישום ב-Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "המקור נמצא ב-Marketplace, אבל הרישום שלו אינו ידוע",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "הסוכן המקורי נמחק",
+  "shared.apiError.aborted": "הבקשה בוטלה.",
+  "shared.apiError.auth": "ההפעלה שלך הסתיימה. יש להתחבר שוב.",
+  "shared.apiError.network": "השרת לא הגיב. יש לבדוק את החיבור ולנסות שוב.",
+  "shared.apiError.refused": "השרת דחה את הבקשה ({{status}}). יש לנסות שוב, או לפנות לתמיכה אם השגיאה חוזרת.",
+  "features.agentLifecycle.error.forkForbidden": "אין לך אפשרות ליצור בפרויקט שנבחר. יש לבקש ממנהל הפרויקט הרשאה ליצירה, או לבחור פרויקט אחר.",
+  "features.agentLifecycle.fork.checking": "בודקים באילו פרויקטים יש לך אפשרות ליצור.",
+  "features.agentLifecycle.fork.noProjects": "אין לך אפשרות ליצור באף פרויקט אחר, ולכן אין לאן להעתיק."
 }

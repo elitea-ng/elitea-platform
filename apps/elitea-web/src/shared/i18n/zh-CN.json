@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "未连接任何搜索提供商",
   "features.agents.internalTools.webSearchInfo": "让智能体可以搜索网页并阅读页面。每次搜索都会产生费用，并将查询内容发送给外部公司。",
   "features.chatMessages.skippedCapabilities.webSearch": "网页搜索",
-  "features.agents.internalTools.webSearchNotAllowed": "此项目不允许使用网页搜索"
+  "features.agents.internalTools.webSearchNotAllowed": "此项目不允许使用网页搜索",
+  "pages.agents.forkSource.deleted": "原始智能体已被删除，因此链接不可用。",
+  "pages.agents.forkSource.noAccess": "您不是原始智能体所在项目的成员，因此链接不可用。",
+  "pages.agents.forkSource.unlisted": "原始智能体已不在 Marketplace 中，因此链接不可用。",
+  "agents.applicationInformation.marketplaceListing": "Marketplace 上架项",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "原始智能体在 Marketplace 中，但找不到其上架项",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "原始智能体已被删除",
+  "shared.apiError.aborted": "请求已取消。",
+  "shared.apiError.auth": "您的会话已结束。请重新登录。",
+  "shared.apiError.network": "服务器没有响应。请检查网络连接，然后重试。",
+  "shared.apiError.refused": "服务器拒绝了请求（{{status}}）。请重试；如果仍然失败，请联系支持人员。",
+  "features.agentLifecycle.error.forkForbidden": "您无法在所选项目中创建内容。请向项目管理员申请创建权限，或选择其他项目。",
+  "features.agentLifecycle.fork.checking": "正在检查您可以在哪些项目中创建内容。",
+  "features.agentLifecycle.fork.noProjects": "您无法在其他任何项目中创建内容，因此没有可复制到的位置。"
 }

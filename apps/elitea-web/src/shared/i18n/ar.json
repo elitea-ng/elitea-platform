@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "لم يتم ربط أي مزوّد بحث",
   "features.agents.internalTools.webSearchInfo": "اسمح للوكيل بالبحث في الويب وقراءة الصفحات. كل عملية بحث تكلّف مالًا وترسل استعلامها إلى شركة خارجية.",
   "features.chatMessages.skippedCapabilities.webSearch": "بحث الويب",
-  "features.agents.internalTools.webSearchNotAllowed": "البحث في الويب غير مسموح به في هذا المشروع"
+  "features.agents.internalTools.webSearchNotAllowed": "البحث في الويب غير مسموح به في هذا المشروع",
+  "pages.agents.forkSource.deleted": "حُذف الأصل، لذلك الرابط معطّل.",
+  "pages.agents.forkSource.noAccess": "لست عضوًا في مشروع الأصل، لذلك الرابط معطّل.",
+  "pages.agents.forkSource.unlisted": "لم يعد الأصل موجودًا في Marketplace، لذلك الرابط معطّل.",
+  "agents.applicationInformation.marketplaceListing": "قائمة Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "الأصل موجود في Marketplace، لكن قائمته غير معروفة",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "حُذف الوكيل الأصلي",
+  "shared.apiError.aborted": "أُلغي الطلب.",
+  "shared.apiError.auth": "انتهت جلستك. سجّل الدخول مرة أخرى.",
+  "shared.apiError.network": "لم يستجب الخادم. تحقق من اتصالك وحاول مرة أخرى.",
+  "shared.apiError.refused": "رفض الخادم الطلب ({{status}}). حاول مرة أخرى، أو تواصل مع الدعم إذا استمر الخطأ.",
+  "features.agentLifecycle.error.forkForbidden": "لا يمكنك الإنشاء في المشروع المختار. اطلب صلاحية الإنشاء من أحد مسؤولي المشروع، أو اختر مشروعًا آخر.",
+  "features.agentLifecycle.fork.checking": "جارٍ التحقق من المشاريع التي يمكنك الإنشاء فيها.",
+  "features.agentLifecycle.fork.noProjects": "لا يمكنك الإنشاء في أي مشروع آخر، لذلك لا يوجد مكان للنسخ إليه."
 }

@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "Aucun fournisseur de recherche n’est connecté",
   "features.agents.internalTools.webSearchInfo": "Permet à l’agent de faire des recherches sur le web et de lire des pages. Chaque recherche coûte de l’argent et envoie sa requête à une entreprise externe.",
   "features.chatMessages.skippedCapabilities.webSearch": "Recherche web",
-  "features.agents.internalTools.webSearchNotAllowed": "La recherche web n’est pas autorisée dans ce projet"
+  "features.agents.internalTools.webSearchNotAllowed": "La recherche web n’est pas autorisée dans ce projet",
+  "pages.agents.forkSource.deleted": "L’original a été supprimé, le lien est donc désactivé.",
+  "pages.agents.forkSource.noAccess": "Vous n’êtes pas membre du projet de l’original, le lien est donc désactivé.",
+  "pages.agents.forkSource.unlisted": "L’original n’est plus dans le Marketplace, le lien est donc désactivé.",
+  "agents.applicationInformation.marketplaceListing": "Fiche du Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "L’original est dans le Marketplace, mais sa fiche n’est pas connue",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "L’agent d’origine a été supprimé",
+  "shared.apiError.aborted": "La requête a été annulée.",
+  "shared.apiError.auth": "Votre session est terminée. Reconnectez-vous.",
+  "shared.apiError.network": "Le serveur n’a pas répondu. Vérifiez votre connexion et réessayez.",
+  "shared.apiError.refused": "Le serveur a refusé la requête ({{status}}). Réessayez ou contactez l’assistance si l’erreur persiste.",
+  "features.agentLifecycle.error.forkForbidden": "Vous ne pouvez rien créer dans le projet choisi. Demandez la permission de créer à un administrateur du projet ou choisissez un autre projet.",
+  "features.agentLifecycle.fork.checking": "Recherche des projets où vous pouvez créer.",
+  "features.agentLifecycle.fork.noProjects": "Vous ne pouvez créer dans aucun autre projet, il n’y a donc aucune destination pour la copie."
 }

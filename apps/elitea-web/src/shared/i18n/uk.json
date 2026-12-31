@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "Не підключено жодного постачальника пошуку",
   "features.agents.internalTools.webSearchInfo": "Дає агенту змогу шукати в інтернеті й читати сторінки. Кожен пошук коштує грошей і надсилає свій запит зовнішній компанії.",
   "features.chatMessages.skippedCapabilities.webSearch": "Вебпошук",
-  "features.agents.internalTools.webSearchNotAllowed": "Вебпошук заборонено в цьому проєкті"
+  "features.agents.internalTools.webSearchNotAllowed": "Вебпошук заборонено в цьому проєкті",
+  "pages.agents.forkSource.deleted": "Оригінал видалено, тому посилання вимкнено.",
+  "pages.agents.forkSource.noAccess": "Ви не учасник проєкту, у якому є оригінал, тому посилання вимкнено.",
+  "pages.agents.forkSource.unlisted": "Оригіналу більше немає в Marketplace, тому посилання вимкнено.",
+  "agents.applicationInformation.marketplaceListing": "Оголошення в Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "Оригінал є в Marketplace, але його оголошення невідоме",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "Вихідного агента видалено",
+  "shared.apiError.aborted": "Запит скасовано.",
+  "shared.apiError.auth": "Ваш сеанс завершено. Увійдіть знову.",
+  "shared.apiError.network": "Сервер не відповів. Перевірте з’єднання та спробуйте ще раз.",
+  "shared.apiError.refused": "Сервер відхилив запит ({{status}}). Спробуйте ще раз або зверніться до підтримки, якщо помилка повторюється.",
+  "features.agentLifecycle.error.forkForbidden": "Ви не можете створювати у вибраному проєкті. Попросіть в адміністратора проєкту право на створення або виберіть інший проєкт.",
+  "features.agentLifecycle.fork.checking": "Перевіряємо, у яких проєктах ви можете створювати.",
+  "features.agentLifecycle.fork.noProjects": "Ви не можете створювати в жодному іншому проєкті, тому копіювати нікуди."
 }

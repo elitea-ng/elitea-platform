@@ -744,7 +744,7 @@ func (w *chatWriter) chatHead(ctx context.Context, decision *chatDecision, head 
 			shown, _ := json.Marshal(map[string]any{"name": participant.Name})
 			id, err = w.participant(ctx, "llm", map[string]any{"model_name": participant.Name}, shown)
 		default:
-			id, err = w.participant(ctx, "dummy", map[string]any{}, []byte(`{"name":"EliteA"}`))
+			id, err = w.participant(ctx, "dummy", map[string]any{}, []byte(`{"name":"Elitea"}`))
 		}
 		if err != nil {
 			return nil, err

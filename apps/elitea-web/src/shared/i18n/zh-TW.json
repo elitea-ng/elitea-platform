@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "尚未連接任何搜尋供應商",
   "features.agents.internalTools.webSearchInfo": "讓代理可以搜尋網頁並閱讀頁面。每次搜尋都會產生費用，並將查詢內容傳送給外部公司。",
   "features.chatMessages.skippedCapabilities.webSearch": "網頁搜尋",
-  "features.agents.internalTools.webSearchNotAllowed": "此專案不允許使用網頁搜尋"
+  "features.agents.internalTools.webSearchNotAllowed": "此專案不允許使用網頁搜尋",
+  "pages.agents.forkSource.deleted": "原始代理已被刪除，因此連結無法使用。",
+  "pages.agents.forkSource.noAccess": "您不是原始代理所屬專案的成員，因此連結無法使用。",
+  "pages.agents.forkSource.unlisted": "原始代理已不在 Marketplace 中，因此連結無法使用。",
+  "agents.applicationInformation.marketplaceListing": "Marketplace 項目",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "原始代理在 Marketplace 中，但找不到其項目",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "原始代理已被刪除",
+  "shared.apiError.aborted": "要求已取消。",
+  "shared.apiError.auth": "您的工作階段已結束。請重新登入。",
+  "shared.apiError.network": "伺服器沒有回應。請檢查連線，然後再試一次。",
+  "shared.apiError.refused": "伺服器拒絕了要求（{{status}}）。請再試一次；如果仍然失敗，請聯絡支援人員。",
+  "features.agentLifecycle.error.forkForbidden": "您無法在所選專案中建立內容。請向專案管理員申請建立權限，或選擇其他專案。",
+  "features.agentLifecycle.fork.checking": "正在檢查您可以在哪些專案中建立內容。",
+  "features.agentLifecycle.fork.noProjects": "您無法在其他任何專案中建立內容，因此沒有可複製到的位置。"
 }

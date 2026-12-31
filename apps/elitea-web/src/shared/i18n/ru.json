@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "Не подключён ни один поставщик поиска",
   "features.agents.internalTools.webSearchInfo": "Позволяет агенту искать в интернете и читать страницы. Каждый поиск стоит денег и отправляет свой запрос внешней компании.",
   "features.chatMessages.skippedCapabilities.webSearch": "Веб-поиск",
-  "features.agents.internalTools.webSearchNotAllowed": "Веб-поиск не разрешён в этом проекте"
+  "features.agents.internalTools.webSearchNotAllowed": "Веб-поиск не разрешён в этом проекте",
+  "pages.agents.forkSource.deleted": "Оригинал удалён, поэтому ссылка отключена.",
+  "pages.agents.forkSource.noAccess": "Вы не участник проекта, в котором находится оригинал, поэтому ссылка отключена.",
+  "pages.agents.forkSource.unlisted": "Оригинала больше нет в Marketplace, поэтому ссылка отключена.",
+  "agents.applicationInformation.marketplaceListing": "Публикация в Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "Оригинал находится в Marketplace, но его публикация неизвестна",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "Исходный агент удалён",
+  "shared.apiError.aborted": "Запрос отменён.",
+  "shared.apiError.auth": "Ваш сеанс завершён. Войдите снова.",
+  "shared.apiError.network": "Сервер не ответил. Проверьте подключение и повторите попытку.",
+  "shared.apiError.refused": "Сервер отклонил запрос ({{status}}). Повторите попытку или обратитесь в поддержку, если ошибка повторяется.",
+  "features.agentLifecycle.error.forkForbidden": "Вы не можете создавать в выбранном проекте. Попросите у администратора проекта право на создание или выберите другой проект.",
+  "features.agentLifecycle.fork.checking": "Проверяем, в каких проектах вы можете создавать.",
+  "features.agentLifecycle.fork.noProjects": "Вы не можете создавать ни в одном другом проекте, поэтому копировать некуда."
 }
