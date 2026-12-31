@@ -16,6 +16,7 @@ use super::families::microsoft_delegated::toolset::{
 use super::families::microsoft_graph_common::{
     GraphError, GraphErrorKind, GraphTransport, RawResponse,
 };
+use super::families::teams::catalogue::teams_type_entry;
 use super::families::teams::text::{every_pattern_compiles, html_to_text, parse_time};
 use super::families::teams::tools::{build_over, build_teams_toolset, served_tool_names};
 use super::microsoft_mock::{
@@ -165,6 +166,27 @@ async fn the_two_sends_are_the_only_tools_that_change_something() {
         .map(|tool| tool.name().to_owned())
         .collect();
     assert_eq!(changing, ["send_chat_message", "send_channel_message"]);
+}
+
+#[tokio::test]
+async fn the_tools_carry_the_schemas_the_catalogue_serves() {
+    let entry = teams_type_entry();
+    let toolset = toolset(MockGraph::new(Vec::new()));
+    for tool in tools(&toolset.toolset).await {
+        assert_eq!(
+            tool.parameters_schema().as_ref(),
+            entry["args_schemas"].get(tool.name()),
+            "{}",
+            tool.name()
+        );
+        assert!(tool.description().contains("Toolkit: team chat"));
+    }
+    let settings = &entry["settings"]["properties"];
+    assert_eq!(
+        settings["selected_tools"]["items"]["enum"],
+        json!(served_tool_names())
+    );
+    assert_eq!(settings["access"]["default"], "read_only");
 }
 
 #[tokio::test]
