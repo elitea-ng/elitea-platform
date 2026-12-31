@@ -9,6 +9,7 @@ import { useVersionBarCommands } from '../model/useVersionBarCommands';
 import type { AgentPipelineVersionOption } from '../lib/types';
 
 import { AgentPipelineVersionSelector } from './AgentPipelineVersionSelector';
+import { ComparePublicVersionHost } from './compare-versions/ComparePublicVersionHost';
 import { CompareVersionsButton } from './compare-versions/CompareVersionsButton';
 import { DeleteVersionDialog } from './DeleteVersionDialog';
 import { SaveNewVersionButton } from './SaveNewVersionButton';
@@ -173,6 +174,12 @@ export function AgentVersionControls({
           baseline's item it is NOT additionally gated on the update
           permission. */}
       <CompareVersionsButton
+        projectId={projectId}
+        applicationId={applicationId}
+        versions={commands.visibleVersions}
+        activeVersionId={activeVersionId}
+      />
+      <ComparePublicVersionHost
         projectId={projectId}
         applicationId={applicationId}
         versions={commands.visibleVersions}

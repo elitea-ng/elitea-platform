@@ -1152,7 +1152,8 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 772 -> 785 (issue 3920, 2026-12-27): the 13 operations of project backup and restore, and 785 -> 788 with
 // listRestoredRuns and the two others. The screens come with a later change, so MANIFEST_ENTRY_COUNT is unchanged.
 // 788 -> 792 (issue 3831): the three console assistant panel routes and getAdminEmailSettings.
-const GENERATED_OPERATION_COUNT = 793;
+// 793 -> 794 (issue 4834): importConversation, the chat import.
+const GENERATED_OPERATION_COUNT = 794;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1539,8 +1540,10 @@ const GENERATED_OPERATION_COUNT = 793;
  * 445 -> 449 (issue 4579, 2026-12-25): the four pipeline draft routes of Build with AI and Edit with AI
  * (generatePipelineDraft, editPipelineDraft and their streams), called by widgets/pipeline-ai-draft through
  * eliteaFetch like the agent drafts. Hand-written.
+ *
+ * 449 -> 450 (issue 4834): importConversation, the chat import of the Chats options menu. Generated.
  */
-const MANIFEST_ENTRY_COUNT = 449;
+const MANIFEST_ENTRY_COUNT = 450;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

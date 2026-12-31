@@ -49334,6 +49334,88 @@ paths:
           $ref: "#/components/responses/ClientUpgradeRequired"
         "500":
           $ref: "#/components/responses/500"
+  /elitea_core/conversation_import/prompt_lib/{project_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: importConversation
+      summary: Import a chat from the file of the chat export
+      description: |
+        Makes a NEW private chat of the caller from a file that the chat export
+        wrote: the JSON (`format=json`) or the archive with files
+        (`format=zip`, whose `transcript.json` is read). The body is a
+        multipart form with one `file` part.
+
+        The file is untrusted. Only the title and, for each message, the role,
+        the text and the time are read. No id, author, project, permission,
+        feedback, metadata or tool call of the file reaches the new chat. A
+        message is closed history: it has no run and nothing in it is executed.
+        The messages of the person who imports are theirs, and the answers are
+        the neutral assistant's. The files of an archive are not imported; the
+        message that carried one keeps a line of text that names it. The chat is
+        titled `Imported: ` and the title of the file. The rows are written in
+        one transaction, so a refused or failed import leaves nothing behind.
+
+        Limits: 64 MiB for the body, 16 MiB for the JSON, 10000 messages, 50
+        named files and 1 MiB of text for each message. A server runs a few
+        imports at a time and answers 429 with `Retry-After` when they are all
+        taken. A role other than `user` or `assistant`, a
+        time that is not RFC 3339 between 2000 and tomorrow, a text that is not
+        valid UTF-8 or holds a NUL, a `message_count` that does not match the
+        messages, and an archive without `transcript.json` are refused with
+        400 and a code that names the reason. Needs
+        `models.chat.conversations.create`. The public project takes no import
+        (403). The audit trail records `conversation.import`.
+      tags:
+        - chat
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: The new conversation, in the row shape of listConversations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSummary"
+        "400":
+          description: >
+            The file cannot be imported. `error` is one of `import_not_a_file`,
+            `import_empty`, `import_not_a_chat`, `import_incomplete`,
+            `import_too_many_messages`, `import_bad_role`, `import_bad_time`,
+            `import_message_too_large`, `import_too_many_attachments`,
+            `import_bad_text`, `import_too_large`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "413":
+          description: The body is over 64 MiB (`import_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Other imports are running (`import_busy`); see Retry-After.
+          headers:
+            Retry-After:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/500"
   /elitea_core/conversation_export/prompt_lib/{project_id}/{conversation_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
