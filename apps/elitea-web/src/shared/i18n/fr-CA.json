@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Configuration",
   "pages.toolkits.editToolkit.copyLink": "Copier le lien",
   "pages.toolkits.editToolkit.copyLinkCopied": "Copié!",
+  "pages.toolkits.editToolkit.exportFailed": "Impossible d’exporter la boîte à outils.",
   "pages.toolkits.editToolkit.indexesTab": "Index",
   "pages.toolkits.editToolkit.save": "Enregistrer",
   "pages.toolkits.editToolkit.title": "Modifier la boîte à outils",
@@ -12349,5 +12350,6 @@
   "shared.apiError.refused": "Le serveur a refusé la requête ({{status}}). Réessayez ou communiquez avec le soutien si l’erreur persiste.",
   "features.agentLifecycle.error.forkForbidden": "Vous ne pouvez rien créer dans le projet choisi. Demandez l’autorisation de créer à un administrateur du projet ou choisissez un autre projet.",
   "features.agentLifecycle.fork.checking": "Recherche des projets où vous pouvez créer.",
-  "features.agentLifecycle.fork.noProjects": "Vous ne pouvez créer dans aucun autre projet, il n’y a donc aucune destination pour la copie."
+  "features.agentLifecycle.fork.noProjects": "Vous ne pouvez créer dans aucun autre projet, il n’y a donc aucune destination pour la copie.",
+  "features.agentLifecycle.fork.skillFiles": "La copie contient les instructions, les étiquettes, le front matter et les paramètres d’exécution de cette version. Les fichiers du paquet ne sont pas copiés : exportez la compétence puis importez-la pour les déplacer."
 }

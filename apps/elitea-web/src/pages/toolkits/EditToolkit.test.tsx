@@ -9,7 +9,6 @@ import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.m
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
-import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { PageChromeProvider, useShellCrumbs } from '@/shared/ui/page-chrome';
 import { server } from '@/test/setup';
 
@@ -236,114 +235,126 @@ describe('EditToolkit', () => {
     expect(within(panel).queryByText('Still no indexes created')).not.toBeInTheDocument();
   });
 
-  it('renders the export/delete action buttons once a toolkit id is known', async () => {
-    server.use(
-      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
-      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
-    );
-    const saveToolkit = vi.fn();
-
-    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
-
+  /** Opens the More actions menu once the page has loaded the toolkit, and returns the row named `name`. */
+  async function menuRow(user: ReturnType<typeof userEvent.setup>, name: string): Promise<HTMLElement> {
     await screen.findByText('My GitHub');
-    expect(screen.getByLabelText('export toolkit')).toBeInTheDocument();
-    expect(screen.getByLabelText('delete entity')).toBeInTheDocument();
-  });
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    return screen.findByRole('menuitem', { name });
+  }
 
-  it('the action buttons of the toolbar stand one step of the scale apart (ADR-0062 stage 4)', async () => {
+  function loaded(...extra: Parameters<typeof server.use>): void {
     server.use(
       ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
+      ...extra,
     );
+  }
+
+  const ALL_ACTIONS = [
+    PERMISSIONS.applications.export,
+    PERMISSIONS.toolkits.export,
+    PERMISSIONS.applications.delete,
+    PERMISSIONS.toolkits.delete,
+    PERMISSIONS.toolkits.fork,
+  ];
+
+  // #4978: Export, Fork, Copy link, Pin and Delete are rows of ONE menu. The
+  // page has no separate Export or Delete button any more: an action has one place.
+  it('puts Export, Fork, Copy link, Pin and Delete in the More actions menu, and no separate Export or Delete button', async () => {
+    loaded(getPermissionListMockHandler(ALL_ACTIONS.map((name) => ({ name, enabled: true }))));
+    const user = userEvent.setup();
     renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
 
-    // The button stands in the span of its tooltip, and the span in the row.
-    const row = (await screen.findByLabelText('export toolkit')).parentElement?.parentElement;
-    expect(getComputedStyle(row as Element).gap).toBe(spacingStep(1));
+    await menuRow(user, 'Export');
+    expect(screen.getAllByRole('menuitem').map((row) => row.textContent)).toEqual(['Export', 'Fork', 'Copy link', 'Pin', 'Delete']);
+    expect(screen.queryByLabelText('export toolkit')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('delete entity')).not.toBeInTheDocument();
   });
 
   /**
-   * Regression: R2. The baseline's `ToolkitsControls.jsx` (lines 55-69)
-   * disables its Export/Delete menu items unless the caller holds BOTH the
-   * `applications.*` AND `toolkits.*` permission for that action. Before
-   * this fix, `EditToolkit.tsx` never passed a `disabled` prop to either
-   * button — both default `disabled={false}` (`ExportToolkitButton.tsx`/
-   * `DeleteToolkitButton.tsx`), so every caller could click Delete/Export on
-   * any toolkit regardless of permissions. These four tests would all have
-   * failed pre-fix: the buttons were never disabled no matter what
-   * `usePermissionList` returned.
+   * Regression: R2. The earlier app disables Export and Delete unless the
+   * caller holds BOTH the `applications.*` AND the `toolkits.*` permission for
+   * the action. A caller without them sees the row, greyed out; Fork is offered
+   * only to a caller who holds the fork permission.
    */
-  it('enables Export/Delete when the caller holds every required permission', async () => {
-    server.use(
-      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
-      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
-      getPermissionListMockHandler([
-        { name: PERMISSIONS.applications.export, enabled: true },
-        { name: PERMISSIONS.toolkits.export, enabled: true },
-        { name: PERMISSIONS.applications.delete, enabled: true },
-        { name: PERMISSIONS.toolkits.delete, enabled: true },
-      ]),
-    );
-    const saveToolkit = vi.fn();
+  it('enables Export and Delete when the caller holds every required permission', async () => {
+    loaded(getPermissionListMockHandler(ALL_ACTIONS.map((name) => ({ name, enabled: true }))));
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
 
-    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
-
-    await screen.findByText('My GitHub');
-    await waitFor(() => expect(screen.getByLabelText('export toolkit')).not.toBeDisabled());
-    expect(screen.getByLabelText('delete entity')).not.toBeDisabled();
+    await waitFor(async () => expect(await menuRow(user, 'Export')).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('disables Export when the caller is missing the toolkits.export permission (holds applications.export only)', async () => {
-    server.use(
-      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
-      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
+    loaded(
       getPermissionListMockHandler([
         { name: PERMISSIONS.applications.export, enabled: true },
         { name: PERMISSIONS.applications.delete, enabled: true },
         { name: PERMISSIONS.toolkits.delete, enabled: true },
       ]),
     );
-    const saveToolkit = vi.fn();
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
 
-    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
-
-    await screen.findByText('My GitHub');
-    await waitFor(() => expect(screen.getByLabelText('export toolkit')).toBeDisabled());
-    expect(screen.getByLabelText('delete entity')).not.toBeDisabled();
+    expect(await menuRow(user, 'Export')).toHaveAttribute('aria-disabled', 'true');
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Delete' })).not.toHaveAttribute('aria-disabled', 'true'));
   });
 
   it('disables Delete when the caller is missing the applications.delete permission (holds toolkits.delete only)', async () => {
-    server.use(
-      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
-      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
+    loaded(
       getPermissionListMockHandler([
         { name: PERMISSIONS.applications.export, enabled: true },
         { name: PERMISSIONS.toolkits.export, enabled: true },
         { name: PERMISSIONS.toolkits.delete, enabled: true },
       ]),
     );
-    const saveToolkit = vi.fn();
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
 
-    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
-
-    await screen.findByText('My GitHub');
-    await waitFor(() => expect(screen.getByLabelText('delete entity')).toBeDisabled());
-    expect(screen.getByLabelText('export toolkit')).not.toBeDisabled();
+    expect(await menuRow(user, 'Delete')).toHaveAttribute('aria-disabled', 'true');
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Export' })).not.toHaveAttribute('aria-disabled', 'true'));
   });
 
-  it('disables both Export and Delete when the caller holds no relevant permissions at all', async () => {
-    server.use(
-      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
-      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
-      getPermissionListMockHandler([]),
+  it('disables Export and Delete, and offers no Fork, when the caller holds no relevant permissions at all', async () => {
+    loaded(getPermissionListMockHandler([]));
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+
+    expect(await menuRow(user, 'Export')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: 'Fork' })).not.toBeInTheDocument();
+  });
+
+  // The fork permission decides whether Fork is offered; the dialog itself is
+  // the one every page shares, and its requests are covered in
+  // features/agent-lifecycle/__tests__/forkStandalone.test.tsx.
+  it('opens the Fork dialog from the menu for a caller who may fork', async () => {
+    loaded(
+      getPermissionListMockHandler(ALL_ACTIONS.map((name) => ({ name, enabled: true }))),
+      http.get('/api/v2/elitea_core/export_toolkit/prompt_lib/:projectId/:id', () => HttpResponse.json({ name: 'My GitHub', type: 'github', settings: {} })),
     );
-    const saveToolkit = vi.fn();
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
 
-    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+    await user.click(await menuRow(user, 'Fork'));
+    expect(await screen.findByTestId('fork-credentials-note')).toBeInTheDocument();
+  });
 
-    await screen.findByText('My GitHub');
-    await waitFor(() => expect(screen.getByLabelText('export toolkit')).toBeDisabled());
-    expect(screen.getByLabelText('delete entity')).toBeDisabled();
+  it('pins the toolkit to the top from the menu', async () => {
+    let pinned: unknown;
+    loaded(
+      getPermissionListMockHandler(ALL_ACTIONS.map((name) => ({ name, enabled: true }))),
+      http.put('/api/v2/elitea_core/entity_pins/prompt_lib/:projectId/:kind/:entityId', async ({ request }) => {
+        pinned = await request.json().catch(() => request.url);
+        return HttpResponse.json({});
+      }),
+    );
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit: vi.fn() }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+
+    await user.click(await menuRow(user, 'Pin'));
+    await waitFor(() => expect(pinned).toBeDefined());
   });
 
   /**
@@ -355,7 +366,7 @@ describe('EditToolkit', () => {
    * tests would both have failed pre-fix: no "More actions" trigger existed
    * anywhere in the rendered page at all.
    */
-  it('renders the ToolkitsControls kebab dropdown next to Export/Delete', async () => {
+  it('renders the ToolkitsControls kebab dropdown, the one place of the page actions', async () => {
     server.use(
       ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),

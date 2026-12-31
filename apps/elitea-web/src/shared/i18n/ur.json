@@ -1915,6 +1915,7 @@
   "pages.toolkits.editToolkit.configurationTab": "کنفیگریشن",
   "pages.toolkits.editToolkit.copyLink": "لنک کاپی کریں",
   "pages.toolkits.editToolkit.copyLinkCopied": "کاپی ہو گیا!",
+  "pages.toolkits.editToolkit.exportFailed": "ٹول کٹ ایکسپورٹ نہیں ہو سکی۔",
   "pages.toolkits.editToolkit.indexesTab": "انڈیکسز",
   "pages.toolkits.editToolkit.save": "محفوظ کریں",
   "pages.toolkits.editToolkit.title": "ٹول کٹ میں ترمیم کریں",
@@ -12349,5 +12350,6 @@
   "shared.apiError.refused": "سرور نے درخواست مسترد کر دی ({{status}})۔ دوبارہ کوشش کریں، یا اگر خرابی برقرار رہے تو سپورٹ سے رابطہ کریں۔",
   "features.agentLifecycle.error.forkForbidden": "آپ منتخب کردہ پروجیکٹ میں کچھ نہیں بنا سکتے۔ پروجیکٹ ایڈمنسٹریٹر سے بنانے کی اجازت مانگیں، یا کوئی دوسرا پروجیکٹ منتخب کریں۔",
   "features.agentLifecycle.fork.checking": "ان پروجیکٹس کی جانچ ہو رہی ہے جن میں آپ بنا سکتے ہیں۔",
-  "features.agentLifecycle.fork.noProjects": "آپ کسی اور پروجیکٹ میں نہیں بنا سکتے، اس لیے کاپی کرنے کی کوئی جگہ نہیں ہے۔"
+  "features.agentLifecycle.fork.noProjects": "آپ کسی اور پروجیکٹ میں نہیں بنا سکتے، اس لیے کاپی کرنے کی کوئی جگہ نہیں ہے۔",
+  "features.agentLifecycle.fork.skillFiles": "کاپی میں اس ورژن کی ہدایات، ٹیگز، فرنٹ میٹر اور رن سیٹنگز شامل ہیں۔ پیکیج فائلیں کاپی نہیں ہوتیں: انہیں منتقل کرنے کے لیے مہارت ایکسپورٹ کریں اور پھر امپورٹ کریں۔"
 }

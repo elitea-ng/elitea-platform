@@ -1,7 +1,8 @@
 /**
- * The toolkit edit page's HEADER actions: the Export/Delete permission gate.
- * The kebab's one real item, Copy link, is `useCopyLinkMenuItem` in
- * `@/shared/ui/ControlsDropdown` now: the skill page uses it too (issue 3399).
+ * The toolkit edit page's HEADER actions: the Export/Delete/Fork permission gate
+ * of the More actions menu (`../ui/ToolkitActionsMenu.tsx`). Its Copy link row is
+ * `useCopyLinkMenuItem` in `@/shared/ui/ControlsDropdown`: the skill page uses it
+ * too (issue 3399).
  *
  * Both used to live in `../EditToolkit.tsx`. They moved here unchanged when
  * that page gained its Save/Cancel control and went over the §3.5 400-line
@@ -17,6 +18,8 @@ import { PERMISSIONS } from '@/shared/lib/permissions';
 interface ToolkitActionPermissions {
   readonly canExport: boolean;
   readonly canDelete: boolean;
+  /** Fork: `models.applications.fork.post` in the project the toolkit lives in. */
+  readonly canFork: boolean;
 }
 
 /**
@@ -49,6 +52,7 @@ export function useToolkitActionPermissions(projectId: string | undefined): Tool
     return {
       canExport: granted.has(PERMISSIONS.applications.export) && granted.has(PERMISSIONS.toolkits.export),
       canDelete: granted.has(PERMISSIONS.applications.delete) && granted.has(PERMISSIONS.toolkits.delete),
+      canFork: granted.has(PERMISSIONS.toolkits.fork),
     };
   }, [query.data]);
 }

@@ -56,6 +56,8 @@ export interface ForkMainEntity {
   /** The source application id. The server writes it to `meta.parent_entity_id` of the copy. */
   readonly id: string;
   readonly name: string;
+  /** A skill or a toolkit has no agent in its fork: its copy is the first entry of its own channel. */
+  readonly kind?: 'skill' | 'toolkit';
 }
 
 function sameText(left: unknown, right: string): boolean {
@@ -73,6 +75,12 @@ function findMainCopy(agents: readonly Loose[], main: ForkMainEntity): Loose | u
   const bySource = agents.find((agent) => sameText(meta(agent)?.['parent_entity_id'], main.id));
   if (bySource !== undefined) return bySource;
   return agents.find((agent) => meta(agent)?.['parent_entity_id'] === undefined && agent['name'] === main.name);
+}
+
+/** The copy of the main entity: a skill or a toolkit is the first entry of its channel, an agent is found by its source. */
+function mainCopy(outcome: ForkOutcome, agents: readonly Loose[], main: ForkMainEntity): Loose | undefined {
+  if (main.kind === undefined) return findMainCopy(agents, main);
+  return entries(outcome.result, main.kind === 'skill' ? 'skills' : 'toolkits')[0];
 }
 
 export function buildForkReport(outcome: ForkOutcome, main: ForkMainEntity): ForkReport {
@@ -93,6 +101,6 @@ export function buildForkReport(outcome: ForkOutcome, main: ForkMainEntity): For
     skills: entries(outcome.result, 'skills').map((skill) => ({ name: text(skill['name']) })),
     toolkitsNeedingSetup: toolkits.filter((toolkit) => toolkit.needsSetup).length,
     failures,
-    copyId: parseObjectId(findMainCopy(agents, main)?.['id']) ?? undefined,
+    copyId: parseObjectId(mainCopy(outcome, agents, main)?.['id']) ?? undefined,
   };
 }

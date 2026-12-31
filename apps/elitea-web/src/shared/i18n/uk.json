@@ -1915,6 +1915,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Конфігурація",
   "pages.toolkits.editToolkit.copyLink": "Копіювати посилання",
   "pages.toolkits.editToolkit.copyLinkCopied": "Скопійовано!",
+  "pages.toolkits.editToolkit.exportFailed": "Не вдалося експортувати набір інструментів.",
   "pages.toolkits.editToolkit.indexesTab": "Індекси",
   "pages.toolkits.editToolkit.save": "Зберегти",
   "pages.toolkits.editToolkit.title": "Редагувати набір інструментів",
@@ -12349,5 +12350,6 @@
   "shared.apiError.refused": "Сервер відхилив запит ({{status}}). Спробуйте ще раз або зверніться до підтримки, якщо помилка повторюється.",
   "features.agentLifecycle.error.forkForbidden": "Ви не можете створювати у вибраному проєкті. Попросіть в адміністратора проєкту право на створення або виберіть інший проєкт.",
   "features.agentLifecycle.fork.checking": "Перевіряємо, у яких проєктах ви можете створювати.",
-  "features.agentLifecycle.fork.noProjects": "Ви не можете створювати в жодному іншому проєкті, тому копіювати нікуди."
+  "features.agentLifecycle.fork.noProjects": "Ви не можете створювати в жодному іншому проєкті, тому копіювати нікуди.",
+  "features.agentLifecycle.fork.skillFiles": "Копія містить інструкції, теги, front matter і параметри запуску цієї версії. Файли пакета не копіюються: щоб перенести їх, експортуйте навичку та імпортуйте її."
 }

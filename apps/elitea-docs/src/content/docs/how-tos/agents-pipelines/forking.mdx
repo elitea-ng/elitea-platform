@@ -1,9 +1,9 @@
 ---
-title: "Fork an agent or pipeline"
-description: "Copy an agent or pipeline into another project you can create in, without downloading a file."
+title: "Fork an agent, pipeline, skill or toolkit"
+description: "Copy an agent, pipeline, skill or toolkit into another project you can create in, without downloading a file."
 ---
 
-Forking copies an agent or pipeline into a different project in place — no file download or upload, unlike export/import.
+Forking copies an agent, pipeline, skill or toolkit into a different project in place — no file download or upload, unlike export/import. Skills and toolkits have their own Fork, described [below](#fork-a-skill-or-a-toolkit).
 
 ## When to fork instead of exporting
 
@@ -35,6 +35,15 @@ The dialog stays open and shows **Fork Complete**. It lists the agents, pipeline
 The original model is kept if it's available in the destination project; otherwise the fork falls back to a model that is. Toolkit credentials are never copied — enter them again in the target project after forking. An agent's [avatar pack](/menus/agents#avatar) is copied with its files into the target project.
 
 If the agent itself could not be copied, the dialog says "The main entity was not copied", lists the reasons, and the button only closes it.
+
+## Fork a skill or a toolkit
+
+A skill or a toolkit can be forked on its own, with no agent in the copy, and it opens the same **Fork** dialog.
+
+- **Skill.** Open the skill, choose the version you want and select **Fork** in the **⋮** menu. The copy holds the instructions, the tags, the front matter and the run settings of that version, as a new skill in the target project. Package files are not copied: export the skill and import it to move them. Each fork makes a new skill. It never overwrites an earlier copy, and a skill is never forked into the project it is in.
+- **Toolkit or MCP.** Open the toolkit and select **Fork** in the **⋮** menu. The copy has the name, the type, the description and the settings of the toolkit, and **no credentials**: no secret value and no credential choice is copied, so enter them again in the target project. The dialog says so.
+
+The target list holds only the projects where you may create agents and, for a skill, skills (for a toolkit, toolkits). If you may not create there, the server refuses the fork and nothing is written. When the copy is made, **Fork Complete** names it and **Got it** opens it in the target project.
 
 ## Guides and references
 
