@@ -6529,6 +6529,8 @@
   "workspace.chain.continued": "Automatisch voortgezet ({{n}})",
   "features.chatMessages.continuedAutomatically": "Automatisch voortgezet",
   "features.chatMessages.stepLimitReached": "De run is gestopt bij zijn staplimiet. Als de onbewaakte toestemming het toelaat, gaat de run automatisch verder in een nieuwe beurt.",
+  "features.chatMessages.stepLimitAnswered": "Deze agent heeft al zijn stappen gebruikt, dus het antwoord kan onvolledig zijn.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Je kunt de staplimiet verhogen onder Geavanceerd in de instellingen van de agent.",
   "unattended.refused.categoryWithheld": "De tool {{tool}} valt in een categorie die het platform buiten toestemmingen houdt.",
   "unattended.refused.chainNotFound": "De runketen van deze toestemming bestaat niet.",
   "unattended.refused.disabled": "Een beheerder heeft onbewaakte toestemmingen uitgeschakeld.",

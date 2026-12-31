@@ -6529,6 +6529,8 @@
   "workspace.chain.continued": "Continuado automaticamente ({{n}})",
   "features.chatMessages.continuedAutomatically": "Continuado automaticamente",
   "features.chatMessages.stepLimitReached": "A execução parou no limite de passos. Quando a concessão autônoma permite, a execução continua automaticamente em um novo turno.",
+  "features.chatMessages.stepLimitAnswered": "Este agente usou todos os seus passos, então a resposta pode estar incompleta.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Você pode aumentar o limite de passos em Avançado, nas configurações do agente.",
   "unattended.refused.categoryWithheld": "A ferramenta {{tool}} está em uma categoria que a plataforma mantém fora das concessões.",
   "unattended.refused.chainNotFound": "A cadeia de execuções desta concessão não existe.",
   "unattended.refused.disabled": "Um administrador desativou as concessões autônomas.",

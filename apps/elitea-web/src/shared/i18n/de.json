@@ -6529,6 +6529,8 @@
   "workspace.chain.continued": "Automatisch fortgesetzt ({{n}})",
   "features.chatMessages.continuedAutomatically": "Automatisch fortgesetzt",
   "features.chatMessages.stepLimitReached": "Der Lauf wurde an seinem Schrittlimit gestoppt. Wenn die Freigabe für unbeaufsichtigte Läufe es erlaubt, wird der Lauf in einem neuen Durchlauf automatisch fortgesetzt.",
+  "features.chatMessages.stepLimitAnswered": "Dieser Agent hat alle seine Schritte verbraucht, daher kann die Antwort unvollständig sein.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Das Schrittlimit kannst du in den Einstellungen des Agenten unter „Erweitert“ erhöhen.",
   "unattended.refused.categoryWithheld": "Das Tool {{tool}} gehört zu einer Kategorie, die die Plattform aus Freigaben heraushält.",
   "unattended.refused.chainNotFound": "Die Lauf-Kette dieser Freigabe existiert nicht.",
   "unattended.refused.disabled": "Ein Administrator hat Freigaben für unbeaufsichtigte Läufe ausgeschaltet.",

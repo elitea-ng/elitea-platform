@@ -6529,6 +6529,8 @@
   "workspace.chain.continued": "자동으로 계속됨({{n}})",
   "features.chatMessages.continuedAutomatically": "자동으로 계속됨",
   "features.chatMessages.stepLimitReached": "실행이 단계 한도에서 중지되었습니다. 무인 권한 부여가 허용하면 실행은 새 턴에서 자동으로 계속됩니다.",
+  "features.chatMessages.stepLimitAnswered": "이 에이전트가 모든 단계를 사용했으므로 답변이 완전하지 않을 수 있습니다.",
+  "features.chatMessages.stepLimitAnsweredEdit": "단계 제한은 에이전트 설정의 '고급'에서 늘릴 수 있습니다.",
   "unattended.refused.categoryWithheld": "{{tool}} 도구는 플랫폼이 권한 부여에서 제외한 카테고리에 속합니다.",
   "unattended.refused.chainNotFound": "이 권한 부여의 실행 체인이 존재하지 않습니다.",
   "unattended.refused.disabled": "관리자가 무인 권한 부여를 껐습니다.",

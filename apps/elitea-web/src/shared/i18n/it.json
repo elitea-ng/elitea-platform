@@ -6529,6 +6529,8 @@
   "workspace.chain.continued": "Proseguito automaticamente ({{n}})",
   "features.chatMessages.continuedAutomatically": "Proseguito automaticamente",
   "features.chatMessages.stepLimitReached": "L’esecuzione si è fermata al limite di passaggi. Se la concessione senza supervisione lo consente, l’esecuzione prosegue automaticamente in un nuovo turno.",
+  "features.chatMessages.stepLimitAnswered": "Questo agente ha usato tutti i suoi passaggi, quindi la risposta potrebbe essere incompleta.",
+  "features.chatMessages.stepLimitAnsweredEdit": "Puoi alzare il limite di passaggi in «Avanzate», nelle impostazioni dell'agente.",
   "unattended.refused.categoryWithheld": "Lo strumento {{tool}} appartiene a una categoria che la piattaforma esclude dalle concessioni.",
   "unattended.refused.chainNotFound": "La catena di esecuzioni di questa concessione non esiste.",
   "unattended.refused.disabled": "Un amministratore ha disattivato le concessioni senza supervisione.",

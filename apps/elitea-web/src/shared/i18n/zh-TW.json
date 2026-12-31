@@ -6522,6 +6522,8 @@
   "workspace.chain.continued": "已自動接續（{{n}}）",
   "features.chatMessages.continuedAutomatically": "已自動接續",
   "features.chatMessages.stepLimitReached": "執行在步驟上限處停止。若無人值守授權允許，執行會在新的輪次中自動接續。",
+  "features.chatMessages.stepLimitAnswered": "此代理已用完所有步驟，因此答案可能不完整。",
+  "features.chatMessages.stepLimitAnsweredEdit": "你可以在代理設定的「高階」中提高步驟上限。",
   "unattended.refused.categoryWithheld": "工具 {{tool}} 屬於平台不允許納入授權的類別。",
   "unattended.refused.chainNotFound": "此授權的執行鏈不存在。",
   "unattended.refused.disabled": "管理員已關閉無人值守授權。",
