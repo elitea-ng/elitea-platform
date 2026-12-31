@@ -6348,8 +6348,11 @@ web:
   probes:
     # There is no `location /` in spa.conf, so the container root returns 404 —
     # probing "/" would fail a perfectly healthy pod. /app/index.html is served by
-    # the SPA-shell location block. The image also answers /healthz from memory
-    # (#4857); the probes move to it with #4909, not here.
+    # the SPA-shell location block. The image of this release also answers
+    # /healthz from memory (#4857), but the image of the release before it does
+    # not, and a rolling update from it must not fail its probes on a path that
+    # an older image lacks: the probes stay on this path until two releases
+    # carry /healthz.
     liveness:
       path: /app/index.html
       periodSeconds: 20
@@ -6358,6 +6361,8 @@ web:
       path: /app/index.html
       periodSeconds: 10
       failureThreshold: 3
+      # Unset leaves the Kubernetes default of 1 second. values-gke.yaml sets 3.
+      # timeoutSeconds: 3
 
   # A CPU HPA: serving static assets is CPU and network work that scales
   # linearly with replicas. On by default, as for every other component; a
@@ -6368,6 +6373,9 @@ web:
     minReplicas: 2
     maxReplicas: 6
     targetCPUUtilizationPercentage: 70
+    # The HPA's `behavior`, rendered as written. Empty leaves the cluster's
+    # defaults. values-gke.yaml sets one.
+    behavior: {}
 
   # Rendered only while the floor (autoscaling.minReplicas, else replicaCount)
   # is above one.

@@ -82,6 +82,9 @@ spec:
               port: http
             periodSeconds: {{ .Values.web.probes.readiness.periodSeconds }}
             failureThreshold: {{ .Values.web.probes.readiness.failureThreshold }}
+            {{- with .Values.web.probes.readiness.timeoutSeconds }}
+            timeoutSeconds: {{ . }}
+            {{- end }}
           resources:
             {{- toYaml .Values.web.resources | nindent 12 }}
           volumeMounts:
