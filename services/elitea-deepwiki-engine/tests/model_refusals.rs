@@ -487,6 +487,9 @@ async fn budget_runs_out_after(answered: usize) -> (Arc<AtomicUsize>, String) {
 async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
     const WRITTEN: usize = 2;
     let (calls, base) = budget_runs_out_after(WRITTEN).await;
+    // The gateway of this test answers in one piece.
+    let mut model = settings(&base);
+    model.streaming = false;
     let dump = parity::load_dump(&golden()).expect("dump");
     let pages: usize = dump.structure.sections.iter().map(|s| s.pages.len()).sum();
     assert!(
@@ -502,7 +505,7 @@ async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
             budget: CONTEXT_TOKEN_BUDGET,
             plugin_mount: PluginMount::new(dump.repo_root),
         },
-        chat: ChatClient::new(transport(), settings(&base)),
+        chat: ChatClient::new(transport(), model),
         settings: parity::page_settings(&dump.identity),
         stop: StopSignal::default(),
         thinking: None,
