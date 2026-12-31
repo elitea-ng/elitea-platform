@@ -66,6 +66,8 @@ interface ForkVariables {
   /** The version to copy; the newest when absent. */
   readonly versionId?: VersionId | undefined;
   readonly targetProjectId: string;
+  /** The document the dialog showed and the user chose from. Read again when absent. */
+  readonly document?: EntityExportDocument | undefined;
 }
 
 export interface EntityLifecycle {
@@ -179,7 +181,7 @@ export function useEntityLifecycle(projectId: string | undefined, entityId: stri
       forkEntityWithNested(
         projectId ?? '',
         variables.targetProjectId,
-        await fetchForkDocument(projectId ?? '', variables.entityId, variables.versionId),
+        variables.document ?? (await fetchForkDocument(projectId ?? '', variables.entityId, variables.versionId)),
       ),
   });
 

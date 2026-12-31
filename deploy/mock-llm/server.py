@@ -26,6 +26,13 @@ It keeps TWO REQUEST JOURNALS, and serves both (issue #470 for the first):
   DELETE /__journal           empty it
   GET    /tool/__journal      the recorded TOOL calls, newest last
   DELETE /tool/__journal      empty it
+  GET    /__stats             counts of the LOAD MODE below (requests, open
+                              streams, peak open streams)
+  DELETE /__stats             reset them
+
+LOAD MODE (`MOCK_LLM_LOAD=1`, off by default; see "Load mode" before the
+handler): a load-test shape for chat completions, instead of the echo. It is off
+unless the variable is exactly `1`, and with it off no code of it runs.
 
 Two journals rather than one because the questions are different and the
 windows are different: "which model did the gateway ask" is answered by the
@@ -1411,6 +1418,119 @@ def _parse_multipart(content_type: str, body: bytes) -> tuple[dict, tuple[str, b
     return fields, upload
 
 
+# ── Load mode ────────────────────────────────────────────────────────────────
+#
+# What a load test needs from a model is not an echo but a SHAPE: an answer that
+# takes a known time, at a known token rate, one SSE chunk per token, so the
+# number of runs held at the same time is rate x duration and the load driver
+# can compute it. `MOCK_LLM_LOAD=1` switches chat completions to that shape.
+# It is selected by the process environment and by nothing in a request: a load
+# run points every model at this process and has no way to put a marker in the
+# prompt of 1,000 agents.
+#
+# With the variable unset (or anything but `1`) this section is dead code: no
+# route changes, no counter moves and the journals behave as they always did.
+#
+# STATELESS ON PURPOSE. The only state is the counters of `/__stats`, which a
+# report reads and a restart empties; no conversation is remembered. Which turn
+# is a tool call is decided from a process-wide counter, so N replicas behind
+# one address each make every Nth turn their own and the mix stays the same.
+#
+# NO JOURNAL. A journal entry per request holds the whole history of the
+# request; at 1,000 streams that is memory growing with the run. Load mode
+# records nothing there (the `/__journal` stays empty) and keeps counters only.
+LOAD_MODE = os.environ.get("MOCK_LLM_LOAD", "") == "1"
+LOAD_TOKENS_PER_SECOND = float(os.environ.get("MOCK_LLM_LOAD_TOKENS_PER_SECOND", "50"))
+LOAD_TURN_SECONDS = float(os.environ.get("MOCK_LLM_LOAD_TURN_SECONDS", "10"))
+# Every Nth NEW turn (a request that carries no tool result) is a tool call.
+# 0 turns the tool calls off.
+LOAD_TOOL_EVERY = int(os.environ.get("MOCK_LLM_LOAD_TOOL_EVERY", "3"))
+# The operation the load tool turn calls: the read-only `/tool/status` route.
+LOAD_TOOL_OPERATION = TOOL_STATUS_OPERATION
+
+_LOAD_LOCK = threading.Lock()
+_LOAD_STATS = {
+    "requests": 0,
+    "open_streams": 0,
+    "peak_open_streams": 0,
+    "text_turns": 0,
+    "tool_turns": 0,
+    "completed_streams": 0,
+    "aborted_streams": 0,
+}
+_LOAD_NEW_TURNS = 0
+
+
+def _load_stats() -> dict:
+    with _LOAD_LOCK:
+        return {"load_mode": LOAD_MODE, **_LOAD_STATS}
+
+
+def _load_reset() -> None:
+    global _LOAD_NEW_TURNS
+    with _LOAD_LOCK:
+        _LOAD_NEW_TURNS = 0
+        for key in _LOAD_STATS:
+            # Streams still open are real: only the counters are emptied.
+            if key != "open_streams":
+                _LOAD_STATS[key] = 0
+        _LOAD_STATS["peak_open_streams"] = _LOAD_STATS["open_streams"]
+
+
+def _load_has_tool_result(messages: list[dict]) -> bool:
+    """True when the request continues a tool call: its last message is the result."""
+    for message in reversed(messages or []):
+        role = message.get("role")
+        if role in ("tool", "function"):
+            return True
+        if role in ("user", "assistant"):
+            return False
+    return False
+
+
+def _load_tool_name(offered: list[str]) -> str | None:
+    """The offered function that is the load tool, or None when none was offered.
+
+    A call to a function the request did not offer fails the run in the worker,
+    so a turn that is due to call the tool but has no toolkit attached is a text
+    turn: a missing toolkit does not turn the run into an error.
+    """
+    for name in offered:
+        if name == LOAD_TOOL_OPERATION or name.endswith("_" + LOAD_TOOL_OPERATION):
+            return name
+    return None
+
+
+def _load_plan(messages: list[dict], offered: list[str]) -> tuple[str, str | None]:
+    """`("text", None)` or `("tool", <function name>)` for this request."""
+    global _LOAD_NEW_TURNS
+    if _load_has_tool_result(messages):
+        return "text", None
+    with _LOAD_LOCK:
+        _LOAD_NEW_TURNS += 1
+        due = LOAD_TOOL_EVERY > 0 and _LOAD_NEW_TURNS % LOAD_TOOL_EVERY == 0
+    name = _load_tool_name(offered) if due else None
+    if name is None:
+        return "text", None
+    return "tool", name
+
+
+def _load_token_count() -> int:
+    return max(1, int(round(LOAD_TOKENS_PER_SECOND * LOAD_TURN_SECONDS)))
+
+
+def _load_usage(completion_tokens: int) -> dict:
+    return {
+        "prompt_tokens": 1,
+        "completion_tokens": completion_tokens,
+        "total_tokens": 1 + completion_tokens,
+    }
+
+
+def _load_tool_call(name: str | None) -> dict:
+    return {"id": "call_load_status", "type": "function", "function": {"name": name, "arguments": "{}"}}
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "elitea-mock-llm/1"
@@ -1432,6 +1552,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:  # noqa: N802 - stdlib naming
         """Empty a journal, so a test can bound the window it asserts over."""
         path = self.path.split("?", 1)[0]
+        if path == "/__stats":
+            _load_reset()
+            self._send(200, _load_stats())
+            return
         if path == f"{TOOL_PATH_PREFIX}/__journal":
             with _TOOL_JOURNAL_LOCK:
                 _TOOL_JOURNAL.clear()
@@ -1448,6 +1572,9 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/healthz":
             self._send(200, {"status": "ok"})
+            return
+        if path == "/__stats":
+            self._send(200, _load_stats())
             return
         if path == "/__journal":
             with _JOURNAL_LOCK:
@@ -1525,6 +1652,11 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(length) or b"{}")
         except json.JSONDecodeError:
             self._send(400, {"error": {"message": "invalid JSON", "type": "invalid_request_error"}})
+            return
+
+        if LOAD_MODE and path == "/v1/chat/completions":
+            # Load mode answers before anything is journaled: see "Load mode".
+            self._load_chat(request)
             return
 
         if path == "/v1/responses":
@@ -1967,8 +2099,93 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return
 
+    def _load_chat(self, request: dict) -> None:
+        """Answer one chat completion in load mode: a paced stream, or one tool call."""
+        messages = request.get("messages") or []
+        kind, tool_name = _load_plan(messages, _offered_tool_names(request))
+        model = str(request.get("model") or MODEL).split("/")[-1]
+        created = int(time.time())
+        with _LOAD_LOCK:
+            _LOAD_STATS["requests"] += 1
+            _LOAD_STATS["tool_turns" if kind == "tool" else "text_turns"] += 1
+        if not request.get("stream"):
+            self._load_unary(model, created, kind, tool_name)
+            return
+        self._load_stream(model, created, kind, tool_name)
+
+    def _load_unary(self, model: str, created: int, kind: str, tool_name: str | None) -> None:
+        count = _load_token_count()
+        message: dict = {"role": "assistant", "content": " ".join(f"t{i}" for i in range(count))}
+        finish = "stop"
+        if kind == "tool":
+            message = {"role": "assistant", "content": None, "tool_calls": [_load_tool_call(tool_name)]}
+            finish = "tool_calls"
+        self._send(200, {
+            "id": "chatcmpl-load", "object": "chat.completion", "created": created, "model": model,
+            "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+            "usage": _load_usage(count),
+        })
+
+    def _load_stream(self, model: str, created: int, kind: str, tool_name: str | None) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        with _LOAD_LOCK:
+            _LOAD_STATS["open_streams"] += 1
+            if _LOAD_STATS["open_streams"] > _LOAD_STATS["peak_open_streams"]:
+                _LOAD_STATS["peak_open_streams"] = _LOAD_STATS["open_streams"]
+        finished = False
+        try:
+            head = (
+                '{"id":"chatcmpl-load","object":"chat.completion.chunk","created":%d,"model":%s,"choices":[{"index":0,'
+                % (created, json.dumps(model))
+            )
+
+            def send(delta: str, finish_reason: str | None, usage: dict | None = None) -> None:
+                tail = ',"usage":' + json.dumps(usage) if usage else ""
+                finish_text = json.dumps(finish_reason) if finish_reason else "null"
+                raw = ("data: " + head + '"delta":' + delta + ',"finish_reason":' + finish_text + "}]" + tail + "}\n\n").encode()
+                self.wfile.write(f"{len(raw):X}\r\n".encode() + raw + b"\r\n")
+
+            send('{"role":"assistant"}', None)
+            if kind == "tool":
+                # One token interval, then the whole call in one delta.
+                time.sleep(1.0 / LOAD_TOKENS_PER_SECOND)
+                call = dict(_load_tool_call(tool_name), index=0)
+                send(json.dumps({"role": "assistant", "tool_calls": [call]}), None)
+                send("{}", "tool_calls", _load_usage(1))
+            else:
+                count = _load_token_count()
+                started = time.monotonic()
+                interval = LOAD_TURN_SECONDS / count
+                for index in range(count):
+                    # Paced against the start, not by a fixed sleep, so the time
+                    # the writes take does not stretch the turn.
+                    wait = started + (index + 1) * interval - time.monotonic()
+                    if wait > 0:
+                        time.sleep(wait)
+                    send('{"content":"t%d "}' % index, None)
+                send("{}", "stop", _load_usage(count))
+            done = b"data: [DONE]\n\n"
+            self.wfile.write(f"{len(done):X}\r\n".encode() + done + b"\r\n0\r\n\r\n")
+            self.wfile.flush()
+            finished = True
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            with _LOAD_LOCK:
+                _LOAD_STATS["open_streams"] -= 1
+                _LOAD_STATS["completed_streams" if finished else "aborted_streams"] += 1
+
 
 def main() -> None:
+    if LOAD_MODE:
+        # The default listen backlog is 5: a ramp of a thousand new streams in a
+        # second would see refused connections that are the mock's, not the
+        # system under test's. Only load mode asks for more.
+        ThreadingHTTPServer.request_queue_size = 4096
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"elitea mock LLM listening on :{PORT} (model={MODEL})", flush=True)
     server.serve_forever()
