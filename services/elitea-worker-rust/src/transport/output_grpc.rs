@@ -10,7 +10,7 @@ use prost::Message;
 use ring::digest;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::metadata::MetadataValue;
 use tonic::transport::Channel;
@@ -211,6 +211,27 @@ impl OutputStreamIo for TonicOutputStream {
     }
 }
 
+/// How long a text batch sent without its own spool write waits for Main's ACK
+/// before it is written to the spool (#4841).
+const DEFERRED_DURABILITY_AFTER: Duration = Duration::from_millis(500);
+
+/// A batch frame on the wire whose spool write is deferred (#4841).
+///
+/// CRASH CONTRACT. While a frame is held here it exists only in memory and on
+/// the wire. A crash of the worker in that window loses it, and loses at most
+/// it: the recovery is a new claim, which starts after the watermark Main
+/// holds and runs the turn again from its last durable state, so no text is
+/// shown twice or out of order. Every other way the window ends makes the
+/// frame durable first: Main's ACK removes the need, `DEFERRED_DURABILITY_AFTER`
+/// without an ACK, an error or a shutdown writes it to the
+/// spool exactly as an immediate write would have, so a reconnect inside the
+/// same claim replays it from the spool, byte for byte, in order.
+struct DeferredFrame {
+    sequence: NonZeroU64,
+    encoded: Vec<u8>,
+    deadline: Instant,
+}
+
 struct OutputSession<S> {
     io: S,
     spool: Option<EncryptedOutputSpool>,
@@ -218,6 +239,7 @@ struct OutputSession<S> {
     config: OutputGrpcConfig,
     terminal_committed: bool,
     failed: bool,
+    deferred: Option<DeferredFrame>,
 }
 
 /// Validated durable state before any output endpoint is contacted.
@@ -660,6 +682,7 @@ impl PreparedOutputSpool {
         }
         // A close failure cannot revoke the already applied durable ACK.
         let _ignored = session.io.close().await;
+        session.remove_settled_spool().await;
         Ok(pending.into_acked())
     }
 
@@ -805,6 +828,7 @@ impl<S: OutputStreamIo> OutputSession<S> {
             config,
             terminal_committed: false,
             failed: false,
+            deferred: None,
         };
         let bootstrap = match timeout(
             session.config.ack_timeout,
@@ -834,12 +858,13 @@ impl<S: OutputStreamIo> OutputSession<S> {
     #[cfg(test)]
     async fn send(&mut self, frame: ExecutionOutputFrameV1) -> Result<u64, OutputGrpcError> {
         let (_shutdown, mut receiver) = watch::channel(false);
-        self.send_with_shutdown(frame, &mut receiver).await
+        self.send_with_shutdown(frame, false, &mut receiver).await
     }
 
     async fn send_with_shutdown(
         &mut self,
         frame: ExecutionOutputFrameV1,
+        deferred: bool,
         shutdown: &mut watch::Receiver<bool>,
     ) -> Result<u64, OutputGrpcError> {
         if self.failed {
@@ -847,7 +872,7 @@ impl<S: OutputStreamIo> OutputSession<S> {
                 "the output gRPC session is unavailable",
             ));
         }
-        let result = self.send_once(frame, shutdown).await;
+        let result = self.send_once(frame, deferred, shutdown).await;
         if result.is_err() {
             self.failed = true;
         }
@@ -857,6 +882,7 @@ impl<S: OutputStreamIo> OutputSession<S> {
     async fn send_once(
         &mut self,
         frame: ExecutionOutputFrameV1,
+        deferred: bool,
         shutdown: &mut watch::Receiver<bool>,
     ) -> Result<u64, OutputGrpcError> {
         if self.terminal_committed {
@@ -871,11 +897,30 @@ impl<S: OutputStreamIo> OutputSession<S> {
             OutputSessionError::InvalidInput("the output sequence is malformed"),
         ))?;
         let encoded = frame.encoded().to_vec();
-        self.with_spool(move |spool| spool.put(nonzero_sequence, &encoded))
-            .await?;
-        next_state.commit_persisted_admission(&frame)?;
+        // Only a text batch is ever sent ahead of its spool write, and never
+        // the terminal, nor while an earlier frame is still unwritten.
+        let defer = deferred && !frame.message().terminal;
+        if defer {
+            next_state.commit_persisted_admission(&frame)?;
+            self.deferred = Some(DeferredFrame {
+                sequence: nonzero_sequence,
+                encoded,
+                deadline: Instant::now() + DEFERRED_DURABILITY_AFTER,
+            });
+        } else {
+            self.with_spool(move |spool| spool.put(nonzero_sequence, &encoded))
+                .await?;
+            next_state.commit_persisted_admission(&frame)?;
+        }
         self.state = next_state;
-        self.transmit_and_commit(&frame, shutdown).await?;
+        let transmitted = self.transmit_and_commit(&frame, shutdown).await;
+        if let Err(error) = transmitted {
+            // An ACK that did not come leaves the frame in the spool, as an
+            // immediate write would have: the retry replays it from there.
+            self.persist_deferred().await?;
+            return Err(error);
+        }
+        self.deferred = None;
         if frame.message().terminal {
             self.terminal_committed = true;
         }
@@ -923,7 +968,18 @@ impl<S: OutputStreamIo> OutputSession<S> {
         }
         self.state.complete_transmission(frame)?;
         loop {
-            let ack = self.receive_ack_or_shutdown(shutdown).await?;
+            let ack = match self.deferred.as_ref().map(|held| held.deadline) {
+                Some(deadline) => {
+                    let Ok(ack) =
+                        timeout_at(deadline, self.receive_ack_or_shutdown(shutdown)).await
+                    else {
+                        self.persist_deferred().await?;
+                        continue;
+                    };
+                    ack?
+                }
+                None => self.receive_ack_or_shutdown(shutdown).await?,
+            };
             let plan = self.state.validate_ack(&ack)?;
             let acknowledged = plan.acknowledged_sequence();
             self.apply_ack(plan).await?;
@@ -931,6 +987,19 @@ impl<S: OutputStreamIo> OutputSession<S> {
                 return Ok(());
             }
         }
+    }
+
+    /// Write the held batch to the spool with one directory sync. When
+    /// nothing is held, nothing happens.
+    async fn persist_deferred(&mut self) -> Result<(), OutputGrpcError> {
+        let Some(held) = self.deferred.take() else {
+            return Ok(());
+        };
+        let DeferredFrame {
+            sequence, encoded, ..
+        } = held;
+        self.with_spool(move |spool| spool.put_deferred(sequence, encoded.as_slice()))
+            .await
     }
 
     async fn apply_ack(
@@ -977,6 +1046,42 @@ impl<S: OutputStreamIo> OutputSession<S> {
         }
     }
 
+    /// Remove the execution's spool directory once its terminal frame is
+    /// acknowledged and the directory is empty (#4899). Every finished
+    /// execution used to leave an empty directory (and an inode) in the spool
+    /// root, which a cutover preflight reads as a root that is not empty.
+    ///
+    /// Called when the session ends, never while frames are still being
+    /// replayed: a session whose terminal is not acknowledged keeps its
+    /// directory, and so does one that still holds a frame or a retired
+    /// record ([`EncryptedOutputSpool::remove_if_empty`] checks both). The
+    /// removal is housekeeping: a refusal or an error is logged and never
+    /// fails the run, whose terminal is already acknowledged.
+    async fn remove_settled_spool(&mut self) {
+        if !self.terminal_committed || !self.state.terminal_settled() {
+            return;
+        }
+        let Some(spool) = self.spool.take() else {
+            return;
+        };
+        match tokio::task::spawn_blocking(move || spool.remove_if_empty()).await {
+            Ok(Ok(true)) => {}
+            Ok(Ok(false)) => tracing::warn!(
+                event = "output_spool_not_removed",
+                "the settled execution's output spool still holds an entry and was kept"
+            ),
+            Ok(Err(error)) => tracing::warn!(
+                event = "output_spool_removal_failed",
+                error = %error,
+                "the settled execution's empty output spool could not be removed"
+            ),
+            Err(_) => tracing::warn!(
+                event = "output_spool_removal_failed",
+                "the output spool removal task did not complete"
+            ),
+        }
+    }
+
     async fn with_spool<T, F>(&mut self, operation: F) -> Result<T, OutputGrpcError>
     where
         T: Send + 'static,
@@ -995,6 +1100,7 @@ enum SessionCommand {
     Send {
         frame: Box<ExecutionOutputFrameV1>,
         permit: OwnedSemaphorePermit,
+        deferred: bool,
         response: oneshot::Sender<Result<u64, OutputGrpcError>>,
     },
 }
@@ -1404,6 +1510,29 @@ impl OutputGrpcSession {
         &mut self,
         frame: &ExecutionOutputFrameV1,
     ) -> Result<DurablyAckedProgress, OutputGrpcError> {
+        self.send_progress(frame, false).await
+    }
+
+    /// Like [`Self::send`], but the frame goes to the wire before its spool
+    /// write when Main acknowledges within a short delay (#4841). The spool
+    /// write happens at the latest after that delay, on any error, or at the
+    /// next frame; see `DeferredFrame` for what a crash in the window costs.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Self::send`].
+    pub async fn send_deferred(
+        &mut self,
+        frame: &ExecutionOutputFrameV1,
+    ) -> Result<DurablyAckedProgress, OutputGrpcError> {
+        self.send_progress(frame, true).await
+    }
+
+    async fn send_progress(
+        &mut self,
+        frame: &ExecutionOutputFrameV1,
+        deferred: bool,
+    ) -> Result<DurablyAckedProgress, OutputGrpcError> {
         if frame.terminal {
             return Err(OutputGrpcError::Protocol(OutputSessionError::InvalidInput(
                 "terminal output requires the settlement-authority send path",
@@ -1411,7 +1540,7 @@ impl OutputGrpcSession {
         }
         self.validate_frame_size(frame)?;
         let pending = PendingProgress::new(frame);
-        let sequence = self.send_frame(frame.clone()).await?;
+        let sequence = self.send_frame(frame.clone(), deferred).await?;
         if sequence != pending.sequence {
             return Err(OutputGrpcError::Protocol(
                 OutputSessionError::AuthorizationFailed(
@@ -1550,7 +1679,11 @@ impl OutputGrpcSession {
         }))
     }
 
-    async fn send_frame(&mut self, frame: ExecutionOutputFrameV1) -> Result<u64, OutputGrpcError> {
+    async fn send_frame(
+        &mut self,
+        frame: ExecutionOutputFrameV1,
+        deferred: bool,
+    ) -> Result<u64, OutputGrpcError> {
         self.validate_frame_size(&frame)?;
         let permit = Arc::clone(&self.admission)
             .acquire_owned()
@@ -1561,6 +1694,7 @@ impl OutputGrpcSession {
             .send(SessionCommand::Send {
                 frame: Box::new(frame),
                 permit,
+                deferred,
                 response,
             })
             .await
@@ -1594,7 +1728,7 @@ impl OutputGrpcSession {
         frame: ExecutionOutputFrameV1,
     ) -> Result<DurablyAckedTerminal, OutputGrpcError> {
         let pending = PendingTerminalSettlement::new(verified, &frame)?;
-        self.send_frame(frame).await?;
+        self.send_frame(frame, false).await?;
         Ok(pending.into_acked())
     }
 
@@ -1674,11 +1808,12 @@ where
                 SessionCommand::Send {
                     frame,
                     permit,
+                    deferred,
                     response,
                 } => {
                     let pending_progress = (!frame.terminal).then(|| PendingProgress::new(&frame));
                     let result = inner
-                        .send_with_shutdown(*frame, &mut shutdown_receiver)
+                        .send_with_shutdown(*frame, deferred, &mut shutdown_receiver)
                         .await;
                     let completed = pending_progress.and_then(|pending| match &result {
                         Ok(_) => Some(pending.into_completed(permit)),
@@ -1724,6 +1859,7 @@ where
             }
         }
         let _ignored = inner.io.close().await;
+        inner.remove_settled_spool().await;
     });
     OutputGrpcSession {
         commands,
@@ -4446,5 +4582,286 @@ pub(crate) mod tests {
         let mut invalid = config();
         invalid.stream_deadline = Duration::from_secs(3_601);
         assert!(invalid.validate().is_err());
+    }
+    /// The spool of execution `execution_id` under `root`, which holds one
+    /// directory per execution.
+    fn spool_of(root: &Path, execution_id: &str) -> EncryptedOutputSpool {
+        if !root.exists() {
+            fs::create_dir(root).expect("spool root");
+            fs::set_permissions(root, fs::Permissions::from_mode(0o700)).expect("private root");
+        }
+        let root = fs::canonicalize(root).expect("canonical spool root");
+        let binding = ExecutionSpoolBinding::new(&ExecutionSpoolIdentity {
+            tenant_id: "tenant-1".to_owned(),
+            resource_project_id: "resource-1".to_owned(),
+            projection_project_id: "projection-1".to_owned(),
+            command_id: "command-1".to_owned(),
+            execution_id: execution_id.to_owned(),
+            generation: 1,
+            producer_id: "worker-1".to_owned(),
+        })
+        .expect("binding");
+        EncryptedOutputSpool::open(
+            &root,
+            &SpoolMasterKey::new([7; 32]),
+            &binding,
+            SpoolLimits {
+                max_frames: 2,
+                max_encrypted_bytes: 2_176,
+                max_frame_bytes: 1_024,
+            },
+        )
+        .expect("spool")
+    }
+
+    fn directories_in(root: &Path) -> usize {
+        fs::read_dir(root).expect("spool root").count()
+    }
+
+    /// One execution through the live actor: its terminal is acknowledged (or
+    /// not) and the session closes, as `finish_terminal` closes it.
+    async fn run_terminal_through_actor(root: &Path, execution_id: &str, acknowledge: bool) {
+        let verified = verified_agent_command("signed_command_output_session");
+        let terminal = terminal_frame();
+        let mut script = VecDeque::from([Ok(Some(bootstrap()))]);
+        script.push_back(if acknowledge {
+            Ok(Some(bound_ack(&terminal)))
+        } else {
+            Ok(None)
+        });
+        let io = FakeStream {
+            acknowledgements: script,
+            writes: Vec::new(),
+            closed: false,
+        };
+        let settings = config();
+        let inner = OutputSession::open(io, spool_of(root, execution_id), settings.clone())
+            .await
+            .expect("output session");
+        let mut output = spawn_output_actor(inner, settings.max_frame_bytes);
+        let sent = output.send_terminal(&verified, terminal).await;
+        assert_eq!(sent.is_ok(), acknowledge);
+        output.close().await.expect("closed session");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_acknowledged_terminal_leaves_no_directory_and_an_unacknowledged_one_keeps_it() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let root = temp.path().join("root");
+        run_terminal_through_actor(&root, "settled", true).await;
+        assert_eq!(
+            directories_in(&root),
+            0,
+            "the settled execution's directory"
+        );
+
+        run_terminal_through_actor(&root, "unacknowledged", false).await;
+        assert_eq!(
+            directories_in(&root),
+            1,
+            "the unacknowledged terminal stays"
+        );
+        let pending = spool_of(&root, "unacknowledged")
+            .pending()
+            .expect("kept spool");
+        assert_eq!(pending.len(), 1, "its frame is still replayable");
+
+        // A progress frame acknowledged is not a settlement: the empty
+        // directory of a run that goes on is kept.
+        let io = FakeStream {
+            acknowledgements: VecDeque::from([
+                Ok(Some(bootstrap())),
+                Ok(Some(bound_ack(&frame(1, false)))),
+            ]),
+            writes: Vec::new(),
+            closed: false,
+        };
+        let settings = config();
+        let inner = OutputSession::open(io, spool_of(&root, "running"), settings.clone())
+            .await
+            .expect("output session");
+        let mut output = spawn_output_actor(inner, settings.max_frame_bytes);
+        output.send(&frame(1, false)).await.expect("progress");
+        output.close().await.expect("closed session");
+        assert_eq!(
+            directories_in(&root),
+            2,
+            "the running execution keeps its directory"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_hundred_settled_executions_leave_no_directory() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let root = temp.path().join("root");
+        for index in 0..100 {
+            run_terminal_through_actor(&root, &format!("execution-{index}"), true).await;
+        }
+        assert_eq!(directories_in(&root), 0);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_restored_terminal_replay_removes_the_directory_when_acknowledged() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let root = temp.path().join("root");
+        let verified = verified_agent_command("signed_command_output_session");
+        let terminal = terminal_frame();
+        let mut prepared = PreparedOutputSpool::prepare(spool_of(&root, "restored"), config())
+            .expect("prepared spool");
+        prepared
+            .persist(terminal.clone())
+            .expect("durable terminal");
+        drop(prepared);
+
+        let restored = PreparedOutputSpool::prepare(spool_of(&root, "restored"), config())
+            .expect("restored terminal");
+        let pending =
+            PendingTerminalSettlement::new(&verified, &terminal).expect("terminal binding");
+        let io = FakeStream {
+            acknowledgements: VecDeque::from([
+                Ok(Some(bootstrap())),
+                Ok(Some(bound_ack(&terminal))),
+            ]),
+            writes: Vec::new(),
+            closed: false,
+        };
+        restored
+            .replay_terminal_over(io, pending, terminal.sequence)
+            .await
+            .expect("durably acknowledged restored terminal");
+        assert_eq!(directories_in(&root), 0);
+    }
+
+    /// The number of entries in the one execution directory under `root`.
+    fn spooled_entries(root: &Path) -> usize {
+        let directory = fs::read_dir(root)
+            .expect("spool root")
+            .next()
+            .expect("one execution directory")
+            .expect("directory entry")
+            .path();
+        fs::read_dir(directory)
+            .expect("execution directory")
+            .count()
+    }
+
+    struct DeferredRun {
+        _temp: tempfile::TempDir,
+        root: std::path::PathBuf,
+        acknowledgements: mpsc::Sender<ExecutionOutputAckV1>,
+        wrote: Arc<Notify>,
+        shutdown: watch::Sender<bool>,
+        task: tokio::task::JoinHandle<Result<u64, OutputGrpcError>>,
+    }
+
+    /// Open a session on a gated stream and start sending `frame(1)` deferred.
+    async fn deferred_run() -> DeferredRun {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let root = temp.path().join("root");
+        let (acknowledgements, receiver) = mpsc::channel(4);
+        let wrote = Arc::new(Notify::new());
+        let io = GatedStream {
+            acknowledgements: receiver,
+            writes: Arc::new(Mutex::new(Vec::new())),
+            wrote: Arc::clone(&wrote),
+        };
+        acknowledgements.send(bootstrap()).await.expect("bootstrap");
+        let settings = config();
+        let mut session = OutputSession::open(io, spool_of(&root, "execution-1"), settings)
+            .await
+            .expect("session");
+        let (shutdown, mut receiver) = watch::channel(false);
+        let task = tokio::spawn(async move {
+            session
+                .send_with_shutdown(frame(1, false), true, &mut receiver)
+                .await
+        });
+        DeferredRun {
+            _temp: temp,
+            root,
+            acknowledgements,
+            wrote,
+            shutdown,
+            task,
+        }
+    }
+
+    /// #4841: a gathered frame whose ACK comes at once is never written to the
+    /// spool: it reaches the wire first, and nothing is left behind.
+    #[tokio::test]
+    async fn a_deferred_frame_acknowledged_at_once_never_touches_the_spool() {
+        let run = deferred_run().await;
+        run.wrote.notified().await;
+        assert_eq!(
+            spooled_entries(&run.root),
+            0,
+            "on the wire before any write"
+        );
+        run.acknowledgements
+            .send(bound_ack(&frame(1, false)))
+            .await
+            .expect("ack");
+        assert_eq!(run.task.await.expect("task").expect("sent"), 1);
+        assert_eq!(spooled_entries(&run.root), 0);
+    }
+
+    /// Without an ACK after the delay the frame is written to the spool, and
+    /// the ACK that follows retires it.
+    #[tokio::test]
+    async fn a_deferred_frame_is_written_when_its_ack_is_late_and_retired_by_the_ack() {
+        let run = deferred_run().await;
+        run.wrote.notified().await;
+        assert_eq!(spooled_entries(&run.root), 0);
+        tokio::time::sleep(DEFERRED_DURABILITY_AFTER + Duration::from_millis(400)).await;
+        assert_eq!(
+            spooled_entries(&run.root),
+            1,
+            "written once the delay passed"
+        );
+        run.acknowledgements
+            .send(bound_ack(&frame(1, false)))
+            .await
+            .expect("ack");
+        assert_eq!(run.task.await.expect("task").expect("sent"), 1);
+        assert_eq!(spooled_entries(&run.root), 0);
+    }
+
+    /// A stream lost before the ACK leaves the frame in the spool, where a
+    /// reconnect inside the claim replays it, exactly as an immediate write
+    /// would have.
+    #[tokio::test]
+    async fn a_deferred_frame_is_written_when_the_stream_is_lost_before_its_ack() {
+        let DeferredRun {
+            _temp,
+            root,
+            acknowledgements,
+            wrote,
+            shutdown: _shutdown,
+            task,
+        } = deferred_run().await;
+        wrote.notified().await;
+        assert_eq!(spooled_entries(&root), 0);
+        drop(acknowledgements);
+        assert!(task.await.expect("task").is_err());
+        assert_eq!(spooled_entries(&root), 1, "the lost frame is durable");
+    }
+
+    /// A shutdown before the ACK writes the frame too: the ACK may never
+    /// come, and the frame is what a recovery claim would replay.
+    #[tokio::test]
+    async fn a_deferred_frame_is_written_when_the_session_shuts_down_before_its_ack() {
+        let DeferredRun {
+            _temp,
+            root,
+            acknowledgements: _acknowledgements,
+            wrote,
+            shutdown,
+            task,
+        } = deferred_run().await;
+        wrote.notified().await;
+        assert_eq!(spooled_entries(&root), 0);
+        shutdown.send(true).expect("shutdown");
+        assert!(task.await.expect("task").is_err());
+        assert_eq!(spooled_entries(&root), 1, "the frame is durable");
     }
 }

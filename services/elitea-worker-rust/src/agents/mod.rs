@@ -104,6 +104,9 @@ mod session_capacity_pg_tests;
 mod session_counters_pg_tests;
 #[cfg(test)]
 mod session_tests;
+#[cfg(any(test, feature = "stream-merge-bench"))]
+#[doc(hidden)]
+pub mod stream_merge_bench;
 #[cfg(test)]
 mod tool_namespacing_tests;
 

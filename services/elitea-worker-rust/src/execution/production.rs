@@ -318,6 +318,11 @@ impl ProductionAgentRuntime {
         } else {
             None
         };
+        super::delta_batch::DeltaBatching::new(
+            limits.output_delta_flush_millis,
+            limits.output_delta_flush_bytes,
+        )
+        .configure();
         let output_config = OutputGrpcConfig {
             max_queued_frames: limits.output_max_queued_frames,
             max_queued_bytes: limits.output_max_queued_bytes,

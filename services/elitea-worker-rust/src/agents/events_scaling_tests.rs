@@ -36,11 +36,9 @@ fn allowed_moves(tokens: usize) -> usize {
     2 * bytes.ilog2() as usize + 10
 }
 
-/// Expected to fail until #4899 stops copying the whole turn text per delta
-/// (and so is `should_panic`: when the fix lands the test fails and says the
-/// mark must go).
+/// The accumulated text of a turn is appended to in place (#4899): the buffer
+/// moves only when it grows.
 #[test]
-#[should_panic(expected = "copies the text streamed before it")]
 fn the_accumulated_text_is_not_copied_for_every_token() {
     for tokens in [10, 100, 1_000, 10_000] {
         let moves = buffer_moves(tokens);

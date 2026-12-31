@@ -250,6 +250,12 @@ const TOOL_DEFINITION_BYTES_BUCKETS: &[f64] = &[
     262_144.0,
 ];
 
+/// Histogram bounds for the text bytes of one gathered output frame, up to the
+/// largest `output_delta_flush_bytes`.
+const OUTPUT_BATCH_BYTES_BUCKETS: &[f64] = &[
+    16.0, 64.0, 256.0, 512.0, 1_024.0, 2_048.0, 4_096.0, 8_192.0, 16_384.0,
+];
+
 /// The pool label value of the worker's `agentstate` pool.
 pub const AGENTSTATE_POOL: &str = "agentstate";
 
@@ -269,6 +275,9 @@ pub struct WorkerMetrics {
     tool_surface_fallbacks: Vec<Counter>,
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
     pool_acquire_wait: Histogram,
+    output_batches: Counter,
+    output_batch_bytes: Histogram,
+    spool_fsyncs: Counter,
 }
 
 /// Histogram bounds for the time a transaction waits for a pooled connection:
@@ -355,6 +364,40 @@ fn agentstate_pool_gauges(registry: &mut Registry) -> Arc<OnceLock<sqlx::PgPool>
     agentstate_pool
 }
 
+fn thinking_retries_counter(registry: &mut Registry) -> Counter {
+    registry.counter(
+        "elitea_worker_model_thinking_retries_total",
+        "Model requests sent a second time without thinking blocks, because the provider refused the thinking of an earlier answer as bound to a different conversation.",
+        &[],
+        &[],
+    )
+}
+
+/// The series of the streamed text: gathered frames, their text bytes, and the
+/// syncs of the output spool (#4841).
+fn output_series(registry: &mut Registry) -> (Counter, Histogram, Counter) {
+    let batches = registry.counter(
+        "elitea_worker_output_batches_total",
+        "Output frames that carry the streamed text of a model turn, one per gathered batch of deltas (one frame per delta when batching is off).",
+        &[],
+        &[],
+    );
+    let bytes = registry.histogram(
+        "elitea_worker_output_batch_bytes",
+        "Text bytes of each output frame that carries streamed model text.",
+        OUTPUT_BATCH_BYTES_BUCKETS,
+        &[],
+        &[],
+    );
+    let fsyncs = registry.counter(
+        "elitea_worker_spool_fsync_total",
+        "Syncs of the encrypted output spool to disk: a frame file or a directory.",
+        &[],
+        &[],
+    );
+    (batches, bytes, fsyncs)
+}
+
 impl Default for WorkerMetrics {
     fn default() -> Self {
         Self::new()
@@ -437,14 +480,10 @@ impl WorkerMetrics {
                 )
             })
             .collect();
-        let thinking_retries = registry.counter(
-            "elitea_worker_model_thinking_retries_total",
-            "Model requests sent a second time without thinking blocks, because the provider refused the thinking of an earlier answer as bound to a different conversation.",
-            &[],
-            &[],
-        );
+        let thinking_retries = thinking_retries_counter(&mut registry);
         let agentstate_pool = agentstate_pool_gauges(&mut registry);
         let pool_acquire_wait = pool_acquire_wait_histogram(&mut registry);
+        let (output_batches, output_batch_bytes, spool_fsyncs) = output_series(&mut registry);
         Self {
             registry: Arc::new(registry),
             commands_claimed,
@@ -460,7 +499,22 @@ impl WorkerMetrics {
             tool_surface_fallbacks,
             agentstate_pool,
             pool_acquire_wait,
+            output_batches,
+            output_batch_bytes,
+            spool_fsyncs,
         }
+    }
+
+    /// One output frame carrying `text_bytes` of streamed model text went out.
+    pub fn output_batch(&self, text_bytes: usize) {
+        self.output_batches.inc();
+        self.output_batch_bytes
+            .observe(f64::from(u32::try_from(text_bytes).unwrap_or(u32::MAX)));
+    }
+
+    /// The output spool synced a frame file or a directory to disk.
+    pub fn spool_fsync(&self) {
+        self.spool_fsyncs.inc();
     }
 
     /// A transaction of the `agentstate` pool waited `waited` for a free

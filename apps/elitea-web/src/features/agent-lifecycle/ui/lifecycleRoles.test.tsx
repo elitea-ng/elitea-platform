@@ -132,7 +132,7 @@ describe('the dialogs of a version', () => {
 
   it('has the scale in Fork', () => {
     renderWithProviders(
-      <ForkEntityDialog open entityName="Audit Agent" entityType="agent" projects={[]} defaultProjectId={undefined} isForking={false} error={undefined} onClose={vi.fn()} onFork={vi.fn()} />,
+      <ForkEntityDialog open entityName="Audit Agent" entityType="agent" sourceProjectId={undefined} projects={[]} preview={undefined} previewLoading={false} previewFailed={false} onRetryPreview={vi.fn()} isForking={false} error={undefined} onClose={vi.fn()} onFork={vi.fn()} onOpenCopy={vi.fn()} />,
     );
     expect(styleOf(screen.getByTestId('fork-entity-name').parentElement).gap).toBe(spacingStep(1));
   });
