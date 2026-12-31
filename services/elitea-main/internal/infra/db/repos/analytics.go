@@ -232,6 +232,8 @@ func NewAnalyticsRepo(pool *pgxpool.Pool) *AnalyticsRepo {
 //   - healthWindow: every request on every route. The Health tab uses it. The
 //     tab exists to show what failed, and a failure on /llm/v1/models, on
 //     count_tokens or on an unmatched path is a failure an operator must see.
+//     A granted metered admission is the one exception: its settlement is
+//     the operation (meteredAdmitRowsOutOfHealth).
 const requestLogWindow = healthWindow + `
   AND route IN (` + analytics.InferenceRouteSQLList + `)`
 
@@ -244,7 +246,17 @@ const completedCallWindow = requestLogWindow + `
 const healthWindow = `
 WHERE project_id = $1
   AND occurred_at >= $2
-  AND occurred_at < $3`
+  AND occurred_at < $3` + meteredAdmitRowsOutOfHealth
+
+// meteredAdmitRowsOutOfHealth leaves out the admission of a metered tool
+// operation that was granted. Each operation writes two rows, the admission
+// and the settlement, and counting both showed one search as two requests
+// with the gateway's own milliseconds. The settlement is the operation: it
+// carries the provider's time. A REFUSED admission (status 400 or above) is
+// the only row an operation that never ran leaves, so it stays and counts as
+// the error it is.
+const meteredAdmitRowsOutOfHealth = `
+  AND NOT (route = '/llm/v1/metered/admit' AND status < 400)`
 
 // inferenceRouteOnLog is the route predicate for a statement that reads the
 // log under the alias `l`.
