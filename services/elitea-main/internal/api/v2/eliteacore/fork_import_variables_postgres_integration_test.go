@@ -72,7 +72,7 @@ func TestForkedAgentVariablesReachEveryReader(t *testing.T) {
 	pool := newImportLinkPool(t)
 	seedVariableStoreProject(t, pool)
 
-	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool), true), forkBody("api_token"))
+	recorder := forkDo(t, forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), true), forkBody("api_token"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("fork status = %d, want %d, body = %s", recorder.Code, http.StatusCreated, recorder.Body.String())
 	}
@@ -94,7 +94,7 @@ func TestImportedAgentVariablesReachEveryReader(t *testing.T) {
 	pool := newImportLinkPool(t)
 	seedVariableStoreProject(t, pool)
 
-	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool)), []map[string]any{
+	recorder := importLinkDo(t, importLinkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))), []map[string]any{
 		{
 			"entity":      "agents",
 			"import_uuid": "ag-vars",

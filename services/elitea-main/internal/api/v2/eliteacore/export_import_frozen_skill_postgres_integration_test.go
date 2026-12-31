@@ -50,7 +50,7 @@ func TestImportAndForkLandAFrozenSkillCopyOnTheLiveVersion(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := newImportLinkPool(t)
-			handler := eliteacore.NewHandler(pool)
+			handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 			applicationID, sourceSkillID, sourceVersionIDs := seedFrozenRoundTripAgent(t, pool, tc.withDraft)
 
 			document := exportRoundTrip(t, handler, applicationID, http.StatusOK)
@@ -166,7 +166,7 @@ func assertExportMarksTheFrozenCopy(t *testing.T, document map[string]any) {
 // published text back over the edit.
 func TestReimportOfAFrozenCopyKeepsTheEditedBase(t *testing.T) {
 	pool := newImportLinkPool(t)
-	handler := eliteacore.NewHandler(pool)
+	handler := eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true))
 	applicationID, sourceSkillID, _ := seedFrozenRoundTripAgent(t, pool, false)
 	document := exportRoundTrip(t, handler, applicationID, http.StatusOK)
 
