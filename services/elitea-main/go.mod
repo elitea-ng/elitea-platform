@@ -45,8 +45,8 @@ require (
 	github.com/oapi-codegen/runtime v1.10.1
 	github.com/prometheus/common v0.75.0
 	github.com/robfig/cron/v3 v3.0.1
-	github.com/russellhaering/gosaml2 v0.12.0
-	github.com/russellhaering/goxmldsig v1.6.1
+	github.com/russellhaering/gosaml2 v0.13.0
+	github.com/russellhaering/goxmldsig v1.6.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/sony/gobreaker/v2 v2.4.0
 	github.com/stretchr/testify v1.12.1
