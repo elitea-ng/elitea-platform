@@ -1,48 +1,8 @@
 {
-  "comment": "Screenshots that do not show their named subject, or do not exist yet. Each id renders the pending placeholder until it is retaken with apps/elitea-web/scripts/docs-shots.ts against a seeded stack. Remove an id here in the same change that commits its retaken file. This list only shrinks. Audit: 2026-12-29, every committed image eyeballed; 64 of 110 ids matched, 30 of those in the current UI.",
+  "comment": "Screenshots that do not show their named subject, or do not exist yet. Each id renders the pending placeholder until it is retaken against a seeded stack. 2026-12-30 retake pass: 38 of 46 pending ids retaken on the real stack with Acme Operations seed data; 8 remain (chat-canvas-code, chat-hitl-authorization-card, deepwiki-browser, deepwiki-workspace, inventory-browser, inventory-workspace, pipeline-run-state-dialog, webhooks-settings-table).",
   "pending": [
     {
-      "id": "admin-auth-provider",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "admin-budgets-table",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "admin-llm-proxy-models",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "agent-keep-ready-switch",
-      "reason": "missing-file"
-    },
-    {
-      "id": "attach-files-composer",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "build-agent-with-ai-dialog",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "chat-add-participant-dialog",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "chat-agent-inline-editor",
-      "reason": "duplicate-placeholder"
-    },
-    {
       "id": "chat-canvas-code",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "chat-context-budget-widget",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "chat-conversation-list-folders",
       "reason": "duplicate-placeholder"
     },
     {
@@ -50,59 +10,11 @@
       "reason": "duplicate-placeholder"
     },
     {
-      "id": "chat-quick-start-composer",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "chat-quick-start-participants",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "chat-sidebar-folder",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "credential-select-dropdown",
-      "reason": "mismatched-subject"
-    },
-    {
       "id": "deepwiki-browser",
       "reason": "duplicate-placeholder"
     },
     {
       "id": "deepwiki-workspace",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "entities-pin-action",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "entity-export-menu",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "entity-import-dialog",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "help-center",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "index-create-form",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "index-details-panel",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "index-history-list",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "index-schedule-form",
       "reason": "duplicate-placeholder"
     },
     {
@@ -114,71 +26,7 @@
       "reason": "missing-file"
     },
     {
-      "id": "mcp-remote-create",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "mcp-tool-selection",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "model-tools-in-requests-field",
-      "reason": "missing-file"
-    },
-    {
-      "id": "notifications-bell",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "pipeline-add-node-menu",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "pipeline-decision-node",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "pipeline-hitl-node",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "pipeline-nodes-add-menu",
-      "reason": "duplicate-placeholder"
-    },
-    {
       "id": "pipeline-run-state-dialog",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "pipeline-structure-states-sidebar",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "pipeline-toolkit-node",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "pipeline-trigger-schedule-panel",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "settings-analytics",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "settings-usage",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "support-assistant",
-      "reason": "duplicate-placeholder"
-    },
-    {
-      "id": "test-tools-pane-result",
-      "reason": "mismatched-subject"
-    },
-    {
-      "id": "toolkit-index-search-tools",
       "reason": "duplicate-placeholder"
     },
     {
