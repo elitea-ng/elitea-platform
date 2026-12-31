@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "Якщо ввімкнено, оркестратор у чаті може знайти цей набір інструментів і використовувати його інструменти. Якщо вимкнено, жоден чат його не знайде, але він і надалі працює, коли ви прикріплюєте його вручну.",
+  "features.itemDiscoverySwitch.description.version": "Якщо ввімкнено, оркестратор у чаті може знайти цю версію й запустити її. Якщо вимкнено, жоден чат її не знайде, але вона й надалі працює, коли ви прикріплюєте її вручну.",
+  "features.itemDiscoverySwitch.error.forbidden": "У вас немає дозволу змінювати це налаштування.",
+  "features.itemDiscoverySwitch.error.generic": "Не вдалося зберегти налаштування автовиявлення.",
+  "features.itemDiscoverySwitch.error.notFound": "Цього елемента більше не існує.",
+  "features.itemDiscoverySwitch.label": "Автовиявлення",
+  "features.itemDiscoverySwitch.readOnly": "Опубліковану версію змінити не можна. Спочатку скасуйте публікацію.",
+  "features.itemDiscoverySwitch.weakDescription": "Показується лише в пошуку: опис занадто короткий."
+}

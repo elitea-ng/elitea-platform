@@ -41,13 +41,13 @@ interface NotesHarness {
   readonly applyFieldChange: ReturnType<typeof vi.fn>;
 }
 
-function renderNotesPanel(status: string): NotesHarness {
+function renderNotesPanel(status: string, versionExtras: Record<string, unknown> = {}): NotesHarness {
   const applyFieldChange = vi.fn(() => true);
   renderPipelinesRoute(
     <EditPipelineConfigurationPanel
       projectId={'00000009-0000-4000-8001-000000000000'}
       applicationId={'00000042-0000-4000-8001-000000000000'}
-      activeVersion={{ id: '00000007-0000-4000-8001-000000000000', name: 'base', status, instructions: 'nodes: []', meta: { notes: 'stored note' } } as never}
+      activeVersion={{ id: '00000007-0000-4000-8001-000000000000', name: 'base', status, instructions: 'nodes: []', meta: { notes: 'stored note' }, ...versionExtras } as never}
       editor={{
         values: {
           name: 'Notes Pipeline',
@@ -156,5 +156,23 @@ describe('EditPipelineConfigurationPanel', () => {
       expect(positions[i]).toBeGreaterThan(positions[i - 1] as number);
     }
     expect(screen.getByText(/Enable MCP access/i)).toBeInTheDocument();
+  });
+
+  // ADR-0080 (#5029): the Auto-discovery switch sits under the description and shows what the version stores.
+  it('shows the Auto-discovery switch off for a version that is switched out, and read-only once published', async () => {
+    renderNotesPanel('published', { discovery_off: true });
+    const panel = await screen.findByTestId('edit-pipeline-configuration-panel');
+    const toggle = await within(panel).findByRole('switch', { name: 'Auto-discovery' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(within(panel).getByTestId('item-discovery-published')).toBeInTheDocument();
+  });
+
+  it('shows the Auto-discovery switch on for a draft that stores no value, and ready to change', async () => {
+    renderNotesPanel('draft');
+    const panel = await screen.findByTestId('edit-pipeline-configuration-panel');
+    const toggle = await within(panel).findByRole('switch', { name: 'Auto-discovery' });
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeEnabled();
   });
 });

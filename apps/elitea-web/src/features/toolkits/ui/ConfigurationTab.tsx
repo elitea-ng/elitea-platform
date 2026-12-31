@@ -10,6 +10,7 @@ import { ViewRunHistoryButton } from '@/shared/ui/ViewRunHistoryButton';
 import type { UseToolkitEditMutation } from '../api/toolkits';
 import { useToolkitSaveValidation } from '../model/useToolkitSaveValidation';
 import type { SharepointAuthModalRenderers } from '../sharepoint/ui/SharepointOAuthStatus';
+import { DiscoverySlot } from './DiscoverySlot';
 import type { ToolBaseSlots } from './form/ToolBase/ToolBase.types';
 import { ToolkitForm, type ToolkitFormEditDetail } from './form/ToolkitForm/ToolkitForm';
 import type { TestToolPaneProps } from './test-tools/TestToolPane';
@@ -97,6 +98,8 @@ export interface ConfigurationTabSlots {
    */
   readonly renderTestPane?: (props: ToolkitTestPaneRenderProps) => ReactNode;
   readonly renderRunHistory?: (props: ToolkitRunHistoryRenderProps) => ReactNode;
+  /** The Auto-discovery switch under the form (ADR-0080), supplied by the page: this slice may not import its feature. */
+  readonly renderDiscoverySwitch?: () => ReactNode;
   /**
    * The `features/mcps` login/logout modals a SharePoint toolkit's delegated
    * (OAuth) login needs. `features/toolkits` cannot import `features/mcps`
@@ -366,6 +369,7 @@ export function ConfigurationTab({
             toolkitValidation={saveValidation.toolkitValidation}
             slots={formSlots}
           />
+          <DiscoverySlot render={slots.renderDiscoverySwitch} />
         </Grid>
       )}
       <Grid

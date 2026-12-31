@@ -38,7 +38,15 @@ import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createAgent, deleteAgent } from '../../fixtures/api';
+import {
+  API_BASE,
+  AUTOTEST_PREFIX,
+  DEFAULT_PROJECT_ID,
+  createAgent,
+  deleteAgent,
+  readApplicationVersions,
+  readVersion,
+} from '../../fixtures/api';
 import { ensureProjectSelected } from '../../fixtures/project';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { createScratchProject, deleteScratchProject, type ScratchProject } from '../../fixtures/scratchProject';
@@ -228,6 +236,43 @@ test('"Forked from" is a working link, visible on the Agents dashboard card and 
     await expect(forkedLink, 'the table view must show a "Forked from" link').toBeVisible({ timeout: 20_000 });
     await forkedLink.click();
     await expect(page).toHaveURL(new RegExp(`/agents/all/${agent.id}`));
+  } finally {
+    if (copyId !== undefined && target !== undefined) await deleteAgent(request, copyId, target.id);
+    await deleteAgent(request, agent.id);
+    await deleteScratchProject(target);
+  }
+});
+
+/* #4955 / ADR-0080 — the agent editor's GENERAL section has an Auto-discovery switch under the description. It writes through its own route, keeps its value after a reload, and a fork keeps it off. */
+test('the Auto-discovery switch is kept after a reload, and a fork keeps it off', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const name = uniqueName('discoveryoff');
+  const agent = await createAgent(request, name);
+  let target: ScratchProject | undefined;
+  let copyId: string | undefined;
+  try {
+    await openAgentEditor(page, agent.id);
+    const toggle = page.getByTestId('item-discovery-switch');
+    await expect(toggle, 'a new agent is found by Auto-discovery').toBeChecked();
+
+    const written = page.waitForResponse(
+      (response) => response.url().includes('/version_discovery/prompt_lib/') && response.request().method() === 'PUT',
+    );
+    await toggle.click();
+    expect((await written).ok(), 'the switch writes through its own route').toBe(true);
+    expect((await readVersion(request, agent.id, agent.versionId)).meta['discovery_off']).toBe(true);
+
+    await openAgentEditor(page, agent.id);
+    await expect(page.getByTestId('item-discovery-switch'), 'the switch is read back from the server').not.toBeChecked();
+
+    target = await createScratchProject('fork-discovery');
+    const dialog = await openForkDialog(page);
+    expect([201, 207]).toContain(await forkInto(page, dialog, target));
+    copyId = await forkedCopyId(request, target.id, name, agent.id);
+    expect(copyId, 'the fork wrote no second row in the target project').toBeDefined();
+    const copyVersions = await readApplicationVersions(request, copyId ?? '', target.id);
+    const copy = await readVersion(request, copyId ?? '', copyVersions[0]?.id ?? '', target.id);
+    expect(copy.meta['discovery_off'], 'a fork keeps the switch off').toBe(true);
   } finally {
     if (copyId !== undefined && target !== undefined) await deleteAgent(request, copyId, target.id);
     await deleteAgent(request, agent.id);

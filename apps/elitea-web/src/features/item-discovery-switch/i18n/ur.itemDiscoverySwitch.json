@@ -1,0 +1,10 @@
+{
+  "features.itemDiscoverySwitch.description.toolkit": "آن ہونے پر چیٹ کا آرکسٹریٹر اس ٹول کٹ کو تلاش کر کے اس کے ٹولز استعمال کر سکتا ہے۔ آف ہونے پر کوئی چیٹ اسے نہیں ڈھونڈتی، مگر ہاتھ سے منسلک کرنے پر یہ پھر بھی کام کرتا ہے۔",
+  "features.itemDiscoverySwitch.description.version": "آن ہونے پر چیٹ کا آرکسٹریٹر اس ورژن کو تلاش کر کے شروع کر سکتا ہے۔ آف ہونے پر کوئی چیٹ اسے نہیں ڈھونڈتی، مگر ہاتھ سے منسلک کرنے پر یہ پھر بھی کام کرتا ہے۔",
+  "features.itemDiscoverySwitch.error.forbidden": "آپ کو یہ ترتیب تبدیل کرنے کی اجازت نہیں ہے۔",
+  "features.itemDiscoverySwitch.error.generic": "خودکار دریافت کی ترتیب محفوظ نہیں ہو سکی۔",
+  "features.itemDiscoverySwitch.error.notFound": "یہ آئٹم اب موجود نہیں ہے۔",
+  "features.itemDiscoverySwitch.label": "خودکار دریافت",
+  "features.itemDiscoverySwitch.readOnly": "شائع شدہ ورژن تبدیل نہیں کیا جا سکتا۔ پہلے اس کی اشاعت واپس لیں۔",
+  "features.itemDiscoverySwitch.weakDescription": "صرف تلاش سے دکھایا جاتا ہے: وضاحت بہت مختصر ہے۔"
+}
