@@ -4,7 +4,7 @@
 
 Now:
 
-- The pass remembers the last tenant it finished and the next pass starts after it, then wraps around. A pass that visits every tenant clears the memory.
+- The pass remembers the last tenant it finished and the next pass starts after it, then wraps around. A pass that visits every tenant clears the memory, unless a run was refused for lack of capacity: then the next pass starts with the tenant that was refused first, or with the one after it when that tenant already started a run. So the tenants take turns when places become free one by one.
 - When the platform answers "no capacity" for a kind of run (a pipeline run, or a turn on a thread), the pass does not ask again for the other schedules of that kind. Schedules of another kind in the same pass still start. The schedules that were refused or not asked are not stamped and stay due. The pass is tried again after about 5 seconds, spread by plus or minus 20% so that several replicas do not come back in the same second.
 - A schedule whose last answer was a skip that does not clear by itself (its author lost the right to run it, its version is gone, or its mandate is not usable) is looked at after the ones that run, with a budget of its own and a start that moves every minute. Before, a tenant with 256 or more such schedules could use up the pass at every minute while the healthy ones after them never ran.
 - The cursor only chooses the order. It never marks a schedule as run, so a lost cursor only means the next pass starts at the first tenant, as before. No schedule is skipped for good and none runs twice in one slot.

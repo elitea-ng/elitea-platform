@@ -190,8 +190,8 @@ func TestAPassStartsAfterTheTenantTheLastPassFinished(t *testing.T) {
 	}
 }
 
-// The platform answers "no capacity": the pass stops at that run, stamps
-// nothing for it and visits no later tenant; the cursor says where to resume;
+// The platform answers "no capacity": the pass asks for no other run of that
+// kind and stamps nothing; the cursor says where to resume;
 // when capacity returns every schedule runs once, the refused one first.
 func TestACapacityRefusalStopsThePassWithoutAStampAndResumesThere(t *testing.T) {
 	h := newFairHarness(t, 6)
@@ -267,8 +267,8 @@ func TestThePassResumesInTheTenantThatWasRefused(t *testing.T) {
 	if err != nil || first.Dispatched != 2 || !first.CapacityRefused {
 		t.Fatalf("first pass %+v err %v, want 2 dispatched and a capacity stop", first, err)
 	}
-	if got := h.cursor(t); got != "" {
-		t.Fatalf("cursor %q, want none: the pass visited every tenant", got)
+	if got := h.cursor(t); got != h.schemas[1] {
+		t.Fatalf("cursor %q, want %q (the tenant before the refused one)", got, h.schemas[1])
 	}
 	limited.setLeft(100)
 	second, err := handler.RunDueSchedules(ctx, now)
@@ -293,6 +293,34 @@ func TestThePassResumesInTheTenantThatWasRefused(t *testing.T) {
 	}
 	if got := h.cursor(t); got != "" {
 		t.Errorf("cursor %q after a full pass, want none", got)
+	}
+}
+
+// One place becomes free for each pass, and every schedule is due again at each
+// pass: the tenants take turns. The first tenant does not take every place.
+func TestTenantsTakeTurnsWhenOnePlaceIsFreePerPass(t *testing.T) {
+	h := newFairHarness(t, 3)
+	for tenant := 1; tenant <= 3; tenant++ {
+		h.schedule(t, tenant, ownerUserID)
+		h.schedule(t, tenant, ownerUserID)
+	}
+	limited := &limitedStart{inner: h.start}
+	handler := pipelinetriggers.NewPlatformHandler(
+		h.pool, limited, newMemoryVault(), everywhere{}, &recordingRecorder{}, nil, nil, nil,
+	)
+	now := passTime()
+	for pass := 1; pass <= 3; pass++ {
+		limited.setLeft(1)
+		result, err := handler.RunDueSchedules(context.Background(), now)
+		if err != nil || result.Dispatched != 1 || !result.CapacityRefused {
+			t.Fatalf("pass %d: %+v err %v, want one run and a refusal", pass, result, err)
+		}
+		now = now.Add(10 * time.Minute)
+	}
+	for i, project := range h.start.admittedProjects() {
+		if want := objectids.ProjectIDFromTestNumber(int64(i + 1)); project != want {
+			t.Errorf("pass %d started a run of %s, want %s: the tenants take turns", i+1, project, want)
+		}
 	}
 }
 

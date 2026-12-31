@@ -98,6 +98,19 @@ type TickResult struct {
 	deferred int
 	// refusedKinds holds the target kinds the platform refused for capacity.
 	refusedKinds map[string]bool
+	// resumeAfter is the cursor for the next pass when a run was refused for
+	// capacity: the tenant before the first refused one, or the refused tenant
+	// itself when it already started a run in this pass (the others are next).
+	resumeAfter string
+}
+
+// noteFirstRefusal sets resumeAfter for the tenant in which the pass met its
+// first capacity refusal.
+func (r *TickResult) noteFirstRefusal(before, tenant string, startedInTenant bool) {
+	r.resumeAfter = before
+	if startedInTenant {
+		r.resumeAfter = tenant
+	}
 }
 
 // permanentSkip reports whether a schedule's last answer was a skip that stays
@@ -153,7 +166,12 @@ func (h *Handler) RunDueSchedules(ctx context.Context, now time.Time) (TickResul
 		if err := ctx.Err(); err != nil {
 			return result, err // the cursor stays where it was: nothing is skipped for good
 		}
-		if complete := h.runTenantSchedules(ctx, tenant, now, &result); !complete {
+		refusedBefore, dispatchedBefore := result.CapacityRefused, result.Dispatched
+		complete := h.runTenantSchedules(ctx, tenant, now, &result)
+		if result.CapacityRefused && !refusedBefore {
+			result.noteFirstRefusal(finished, tenant.Name, result.Dispatched > dispatchedBefore)
+		}
+		if !complete {
 			stoppedIn = tenant.Name
 			break
 		}

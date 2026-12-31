@@ -53,11 +53,12 @@ func rotateAfter(tenants []scheduleTenant, after string) []scheduleTenant {
 
 // nextScheduleCursor decides where the next pass starts.
 //
-//   - Every tenant was visited: no cursor (the next pass starts at the
-//     beginning).
-//   - A refusal for capacity does not move the cursor: the pass goes on with
-//     the schedules of another kind (schedulerun.go), and what it refused is
-//     due again at the next pass.
+//   - Every tenant was visited and nothing was refused for capacity: no cursor
+//     (the next pass starts at the beginning).
+//   - Every tenant was visited and a run was refused for capacity: where the
+//     first refusal was (TickResult.resumeAfter), so the refused tenant gets the
+//     next free place. Without this the first tenants in name order would take
+//     every place that becomes free.
 //   - The budget ran out: after the last tenant that was finished. When the
 //     budget went before ANY tenant was finished, the first tenant alone has
 //     more due schedules than one pass examines, and starting at it again would
@@ -66,7 +67,7 @@ func rotateAfter(tenants []scheduleTenant, after string) []scheduleTenant {
 func nextScheduleCursor(finished, stoppedIn string, fullVisits int, result *TickResult) string {
 	switch {
 	case !result.Truncated:
-		return ""
+		return result.resumeAfter
 	case fullVisits == 0 && stoppedIn != "":
 		return stoppedIn
 	default:

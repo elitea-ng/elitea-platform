@@ -63,8 +63,8 @@ func TestNextScheduleCursor(t *testing.T) {
 		"budget ran out between tenants":       {finished: "p_3", fullVisits: 3, result: TickResult{Truncated: true}, want: "p_3"},
 		"budget ran out inside a later tenant": {finished: "p_3", stoppedIn: "p_4", fullVisits: 3, result: TickResult{Truncated: true}, want: "p_3"},
 		"the first tenant alone has too many":  {finished: "p_0", stoppedIn: "p_1", fullVisits: 0, result: TickResult{Truncated: true}, want: "p_1"},
-		"capacity refused in a later tenant":   {finished: "p_2", stoppedIn: "p_3", fullVisits: 2, result: TickResult{CapacityRefused: true}, want: ""},
-		"capacity refused, budget ran out":     {finished: "p_5", stoppedIn: "p_6", fullVisits: 0, result: TickResult{CapacityRefused: true, Truncated: true}, want: "p_6"},
+		"capacity refused in a later tenant":   {finished: "p_2", stoppedIn: "p_3", fullVisits: 2, result: TickResult{CapacityRefused: true, resumeAfter: "p_2"}, want: "p_2"},
+		"capacity refused, budget ran out":     {finished: "p_5", stoppedIn: "p_6", fullVisits: 0, result: TickResult{CapacityRefused: true, Truncated: true, resumeAfter: "p_5"}, want: "p_6"},
 	} {
 		if got := nextScheduleCursor(tc.finished, tc.stoppedIn, tc.fullVisits, &tc.result); got != tc.want {
 			t.Errorf("%s: cursor %q, want %q", name, got, tc.want)
