@@ -336,39 +336,23 @@ func (r *AgentExecutionJobsRepository) ListPendingAgentExecutionIDs(ctx context.
 	return ids, nil
 }
 
-// ClaimPendingAgentExecutionIDs is ListPendingAgentExecutionIDs for a publisher
-// that runs next to others: each id it returns is also leased to this caller
-// for the lease, so another replica's call takes different rows (shared 0453).
-// The lease is a hint, never an authority; the publication transaction
-// decides, as before.
-func (r *AgentExecutionJobsRepository) ClaimPendingAgentExecutionIDs(ctx context.Context, limit int, visibilityTimeout, lease time.Duration) ([]string, error) {
-	if limit <= 0 || limit > executionapp.MaxOutboxPublisherBatchSize ||
-		visibilityTimeout < executionapp.MinOutboxVisibilityTimeout ||
-		visibilityTimeout > executionapp.MaxOutboxVisibilityTimeout ||
-		lease < time.Millisecond || lease > visibilityTimeout {
-		return nil, executionapp.ErrInvalidPendingOutboxLimit
+// ClaimAgentExecutionOutbox leases one outbox row to the caller for the lease
+// (shared 0453) and reports whether the caller holds it. The publisher takes
+// it right before it publishes that command, so a lease covers one publish.
+// It is a hint for spreading work between replicas, never an authority: the
+// publication transaction decides, as before.
+func (r *AgentExecutionJobsRepository) ClaimAgentExecutionOutbox(ctx context.Context, outboxID string, lease time.Duration) (bool, error) {
+	if outboxID == "" || lease < time.Millisecond {
+		return false, executionapp.ErrInvalidPendingOutboxLimit
 	}
-	ids, err := sqlcgen.New(r.pool).ClaimPendingAgentExecutionIDs(
-		ctx,
-		sqlcgen.ClaimPendingAgentExecutionIDsParams{
-			StreamName:       r.policy.StreamName,
-			BatchLimit:       int32(limit),
-			VisibilityMillis: visibilityTimeout.Milliseconds(),
-			LeaseMillis:      lease.Milliseconds(),
-		},
-	)
+	rows, err := sqlcgen.New(r.pool).ClaimAgentExecutionOutbox(ctx, sqlcgen.ClaimAgentExecutionOutboxParams{
+		OutboxID:    outboxID,
+		LeaseMillis: lease.Milliseconds(),
+	})
 	if err != nil {
-		return nil, fmt.Errorf("claim pending agent execution outbox: %w", err)
+		return false, fmt.Errorf("claim agent execution outbox: %w", err)
 	}
-	if len(ids) > limit {
-		return nil, executionapp.ErrPendingOutboxBatchLimitExceeded
-	}
-	for _, id := range ids {
-		if id == "" {
-			return nil, errors.New("pending agent execution outbox contains empty identity")
-		}
-	}
-	return ids, nil
+	return rows == 1, nil
 }
 
 // RetireNoAuthorityAgentExecution handles only work that never obtained a

@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -40,7 +41,7 @@ func (a *countingAppender) totals() (commands, attempts int) {
 	return commands, attempts
 }
 
-// unclaimedOutbox hides ClaimPendingAgentExecutionIDs: the publisher then
+// unclaimedOutbox hides ClaimAgentExecutionOutbox: the publisher then
 // lists as it did before the claim existed.
 type unclaimedOutbox struct {
 	agentexecutionapp.PendingOutbox
@@ -216,5 +217,174 @@ func TestPostgresAgentOutboxOnePodDrainRate(t *testing.T) {
 	t.Logf("one pod drained %d commands in %s: %.0f commands per second (the old ceiling was 256)", queued, elapsed.Round(time.Millisecond), float64(queued)/elapsed.Seconds())
 	if commands != queued || attempts != queued {
 		t.Fatalf("broker saw %d commands in %d offers, want %d once each", commands, attempts, queued)
+	}
+}
+
+// slowAppender offers each command to the broker after a delay, and can be
+// told to refuse the first offers.
+type slowAppender struct {
+	delay time.Duration
+	mu    sync.Mutex
+	fail  int
+	calls int
+}
+
+func (a *slowAppender) Append(ctx context.Context, _, deliveryID string, _ []byte) (string, error) {
+	select {
+	case <-time.After(a.delay):
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.calls++
+	if a.fail > 0 {
+		a.fail--
+		return "", errors.New("test broker refused")
+	}
+	return fmt.Sprintf("%s-%d", deliveryID, a.calls), nil
+}
+
+func (a *slowAppender) offers() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.calls
+}
+
+func pendingIDs(t *testing.T, ctx context.Context, r *AgentExecutionJobsRepository) []string {
+	t.Helper()
+	ids, err := r.ListPendingAgentExecutionIDs(ctx, 64, 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+// The lease of one command: the holder keeps the others off it, a holder that
+// dies after its claim holds it only until the lease ends, and a publish that
+// failed is offered again after that, once.
+func TestPostgresAgentOutboxLeaseIsPerCommandAndExpires(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	policy := admissionLimitPolicy(10)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for n := 0; n < 3; n++ {
+		if _, err := submitNumbered(ctx, pool, policy, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(pendingIDs(t, ctx, b)); got != 3 {
+		t.Fatalf("%d commands listed, want 3", got)
+	}
+	const lease = 400 * time.Millisecond
+	held, err := a.ClaimAgentExecutionOutbox(ctx, "outbox-0000", lease)
+	if err != nil || !held {
+		t.Fatalf("first claim: %v %v", held, err)
+	}
+	// The lease covers one command, not the batch: the other two stay listed.
+	if got := pendingIDs(t, ctx, b); len(got) != 2 {
+		t.Fatalf("listed %v while one command is leased, want the other two", got)
+	}
+	if held, _ := b.ClaimAgentExecutionOutbox(ctx, "outbox-0000", lease); held {
+		t.Fatal("a second replica took a leased command")
+	}
+	// Replica A dies here: it never publishes. After the lease B takes it.
+	time.Sleep(lease + 150*time.Millisecond)
+	if got := pendingIDs(t, ctx, b); len(got) != 3 {
+		t.Fatalf("listed %v after the lease ended, want all three", got)
+	}
+	if held, err := b.ClaimAgentExecutionOutbox(ctx, "outbox-0000", lease); err != nil || !held {
+		t.Fatalf("claim after the lease: %v %v", held, err)
+	}
+
+	// A failed publish is retried: the first offer is refused, the row stays
+	// unpublished, and after its lease it is offered again and marked once.
+	broker := &slowAppender{fail: 1}
+	dispatcher, err := agentexecutionapp.NewDispatcher(a, newPostgresAgentProducer(t, policy, &postgresIndexDispatchSigner{keyID: "k"}, broker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := a.ClaimAgentExecutionOutbox(ctx, "outbox-0001", lease); !held {
+		t.Fatal("claim before the failing publish")
+	}
+	if err := dispatcher.Dispatch(ctx, "outbox-0001"); err == nil {
+		t.Fatal("the refused offer did not fail the dispatch")
+	}
+	time.Sleep(lease + 150*time.Millisecond)
+	found := false
+	for _, id := range pendingIDs(t, ctx, a) {
+		found = found || id == "outbox-0001"
+	}
+	if !found {
+		t.Fatal("the failed command is not listed again after its lease")
+	}
+	if err := dispatcher.Dispatch(ctx, "outbox-0001"); err != nil {
+		t.Fatal(err)
+	}
+	var published int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.command_outbox WHERE outbox_id = 'outbox-0001' AND published_at IS NOT NULL`).Scan(&published); err != nil || published != 1 {
+		t.Fatalf("published rows = %d, %v", published, err)
+	}
+}
+
+// A broker slower than the lease: replica A is still offering when its lease
+// ends and replica B takes the command and offers it too. Both offers reach
+// the broker (its duplicate window stores one), and the row is marked
+// published and dispatched once, with no error from either replica.
+func TestPostgresAgentOutboxBrokerSlowerThanTheLeaseStaysOnce(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	policy := admissionLimitPolicy(10)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := submitNumbered(ctx, pool, policy, 0); err != nil {
+		t.Fatal(err)
+	}
+	broker := &slowAppender{delay: 900 * time.Millisecond}
+	signer := &postgresIndexDispatchSigner{keyID: "k"}
+	const lease = 300 * time.Millisecond
+	errs := make(chan error, 2)
+	for replica := 0; replica < 2; replica++ {
+		repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dispatcher, err := agentexecutionapp.NewDispatcher(repository, newPostgresAgentProducer(t, policy, signer, broker))
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			time.Sleep(time.Duration(replica) * (lease + 100*time.Millisecond))
+			held, err := repository.ClaimAgentExecutionOutbox(ctx, "outbox-0000", lease)
+			if err != nil || !held {
+				errs <- fmt.Errorf("replica %d claim: held=%v err=%v", replica, held, err)
+				return
+			}
+			errs <- dispatcher.Dispatch(ctx, "outbox-0000")
+		}()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if broker.offers() != 2 {
+		t.Fatalf("the broker saw %d offers, want 2 (one from each replica)", broker.offers())
+	}
+	var published, dispatched int
+	if err := pool.QueryRow(ctx, `
+SELECT count(*) FILTER (WHERE o.published_at IS NOT NULL), count(*) FILTER (WHERE j.state = 'DISPATCHED')
+FROM elitea_runtime.command_outbox o JOIN elitea_runtime.execution_jobs j ON j.execution_id = o.execution_id AND j.generation = o.generation`).Scan(&published, &dispatched); err != nil {
+		t.Fatal(err)
+	}
+	if published != 1 || dispatched != 1 {
+		t.Fatalf("published %d, dispatched %d, want 1 and 1", published, dispatched)
 	}
 }

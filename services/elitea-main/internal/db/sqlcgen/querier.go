@@ -32,6 +32,11 @@ type Querier interface {
 	// owner's access to project_user_<userID>.
 	CanManageCurrentTracingConfiguration(ctx context.Context, arg CanManageCurrentTracingConfigurationParams) (bool, error)
 	CancelCurrentAgentExecution(ctx context.Context, arg CancelCurrentAgentExecutionParams) (CancelCurrentAgentExecutionRow, error)
+	// Leases one outbox row to the caller for lease_millis (shared 0453): the
+	// publisher takes it right before it publishes that command, so the lease
+	// covers one publish and not a batch. 1 row: the caller holds it; 0: another
+	// replica does. A hint for spreading work, never an authority.
+	ClaimAgentExecutionOutbox(ctx context.Context, arg ClaimAgentExecutionOutboxParams) (int64, error)
 	// The same single-use stamp as MarkArtifactTransferGrantConsumed, taken
 	// BEFORE a single-shot commit touches the grant's final key, and returning
 	// the stamp so a failed commit can hand the grant back
@@ -70,12 +75,6 @@ type Querier interface {
 	// either waiting on the other. The row itself is kept, not deleted, so a late
 	// commit still sees the 409 rather than a 404.
 	ClaimExpiredArtifactTransferGrants(ctx context.Context, arg ClaimExpiredArtifactTransferGrantsParams) ([]ClaimExpiredArtifactTransferGrantsRow, error)
-	// The same selection as ListPendingAgentExecutionIDs, taking each row it
-	// returns for lease_millis so another replica's listing skips it (shared 0453).
-	// The locking step repeats the free test: a row another replica claimed and
-	// committed after this statement began is rechecked against its new version
-	// and left alone.
-	ClaimPendingAgentExecutionIDs(ctx context.Context, arg ClaimPendingAgentExecutionIDsParams) ([]string, error)
 	ClaimPendingIndexMetaInitializations(ctx context.Context, arg ClaimPendingIndexMetaInitializationsParams) ([]ClaimPendingIndexMetaInitializationsRow, error)
 	ClaimScheduledJobCursor(ctx context.Context, arg ClaimScheduledJobCursorParams) (int64, error)
 	ClaimScheduledOccurrence(ctx context.Context, arg ClaimScheduledOccurrenceParams) (int64, error)

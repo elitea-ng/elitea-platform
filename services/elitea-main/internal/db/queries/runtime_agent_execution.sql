@@ -435,6 +435,7 @@ FROM (
         WHERE o.stream_name = sqlc.arg(stream_name)::text
           AND o.published_at IS NULL
           AND o.retired_at IS NULL
+          AND (o.claimed_until IS NULL OR o.claimed_until <= statement_timestamp())
           AND o.authority_granted_at IS NULL
           AND o.deadline > statement_timestamp()
           AND j.state = 'PENDING'
@@ -459,6 +460,7 @@ FROM (
         WHERE o.stream_name = sqlc.arg(stream_name)::text
           AND o.published_at IS NOT NULL
           AND o.retired_at IS NULL
+          AND (o.claimed_until IS NULL OR o.claimed_until <= statement_timestamp())
           AND o.authority_granted_at IS NULL
           AND o.deadline > statement_timestamp()
           AND COALESCE(o.last_visibility_at, o.published_at)
@@ -478,90 +480,16 @@ FROM (
 ORDER BY candidate.visibility_order, candidate.outbox_id
 LIMIT sqlc.arg(batch_limit)::integer;
 
--- name: ClaimPendingAgentExecutionIDs :many
--- The same selection as ListPendingAgentExecutionIDs, taking each row it
--- returns for lease_millis so another replica's listing skips it (shared 0453).
--- The locking step repeats the free test: a row another replica claimed and
--- committed after this statement began is rechecked against its new version
--- and left alone.
-WITH candidate AS (
-SELECT candidate.outbox_id, candidate.visibility_order
-FROM (
-    (
-        SELECT o.outbox_id, o.created_at AS visibility_order
-        FROM elitea_runtime.command_outbox AS o
-        JOIN elitea_runtime.execution_jobs AS j
-          ON j.execution_id = o.execution_id AND j.generation = o.generation
-        JOIN elitea_runtime.agent_execution_jobs AS a
-          ON a.execution_id = j.execution_id AND a.generation = j.generation
-        WHERE o.stream_name = sqlc.arg(stream_name)::text
-          AND o.published_at IS NULL
-          AND o.retired_at IS NULL
-          AND (o.claimed_until IS NULL OR o.claimed_until <= statement_timestamp())
-          AND o.authority_granted_at IS NULL
-          AND o.deadline > statement_timestamp()
-          AND j.state = 'PENDING'
-          AND j.desired_state = 'RUNNING'
-          AND j.capability_id IN (
-              'agent.execute.application.v1',
-              'agent.execute.adhoc.v1'
-          )
-          AND j.generation = 1
-        ORDER BY o.created_at, o.outbox_id
-        LIMIT sqlc.arg(batch_limit)::integer
-    )
-    UNION ALL
-    (
-        SELECT o.outbox_id,
-               COALESCE(o.last_visibility_at, o.published_at) AS visibility_order
-        FROM elitea_runtime.command_outbox AS o
-        JOIN elitea_runtime.execution_jobs AS j
-          ON j.execution_id = o.execution_id AND j.generation = o.generation
-        JOIN elitea_runtime.agent_execution_jobs AS a
-          ON a.execution_id = j.execution_id AND a.generation = j.generation
-        WHERE o.stream_name = sqlc.arg(stream_name)::text
-          AND o.published_at IS NOT NULL
-          AND o.retired_at IS NULL
-          AND (o.claimed_until IS NULL OR o.claimed_until <= statement_timestamp())
-          AND o.authority_granted_at IS NULL
-          AND o.deadline > statement_timestamp()
-          AND COALESCE(o.last_visibility_at, o.published_at)
-              <= statement_timestamp()
-                 - (sqlc.arg(visibility_millis)::bigint * interval '1 millisecond')
-          AND j.state IN ('PENDING', 'DISPATCHED')
-          AND j.desired_state = 'RUNNING'
-          AND j.capability_id IN (
-              'agent.execute.application.v1',
-              'agent.execute.adhoc.v1'
-          )
-          AND j.generation = 1
-        ORDER BY COALESCE(o.last_visibility_at, o.published_at), o.outbox_id
-        LIMIT sqlc.arg(batch_limit)::integer
-    )
-) AS candidate
-ORDER BY candidate.visibility_order, candidate.outbox_id
-LIMIT sqlc.arg(batch_limit)::integer
-),
-locked AS (
-    SELECT o.outbox_id
-    FROM elitea_runtime.command_outbox AS o
-    WHERE o.outbox_id IN (SELECT c.outbox_id FROM candidate AS c)
-      AND (o.claimed_until IS NULL OR o.claimed_until <= statement_timestamp())
-    ORDER BY o.outbox_id
-    FOR UPDATE SKIP LOCKED
-),
-claimed AS (
-    UPDATE elitea_runtime.command_outbox AS o
-    SET claimed_until = statement_timestamp()
-        + (sqlc.arg(lease_millis)::bigint * interval '1 millisecond')
-    FROM locked
-    WHERE o.outbox_id = locked.outbox_id
-    RETURNING o.outbox_id
-)
-SELECT candidate.outbox_id
-FROM candidate
-JOIN claimed ON claimed.outbox_id = candidate.outbox_id
-ORDER BY candidate.visibility_order, candidate.outbox_id;
+-- name: ClaimAgentExecutionOutbox :execrows
+-- Leases one outbox row to the caller for lease_millis (shared 0453): the
+-- publisher takes it right before it publishes that command, so the lease
+-- covers one publish and not a batch. 1 row: the caller holds it; 0: another
+-- replica does. A hint for spreading work, never an authority.
+UPDATE elitea_runtime.command_outbox
+SET claimed_until = statement_timestamp()
+    + (sqlc.arg(lease_millis)::bigint * interval '1 millisecond')
+WHERE outbox_id = sqlc.arg(outbox_id)::text
+  AND (claimed_until IS NULL OR claimed_until <= statement_timestamp());
 
 -- name: LockCancelledNoAuthorityAgentExecutions :many
 SELECT o.outbox_id,

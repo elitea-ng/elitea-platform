@@ -2,10 +2,10 @@
 -- command (ADR-0074 S4a, issue 4839).
 --
 --   elitea_runtime.command_outbox.claimed_until
---                             set by the agent publisher's selection to a few
---                             seconds ahead when it takes a row for a publish
---                             attempt, so a second Main replica that lists
---                             the same moment takes other rows. NULL, or a time
+--                             set by the agent publisher to a few seconds
+--                             ahead right before it publishes that one command,
+--                             so a second Main replica that lists the same
+--                             moment leaves it to the first. NULL, or a time
 --                             in the past, means free. It is a hint for
 --                             spreading work, never an authority: a row is
 --                             still published at least once and marked at most
