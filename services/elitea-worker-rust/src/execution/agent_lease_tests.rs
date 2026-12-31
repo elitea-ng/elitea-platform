@@ -1594,7 +1594,16 @@ async fn the_waits_between_tries_double_up_to_the_cap() {
         .await
         .expect("the seventh try is answered");
     FIXED_JITTER.set(None);
-    let times = state.renew_times.lock().expect("renew times").clone();
+    // The tries of this poll: six failures and the answer. (The periodic tick
+    // that fell due meanwhile polls once more at once; it is not one of them.)
+    let times: Vec<_> = state
+        .renew_times
+        .lock()
+        .expect("renew times")
+        .iter()
+        .copied()
+        .take(7)
+        .collect();
     let gaps: Vec<Duration> = times.windows(2).map(|pair| pair[1] - pair[0]).collect();
     assert_eq!(
         gaps,
