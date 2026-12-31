@@ -82,6 +82,10 @@ Before the provider call, the gateway estimates the cost (the requested count ti
 
 The request log records an image row with the kind `image`, the number of images returned, the size, the quality and the pricing source (`token`, `catalog_per_image` or `fallback_estimate`).
 
+### Refusals by the model provider
+
+A provider can refuse a call for its own quota or billing. The gateway answers it with HTTP 402, the type `budget_exceeded` and the code `insufficient_quota`, and now also `error.scope: "provider"`. The scopes `project` and `member` stay for the budgets set on this page. The provider's own text is never forwarded. A call refused with the scope `provider` is not a budget of this platform, so raising a budget does not help: check the account at the provider.
+
 ## Author LLM governance rules
 
 Open **Model limits and rules**. Each row is a scoped rule the gateway reads and enforces on the `/llm` path: budgets, rate limits, model and MCP server allowlists, credential rate policy, and CEL-based routing rules.
