@@ -3,6 +3,9 @@ output: internal/api/generated/api.gen.go
 generate:
   chi-server: true
   models: true
-  embedded-spec: true
+  # The server embeds v2.yaml itself (embed.go). A second, compressed copy in
+  # api.gen.go would change in full with every edit of v2.yaml, so two branches
+  # that change the contract would always conflict.
+  embedded-spec: false
 output-options:
   skip-prune: true

@@ -3696,6 +3696,19 @@
       ]
     },
     {
+      "$comment": "WRITE. The file of a chat export becomes a new private chat of the caller, written in one transaction.",
+      "id": "conversation.import",
+      "method": "POST",
+      "path": "/elitea_core/conversation_import/prompt_lib/{project_id}",
+      "operationId": "importConversation",
+      "source": "generated",
+      "responseSchema": "ConversationSummary",
+      "fixture": null,
+      "usedBy": [
+        "features/chat-conversation-list"
+      ]
+    },
+    {
       "id": "conversation.read",
       "method": "PUT",
       "path": "/elitea_core/conversation_read/prompt_lib/{project_id}/{conversation_id}",

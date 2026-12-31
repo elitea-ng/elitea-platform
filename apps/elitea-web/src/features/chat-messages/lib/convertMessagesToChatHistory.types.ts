@@ -150,6 +150,8 @@ export interface ChatMessage {
   readonly externalWaitResumes?: readonly ExternalWaitResume[] | undefined;
   /** Persisted `meta.step_limit_reached`: the answer stopped at its step limit in an unattended run. Live answers carry it in `responseMetadata`. */
   readonly stepLimitReached?: boolean | undefined;
+  /** Persisted `meta.step_limit_answered` (#4929): the answer was asked for in the run's last permitted step. Live answers carry it in `responseMetadata`. */
+  readonly stepLimitAnswered?: boolean | undefined;
   /** Persisted `meta.local_work.ran_outside_sandbox` (ADR-0061): the answer's Local work turn ran a command outside the sandbox. */
   readonly ranOutsideSandbox?: boolean | undefined;
   /** Persisted `meta.local_work.full_auto` (ADR-0061 amendment of 2026-11-26): the answer's Local work turn ran in Full auto. */

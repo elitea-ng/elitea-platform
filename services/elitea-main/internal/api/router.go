@@ -5757,6 +5757,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						Get("/conversations/prompt_lib/{projectID}", convHandler.List)
 					r.With(projectPermission("models.chat.conversations.create")).
 						Post("/conversations/prompt_lib/{projectID}", convHandler.Create)
+					// Chat import (#4834): the file of a chat export becomes a new private
+					// chat of the caller, written in one transaction. It creates a
+					// conversation, so it needs the create permission and nothing else; the
+					// file chooses no author, id or permission (conversations/import.go).
+					r.With(projectPermission("models.chat.conversations.create")).
+						Post("/conversation_import/prompt_lib/{projectID}", convHandler.Import)
 					r.With(requireConversationRead).
 						Get("/conversation/prompt_lib/{projectID}/{conversationID}", convHandler.Get)
 					r.With(projectPermission("models.chat.conversation.update")).
