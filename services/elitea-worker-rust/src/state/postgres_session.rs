@@ -244,21 +244,24 @@ pub(crate) struct ActiveSeed {
 }
 
 /// Test-only: skip the stored-totals fast path of `ensure_event_capacity`, so
-/// a measurement can time the exact classification alone.
+/// a measurement can time the exact classification alone. The flag belongs to
+/// the thread of the test that set it (a test runs on its own thread), so a
+/// test that turns it off never changes what a test running beside it sees.
 #[cfg(test)]
-static CAPACITY_FAST_PATH_OFF: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    static CAPACITY_FAST_PATH_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 #[cfg(test)]
 fn capacity_fast_path_disabled() -> bool {
-    CAPACITY_FAST_PATH_OFF.load(std::sync::atomic::Ordering::Relaxed)
+    CAPACITY_FAST_PATH_OFF.get()
 }
 
 /// Test-only: turn the capacity fast path off until the guard drops, which
 /// restores the flag it found.
 #[cfg(test)]
 pub(crate) fn disable_capacity_fast_path() -> CapacityFastPathOff {
-    CapacityFastPathOff(CAPACITY_FAST_PATH_OFF.swap(true, std::sync::atomic::Ordering::Relaxed))
+    CapacityFastPathOff(CAPACITY_FAST_PATH_OFF.replace(true))
 }
 
 #[cfg(test)]
@@ -267,7 +270,7 @@ pub(crate) struct CapacityFastPathOff(bool);
 #[cfg(test)]
 impl Drop for CapacityFastPathOff {
     fn drop(&mut self) {
-        CAPACITY_FAST_PATH_OFF.store(self.0, std::sync::atomic::Ordering::Relaxed);
+        CAPACITY_FAST_PATH_OFF.set(self.0);
     }
 }
 
