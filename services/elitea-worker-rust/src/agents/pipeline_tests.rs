@@ -57,6 +57,8 @@ mod effect_pg_tests;
 mod fanout_effect_pg_tests;
 #[path = "pipeline_scope_tests.rs"]
 mod model_scope_tests;
+#[path = "ordinary_orch_fanout_pg_tests.rs"]
+mod ordinary_orch_fanout_pg_tests;
 #[path = "pipeline_output_contract_tests.rs"]
 mod output_contract_tests;
 #[path = "pipeline_restart_pg_tests.rs"]
@@ -5846,4 +5848,166 @@ fn a_pipeline_follows_the_send_all_setting_of_its_model() {
             Some(send_all)
         );
     }
+}
+
+#[test]
+fn unowned_guarded_interrupt_kinds_checks_colliding_and_discovery_mcp_tools() {
+    use elitea_agent_runtime::toolkits::{
+        DelegatedAuthorizationCatalog, DelegatedAuthorizationRequirement,
+    };
+
+    let mut request = mcp_pipeline_request("release intelligence", &["shared_tool"], "shared_tool");
+    let version = request
+        .payload
+        .application
+        .get_mut("version_details")
+        .and_then(Value::as_object_mut)
+        .expect("version");
+    version.insert(
+        "instructions".to_owned(),
+        json!(
+            "state:\n  records: str\n  messages: list\n  gathered: list\n  note: str\nentry_point: fan\nnodes:\n  - id: fan\n    type: parallel\n    branches:\n      - id: b1\n        node: t1\n      - id: b2\n        node: noop\n    max_concurrency: 2\n    wait: all\n    output: [gathered]\n    transition: END\n  - id: t1\n    type: llm\n    output: [records, messages]\n    tool_names:\n      \"release intelligence\": [\"shared_tool\"]\n  - id: noop\n    type: llm\n    output: [note]\n"
+        ),
+    );
+    let admitted = authorized(&request)
+        .admit_pipeline()
+        .expect("pipeline admission");
+
+    let mut colliding = DelegatedAuthorizationCatalog::default();
+    let req_a = DelegatedAuthorizationRequirement::new(
+        "release intelligence".to_owned(),
+        "mcp".to_owned(),
+        "https://mcp.example.invalid/v1/mcp".to_owned(),
+        None,
+        None,
+    )
+    .expect("req_a");
+    let req_b = DelegatedAuthorizationRequirement::new(
+        "mcp_b".to_owned(),
+        "mcp".to_owned(),
+        "https://b.example.invalid/mcp".to_owned(),
+        None,
+        None,
+    )
+    .expect("req_b");
+    colliding.insert("shared_tool", req_a).expect("insert a");
+    colliding.insert("shared_tool", req_b).expect("insert b");
+
+    let kinds = super::pipeline::unowned_guarded_interrupt_kinds(admitted.profile(), &colliding);
+    assert!(
+        kinds.contains("MCP authorization"),
+        "colliding MCP tool with unowned alias must stay unowned: {kinds:?}"
+    );
+
+    // Discovery-only MCP requirement with no matching fan-out node stays unowned.
+    let mut discovery_only = DelegatedAuthorizationCatalog::default();
+    discovery_only
+        .insert_discovery_requirement(
+            DelegatedAuthorizationRequirement::new(
+                "mcp_unowned_disc".to_owned(),
+                "mcp".to_owned(),
+                "https://disc.example.invalid/mcp".to_owned(),
+                None,
+                None,
+            )
+            .expect("disc req"),
+        )
+        .expect("insert discovery");
+    let disc_kinds =
+        super::pipeline::unowned_guarded_interrupt_kinds(admitted.profile(), &discovery_only);
+    assert!(
+        disc_kinds.contains("MCP authorization"),
+        "unowned discovery MCP requirement must stay unowned: {disc_kinds:?}"
+    );
+}
+
+#[test]
+fn unowned_guarded_interrupt_kinds_checks_ask_user_and_sensitive_tools() {
+    use elitea_agent_runtime::toolkits::DelegatedAuthorizationCatalog;
+
+    // Unowned ask_user node outside parallel inserts "clarifying questions" when ask_user is enabled.
+    let unowned_ask = ask_user_llm_pipeline_request();
+    let ask_admitted = authorized(&unowned_ask)
+        .admit_pipeline()
+        .expect("ask admission");
+    let ask_kinds = super::pipeline::unowned_guarded_interrupt_kinds(
+        ask_admitted.profile(),
+        &DelegatedAuthorizationCatalog::default(),
+    );
+    assert!(
+        ask_kinds.contains("clarifying questions"),
+        "unowned ask_user must be flagged: {ask_kinds:?}"
+    );
+
+    // Fan-out-only ask_user node inside parallel does NOT flag "clarifying questions".
+    let mut owned_ask = ask_user_llm_pipeline_request();
+    let version = owned_ask
+        .payload
+        .application
+        .get_mut("version_details")
+        .and_then(Value::as_object_mut)
+        .expect("version");
+    version.insert(
+        "instructions".to_owned(),
+        json!(
+            "state:\n  answer: str\n  messages: list\n  gathered: list\n  note: str\nentry_point: fan\nnodes:\n  - id: fan\n    type: parallel\n    branches:\n      - id: b1\n        node: ask\n      - id: b2\n        node: noop\n    max_concurrency: 2\n    wait: all\n    output: [gathered]\n    transition: END\n  - id: ask\n    type: llm\n    output: [answer, messages]\n    tool_names:\n      ask_user: [\"ask_user\"]\n  - id: noop\n    type: llm\n    output: [note]\n"
+        ),
+    );
+    let owned_ask_admitted = authorized(&owned_ask)
+        .admit_pipeline()
+        .expect("owned ask admission");
+    let owned_ask_kinds = super::pipeline::unowned_guarded_interrupt_kinds(
+        owned_ask_admitted.profile(),
+        &DelegatedAuthorizationCatalog::default(),
+    );
+    assert!(
+        !owned_ask_kinds.contains("clarifying questions"),
+        "fan-out-only ask_user must not be flagged unowned: {owned_ask_kinds:?}"
+    );
+
+    // Unowned sensitive tool outside parallel flags "sensitive tool approval"; fan-out-only does not.
+    let sensitive = runtime_tool_policy(&json!({
+        "toolkit_security": {
+            "sensitive_tools": {"gitlab_org": ["get_issues"]}
+        }
+    }));
+    let sens_unowned =
+        toolkit_pipeline_request("release_repository", &["get_issues"], "get_issues");
+    let sens_unowned_admitted = authorized(&sens_unowned)
+        .admit_pipeline_with_policy(&sensitive)
+        .expect("sens unowned admission");
+    let sens_unowned_kinds = super::pipeline::unowned_guarded_interrupt_kinds(
+        sens_unowned_admitted.profile(),
+        &DelegatedAuthorizationCatalog::default(),
+    );
+    assert!(
+        sens_unowned_kinds.contains("sensitive tool approval"),
+        "unowned sensitive tool must be flagged: {sens_unowned_kinds:?}"
+    );
+
+    let mut sens_owned =
+        toolkit_pipeline_request("release_repository", &["get_issues"], "get_issues");
+    let version = sens_owned
+        .payload
+        .application
+        .get_mut("version_details")
+        .and_then(Value::as_object_mut)
+        .expect("version");
+    version.insert(
+        "instructions".to_owned(),
+        json!(
+            "state:\n  records: dict\n  messages: list\n  gathered: list\n  note: str\nentry_point: fan\nnodes:\n  - id: fan\n    type: parallel\n    branches:\n      - id: b1\n        node: t1\n      - id: b2\n        node: noop\n    max_concurrency: 2\n    wait: all\n    output: [gathered]\n    transition: END\n  - id: t1\n    type: toolkit\n    toolkit_name: \"release_repository\"\n    tool: \"get_issues\"\n    input_mapping:\n      repository: {type: fixed, value: group/project}\n    output: [records, messages]\n  - id: noop\n    type: llm\n    output: [note]\n"
+        ),
+    );
+    let sens_owned_admitted = authorized(&sens_owned)
+        .admit_pipeline_with_policy(&sensitive)
+        .expect("sens owned admission");
+    let sens_owned_kinds = super::pipeline::unowned_guarded_interrupt_kinds(
+        sens_owned_admitted.profile(),
+        &DelegatedAuthorizationCatalog::default(),
+    );
+    assert!(
+        !sens_owned_kinds.contains("sensitive tool approval"),
+        "fan-out-only sensitive tool must not be flagged unowned: {sens_owned_kinds:?}"
+    );
 }

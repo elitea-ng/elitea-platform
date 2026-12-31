@@ -480,21 +480,22 @@ func (s *Server) AdmitDelegatedLaunch(
 	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + projectID.String() + "/admit_launch"
 	var dto struct {
-		Admitted              bool               `json:"admitted"`
-		RefusalCode           string             `json:"refusal_code"`
-		RefusalMessage        string             `json:"refusal_message"`
-		ApplicationID         objectids.ObjectID `json:"application_id,omitzero"`
-		VersionID             objectids.ObjectID `json:"version_id,omitzero"`
-		Kind                  string             `json:"kind"`
-		Name                  string             `json:"name"`
-		FrozenApplicationJSON json.RawMessage    `json:"frozen_application_json"`
-		GrantJSON             json.RawMessage    `json:"grant_json"`
-		RequiredToolkitTypes  []string           `json:"required_toolkit_types"`
-		RequiredDataClasses   []string           `json:"required_data_classes"`
-		LaunchID              string             `json:"launch_id"`
-		LaunchDigestSHA256    string             `json:"launch_digest_sha256"`
-		DefinitionSHA256      string             `json:"definition_sha256"`
-		AdmittedDepth         uint32             `json:"admitted_depth"`
+		Admitted               bool               `json:"admitted"`
+		RefusalCode            string             `json:"refusal_code"`
+		RefusalMessage         string             `json:"refusal_message"`
+		ApplicationID          objectids.ObjectID `json:"application_id,omitzero"`
+		VersionID              objectids.ObjectID `json:"version_id,omitzero"`
+		Kind                   string             `json:"kind"`
+		Name                   string             `json:"name"`
+		FrozenApplicationJSON  json.RawMessage    `json:"frozen_application_json"`
+		GrantJSON              json.RawMessage    `json:"grant_json"`
+		RequiredToolkitTypes   []string           `json:"required_toolkit_types"`
+		RequiredDataClasses    []string           `json:"required_data_classes"`
+		LaunchID               string             `json:"launch_id"`
+		LaunchDigestSHA256     string             `json:"launch_digest_sha256"`
+		DefinitionSHA256       string             `json:"definition_sha256"`
+		AdmittedDepth          uint32             `json:"admitted_depth"`
+		DurableThreadSupported bool               `json:"durable_thread_supported"`
 	}
 	payload := map[string]any{
 		"parent_execution_id": request.GetParentExecutionId(),
@@ -530,21 +531,22 @@ func (s *Server) AdmitDelegatedLaunch(
 		return nil, err
 	}
 	return &runtimev1.AdmitDelegatedLaunchResponseV1{
-		Admitted:              dto.Admitted,
-		RefusalCode:           dto.RefusalCode,
-		RefusalMessage:        dto.RefusalMessage,
-		ApplicationId:         idText(dto.ApplicationID),
-		VersionId:             idText(dto.VersionID),
-		Kind:                  dto.Kind,
-		Name:                  dto.Name,
-		FrozenApplicationJson: nonNullJSONBytes(dto.FrozenApplicationJSON),
-		GrantJson:             nonNullJSONBytes(dto.GrantJSON),
-		RequiredToolkitTypes:  dto.RequiredToolkitTypes,
-		RequiredDataClasses:   dto.RequiredDataClasses,
-		LaunchId:              dto.LaunchID,
-		LaunchDigestSha256:    dto.LaunchDigestSHA256,
-		DefinitionSha256:      dto.DefinitionSHA256,
-		AdmittedDepth:         dto.AdmittedDepth,
+		Admitted:               dto.Admitted,
+		RefusalCode:            dto.RefusalCode,
+		RefusalMessage:         dto.RefusalMessage,
+		ApplicationId:          idText(dto.ApplicationID),
+		VersionId:              idText(dto.VersionID),
+		Kind:                   dto.Kind,
+		Name:                   dto.Name,
+		FrozenApplicationJson:  nonNullJSONBytes(dto.FrozenApplicationJSON),
+		GrantJson:              nonNullJSONBytes(dto.GrantJSON),
+		RequiredToolkitTypes:   dto.RequiredToolkitTypes,
+		RequiredDataClasses:    dto.RequiredDataClasses,
+		LaunchId:               dto.LaunchID,
+		LaunchDigestSha256:     dto.LaunchDigestSHA256,
+		DefinitionSha256:       dto.DefinitionSHA256,
+		AdmittedDepth:          dto.AdmittedDepth,
+		DurableThreadSupported: dto.DurableThreadSupported,
 	}, nil
 }
 

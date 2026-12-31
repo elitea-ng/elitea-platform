@@ -103,6 +103,8 @@ fn call_key(invocation: Option<&str>, agent: &str, call_id: &str) -> CallKey {
 struct TurnHoldState {
     /// Invocations whose current model turn reached a nested pause.
     held: HashSet<String>,
+    /// Invocations whose current model turn reached a `FANOUT_PARKED_SCHEMA` pause.
+    fanout_parked: HashSet<String>,
     /// Child invocations that use invocation-scoped keys and must never fall
     /// back to root-scoped (`None`) entries.
     scoped_invocations: HashSet<String>,
@@ -140,6 +142,17 @@ impl TurnHold {
         self.lock().held.contains(invocation_id)
     }
 
+    pub(crate) fn mark_fanout_parked(&self, invocation_id: &str) {
+        let mut state = self.lock();
+        state.fanout_parked.insert(invocation_id.to_owned());
+        state.held.insert(invocation_id.to_owned());
+    }
+
+    #[must_use]
+    pub(crate) fn is_fanout_parked(&self, invocation_id: &str) -> bool {
+        self.lock().fanout_parked.contains(invocation_id)
+    }
+
     /// Mark the root parent mixed (see [`Self::is_mixed_root`]).
     pub(crate) fn mark_mixed_root(&self) {
         self.mixed_root
@@ -166,6 +179,7 @@ impl TurnHold {
     pub(crate) fn clear_invocation(&self, invocation_id: &str) {
         let mut state = self.lock();
         state.held.remove(invocation_id);
+        state.fanout_parked.remove(invocation_id);
         state.scoped_invocations.remove(invocation_id);
         state
             .plans
@@ -328,14 +342,19 @@ impl TurnHold {
             })
     }
 
-    /// Wrap a parent's agents toolset: a call that answers a nested pause
-    /// holds the rest of the parent's turn.
+    /// Wrap the parent's agents toolset, optionally holding later application
+    /// calls on any pause (`hold_on_any_pause == true` for fan-out-capable
+    /// parents whose turns run sequentially).
     #[must_use]
-    pub(crate) fn hold_on_pause(&self, inner: Arc<dyn Toolset>) -> Arc<dyn Toolset> {
+    pub(crate) fn hold_applications(
+        &self,
+        inner: Arc<dyn Toolset>,
+        hold_on_any_pause: bool,
+    ) -> Arc<dyn Toolset> {
         Arc::new(HoldToolset {
             inner,
             hold: self.clone(),
-            role: HoldRole::Applications,
+            role: HoldRole::Applications { hold_on_any_pause },
         })
     }
 
@@ -363,19 +382,20 @@ impl TurnHold {
         })
     }
 
-    /// Wrap a parent's bound toolsets: `applications` names its agents
-    /// toolset, every other toolset is an effect toolset.
+    /// Wrap a parent's bound toolsets, holding subsequent application calls on
+    /// legacy pauses as well when `hold_on_any_pause` is true.
     #[must_use]
-    pub(crate) fn wrap_parent(
+    pub(crate) fn wrap_parent_with_fanout_hold(
         &self,
         toolsets: Vec<Arc<dyn Toolset>>,
         applications: &str,
+        hold_on_any_pause: bool,
     ) -> Vec<Arc<dyn Toolset>> {
         toolsets
             .into_iter()
             .map(|toolset| {
                 if toolset.name() == applications {
-                    self.hold_on_pause(toolset)
+                    self.hold_applications(toolset, hold_on_any_pause)
                 } else {
                     self.hold_effects(toolset)
                 }
@@ -454,7 +474,7 @@ pub(crate) fn may_have_started_result(tool_name: &str) -> Value {
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum HoldRole {
-    Applications,
+    Applications { hold_on_any_pause: bool },
     Effects,
     Orchestrator,
 }
@@ -543,7 +563,10 @@ impl Tool for HoldTool {
         arguments: Value,
     ) -> adk_rust::Result<Value> {
         match self.role {
-            HoldRole::Applications => self.execute_application(context, arguments).await,
+            HoldRole::Applications { hold_on_any_pause } => {
+                self.execute_application(context, arguments, hold_on_any_pause)
+                    .await
+            }
             HoldRole::Orchestrator
                 if self.inner.name() == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME =>
             {
@@ -561,16 +584,70 @@ impl HoldTool {
         &self,
         context: Arc<dyn ToolContext>,
         arguments: Value,
+        hold_on_any_pause: bool,
     ) -> adk_rust::Result<Value> {
         let invocation_id = context.invocation_id().to_owned();
+        if self.hold.is_fanout_parked(&invocation_id)
+            || (hold_on_any_pause && self.hold.is_held(&invocation_id))
+        {
+            tracing::info!(
+                event = "mixed_parent_call_held",
+                "a nested child paused; the parent's later application call waits for the resume"
+            );
+            return Ok(held_call_result());
+        }
         let call_id = context.function_call_id().to_owned();
         let agent = context.agent_name().to_owned();
         // An earlier attempt of this answer finished this child: serve it.
         if let Some(result) = self.hold.take_served(&invocation_id, &agent, &call_id) {
             return Ok(result);
         }
+        if let Some(installed) = self.hold.take(&invocation_id, &agent, &call_id) {
+            if installed.call.tool_name != self.inner.name()
+                || installed.call.arguments != arguments
+            {
+                return Err(held_call_mismatch());
+            }
+            let result = match installed.call.outcome {
+                HeldCallOutcome::Recorded(result) => result,
+                HeldCallOutcome::MayHaveStarted => may_have_started_result(self.inner.name()),
+                HeldCallOutcome::Run => match installed.journal {
+                    Some(journal) => {
+                        let decision = JournalDecision {
+                            invocation_id: &installed.call.decision_invocation_id,
+                            interrupt_id: &installed.call.interrupt_id,
+                        };
+                        journal
+                            .run_recorded_unless(
+                                &decision,
+                                &call_id,
+                                self.inner.execute(context, arguments),
+                                |result| {
+                                    super::application_tools::nested_application_interrupt_ids(
+                                        result,
+                                    )
+                                    .is_some()
+                                        || super::application_tools::is_fanout_parked_result(result)
+                                },
+                            )
+                            .await?
+                    }
+                    // `install` refuses a call to run with no journal.
+                    None => return Err(held_call_mismatch()),
+                },
+            };
+            if super::application_tools::is_fanout_parked_result(&result) {
+                self.hold.mark_fanout_parked(&invocation_id);
+            } else if super::application_tools::nested_application_interrupt_ids(&result).is_some()
+            {
+                self.hold.hold(&invocation_id);
+            }
+            return Ok(result);
+        }
         let result = self.inner.execute(context, arguments).await?;
-        if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
+        if super::application_tools::is_fanout_parked_result(&result) {
+            self.hold.mark_fanout_parked(&invocation_id);
+        } else if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
             self.hold.hold(&invocation_id);
         } else if let Some((journal, decision_invocation_id, interrupt_id)) =
             self.hold.record_scope(&invocation_id, &agent, &call_id)
@@ -627,6 +704,7 @@ impl HoldTool {
                                         result,
                                     )
                                     .is_some()
+                                        || super::application_tools::is_fanout_parked_result(result)
                                 },
                             )
                             .await?
@@ -635,13 +713,18 @@ impl HoldTool {
                     None => return Err(held_call_mismatch()),
                 },
             };
-            if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
+            if super::application_tools::is_fanout_parked_result(&result) {
+                self.hold.mark_fanout_parked(&invocation_id);
+            } else if super::application_tools::nested_application_interrupt_ids(&result).is_some()
+            {
                 self.hold.hold(&invocation_id);
             }
             return Ok(result);
         }
         let result = self.inner.execute(context, arguments).await?;
-        if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
+        if super::application_tools::is_fanout_parked_result(&result) {
+            self.hold.mark_fanout_parked(&invocation_id);
+        } else if super::application_tools::nested_application_interrupt_ids(&result).is_some() {
             self.hold.hold(&invocation_id);
         } else if let Some((journal, decision_invocation_id, interrupt_id)) =
             self.hold.record_scope(&invocation_id, &agent, &call_id)
@@ -1118,5 +1201,176 @@ mod tests {
                 .tool_confirmation_fingerprints
                 .contains_key("c-gated")
         );
+    }
+
+    fn held_app_calls() -> Vec<HeldCall> {
+        vec![
+            HeldCall {
+                call_id: "call-rec".to_owned(),
+                tool_name: "sibling_app".to_owned(),
+                arguments: json!({"step": 1}),
+                ordinal: 2,
+                outcome: HeldCallOutcome::Recorded(json!({"response": "cached"})),
+                decision_invocation_id: "inv-orig".to_owned(),
+                interrupt_id: "int-a".to_owned(),
+            },
+            HeldCall {
+                call_id: "call-mhs".to_owned(),
+                tool_name: "sibling_app".to_owned(),
+                arguments: json!({"step": 2}),
+                ordinal: 3,
+                outcome: HeldCallOutcome::MayHaveStarted,
+                decision_invocation_id: "inv-orig".to_owned(),
+                interrupt_id: "int-a".to_owned(),
+            },
+            HeldCall {
+                call_id: "call-run".to_owned(),
+                tool_name: "sibling_app".to_owned(),
+                arguments: json!({"step": 3}),
+                ordinal: 4,
+                outcome: HeldCallOutcome::Run,
+                decision_invocation_id: "inv-orig".to_owned(),
+                interrupt_id: "int-a".to_owned(),
+            },
+        ]
+    }
+
+    fn app_hold_toolset(
+        fanout_park: Value,
+        legacy_pause: Value,
+    ) -> (
+        Arc<adk_rust::tool::BasicToolset>,
+        Arc<std::sync::atomic::AtomicUsize>,
+        Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        let calls_fanout = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_after = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let app_toolset = Arc::new(adk_rust::tool::BasicToolset::new(
+            "apps",
+            vec![
+                Arc::new(CountingTool {
+                    name: "fanout_pipe",
+                    calls: Arc::clone(&calls_fanout),
+                    response: fanout_park,
+                }) as Arc<dyn Tool>,
+                Arc::new(CountingTool {
+                    name: "legacy_app",
+                    calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                    response: legacy_pause,
+                }) as Arc<dyn Tool>,
+                Arc::new(CountingTool {
+                    name: "sibling_app",
+                    calls: Arc::clone(&calls_after),
+                    response: json!({"response": "ran"}),
+                }) as Arc<dyn Tool>,
+            ],
+        ));
+        (app_toolset, calls_fanout, calls_after)
+    }
+
+    #[tokio::test]
+    async fn execute_application_holds_and_journals_held_call_outcomes() {
+        use adk_rust::session::{GetRequest, SessionService};
+        use std::sync::atomic::Ordering;
+
+        let (sessions, journal) = test_session_journal().await;
+        let hold = TurnHold::default();
+        let fanout_park = json!({
+            "__elitea_nested_interrupt_v1": ["int-fo-1"],
+            "__elitea_fanout_member_cards_v1": [{
+                "schema": super::super::graph::FANOUT_PARKED_SCHEMA,
+                "interrupt_id": "int-fo-1",
+                "interrupt_key": "k".repeat(64),
+                "decision_revision_seen": 1
+            }]
+        });
+        let legacy_pause = super::super::application_tools::nested_interrupt_result(
+            &std::collections::BTreeSet::from(["int-leg-1".to_owned()]),
+        );
+        let (app_toolset, calls_fanout, calls_after) =
+            app_hold_toolset(fanout_park.clone(), legacy_pause.clone());
+        let wrapped = hold.hold_applications(app_toolset, true);
+        let ctx = |inv: &str, call_id: &str| -> Arc<dyn ToolContext> {
+            Arc::new(FixedTurnContext {
+                invocation_id: inv.to_owned(),
+                call_id: call_id.to_owned(),
+                content: adk_rust::Content::new("user"),
+                actions: Mutex::default(),
+            })
+        };
+        let tools = wrapped.tools(ctx("inv-1", "list")).await.expect("tools");
+        let (fanout_tool, legacy_tool, sibling_tool) = (&tools[0], &tools[1], &tools[2]);
+        assert_eq!(
+            fanout_tool
+                .execute(ctx("inv-park", "call-1"), json!({}))
+                .await
+                .expect("fanout"),
+            fanout_park
+        );
+        assert!(hold.is_fanout_parked("inv-park"));
+        assert!(is_held_call_result(
+            &sibling_tool
+                .execute(ctx("inv-park", "call-2"), json!({}))
+                .await
+                .expect("held sibling")
+        ));
+        assert_eq!(calls_after.load(Ordering::Acquire), 0);
+        assert_eq!(
+            legacy_tool
+                .execute(ctx("inv-mix", "call-l"), json!({}))
+                .await
+                .expect("legacy"),
+            legacy_pause
+        );
+        assert!(hold.is_held("inv-mix"));
+        assert!(is_held_call_result(
+            &fanout_tool
+                .execute(ctx("inv-mix", "call-f"), json!({}))
+                .await
+                .expect("held fanout")
+        ));
+        assert_eq!(calls_fanout.load(Ordering::Acquire), 1);
+        hold.install("orchestrator-root", held_app_calls(), Some(&journal))
+            .expect("install held apps");
+        assert_eq!(
+            sibling_tool
+                .execute(ctx("inv-res", "call-rec"), json!({"step": 1}))
+                .await
+                .expect("recorded"),
+            json!({"response": "cached"})
+        );
+        let mhs = sibling_tool
+            .execute(ctx("inv-res", "call-mhs"), json!({"step": 2}))
+            .await
+            .expect("may have started");
+        assert_eq!(mhs["failure"]["code"], "RECOVERY_REFUSED");
+        assert_eq!(calls_after.load(Ordering::Acquire), 0);
+        assert_eq!(
+            sibling_tool
+                .execute(ctx("inv-res", "call-run"), json!({"step": 3}))
+                .await
+                .expect("run"),
+            json!({"response": "ran"})
+        );
+        assert_eq!(calls_after.load(Ordering::Acquire), 1);
+
+        let stored = sessions
+            .get(GetRequest {
+                app_name: "elitea-agent-v1".to_owned(),
+                user_id: "user-1".to_owned(),
+                session_id: "session-1".to_owned(),
+                num_recent_events: None,
+                after: None,
+            })
+            .await
+            .expect("get session");
+        let recorded = super::super::dispatch_journal::recorded_dispatches_answering(
+            &stored.events().all(),
+            "inv-orig",
+            |id| id == "int-a",
+        )
+        .expect("parse journal");
+        assert!(!recorded.dispatched.contains("call-run"));
+        assert!(recorded.completed.contains_key("call-run"));
     }
 }

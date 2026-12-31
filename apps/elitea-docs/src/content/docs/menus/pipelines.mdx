@@ -33,6 +33,8 @@ The change is stored when you select **Save**. Save adds the tools the nodes pic
 
 An agent or pipeline that nests agents too deeply is shown disabled with the reason. Agent nesting is limited to 6 tiers, and the pipeline counts as the first tier. An agent whose default version already uses 6 tiers therefore cannot be added.
 
+An agent or an orchestrator can run a pipeline that has a Parallel or Map node, and the run can pause for a person and continue afterwards. A pipeline with a Parallel or Map node cannot be started by an Agent node of another pipeline, unless that Agent node is itself a branch of a Parallel or Map node.
+
 ## State
 
 Every pipeline starts with two built-in state variables: `inputs` (the triggering input) and `messages` (the conversation history). Add your own under **State** with a name and optional default value, then reference them in any node as `{{state.variable_name}}`. State Modifier nodes read and write state during execution.
