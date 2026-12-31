@@ -30,6 +30,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/conformance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore/vault"
@@ -52,6 +53,8 @@ type fakeTransit struct {
 	lastPath  string
 	lastRole  string
 	loginDown bool
+	// nonDerived is a key made without derived=true: the context is ignored.
+	nonDerived bool
 }
 
 func newFakeTransit() *fakeTransit {
@@ -109,7 +112,9 @@ func (f *fakeTransit) Do(ctx context.Context, role, method, path string, body []
 		return refusal(http.StatusForbidden, "permission denied") // the policy names one key
 	}
 	derivation, err := base64.StdEncoding.DecodeString(in["context"])
-	if err != nil || len(derivation) == 0 {
+	if f.nonDerived {
+		derivation = nil
+	} else if err != nil || len(derivation) == 0 {
 		return refusal(http.StatusBadRequest, "missing 'context' for key derivation; the key was marked as derived")
 	}
 	switch parts[2] {
@@ -431,4 +436,18 @@ func TestConfig(t *testing.T) {
 	require.False(t, Configured(look(nil)))
 	require.False(t, Configured(look(map[string]string{vault.EnvAddr: "https://x"})), "the credential store alone does not turn this root on")
 	require.True(t, Configured(look(map[string]string{EnvRole: "x"})))
+}
+
+// A key without derived=true ignores the context: the wrapping is not bound to the
+// project, and the probe of the root says so by the setting to fix.
+func TestAKeyWithoutDerivedFailsTheBindingProbe(t *testing.T) {
+	f := newFakeTransit()
+	root := newTestRoot(f)
+	_, err := objectkeys.ProbeTarget(context.Background(), root)
+	require.NoError(t, err)
+
+	f.nonDerived = true
+	_, err = objectkeys.ProbeTarget(context.Background(), root)
+	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
+	require.Contains(t, err.Error(), "derived=true")
 }

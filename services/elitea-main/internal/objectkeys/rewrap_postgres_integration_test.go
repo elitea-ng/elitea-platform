@@ -38,6 +38,7 @@ type otherRoot struct {
 	version    int  // the key version that wraps now; 0 is 1
 	wrapErrAt  int  // wrapErr applies from this wrap call on (0: from the first)
 	rowRefused map[objectids.ProjectID]bool
+	onlyOwnID  bool // Unwrap refuses a wrapping that names another root key id (one provider, one key)
 	onWrap     func(ref objcrypt.KeyRef)
 	wrapCalls  int
 	unwrapSeen int
@@ -95,6 +96,7 @@ func (o *otherRoot) Unwrap(_ context.Context, ref objcrypt.KeyRef, w objcrypt.Wr
 	o.mu.Lock()
 	o.unwrapSeen++
 	err, wrong, row := o.unwrapErr, o.wrongBack, o.rowRefused[ref.Project]
+	row = row || (o.onlyOwnID && w.RootKeyID != o.keyIDLocked())
 	o.mu.Unlock()
 	if row {
 		return nil, objectroots.NewError(objectroots.ErrRowRefused, o.name, "unwrap", "this wrapped key does not open", 400, "")
@@ -436,6 +438,72 @@ func TestTheTargetKeyIsConfirmedAndRecorded(t *testing.T) {
 	}
 }
 
+// The target wraps under another key while a pass runs: nothing more is written,
+// and the next pass has to be confirmed with the new id.
+func TestAPassStopsWhenTheTargetKeyChangesAndTheNextOneNeedsTheNewId(t *testing.T) {
+	f := newMoveFixture(t, 5)
+	ctx := context.Background()
+	f.other.onWrap = func(objcrypt.KeyRef) {
+		f.other.mu.Lock()
+		defer f.other.mu.Unlock()
+		if f.other.wrapCalls >= 4 { // the probe, then two rows, then the first of the next batch
+			f.other.version = 2
+		}
+	}
+	opts := f.options("transit")
+	opts.ConfirmKeyID = "transit:v1"
+	result, err := Rewrap(ctx, f.pool, opts)
+	require.ErrorIs(t, err, ErrTargetChanged)
+	require.Contains(t, err.Error(), "transit:v2")
+	require.Equal(t, 2, result.Moved, "the batch before the change stays, nothing after it was written")
+	require.Equal(t, 2, f.rowsOn(t, "transit"))
+	for _, row := range f.snapshot(t) {
+		require.NotEqual(t, "transit:v2", row.rootKey, "no row names the new id yet")
+	}
+
+	f.other.onWrap = nil
+	_, err = Rewrap(ctx, f.pool, opts)
+	require.ErrorIs(t, err, ErrTargetChanged, "the old id no longer matches")
+	opts.ConfirmKeyID = "transit:v2"
+	result, err = Rewrap(ctx, f.pool, opts)
+	require.NoError(t, err)
+	require.Zero(t, result.Remaining)
+}
+
+// Rows under another key of the target's own provider, which its one set of
+// variables cannot open: the pass says what to do and stops at the first.
+func TestRowsUnderAnotherKeyOfTheTargetProviderNameTheTwoStepMove(t *testing.T) {
+	f := newMoveFixture(t, 3)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	was := f.snapshot(t)
+	f.other.mu.Lock()
+	f.other.version = 2
+	f.other.onlyOwnID = true
+	f.other.mu.Unlock()
+	f.other.unwrapSeen = 0
+	_, err = Rewrap(ctx, f.pool, f.options("transit"))
+	require.ErrorIs(t, err, ErrOtherKeyOfProvider)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+	require.Contains(t, err.Error(), "transit:v1")
+	require.Equal(t, 1, f.other.unwrapSeen, "the pass stops at the first row")
+	require.Equal(t, was, f.snapshot(t))
+
+	// Through another provider it works: back to the ring (v1 rows open under
+	// the old key id of the fake), then to the new key.
+	f.other.mu.Lock()
+	f.other.onlyOwnID = false
+	f.other.mu.Unlock()
+	_, err = Rewrap(ctx, f.pool, f.options(ProviderRing))
+	require.NoError(t, err)
+	_, err = Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	for _, row := range f.snapshot(t) {
+		require.Equal(t, "transit:v2", row.rootKey)
+	}
+}
+
 func TestARootThatRefusesStopsThePass(t *testing.T) {
 	f := newMoveFixture(t, 3)
 	was := f.snapshot(t)
@@ -632,7 +700,10 @@ func TestOneDamagedRowDoesNotStopTheStart(t *testing.T) {
 	require.NotErrorIs(t, err, objectroots.ErrRowRefused)
 }
 
-func TestTheOnlyRowOfAGroupThatIsDamagedDoesNotStopTheStart(t *testing.T) {
+// A single stored key that does not open is the whole installation: nothing
+// here can read what is stored, so the start is refused, as it was with the ring.
+// The same key beside another group that opens is one damaged project.
+func TestASingleKeyThatDoesNotOpenStopsTheStartUnlessAnotherOpens(t *testing.T) {
 	f := newMoveFixture(t, 1)
 	ctx := context.Background()
 	_, err := Rewrap(ctx, f.pool, f.options("transit"))
@@ -640,20 +711,38 @@ func TestTheOnlyRowOfAGroupThatIsDamagedDoesNotStopTheStart(t *testing.T) {
 	f.other.mu.Lock()
 	f.other.rowRefused = map[objectids.ProjectID]bool{f.projects[0]: true}
 	f.other.mu.Unlock()
-	result, err := StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other})
-	require.NoError(t, err, "a single project's damaged key is that project's problem")
-	require.Equal(t, 1, result.Groups)
-	require.Zero(t, result.Opened)
-	require.Equal(t, []DamagedRow{{Provider: "transit", RootKeyID: "transit:v1", Project: f.projects[0], Version: 1}}, result.Damaged)
+	roots := map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other}
+	result, err := StartCheck(ctx, f.pool, roots)
+	require.ErrorIs(t, err, ErrCannotOpen)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+	require.Len(t, result.Damaged, 1)
 
-	// Two rows under the key, both refused: that is the key, and it is fatal.
-	f2 := newMoveFixture(t, 2)
-	_, err = Rewrap(ctx, f2.pool, f2.options("transit"))
+	// Two projects, one on each root: the one on the ring opens.
+	g := newMoveFixture(t, 2)
+	opts := g.options("transit")
+	opts.MaxRows = 1
+	_, err = Rewrap(ctx, g.pool, opts)
 	require.NoError(t, err)
-	f2.other.mu.Lock()
-	f2.other.rowRefused = map[objectids.ProjectID]bool{f2.projects[0]: true, f2.projects[1]: true}
-	f2.other.mu.Unlock()
-	_, err = StartCheck(ctx, f2.pool, map[string]objcrypt.RootWrapper{ProviderRing: f2.ring, "transit": f2.other})
+	var guid string
+	require.NoError(t, g.pool.QueryRow(ctx, `SELECT project_guid::text FROM elitea_storage.project_keys WHERE provider = 'transit'`).Scan(&guid))
+	damaged, err := objectids.ParseProjectID(guid)
+	require.NoError(t, err)
+	g.other.mu.Lock()
+	g.other.rowRefused = map[objectids.ProjectID]bool{damaged: true}
+	g.other.mu.Unlock()
+	result, err = StartCheck(ctx, g.pool, map[string]objcrypt.RootWrapper{ProviderRing: g.ring, "transit": g.other})
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Opened)
+	require.Equal(t, []DamagedRow{{Provider: "transit", RootKeyID: "transit:v1", Project: damaged, Version: 1}}, result.Damaged)
+
+	// Two keys under one root key, both refused: that is the key, and it is fatal.
+	h := newMoveFixture(t, 2)
+	_, err = Rewrap(ctx, h.pool, h.options("transit"))
+	require.NoError(t, err)
+	h.other.mu.Lock()
+	h.other.rowRefused = map[objectids.ProjectID]bool{h.projects[0]: true, h.projects[1]: true}
+	h.other.mu.Unlock()
+	_, err = StartCheck(ctx, h.pool, map[string]objcrypt.RootWrapper{ProviderRing: h.ring, "transit": h.other})
 	require.ErrorIs(t, err, ErrCannotOpen)
 }
 

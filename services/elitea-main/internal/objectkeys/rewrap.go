@@ -72,6 +72,12 @@ type RewrapResult struct {
 	TargetKeyID string `json:"target_key_id"`
 }
 
+// ErrOtherKeyOfProvider: stored keys are wrapped by the target's provider under a
+// key that its configuration does not name (another key, key ring, vault, mount
+// or region). One provider has one set of variables, so both ends can not be
+// read together. Move them in two steps through another provider.
+var ErrOtherKeyOfProvider = errors.New("objectkeys: stored keys are under another key of the target provider; move them through another provider first (for example the vault key ring), then to the new key")
+
 // ErrTargetChanged: the target wraps under another key than the one that was
 // confirmed.
 var ErrTargetChanged = errors.New("objectkeys: the target root wraps under another key than the one that was confirmed")
@@ -97,12 +103,21 @@ func TargetKeyID(ctx context.Context, target objcrypt.RootWrapper) (string, erro
 	return wrapped.RootKeyID, nil
 }
 
-// ProbeTarget is TargetKeyID and one more step: it opens the probe key again and
-// compares it. The command shows the key id only for a root that has just been
-// seen to wrap and unwrap, so a root that cannot open what it wraps is found
-// before anything is moved.
+// ProbeTarget is TargetKeyID and two more steps. It opens the probe key again
+// and compares it, and it tries to open the probe under another project. The
+// first finds a root that cannot open what it wraps, the second a root that
+// does not bind the wrapping to the project (a Transit key that was not made
+// with derived=true ignores the context, so any project's key would open any
+// other's). The command shows the key id, and the start with encryption on
+// goes on, only for a root that has just been seen to do both. A root that
+// binds the project by a digest inside the wrapping (Azure Key Vault) passes
+// the second step as well: it refuses the other project.
 func ProbeTarget(ctx context.Context, target objcrypt.RootWrapper) (string, error) {
 	project, err := objectids.ParseProjectID(uuid.NewString())
+	if err != nil {
+		return "", err
+	}
+	other, err := objectids.ParseProjectID(uuid.NewString())
 	if err != nil {
 		return "", err
 	}
@@ -123,6 +138,15 @@ func ProbeTarget(ctx context.Context, target objcrypt.RootWrapper) (string, erro
 	defer clear(opened)
 	if subtle.ConstantTimeCompare(opened, key) != 1 {
 		return "", errors.New("objectkeys: the target opened the probe key as other bytes")
+	}
+	stray, err := target.Unwrap(ctx, objcrypt.KeyRef{Project: other, Version: 1}, wrapped)
+	switch {
+	case err == nil:
+		clear(stray)
+		return "", objectroots.NewError(objectroots.ErrMisconfigured, "root", "probe",
+			"the root opened the probe key for another project, so the wrapping is not bound to the project (a Transit key must be created with derived=true)", 0, "")
+	case errors.Is(err, objectroots.ErrUnreachable) && !errors.Is(err, objectroots.ErrRefused):
+		return "", fmt.Errorf("objectkeys: check that the target binds the probe key to the project: %w", err)
 	}
 	return wrapped.RootKeyID, nil
 }
@@ -218,7 +242,7 @@ func Rewrap(ctx context.Context, db RewrapDB, opts RewrapOptions) (RewrapResult,
 		}
 		cursor = rows[len(rows)-1].id
 		result.Examined += len(rows)
-		moves, failed, err := prepare(ctx, rows, opts, target)
+		moves, failed, err := prepare(ctx, rows, opts, target, targetKeyID)
 		result.Failed += failed
 		if err != nil {
 			return result, err
@@ -294,11 +318,20 @@ type move struct {
 
 // prepare opens each row under its root, wraps it under the target and opens
 // the new wrapping. It writes nothing.
-func prepare(ctx context.Context, rows []storedKey, opts RewrapOptions, target objcrypt.RootWrapper) (moves []move, failed int, err error) {
+func prepare(ctx context.Context, rows []storedKey, opts RewrapOptions, target objcrypt.RootWrapper, targetKeyID string) (moves []move, failed int, err error) {
 	for _, row := range rows {
 		from := opts.Roots[row.provider]
 		key, openErr := from.Unwrap(ctx, row.ref, objcrypt.WrappedKey{RootKeyID: row.rootKey, Ciphertext: row.wrapped})
 		if openErr != nil {
+			if row.provider == opts.To && (errors.Is(openErr, objectroots.ErrRowRefused) || errors.Is(openErr, objectroots.ErrMisconfigured) || errors.Is(openErr, ErrUnwrap)) {
+				// Rows of this provider under another key, key ring, vault, mount
+				// or region than the configured one: the configuration of one
+				// provider names one key, so it cannot open them. Every other row
+				// of the same kind is the same, so the pass ends here.
+				clear(key)
+				return moves, failed, fmt.Errorf("%w: the key of project %s version %d is wrapped by %s under key id %s, which the configuration of %s does not open: %w",
+					ErrOtherKeyOfProvider, row.ref.Project, row.ref.Version, row.provider, row.rootKey, opts.To, openErr)
+			}
 			if rootFailure(openErr) {
 				return moves, failed, fmt.Errorf("objectkeys: open the key of project %s version %d under %s: %w",
 					row.ref.Project, row.ref.Version, row.provider, openErr)
@@ -307,6 +340,13 @@ func prepare(ctx context.Context, rows []storedKey, opts RewrapOptions, target o
 			continue
 		}
 		wrapped, wrapErr := target.Wrap(ctx, row.ref, key)
+		if wrapErr == nil && wrapped.RootKeyID != targetKeyID {
+			// The target wraps under another key than the one that was shown and
+			// confirmed (an alias that was moved, a new key version): nothing more
+			// is written, and the next pass asks for the new id.
+			clear(key)
+			return moves, failed, fmt.Errorf("%w: the target now wraps under key id %s, not %s", ErrTargetChanged, wrapped.RootKeyID, targetKeyID)
+		}
 		if wrapErr != nil {
 			clear(key)
 			return moves, failed, fmt.Errorf("objectkeys: wrap the key of project %s version %d under %s: %w",

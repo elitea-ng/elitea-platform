@@ -31,6 +31,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/conformance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore/vault"
@@ -41,6 +42,9 @@ const (
 	envOpenBaoCAFile    = "ELITEA_TEST_OPENBAO_CA_FILE"
 	envOpenBaoRootToken = "ELITEA_TEST_OPENBAO_ROOT_TOKEN"
 )
+
+// notDerivedKey is a second key on the test mount, made without derived=true.
+const notDerivedKey = "elitea-not-derived"
 
 type admin struct {
 	t     *testing.T
@@ -130,7 +134,9 @@ func newOpenBao(t *testing.T) openBao {
 	}, 0)
 	rules := fmt.Sprintf(`path "%[1]s/encrypt/%[2]s" { capabilities = ["update"] }
 path "%[1]s/decrypt/%[2]s" { capabilities = ["update"] }
-`, mount, DefaultKey)
+path "%[1]s/encrypt/%[3]s" { capabilities = ["update"] }
+path "%[1]s/decrypt/%[3]s" { capabilities = ["update"] }
+`, mount, DefaultKey, notDerivedKey)
 	a.call(http.MethodPut, "/v1/sys/policies/acl/"+policy, map[string]string{"policy": rules}, 0)
 	a.call(http.MethodPost, "/v1/sys/auth/"+authMount, map[string]string{"type": "jwt"}, 0)
 	a.call(http.MethodPost, "/v1/auth/"+authMount+"/config", map[string]any{
@@ -282,4 +288,26 @@ func TestOpenBaoIsRefusedByTheGuardWithoutTheAllowlist(t *testing.T) {
 	_, err = root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
 	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
 	require.NotErrorIs(t, err, objectroots.ErrUnreachable)
+}
+
+// A key made without derived=true ignores the context, so a wrapping would open
+// for any project. The probe of the root finds that, and finds a derived key good.
+func TestOpenBaoAKeyWithoutDerivedFailsTheBindingProbe(t *testing.T) {
+	f := newOpenBao(t)
+	f.admin.call(http.MethodPost, "/v1/"+f.mount+"/keys/"+notDerivedKey, map[string]any{
+		"type": "aes256-gcm96", "derived": false, "exportable": false,
+	}, 0)
+
+	good, err := New(f.cfg)
+	require.NoError(t, err)
+	_, err = objectkeys.ProbeTarget(context.Background(), good)
+	require.NoError(t, err, "a derived key binds the wrapping to the project")
+
+	cfg := f.cfg
+	cfg.Key = notDerivedKey
+	bad, err := New(cfg)
+	require.NoError(t, err)
+	_, err = objectkeys.ProbeTarget(context.Background(), bad)
+	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
+	require.Contains(t, err.Error(), "derived=true")
 }

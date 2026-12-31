@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/awskms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/azurekv"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots/gcpkms"
@@ -118,9 +119,15 @@ func withObjectEncryption(ctx context.Context, store storage.ObjectStore, db enc
 		logger.Warn("object encryption: a root could not be reached at start; the files that need its keys fail closed until it is back",
 			"providers", check.Unreachable)
 	}
+	if len(check.Damaged) > 0 {
+		logger.Error("object encryption: project keys do not open; reads of those projects fail closed", "damaged_keys", len(check.Damaged))
+	}
 	for _, row := range check.Damaged {
 		logger.Warn("object encryption: a project key does not open; reads of that project fail closed",
 			"project_id", row.Project, "key_version", row.Version, "provider", row.Provider)
+	}
+	if err := probeActiveRoot(ctx, mode, set, logger); err != nil {
+		return nil, fmt.Errorf("object encryption: %w", err)
 	}
 	keys := check.Keys
 	readOnly := mode == objectkeys.ModeOff && keys > 0
@@ -151,6 +158,30 @@ func withObjectEncryption(ctx context.Context, store storage.ObjectStore, db enc
 		logger.Info("object encryption is on: new private files are encrypted with a key per project", "root", set.Active)
 	}
 	return wrapped, nil
+}
+
+// probeActiveRoot is the start check of the root that wraps new keys. With
+// encryption on, new project keys are made under it, so it is seen to wrap a
+// probe key, open it, and refuse it for another project, before the first
+// request. A refusal or a wrong configuration (a Transit key without
+// derived=true, an API version that a cloud does not serve) stops the start.
+// A root that cannot be reached only warns: readiness never depends on a root.
+// With encryption off nothing is made under it and nothing is probed.
+func probeActiveRoot(ctx context.Context, mode objectkeys.Mode, set rootset.Set, logger *slog.Logger) error {
+	active := set.ActiveRoot()
+	if mode != objectkeys.ModeOn || active == nil {
+		return nil
+	}
+	_, err := objectkeys.ProbeTarget(ctx, active)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, objectroots.ErrUnreachable) && !errors.Is(err, objectroots.ErrRefused):
+		logger.Warn("object encryption: the root that wraps new project keys could not be reached at start; new private files fail until it is back",
+			"provider", set.Active)
+		return nil
+	}
+	return fmt.Errorf("the root %s does not pass the start probe: %w", set.Active, err)
 }
 
 // buildRootSet reads the roots from the environment. With no provider variable

@@ -44,6 +44,15 @@ var transient = map[string]bool{
 	"DependencyTimeoutException": true, "KeyUnavailableException": true, "KMSInternalException": true,
 	"ThrottlingException": true, "RequestLimitExceeded": true, "ServiceUnavailable": true,
 	"ServiceUnavailableException": true, "InternalFailure": true, "TooManyRequestsException": true,
+	"IDPCommunicationError": true, "RequestThrottled": true, "RequestThrottledException": true,
+	"ProvisionedThroughputExceededException": true, "SlowDown": true,
+}
+
+// isTransient: an error name that says "try again" although the HTTP status is
+// 400: the KMS and STS throttling answers (any name that starts with
+// Throttling), and the identity provider that STS could not reach.
+func isTransient(name string) bool {
+	return transient[name] || strings.HasPrefix(name, "Throttl")
 }
 
 // Root wraps project keys under one KMS key. It is safe for concurrent use.
@@ -189,11 +198,11 @@ func identityError(ctx context.Context, op string, err error) error {
 		return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "the credentials could not be fetched in time", 0, "")
 	}
 	var api smithy.APIError
-	if errors.As(err, &api) && api.ErrorFault() == smithy.FaultClient {
+	if errors.As(err, &api) && api.ErrorFault() == smithy.FaultClient && !isTransient(api.ErrorCode()) {
 		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the identity was not accepted (check the trust policy of the role)", 0, api.ErrorCode())
 	}
 	var response *awshttp.ResponseError
-	if errors.As(err, &response) && response.HTTPStatusCode() >= 400 && response.HTTPStatusCode() < 500 &&
+	if errors.As(err, &response) && !(api != nil && isTransient(api.ErrorCode())) && response.HTTPStatusCode() >= 400 && response.HTTPStatusCode() < 500 &&
 		response.HTTPStatusCode() != http.StatusRequestTimeout && response.HTTPStatusCode() != http.StatusTooManyRequests {
 		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the identity was not accepted (check the trust policy of the role)", response.HTTPStatusCode(), "")
 	}
@@ -220,7 +229,7 @@ func failure(op string, reply objectroots.Reply) error {
 	name = typePattern.FindString(name)
 	failed := objectroots.StatusError(reply, Provider, op, "KMS refused the request", name)
 	switch {
-	case transient[name]:
+	case isTransient(name):
 		failed = objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "KMS did not do the request", reply.Status, name).WithRetryAfter(reply.RetryAfter)
 	case rowRefused[name] && op == "unwrap":
 		failed = objectroots.NewError(objectroots.ErrRowRefused, Provider, op, "KMS does not open this wrapped key", reply.Status, name)

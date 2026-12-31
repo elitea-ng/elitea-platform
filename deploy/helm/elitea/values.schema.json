@@ -371,7 +371,144 @@
                     "minLength": 1,
                     "description": "main.env.ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE is required when any ELITEA_OBJECT_ENCRYPTION_TRANSIT_* value is set or ELITEA_OBJECT_ENCRYPTION_ROOT is transit (the chart refuses an incomplete provider)."
                   }
-                }
+                },
+                "allOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "ELITEA_SECRETSTORE_VAULT_ADDR": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_SECRETSTORE_VAULT_ADDR"
+                        ]
+                      }
+                    ],
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_TRANSIT_ADDR or main.env.ELITEA_SECRETSTORE_VAULT_ADDR is required for the transit provider (the chart refuses an incomplete provider)."
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "ELITEA_SECRETSTORE_VAULT_CA_FILE": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_SECRETSTORE_VAULT_CA_FILE"
+                        ]
+                      }
+                    ],
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_TRANSIT_CA_FILE or main.env.ELITEA_SECRETSTORE_VAULT_CA_FILE is required for the transit provider (the chart refuses an incomplete provider)."
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "ELITEA_SECRETSTORE_VAULT_AUTH_METHOD": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_SECRETSTORE_VAULT_AUTH_METHOD"
+                        ]
+                      }
+                    ],
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_METHOD or main.env.ELITEA_SECRETSTORE_VAULT_AUTH_METHOD is required for the transit provider (the chart refuses an incomplete provider)."
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "ELITEA_SECRETSTORE_VAULT_AUTH_MOUNT": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_SECRETSTORE_VAULT_AUTH_MOUNT"
+                        ]
+                      }
+                    ],
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_TRANSIT_AUTH_MOUNT or main.env.ELITEA_SECRETSTORE_VAULT_AUTH_MOUNT is required for the transit provider (the chart refuses an incomplete provider)."
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "ELITEA_SECRETSTORE_VAULT_TOKEN_FILE": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "ELITEA_SECRETSTORE_VAULT_TOKEN_FILE"
+                        ]
+                      }
+                    ],
+                    "description": "main.env.ELITEA_OBJECT_ENCRYPTION_TRANSIT_TOKEN_FILE or main.env.ELITEA_SECRETSTORE_VAULT_TOKEN_FILE is required for the transit provider (the chart refuses an incomplete provider)."
+                  }
+                ]
               }
             },
             {

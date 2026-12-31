@@ -263,6 +263,10 @@ func TestIdentityErrorsAreRefusedOrUnreachableByWhoIsAtFault(t *testing.T) {
 		"a client fault of the identity service": {&smithy.GenericAPIError{Code: "AccessDenied", Message: "Not authorized to perform sts:AssumeRoleWithWebIdentity", Fault: smithy.FaultClient}, true},
 		"an invalid identity token":              {&smithy.GenericAPIError{Code: "InvalidIdentityToken", Fault: smithy.FaultClient}, true},
 		"a fault of the server":                  {&smithy.GenericAPIError{Code: "ServiceUnavailable", Fault: smithy.FaultServer}, false},
+		"the identity provider was not reached":  {&smithy.GenericAPIError{Code: "IDPCommunicationError", Fault: smithy.FaultClient}, false},
+		"the identity service throttles":         {&smithy.GenericAPIError{Code: "Throttling", Fault: smithy.FaultClient}, false},
+		"the identity service limits the rate":   {&smithy.GenericAPIError{Code: "ThrottlingException", Fault: smithy.FaultClient}, false},
+		"the request limit of the identity":      {&smithy.GenericAPIError{Code: "RequestLimitExceeded", Fault: smithy.FaultClient}, false},
 		"a network error":                        {errors.New("dial tcp 10.0.0.1:443: i/o timeout"), false},
 	}
 	for name, tc := range cases {
@@ -383,6 +387,9 @@ func TestTransientErrorsAreRetriedAndTheOthersAreNot(t *testing.T) {
 		"KeyUnavailableException":    {500, true, 3},
 		"ThrottlingException":        {400, true, 3},
 		"RequestLimitExceeded":       {400, true, 3},
+		"ThrottledException":         {400, true, 3},
+		"IDPCommunicationError":      {400, true, 3},
+		"TooManyRequestsException":   {400, true, 3},
 		"DisabledException":          {400, false, 1},
 		"KMSInvalidStateException":   {400, false, 1},
 		"NotFoundException":          {400, false, 1},

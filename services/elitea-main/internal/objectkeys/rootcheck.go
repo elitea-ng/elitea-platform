@@ -86,9 +86,11 @@ func (r StartCheckResult) Degraded() bool { return len(r.Unreachable) > 0 }
 // What does not: a root that cannot be reached (objectroots.ErrUnreachable); the
 // provider is named in the result and its other groups are skipped. And a row
 // that the root refuses as a row (ErrRowRefused, or a ring row that does not
-// open) while another sampled row of the group opens, or while it is the only row
-// of the group: that is one project's damaged key. It is listed in Damaged, and
-// reads of that project fail closed. With no stored key the check passes.
+// open) while a key of this group, or of another group, opens: that is a damaged
+// key of one project. It is listed in Damaged, and reads of that project fail
+// closed. When stored keys exist, none opens and no root was unreachable, the
+// start is refused even if there is only one key: nothing here can read what is
+// stored. With no stored key the check passes.
 func StartCheck(ctx context.Context, db CensusDB, roots map[string]objcrypt.RootWrapper) (StartCheckResult, error) {
 	var result StartCheckResult
 	rows, err := db.Query(ctx, censusSamples)
@@ -137,6 +139,7 @@ func StartCheck(ctx context.Context, db CensusDB, roots map[string]objcrypt.Root
 		}
 	}
 	down := map[string]bool{}
+	var noneOpened error
 	for _, g := range groups {
 		if down[g.provider] {
 			continue
@@ -176,14 +179,22 @@ func StartCheck(ctx context.Context, db CensusDB, roots map[string]objcrypt.Root
 			result.Opened++
 			result.Damaged = append(result.Damaged, damaged...)
 		case g.total == 1:
-			// One project's key, and the root says that it does not open.
+			// One project's key that the root says does not open. It is listed,
+			// and the start is refused below unless some other key opened.
 			result.Damaged = append(result.Damaged, damaged...)
+			noneOpened = lastErr
 		default:
 			return result, fmt.Errorf("%w: provider %s, root key %s: none of %d sampled keys opens: %w",
 				ErrCannotOpen, g.provider, g.rootKey, len(damaged), lastErr)
 		}
 	}
 	slices.Sort(result.Unreachable)
+	// Stored keys, no key that opened, and no root that could not be reached:
+	// nothing here can read what is stored, whatever the number of keys. One
+	// damaged key beside keys that open is a warning for the caller to log.
+	if result.Keys > 0 && result.Opened == 0 && len(result.Unreachable) == 0 && noneOpened != nil {
+		return result, fmt.Errorf("%w: no stored project key opens: %w", ErrCannotOpen, noneOpened)
+	}
 	return result, nil
 }
 

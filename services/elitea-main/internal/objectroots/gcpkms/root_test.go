@@ -385,6 +385,33 @@ func TestAnImpersonatedAccountIsAcceptedOnlyWhenItStartsFromAFederation(t *testi
 	}
 }
 
+// The federation of the library answers as text: only the status number is read.
+func TestTheFederationAnswersByTheStatusItNames(t *testing.T) {
+	const canary = "answer-text-that-must-never-be-kept"
+	cases := map[string]struct {
+		err     error
+		refused bool
+	}{
+		"the pod is not trusted":       {fmt.Errorf("oauth2/google: status code 403: %s", canary), true},
+		"the token is not valid":       {fmt.Errorf("oauth2/google: status code 400: %s", canary), true},
+		"the subject token is refused": {fmt.Errorf("oauth2/google/externalaccount: status code 401: %s", canary), true},
+		"the federation is failing":    {fmt.Errorf("oauth2/google: status code 503: %s", canary), false},
+		"the federation throttles":     {fmt.Errorf("oauth2/google: status code 429: %s", canary), false},
+		"a text without a status":      {errors.New("oauth2/google: failed to unmarshal response body from Secure Token Server"), false},
+		"another text with a status":   {errors.New("something else: status code 403: " + canary), false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, server := newFakeKMS(t)
+			root := newTestRoot(t, server, nil, failingToken{tc.err})
+			_, err := root.Wrap(context.Background(), ref(t), bytes.Repeat([]byte{7}, 32))
+			require.Equal(t, tc.refused, errors.Is(err, objectroots.ErrRefused))
+			require.Equal(t, !tc.refused, errors.Is(err, objectroots.ErrUnreachable))
+			require.NotContains(t, err.Error(), canary)
+		})
+	}
+}
+
 func TestAKeyFileIsRefused(t *testing.T) {
 	for name, raw := range map[string]string{
 		"service account": `{"type":"service_account","private_key":"x"}`,

@@ -215,11 +215,29 @@ func tokenError(op string, err error) error {
 		status = retrieve.Response.StatusCode
 	case errors.As(err, &metadataError):
 		status = metadataError.Code
+	default:
+		// The federation and impersonation steps of the library return their
+		// answer as text only, "oauth2/google...: status code N: ...". Only the
+		// number is read; the rest, which is the answer of the server, is not.
+		status = federationStatus(err)
 	}
 	if status >= 400 && status < 500 && status != 408 && status != 425 && status != 429 {
 		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the token server refused the workload identity", status, "")
 	}
 	return objectroots.NewError(objectroots.ErrUnreachable, Provider, op, "no access token could be fetched", 0, "")
+}
+
+var federationStatusText = regexp.MustCompile(`^oauth2/google(?:/externalaccount)?: status code ([0-9]{3}):`)
+
+// federationStatus returns the HTTP status that a federation error of the
+// library names, or 0.
+func federationStatus(err error) int {
+	m := federationStatusText.FindStringSubmatch(err.Error())
+	if m == nil {
+		return 0
+	}
+	status, _ := strconv.Atoi(m[1])
+	return status
 }
 
 // failure reads the status name of a Google API error. The message is not kept.

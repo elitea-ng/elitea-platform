@@ -4,10 +4,13 @@
 //
 // An RSA key has no context or additional authenticated data, so the project
 // and the key version are bound in another way: what the vault wraps is the
-// project key followed by a 32 byte tag, HMAC-SHA256 of the binding under the
-// project key itself. Only whoever opened the wrapped key can compute that tag,
-// so a wrapped key that is copied to another project or version opens in the
-// vault and is then refused here, before anything is returned.
+// project key followed by the 32 byte SHA-256 digest of the binding. The digest
+// is not a secret and no key is involved: it catches a wrapped key that was
+// copied to another project or version, which opens in the vault and is then
+// refused here, before anything is returned. It does not protect against
+// somebody who can write to the database and has the public key, who can wrap a
+// key of their own with the right digest; AES in a Managed HSM or another
+// provider binds the context in the service.
 //
 // This is a small client of the documented API, and not the azkeys client
 // module. The request shapes are those of the Key Vault REST reference for

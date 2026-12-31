@@ -111,7 +111,7 @@ func (r *Root) Unwrap(ctx context.Context, ref objcrypt.KeyRef, wrapped objcrypt
 		return nil, objcrypt.ErrInvalidKey
 	}
 	if !r.ownKey(wrapped.RootKeyID) {
-		return nil, objectroots.NewError(objectroots.ErrRefused, Provider, "unwrap", "the stored root key id is not a key of the configured vault", 0, "")
+		return nil, objectroots.NewError(objectroots.ErrMisconfigured, Provider, "unwrap", "the stored root key id is not a key of the configured vault", 0, "")
 	}
 	answer, err := r.call(ctx, "unwrap", wrapped.RootKeyID, "unwrapkey", wrapped.Ciphertext)
 	if err != nil {

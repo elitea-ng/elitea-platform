@@ -11,6 +11,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectroots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 )
 
@@ -186,27 +187,49 @@ func requireStarts(t *testing.T, db CensusDB, mode Mode, roots map[string]objcry
 	require.NoError(t, err)
 }
 
-func TestTheOnlyKeyOfAGroupThatDoesNotOpenIsDamagedAndNotFatal(t *testing.T) {
+func TestTheOnlyStoredKeyThatDoesNotOpenStopsTheStart(t *testing.T) {
 	_, stored, _ := wrappedBy(t, 1, project(1))
 	other := map[string]objcrypt.RootWrapper{ProviderRing: ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))}
 	db := &startDB{groups: []startGroup{{provider: ProviderRing, rootKey: "k1", total: 1, samples: []sampleKey{stored}}}}
 	result, err := CheckStart(context.Background(), db, ModeOn, other)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, ErrCannotOpen, "one key is all the keys there are")
 	require.Len(t, result.Damaged, 1)
 }
 
-// echoRoot wraps by remembering the key and opens it as it was, or as other bytes.
+// One damaged key beside a group that opens is listed, and the start goes on.
+func TestADamagedKeyBesideKeysThatOpenIsListed(t *testing.T) {
+	kid, good, root := wrappedBy(t, 1, project(1))
+	_, bad, _ := wrappedBy(t, 5, project(2))
+	db := &startDB{groups: []startGroup{
+		{provider: ProviderRing, rootKey: kid, total: 1, samples: []sampleKey{good}},
+		{provider: ProviderRing, rootKey: "k2", total: 1, samples: []sampleKey{bad}},
+	}}
+	result, err := CheckStart(context.Background(), db, ModeOn, map[string]objcrypt.RootWrapper{ProviderRing: root})
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Opened)
+	require.Len(t, result.Damaged, 1)
+}
+
+// echoRoot wraps by remembering the key. It opens it as it was, or as other bytes,
+// and it binds the wrapping to the project unless unbound is set (a Transit key
+// without derived=true does not).
 type echoRoot struct {
-	key   *[]byte
-	other bool
+	key     *[]byte
+	ref     *objcrypt.KeyRef
+	other   bool
+	unbound bool
 }
 
 func (echoRoot) KeyID() string { return "echo:v1" }
-func (r echoRoot) Wrap(_ context.Context, _ objcrypt.KeyRef, key []byte) (objcrypt.WrappedKey, error) {
+func (r echoRoot) Wrap(_ context.Context, ref objcrypt.KeyRef, key []byte) (objcrypt.WrappedKey, error) {
 	*r.key = append([]byte(nil), key...)
+	*r.ref = ref
 	return objcrypt.WrappedKey{RootKeyID: "echo:v1", Ciphertext: []byte("x")}, nil
 }
-func (r echoRoot) Unwrap(context.Context, objcrypt.KeyRef, objcrypt.WrappedKey) ([]byte, error) {
+func (r echoRoot) Unwrap(_ context.Context, ref objcrypt.KeyRef, _ objcrypt.WrappedKey) ([]byte, error) {
+	if !r.unbound && ref != *r.ref {
+		return nil, objectroots.NewError(objectroots.ErrRowRefused, "echo", "unwrap", "not for this project", 400, "")
+	}
 	out := append([]byte(nil), *r.key...)
 	if r.other {
 		out[0] ^= 1
@@ -214,10 +237,24 @@ func (r echoRoot) Unwrap(context.Context, objcrypt.KeyRef, objcrypt.WrappedKey) 
 	return out, nil
 }
 
-func TestProbeTargetWrapsAndOpensTheProbe(t *testing.T) {
-	id, err := ProbeTarget(context.Background(), echoRoot{key: new([]byte)})
+func newEcho() echoRoot { return echoRoot{key: new([]byte), ref: new(objcrypt.KeyRef)} }
+
+func TestProbeTargetWrapsOpensAndBindsTheProbe(t *testing.T) {
+	ctx := context.Background()
+	id, err := ProbeTarget(ctx, newEcho())
 	require.NoError(t, err)
 	require.Equal(t, "echo:v1", id)
-	_, err = ProbeTarget(context.Background(), echoRoot{key: new([]byte), other: true})
+
+	other := newEcho()
+	other.other = true
+	_, err = ProbeTarget(ctx, other)
 	require.Error(t, err, "a root that opens its own probe as other bytes is not shown as ready")
+
+	// A root that opens the probe for another project does not bind the wrapping.
+	unbound := newEcho()
+	unbound.unbound = true
+	_, err = ProbeTarget(ctx, unbound)
+	require.ErrorIs(t, err, objectroots.ErrMisconfigured)
+	require.ErrorIs(t, err, objectroots.ErrRefused)
+	require.Contains(t, err.Error(), "derived=true")
 }

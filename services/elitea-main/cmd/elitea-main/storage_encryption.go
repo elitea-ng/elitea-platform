@@ -179,7 +179,7 @@ func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots root
 	}
 	result, err := objectkeys.Rewrap(ctx, pool, options)
 	if err != nil {
-		printRewrap(stdout, req, result, false)
+		printRewrap(stdout, req, roots.Active, result, false)
 		_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: "+err.Error())
 		if errors.Is(err, objectkeys.ErrTargetChanged) {
 			return 64
@@ -190,11 +190,11 @@ func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots root
 	if !req.dryRun {
 		check, err := objectkeys.StartCheck(ctx, pool, roots.Roots)
 		if err != nil {
-			printRewrap(stdout, req, result, false)
+			printRewrap(stdout, req, roots.Active, result, false)
 			_, _ = fmt.Fprintln(stderr, "storage-encryption rewrap: the check after the move failed: "+err.Error())
 			return 1
 		}
-		verified = !check.Degraded()
+		verified = rewrapVerified(check)
 		for _, row := range check.Damaged {
 			_, _ = fmt.Fprintf(stderr, "storage-encryption rewrap: the key of project %s (version %d, %s) does not open; reads of that project fail closed\n", row.Project, row.Version, row.Provider)
 		}
@@ -202,7 +202,7 @@ func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots root
 			_, _ = fmt.Fprintf(stderr, "storage-encryption rewrap: the final check could not reach %s; run it again later\n", strings.Join(check.Unreachable, ", "))
 		}
 	}
-	printRewrap(stdout, req, result, verified)
+	printRewrap(stdout, req, roots.Active, result, verified)
 	if result.Failed > 0 || (!req.dryRun && result.Remaining > 0) || (!req.dryRun && !verified) {
 		return 2
 	}
@@ -222,7 +222,7 @@ func rewrapExit(err error) int {
 	return 1
 }
 
-func printRewrap(w io.Writer, req rewrapRequest, r objectkeys.RewrapResult, verified bool) {
+func printRewrap(w io.Writer, req rewrapRequest, active string, r objectkeys.RewrapResult, verified bool) {
 	if req.json {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"to": req.to, "dry_run": req.dryRun, "examined": r.Examined, "moved": r.Moved, "changed": r.Changed,
@@ -237,7 +237,25 @@ func printRewrap(w io.Writer, req rewrapRequest, r objectkeys.RewrapResult, veri
 	_, _ = fmt.Fprintf(w, "to %s: examined %d, %s %d, changed meanwhile %d, did not open %d, remaining %d, verified %t\n",
 		req.to, r.Examined, verb, r.Moved, r.Changed, r.Failed, r.Remaining, verified)
 	if !req.dryRun && r.Remaining == 0 && r.Failed == 0 {
-		_, _ = fmt.Fprintf(w, "every project key is on %s. Set %s=%s, then the old provider's variables can go.\n",
-			req.to, rootset.EnvRoot, req.to)
+		_, _ = fmt.Fprint(w, rewrapNextStep(req.to, active))
 	}
+}
+
+// rewrapNextStep says what comes after a pass that left nothing on another
+// root. While the replicas still have another root as the active one they create
+// new keys under it, so the old provider's settings stay until a pass that runs
+// with the target as the active root has left nothing.
+func rewrapNextStep(to, active string) string {
+	if active != to {
+		return fmt.Sprintf("every project key is on %[1]s. Servers whose %[2]s is not %[1]s still create new keys under another root: set %[2]s=%[1]s, roll it out to every replica, and run this command again. Keep the old provider's settings until that run leaves nothing.\n",
+			to, rootset.EnvRoot)
+	}
+	return fmt.Sprintf("every project key is on %s. The old provider's settings can be removed now. Do not disable or delete the old root key before every database backup that holds keys under it has expired.\n", to)
+}
+
+// rewrapVerified: the final check opened a key of every stored root key, reached
+// every root, and found no stored key that does not open. Any of those makes the
+// pass end with exit code 2.
+func rewrapVerified(check objectkeys.StartCheckResult) bool {
+	return !check.Degraded() && len(check.Damaged) == 0
 }

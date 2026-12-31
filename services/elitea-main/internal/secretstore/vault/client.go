@@ -149,7 +149,9 @@ func (c *client) login(ctx context.Context, op secretstore.Op, role string) (str
 	if status != http.StatusOK {
 		// A login refusal is a denial whatever the status: a missing role,
 		// a bound-claim mismatch and a bad token all look alike to us.
-		if status >= 500 {
+		// A request timeout and a throttle say nothing about the role: they are
+		// the backend's state and the same login can work a moment later.
+		if status >= 500 || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests {
 			return "", 0, secretstore.Errorf(secretstore.ErrUnavailable, op, "login failed: backend error")
 		}
 		return "", 0, secretstore.Errorf(secretstore.ErrDenied, op, "login refused")

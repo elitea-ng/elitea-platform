@@ -62,13 +62,40 @@ refuses "root gcpkms without a key" --set "${P}ROOT=gcpkms"
 refuses "root azurekv without a key" --set "${P}ROOT=azurekv"
 refuses "a root that is not a provider" --set "${P}ROOT=kms"
 refuses "a transit address without a role" --set "${P}TRANSIT_ADDR=https://openbao.example.test:8200"
+# The block is complete only with the address, the CA, the login method and mount,
+# the token file and the role: each from its own variable or the credential
+# store's ELITEA_SECRETSTORE_VAULT_* one.
+refuses "root transit with only a role" --set "${P}ROOT=transit" --set "${P}TRANSIT_ROLE=elitea-object-store"
+transit_value() {
+  case "$1" in
+    ADDR) echo "https://openbao.example.test:8200" ;;
+    CA_FILE) echo "/etc/elitea/openbao-ca.pem" ;;
+    AUTH_METHOD) echo "jwt" ;;
+    AUTH_MOUNT) echo "jwt" ;;
+    TOKEN_FILE) echo "/var/run/secrets/elitea/token" ;;
+  esac
+}
+TRANSIT_PARTS="ADDR CA_FILE AUTH_METHOD AUTH_MOUNT TOKEN_FILE"
+for missing in $TRANSIT_PARTS; do
+  args=(--set "${P}ROOT=transit" --set "${P}TRANSIT_ROLE=elitea-object-store")
+  for have in $TRANSIT_PARTS; do
+    [ "$have" = "$missing" ] || args+=(--set "${P}TRANSIT_${have}=$(transit_value "$have")")
+  done
+  refuses "root transit without ${missing}" "${args[@]}"
+done
 refuses "an aws endpoint without a key" --set "${P}AWSKMS_ENDPOINT=https://kms.example.test"
 refuses "a gcp endpoint without a key" --set "${P}GCPKMS_ENDPOINT=https://kms.example.test"
 refuses "an azure scope without a key" --set "${P}AZUREKV_SCOPE=https://vault.azure.net/.default"
 
 renders "ring" "ELITEA_OBJECT_ENCRYPTION_ROOT=ring" --set "${P}ROOT=ring"
-renders "transit" "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE=elitea-object-store" \
-  --set "${P}ROOT=transit" --set "${P}TRANSIT_ROLE=elitea-object-store"
+full=(--set "${P}ROOT=transit" --set "${P}TRANSIT_ROLE=elitea-object-store")
+for part in $TRANSIT_PARTS; do full+=(--set "${P}TRANSIT_${part}=$(transit_value "$part")"); done
+renders "transit" "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE=elitea-object-store" "${full[@]}"
+# The connection may come from the credential store's variables instead.
+V=main.env.ELITEA_SECRETSTORE_VAULT_
+shared=(--set "${P}ROOT=transit" --set "${P}TRANSIT_ROLE=elitea-object-store")
+for part in $TRANSIT_PARTS; do shared+=(--set "${V}${part}=$(transit_value "$part")"); done
+renders "transit with the credential store's connection" "ELITEA_OBJECT_ENCRYPTION_TRANSIT_ROLE=elitea-object-store" "${shared[@]}"
 renders "awskms" "ELITEA_OBJECT_ENCRYPTION_AWSKMS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab" \
   --set "${P}ROOT=awskms" --set "${P}AWSKMS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
 renders "gcpkms" "ELITEA_OBJECT_ENCRYPTION_GCPKMS_KEY=projects/p/locations/l/keyRings/r/cryptoKeys/k" \
