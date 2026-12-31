@@ -232,6 +232,9 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/ci/check-helm-version.mjs
+          # pack-chart.mjs is the packer of the published chart (the template
+          # comments go, #4995); its scenarios run here, where no Helm is, and
+          # helm-lint.yml renders both copies with Helm.
           # check-chart-deps.mjs is the vendored-dependency gate helm-lint.yml
           # and publish.yml run; its parser is tested here, where no Helm is.
           # check-vendor-manifest-notes.mjs is the vendored-crate manifest gate
@@ -279,7 +282,7 @@ jobs:
           # ci-gateway.yml run it over the tree, its fixtures run here.
           # check-numeric-ids.mjs keeps new numeric ids out of a pull request;
           # history-gates runs it, because it needs the base commit.
-          for t in check-authn-refusal-signals check-numeric-ids check-retention-classes check-legacy-fault-codes check-guardrail-outcomes check-weakening-kinds check-audit-export-suffixes check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          for t in check-authn-refusal-signals check-numeric-ids check-retention-classes check-legacy-fault-codes check-guardrail-outcomes check-weakening-kinds check-audit-export-suffixes check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps pack-chart check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

@@ -16,6 +16,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, createWriteStream, cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { packChart } from "./pack-chart.mjs";
+
 /** The releases the upgrade starts from. A tag `v<version>` and an image tag `<version>`. */
 export const RELEASES = Object.freeze({
   "7.11.0": { note: "the oldest release that may go to 8.0 directly" },
@@ -385,4 +387,23 @@ export function parseArgs(argv) {
     out[m[1]] = m[2] ?? (argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[++i] : "true");
   }
   return out;
+}
+
+/**
+ * The chart a leg upgrades to, as a path for `helm upgrade`.
+ * UPGRADE_CHART=source (the default) is deploy/helm/elitea as it is in git,
+ * which Argo CD and a clone install. UPGRADE_CHART=packed is the copy that
+ * publish.yml publishes, without the Go template comments (pack-chart.mjs),
+ * made under `out`. ci-guid-upgrade.yml gives the 8.x legs the packed copy and
+ * the 9.0.1 leg the source, so CI upgrades to both.
+ */
+export function chooseChart(repo, out, which = process.env.UPGRADE_CHART ?? "source") {
+  if (which === "source") {
+    console.log("   the SOURCE chart directory");
+    return "deploy/helm/elitea";
+  }
+  if (which !== "packed") throw new Error(`UPGRADE_CHART is '${which}': use source or packed`);
+  const stats = packChart(join(repo, "deploy/helm/elitea"), join(out, "chart-packed"));
+  console.log(`   the PACKED chart: ${stats.removed} template comments removed, templates ${stats.bytesBefore} -> ${stats.bytesAfter} bytes`);
+  return stats.dest;
 }

@@ -9,37 +9,55 @@
 #
 # This script asks Helm for the release of the kind installation, which has the
 # bundled NATS, Qdrant and KEDA and so the largest manifests that CI installs,
-# and measures what Helm would store. It fails at LIMIT, below the real limit,
+# and measures what Helm would store. It fails at a limit below the real limit,
 # so that the change that needs room finds out here and not in a cluster.
 #
-# To make room: leave a file that no template reads out of the chart
-# (.helmignore), or shorten template comments. A comment in values.yaml costs
-# nothing: Helm stores the parsed values.
+# TWO COPIES of the chart are measured (#4995):
+#
+#   source   the chart as it is in the repository, with its template comments.
+#            What an installation from a clone, or `helm install` of the
+#            directory, stores. Limit LIMIT (1 MiB less 16 KiB).
+#   packed   the chart that publish.yml packages: the same chart with the Go
+#            template comments of templates/ taken out
+#            (scripts/ci/pack-chart.mjs). What an installation of the published
+#            chart stores, and what the kind installation in CI installs.
+#            Limit PACKED_LIMIT (896 KiB), lower, because it is the one that
+#            leaves room: it is a sixth smaller, and a growth of the chart is
+#            to be seen here long before the Secret is full.
+#
+# Argo CD does not store a release in a Secret, and a git source is not
+# packed: only `helm install` from a clone has the source's size.
+#
+# To make room in the source: leave a file that no template reads out of the
+# chart (.helmignore), or shorten template comments. A comment in values.yaml
+# costs nothing: Helm stores the parsed values.
 #
 # Usage: deploy/helm/tests/release-size.sh
-# Needs: helm, python3 (standard library only). No cluster, no network.
+# Needs: helm, node, python3 (standard library only). No cluster, no network.
 # Run deploy/helm/elitea/build-deps.sh first (CI does).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CHART="${CHART:-$REPO/deploy/helm/elitea}"
 HELM="${HELM:-helm}"
-LIMIT="${LIMIT:-1032192}" # 1 MiB less 16 KiB
+LIMIT="${LIMIT:-1032192}"               # 1 MiB less 16 KiB: the source
+PACKED_LIMIT="${PACKED_LIMIT:-917504}"  # 896 KiB: the published copy
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
 
-for tool in "$HELM" python3; do
+for tool in "$HELM" python3 node; do
   command -v "$tool" >/dev/null 2>&1 || { echo "release-size.sh needs $tool on PATH" >&2; exit 2; }
 done
 
-"$HELM" install elitea "$CHART" --dry-run=client --namespace elitea \
-  -f "$REPO/deploy/kind/values-kind.yaml" -o json > "$WORK/release.json"
-
-python3 -I - "$WORK/release.json" "$LIMIT" <<'PY'
+measure() { # name chart limit
+  "$HELM" install elitea "$2" --dry-run=client --namespace elitea \
+    -f "$REPO/deploy/kind/values-kind.yaml" -o json > "$WORK/release.json"
+  python3 -I - "$WORK/release.json" "$3" "$1" <<'PY'
 import base64, gzip, json, sys
 
 release = json.load(open(sys.argv[1], encoding="utf-8"))
 limit = int(sys.argv[2])
+copy = sys.argv[3]
 
 
 def stored(value):
@@ -58,13 +76,19 @@ if developer:
     sys.exit(f"FAIL: the release holds files that only the chart's developers need: {developer} (.helmignore)")
 
 total = stored(release)
-print(f"release {total} bytes, allowed here {limit}, the Secret holds 1048576")
+print(f"{copy}: release {total} bytes, allowed here {limit}, the Secret holds 1048576")
 for name, part in (("templates", templates), ("files", files), ("values", chart.get("values")),
                    ("schema", chart.get("schema")), ("manifest", release["manifest"]), ("hooks", release["hooks"])):
     print(f"  {name:10}{stored(part):>9}")
 if total > limit:
     largest = sorted(((stored(f), f["name"]) for f in templates + files), reverse=True)[:8]
     print("  largest files: " + ", ".join(f"{n} {s}" for s, n in largest))
-    sys.exit(f"FAIL: the release is {total - limit} bytes over what this check allows")
-print("PASS: the release fits into its Secret")
+    sys.exit(f"FAIL: the {copy} release is {total - limit} bytes over what this check allows")
+print(f"PASS: the {copy} release fits into its Secret")
 PY
+}
+
+measure source "$CHART" "$LIMIT"
+
+node "$REPO/scripts/ci/pack-chart.mjs" "$CHART" "$WORK/packed" >/dev/null
+measure packed "$WORK/packed/$(basename "$CHART")" "$PACKED_LIMIT"
