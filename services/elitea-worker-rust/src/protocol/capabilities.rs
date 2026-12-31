@@ -31,6 +31,11 @@ pub const CAP_IDLE_COMPACTION: &str = "runtime.idle_compaction.v1";
 /// fanout_interrupt_decisions`), so an ordinary agent claim carries it and a
 /// recovery claim, which clears that flag, does not.
 pub const CAP_CONDITION_RESUME: &str = "runtime.condition_resume.v1";
+/// This worker reads the `OrchestratorConfigV1` fields of the modes after
+/// legacy (ADR-0080). It has no legacy boolean: it goes with
+/// `ClaimCommandRequestV1.idle_compaction`, which every agent claim sets and a
+/// recovery claim keeps, because Main hands an input to a recovery claim too.
+pub const CAP_ORCHESTRATOR_GOVERNED: &str = "runtime.orchestrator_governed.v1";
 /// The worker sends public toolkit traffic through the egress proxy the
 /// claim receipt names (`ClaimReceiptV1.egress_proxy`, issue 2989).
 pub const CAP_WORKER_EGRESS_PROXY: &str = "runtime.worker_egress_proxy.v1";
@@ -164,7 +169,7 @@ impl NegotiatedCapabilities {
 /// request's legacy boolean opt-in fields so both wire representations stay
 /// identical during zero-deployment-order rolling upgrades.
 pub fn sync_worker_capabilities(request: &mut ClaimCommandRequestV1) {
-    let mut caps = Vec::with_capacity(7);
+    let mut caps = Vec::with_capacity(8);
     if request.agent_model_checkpoint_recovery {
         caps.push(CAP_AGENT_MODEL_CHECKPOINT_RECOVERY.to_owned());
     }
@@ -185,6 +190,9 @@ pub fn sync_worker_capabilities(request: &mut ClaimCommandRequestV1) {
     }
     if request.node_recovery {
         caps.push(CAP_NODE_RECOVERY.to_owned());
+    }
+    if request.idle_compaction {
+        caps.push(CAP_ORCHESTRATOR_GOVERNED.to_owned());
     }
     request.worker_capabilities = caps;
 }
@@ -342,8 +350,36 @@ mod tests {
                 CAP_FANOUT_INTERRUPT_DECISIONS.to_owned(),
                 CAP_GOVERNED_SECURITY_CONTEXT.to_owned(),
                 CAP_IDLE_COMPACTION.to_owned(),
+                CAP_ORCHESTRATOR_GOVERNED.to_owned(),
             ]
         );
+    }
+
+    /// ADR-0080: Main hands a governed Orchestrator input only to a claim that
+    /// says it can read it. Every agent claim does, a recovery claim too; a
+    /// toolkit claim, which gets no such input, does not.
+    #[test]
+    fn every_agent_claim_says_it_reads_a_governed_orchestrator_input() {
+        assert_eq!(
+            CAP_ORCHESTRATOR_GOVERNED,
+            "runtime.orchestrator_governed.v1"
+        );
+        assert!(valid_capability_name(CAP_ORCHESTRATOR_GOVERNED));
+        for (agent, node_recovery) in [(true, false), (true, true), (false, false)] {
+            let mut request = ClaimCommandRequestV1 {
+                fanout_interrupt_decisions: agent && !node_recovery,
+                idle_compaction: agent,
+                node_recovery,
+                ..ClaimCommandRequestV1::default()
+            };
+            sync_worker_capabilities(&mut request);
+            let advertised = request
+                .worker_capabilities
+                .iter()
+                .any(|capability| capability == CAP_ORCHESTRATOR_GOVERNED);
+            assert_eq!(advertised, agent);
+            assert!(request.worker_capabilities.is_sorted());
+        }
     }
 
     /// ADR-0045 Amendment 1: an ordinary agent claim (the fan-out opt-in that

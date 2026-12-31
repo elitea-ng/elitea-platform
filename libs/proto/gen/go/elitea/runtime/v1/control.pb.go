@@ -421,6 +421,9 @@ type ClaimCommandRequestV1 struct {
 	// labels. Main refuses malformed, duplicate, or oversized lists with
 	// PROTOCOL_VIOLATION and missing required capabilities with
 	// UNSUPPORTED_CAPABILITY.
+	// "runtime.orchestrator_governed.v1" has no boolean: Main hands a run whose
+	// OrchestratorConfigV1 has a field of the modes after legacy only to a claim
+	// with it, under every disposition that carries the input.
 	WorkerCapabilities []string `protobuf:"bytes,22,rep,name=worker_capabilities,json=workerCapabilities,proto3" json:"worker_capabilities,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache

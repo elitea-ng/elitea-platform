@@ -333,8 +333,9 @@ message OrchestratorConfigV1 {
   // (ADR-0080). It then replaces capability_index_json as what the model
   // reads; that field is empty and search_only_mode is true, which is how Main
   // bounds the run's toolkits. ABSENT: the index and the three tools as before.
-  // Workers are upgraded before Main, because a worker from an earlier release
-  // refuses this tag.
+  // A worker from an earlier release refuses this tag, so Main grants such a
+  // run only to a claim with the worker capability
+  // "runtime.orchestrator_governed.v1"; no order of upgrade is needed.
   CapabilityListV1 capability_list = 16;
 }
 
