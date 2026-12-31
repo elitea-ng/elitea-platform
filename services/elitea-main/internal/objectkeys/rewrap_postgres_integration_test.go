@@ -511,13 +511,13 @@ func TestTheStartRefusesARootThatRefusesTheStoredKeys(t *testing.T) {
 	roots := map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other}
 	result, err := StartCheck(ctx, f.pool, roots)
 	require.NoError(t, err)
-	require.Equal(t, StartCheckResult{Groups: 1, Opened: 1}, result)
+	require.Equal(t, StartCheckResult{Keys: 2, Groups: 1, Opened: 1}, result)
 
 	_, err = Rewrap(ctx, f.pool, f.options("transit"))
 	require.NoError(t, err)
 	result, err = StartCheck(ctx, f.pool, roots)
 	require.NoError(t, err)
-	require.Equal(t, StartCheckResult{Groups: 1, Opened: 1}, result)
+	require.Equal(t, StartCheckResult{Keys: 2, Groups: 1, Opened: 1}, result)
 
 	// The old provider's configuration is gone while rows still name it.
 	back := f.options(ProviderRing)
@@ -687,7 +687,7 @@ func TestEveryGroupOfEveryProviderIsChecked(t *testing.T) {
 	require.NoError(t, err)
 	result, err := StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other})
 	require.NoError(t, err)
-	require.Equal(t, StartCheckResult{Groups: 4, Opened: 4}, result)
+	require.Equal(t, StartCheckResult{Keys: 4, Groups: 4, Opened: 4}, result)
 }
 
 func TestTheCheckPassesWithNoStoredKey(t *testing.T) {

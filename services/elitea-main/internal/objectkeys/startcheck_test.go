@@ -122,9 +122,12 @@ func TestCheckStart(t *testing.T) {
 	ctx := context.Background()
 	p := project(1)
 	kid, stored, root := wrappedBy(t, 1, p)
+	_, stored2, _ := wrappedBy(t, 1, project(2))
 	roots := map[string]objcrypt.RootWrapper{ProviderRing: root}
 	withKey := func() *startDB {
-		return &startDB{groups: []startGroup{{provider: ProviderRing, rootKey: kid, total: 1, samples: []sampleKey{stored}}}}
+		// Two keys under one root key: a root that opens none of them is wrong,
+		// where a root that refuses the only key of a group is one damaged project.
+		return &startDB{groups: []startGroup{{provider: ProviderRing, rootKey: kid, total: 2, samples: []sampleKey{stored, stored2}}}}
 	}
 
 	t.Run("off with no key starts", func(t *testing.T) {
@@ -136,7 +139,7 @@ func TestCheckStart(t *testing.T) {
 	t.Run("off with a key starts, and says how many keys there are", func(t *testing.T) {
 		result, err := CheckStart(ctx, withKey(), ModeOff, roots)
 		require.NoError(t, err)
-		require.EqualValues(t, 1, result.Keys)
+		require.EqualValues(t, 2, result.Keys)
 		require.Equal(t, 1, result.Opened)
 	})
 	t.Run("off with a key still refuses a root that cannot open it", func(t *testing.T) {
@@ -181,4 +184,13 @@ func requireStarts(t *testing.T, db CensusDB, mode Mode, roots map[string]objcry
 	t.Helper()
 	_, err := CheckStart(context.Background(), db, mode, roots)
 	require.NoError(t, err)
+}
+
+func TestTheOnlyKeyOfAGroupThatDoesNotOpenIsDamagedAndNotFatal(t *testing.T) {
+	_, stored, _ := wrappedBy(t, 1, project(1))
+	other := map[string]objcrypt.RootWrapper{ProviderRing: ringRoot(t, vaultsealtest.Ring(vaultsealtest.Raw(2)))}
+	db := &startDB{groups: []startGroup{{provider: ProviderRing, rootKey: "k1", total: 1, samples: []sampleKey{stored}}}}
+	result, err := CheckStart(context.Background(), db, ModeOn, other)
+	require.NoError(t, err)
+	require.Len(t, result.Damaged, 1)
 }
