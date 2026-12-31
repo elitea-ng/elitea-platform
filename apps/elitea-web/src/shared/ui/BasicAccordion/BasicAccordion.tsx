@@ -65,9 +65,9 @@ export interface BasicAccordionProps {
  * Deviations from the baseline:
  *  - The baseline hand-rolled a `styled(Typography)` for the title
  *    (`fontSize: 0.75rem`, `lineHeight: 1rem`, `fontWeight: 500`,
- *    `letterSpacing: 0.045rem`, conditional `textTransform`). Those four
- *    numbers are byte-for-byte the `subtitle` typography variant
- *    (`shared/brand/typography.ts`: step -1 → `0.75rem`/`1rem`, weight 500,
+ *    `letterSpacing: 0.045rem`, conditional `textTransform`). Except
+ *    the line height, they are the `subtitle` typography variant
+ *    (`shared/brand/typography.ts`: step -1 → `0.75rem`/1.5, weight 500,
  *    `letterSpacingPx: 0.72` → `0.045rem` at the 16px root — and `subtitle`
  *    is *already* `textTransform: 'uppercase'`, matching this component's
  *    own `uppercase = true` default). Using `variant="subtitle"` replaces

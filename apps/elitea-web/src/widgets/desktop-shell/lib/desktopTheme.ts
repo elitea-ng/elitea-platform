@@ -26,6 +26,16 @@ const SIZES: Record<string, number> = {
   subtitle: 11,
 };
 
+/**
+ * The labels keep a line of 1.4 here, the line of `labelStrong`. The 1.5 of the
+ * web is for its 12px. At 11px it is 16.5px, and the letters stand 0.75px above
+ * the middle of a chip; with 1.4 they stand 0.2px above it.
+ * `button` is 13px here and keeps the line it had; so does `bodySmall`, 1.5.
+ * The value is read from `labelStrong`, not written again: a line height
+ * written by hand in this folder is one more for check 10 (`line-height`).
+ */
+const LABELS_WITH_OWN_LINE = ['labelSmall', 'subtitle', 'button'];
+
 /** Menus and popovers (ms): on screen at once, a short grow out. */
 const MENU_TRANSITION = { enter: 0, exit: 120 } as const;
 
@@ -35,11 +45,13 @@ const CONTROL = { small: 22, medium: 28 } as const;
 function withNativeFont(outer: Theme): Record<string, unknown> {
   const brandFamily = outer.typography.fontFamily;
   const typography: Record<string, unknown> = { ...outer.typography, fontFamily: SYSTEM_FONT_STACK };
+  const labelLine = { lineHeight: outer.typography.labelStrong.lineHeight };
+  const lines: Record<string, object> = Object.fromEntries(LABELS_WITH_OWN_LINE.map((name) => [name, labelLine]));
   for (const [key, value] of Object.entries(outer.typography)) {
     if (typeof value !== 'object' || value === null) continue;
     const entry = value as { fontFamily?: unknown };
     const size = SIZES[key];
-    const next: Record<string, unknown> = { ...(value as object) };
+    const next: Record<string, unknown> = { ...(value as object), ...lines[key] };
     if (entry.fontFamily === brandFamily) next['fontFamily'] = SYSTEM_FONT_STACK;
     if (size !== undefined) {
       next['fontSize'] = `${String(size / 16)}rem`;

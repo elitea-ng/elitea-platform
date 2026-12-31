@@ -172,7 +172,7 @@
           { "name": "@mui/material", "importNames": ["useTheme"], "message": "R-T4: useTheme comes from @mui/material/styles only" },
           { "name": "@mui/system", "importNames": ["useTheme"], "message": "R-T4: useTheme comes from @mui/material/styles only" },
           { "name": "@mui/styles", "message": "R-T4: legacy @mui/styles is banned" },
-          { "name": "@mui/icons-material", "message": "R-I1: no barrel import — import per icon: @mui/icons-material/Close" },
+          { "name": "@mui/icons-material", "message": "R-I1: no barrel import — take the icon from shared/ui/icons (mui-pairs.json there names it for a MUI icon)" },
           { "name": "@mui/material/Checkbox", "message": "R-T12: use BaseCheckbox from @/shared/ui/BaseCheckbox — the theme's MuiCheckbox skin paints only the app's outline icons (fill: none), so MUI's stock filled icons render INVISIBLE when unchecked" },
           { "name": "@mui/material", "importNames": ["Checkbox"], "message": "R-T12: use BaseCheckbox from @/shared/ui/BaseCheckbox (the stock icons render invisible under the theme)" }
         ]
@@ -425,7 +425,7 @@
               { "name": "@mui/material", "importNames": ["useTheme"], "message": "R-T4: useTheme comes from @mui/material/styles only" },
               { "name": "@mui/system", "importNames": ["useTheme"], "message": "R-T4: useTheme comes from @mui/material/styles only" },
               { "name": "@mui/styles", "message": "R-T4: legacy @mui/styles is banned" },
-              { "name": "@mui/icons-material", "message": "R-I1: no barrel import" }
+              { "name": "@mui/icons-material", "message": "R-I1: no barrel import — take the icon from shared/ui/icons (mui-pairs.json there names it for a MUI icon)" }
             ]
           }
         ]
@@ -445,7 +445,7 @@
               { "name": "@mui/material", "importNames": ["useTheme"], "message": "R-T4: useTheme comes from @mui/material/styles only" },
               { "name": "@mui/system", "importNames": ["useTheme"], "message": "R-T4: useTheme comes from @mui/material/styles only" },
               { "name": "@mui/styles", "message": "R-T4: legacy @mui/styles is banned" },
-              { "name": "@mui/icons-material", "message": "R-I1: no barrel import" }
+              { "name": "@mui/icons-material", "message": "R-I1: no barrel import — take the icon from shared/ui/icons (mui-pairs.json there names it for a MUI icon)" }
             ]
           }
         ]
