@@ -132,6 +132,7 @@ updates:
       - /services/elitea-scheduler
       - /services/elitea-subapp-host
       - /services/elitea-egress-proxy
+      - /tools/loadgen
       - /libs/go/authlib
       - /libs/go/egresslib
       - /libs/go/eventslib
