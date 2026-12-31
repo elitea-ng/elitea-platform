@@ -1159,6 +1159,7 @@ impl TeamsClient {
         let subject = subject.filter(|_| reply_to.is_none());
         let payload = self.message(message, subject).await?;
         let team_id = self.team_id(target.team).await?;
+        let channel_id = self.channel_id(&team_id, target.channel).await?;
         let given = ("team_name", target.team_name);
         if is_guid(target.team) {
             let path = ["teams", team_id.as_str()];
@@ -1167,7 +1168,6 @@ impl TeamsClient {
         } else {
             same_name(given, "team", target.team)?;
         }
-        let channel_id = self.channel_id(&team_id, target.channel).await?;
         let given = ("channel_name", target.channel_name);
         if is_thread_id("channel", target.channel)? {
             let path = ["teams", &team_id, "channels", &channel_id];
