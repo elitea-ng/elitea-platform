@@ -65,7 +65,7 @@ describe('usage (client contract 1.3, captured shapes)', () => {
   it('shows spend of limit with the percentage, and the totals once the ledger has rows', () => {
     const u = usageOf(cappedOwner)!;
     expect(usageLine(u)).toBe('$8.50 of $10.00 (85%)');
-    expect(totalsLine(u)).toBe('12,345 tokens · 31 requests');
+    expect(totalsLine(u)).toBe('12,345 tokens · 31 requests (model calls and tools)');
     expect(u.warning).toBe(true);
     expect(usageLine(usageOf(cappedMember)!)).toBe('85% of the budget');
   });
