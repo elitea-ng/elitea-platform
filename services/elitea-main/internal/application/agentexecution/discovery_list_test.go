@@ -70,6 +70,11 @@ func TestCapabilityListLeavesWeakDescriptionsToTheSearch(t *testing.T) {
 		!strings.Contains(list.GetText(), "Not listed: 1 more") {
 		t.Errorf("lines = %+v", list)
 	}
+	// The search does not find skills, so a skill is always listed.
+	withSkill := append(listItems(2), CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(902), Kind: "skill", Name: "house-style", Summary: "Helper"})
+	if list = RenderCapabilityList(withSkill); !list.GetComplete() || !strings.Contains(list.GetText(), "\nhouse-style: Helper\n") {
+		t.Errorf("with a skill = %+v", list)
+	}
 	items = append(listItems(300), items[2], CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(901), Kind: "toolkit", Name: "T", Tags: []string{"jira"}})
 	list = RenderCapabilityList(items)
 	if list.GetForm() != formCounts || !strings.Contains(list.GetText(), "pipelines: 1\n") || !strings.Contains(list.GetText(), "toolkit types: jira\n") {

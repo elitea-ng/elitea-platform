@@ -65,8 +65,8 @@ func governedOrchestratorConfig(entries []CapabilityEntry, limits chatdiscovery.
 
 // RenderCapabilityList renders the biggest form that fits
 // CapabilityListTokens: names with a short line, names only, or the number per
-// kind. An item with a weak description is in neither of the first two, which
-// then say how many are left out, and is counted in the third.
+// kind. An agent or a pipeline with a weak description is in neither of the first
+// two, which then say how many are left out, and is counted in the third.
 func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1 {
 	sorted := slices.Clone(entries)
 	slices.SortFunc(sorted, func(a, b CapabilityEntry) int {
@@ -75,7 +75,7 @@ func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1
 	})
 	unlisted := 0
 	for _, entry := range sorted {
-		if entry.Kind != "skill" && chatdiscovery.WeakDescription(entry.Name, entry.Summary) {
+		if leftToSearch(entry) {
 			unlisted++
 		}
 	}
@@ -94,13 +94,20 @@ func RenderCapabilityList(entries []CapabilityEntry) *runtimev1.CapabilityListV1
 	}
 }
 
+// leftToSearch is true for an item that the list leaves out because its
+// description does not say what it does. A skill is always listed: the search
+// does not find skills.
+func leftToSearch(entry CapabilityEntry) bool {
+	return entry.Kind != "skill" && chatdiscovery.WeakDescription(entry.Name, entry.Summary)
+}
+
 func renderNamedCapabilities(sorted []CapabilityEntry, unlisted int, lines bool) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "<capability_index total=\"%d\">\n", len(sorted))
 	for _, group := range capabilityListKinds {
 		first := true
 		for _, entry := range sorted {
-			if entry.Kind != group.kind || chatdiscovery.WeakDescription(entry.Name, entry.Summary) {
+			if entry.Kind != group.kind || leftToSearch(entry) {
 				continue
 			}
 			if first {
