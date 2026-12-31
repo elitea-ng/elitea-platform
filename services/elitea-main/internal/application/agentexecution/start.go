@@ -492,17 +492,6 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if err := request.Validate(); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	// A full capability answers before anything is loaded (ADR-0074, issue
-	// 4840). A key that is already admitted, a read that fails and a gate
-	// that is not attached all go on to the reservation, which decides.
-	if service.capacity != nil {
-		projectID := request.ProjectID.String()
-		err := service.capacity.CheckAdmissionCapacity(ctx, executiondomain.AgentApplicationCapability,
-			projectID+"/"+projectID+"/"+request.ActorUserID.String(), request.QuestionID)
-		if errors.Is(err, executionapp.ErrAdmissionCapacityExhausted) {
-			return CurrentApplicationStartOutcome{}, err
-		}
-	}
 	// ADR-0050 decision 7c: the floor routes a human message before the
 	// target is resolved; the first agent it names answers now.
 	floor, err := service.planFloor(ctx, &request)
@@ -521,6 +510,19 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	}
 	if err = currentPipelineStartBound(target.VersionDetails); err != nil {
 		return CurrentApplicationStartOutcome{}, unsupportedStartBecause("pipeline exceeds a size bound", err)
+	}
+	// A full capability answers once the application is resolved and its target
+	// checked, so a missing, forbidden or invalid one gets its own answer, and
+	// before the freeze, the attachments and the context are loaded (ADR-0074,
+	// issue 4840). A key that is already admitted, a read that fails and a gate
+	// that is not attached all go on to the reservation, which decides.
+	if service.capacity != nil {
+		projectID := request.ProjectID.String()
+		capacityErr := service.capacity.CheckAdmissionCapacity(ctx, executiondomain.AgentApplicationCapability,
+			projectID+"/"+projectID+"/"+request.ActorUserID.String(), request.QuestionID)
+		if errors.Is(capacityErr, executionapp.ErrAdmissionCapacityExhausted) {
+			return CurrentApplicationStartOutcome{}, capacityErr
+		}
 	}
 	if err = service.captureApplicationSource(ctx, request.ProjectID, request.ActorUserID, &target); err != nil {
 		return CurrentApplicationStartOutcome{}, err

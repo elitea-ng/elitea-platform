@@ -6,13 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"google.golang.org/protobuf/proto"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 )
@@ -91,64 +89,33 @@ func TestValidJSONKindAgreesWithTheDecodingCheck(t *testing.T) {
 	}
 }
 
-// BuildFromContent over the bytes admission already marshalled is Build.
-func TestBuildFromContentIsBuild(t *testing.T) {
-	input := validAgentInput()
-	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	built, bindingA, err := inputBundleFactoryWithIDs(t, "bundle-1", "content-1").Build(context.Background(), input, "stream-1", "message-1", "chat_predict")
-	if err != nil {
-		t.Fatal(err)
-	}
-	reused, bindingB, err := inputBundleFactoryWithIDs(t, "bundle-1", "content-1").BuildFromContent(context.Background(), input, content, "stream-1", "message-1", "chat_predict")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(built, reused) || !reflect.DeepEqual(bindingA, bindingB) {
-		t.Fatal("BuildFromContent produced another bundle than Build")
-	}
-	if _, _, err := inputBundleFactoryWithIDs(t, "b", "c").BuildFromContent(context.Background(), input, nil, "s", "m", "e"); !errors.Is(err, ErrInvalidAuthoritativeAgentInput) {
-		t.Fatalf("empty content: %v", err)
-	}
-}
-
-// BenchmarkAdmissionInputWork is the validation and marshalling one admission
-// does on the request, before and after it reuses the first pass.
-func BenchmarkAdmissionInputWork(b *testing.B) {
-	input := validAgentInput()
-	b.Run("validate and marshal three times", func(b *testing.B) {
-		b.ReportAllocs()
-		factory := benchFactory(b)
-		for range b.N {
-			_ = validateAuthoritativeInput(input)
-			_, _ = proto.MarshalOptions{Deterministic: true}.Marshal(input)
-			_, _, _ = factory.Build(context.Background(), input, "s", "m", "e")
-		}
-	})
-	b.Run("validate and marshal once", func(b *testing.B) {
-		b.ReportAllocs()
-		factory := benchFactory(b)
-		for range b.N {
-			_ = validateAuthoritativeInput(input)
-			content, _ := proto.MarshalOptions{Deterministic: true}.Marshal(input)
-			_, _, _ = factory.BuildFromContent(context.Background(), input, content, "s", "m", "e")
-		}
-	})
-}
-
-func benchFactory(b *testing.B) *InputBundleFactory {
-	b.Helper()
-	count := 0
+// BenchmarkAdmissionSubmit is the real path of one start through
+// AdmissionService.Submit: validation of the client's input, its digest, the
+// stamps, the bundle build with its own validation and marshalling, and the
+// store call (a recording stub). The figures to read are allocs/op and ns/op.
+func BenchmarkAdmissionSubmit(b *testing.B) {
+	next := 0
+	ids := func() (string, error) { next++; return fmt.Sprintf("id-%d", next), nil }
 	factory, err := NewInputBundleFactory(InputProfile{
 		Classification:        "tenant-confidential",
 		RequiredGrantAudience: "elitea.runtime.input.read.v1",
-	}, func() (string, error) { count++; return fmt.Sprintf("id-%d", count), nil })
+	}, ids)
 	if err != nil {
 		b.Fatal(err)
 	}
-	return factory
+	store := successfulRecordingStore()
+	service, err := NewAdmissionService(store, factory, func() time.Time { return time.Date(2026, 8, 2, 11, 0, 0, 0, time.UTC) }, ids)
+	if err != nil {
+		b.Fatal(err)
+	}
+	request := validSubmitRequest()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := service.Submit(context.Background(), request); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
 
 type capacityGateStub struct {
@@ -164,33 +131,47 @@ func (g *capacityGateStub) CheckAdmissionCapacity(_ context.Context, _, scope, k
 	return g.err
 }
 
-// A full capability answers before the resolver, the freezer or the admission
-// run; a gate that says nothing, or fails, lets the start through to the
-// reservation.
-func TestStartAnswersAFullCapabilityBeforeLoadingState(t *testing.T) {
+// At a full limit the start is answered after the application is resolved and
+// its target checked, so a missing, forbidden or invalid application keeps its
+// own answer, and before the freeze (the heavy loads) run. A gate that says
+// room, or fails, lets the start through to the reservation.
+func TestStartAtAFullCapabilityAnswersAfterResolutionAndBeforeHeavyState(t *testing.T) {
+	full := &executionapp.AdmissionCapacityError{CapabilityID: "agent.execute.application.v1", MaxOutstanding: 10}
+	target := func() CurrentApplicationTarget {
+		return CurrentApplicationTarget{
+			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			Variables:      json.RawMessage(`[]`),
+			VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+			ChatHistory:    json.RawMessage(`[]`),
+		}
+	}
+	notFound := errors.New("application not found")
+	invalid := target()
+	invalid.Variables = json.RawMessage(`{"not":"an array"}`)
 	for _, tc := range []struct {
-		name      string
-		gateErr   error
-		refused   bool
-		wantLoads int
+		name         string
+		gateErr      error
+		resolveErr   error
+		target       CurrentApplicationTarget
+		wantCapacity bool
+		wantErr      error
+		wantFreezes  int
 	}{
-		{"full", &executionapp.AdmissionCapacityError{CapabilityID: "agent.execute.application.v1", MaxOutstanding: 10}, true, 0},
-		{"room", nil, false, 1},
-		{"read failed", errors.New("database down"), false, 1},
+		{name: "full, application found", gateErr: full, target: target(), wantCapacity: true, wantFreezes: 0},
+		{name: "full, application not found", gateErr: full, resolveErr: notFound, wantErr: notFound},
+		{name: "full, target invalid", gateErr: full, target: invalid},
+		{name: "room", target: target(), wantFreezes: 1},
+		{name: "read failed", gateErr: errors.New("database down"), target: target(), wantFreezes: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
-				ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
-				Variables:      json.RawMessage(`[]`),
-				VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
-				ChatHistory:    json.RawMessage(`[]`),
-			}}
+			resolver := &currentApplicationResolverStub{target: tc.target, err: tc.resolveErr}
 			admittedAt := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 			admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
 				ExecutionID: "execution-1", CommandID: "command-1", Created: true,
 				AdmittedAt: admittedAt, Deadline: admittedAt.Add(time.Minute),
 			}}
-			service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, &currentApplicationVersionFreezerStub{}, admissions)
+			freezer := &currentApplicationVersionFreezerStub{}
+			service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, freezer, admissions)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,18 +179,68 @@ func TestStartAnswersAFullCapabilityBeforeLoadingState(t *testing.T) {
 			service.WithCapacityGate(gate)
 			request := validCurrentApplicationStartRequest()
 			_, err = service.StartCurrentApplication(context.Background(), request)
-			if tc.refused != errors.Is(err, executionapp.ErrAdmissionCapacityExhausted) {
-				t.Fatalf("error = %v, refused want %v", err, tc.refused)
+			if got := errors.Is(err, executionapp.ErrAdmissionCapacityExhausted); got != tc.wantCapacity {
+				t.Fatalf("error = %v, capacity refusal want %v", err, tc.wantCapacity)
 			}
-			if resolver.calls != tc.wantLoads {
-				t.Fatalf("the resolver loaded %d times, want %d", resolver.calls, tc.wantLoads)
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tc.wantErr)
 			}
-			if tc.refused && len(admissions.requests) != 0 {
+			if tc.name == "full, target invalid" && (err == nil || errors.Is(err, executionapp.ErrAdmissionCapacityExhausted)) {
+				t.Fatalf("an invalid target got %v", err)
+			}
+			if len(freezer.calls) != tc.wantFreezes {
+				t.Fatalf("the version was frozen %d times, want %d: heavy state loaded at a full limit", len(freezer.calls), tc.wantFreezes)
+			}
+			if tc.wantCapacity && len(admissions.requests) != 0 {
 				t.Fatal("a refused start reached admission")
 			}
-			wantScope := request.ProjectID.String() + "/" + request.ProjectID.String() + "/" + request.ActorUserID.String()
-			if gate.calls != 1 || gate.key != request.QuestionID || gate.scope != wantScope {
-				t.Fatalf("gate asked %d times with scope %q key %q", gate.calls, gate.scope, gate.key)
+			if tc.resolveErr == nil && tc.name != "full, target invalid" {
+				wantScope := request.ProjectID.String() + "/" + request.ProjectID.String() + "/" + request.ActorUserID.String()
+				if gate.calls != 1 || gate.key != request.QuestionID || gate.scope != wantScope {
+					t.Fatalf("gate asked %d times with scope %q key %q", gate.calls, gate.scope, gate.key)
+				}
+			} else if gate.calls != 0 {
+				t.Fatalf("the gate was asked %d times before the application resolved to a valid target", gate.calls)
+			}
+		})
+	}
+}
+
+// BenchmarkStartAtAFullLimit is a start the capability has no room for, from
+// the resolver to the answer, with stubs for every store: with no gate the
+// start goes on to the reservation, which refuses it (the stub says so); with
+// the gate it is refused as soon as the application has resolved. The heavy
+// loads of the real service (version freeze, attachments, memory, skills,
+// context) are the part the gate skips; the stubs make them cheap, so the real
+// saving is larger than the figure.
+func BenchmarkStartAtAFullLimit(b *testing.B) {
+	full := &executionapp.AdmissionCapacityError{CapabilityID: "agent.execute.application.v1", MaxOutstanding: 10}
+	for _, mode := range []struct {
+		name string
+		gate bool
+	}{{"the reservation decides", false}, {"the early check decides", true}} {
+		b.Run(mode.name, func(b *testing.B) {
+			resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
+				ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+				Variables:      json.RawMessage(`[]`),
+				VersionDetails: json.RawMessage(`{"id":"00000000-0000-0000-0000-000000000041","application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","instructions":"x","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+				ChatHistory:    json.RawMessage(`[]`),
+			}}
+			admissions := &currentApplicationAdmissionStub{err: full}
+			service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, &currentApplicationVersionFreezerStub{}, admissions)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if mode.gate {
+				service.WithCapacityGate(&capacityGateStub{err: full})
+			}
+			request := validCurrentApplicationStartRequest()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := service.StartCurrentApplication(context.Background(), request); !errors.Is(err, executionapp.ErrAdmissionCapacityExhausted) {
+					b.Fatalf("error = %v", err)
+				}
 			}
 		})
 	}

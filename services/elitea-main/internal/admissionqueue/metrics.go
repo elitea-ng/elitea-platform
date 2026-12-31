@@ -5,7 +5,9 @@
 //   - admission_queue_age_seconds{capability}: the age of the oldest outbox
 //     row of that agent capability that is neither published nor retired
 //     (0 when none waits). It is a query, not a count kept in memory, so every
-//     replica reports the same value; alert on max(). The read is cached for
+//     replica reports the same value; alert on max(). Only a command whose
+//     deadline has not passed counts: a row past its deadline is retired by
+//     the next retirement pass, and it is not waiting for a publisher. The read is cached for
 //     five seconds, so a scrape every second costs one query. A read that
 //     fails writes the family's header and no sample, never a last or a
 //     seeded value, so the series goes stale and absent() fires.
@@ -46,15 +48,21 @@ type Metrics struct {
 	db  DB
 	now func() time.Time
 
-	mu      sync.Mutex
-	readAt  time.Time
-	ages    map[string]float64
-	readErr error
+	// load reads the ages; the database read unless a test replaces it.
+	load func(ctx context.Context) (map[string]float64, error)
+
+	mu         sync.Mutex
+	readAt     time.Time
+	ages       map[string]float64
+	readErr    error
+	refreshing chan struct{}
 }
 
 // NewMetrics builds the metric over db. A nil db writes the header only.
 func NewMetrics(db DB) *Metrics {
-	return &Metrics{db: db, now: time.Now}
+	m := &Metrics{db: db, now: time.Now}
+	m.load = m.read
+	return m
 }
 
 const oldestWaitingSQL = `
@@ -65,6 +73,7 @@ JOIN elitea_runtime.execution_jobs AS j
   ON j.execution_id = o.execution_id AND j.generation = o.generation
 WHERE o.published_at IS NULL
   AND o.retired_at IS NULL
+  AND o.deadline > statement_timestamp()
   AND j.state = 'PENDING'
   AND j.capability_id = ANY($1::text[])
 GROUP BY j.capability_id`
@@ -95,15 +104,41 @@ func (m *Metrics) read(ctx context.Context) (map[string]float64, error) {
 	return ages, rows.Err()
 }
 
+// cached answers from the last read while it is fresh. One scrape at a time
+// reads; the others wait for that read (or their own context) and do not hold
+// the lock while it runs. The read is not tied to the scrape that started it:
+// it runs on a context of its own with the query timeout, so a scraper that
+// goes away does not fail the scrapes that wait for it.
 func (m *Metrics) cached(ctx context.Context) (map[string]float64, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.readAt.IsZero() && m.now().Sub(m.readAt) < CacheTTL {
-		return m.ages, m.readErr
+	for {
+		m.mu.Lock()
+		if !m.readAt.IsZero() && m.now().Sub(m.readAt) < CacheTTL {
+			ages, err := m.ages, m.readErr
+			m.mu.Unlock()
+			return ages, err
+		}
+		if wait := m.refreshing; wait != nil {
+			m.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		done := make(chan struct{})
+		m.refreshing = done
+		m.mu.Unlock()
+
+		ages, err := m.load(context.WithoutCancel(ctx))
+
+		m.mu.Lock()
+		m.readAt, m.ages, m.readErr = m.now(), ages, err
+		m.refreshing = nil
+		m.mu.Unlock()
+		close(done)
+		return ages, err
 	}
-	ages, err := m.read(ctx)
-	m.readAt, m.ages, m.readErr = m.now(), ages, err
-	return ages, err
 }
 
 // WriteTextContext writes the family in the Prometheus text format.

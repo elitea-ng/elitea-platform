@@ -306,7 +306,6 @@ func (s *AdmissionService) Submit(
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
 	}
-	validatedInput := request.Input
 	requestDigest := agentRequestDigest(request, clientContent)
 	idempotencyScope := request.Identity.TenantID + "/" + request.Identity.ResourceProjectID + "/" + request.Identity.ActorID
 	var governed *GovernedCredentialFreeze
@@ -353,24 +352,10 @@ func (s *AdmissionService) Submit(
 		return executionapp.AdmissionOutcome{}, err
 	}
 	request.Input = stamped
-	// Every stamp above returns its input untouched or a clone, so the same
-	// pointer is the input validated and marshalled at the top: build from
-	// those bytes instead of validating and marshalling it twice more.
-	var (
-		bundle  executiondomain.InputBundle
-		binding executiondomain.AgentExecutionBinding
+	bundle, binding, err := s.factory.Build(
+		ctx, request.Input, request.ClientStreamID, request.ClientMessageID,
+		request.SIOEvent,
 	)
-	if request.Input == validatedInput {
-		bundle, binding, err = s.factory.BuildFromContent(
-			ctx, request.Input, clientContent, request.ClientStreamID, request.ClientMessageID,
-			request.SIOEvent,
-		)
-	} else {
-		bundle, binding, err = s.factory.Build(
-			ctx, request.Input, request.ClientStreamID, request.ClientMessageID,
-			request.SIOEvent,
-		)
-	}
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("%w: %v", ErrInvalidAgentAdmission, err)
 	}

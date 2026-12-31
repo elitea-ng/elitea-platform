@@ -72,29 +72,7 @@ func (f *InputBundleFactory) Build(
 	}
 
 	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)
-	if err != nil {
-		return executiondomain.InputBundle{}, executiondomain.AgentExecutionBinding{}, ErrInvalidAuthoritativeAgentInput
-	}
-	return f.BuildFromContent(ctx, input, content, clientStreamID, clientMessageID, sioEvent)
-}
-
-// BuildFromContent is Build for an input the caller has already validated
-// with validateAuthoritativeInput and marshalled with the deterministic
-// options: content MUST be exactly that marshalling of input. Admission uses
-// it when nothing changed the input since its first validation (ADR-0074,
-// issue 4840), so the request is validated and marshalled once.
-func (f *InputBundleFactory) BuildFromContent(
-	ctx context.Context,
-	input *runtimev1.AgentExecutionInputV1,
-	content []byte,
-	clientStreamID,
-	clientMessageID,
-	sioEvent string,
-) (executiondomain.InputBundle, executiondomain.AgentExecutionBinding, error) {
-	if err := ctx.Err(); err != nil {
-		return executiondomain.InputBundle{}, executiondomain.AgentExecutionBinding{}, err
-	}
-	if len(content) == 0 || len(content) > executiondomain.MaxAgentExecutionInputBytes {
+	if err != nil || len(content) == 0 || len(content) > executiondomain.MaxAgentExecutionInputBytes {
 		return executiondomain.InputBundle{}, executiondomain.AgentExecutionBinding{}, ErrInvalidAuthoritativeAgentInput
 	}
 	bundleID, err := f.newID()

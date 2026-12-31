@@ -246,3 +246,40 @@ func TestPostgresAdmissionQueueAgeRisesWithoutAPublisher(t *testing.T) {
 		t.Fatalf("a published command still counts: %s", line)
 	}
 }
+
+// What a refused start costs the database at a full limit: the early read
+// against the whole start's reservation attempt (a transaction that locks the
+// policy row). The figures are logged; the assertion is that both refuse.
+func TestPostgresAgentAdmissionRefusalCost(t *testing.T) {
+	const limit, rounds = 5, 200
+	pool := newMigratedPostgresIntegrationPool(t)
+	policy := admissionLimitPolicy(limit)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	for n := 0; n < limit; n++ {
+		if _, err := submitNumbered(ctx, pool, policy, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repository, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const scope = "tenant-agent/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007"
+	begin := time.Now()
+	for i := 0; i < rounds; i++ {
+		err := repository.CheckAdmissionCapacity(ctx, "agent.execute.application.v1", scope, fmt.Sprintf("fresh-%d", i))
+		if !errors.Is(err, executionapp.ErrAdmissionCapacityExhausted) {
+			t.Fatalf("early check: %v", err)
+		}
+	}
+	early := time.Since(begin) / rounds
+	begin = time.Now()
+	for i := 0; i < rounds; i++ {
+		if _, err := submitNumbered(ctx, pool, policy, 1000+i); !errors.Is(err, executionapp.ErrAdmissionCapacityExhausted) {
+			t.Fatalf("reservation: %v", err)
+		}
+	}
+	reservation := time.Since(begin) / rounds
+	t.Logf("a refused start costs the database %s through the early check and %s through the reservation (service, bundle build and store included), per start, sequential", early, reservation)
+}
