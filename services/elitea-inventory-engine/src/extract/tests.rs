@@ -781,10 +781,7 @@ fn a_refused_client_certificate_does_not_halt_the_run() {
         "Chat completion inference refused: the model service at gw did not admit this engine's client certificate: PermissionDenied",
     );
     assert!(halting(&admission).is_none());
-    assert!(matches!(
-        classify(admission),
-        Unanswered::Transient(_)
-    ));
+    assert!(matches!(classify(admission), Unanswered::Transient(_)));
     // Words of an upstream body that only quote it are no admission refusal.
     let quoted = EngineError::new(
         ErrorType::Runtime,
