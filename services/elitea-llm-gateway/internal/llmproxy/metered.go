@@ -531,7 +531,7 @@ func (h *Handler) billMetered(ctx context.Context, provider, operation string, b
 		Unit:           billed.Price.Unit,
 	}
 	if h.spawnBillingGoroutine(bp, pid, userID, billingPeriodStart(now), billingPeriodEnd(now),
-		billed.TotalNanoUSD, dims, unpin, eventID) {
+		billed.TotalNanoUSD, dims, unpin, eventID, nil) {
 		handed = true
 		return billBilled
 	}
