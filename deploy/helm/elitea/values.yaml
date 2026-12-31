@@ -3222,6 +3222,16 @@ main:
     gatewayApi: false
     className: ""
     annotations: {}
+    # Annotations for long responses, on the standard Ingress only (ignored when
+    # gatewayApi: true). Empty by default; the chart names no controller. A key
+    # in `annotations` above wins over the same key here. For ingress-nginx:
+    #   streamAnnotations:
+    #     nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    #     nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    #     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    #     nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+    # See "Long responses and proxies" in the deployment guide.
+    streamAnnotations: {}
     path: /
     pathType: Prefix
     hosts: []
@@ -3286,6 +3296,16 @@ main:
       name: ""
       namespace: ""
       sectionName: ""
+      # Request timeouts of the HTTPRoute rule (Gateway API `timeouts`), as
+      # durations such as "300s". Both are unset by default and render nothing.
+      # `request` bounds the whole request; `backendRequest` bounds one try
+      # against elitea-main. Answers that send no bytes for a long time (a
+      # synchronous route that runs for minutes) need them above that time;
+      # whether a Gateway implementation supports them is its own matter.
+      # See "Long responses and proxies" in the deployment guide.
+      timeouts:
+        request: ""
+        backendRequest: ""
 
     # cert-manager issues the TLS Secret named in ingress.tls[].secretName
     # (standard Ingress path only). Set ONE of issuer / clusterIssuer and the

@@ -1,0 +1,6 @@
+---
+date: 2026-12-30
+---
+## A lighter start, fewer lookups per request, and new settings for the edge
+
+Operators get several changes that make a busy installation use less of its pods. The probes of **elitea-main** now read a small admin port, so a check no longer starts the program. Each request reads the caller and the project permissions once, and the route once, instead of once per check. JSON answers are compressed with a lighter setting, and only from 1 KiB. A read that a closed tab abandoned is no longer counted as a server failure. The outbound connections keep more idle sockets per host, and so does the part that serves the web app, which now counts the files it could not fetch in `elitea_webedge_upstream_errors_total`. The autoscaler waits five minutes before it removes a pod, a memory limit can be set from the pod's limit, and the PDF engine warms up after the first readiness pass. The caps of the notification streams are now settings of the chart, and the chart can set the timeouts for long responses behind a CDN. The deployment guide explains the list of trusted proxies and which routes can wait longer than 100 seconds. People who use the app see no change. Each change has a note in the upgrade notes.

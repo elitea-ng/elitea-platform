@@ -1326,6 +1326,8 @@ Each setting below keeps today's behaviour at its default unless the
 | `main.webEdgeIdlePerHost` | `ELITEA_WEBEDGE_IDLE_PER_HOST` | 256 | Idle connections the browser edge keeps to the web container (only when `web.enabled` is true). A page load asks for dozens of files at once, all for this one host. A whole number from 1 to 4096; anything else stops the process at start. |
 | `notifications.sse.maxStreams` | `ELITEA_NOTIFICATION_SSE_MAX_STREAMS` | 64 | Notification streams one elitea-main pod keeps open. A cluster admits this times its replicas. A stream past the cap is refused with a 429 and the browser retries. |
 | `notifications.sse.maxStreamsPerUser` | `ELITEA_NOTIFICATION_SSE_MAX_PER_USER` | 4 | Notification streams one person may hold open on one pod (browser tabs). Must not exceed `maxStreams`; the render and elitea-main at start both refuse it. |
+| `main.ingress.streamAnnotations` | (Ingress annotations) | `{}` | Annotations for long responses on the standard Ingress (for ingress-nginx: `proxy-read-timeout`, `proxy-buffering: "off"`, `proxy-body-size`). `main.ingress.annotations` wins on a clash. Not used by the HTTPRoute. |
+| `main.ingress.gateway.timeouts.request`, `.backendRequest` | (HTTPRoute `timeouts`) | unset | Request timeouts on the HTTPRoute rule, as durations such as `600s`. Unset renders nothing. |
 
 Inside one request, elitea-main reads the caller's user row, the project row and
 the project permissions once, and asks the router for the route once, however

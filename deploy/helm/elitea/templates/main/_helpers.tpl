@@ -154,7 +154,8 @@ which wins on a clash.
 {{/*
 elitea-main.ingressAnnotations — the Ingress's annotations as a YAML map:
 the GKE class, the FrontendConfig binding and the cert-manager issuer, then
-main.ingress.annotations, which wins on a clash.
+main.ingress.annotations, which wins on a clash, and main.ingress.streamAnnotations
+(long responses, #4856), which loses to every other source.
 
 GKE's ingress controller is selected by the kubernetes.io/ingress.class
 ANNOTATION. GKE ships no IngressClass object named gce or gce-internal, so an
@@ -180,7 +181,7 @@ drops it from spec); gke.enabled with no class at all means gce.
 {{- if .issuerKind }}{{ $_ := set $out "cert-manager.io/issuer-kind" .issuerKind }}{{ end -}}
 {{- if .issuerGroup }}{{ $_ := set $out "cert-manager.io/issuer-group" .issuerGroup }}{{ end -}}
 {{- end -}}
-{{- $out = merge (deepCopy ($i.annotations | default dict)) $out -}}
+{{- $out = merge (deepCopy ($i.annotations | default dict)) $out (deepCopy ($i.streamAnnotations | default dict)) -}}
 {{- if $out }}{{ toYaml $out }}{{ end -}}
 {{- end }}
 
