@@ -178,12 +178,14 @@ impl NativeRuntimeAssembler<OrdinaryNativeAgentAssembler, PipelineNativeAgentAss
     }
 
     /// Lend the content client whose claim-fenced routes carry the fan-out
-    /// decision ledger (pipelines with a fixed Parallel node).
+    /// decision ledger (pipelines with a fixed Parallel node, and ordinary or
+    /// orchestrator roots calling fan-out pipelines).
     #[must_use]
     pub(crate) fn with_fanout_decisions(
         mut self,
         client: Arc<crate::transport::InputContentClient>,
     ) -> Self {
+        self.direct = self.direct.with_fanout_decisions(Arc::clone(&client));
         self.pipeline = self.pipeline.with_fanout_decisions(client);
         self
     }

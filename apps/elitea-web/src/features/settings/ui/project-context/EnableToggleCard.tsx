@@ -35,7 +35,6 @@ export function EnableToggleCard({
       <Box sx={sx.text}>
         <Typography
           variant="headingSmall"
-          color="text.secondary"
         >
           {title ?? t('entities.projectContext.enableToggleCard.title', 'Project Context')}
         </Typography>
@@ -63,15 +62,16 @@ function cardStyles(): Record<string, SxProps<Theme>> {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      padding: '1rem 1.5rem',
+      py: 2,
+      px: 3,
       borderRadius: 'var(--el-shape-radiusMd, 8px)',
       backgroundColor: theme.vars.palette.background.userInputBackground,
-      gap: '1rem',
+      gap: 2,
     }),
     text: {
       display: 'flex',
       flexDirection: 'column',
-      gap: '0.25rem',
+      gap: 0.5,
     },
   };
 }

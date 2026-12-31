@@ -1,3 +1,4 @@
+import { MOTION_TOKENS } from '@elitea/client-core/brand';
 import { createTheme } from '@mui/material/styles';
 
 import {
@@ -136,6 +137,17 @@ export function buildEliteaTheme(pack: BrandPack, scope?: ThemeScope, direction:
     // duration, the way the brand's own animations already stop under
     // prefers-reduced-motion. MUI's default is 'never'.
     motion: { reducedMotion: 'system' },
+    // The brand durations and curve (brand guide v3, `motion`), as
+    // `theme.vars.brandMotion.*`. Not under `motion`: MUI owns that key and
+    // makes no CSS variables from it. Constants of the design system, as the
+    // text weights are, hence not pack fields. `MuiCssBaseline` sets the three
+    // durations to 0 under prefers-reduced-motion.
+    brandMotion: {
+      fast: MOTION_TOKENS.fast,
+      base: MOTION_TOKENS.base,
+      handoff: MOTION_TOKENS.handoff,
+      easing: MOTION_TOKENS.easing,
+    },
     components: muiOverrides(), // static; reads theme.vars only
   });
 }

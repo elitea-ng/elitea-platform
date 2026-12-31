@@ -140,6 +140,8 @@ export interface TurnDeps {
   random?: () => number;
   /** Called once the turn ended (refetch the conversation). */
   onSettle?: () => Promise<void> | void;
+  /** Resolves when the end of the answer is on screen: its stored copy takes its place after that. */
+  onAnswerShown?: () => Promise<void>;
   /** Frames were lost (replay reset): refill from REST. */
   onRefreshNeeded?: () => void;
   maxSendAttempts?: number;
@@ -920,6 +922,8 @@ export class TurnController {
     if (!ended || generation !== this.generation) return;
 
     try {
+      await this.deps.onAnswerShown?.();
+      if (generation !== this.generation) return;
       await this.deps.onSettle?.();
     } catch (error) {
       log.warn('refetch after the turn failed', { error });

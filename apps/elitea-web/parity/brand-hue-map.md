@@ -264,7 +264,7 @@ unit W3. The derivation needs `brand.hue` and nothing else.
 
 ## 7. Typography, for the record
 
-The §4.2 pack schema carries `baseSize` and `scale` but no variant table, so the ten live
+The §4.2 pack schema carries `baseSize` and `scale` but no variant table, so the nine live
 variants are a **modular ladder**: `sizePx(step) = 2 · round(baseSize · scale^step / 2)`.
 Rounding to *even* pixels is what makes the ladder reproduce the baseline exactly at (14, 1.2):
 
@@ -272,9 +272,8 @@ Rounding to *even* pixels is what makes the ladder reproduce the baseline exactl
 |---|---|---|---|---|
 | +2 | 20.16 | 20 | `1.25rem` | headingLarge |
 | +1 | 16.80 | 16 | `1rem` | headingMedium |
-| 0 | 14.00 | 14 | `0.875rem` | headingSmall, labelMedium, bodyMedium |
-| −1 | 11.67 | 12 | `0.75rem` | labelSmall, bodySmall, bodySmall2, subtitle |
-| −2 | 9.72 | 10 | `0.625rem` | labelTiny |
+| 0 | 14.00 | 14 | `0.875rem` | headingSmall, labelStrong, labelMedium, bodyMedium |
+| −1 | 11.67 | 12 | `0.75rem` | labelSmall, bodySmall, subtitle |
 
 The naive `round()` puts step +1 at 17px and misses `1rem` entirely. Line height and letter
 spacing are stored as baseline pixel values and scaled by the variant's own size ratio, so the

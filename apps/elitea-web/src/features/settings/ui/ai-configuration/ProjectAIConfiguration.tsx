@@ -75,17 +75,18 @@ function projectAIConfigurationStyles(theme: ReturnType<typeof useTheme>) {
   return {
     projectConfigSection: {
       flexShrink: 0,
-      padding: '1rem 1.5rem',
+      py: 2,
+      px: 3,
       backgroundColor: t.vars.palette.background.eliteaDefault,
-      borderBottom: `1px solid ${t.vars.palette.border.lines}`,
-      gap: '0.25rem',
+      borderBottom: `1px solid ${t.vars.palette.role.border}`,
+      gap: 0.5,
       width: '100%',
     },
     fieldsGrid: {
       display: 'grid',
       // By the width of the pane, not of the window: Settings keeps a menu beside it.
       gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 18rem), 1fr))',
-      gap: '1rem',
+      gap: 2,
     },
   };
 }

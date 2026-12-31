@@ -174,3 +174,34 @@ func TestOrchestratorLaunchWireRoundTripAndStrictValidation(t *testing.T) {
 		t.Fatalf("unexpected decoded agent_native: %+v err=%v", decodedNative.Family, err)
 	}
 }
+
+func TestOrchestratorLaunchDurableThreadVectorAndDistinctness(t *testing.T) {
+	argsSHA := Digest([]byte(`{"goal":"check"}`))
+	const wantArgsSHA = "bfd7600c8e4fe3890e48e12816f065bfb57ce8aaac9228021d651842b6cad182"
+	const wantThread = "original/root/orch-v1:e43d141368d6e4b79c272077ac857afca32d67dc5b9a869627156fb5d4c8659b"
+	if argsSHA != wantArgsSHA {
+		t.Fatalf("argsSHA = %s, want %s", argsSHA, wantArgsSHA)
+	}
+	if app(31).String() != "00000000-0000-0000-0000-000000000031" || ver(41).String() != "00000000-0000-0000-0000-000000000041" {
+		t.Fatalf("unexpected test UUIDs: app=%s ver=%s", app(31), ver(41))
+	}
+	base := OrchestratorLaunchDurableThread("original/root", "batch-1", 1, "call-1", argsSHA, app(31), ver(41))
+	if base != wantThread {
+		t.Fatalf("durable thread = %s, want %s", base, wantThread)
+	}
+	// Same inputs always produce identical output.
+	if again := OrchestratorLaunchDurableThread("original/root", "batch-1", 1, "call-1", argsSHA, app(31), ver(41)); again != base {
+		t.Fatalf("durable thread not deterministic: %s != %s", again, base)
+	}
+	otherCases := map[string]string{
+		"ordinal":         OrchestratorLaunchDurableThread("original/root", "batch-1", 2, "call-1", argsSHA, app(31), ver(41)),
+		"applicationID":   OrchestratorLaunchDurableThread("original/root", "batch-1", 1, "call-1", argsSHA, app(32), ver(41)),
+		"versionID":       OrchestratorLaunchDurableThread("original/root", "batch-1", 1, "call-1", argsSHA, app(31), ver(42)),
+		"argumentsSHA256": OrchestratorLaunchDurableThread("original/root", "batch-1", 1, "call-1", Digest([]byte(`{"goal":"other"}`)), app(31), ver(41)),
+	}
+	for name, got := range otherCases {
+		if got == base {
+			t.Fatalf("distinct %s produced identical durable thread %s", name, got)
+		}
+	}
+}

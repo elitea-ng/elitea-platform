@@ -18,6 +18,7 @@ const SIZES: Record<string, number> = {
   headingLarge: 17,
   headingMedium: 15,
   headingSmall: 13,
+  labelStrong: 13,
   labelMedium: 13,
   bodyMedium: 13,
   labelSmall: 11,

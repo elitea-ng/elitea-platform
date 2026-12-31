@@ -57,7 +57,7 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '1.25rem',
-    paddingRight: '1rem',
+    paddingRight: 2,
     marginTop: '0.6rem',
   },
   row: {
@@ -65,11 +65,11 @@ const styles = {
     flexDirection: 'column',
   },
   label: {
-    paddingLeft: '0.75rem',
+    paddingLeft: 1.5,
   },
   toggle: {
     display: 'flex',
-    marginTop: '0.5rem',
-    paddingLeft: '0.75rem',
+    marginTop: 1,
+    paddingLeft: 1.5,
   },
 };

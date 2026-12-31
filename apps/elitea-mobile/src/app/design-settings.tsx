@@ -10,7 +10,7 @@ import { SettingsList } from '@/features/settings/SettingsList';
 import { setSchemePreference, useSchemePreference } from '@/state/appearance';
 
 /**
- * Development builds only: the Settings tab with sample values. It renders the real
+ * Development builds only: Settings, a screen pushed from the avatar (`/design-settings`), with sample values. It renders the real
  * `SettingsList` (D2), so a screenshot of it is the screen the user gets; Appearance is the
  * real control.
  */
@@ -46,8 +46,6 @@ export default function DesignSettingsPreview() {
         onAbout={() => router.push('/design-secondary?screen=about')}
         appVersion="0.1.0"
         onSwitchWorkspace={() => {}}
-        onPrivacy={() => {}}
-        onSupport={() => {}}
         onLogOut={() => {}}
       />
     </ScrollView>

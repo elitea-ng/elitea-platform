@@ -14,11 +14,11 @@ import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
 import { fakeStreamTransport } from '@/test/fakeStreamTransport';
 import { gid } from '@/test/ids';
 
-const mockDismissTo = jest.fn();
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useIsFocused: () => true,
   useLocalSearchParams: () => ({ id: require('@/test/ids').gid(3) }),
   Stack: { Screen: () => null },
-  router: { push: jest.fn(), replace: jest.fn(), dismissTo: (...args: unknown[]) => mockDismissTo(...args) },
+  router: { push: (...args: unknown[]) => mockPush(...args), replace: jest.fn() },
 }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
@@ -115,5 +115,5 @@ it('a budget refusal on a 1.3 server links to the usage card', async () => {
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   // Settings is a tab beneath the thread: the link goes back down to it, never pushes a second tab bar.
   await fireEvent.press(screen.getByRole('button', { name: 'View usage' }));
-  expect(mockDismissTo).toHaveBeenCalledWith('/settings');
+  expect(mockPush).toHaveBeenCalledWith('/settings');
 });

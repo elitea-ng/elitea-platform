@@ -19,8 +19,7 @@ const base: SettingsListProps = {
   screenshotsAllowed: false,
   securityFooter: 'Security settings: set by the workspace',
   onSwitchWorkspace: () => {},
-  onPrivacy: () => {},
-  onSupport: () => {},
+  onAbout: () => {},
   onLogOut: () => {},
 };
 
@@ -35,12 +34,13 @@ it('a branded workspace shows its name with the host under it, never the name al
   expect(screen.getByText('acme.elitea.ai')).toBeTruthy();
 });
 
-it('Signed-in devices and About are rows only when the screen can open them', async () => {
+it('Signed-in devices is a row only when the screen can open it; the privacy policy and support are in About only', async () => {
   const onDevices = jest.fn();
   const onAbout = jest.fn();
   const view = await render(<SettingsList {...base} />);
   expect(screen.queryByText('Signed-in devices')).toBeNull();
-  expect(screen.queryByText('About Elitea AI')).toBeNull();
+  expect(screen.queryByText('Privacy policy')).toBeNull();
+  expect(screen.queryByText('Support')).toBeNull();
   await view.rerender(<SettingsList {...base} onDevices={onDevices} onAbout={onAbout} appVersion="0.1.0" />);
   await fireEvent.press(screen.getByText('Signed-in devices'));
   await fireEvent.press(screen.getByRole('button', { name: 'About Elitea AI, 0.1.0' }));

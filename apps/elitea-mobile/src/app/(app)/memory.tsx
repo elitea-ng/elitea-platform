@@ -1,3 +1,4 @@
+import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
@@ -8,10 +9,11 @@ import { MemoryView } from '@/features/settings/MemoryView';
 import { useShareOut } from '@/security/policy';
 import { getSession, useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
+import { Button } from '@/ui';
 
 /**
  * Settings > Memory: what the workspace remembers about the caller in the
- * selected project (client contract 1.3). Swipe a row to delete it; "Clear
+ * selected project (client contract 1.3). Edit in the bar shows each row's Delete; a swipe is the shortcut; "Clear
  * all memories" deletes every one after a confirmation. Online only: nothing here is
  * kept on the device.
  */
@@ -22,6 +24,7 @@ export default function MemoryScreen() {
   const memories = useMemories(projectId, supported);
   const forget = useForgetMemories(projectId);
   const selectable = useShareOut();
+  const [editing, setEditing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const rows = memories.data ?? [];
   // A failed refresh keeps the old rows on screen (F3): say so above them. An
@@ -81,16 +84,26 @@ export default function MemoryScreen() {
     );
   }
 
+  // Nothing to edit in an empty list, whatever the button said last.
+  const edits = editing && rows.length > 0;
   return (
-    <MemoryView
-      status={memories.isLoading ? { kind: 'loading' } : memories.error ? { kind: 'error', message: memoryErrorText(memories.error) } : { kind: 'ready' }}
-      rows={rows}
-      banner={banner}
-      selectable={selectable}
-      onDelete={(memory) => onDelete(memory.id)}
-      onClearAll={onClearAll}
-      onRetry={() => void memories.refetch()}
-      refreshControl={<PullRefresh refetch={memories.refetch} />}
-    />
+    <>
+      <Stack.Screen
+        options={{
+          headerRight: rows.length > 0 ? () => <Button title={edits ? 'Done' : 'Edit'} variant="plain" size="small" onPress={() => setEditing(!edits)} /> : undefined,
+        }}
+      />
+      <MemoryView
+        editing={edits}
+        status={memories.isLoading ? { kind: 'loading' } : memories.error ? { kind: 'error', message: memoryErrorText(memories.error) } : { kind: 'ready' }}
+        rows={rows}
+        banner={banner}
+        selectable={selectable}
+        onDelete={(memory) => onDelete(memory.id)}
+        onClearAll={onClearAll}
+        onRetry={() => void memories.refetch()}
+        refreshControl={<PullRefresh refetch={memories.refetch} />}
+      />
+    </>
   );
 }

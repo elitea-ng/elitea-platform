@@ -64,11 +64,11 @@ export interface WebhooksTableProps {
 }
 
 const tableRootSx: SxProps<Theme> = { width: '100%' };
-const emptyMessageSx: SxProps<Theme> = { padding: '1.5rem', textAlign: 'center', color: 'text.secondary' };
-const urlCellSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem', maxWidth: '20rem' };
+const emptyMessageSx: SxProps<Theme> = { padding: 3, textAlign: 'center', color: 'role.text' };
+const urlCellSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5, maxWidth: '20rem' };
 const urlTextSx: SxProps<Theme> = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-const secretCellSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem', fontFamily: monoFontFamily };
-const eventsCellSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.25rem', maxWidth: '16rem' };
+const secretCellSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5, fontFamily: monoFontFamily };
+const eventsCellSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 0.5, maxWidth: '16rem' };
 const collapseCellSx: SxProps<Theme> = { paddingTop: 0, paddingBottom: 0, borderBottom: 'none' };
 
 /** A set secret shows as a mask with a "set" label; an unset one says so. Never the value. */
@@ -80,7 +80,7 @@ function SecretCell({ row }: { readonly row: WebhookViewRow }) {
           <Typography variant="bodySmall">{MASKED_SECRET}</Typography>
         </Tooltip>
       ) : (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('entities.webhook.table.secretNotSet', 'Not set')}
         </Typography>
       )}
@@ -152,7 +152,7 @@ export function WebhooksTable({ projectId, rows, isLoading, permissions, onEdit,
                 <TableCell>
                   <Box sx={eventsCellSx}>
                     {row.events.length === 0
-                      ? <Typography variant="bodySmall" color="text.secondary">{t('entities.webhook.table.allEvents', 'All events')}</Typography>
+                      ? <Typography variant="bodySmall">{t('entities.webhook.table.allEvents', 'All events')}</Typography>
                       : row.events.map((event) => <Chip key={event} label={event} size="small" />)}
                   </Box>
                 </TableCell>
