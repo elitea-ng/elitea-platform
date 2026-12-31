@@ -80,13 +80,16 @@ app.kubernetes.io/managed-by: {{ .ctx.Release.Service }}
   (Argo CD ignores helm.sh/hook-weight when its own annotation is present).
   Takes (dict "helm" "pre-install,pre-upgrade" "weight" "0" "policy"
   "before-hook-creation" "argo" "PreSync" "argoPolicy" "BeforeHookCreation").
+  "wave" (a string) is the Argo CD wave when it is not the Helm weight: the
+  start hooks run in the wave of the servers they start (0, 1), and as Helm
+  post-upgrade hooks in the weights 15 and 16, before the open step (20).
 */ -}}
 {{- define "elitea.upgrade.hookAnnotations" -}}
 helm.sh/hook: {{ .helm }}
 helm.sh/hook-weight: {{ .weight | quote }}
 helm.sh/hook-delete-policy: {{ .policy }}
 argocd.argoproj.io/hook: {{ .argo }}
-argocd.argoproj.io/sync-wave: {{ .weight | quote }}
+argocd.argoproj.io/sync-wave: {{ .wave | default .weight | quote }}
 {{- if .argoPolicy }}
 argocd.argoproj.io/hook-delete-policy: {{ .argoPolicy }}
 {{- end }}
@@ -159,6 +162,67 @@ argocd.argoproj.io/hook-delete-policy: {{ .argoPolicy }}
 {{- if $v.keda.enabled }}{{- $x = concat $x (list "keda-admission-webhooks" "keda-operator" "keda-operator-metrics-apiserver") }}{{- end -}}
 {{- if $v.prometheusAdapter.enabled }}{{- $x = append $x (ternary .Release.Name (printf "%s-prometheus-adapter" .Release.Name) (contains "prometheus-adapter" .Release.Name)) }}{{- end -}}
 {{- dict "deployments" $d "exempt" $x | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.cronJobs — JSON list of the names of the CronJobs of this chart that
+  the new manifest renders, apart from the upgrade's own (they carry the exempt
+  label and the fence never touches them). The open step unsuspends only these: a
+  saved CronJob that is not in the list is not part of the new manifest (an old name,
+  a switched-off component) and stays suspended, because it may still be the old
+  version. render-upgrade-start.sh checks the list against the rendered CronJobs.
+*/ -}}
+{{- define "elitea.upgrade.cronJobs" -}}
+{{- $v := .Values -}}
+{{- $l := list -}}
+{{- if and $v.worker.enabled $v.worker.runtimeSession.enabled $v.worker.runtimeSession.renew.enabled }}{{- $l = append $l (printf "%s-runtime-session-renew" (include "elitea-worker.fullname" .)) }}{{- end -}}
+{{- $l | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.startPlan — JSON {"waves": {<name>: <wave>}, "images": {<name>:
+  <image>}} for the start hooks (issue 4982). Every Deployment of
+  elitea.upgrade.replicas has a wave: 0 for everything that Argo CD applies in
+  wave 0 or earlier, and 1 for the worker, which is the only Deployment in the
+  sync wave 1 (templates/worker/deployment.yaml). The start hook of a wave
+  starts only its Deployments, and lifts only the pauses of the ScaledObjects
+  that scale them.
+  "images" is the image of the main container of each Deployment that runs
+  code of this release, exactly as the Deployment renders it. A Deployment
+  whose pod template does not carry that image is the OLD version: the start
+  hook waits for it and the open step refuses it. A label would not do: the
+  chart label and the app version stay the same across builds, and the image
+  tag is what really changes. The infrastructure Deployments (the connection
+  pooler, the collector, the sandbox supervisor) run an image that is not this
+  release's, so they have no entry and nothing to compare.
+  render-upgrade-start.sh checks every entry against the rendered Deployment.
+*/ -}}
+{{- define "elitea.upgrade.startPlan" -}}
+{{- $v := .Values -}}
+{{- $waves := dict -}}
+{{- range $name, $n := (include "elitea.upgrade.replicas" . | fromJson).deployments }}{{- $_ := set $waves $name 0 }}{{- end -}}
+{{- if $v.worker.enabled }}{{- $_ := set $waves (include "elitea-worker.fullname" .) 1 }}{{- end -}}
+{{- $img := dict -}}
+{{- if $v.main.enabled }}{{- $_ := set $img (include "elitea-main.fullname" .) (printf "%s:%s" $v.main.image.repository (toString $v.image.tag)) }}{{- end -}}
+{{- if $v.web.enabled }}{{- $_ := set $img (include "elitea-web.fullname" .) (printf "%s:%s" $v.web.image.repository (toString $v.image.tag)) }}{{- end -}}
+{{- if $v.scheduler.enabled }}{{- $_ := set $img (include "elitea-scheduler.fullname" .) (printf "%s:%s" $v.scheduler.image.repository (toString $v.image.tag)) }}{{- end -}}
+{{- if $v.llmGateway.enabled }}{{- $_ := set $img (include "elitea-llm-gateway.fullname" .) (printf "%s:%s" $v.llmGateway.image.repository (toString $v.image.tag)) }}{{- end -}}
+{{- if $v.worker.enabled }}{{- $_ := set $img (include "elitea-worker.fullname" .) (printf "%s:%s" (include "elitea-worker.imageRepository" .) (toString $v.image.tag)) }}{{- end -}}
+{{- if $v.deepwiki.enabled }}{{- $_ := set $img (include "elitea-deepwiki.fullname" .) (printf "%s:%s" $v.deepwiki.image.repository (toString ($v.deepwiki.image.tag | default $v.image.tag))) }}{{- end -}}
+{{- if $v.inventory.enabled }}{{- $_ := set $img (include "elitea-inventory.fullname" .) (printf "%s:%s" $v.inventory.image.repository (toString ($v.inventory.image.tag | default $v.image.tag))) }}{{- end -}}
+{{- if $v.vector.enabled }}{{- $_ := set $img (include "elitea-vector.fullname" .) (printf "%s:%s" $v.vector.image.repository (toString ($v.vector.image.tag | default $v.image.tag))) }}{{- end -}}
+{{- if $v.egressProxy.enabled }}{{- $_ := set $img (include "elitea-egress-proxy.fullname" .) (printf "%s:%s" $v.egressProxy.image.repository (toString ($v.egressProxy.image.tag | default $v.image.tag))) }}{{- end -}}
+{{- dict "waves" $waves "images" $img | toJson -}}
+{{- end }}
+
+{{- /*
+  elitea.upgrade.startWaves — the waves that have a Deployment, as a list of
+  strings, lowest first: ["0"] or ["0","1"].
+*/ -}}
+{{- define "elitea.upgrade.startWaves" -}}
+{{- $seen := dict -}}
+{{- range $name, $w := (include "elitea.upgrade.startPlan" . | fromJson).waves }}{{- $_ := set $seen (toString (int $w)) true }}{{- end -}}
+{{- keys $seen | sortAlpha | toJson -}}
 {{- end }}
 
 {{- /*
@@ -271,7 +335,7 @@ true
   second owner seam.
 */ -}}
 {{- define "elitea.upgrade.ownEnv" -}}
-{{- list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_LAST_STOP" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" "DATABASE_OWNER_URL" | toJson -}}
+{{- list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_LAST_STOP" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_OPEN_WAVES" "ELITEA_UPGRADE_OPEN_IMAGES" "ELITEA_UPGRADE_VERIFY_IMAGES" "ELITEA_UPGRADE_OPEN_CRONJOBS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" "DATABASE_OWNER_URL" | toJson -}}
 {{- end }}
 
 {{- /*
@@ -455,6 +519,14 @@ true
 # last, by the names of this release (a fullnameOverride changes them).
 - name: ELITEA_UPGRADE_OPEN_REPLICAS
   value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).deployments | toJson | quote }}
+- name: ELITEA_UPGRADE_OPEN_WAVES
+  value: {{ (include "elitea.upgrade.startPlan" $ctx | fromJson).waves | toJson | quote }}
+- name: ELITEA_UPGRADE_OPEN_IMAGES
+  value: {{ (include "elitea.upgrade.startPlan" $ctx | fromJson).images | toJson | quote }}
+- name: ELITEA_UPGRADE_OPEN_CRONJOBS
+  value: {{ include "elitea.upgrade.cronJobs" $ctx | quote }}
+- name: ELITEA_UPGRADE_VERIFY_IMAGES
+  value: {{ ternary "true" "false" (ne (toString (dig "verifyImages" true ($v.upgrade | default dict))) "false") | quote }}
 - name: ELITEA_UPGRADE_EXEMPT
   value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).exempt | join "," | quote }}
 - name: ELITEA_UPGRADE_LAST_STOP
@@ -868,14 +940,42 @@ containers:
       {{- include "elitea.upgrade.mountsAll" (dict "ctx" $ctx "stored" .stored) | nindent 6 }}
 volumes:
   {{- include "elitea.upgrade.volumesAll" (dict "ctx" $ctx "stored" .stored) | nindent 2 }}
-{{- with $v.main.nodeSelector }}
+{{- /*
+  Where the upgrade pods run. They have their own values (upgrade.nodeSelector,
+  upgrade.tolerations, upgrade.priorityClassName), and use elitea-main's
+  nodeSelector and tolerations only while the upgrade's own are not set: the
+  job must not be tied to the node pool of the servers it stops.
+*/ -}}
+{{- with (include "elitea.upgrade.nodeSelector" $ctx | fromYaml) }}
 nodeSelector:
   {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- with $v.main.tolerations }}
+{{- with (include "elitea.upgrade.tolerations" $ctx | fromJsonArray) }}
 tolerations:
   {{- toYaml . | nindent 2 }}
 {{- end }}
+{{- with (include "elitea.upgrade.priorityClassName" $ctx) }}
+priorityClassName: {{ . | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "elitea.upgrade.nodeSelector" -}}
+{{- $u := .Values.upgrade | default dict -}}
+{{- $sel := $u.nodeSelector | default dict -}}
+{{- if not $sel }}{{- $sel = .Values.main.nodeSelector | default dict }}{{- end -}}
+{{- toYaml $sel -}}
+{{- end }}
+
+{{- define "elitea.upgrade.tolerations" -}}
+{{- $u := .Values.upgrade | default dict -}}
+{{- $tol := $u.tolerations | default list -}}
+{{- if not $tol }}{{- $tol = .Values.main.tolerations | default list }}{{- end -}}
+{{- toJson $tol -}}
+{{- end }}
+
+{{- define "elitea.upgrade.priorityClassName" -}}
+{{- $u := .Values.upgrade | default dict -}}
+{{- $u.priorityClassName | default (dig "priorityClassName" "" .Values.main) -}}
 {{- end }}
 
 {{- /*

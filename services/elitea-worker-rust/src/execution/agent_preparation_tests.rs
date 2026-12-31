@@ -945,7 +945,13 @@ async fn deadline_crossing_during_request_validation_cannot_mint_prepared_state(
         Arc::clone(&state),
         input_fixture(AgentExecutionKind::Application),
     );
-    let clock = Arc::new(SteppingClock::new([NOW, NOW, DEADLINE, DEADLINE], DEADLINE));
+    // The first lease poll reads the clock three times (the time left for the
+    // renewal, the time left for the observation, the margin check), and the
+    // read before the input is the fourth: the deadline passes after them.
+    let clock = Arc::new(SteppingClock::new(
+        [NOW, NOW, NOW, NOW, DEADLINE, DEADLINE],
+        DEADLINE,
+    ));
     let (_temporary, fresh) = empty_output(fresh).await;
 
     let outcome = Box::pin(prepare_fresh_agent_invocation_with(
