@@ -56,6 +56,14 @@ describe('ErrorTrace', () => {
     expect(banner).toHaveTextContent('The runtime operation failed.');
   });
 
+  it('says in the provider\'s words that a provider quota refusal is not a budget of the platform (#4904)', () => {
+    renderWithTheme(<ErrorTrace error="The model provider refused the request because of its own quota or billing. Check the provider account." failureCode="MODEL_PROVIDER_QUOTA_REFUSED" />);
+    const banner = screen.getByTestId('error-trace');
+    expect(banner).toHaveAttribute('data-outcome', 'error');
+    expect(banner).toHaveTextContent('The model provider refused the request because of its own quota or billing. Check the provider account.');
+    expect(banner).not.toHaveTextContent(/budget|usage/i);
+  });
+
   it('keeps untyped errors in the error banner', () => {
     renderWithTheme(<ErrorTrace error="The agent run failed." />);
     const banner = screen.getByTestId('error-trace');

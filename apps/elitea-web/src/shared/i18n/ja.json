@@ -4392,6 +4392,7 @@
   "widgets.chatBox.hashPicker.title": "エージェントとパイプライン",
   "chatMessages.error.budgetUsageMember": "自分の使用状況を表示",
   "chatMessages.error.budgetUsageProject": "プロジェクトの使用状況を表示",
+  "chatMessages.error.providerQuotaRefused": "モデルプロバイダー側のクォータまたは請求の問題で、リクエストが拒否されました。プロバイダーのアカウントを確認してください。",
   "entities.author.deletedUser": "削除されたユーザー",
   "settings.usage.memberScope": "このプロジェクトでの、予算に対するあなた自身の使用状況です。",
   "settings.usage.noMemberCeiling": "このプロジェクトでは、この期間に適用される支出上限はありません。",

@@ -38,12 +38,15 @@ pub(crate) const TOOLKIT_AUTHORIZATION_REQUIRED_MESSAGE: &str =
     "Authorization is required to run this tool.";
 
 /// The budget that refused a model call (#6732). The gateway names it in its
-/// 402 refusal; `Unknown` covers a refusal that did not say.
+/// 402 refusal; `Unknown` covers a refusal that did not say. `Provider` is a
+/// refusal by the model provider's own quota or billing (#4904): no budget of
+/// this platform refused the call.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ModelBudgetScope {
     Unknown,
     Project,
     Member,
+    Provider,
 }
 
 /// The terminal a Main that does not advertise `discovery_cause` accepts
@@ -1134,6 +1137,9 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         Some("model_gateway.member_budget_exhausted") => {
             RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Member)
         }
+        Some(code) if code == elitea_faults::codes::MODEL_GATEWAY_PROVIDER_QUOTA_REFUSED.as_str() => {
+            RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider)
+        }
         Some(
             "model_gateway.rejected"
             | "model_gateway.invalid_request"
@@ -1214,6 +1220,12 @@ impl RuntimeFailureKind {
             // A new wire code: a Main before it refuses the frame, and the
             // refusal is read as the provider's rejection it was before.
             Self::ModelGuardrailBlocked => Some(Self::ModelRequestRejected),
+            // A new message under the wire code a Main admits: a Main before
+            // it refuses the text, and the refusal is read as the unscoped
+            // budget refusal it was before (#4904).
+            Self::ModelBudgetExhausted(ModelBudgetScope::Provider) => {
+                Some(Self::ModelBudgetExhausted(ModelBudgetScope::Unknown))
+            }
             // ---- the FU-299 baseline. FanoutAgentCallsPipeline belongs here:
             // Main has admitted its text since FU-291; W3-1 (D5) only added it
             // to the Worker's table.
@@ -1640,6 +1652,13 @@ pub(crate) fn runtime_error_policy(
             "Your budget in this project is exhausted. Requests are unavailable until the budget resets or an administrator raises your limit.",
             false,
         ),
+        // Main maps this registered message to the public code
+        // MODEL_PROVIDER_QUOTA_REFUSED (#4904).
+        RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider) => (
+            RuntimeErrorCodeV1::ModelBudgetExhausted,
+            "The model provider refused the request because of its own quota or billing. Check the provider account.",
+            false,
+        ),
         RuntimeFailureKind::ModelRequestRejected => (
             RuntimeErrorCodeV1::ModelRequestRejected,
             "The model service rejected this request. Check the selected model and its settings, or ask an administrator to inspect the execution logs.",
@@ -1775,6 +1794,7 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Unknown),
     RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Project),
     RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Member),
+    RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider),
     RuntimeFailureKind::ModelRequestRejected,
     RuntimeFailureKind::ModelGuardrailBlocked,
     RuntimeFailureKind::ModelResponseInvalid,
@@ -3241,6 +3261,10 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::PipelineDefinitionInvalid,
                 RuntimeFailureKind::InvalidInput,
             ),
+            (
+                RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider),
+                RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Unknown),
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
             if !WIRE_CODE_CHANGING_FALLBACKS.contains(&(kind, older)) {
@@ -3267,6 +3291,7 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::ModelGuardrailBlocked
                     | RuntimeFailureKind::PipelinePromptLimit
                     | RuntimeFailureKind::PipelineDefinitionInvalid
+                    | RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider)
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),
@@ -3483,6 +3508,41 @@ mod model_response_unreadable_tests {
             "MaxPipelineDetailRunes            = {}\n",
             crate::protocol::pipeline_detail::MAX_DETAIL_CHARS
         )));
+    }
+
+    /// #4904: a refusal by the model provider's own quota is its own message
+    /// under the budget wire code. Main holds the same text, and a Main
+    /// before it is given the unscoped budget refusal it admitted.
+    #[test]
+    fn the_provider_quota_refusal_matches_mains_and_falls_back_to_the_unscoped_budget() {
+        let main =
+            include_str!("../../../elitea-main/internal/transport/runtimegrpc/output/server.go");
+        let provider = RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider);
+        let registered = runtime_error(provider);
+        assert_eq!(
+            registered.code,
+            RuntimeErrorCodeV1::ModelBudgetExhausted as i32
+        );
+        assert!(!registered.retryable);
+        assert!(main.contains(&format!("\"{}\"", registered.safe_message)));
+        assert!(!registered.safe_message.contains("budget"));
+        assert_eq!(canonical_runtime_failure(&registered), Some(provider));
+        assert_eq!(
+            provider.older_main_fallback(),
+            Some(RuntimeFailureKind::ModelBudgetExhausted(
+                ModelBudgetScope::Unknown
+            ))
+        );
+        // The three scopes of a platform budget are not the provider's.
+        for other in [
+            ModelBudgetScope::Unknown,
+            ModelBudgetScope::Project,
+            ModelBudgetScope::Member,
+        ] {
+            let kind = RuntimeFailureKind::ModelBudgetExhausted(other);
+            assert_ne!(runtime_error(kind).safe_message, registered.safe_message);
+            assert_eq!(kind.older_main_fallback(), None);
+        }
     }
 
     /// Main admits the same sentence, separator and name bound.

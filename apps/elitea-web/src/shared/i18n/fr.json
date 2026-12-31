@@ -4393,6 +4393,7 @@
   "widgets.chatBox.hashPicker.title": "Agents et pipelines",
   "chatMessages.error.budgetUsageMember": "Voir mon utilisation",
   "chatMessages.error.budgetUsageProject": "Voir l’utilisation du projet",
+  "chatMessages.error.providerQuotaRefused": "Le fournisseur du modèle a refusé la requête en raison de son propre quota ou de sa facturation. Vérifiez le compte auprès du fournisseur.",
   "entities.author.deletedUser": "Utilisateur supprimé",
   "settings.usage.memberScope": "Votre propre utilisation par rapport à votre budget dans ce projet.",
   "settings.usage.noMemberCeiling": "Vous n’avez aucun plafond de dépenses appliqué dans ce projet sur cette période.",

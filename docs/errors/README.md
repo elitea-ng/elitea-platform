@@ -409,6 +409,12 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `mcp.sse_required` | Resuming an MCP tool stream requires an event-stream Accept header. | Send Accept for event-stream when reconnecting with a resume cursor. | user | no | elitea-main |
 | `mcp.toolkit_observation_unavailable` | Toolkit run observation is not available on this server. | Retry later or start a fresh MCP tool call. | both | yes | elitea-main |
 
+### model_gateway
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `model_gateway.provider_quota_refused` | The model provider refused the request because of its own quota or billing. | Ask an administrator to check the quota and billing of the provider account. | user | no | elitea-worker-rust |
+
 ### monitoring
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -605,6 +611,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `runtime.model_access_denied` | The model service denied access. Ask an administrator to check the model credentials and project permissions. | Check the model's credentials and the project's permissions for it. | user | no | elitea-worker-rust |
 | `runtime.model_budget_exhausted.member` | Your budget in this project is exhausted. Requests are unavailable until the budget resets or an administrator raises your limit. | Raise the member's budget in this project or wait for it to reset. | user | no | elitea-worker-rust |
 | `runtime.model_budget_exhausted.project` | The shared model budget of this project is exhausted. Requests are unavailable until the budget resets or an administrator raises the limit. | Raise the project's shared model budget or wait for it to reset. | user | no | elitea-worker-rust |
+| `runtime.model_budget_exhausted.provider` | The model provider refused the request because of its own quota or billing. Check the provider account. | Check the quota and billing of the provider account. | user | no | elitea-worker-rust |
 | `runtime.model_budget_exhausted.unknown` | The model budget is exhausted. Ask an administrator to check the project budget or provider billing before retrying. | Check the project budget and the provider's billing. | user | no | elitea-worker-rust |
 | `runtime.model_guardrail_blocked` | A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it. | Read the gateway's guardrail verdict for this support reference to see which control and stage blocked the content. | user | no | elitea-worker-rust |
 | `runtime.model_provider_failure` | The model service reported an error while generating the response. Try again or select another model. An administrator can inspect the execution logs. | Read the gateway's lines for this support reference for the provider's error. | user | yes | elitea-worker-rust |

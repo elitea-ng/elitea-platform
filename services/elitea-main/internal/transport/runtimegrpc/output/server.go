@@ -1329,6 +1329,11 @@ const fanoutDeadlineInsufficientSafeMessage = "The fan-out node could not start:
 const (
 	projectBudgetExhaustedSafeMessage = "The shared model budget of this project is exhausted. Requests are unavailable until the budget resets or an administrator raises the limit."
 	memberBudgetExhaustedSafeMessage  = "Your budget in this project is exhausted. Requests are unavailable until the budget resets or an administrator raises your limit."
+	// providerQuotaSafeMessage is a refusal the model provider answered itself
+	// (the gateway's 402 with error.scope "provider", #4904): no budget of this
+	// platform ran out, so the person is sent to the provider account and not
+	// to the usage view. A worker before it sends the unscoped message.
+	providerQuotaSafeMessage = "The model provider refused the request because of its own quota or billing. Check the provider account."
 )
 
 func budgetScopePolicy(safeMessage string) (runtimeFailurePolicy, bool) {
@@ -1337,6 +1342,8 @@ func budgetScopePolicy(safeMessage string) (runtimeFailurePolicy, bool) {
 		return runtimeFailurePolicy{Code: "PROJECT_BUDGET_EXHAUSTED", SafeMessage: projectBudgetExhaustedSafeMessage}, true
 	case memberBudgetExhaustedSafeMessage:
 		return runtimeFailurePolicy{Code: "MEMBER_BUDGET_EXHAUSTED", SafeMessage: memberBudgetExhaustedSafeMessage}, true
+	case providerQuotaSafeMessage:
+		return runtimeFailurePolicy{Code: outputapp.FailureCodeModelProviderQuotaRefused, SafeMessage: providerQuotaSafeMessage}, true
 	default:
 		return runtimeFailurePolicy{}, false
 	}

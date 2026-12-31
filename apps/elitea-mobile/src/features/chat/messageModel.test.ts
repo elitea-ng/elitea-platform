@@ -282,6 +282,19 @@ describe('failed answers', () => {
     expect(project.error).toMatch(/^This project's shared budget is used up/);
   });
 
+  it('show a stored provider quota refusal as the provider sentence, and an old budget answer unchanged (#4904)', () => {
+    const [provider] = toChatMessages({
+      participants,
+      message_groups: [{ ...failed, meta: { is_error: true, error_code: 'MODEL_PROVIDER_QUOTA_REFUSED', error: 'raw' } }],
+    });
+    expect(provider.error).toBe('The model provider refused the request because of its own quota or billing. Check the provider account.');
+    const [old] = toChatMessages({
+      participants,
+      message_groups: [{ ...failed, meta: { is_error: true, error_code: 'MODEL_BUDGET_EXHAUSTED', error: 'raw' } }],
+    });
+    expect(old.error).toMatch(/^The model budget is used up/);
+  });
+
   it('show a stored CAP_REACHED answer as the cap stop notice with the cap name (ADR-0058 E6.6)', () => {
     const [capped] = toChatMessages({
       participants,

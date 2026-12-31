@@ -4392,6 +4392,7 @@
   "widgets.chatBox.hashPicker.title": "Агенти та пайплайни",
   "chatMessages.error.budgetUsageMember": "Переглянути моє використання",
   "chatMessages.error.budgetUsageProject": "Переглянути використання проєкту",
+  "chatMessages.error.providerQuotaRefused": "Постачальник моделі відхилив запит через власну квоту або оплату. Перевірте обліковий запис у постачальника.",
   "entities.author.deletedUser": "Видалений користувач",
   "settings.usage.memberScope": "Ваше власне використання відносно вашого бюджету в цьому проєкті.",
   "settings.usage.noMemberCeiling": "У вас немає застосовуваної стелі витрат у цьому проєкті в цьому періоді.",

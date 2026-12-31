@@ -1850,7 +1850,8 @@ pub(super) fn budget_refusal_error(body: &[u8]) -> AdkError {
 }
 
 /// The refusal of the budget `scope` names. A provider's own quota refusal
-/// (no scope) is unscoped: no ceiling of this platform refused.
+/// carries the scope `provider`; one without a scope (an older gateway) is
+/// unscoped. No ceiling of this platform refused either.
 fn budget_error(scope: BudgetScope) -> AdkError {
     model_error(
         ErrorCategory::InvalidInput,
@@ -1858,6 +1859,9 @@ fn budget_error(scope: BudgetScope) -> AdkError {
         match scope {
             BudgetScope::Member => "the member model budget is exhausted",
             BudgetScope::Project => "the project model budget is exhausted",
+            BudgetScope::Provider => {
+                "the model provider refused the request because of its own quota or billing"
+            }
             BudgetScope::Unscoped => "the model budget is exhausted",
         },
     )

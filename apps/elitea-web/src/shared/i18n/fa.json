@@ -4393,6 +4393,7 @@
   "widgets.chatBox.hashPicker.title": "عامل‌ها و پایپ‌لاین‌ها",
   "chatMessages.error.budgetUsageMember": "مشاهده مصرف من",
   "chatMessages.error.budgetUsageProject": "مشاهده مصرف پروژه",
+  "chatMessages.error.providerQuotaRefused": "ارائه‌دهندهٔ مدل درخواست را به دلیل سهمیه یا صورت‌حساب خودش رد کرد. حساب ارائه‌دهنده را بررسی کنید.",
   "entities.author.deletedUser": "کاربر حذف‌شده",
   "settings.usage.memberScope": "مصرف خودتان در برابر بودجه‌تان در این پروژه.",
   "settings.usage.noMemberCeiling": "شما در این دوره در این پروژه سقف هزینه اعمال‌شده‌ای ندارید.",

@@ -2533,6 +2533,10 @@ mod taxonomy_tests {
                 RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Member),
             ),
             (
+                "model_gateway.provider_quota_refused",
+                RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider),
+            ),
+            (
                 "model_gateway.rejected",
                 RuntimeFailureKind::ModelRequestRejected,
             ),

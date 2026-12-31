@@ -4393,6 +4393,7 @@
   "widgets.chatBox.hashPicker.title": "智能体和流水线",
   "chatMessages.error.budgetUsageMember": "查看我的用量",
   "chatMessages.error.budgetUsageProject": "查看项目用量",
+  "chatMessages.error.providerQuotaRefused": "模型提供商因其自身的配额或计费问题拒绝了该请求。请检查提供商账户。",
   "entities.author.deletedUser": "已删除的用户",
   "settings.usage.memberScope": "您在此项目中针对预算的自身用量。",
   "settings.usage.noMemberCeiling": "您在此项目中本期没有强制执行的支出上限。",

@@ -4393,6 +4393,7 @@
   "widgets.chatBox.hashPicker.title": "Agentes e pipelines",
   "chatMessages.error.budgetUsageMember": "Ver meu uso",
   "chatMessages.error.budgetUsageProject": "Ver uso do projeto",
+  "chatMessages.error.providerQuotaRefused": "O provedor do modelo recusou a solicitação por causa da própria cota ou cobrança. Verifique a conta no provedor.",
   "entities.author.deletedUser": "Usuário excluído",
   "settings.usage.memberScope": "Seu próprio uso em relação ao seu orçamento neste projeto.",
   "settings.usage.noMemberCeiling": "Você não tem teto de gastos aplicado neste projeto neste período.",

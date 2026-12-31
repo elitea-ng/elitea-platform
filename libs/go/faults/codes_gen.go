@@ -514,6 +514,8 @@ const (
 	McpSseRequired Code = "mcp.sse_required"
 	// Toolkit run observation is not available on this server.
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
+	// The model provider refused the request because of its own quota or billing.
+	ModelGatewayProviderQuotaRefused Code = "model_gateway.provider_quota_refused"
 	// The agent is not an agent of this project.
 	MonitoringAgentNotFound Code = "monitoring.agent_not_found"
 	// Too many analyses failed today, so no more are tried until tomorrow.
@@ -838,6 +840,8 @@ const (
 	RuntimeModelBudgetExhaustedMember Code = "runtime.model_budget_exhausted.member"
 	// The shared model budget of this project is exhausted. Requests are unavailable until the budget resets or an administrator raises the limit.
 	RuntimeModelBudgetExhaustedProject Code = "runtime.model_budget_exhausted.project"
+	// The model provider refused the request because of its own quota or billing. Check the provider account.
+	RuntimeModelBudgetExhaustedProvider Code = "runtime.model_budget_exhausted.provider"
 	// The model budget is exhausted. Ask an administrator to check the project budget or provider billing before retrying.
 	RuntimeModelBudgetExhaustedUnknown Code = "runtime.model_budget_exhausted.unknown"
 	// A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.

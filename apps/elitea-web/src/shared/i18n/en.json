@@ -4635,6 +4635,7 @@
   "widgets.chatBox.hashPicker.title": "Agents and pipelines",
   "chatMessages.error.budgetUsageMember": "View my usage",
   "chatMessages.error.budgetUsageProject": "View project usage",
+  "chatMessages.error.providerQuotaRefused": "The model provider refused the request because of its own quota or billing. Check the provider account.",
   "chatMessages.capOverride.action": "Allow the next run past this cap",
   "chatMessages.capOverride.granted": "The next run of this conversation can pass this cap once. Send a message to continue.",
   "chatMessages.capOverride.alreadyGranted": "This response was already allowed past its cap.",

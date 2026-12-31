@@ -34,3 +34,18 @@ export function budgetScopeOf(code: unknown): BudgetScope | null {
 export function budgetRefusalText(scope: BudgetScope): string {
   return MESSAGES[scope];
 }
+
+/**
+ * A turn the model provider refused because of its own quota or billing
+ * (#4904). No budget of this workspace ran out, so it is not a `BudgetScope`:
+ * the app shows the provider's sentence and offers no usage card. A run that an
+ * older server recorded keeps `MODEL_BUDGET_EXHAUSTED` and its budget text.
+ */
+export const PROVIDER_QUOTA_CODE = 'MODEL_PROVIDER_QUOTA_REFUSED';
+
+const PROVIDER_QUOTA_MESSAGE = 'The model provider refused the request because of its own quota or billing. Check the provider account.';
+
+/** The sentence of a provider quota refusal, or null for any other failure code. */
+export function providerQuotaText(code: unknown): string | null {
+  return code === PROVIDER_QUOTA_CODE ? PROVIDER_QUOTA_MESSAGE : null;
+}

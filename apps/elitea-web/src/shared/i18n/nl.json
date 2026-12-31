@@ -4393,6 +4393,7 @@
   "widgets.chatBox.hashPicker.title": "Agents en pipelines",
   "chatMessages.error.budgetUsageMember": "Mijn gebruik bekijken",
   "chatMessages.error.budgetUsageProject": "Projectgebruik bekijken",
+  "chatMessages.error.providerQuotaRefused": "De modelprovider heeft het verzoek geweigerd vanwege zijn eigen quotum of facturering. Controleer het account bij de provider.",
   "entities.author.deletedUser": "Verwijderde gebruiker",
   "settings.usage.memberScope": "Je eigen gebruik ten opzichte van je budget in dit project.",
   "settings.usage.noMemberCeiling": "Je hebt in dit project in deze periode geen gehandhaafd bestedingsplafond.",
