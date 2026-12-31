@@ -54,7 +54,7 @@ type ModelResolutionReader interface {
 // answer about the rows it never uses. The list is the read of the model
 // picker, and the mark is an annotation on it, so a gateway that hangs costs the
 // list this much and no more: it is then served unmarked.
-const ModelResolutionDeadline = time.Second
+const ModelResolutionDeadline = 500 * time.Millisecond
 
 // WithModelResolution marks the items the gateway never uses, with the item
 // that wins their name. Without it (or with a nil reader) no item carries the

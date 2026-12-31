@@ -185,10 +185,10 @@ func TestCurrentModelCatalogDoesNotWaitLongerThanItsDeadlineForTheGateway(t *tes
 	}
 }
 
-// With no option of its own the deadline is the stated one: about a second.
-func TestCurrentModelCatalogDefaultDeadlineIsAboutASecond(t *testing.T) {
-	if handler.ModelResolutionDeadline != time.Second {
-		t.Fatalf("ModelResolutionDeadline = %s, want 1s", handler.ModelResolutionDeadline)
+// With no option of its own the deadline is the stated one: half a second.
+func TestCurrentModelCatalogDefaultDeadlineIsHalfASecond(t *testing.T) {
+	if handler.ModelResolutionDeadline != 500*time.Millisecond {
+		t.Fatalf("ModelResolutionDeadline = %s, want 500ms", handler.ModelResolutionDeadline)
 	}
 	hanging := &hangingResolution{}
 	route := shadowingRoute(t, twoRowsOfOneName(), handler.WithModelResolution(hanging))
@@ -198,7 +198,7 @@ func TestCurrentModelCatalogDefaultDeadlineIsAboutASecond(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status=%d", code)
 	}
-	if elapsed < 900*time.Millisecond || elapsed > 3*time.Second {
-		t.Fatalf("the list waited %s, want about one second", elapsed)
+	if elapsed < 450*time.Millisecond || elapsed > 3*time.Second {
+		t.Fatalf("the list waited %s, want about half a second", elapsed)
 	}
 }
