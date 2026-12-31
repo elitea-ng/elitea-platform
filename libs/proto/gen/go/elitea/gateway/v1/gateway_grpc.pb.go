@@ -72,6 +72,7 @@ const (
 	GatewayService_MeteredAdmit_FullMethodName       = "/elitea.gateway.v1.GatewayService/MeteredAdmit"
 	GatewayService_MeteredSettle_FullMethodName      = "/elitea.gateway.v1.GatewayService/MeteredSettle"
 	GatewayService_GovernanceStatus_FullMethodName   = "/elitea.gateway.v1.GatewayService/GovernanceStatus"
+	GatewayService_ResolveModelRows_FullMethodName   = "/elitea.gateway.v1.GatewayService/ResolveModelRows"
 )
 
 // GatewayServiceClient is the client API for GatewayService service.
@@ -125,6 +126,14 @@ type GatewayServiceClient interface {
 	// GovernanceStatus reports the gateway's enforcement state (the admin LLM
 	// Proxy section). It carries no identity.
 	GovernanceStatus(ctx context.Context, in *GovernanceStatusRequest, opts ...grpc.CallOption) (*GovernanceStatusResponse, error)
+	// ResolveModelRows tells, for model rows of one project, which of them the
+	// gateway never uses because another row carries the same model name and
+	// wins it (ADR-0075 S6b, #4905). The rule that picks the winner stays in the
+	// gateway's model resolver: the answer is read from the same cached refresh
+	// that serves GET /llm/v1/models, so the two cannot disagree. It reads rows
+	// and writes nothing. Only elitea-main calls it, and only with row ids it
+	// already lists to its own caller.
+	ResolveModelRows(ctx context.Context, in *ResolveModelRowsRequest, opts ...grpc.CallOption) (*ResolveModelRowsResponse, error)
 }
 
 type gatewayServiceClient struct {
@@ -379,6 +388,16 @@ func (c *gatewayServiceClient) GovernanceStatus(ctx context.Context, in *Governa
 	return out, nil
 }
 
+func (c *gatewayServiceClient) ResolveModelRows(ctx context.Context, in *ResolveModelRowsRequest, opts ...grpc.CallOption) (*ResolveModelRowsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveModelRowsResponse)
+	err := c.cc.Invoke(ctx, GatewayService_ResolveModelRows_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GatewayServiceServer is the server API for GatewayService service.
 // All implementations must embed UnimplementedGatewayServiceServer
 // for forward compatibility.
@@ -430,6 +449,14 @@ type GatewayServiceServer interface {
 	// GovernanceStatus reports the gateway's enforcement state (the admin LLM
 	// Proxy section). It carries no identity.
 	GovernanceStatus(context.Context, *GovernanceStatusRequest) (*GovernanceStatusResponse, error)
+	// ResolveModelRows tells, for model rows of one project, which of them the
+	// gateway never uses because another row carries the same model name and
+	// wins it (ADR-0075 S6b, #4905). The rule that picks the winner stays in the
+	// gateway's model resolver: the answer is read from the same cached refresh
+	// that serves GET /llm/v1/models, so the two cannot disagree. It reads rows
+	// and writes nothing. Only elitea-main calls it, and only with row ids it
+	// already lists to its own caller.
+	ResolveModelRows(context.Context, *ResolveModelRowsRequest) (*ResolveModelRowsResponse, error)
 	mustEmbedUnimplementedGatewayServiceServer()
 }
 
@@ -496,6 +523,9 @@ func (UnimplementedGatewayServiceServer) MeteredSettle(context.Context, *Metered
 }
 func (UnimplementedGatewayServiceServer) GovernanceStatus(context.Context, *GovernanceStatusRequest) (*GovernanceStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GovernanceStatus not implemented")
+}
+func (UnimplementedGatewayServiceServer) ResolveModelRows(context.Context, *ResolveModelRowsRequest) (*ResolveModelRowsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ResolveModelRows not implemented")
 }
 func (UnimplementedGatewayServiceServer) mustEmbedUnimplementedGatewayServiceServer() {}
 func (UnimplementedGatewayServiceServer) testEmbeddedByValue()                        {}
@@ -792,6 +822,24 @@ func _GatewayService_GovernanceStatus_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GatewayService_ResolveModelRows_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveModelRowsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GatewayServiceServer).ResolveModelRows(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GatewayService_ResolveModelRows_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GatewayServiceServer).ResolveModelRows(ctx, req.(*ResolveModelRowsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GatewayService_ServiceDesc is the grpc.ServiceDesc for GatewayService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -842,6 +890,10 @@ var GatewayService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GovernanceStatus",
 			Handler:    _GatewayService_GovernanceStatus_Handler,
+		},
+		{
+			MethodName: "ResolveModelRows",
+			Handler:    _GatewayService_ResolveModelRows_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -1,5 +1,5 @@
 {
-  "$comment": "The ids the LLM gateway lists, and the gateway_model_id the model catalogue states (issue 4291). Read by elitea-main (repos/gateway_model_id_postgres_integration_test.go) and by elitea-llm-gateway (llmproxy/gateway_model_id_test.go). Rows are stored in this order; section and type default to the chat pair. `listed` is GET /llm/v1/models for a project (`own`) with the platform's rows (`public`). `catalogue` is each section=llm item as scope, name and gateway_model_id, \"\" when absent.",
+  "$comment": "The ids the LLM gateway lists, and the gateway_model_id the model catalogue states (issue 4291). Read by elitea-main (repos/gateway_model_id_postgres_integration_test.go) and by elitea-llm-gateway (llmproxy/gateway_model_id_test.go). Rows are stored in this order; section and type default to the chat pair. `listed` is GET /llm/v1/models for a project (`own`) with the platform's rows (`public`). `catalogue` is each section=llm item as scope, name and gateway_model_id, \"\" when absent, and shadowed_by (scope and name of the row that holds the item's listed id) on an item whose row the gateway never uses because another row wins its name (issue 4905), only when the winner is itself a catalogue item: platform-chat loses to an embedding row and platform-of-malformed to a row the catalogue drops, so neither is marked. `shadowed` is the same fact by row: \"own:N\" and \"public:N\" are the Nth row of that scope above, counting from 0, and `by` is the row that wins.",
   "own": [
     { "title": "Claude Haiku 5.5", "name": "global.anthropic.claude-haiku-5-5" },
     { "title": "", "name": "untitled-model" },
@@ -22,19 +22,26 @@
     { "title": "", "name": "untitled-model" }
   ],
   "listed": ["Claude Haiku 5.5", "untitled-model", "CLAUDE haiku 5.5", " Spaced  title ", "Shared title", "Malformed title", "Embedding title", "Platform Haiku", "Disabled title"],
+  "shadowed": [
+    { "row": "own:5", "by": "own:1" },
+    { "row": "public:1", "by": "own:4" },
+    { "row": "public:2", "by": "own:9" },
+    { "row": "public:4", "by": "own:8" },
+    { "row": "public:6", "by": "own:1" }
+  ],
   "catalogue": [
     { "scope": "own", "name": "global.anthropic.claude-haiku-5-5", "gateway_model_id": "Claude Haiku 5.5" },
     { "scope": "own", "name": "untitled-model", "gateway_model_id": "untitled-model" },
     { "scope": "own", "name": "other-case", "gateway_model_id": "CLAUDE haiku 5.5" },
     { "scope": "own", "name": "spaced", "gateway_model_id": " Spaced  title " },
     { "scope": "own", "name": "own-model", "gateway_model_id": "Shared title" },
-    { "scope": "own", "name": "later-row", "gateway_model_id": "" },
+    { "scope": "own", "name": "later-row", "gateway_model_id": "", "shadowed_by": { "scope": "own", "name": "untitled-model" } },
     { "scope": "own", "name": "other-type", "gateway_model_id": "" },
     { "scope": "public", "name": "global.anthropic.claude-haiku-5-5", "gateway_model_id": "Platform Haiku" },
-    { "scope": "public", "name": "platform-model", "gateway_model_id": "" },
+    { "scope": "public", "name": "platform-model", "gateway_model_id": "", "shadowed_by": { "scope": "own", "name": "own-model" } },
     { "scope": "public", "name": "platform-chat", "gateway_model_id": "" },
     { "scope": "public", "name": "platform-of-malformed", "gateway_model_id": "" },
     { "scope": "public", "name": "platform-enabled", "gateway_model_id": "Disabled title" },
-    { "scope": "public", "name": "untitled-model", "gateway_model_id": "" }
+    { "scope": "public", "name": "untitled-model", "gateway_model_id": "", "shadowed_by": { "scope": "own", "name": "untitled-model" } }
   ]
 }
