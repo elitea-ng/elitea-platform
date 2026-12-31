@@ -254,7 +254,9 @@ fn jitter_seed() -> u64 {
 #[derive(Clone)]
 pub struct VectorClient {
     inner: VectorServiceClient<Channel>,
-    upsert_retry: UpsertRetry,
+    /// Behind an `Arc` so the client stays one channel and a pointer in size:
+    /// hosts hold it by value in enums, and the large-variant lint counts it.
+    upsert_retry: std::sync::Arc<UpsertRetry>,
 }
 
 impl fmt::Debug for VectorClient {
@@ -272,7 +274,7 @@ impl VectorClient {
     pub fn from_channel(channel: Channel) -> Self {
         Self {
             inner: VectorServiceClient::new(channel).max_decoding_message_size(MAX_RESPONSE_BYTES),
-            upsert_retry: UpsertRetry::default(),
+            upsert_retry: std::sync::Arc::new(UpsertRetry::default()),
         }
     }
 
@@ -443,8 +445,8 @@ impl VectorClient {
 
     /// The same client with another rule for repeating a refused upsert.
     #[must_use]
-    pub const fn with_upsert_retry(mut self, retry: UpsertRetry) -> Self {
-        self.upsert_retry = retry;
+    pub fn with_upsert_retry(mut self, retry: UpsertRetry) -> Self {
+        self.upsert_retry = std::sync::Arc::new(retry);
         self
     }
 
