@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "Nie połączono żadnego dostawcy wyszukiwania",
   "features.agents.internalTools.webSearchInfo": "Pozwala agentowi przeszukiwać sieć i czytać strony. Każde wyszukiwanie kosztuje i wysyła swoje zapytanie do zewnętrznej firmy.",
   "features.chatMessages.skippedCapabilities.webSearch": "Wyszukiwanie w sieci",
-  "features.agents.internalTools.webSearchNotAllowed": "Wyszukiwanie w sieci nie jest dozwolone w tym projekcie"
+  "features.agents.internalTools.webSearchNotAllowed": "Wyszukiwanie w sieci nie jest dozwolone w tym projekcie",
+  "pages.agents.forkSource.deleted": "Oryginał został usunięty, dlatego link jest wyłączony.",
+  "pages.agents.forkSource.noAccess": "Nie należysz do projektu oryginału, dlatego link jest wyłączony.",
+  "pages.agents.forkSource.unlisted": "Oryginału nie ma już w Marketplace, dlatego link jest wyłączony.",
+  "agents.applicationInformation.marketplaceListing": "Oferta w Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "Oryginał jest w Marketplace, ale jego oferta nie jest znana",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "Oryginalny agent został usunięty",
+  "shared.apiError.aborted": "Żądanie zostało anulowane.",
+  "shared.apiError.auth": "Twoja sesja się zakończyła. Zaloguj się ponownie.",
+  "shared.apiError.network": "Serwer nie odpowiedział. Sprawdź połączenie i spróbuj ponownie.",
+  "shared.apiError.refused": "Serwer odrzucił żądanie ({{status}}). Spróbuj ponownie lub skontaktuj się z pomocą techniczną, jeśli błąd się powtarza.",
+  "features.agentLifecycle.error.forkForbidden": "Nie możesz tworzyć w wybranym projekcie. Poproś administratora projektu o uprawnienie do tworzenia lub wybierz inny projekt.",
+  "features.agentLifecycle.fork.checking": "Sprawdzanie projektów, w których możesz tworzyć.",
+  "features.agentLifecycle.fork.noProjects": "Nie możesz tworzyć w żadnym innym projekcie, więc nie ma dokąd skopiować."
 }

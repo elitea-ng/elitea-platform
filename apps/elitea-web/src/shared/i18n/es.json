@@ -12313,5 +12313,18 @@
   "features.agents.internalTools.noSearchProvider": "No hay ningún proveedor de búsqueda conectado",
   "features.agents.internalTools.webSearchInfo": "Permite que el agente busque en la web y lea páginas. Cada búsqueda cuesta dinero y envía su consulta a una empresa externa.",
   "features.chatMessages.skippedCapabilities.webSearch": "Búsqueda web",
-  "features.agents.internalTools.webSearchNotAllowed": "La búsqueda web no está permitida en este proyecto"
+  "features.agents.internalTools.webSearchNotAllowed": "La búsqueda web no está permitida en este proyecto",
+  "pages.agents.forkSource.deleted": "El original se eliminó, por eso el enlace está desactivado.",
+  "pages.agents.forkSource.noAccess": "No eres miembro del proyecto del original, por eso el enlace está desactivado.",
+  "pages.agents.forkSource.unlisted": "El original ya no está en el Marketplace, por eso el enlace está desactivado.",
+  "agents.applicationInformation.marketplaceListing": "Anuncio del Marketplace",
+  "agents.applicationInformation.forkedFromCatalogTooltip": "El original está en el Marketplace, pero no se conoce su anuncio",
+  "agents.applicationInformation.forkedFromDeletedTooltip": "El agente original se eliminó",
+  "shared.apiError.aborted": "La solicitud se canceló.",
+  "shared.apiError.auth": "Tu sesión ha terminado. Inicia sesión de nuevo.",
+  "shared.apiError.network": "El servidor no respondió. Comprueba tu conexión e inténtalo de nuevo.",
+  "shared.apiError.refused": "El servidor rechazó la solicitud ({{status}}). Inténtalo de nuevo o contacta con soporte si sigue fallando.",
+  "features.agentLifecycle.error.forkForbidden": "No puedes crear nada en el proyecto elegido. Pide a un administrador del proyecto el permiso para crear o elige otro proyecto.",
+  "features.agentLifecycle.fork.checking": "Comprobando en qué proyectos puedes crear.",
+  "features.agentLifecycle.fork.noProjects": "No puedes crear en ningún otro proyecto, así que no hay dónde copiar."
 }

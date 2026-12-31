@@ -6,7 +6,7 @@ import { parseObjectId } from '@elitea/client-core/ids';
  * The version meta of a fork names its source with two keys: `parent_entity_id`
  * and `parent_project_id`. The id is an id in THAT project, so it opens nothing
  * in the project the person works in, unless both are the same project. A fork
- * from the Agent Hub names the public project, and a hire also writes
+ * from the Marketplace names the public project, and a hire also writes
  * `origin_listing_id`, the page of the listing.
  */
 export type ForkSource =
@@ -14,7 +14,7 @@ export type ForkSource =
   | { readonly kind: 'agent'; readonly projectId: string; readonly agentId: string; readonly sameProject: boolean }
   /** The source is a published agent and its listing is known: open the Marketplace page. */
   | { readonly kind: 'listing'; readonly listingId: string }
-  /** The source is in the Agent Hub, and the listing is found by the id of the published agent when the link is opened. */
+  /** The source is in the Marketplace, and the listing is found by the id of the published agent when the link is opened. */
   | { readonly kind: 'catalog'; readonly entityId: string }
   /** The link would be dead. The row shows the words, with the reason. */
   | { readonly kind: 'unavailable'; readonly reason: ForkSourceReason };

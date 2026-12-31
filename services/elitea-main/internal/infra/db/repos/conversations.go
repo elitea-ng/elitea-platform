@@ -1513,7 +1513,7 @@ func participantDisplayMeta(entityName string, entityMeta map[string]any) []byte
 			meta["name"] = modelName
 		}
 	case "dummy":
-		meta["name"] = "EliteA"
+		meta["name"] = "Elitea"
 	case "user":
 		if userName, ok := entityMeta["user_name"].(string); ok && userName != "" {
 			meta["user_name"] = userName
