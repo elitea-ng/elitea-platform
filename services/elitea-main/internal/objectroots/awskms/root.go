@@ -202,7 +202,7 @@ func identityError(ctx context.Context, op string, err error) error {
 		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the identity was not accepted (check the trust policy of the role)", 0, api.ErrorCode())
 	}
 	var response *awshttp.ResponseError
-	if errors.As(err, &response) && !(api != nil && isTransient(api.ErrorCode())) && response.HTTPStatusCode() >= 400 && response.HTTPStatusCode() < 500 &&
+	if errors.As(err, &response) && (api == nil || !isTransient(api.ErrorCode())) && response.HTTPStatusCode() >= 400 && response.HTTPStatusCode() < 500 &&
 		response.HTTPStatusCode() != http.StatusRequestTimeout && response.HTTPStatusCode() != http.StatusTooManyRequests {
 		return objectroots.NewError(objectroots.ErrRefused, Provider, op, "the identity was not accepted (check the trust policy of the role)", response.HTTPStatusCode(), "")
 	}
