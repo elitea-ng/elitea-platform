@@ -73,10 +73,10 @@ serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundt
 sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs", "uuid"] }
 # Chunking a file for the model (by syntax where a grammar exists).
 text-splitter = { version = "=0.33.6", features = ["code"] }
-thiserror = "=2.0.24"
+thiserror = "=2.0.28"
 # The investigation's cancellation token (adk's runner takes one).
 tokio-util = { version = "=0.7.20", default-features = false }
-tokio = { version = "=1.55.0", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "=1.55.1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "=0.1.45"
 
 [features]
@@ -93,13 +93,13 @@ loopback-git-http = ["elitea-repo-ingest/loopback-git-http"]
 # Test ids such as `ProjectId::from_test_number(7)`.
 elitea-object-ids = { path = "../../libs/rust/object-ids", features = ["fixtures"] }
 # The fake GitHub API of the App clone tests (a connectors `Transport`).
-async-trait = "=0.1.92"
+async-trait = "=0.1.95"
 # The shared GraphStore conformance suite, run against the PostgreSQL store
 # (tests/graph_store.rs).
 elitea-inventory-core = { path = "../../libs/rust/inventory-core", features = ["test-support"] }
 # The ingestion tests' local smart-HTTP git server (`git http-backend`).
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
-tokio = { version = "=1.55.0", features = ["test-util"] }
+tokio = { version = "=1.55.1", features = ["test-util"] }
 # The sidecar's refusals (tests/sidecar.rs): a status code and message.
 tonic = { version = "=0.14.11", default-features = false }
 # The model fakes served as elitea.llm.v1.ModelService over real gRPC
