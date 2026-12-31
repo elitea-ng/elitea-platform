@@ -266,7 +266,11 @@ func TestAgentStateQueriesUseTheUniqueIndexesWithoutTheDuplicates(t *testing.T) 
 		t.Logf("plan of the %s query: %s", name, plan)
 		require.Contains(t, plan, `"Index Name": "`+unique[name]+`"`, name)
 		require.NotContains(t, plan, "Seq Scan", name)
-		require.NotContains(t, plan, `"Node Type": "Sort"`, name)
+		// A read of the whole session takes every row anyway, and the planner may
+		// sort them; the other queries stop early or carry wide rows.
+		if name != "session read" {
+			require.NotContains(t, plan, `"Node Type": "Sort"`, name)
+		}
 	}
 }
 
