@@ -6,14 +6,14 @@
 //! zero new allowlist entries.
 
 use super::model::{
-    Certainty, DeclOp, DeclPlacement, DynamicSqlSite, ESTIMATE_DYNAMIC_SITE_BYTES,
-    ESTIMATE_MARKER_BYTES, ESTIMATE_SKIPPED_BYTES, ESTIMATE_STMT_META_BYTES,
-    ESTIMATE_UNREAD_DATA_BYTES, EnclosingScope, LimitHit, MigrationMarker, MigrationSection,
-    NamePart, NameSegment, Placeholder, PlaceholderStyle, SkipReason, SkippedStatement,
-    SqlDeclKind, SqlDeclaration, SqlDescription, SqlFileParseResult, SqlLimits, SqlName, SqlSpan,
-    StatementContext, StatementMeta, UncertaintyReason, UnreadDataBlock,
-    estimate_base_envelope_bytes, estimate_context_bytes, estimate_decl_bytes, estimate_desc_bytes,
-    estimate_scope_bytes,
+    Certainty, ColumnDecl, DeclOp, DeclPlacement, DroppedCounts, DynamicSqlSite,
+    ESTIMATE_DYNAMIC_SITE_BYTES, ESTIMATE_MARKER_BYTES, ESTIMATE_SKIPPED_BYTES,
+    ESTIMATE_STMT_META_BYTES, ESTIMATE_UNREAD_DATA_BYTES, EnclosingScope, LimitHit,
+    MigrationMarker, MigrationSection, NamePart, NameSegment, Placeholder, PlaceholderStyle,
+    SkipReason, SkippedStatement, SqlDeclKind, SqlDeclaration, SqlDescription, SqlFileParseResult,
+    SqlLimits, SqlName, SqlSpan, StatementContext, StatementMeta, UncertaintyReason,
+    UnreadDataBlock, estimate_base_envelope_bytes, estimate_column_decl_bytes,
+    estimate_context_bytes, estimate_decl_bytes, estimate_desc_bytes, estimate_scope_bytes,
 };
 use super::splitter::{LineIndex, lower_ascii, slice_bytes, slice_str, trim_ascii_range};
 use crate::limits;
@@ -21,6 +21,35 @@ use crate::visit_support::{byte_bounds, raw_node_text};
 use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 use tree_sitter::{Node, ParseOptions, Parser, Tree};
+
+#[derive(Clone, Copy)]
+pub(crate) enum ColumnEmitMode {
+    Inline(Option<u32>),
+    Standalone(Option<u32>),
+}
+
+impl ColumnEmitMode {
+    pub(crate) const fn table_id(self) -> Option<u32> {
+        match self {
+            Self::Inline(id) | Self::Standalone(id) => id,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct StmtCheckpoint {
+    statements_len: usize,
+    declarations_len: usize,
+    descriptions_len: usize,
+    dynamic_sql_len: usize,
+    skipped_len: usize,
+    unread_data_len: usize,
+    scopes_len: usize,
+    contexts_len: usize,
+    est_bytes: usize,
+    next_decl_id: u32,
+    dropped: DroppedCounts,
+}
 
 /// Mutable result accumulator enforcing per-file limits (`max_facts_per_file`, `max_result_bytes`,
 /// `max_statements`, `max_parse_time_ms`) across statement cutting and AST extraction.
@@ -31,6 +60,10 @@ pub(crate) struct SqlBuildCtx<'a> {
     pub(crate) deadline: Option<Instant>,
     est_bytes: usize,
     next_decl_id: u32,
+    stmt_limit_hit: Option<LimitHit>,
+    budget_exhausted: bool,
+    marked_decl_intervals: Vec<(usize, usize)>,
+    marked_desc_intervals: Vec<(usize, usize)>,
 }
 
 impl<'a> SqlBuildCtx<'a> {
@@ -49,7 +82,63 @@ impl<'a> SqlBuildCtx<'a> {
             deadline,
             est_bytes,
             next_decl_id: 0,
+            stmt_limit_hit: None,
+            budget_exhausted: false,
+            marked_decl_intervals: Vec::new(),
+            marked_desc_intervals: Vec::new(),
         }
+    }
+
+    pub(crate) const fn is_budget_exhausted(&self) -> bool {
+        self.budget_exhausted
+    }
+
+    pub(crate) fn drop_statement_due_to_budget(&mut self) {
+        self.result.counts.seen = self.result.counts.seen.saturating_add(1);
+        self.result.counts.not_read = self.result.counts.not_read.saturating_add(1);
+        self.result.dropped.statements = self.result.dropped.statements.saturating_add(1);
+    }
+
+    pub(crate) fn begin_stmt(&mut self) -> StmtCheckpoint {
+        self.stmt_limit_hit = None;
+        StmtCheckpoint {
+            statements_len: self.result.statements.len(),
+            declarations_len: self.result.declarations.len(),
+            descriptions_len: self.result.descriptions.len(),
+            dynamic_sql_len: self.result.dynamic_sql.len(),
+            skipped_len: self.result.skipped.len(),
+            unread_data_len: self.result.unread_data.len(),
+            scopes_len: self.result.scopes.len(),
+            contexts_len: self.result.contexts.len(),
+            est_bytes: self.est_bytes,
+            next_decl_id: self.next_decl_id,
+            dropped: self.result.dropped,
+        }
+    }
+
+    pub(crate) const fn stmt_limit_hit(&self) -> Option<LimitHit> {
+        self.stmt_limit_hit
+    }
+
+    pub(crate) fn rollback_stmt(&mut self, cp: StmtCheckpoint, limit: LimitHit) {
+        self.result.statements.truncate(cp.statements_len);
+        self.result.declarations.truncate(cp.declarations_len);
+        self.result.descriptions.truncate(cp.descriptions_len);
+        clamp_marked_intervals(&mut self.marked_decl_intervals, cp.declarations_len);
+        clamp_marked_intervals(&mut self.marked_desc_intervals, cp.descriptions_len);
+        self.result.dynamic_sql.truncate(cp.dynamic_sql_len);
+        self.result.skipped.truncate(cp.skipped_len);
+        self.result.unread_data.truncate(cp.unread_data_len);
+        self.result.scopes.truncate(cp.scopes_len);
+        self.result.contexts.truncate(cp.contexts_len);
+        self.est_bytes = cp.est_bytes;
+        self.next_decl_id = cp.next_decl_id;
+        self.result.dropped = cp.dropped;
+        self.result.dropped.statements = self.result.dropped.statements.saturating_add(1);
+        self.result.counts.not_read = self.result.counts.not_read.saturating_add(1);
+        self.result.record_limit_hit(limit);
+        self.stmt_limit_hit = None;
+        self.budget_exhausted = true;
     }
 
     pub(crate) fn is_timed_out(&mut self) -> bool {
@@ -73,6 +162,31 @@ impl<'a> SqlBuildCtx<'a> {
         let delta = estimate_scope_bytes(&scope);
         self.est_bytes = self.est_bytes.saturating_add(delta);
         self.result.intern_scope(scope)
+    }
+
+    pub(crate) fn intern_context_ref(&mut self, ctx: &StatementContext) -> u32 {
+        if let Some(pos) = self
+            .result
+            .contexts
+            .iter()
+            .position(|existing| existing == ctx)
+        {
+            return u32::try_from(pos).unwrap_or(u32::MAX);
+        }
+        let ctx_bytes = estimate_context_bytes(ctx);
+        if !ctx.search_path.is_empty()
+            && self.est_bytes.saturating_add(ctx_bytes) > self.limits.max_result_bytes
+        {
+            self.result.record_limit_hit(LimitHit::MaxResultBytes);
+            let cleared = StatementContext {
+                database: ctx.database.clone(),
+                schema: ctx.schema.clone(),
+                search_path: Vec::new(),
+                certainty: Certainty::Uncertain(UncertaintyReason::ContextUnknown),
+            };
+            return self.intern_context(cleared);
+        }
+        self.intern_context(ctx.clone())
     }
 
     pub(crate) fn intern_context(&mut self, mut ctx: StatementContext) -> u32 {
@@ -132,6 +246,7 @@ impl<'a> SqlBuildCtx<'a> {
         if self.est_bytes.saturating_add(ESTIMATE_STMT_META_BYTES) > self.limits.max_result_bytes {
             self.result.record_limit_hit(LimitHit::MaxResultBytes);
             self.result.dropped.statements = self.result.dropped.statements.saturating_add(1);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
             return false;
         }
         self.est_bytes += ESTIMATE_STMT_META_BYTES;
@@ -145,6 +260,7 @@ impl<'a> SqlBuildCtx<'a> {
             self.result.skipped.push(sk);
         } else {
             self.result.record_limit_hit(LimitHit::MaxResultBytes);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
         }
     }
 
@@ -155,6 +271,7 @@ impl<'a> SqlBuildCtx<'a> {
             self.result.unread_data.push(blk);
         } else {
             self.result.record_limit_hit(LimitHit::MaxResultBytes);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
         }
     }
 
@@ -166,6 +283,7 @@ impl<'a> SqlBuildCtx<'a> {
             self.result.dynamic_sql.push(site);
         } else {
             self.result.record_limit_hit(LimitHit::MaxResultBytes);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
         }
     }
 
@@ -183,8 +301,20 @@ impl<'a> SqlBuildCtx<'a> {
         if full {
             self.result.record_limit_hit(limit);
             self.result.dropped.declarations = self.result.dropped.declarations.saturating_add(1);
+            self.stmt_limit_hit.get_or_insert(limit);
         }
         full
+    }
+
+    /// Whether the result byte budget is already exhausted for inline column definitions.
+    pub(crate) fn inline_columns_full(&mut self) -> bool {
+        if self.est_bytes >= self.limits.max_result_bytes {
+            self.result.record_limit_hit(LimitHit::MaxResultBytes);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
+            true
+        } else {
+            false
+        }
     }
 
     pub(crate) fn push_decl(&mut self, mut decl: SqlDeclaration) -> Option<u32> {
@@ -192,12 +322,14 @@ impl<'a> SqlBuildCtx<'a> {
         if count >= self.limits.max_facts_per_file {
             self.result.record_limit_hit(LimitHit::MaxFactsPerFile);
             self.result.dropped.declarations = self.result.dropped.declarations.saturating_add(1);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxFactsPerFile);
             return None;
         }
         let delta = estimate_decl_bytes(&decl);
         if self.est_bytes.saturating_add(delta) > self.limits.max_result_bytes {
             self.result.record_limit_hit(LimitHit::MaxResultBytes);
             self.result.dropped.declarations = self.result.dropped.declarations.saturating_add(1);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
             return None;
         }
         let id = self.next_decl_id;
@@ -208,17 +340,43 @@ impl<'a> SqlBuildCtx<'a> {
         Some(id)
     }
 
+    pub(crate) fn push_inline_column(&mut self, parent_id: Option<u32>, col: ColumnDecl) -> bool {
+        let Some(pid) = parent_id else {
+            return false;
+        };
+        let delta = estimate_column_decl_bytes(&col);
+        if self.est_bytes.saturating_add(delta) > self.limits.max_result_bytes {
+            self.result.record_limit_hit(LimitHit::MaxResultBytes);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
+            return false;
+        }
+        let Some(parent) = self
+            .result
+            .declarations
+            .iter_mut()
+            .rev()
+            .find(|d| d.id == pid)
+        else {
+            return false;
+        };
+        parent.columns.push(col);
+        self.est_bytes += delta;
+        true
+    }
+
     pub(crate) fn push_desc(&mut self, desc: SqlDescription) -> bool {
         let count = u32::try_from(self.result.fact_count()).unwrap_or(u32::MAX);
         if count >= self.limits.max_facts_per_file {
             self.result.record_limit_hit(LimitHit::MaxFactsPerFile);
             self.result.dropped.descriptions = self.result.dropped.descriptions.saturating_add(1);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxFactsPerFile);
             return false;
         }
         let delta = estimate_desc_bytes(&desc);
         if self.est_bytes.saturating_add(delta) > self.limits.max_result_bytes {
             self.result.record_limit_hit(LimitHit::MaxResultBytes);
             self.result.dropped.descriptions = self.result.dropped.descriptions.saturating_add(1);
+            self.stmt_limit_hit.get_or_insert(LimitHit::MaxResultBytes);
             return false;
         }
         self.est_bytes += delta;
@@ -236,6 +394,7 @@ impl<'a> SqlBuildCtx<'a> {
 
     pub(crate) fn rollback_decls(&mut self, cp: (usize, usize, u32)) {
         self.result.declarations.truncate(cp.0);
+        clamp_marked_intervals(&mut self.marked_decl_intervals, cp.0);
         self.est_bytes = cp.1;
         self.next_decl_id = cp.2;
     }
@@ -248,26 +407,116 @@ impl<'a> SqlBuildCtx<'a> {
         }
     }
 
+    pub(crate) fn mark_range_uncertain(
+        &mut self,
+        decl_start: usize,
+        desc_start: usize,
+        reason: UncertaintyReason,
+    ) {
+        let decl_end = self.result.declarations.len();
+        let decls = &mut self.result.declarations;
+        mark_suffix_intervals(
+            &mut self.marked_decl_intervals,
+            decl_start,
+            decl_end,
+            |lo, hi| {
+                for decl in decls.iter_mut().skip(lo).take(hi.saturating_sub(lo)) {
+                    if matches!(decl.certainty, Certainty::Certain) {
+                        decl.certainty = Certainty::Uncertain(reason);
+                    }
+                    for col in &mut decl.columns {
+                        if matches!(col.certainty, Certainty::Certain) {
+                            col.certainty = Certainty::Uncertain(reason);
+                        }
+                    }
+                }
+            },
+        );
+        let desc_end = self.result.descriptions.len();
+        let descs = &mut self.result.descriptions;
+        mark_suffix_intervals(
+            &mut self.marked_desc_intervals,
+            desc_start,
+            desc_end,
+            |lo, hi| {
+                for desc in descs.iter_mut().skip(lo).take(hi.saturating_sub(lo)) {
+                    if matches!(desc.certainty, Certainty::Certain) {
+                        desc.certainty = Certainty::Uncertain(reason);
+                    }
+                }
+            },
+        );
+    }
+
     pub(crate) fn mark_all_range_uncertain_unsupported(
         &mut self,
         decl_start: usize,
         desc_start: usize,
     ) {
-        for decl in self.result.declarations.iter_mut().skip(decl_start) {
-            if matches!(decl.certainty, Certainty::Certain) {
-                decl.certainty = Certainty::Uncertain(UncertaintyReason::UnsupportedConstruct);
-            }
-        }
-        for desc in self.result.descriptions.iter_mut().skip(desc_start) {
-            if matches!(desc.certainty, Certainty::Certain) {
-                desc.certainty = Certainty::Uncertain(UncertaintyReason::UnsupportedConstruct);
-            }
-        }
+        self.mark_range_uncertain(
+            decl_start,
+            desc_start,
+            UncertaintyReason::UnsupportedConstruct,
+        );
     }
 
     pub(crate) fn finish(self) -> SqlFileParseResult {
         self.result
     }
+}
+
+fn clamp_marked_intervals(intervals: &mut Vec<(usize, usize)>, new_len: usize) {
+    while let Some(&(a, b)) = intervals.last() {
+        if a >= new_len {
+            intervals.pop();
+        } else if b > new_len {
+            if let Some(last) = intervals.last_mut() {
+                last.1 = new_len;
+            }
+            break;
+        } else {
+            break;
+        }
+    }
+}
+
+fn mark_suffix_intervals(
+    intervals: &mut Vec<(usize, usize)>,
+    start: usize,
+    end: usize,
+    mut mark_range: impl FnMut(usize, usize),
+) {
+    let start = start.min(end);
+    if start >= end {
+        return;
+    }
+    if intervals
+        .last()
+        .is_some_and(|&(a, b)| a <= start && b == end)
+    {
+        return;
+    }
+    let mut k = intervals.len();
+    while k > 0 && intervals[k - 1].1 >= start {
+        k -= 1;
+    }
+    let merged_start = if k < intervals.len() {
+        intervals[k].0.min(start)
+    } else {
+        start
+    };
+    let mut cursor = start;
+    for &(ia, ib) in intervals.iter().skip(k) {
+        if ia > cursor {
+            mark_range(cursor, ia);
+        }
+        cursor = cursor.max(ib);
+    }
+    if cursor < end {
+        mark_range(cursor, end);
+    }
+    intervals.truncate(k);
+    intervals.push((merged_start, end));
 }
 
 fn tree_depths(root: Node<'_>) -> (usize, usize) {
@@ -464,6 +713,7 @@ pub(crate) const fn make_decl(
         data_type: None,
         nullable: None,
         has_default: false,
+        columns: Vec::new(),
         own_columns: Vec::new(),
         target_name: None,
         target_columns: Vec::new(),

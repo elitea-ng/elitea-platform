@@ -8,12 +8,13 @@
 use super::ast_support::parse_with_deadline;
 use super::dialect::{dialect_provenance_name, recognize_dialect, rules_for_dialect};
 use super::model::{
-    Certainty, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, DroppedCounts, EnclosingScope,
-    LimitHit, MigrationSection, NamePart, NameSegment, OrmFramework, ParserProvenance, Placeholder,
-    PlaceholderStyle, SQL_RESULT_SCHEMA_VERSION, SQL_RULES_VERSION, SkipReason, SkippedStatement,
-    SqlDeclKind, SqlDeclaration, SqlDescription, SqlFileParseResult, SqlName, SqlOrigin,
-    SqlParseOptions, SqlSpan, StatementContext, StatementCounts, UncertaintyReason,
-    estimate_base_envelope_bytes, estimate_decl_bytes, estimate_desc_bytes,
+    Certainty, ColumnDecl, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, DroppedCounts,
+    EnclosingScope, LimitHit, MigrationSection, NamePart, NameSegment, OrmFramework,
+    ParserProvenance, Placeholder, PlaceholderStyle, SQL_RESULT_SCHEMA_VERSION, SQL_RULES_VERSION,
+    SkipReason, SkippedStatement, SqlDeclKind, SqlDeclaration, SqlDescription, SqlFileParseResult,
+    SqlName, SqlOrigin, SqlParseOptions, SqlSpan, StatementContext, StatementCounts,
+    UncertaintyReason, estimate_base_envelope_bytes, estimate_column_decl_bytes,
+    estimate_decl_bytes, estimate_desc_bytes,
 };
 use super::splitter::{LineIndex, slice_str};
 use crate::limits;
@@ -156,21 +157,14 @@ struct ExtractCtx<'a> {
     hit_max_facts: bool,
     /// A statement deeper than the limit was left out (not the whole file).
     hit_depth: bool,
+    dropped_classes: u32,
+    dropped_decls: u32,
+    dropped_descs: u32,
 }
 
 impl ExtractCtx<'_> {
     fn timed_out(&self) -> bool {
         self.started_at.elapsed().as_millis() > u128::from(self.sql_opts.limits.max_parse_time_ms)
-    }
-
-    fn budget_exhausted(&self) -> bool {
-        self.hit_max_bytes
-            || self.hit_max_facts
-            || self.total_facts >= self.sql_opts.limits.max_facts_per_file
-            || self
-                .total_estimated_bytes
-                .saturating_add(estimate_base_envelope_bytes(self.file_path.len()))
-                > self.sql_opts.limits.max_result_bytes
     }
 
     fn node_span(&self, node: Node<'_>) -> SqlSpan {
@@ -1951,8 +1945,9 @@ struct ResultBuffer {
     prior_facts: u32,
     max_facts: u32,
     max_result_bytes: usize,
-    hit_bytes: bool,
-    hit_facts: bool,
+    hit_limit: Option<LimitHit>,
+    decl_overflows: u32,
+    desc_overflows: u32,
 }
 
 impl ResultBuffer {
@@ -1966,8 +1961,9 @@ impl ResultBuffer {
             prior_facts: ctx.total_facts,
             max_facts: ctx.sql_opts.limits.max_facts_per_file,
             max_result_bytes: ctx.sql_opts.limits.max_result_bytes,
-            hit_bytes: false,
-            hit_facts: false,
+            hit_limit: None,
+            decl_overflows: 0,
+            desc_overflows: 0,
         }
     }
 
@@ -1977,17 +1973,19 @@ impl ResultBuffer {
     }
 
     fn push_decl(&mut self, mut decl: SqlDeclaration) -> Option<u32> {
+        if self.hit_limit.is_some() {
+            self.decl_overflows = self.decl_overflows.saturating_add(1);
+            return None;
+        }
         if self.total_facts() >= self.max_facts {
-            self.result.record_limit_hit(LimitHit::MaxFactsPerFile);
-            self.result.dropped.declarations = self.result.dropped.declarations.saturating_add(1);
-            self.hit_facts = true;
+            self.hit_limit = Some(LimitHit::MaxFactsPerFile);
+            self.decl_overflows = self.decl_overflows.saturating_add(1);
             return None;
         }
         let delta = estimate_decl_bytes(&decl);
         if self.estimated_bytes.saturating_add(delta) > self.max_result_bytes {
-            self.result.record_limit_hit(LimitHit::MaxResultBytes);
-            self.result.dropped.declarations = self.result.dropped.declarations.saturating_add(1);
-            self.hit_bytes = true;
+            self.hit_limit = Some(LimitHit::MaxResultBytes);
+            self.decl_overflows = self.decl_overflows.saturating_add(1);
             return None;
         }
         let id = u32::try_from(self.result.declarations.len()).unwrap_or(u32::MAX);
@@ -1998,29 +1996,73 @@ impl ResultBuffer {
     }
 
     fn push_description(&mut self, desc: SqlDescription) {
+        if self.hit_limit.is_some() {
+            self.desc_overflows = self.desc_overflows.saturating_add(1);
+            return;
+        }
         if self.total_facts() >= self.max_facts {
-            self.result.record_limit_hit(LimitHit::MaxFactsPerFile);
-            self.result.dropped.descriptions = self.result.dropped.descriptions.saturating_add(1);
-            self.hit_facts = true;
+            self.hit_limit = Some(LimitHit::MaxFactsPerFile);
+            self.desc_overflows = self.desc_overflows.saturating_add(1);
             return;
         }
         let delta = estimate_desc_bytes(&desc);
         if self.estimated_bytes.saturating_add(delta) > self.max_result_bytes {
-            self.result.record_limit_hit(LimitHit::MaxResultBytes);
-            self.result.dropped.descriptions = self.result.dropped.descriptions.saturating_add(1);
-            self.hit_bytes = true;
+            self.hit_limit = Some(LimitHit::MaxResultBytes);
+            self.desc_overflows = self.desc_overflows.saturating_add(1);
             return;
         }
         self.estimated_bytes = self.estimated_bytes.saturating_add(delta);
         self.result.descriptions.push(desc);
     }
 
-    fn finish_into(self, ctx: &mut ExtractCtx<'_>) -> SqlFileParseResult {
+    fn push_inline_column(&mut self, parent_id: Option<u32>, col: ColumnDecl) -> bool {
+        if self.hit_limit.is_some() {
+            return false;
+        }
+        let Some(pid) = parent_id else {
+            return false;
+        };
+        let delta = estimate_column_decl_bytes(&col);
+        if self.estimated_bytes.saturating_add(delta) > self.max_result_bytes {
+            self.hit_limit = Some(LimitHit::MaxResultBytes);
+            return false;
+        }
+        let Some(parent) = self
+            .result
+            .declarations
+            .iter_mut()
+            .rev()
+            .find(|d| d.id == pid)
+        else {
+            return false;
+        };
+        parent.columns.push(col);
+        self.estimated_bytes = self.estimated_bytes.saturating_add(delta);
+        true
+    }
+
+    fn finish_into(self, ctx: &mut ExtractCtx<'_>) -> Option<SqlFileParseResult> {
+        if let Some(limit) = self.hit_limit {
+            match limit {
+                LimitHit::MaxResultBytes => ctx.hit_max_bytes = true,
+                LimitHit::MaxFactsPerFile => ctx.hit_max_facts = true,
+                _ => {}
+            }
+            ctx.dropped_classes = ctx.dropped_classes.saturating_add(1);
+            let lost_decls = u32::try_from(self.result.declarations.len())
+                .unwrap_or(u32::MAX)
+                .saturating_add(self.decl_overflows)
+                .max(1);
+            let lost_descs = u32::try_from(self.result.descriptions.len())
+                .unwrap_or(u32::MAX)
+                .saturating_add(self.desc_overflows);
+            ctx.dropped_decls = ctx.dropped_decls.saturating_add(lost_decls);
+            ctx.dropped_descs = ctx.dropped_descs.saturating_add(lost_descs);
+            return None;
+        }
         ctx.total_estimated_bytes = self.estimated_bytes;
         ctx.total_facts = self.total_facts();
-        ctx.hit_max_bytes |= self.hit_bytes;
-        ctx.hit_max_facts |= self.hit_facts;
-        self.result
+        Some(self.result)
     }
 }
 
@@ -2050,6 +2092,7 @@ const fn base_declaration(
         data_type: None,
         nullable: None,
         has_default: false,
+        columns: Vec::new(),
         own_columns: Vec::new(),
         target_name: None,
         target_columns: Vec::new(),
@@ -2120,41 +2163,55 @@ fn push_column_and_constraints(
         span: col.col_seg.span(),
     };
     let is_pk = col.bits.has(FLAG_PRIMARY_KEY);
-    let (decl_name, own_columns, col_certainty) = match table_name {
-        Some(tbl) => {
-            let full = SqlName {
-                server: tbl.server.clone(),
-                database: tbl.database.clone(),
-                schema: tbl.schema.clone(),
-                package: None,
-                object: tbl.object.clone(),
-                column: Some(col.col_seg.clone()),
-                db_link: None,
-                span: col.col_seg.span(),
-            };
-            let cert = Certainty::Certain.with_name(&full);
-            (Some(full), Vec::new(), cert)
-        }
-        None => (
-            None,
-            vec![col_ref.clone()],
-            Certainty::Certain.with_segment(&col.col_seg),
-        ),
+    let col_certainty = if let (Some(tbl), Some(tid)) = (table_name, table_id) {
+        let cert = Certainty::Certain.with_name(tbl).with_segment(&col.col_seg);
+        let inline_col = ColumnDecl {
+            name: col.col_seg.clone(),
+            decl_span: (col.stmt_span != col.col_seg.span()).then_some(col.stmt_span),
+            data_type: col.data_type.take(),
+            nullable: col.nullable,
+            has_default: col.bits.has(FLAG_HAS_DEFAULT),
+            certainty: cert,
+        };
+        buf.push_inline_column(Some(tid), inline_col);
+        cert
+    } else {
+        let (decl_name, own_columns, cert) = match table_name {
+            Some(tbl) => {
+                let full = SqlName {
+                    server: tbl.server.clone(),
+                    database: tbl.database.clone(),
+                    schema: tbl.schema.clone(),
+                    package: None,
+                    object: tbl.object.clone(),
+                    column: Some(col.col_seg.clone()),
+                    db_link: None,
+                    span: col.col_seg.span(),
+                };
+                let c = Certainty::Certain.with_name(&full);
+                (Some(full), Vec::new(), c)
+            }
+            None => (
+                None,
+                vec![col_ref.clone()],
+                Certainty::Certain.with_segment(&col.col_seg),
+            ),
+        };
+        let mut col_decl = base_declaration(
+            SqlDeclKind::Column,
+            decl_name,
+            table_id,
+            col.decl_span,
+            col.stmt_span,
+            cert,
+        );
+        col_decl.data_type = col.data_type.take();
+        col_decl.nullable = col.nullable;
+        col_decl.has_default = col.bits.has(FLAG_HAS_DEFAULT);
+        col_decl.own_columns = own_columns;
+        buf.push_decl(col_decl);
+        cert
     };
-
-    let mut col_decl = base_declaration(
-        SqlDeclKind::Column,
-        decl_name,
-        table_id,
-        col.decl_span,
-        col.stmt_span,
-        col_certainty,
-    );
-    col_decl.data_type = col.data_type.take();
-    col_decl.nullable = col.nullable;
-    col_decl.has_default = col.bits.has(FLAG_HAS_DEFAULT);
-    col_decl.own_columns = own_columns;
-    buf.push_decl(col_decl);
 
     if let (Some(tbl), Some((comment_txt, comment_span))) = (table_name, col.comment.take()) {
         buf.push_description(SqlDescription {
@@ -2214,7 +2271,7 @@ fn emit_tabled_result(
     parsed: CoreTableParsed,
     table_stmt_span: SqlSpan,
     unknown_schema_context: bool,
-) -> SqlFileParseResult {
+) -> Option<SqlFileParseResult> {
     let mut buf = ResultBuffer::new(result, ctx);
     let table_name = &parsed.table_name;
     let mut table_cert = Certainty::Certain.with_name(table_name);
@@ -2233,6 +2290,9 @@ fn emit_tabled_result(
         table_cert,
     );
     let table_id = buf.push_decl(table_decl);
+    if table_id.is_none() {
+        return buf.finish_into(ctx);
+    }
     if let Some((comment_txt, comment_span)) = parsed.table_comment {
         buf.push_description(SqlDescription {
             statement_idx: 0,
@@ -2444,7 +2504,7 @@ fn extract_core_table_call(
     let parsed = extract_core_table_spec(ctx, call)?;
     let class_name = core_table_class_name(ctx.src, binding_name, &parsed.table_name.object);
     let result = blank_orm_result(ctx, class_name, Vec::new(), false, None, stmt_span);
-    Some(emit_tabled_result(ctx, result, parsed, stmt_span, false))
+    emit_tabled_result(ctx, result, parsed, stmt_span, false)
 }
 
 struct ClassBodyState {
@@ -2619,6 +2679,21 @@ fn collect_class_body_state(ctx: &ExtractCtx<'_>, body: Node<'_>) -> ClassBodySt
     state
 }
 
+fn record_mixin_schema(
+    ctx: &mut ExtractCtx<'_>,
+    class_name: String,
+    mixin_schema: Option<NameSegment>,
+    inherited_unknown: bool,
+) {
+    if let Some(schema_seg) = mixin_schema {
+        ctx.env.unknown_schema_bases.remove(&class_name);
+        ctx.env.base_schemas.insert(class_name, schema_seg);
+    } else if inherited_unknown {
+        ctx.env.base_schemas.remove(&class_name);
+        ctx.env.unknown_schema_bases.insert(class_name);
+    }
+}
+
 fn extract_class_result(
     ctx: &mut ExtractCtx<'_>,
     class_node: Node<'_>,
@@ -2637,13 +2712,13 @@ fn extract_class_result(
             core.table_comment = state.table_args.comment;
         }
         let result = blank_orm_result(ctx, class_name, bases, false, None, outer_span);
-        return Some(emit_tabled_result(
+        return emit_tabled_result(
             ctx,
             result,
             core,
             core_span,
             state.table_args.unknown_schema_context || state.metadata_unknown_schema,
-        ));
+        );
     }
 
     let direct_schema = state.table_args.schema.or(state.metadata_schema);
@@ -2667,7 +2742,7 @@ fn extract_class_result(
             span: table_seg.span(),
         };
         let result = blank_orm_result(ctx, class_name, bases, false, None, outer_span);
-        Some(emit_tabled_result(
+        emit_tabled_result(
             ctx,
             result,
             CoreTableParsed {
@@ -2678,29 +2753,30 @@ fn extract_class_result(
             },
             table_stmt_span,
             unknown_schema_context,
-        ))
+        )
     } else {
         let (mixin_schema, inherited_unknown) =
             resolve_inherited_schema(ctx, &bases, direct_schema, direct_unknown);
-        if let Some(ref schema_seg) = mixin_schema {
-            ctx.env
-                .base_schemas
-                .insert(class_name.clone(), schema_seg.clone());
-            ctx.env.unknown_schema_bases.remove(&class_name);
-        } else if inherited_unknown {
-            ctx.env.base_schemas.remove(&class_name);
-            ctx.env.unknown_schema_bases.insert(class_name.clone());
-        }
         if state.columns.is_empty() && !has_table_args_fact {
+            record_mixin_schema(ctx, class_name, mixin_schema, inherited_unknown);
             return None;
         }
-        let result = blank_orm_result(ctx, class_name, bases, true, mixin_schema, outer_span);
+        let result = blank_orm_result(
+            ctx,
+            class_name.clone(),
+            bases,
+            true,
+            mixin_schema.clone(),
+            outer_span,
+        );
         let mut buf = ResultBuffer::new(result, ctx);
         for col in state.columns {
             push_column_and_constraints(&mut buf, None, None, true, col);
         }
         push_table_constraints(&mut buf, None, None, state.table_args.constraints);
-        Some(buf.finish_into(ctx))
+        let finished = buf.finish_into(ctx)?;
+        record_mixin_schema(ctx, class_name, mixin_schema, inherited_unknown);
+        Some(finished)
     }
 }
 
@@ -2727,12 +2803,7 @@ fn walk_module_items(
             *timed_out = true;
             break;
         }
-        if ctx.budget_exhausted() {
-            if ctx.total_facts >= ctx.sql_opts.limits.max_facts_per_file {
-                ctx.hit_max_facts = true;
-            } else {
-                ctx.hit_max_bytes = true;
-            }
+        if ctx.hit_max_bytes || ctx.hit_max_facts {
             break;
         }
         let depth_cap = ctx
@@ -2961,23 +3032,31 @@ pub fn extract_sqlalchemy_sql(
         hit_max_bytes: false,
         hit_max_facts: false,
         hit_depth: false,
+        dropped_classes: 0,
+        dropped_decls: 0,
+        dropped_descs: 0,
     };
 
     let mut results = Vec::new();
     let mut timed_out = false;
     walk_module_items(&mut ctx, root, 0, &mut results, &mut timed_out);
-    if ctx.hit_max_bytes {
-        if let Some(last) = results.last_mut() {
-            last.record_limit_hit(LimitHit::MaxResultBytes);
-        } else {
-            results.push(limit_hit_result(
-                file_path,
-                sql_opts,
-                LimitHit::MaxResultBytes,
-            ));
+    let mut any_limit = false;
+    for (hit, limit) in [
+        (ctx.hit_max_bytes, LimitHit::MaxResultBytes),
+        (ctx.hit_max_facts, LimitHit::MaxFactsPerFile),
+        (timed_out, LimitHit::MaxParseTimeMs),
+    ] {
+        if hit {
+            any_limit = true;
+            if let Some(last) = results.last_mut() {
+                last.record_limit_hit(limit);
+            } else {
+                results.push(limit_hit_result(file_path, sql_opts, limit));
+            }
         }
     }
     if ctx.hit_depth {
+        any_limit = true;
         if let Some(last) = results.last_mut() {
             last.record_limit_hit(LimitHit::MaxTreeDepth);
         } else {
@@ -2988,27 +3067,14 @@ pub fn extract_sqlalchemy_sql(
             ));
         }
     }
-    if ctx.hit_max_facts {
-        if let Some(last) = results.last_mut() {
-            last.record_limit_hit(LimitHit::MaxFactsPerFile);
+    if any_limit && let Some(last) = results.last_mut() {
+        last.dropped.statements = if last.declarations.is_empty() && ctx.dropped_classes > 0 {
+            ctx.dropped_classes
         } else {
-            results.push(limit_hit_result(
-                file_path,
-                sql_opts,
-                LimitHit::MaxFactsPerFile,
-            ));
-        }
-    }
-    if timed_out {
-        if let Some(last) = results.last_mut() {
-            last.record_limit_hit(LimitHit::MaxParseTimeMs);
-        } else {
-            results.push(limit_hit_result(
-                file_path,
-                sql_opts,
-                LimitHit::MaxParseTimeMs,
-            ));
-        }
+            last.dropped.statements.saturating_add(ctx.dropped_classes)
+        };
+        last.dropped.declarations = last.dropped.declarations.saturating_add(ctx.dropped_decls);
+        last.dropped.descriptions = last.dropped.descriptions.saturating_add(ctx.dropped_descs);
     }
     results
 }

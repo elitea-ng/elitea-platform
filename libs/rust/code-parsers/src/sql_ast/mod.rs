@@ -1,4 +1,4 @@
-//! Multi-dialect SQL AST & ORM result module (result form v2,
+//! Multi-dialect SQL AST & ORM result module (result form v3,
 //! two-level statement cutting, dialect recognition, 4-bucket counting, limits,
 //! and UTF-8 BOM/`CRLF` raw byte positions, plus `SQLAlchemy` ORM extraction).
 

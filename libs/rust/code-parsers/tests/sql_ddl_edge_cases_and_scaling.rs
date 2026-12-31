@@ -78,6 +78,18 @@ fn assert_all_spans_valid(raw: &str, res: &SqlFileParseResult) {
         let s = usize::try_from(decl.span.start_byte).expect("start");
         let e = usize::try_from(decl.span.end_byte).expect("end");
         assert!(raw.get(s..e).is_some(), "bad decl span {:?}", decl.span);
+        for col in &decl.columns {
+            let cs = usize::try_from(col.span().start_byte).expect("col start");
+            let ce = usize::try_from(col.span().end_byte).expect("col end");
+            assert!(raw.get(cs..ce).is_some(), "bad col span {:?}", col.span());
+            let ns = usize::try_from(col.name.span().start_byte).expect("col name start");
+            let ne = usize::try_from(col.name.span().end_byte).expect("col name end");
+            assert!(
+                raw.get(ns..ne).is_some(),
+                "bad col name span {:?}",
+                col.name.span()
+            );
+        }
     }
     for desc in &res.descriptions {
         let s = usize::try_from(desc.span.start_byte).expect("start");
@@ -106,24 +118,32 @@ fn build_1000_table_schema(pg: bool) -> String {
 }
 
 fn table_cols(res: &SqlFileParseResult, table: &str) -> Vec<String> {
-    res.declarations
+    let mut out: Vec<String> = res
+        .declarations
         .iter()
         .filter(|d| {
-            d.kind == SqlDeclKind::Column
-                && d.op == DeclOp::Create
-                && d.name
-                    .as_ref()
-                    .is_some_and(|n| seg_text(&n.object) == table && n.column.is_some())
-        })
-        .map(|d| {
-            let col = d
-                .name
+            d.name
                 .as_ref()
-                .and_then(|n| n.column.as_ref())
-                .expect("col");
-            seg_text(col).to_owned()
+                .is_some_and(|n| seg_text(&n.object) == table)
         })
-        .collect()
+        .flat_map(|d| {
+            d.columns.iter().map(move |c| {
+                let full = res.column_full_name(d, c).expect("column full name");
+                seg_text(full.column.as_ref().expect("col segment")).to_owned()
+            })
+        })
+        .collect();
+    for d in &res.declarations {
+        if d.kind == SqlDeclKind::Column
+            && d.op == DeclOp::Create
+            && let Some(n) = &d.name
+            && seg_text(&n.object) == table
+            && let Some(col) = &n.column
+        {
+            out.push(seg_text(col).to_owned());
+        }
+    }
+    out
 }
 
 fn view_own_cols(res: &SqlFileParseResult, view: &str) -> Vec<String> {

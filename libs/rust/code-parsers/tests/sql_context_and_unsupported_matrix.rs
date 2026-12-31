@@ -132,6 +132,45 @@ fn decl_kind_str(kind: SqlDeclKind) -> &'static str {
     }
 }
 
+fn format_decl_columns(
+    s: &mut String,
+    d: &elitea_code_parsers::sql_ast::SqlDeclaration,
+    kids: &BTreeMap<u32, Vec<&elitea_code_parsers::sql_ast::SqlDeclaration>>,
+) {
+    if !d.columns.is_empty() || kids.contains_key(&d.id) {
+        let mut cols: Vec<String> = d
+            .columns
+            .iter()
+            .map(|c| {
+                let cn = seg_str(&c.name);
+                if c.certainty.is_certain() {
+                    cn
+                } else {
+                    format!("{cn}?")
+                }
+            })
+            .collect();
+        if let Some(klist) = kids.get(&d.id) {
+            cols.extend(klist.iter().map(|k| {
+                let kn = k.name.as_ref().expect("kid name");
+                let cn = kn
+                    .column
+                    .as_ref()
+                    .map_or_else(|| seg_str(&kn.object), seg_str);
+                if matches!(k.certainty, Certainty::Certain) {
+                    cn
+                } else {
+                    format!("{cn}?")
+                }
+            }));
+        }
+        let _ = write!(s, " ({})", cols.join(","));
+    } else if !d.own_columns.is_empty() {
+        let cols: Vec<String> = d.own_columns.iter().map(|c| seg_str(&c.name)).collect();
+        let _ = write!(s, " ({})", cols.join(","));
+    }
+}
+
 fn format_decl_line(
     d: &elitea_code_parsers::sql_ast::SqlDeclaration,
     by_id: &BTreeMap<u32, &elitea_code_parsers::sql_ast::SqlDeclaration>,
@@ -154,27 +193,7 @@ fn format_decl_line(
     {
         let _ = write!(s, " of {}", nm(pname, false));
     }
-    if let Some(klist) = kids.get(&d.id) {
-        let cols: Vec<String> = klist
-            .iter()
-            .map(|k| {
-                let kn = k.name.as_ref().expect("kid name");
-                let cn = kn
-                    .column
-                    .as_ref()
-                    .map_or_else(|| seg_str(&kn.object), seg_str);
-                if matches!(k.certainty, Certainty::Certain) {
-                    cn
-                } else {
-                    format!("{cn}?")
-                }
-            })
-            .collect();
-        let _ = write!(s, " ({})", cols.join(","));
-    } else if !d.own_columns.is_empty() {
-        let cols: Vec<String> = d.own_columns.iter().map(|c| seg_str(&c.name)).collect();
-        let _ = write!(s, " ({})", cols.join(","));
-    }
+    format_decl_columns(&mut s, d, kids);
     if !d.params.is_empty() {
         let ps: Vec<String> = d
             .params
@@ -1747,18 +1766,30 @@ fn matrix_context_and_type_invariants() {
     check_ctx(&g12, "LedgerPlain", Some("Books"), &[]);
 
     let e25 = run_matrix_case(by_id["e25"]);
-    let reading = e25
+    let reading_dt = e25
         .declarations
         .iter()
-        .find(|d| {
-            d.kind == SqlDeclKind::Column
-                && d.name
+        .find_map(|d| {
+            d.columns.iter().find_map(|c| {
+                let full = e25.column_full_name(d, c)?;
+                full.column
                     .as_ref()
-                    .and_then(|n| n.column.as_ref())
-                    .is_some_and(|c| seg_str(c) == "Reading")
+                    .is_some_and(|cn| seg_str(cn) == "Reading")
+                    .then_some(c.data_type.as_deref())
+            })
+        })
+        .or_else(|| {
+            e25.declarations.iter().find_map(|d| {
+                (d.kind == SqlDeclKind::Column
+                    && d.name
+                        .as_ref()
+                        .and_then(|n| n.column.as_ref())
+                        .is_some_and(|c| seg_str(c) == "Reading"))
+                .then_some(d.data_type.as_deref())
+            })
         })
         .expect("Reading col");
-    assert_eq!(reading.data_type.as_deref(), Some("double precision"));
+    assert_eq!(reading_dt, Some("double precision"));
 
     let f17 = run_matrix_case(by_id["f17"]);
     let amount = f17

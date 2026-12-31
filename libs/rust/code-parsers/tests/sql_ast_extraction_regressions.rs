@@ -89,7 +89,7 @@ DROP VIEW dbo.[Order Table];
     assert_eq!(decls_of(&res, SqlDeclKind::PrimaryKey).len(), 0);
     assert_eq!(decls_of(&res, SqlDeclKind::CheckConstraint).len(), 1);
 
-    let cols = decls_of(&res, SqlDeclKind::Column);
+    let cols = &decls_of(&res, SqlDeclKind::Table)[0].columns;
     assert_eq!(cols.len(), 3);
     assert!(cols[0].has_default);
     assert!(cols[2].has_default);
@@ -202,12 +202,12 @@ CREATE TYPE comp3 AS (f1 int, f2 text, f3 bool);
         .map(|tn| {
             res.declarations
                 .iter()
-                .filter(|d| {
-                    d.kind == SqlDeclKind::Column
+                .find(|d| {
+                    d.kind == SqlDeclKind::Type
                         && d.name.as_ref().is_some_and(|n| seg_text(&n.object) == *tn)
                 })
-                .filter_map(|d| d.name.as_ref()?.column.as_ref().map(seg_text))
-                .collect()
+                .map(|d| d.columns.iter().map(|c| seg_text(&c.name)).collect())
+                .unwrap_or_default()
         })
         .collect();
     assert_eq!(comp_cols[0], vec!["f1"]);
@@ -547,7 +547,12 @@ fn wide_300_column_postgres_table_succeeds_and_deep_nesting_still_fails() {
     let res = parse_sql_file("wide.sql", &wide, &pg_opts());
     assert_eq!(res.counts.not_read, 0);
     assert_eq!(decls_of(&res, SqlDeclKind::Table).len(), 1);
-    assert_eq!(decls_of(&res, SqlDeclKind::Column).len(), 300);
+    assert_eq!(decls_of(&res, SqlDeclKind::Table)[0].columns.len(), 300);
+    assert!(
+        decls_of(&res, SqlDeclKind::Column).is_empty(),
+        "decls={:?}",
+        decls_of(&res, SqlDeclKind::Column)
+    );
 
     let mut deep = String::from("SELECT ");
     for _ in 0..160 {

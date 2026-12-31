@@ -1,14 +1,14 @@
 //! Postgres Level-2 AST extractor powered by `tree-sitter-postgres`.
 
 use super::ast_support::{
-    SqlBuildCtx, collect_nested_list_nodes, make_decl, node_end_without_trailing_semi,
-    parse_name_segment, parse_tree_bounded, recompute_context_certainty, segment_from_ast_node,
-    span_in_chunk, span_range_in_chunk, unescape_sql_string_literal,
-    unescape_sql_string_literal_with_map,
+    ColumnEmitMode, SqlBuildCtx, StmtCheckpoint, collect_nested_list_nodes, make_decl,
+    node_end_without_trailing_semi, parse_name_segment, parse_tree_bounded,
+    recompute_context_certainty, segment_from_ast_node, span_in_chunk, span_range_in_chunk,
+    unescape_sql_string_literal, unescape_sql_string_literal_with_map,
 };
 use super::model::{
-    CallArgs, Certainty, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, LimitHit, NamePart,
-    NameSegment, ParamMode, RoutineParam, SkipReason, SkippedStatement, SqlDeclKind,
+    CallArgs, Certainty, ColumnDecl, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, LimitHit,
+    NamePart, NameSegment, ParamMode, RoutineParam, SkipReason, SkippedStatement, SqlDeclKind,
     SqlDescription, SqlDialect, SqlName, SqlSpan, StatementContext, StatementMeta,
     StatementOutcome, TableRelation, TriggerAction, TriggerEvent, TriggerTiming, UncertaintyReason,
 };
@@ -148,11 +148,12 @@ pub(crate) fn is_pg_no_fact_clause(kind: &str) -> bool {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PgSessionState {
     pub(crate) in_tx: bool,
+    pub(crate) tx_aborted: bool,
+    pub(crate) savepoints_overflowed: bool,
     pub(crate) pre_tx_context: Option<StatementContext>,
     pub(crate) pre_local_context: Option<StatementContext>,
     pub(crate) tx_start: Option<(usize, usize)>,
-    /// Where the first savepoint of the open transaction began.
-    pub(crate) savepoint_start: Option<(usize, usize)>,
+    pub(crate) savepoints: Vec<(Vec<u8>, (usize, usize), u32)>,
 }
 
 struct PgCtx<'a, 'b, 'c> {
@@ -186,93 +187,7 @@ fn map_pg_limit_hit(reason: SkipReason) -> Option<LimitHit> {
     }
 }
 
-fn parse_pg_inner(
-    ctx: &mut SqlBuildCtx<'_>,
-    chunk: &str,
-    chunk_base: usize,
-    pg_state: &mut PgSessionState,
-    session: &mut ParseSession<'_>,
-    already_split: bool,
-) {
-    if ctx.is_timed_out() {
-        ctx.result.record_limit_hit(LimitHit::MaxParseTimeMs);
-        push_pg_skipped(ctx, chunk, chunk_base, session, SkipReason::ParseTimeout);
-        return;
-    }
-
-    if chunk.len() > ctx.limits.max_statement_bytes {
-        if try_split_pg_batch_on_semis(ctx, chunk, chunk_base, pg_state, session, already_split) {
-            return;
-        }
-        if check_bulk_insert_limit(
-            AsRef::<[u8]>::as_ref(chunk),
-            session.dialect,
-            ctx.limits.max_bulk_insert_rows,
-        )
-        .is_some()
-        {
-            ctx.result.record_limit_hit(LimitHit::MaxBulkInsertRows);
-            push_pg_skipped(
-                ctx,
-                chunk,
-                chunk_base,
-                session,
-                SkipReason::BulkInsertDumpTruncated,
-            );
-            return;
-        }
-        ctx.result.record_limit_hit(LimitHit::MaxStatementBytes);
-        push_pg_skipped(
-            ctx,
-            chunk,
-            chunk_base,
-            session,
-            SkipReason::StatementTooLarge,
-        );
-        return;
-    }
-
-    let mut parser = Parser::new();
-    if parser
-        .set_language(&tree_sitter_postgres::LANGUAGE.into())
-        .is_err()
-    {
-        return;
-    }
-
-    let tree = match parse_tree_bounded(&mut parser, chunk, ctx.limits.max_tree_depth, ctx.deadline)
-    {
-        Ok(t) => t,
-        Err(reason) => {
-            if let Some(hit) = map_pg_limit_hit(reason) {
-                ctx.result.record_limit_hit(hit);
-            }
-            push_pg_skipped(ctx, chunk, chunk_base, session, reason);
-            return;
-        }
-    };
-
-    let root = tree.root_node();
-    if root.has_error() {
-        if try_split_pg_batch_on_semis(ctx, chunk, chunk_base, pg_state, session, already_split) {
-            return;
-        }
-        push_pg_skipped(ctx, chunk, chunk_base, session, SkipReason::SyntaxError);
-        return;
-    }
-
-    let mut pctx = PgCtx {
-        build: ctx,
-        session,
-        pg_state,
-        chunk,
-        chunk_base,
-    };
-    walk_source_file(&mut pctx, root);
-}
-
-/// Reads a chunk statement by statement when it did not parse as a whole.
-fn try_split_pg_batch_on_semis(
+fn try_split_pg_chunk(
     ctx: &mut SqlBuildCtx<'_>,
     chunk: &str,
     chunk_base: usize,
@@ -298,6 +213,110 @@ fn try_split_pg_batch_on_semis(
         );
     }
     true
+}
+
+fn handle_oversized_pg_chunk(
+    ctx: &mut SqlBuildCtx<'_>,
+    chunk: &str,
+    chunk_base: usize,
+    pg_state: &mut PgSessionState,
+    session: &mut ParseSession<'_>,
+    already_split: bool,
+) {
+    if try_split_pg_chunk(ctx, chunk, chunk_base, pg_state, session, already_split) {
+        return;
+    }
+    if check_bulk_insert_limit(
+        AsRef::<[u8]>::as_ref(chunk),
+        session.dialect,
+        ctx.limits.max_bulk_insert_rows,
+    )
+    .is_some()
+    {
+        ctx.result.record_limit_hit(LimitHit::MaxBulkInsertRows);
+        push_pg_skipped(
+            ctx,
+            chunk,
+            chunk_base,
+            session,
+            SkipReason::BulkInsertDumpTruncated,
+        );
+        return;
+    }
+    ctx.result.record_limit_hit(LimitHit::MaxStatementBytes);
+    push_pg_skipped(
+        ctx,
+        chunk,
+        chunk_base,
+        session,
+        SkipReason::StatementTooLarge,
+    );
+}
+
+fn parse_pg_inner(
+    ctx: &mut SqlBuildCtx<'_>,
+    chunk: &str,
+    chunk_base: usize,
+    pg_state: &mut PgSessionState,
+    session: &mut ParseSession<'_>,
+    already_split: bool,
+) {
+    if ctx.is_budget_exhausted() {
+        let bytes = AsRef::<[u8]>::as_ref(chunk);
+        let (ts, te) = trim_ascii_range(bytes, 0, bytes.len());
+        if ts < te && !ctx.hit_max_statements() {
+            ctx.drop_statement_due_to_budget();
+        }
+        return;
+    }
+
+    if ctx.is_timed_out() {
+        ctx.result.record_limit_hit(LimitHit::MaxParseTimeMs);
+        push_pg_skipped(ctx, chunk, chunk_base, session, SkipReason::ParseTimeout);
+        return;
+    }
+
+    if chunk.len() > ctx.limits.max_statement_bytes {
+        handle_oversized_pg_chunk(ctx, chunk, chunk_base, pg_state, session, already_split);
+        return;
+    }
+
+    let mut parser = Parser::new();
+    if parser
+        .set_language(&tree_sitter_postgres::LANGUAGE.into())
+        .is_err()
+    {
+        return;
+    }
+
+    let tree = match parse_tree_bounded(&mut parser, chunk, ctx.limits.max_tree_depth, ctx.deadline)
+    {
+        Ok(t) => t,
+        Err(reason) => {
+            if let Some(hit) = map_pg_limit_hit(reason) {
+                ctx.result.record_limit_hit(hit);
+            }
+            push_pg_skipped(ctx, chunk, chunk_base, session, reason);
+            return;
+        }
+    };
+
+    let root = tree.root_node();
+    if root.has_error() {
+        if !try_split_pg_chunk(ctx, chunk, chunk_base, pg_state, session, already_split) {
+            push_pg_skipped(ctx, chunk, chunk_base, session, SkipReason::SyntaxError);
+        }
+        return;
+    }
+
+    let mut pctx = PgCtx {
+        build: ctx,
+        session,
+        pg_state,
+        chunk,
+        chunk_base,
+    };
+    walk_source_file(&mut pctx, root);
 }
 
 fn split_pg_top_level_semis(chunk: &str) -> Vec<(usize, usize)> {
@@ -441,6 +460,11 @@ fn push_pg_skipped(
         invalidate_pg_context_on_skipped(slice_bytes(bytes, ts, te), session);
         return;
     }
+    if ctx.is_budget_exhausted() {
+        ctx.drop_statement_due_to_budget();
+        invalidate_pg_context_on_skipped(slice_bytes(bytes, ts, te), session);
+        return;
+    }
     let mut end_no_semi = te;
     if bytes[end_no_semi - 1] == b';' {
         let (_, trimmed_end) = trim_ascii_range(bytes, ts, end_no_semi - 1);
@@ -449,10 +473,10 @@ fn push_pg_skipped(
         }
     }
     let span = ctx.lines.span(chunk_base + ts, chunk_base + end_no_semi);
+    let stmt_cp = ctx.begin_stmt();
     let context_idx = ctx.intern_context(session.current_context.clone());
     let stmt_idx = u32::try_from(ctx.result.statements.len()).unwrap_or(u32::MAX);
     ctx.result.counts.seen = ctx.result.counts.seen.saturating_add(1);
-    ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
     if ctx.push_stmt_meta(StatementMeta {
         statement_idx: stmt_idx,
         span,
@@ -465,6 +489,13 @@ fn push_pg_skipped(
             span,
             reason,
         });
+        if let Some(limit) = ctx.stmt_limit_hit() {
+            ctx.rollback_stmt(stmt_cp, limit);
+        } else {
+            ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
+        }
+    } else {
+        ctx.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
     }
     invalidate_pg_context_on_skipped(slice_bytes(bytes, ts, te), session);
 }
@@ -813,7 +844,65 @@ fn check_pg_stmt_preflight(
     false
 }
 
+fn finish_pg_stmt(
+    pctx: &mut PgCtx<'_, '_, '_>,
+    stmt_cp: StmtCheckpoint,
+    decls_before: usize,
+    descs_before: usize,
+    supported: bool,
+) {
+    if let Some(limit) = pctx.build.stmt_limit_hit() {
+        pctx.build.rollback_stmt(stmt_cp, limit);
+        return;
+    }
+    let facts_added = pctx.build.result.declarations.len() > decls_before
+        || pctx.build.result.descriptions.len() > descs_before;
+    if facts_added && !supported {
+        pctx.build.mark_range_uncertain_unsupported(decls_before);
+    }
+    if facts_added {
+        if pctx.pg_state.tx_aborted {
+            pctx.build
+                .mark_all_range_uncertain_unsupported(decls_before, descs_before);
+        } else if pctx.pg_state.savepoints_overflowed {
+            pctx.build.mark_range_uncertain(
+                decls_before,
+                descs_before,
+                UncertaintyReason::TruncatedByLimit,
+            );
+        }
+    }
+
+    let outcome = if facts_added {
+        pctx.build.result.counts.read_with_facts =
+            pctx.build.result.counts.read_with_facts.saturating_add(1);
+        StatementOutcome::ReadWithFacts
+    } else if !supported {
+        pctx.build.result.counts.known_unsupported =
+            pctx.build.result.counts.known_unsupported.saturating_add(1);
+        StatementOutcome::KnownUnsupported
+    } else {
+        pctx.build.result.counts.read_no_graph_facts = pctx
+            .build
+            .result
+            .counts
+            .read_no_graph_facts
+            .saturating_add(1);
+        StatementOutcome::ReadNoGraphFacts
+    };
+    if let Some(meta) = pctx.build.result.statements.last_mut() {
+        meta.outcome = outcome;
+    }
+}
+
 fn handle_pg_stmt(pctx: &mut PgCtx<'_, '_, '_>, outer: Node<'_>, stmt: Node<'_>) {
+    if pctx.build.hit_max_statements() {
+        return;
+    }
+    if pctx.build.is_budget_exhausted() {
+        pctx.build.drop_statement_due_to_budget();
+        return;
+    }
     let (raw_s, _) = byte_bounds(outer);
     let raw_e = node_end_without_trailing_semi(outer);
     let stmt_span = span_range_in_chunk(pctx.build.lines, pctx.chunk_base, raw_s, raw_e);
@@ -843,10 +932,7 @@ fn handle_pg_stmt(pctx: &mut PgCtx<'_, '_, '_>, outer: Node<'_>, stmt: Node<'_>)
         return;
     }
 
-    if pctx.build.hit_max_statements() {
-        return;
-    }
-
+    let stmt_cp = pctx.build.begin_stmt();
     let stmt_ctx = if stmt.kind() == "CreateSchemaStmt" {
         create_schema_stmt_context(pctx, stmt)
     } else {
@@ -862,48 +948,26 @@ fn handle_pg_stmt(pctx: &mut PgCtx<'_, '_, '_>, outer: Node<'_>, stmt: Node<'_>)
         migration_section: pctx.session.current_section,
         context_idx,
     }) {
-        pctx.build.result.counts.not_read = pctx.build.result.counts.not_read.saturating_add(1);
+        pctx.build.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
         return;
     }
 
     let decls_before = pctx.build.result.declarations.len();
     let descs_before = pctx.build.result.descriptions.len();
     let supported = extract_pg_stmt_facts(pctx, stmt, stmt_idx, stmt_span);
-    let facts_added = pctx.build.result.declarations.len() > decls_before
-        || pctx.build.result.descriptions.len() > descs_before;
-    if facts_added && !supported {
-        pctx.build.mark_range_uncertain_unsupported(decls_before);
-    }
-
-    let outcome = if facts_added {
-        pctx.build.result.counts.read_with_facts =
-            pctx.build.result.counts.read_with_facts.saturating_add(1);
-        StatementOutcome::ReadWithFacts
-    } else if !supported {
-        pctx.build.result.counts.known_unsupported =
-            pctx.build.result.counts.known_unsupported.saturating_add(1);
-        StatementOutcome::KnownUnsupported
-    } else {
-        pctx.build.result.counts.read_no_graph_facts = pctx
-            .build
-            .result
-            .counts
-            .read_no_graph_facts
-            .saturating_add(1);
-        StatementOutcome::ReadNoGraphFacts
-    };
-    if let Some(meta) = pctx.build.result.statements.last_mut() {
-        meta.outcome = outcome;
-    }
+    finish_pg_stmt(pctx, stmt_cp, decls_before, descs_before, supported);
 }
 
 fn record_pg_session_meta(pctx: &mut PgCtx<'_, '_, '_>, stmt_span: SqlSpan) {
     if pctx.build.hit_max_statements() {
         return;
     }
-    let context_idx = pctx
-        .build
-        .intern_context(pctx.session.current_context.clone());
+    if pctx.build.is_budget_exhausted() {
+        pctx.build.drop_statement_due_to_budget();
+        return;
+    }
+    let stmt_cp = pctx.build.begin_stmt();
+    let context_idx = pctx.build.intern_context_ref(pctx.session.current_context);
     let stmt_idx = u32::try_from(pctx.build.result.statements.len()).unwrap_or(u32::MAX);
     pctx.build.result.counts.seen = pctx.build.result.counts.seen.saturating_add(1);
     if pctx.build.push_stmt_meta(StatementMeta {
@@ -920,7 +984,7 @@ fn record_pg_session_meta(pctx: &mut PgCtx<'_, '_, '_>, stmt_span: SqlSpan) {
             .read_no_graph_facts
             .saturating_add(1);
     } else {
-        pctx.build.result.counts.not_read = pctx.build.result.counts.not_read.saturating_add(1);
+        pctx.build.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
     }
 }
 
@@ -937,59 +1001,201 @@ fn handle_pg_session_or_tx(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>, stmt_sp
     record_pg_session_meta(pctx, stmt_span);
 }
 
-fn apply_pg_tx(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>) {
-    if has_kw_kind(stmt, "kw_begin") || has_kw_kind(stmt, "kw_start") {
-        if !pctx.pg_state.in_tx {
-            pctx.pg_state.in_tx = true;
-            pctx.pg_state.pre_tx_context = Some(pctx.session.current_context.clone());
-            pctx.pg_state.pre_local_context = None;
-            pctx.pg_state.tx_start = Some((
-                pctx.build.result.declarations.len(),
-                pctx.build.result.descriptions.len(),
-            ));
-        }
-    } else if has_kw_kind(stmt, "kw_commit") || has_kw_kind(stmt, "kw_end") {
-        if pctx.pg_state.in_tx {
-            if let Some(prev) = pctx.pg_state.pre_local_context.take() {
-                *pctx.session.current_context = prev;
+fn extract_pg_savepoint_key(pctx: &PgCtx<'_, '_, '_>, stmt: Node<'_>) -> Option<Vec<u8>> {
+    let name_node = find_direct_child(stmt, "ColId")
+        .or_else(|| find_direct_child(stmt, "name").and_then(|n| find_direct_child(n, "ColId")))
+        .or_else(|| find_direct_child(stmt, "name"))?;
+    let NameSegment::Identifier(part) =
+        segment_from_ast_node(name_node, pctx.chunk, pctx.chunk_base, pctx.build.lines)
+    else {
+        return None;
+    };
+    let raw = AsRef::<[u8]>::as_ref(part.text.as_str());
+    if raw.is_empty() {
+        return None;
+    }
+    if part.quoted {
+        Some(raw.to_vec())
+    } else {
+        Some(
+            raw.iter()
+                .map(|&b| if b.is_ascii_uppercase() { b + 32 } else { b })
+                .collect(),
+        )
+    }
+}
+
+fn has_pg_tx_chain(stmt: Node<'_>) -> bool {
+    let target = if let Some(opt) = find_direct_child(stmt, "opt_transaction_chain") {
+        opt
+    } else {
+        stmt
+    };
+    let mut stack = vec![target];
+    let mut saw_chain = false;
+    let mut saw_no = false;
+    while let Some(cur) = stack.pop() {
+        match cur.kind() {
+            "kw_chain" => saw_chain = true,
+            "kw_no" => saw_no = true,
+            _ => {
+                let mut cursor = cur.walk();
+                for ch in cur.children(&mut cursor) {
+                    stack.push(ch);
+                }
             }
-            pctx.pg_state.pre_tx_context = None;
-            pctx.pg_state.tx_start = None;
-            pctx.pg_state.savepoint_start = None;
-            pctx.pg_state.in_tx = false;
         }
-    } else if (has_kw_kind(stmt, "kw_rollback") || has_kw_kind(stmt, "kw_abort"))
-        && !has_kw_kind(stmt, "kw_savepoint")
-        && !has_kw_kind(stmt, "kw_to")
-        && pctx.pg_state.in_tx
+    }
+    saw_chain && !saw_no
+}
+
+fn start_pg_tx(pctx: &mut PgCtx<'_, '_, '_>) {
+    pctx.pg_state.in_tx = true;
+    pctx.pg_state.tx_aborted = false;
+    pctx.pg_state.savepoints_overflowed = false;
+    pctx.pg_state.pre_tx_context = Some(pctx.session.current_context.clone());
+    pctx.pg_state.pre_local_context = None;
+    pctx.pg_state.tx_start = Some((
+        pctx.build.result.declarations.len(),
+        pctx.build.result.descriptions.len(),
+    ));
+    pctx.pg_state.savepoints.clear();
+}
+
+fn reset_pg_tx_state(pctx: &mut PgCtx<'_, '_, '_>) {
+    pctx.pg_state.savepoints.clear();
+    pctx.pg_state.pre_local_context = None;
+    pctx.pg_state.pre_tx_context = None;
+    pctx.pg_state.tx_start = None;
+    pctx.pg_state.in_tx = false;
+    pctx.pg_state.tx_aborted = false;
+    pctx.pg_state.savepoints_overflowed = false;
+}
+
+fn mark_pg_tx_open_uncertain(pctx: &mut PgCtx<'_, '_, '_>, reason: UncertaintyReason) {
+    if let Some((d0, desc0)) = pctx.pg_state.tx_start {
+        pctx.build.mark_range_uncertain(d0, desc0, reason);
+    }
+}
+
+fn apply_pg_savepoint(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>) {
+    if !pctx.pg_state.in_tx || pctx.pg_state.tx_aborted {
+        return;
+    }
+    if pctx.pg_state.savepoints_overflowed
+        || pctx.pg_state.savepoints.len() >= pctx.build.limits.max_savepoints
     {
+        pctx.build.result.record_limit_hit(LimitHit::MaxSavepoints);
+        pctx.pg_state.savepoints_overflowed = true;
+        mark_pg_tx_open_uncertain(pctx, UncertaintyReason::TruncatedByLimit);
+        return;
+    }
+    if let Some(key) = extract_pg_savepoint_key(pctx, stmt) {
+        let mark = (
+            pctx.build.result.declarations.len(),
+            pctx.build.result.descriptions.len(),
+        );
+        let ctx_idx = pctx.build.intern_context_ref(pctx.session.current_context);
+        pctx.pg_state.savepoints.push((key, mark, ctx_idx));
+    }
+}
+
+fn apply_pg_release_savepoint(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>) {
+    if !pctx.pg_state.in_tx {
+        return;
+    }
+    if pctx.pg_state.savepoints_overflowed {
+        mark_pg_tx_open_uncertain(pctx, UncertaintyReason::TruncatedByLimit);
+        return;
+    }
+    if pctx.pg_state.tx_aborted {
+        return;
+    }
+    if let Some(key) = extract_pg_savepoint_key(pctx, stmt)
+        && let Some(idx) = pctx
+            .pg_state
+            .savepoints
+            .iter()
+            .rposition(|(k, _, _)| *k == key)
+    {
+        pctx.pg_state.savepoints.truncate(idx);
+    } else {
+        mark_pg_tx_open_uncertain(pctx, UncertaintyReason::UnsupportedConstruct);
+        pctx.pg_state.tx_aborted = true;
+    }
+}
+
+fn apply_pg_rollback_to(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>) {
+    if !pctx.pg_state.in_tx {
+        return;
+    }
+    if pctx.pg_state.savepoints_overflowed {
+        mark_pg_tx_open_uncertain(pctx, UncertaintyReason::TruncatedByLimit);
+        return;
+    }
+    if let Some(key) = extract_pg_savepoint_key(pctx, stmt)
+        && let Some(idx) = pctx
+            .pg_state
+            .savepoints
+            .iter()
+            .rposition(|(k, _, _)| *k == key)
+    {
+        let (_, (sd0, sdesc0), ctx_idx) = pctx.pg_state.savepoints[idx];
+        pctx.build.mark_all_range_uncertain_unsupported(sd0, sdesc0);
+        if let Some(saved_ctx) = pctx.build.result.contexts.get(ctx_idx as usize) {
+            *pctx.session.current_context = saved_ctx.clone();
+        }
+        pctx.pg_state.savepoints.truncate(idx + 1);
+        pctx.pg_state.tx_aborted = false;
+    } else {
+        mark_pg_tx_open_uncertain(pctx, UncertaintyReason::UnsupportedConstruct);
+        pctx.pg_state.tx_aborted = true;
+    }
+}
+
+fn close_pg_tx(pctx: &mut PgCtx<'_, '_, '_>, rollback: bool, chain: bool) {
+    if !pctx.pg_state.in_tx {
+        return;
+    }
+    if rollback || pctx.pg_state.tx_aborted {
         if let Some(prev) = pctx.pg_state.pre_tx_context.take() {
             *pctx.session.current_context = prev;
         }
-        if let Some((d0, desc0)) = pctx.pg_state.tx_start.take() {
-            pctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+        mark_pg_tx_open_uncertain(pctx, UncertaintyReason::UnsupportedConstruct);
+    } else if let Some(prev) = pctx.pg_state.pre_local_context.take() {
+        *pctx.session.current_context = prev;
+    }
+    reset_pg_tx_state(pctx);
+    if chain {
+        start_pg_tx(pctx);
+    }
+}
+
+fn apply_pg_tx(pctx: &mut PgCtx<'_, '_, '_>, stmt: Node<'_>) {
+    let is_rollback = has_kw_kind(stmt, "kw_rollback") || has_kw_kind(stmt, "kw_abort");
+    let is_commit = has_kw_kind(stmt, "kw_commit") || has_kw_kind(stmt, "kw_end");
+    if has_kw_kind(stmt, "kw_prepare") {
+        if pctx.pg_state.in_tx {
+            mark_pg_tx_open_uncertain(pctx, UncertaintyReason::UnsupportedConstruct);
+            if let Some(prev) = pctx.pg_state.pre_local_context.take() {
+                *pctx.session.current_context = prev;
+            }
+            reset_pg_tx_state(pctx);
         }
-        pctx.pg_state.pre_local_context = None;
-        pctx.pg_state.savepoint_start = None;
-        pctx.pg_state.in_tx = false;
-    } else if (has_kw_kind(stmt, "kw_rollback") || has_kw_kind(stmt, "kw_abort"))
-        && (has_kw_kind(stmt, "kw_savepoint") || has_kw_kind(stmt, "kw_to"))
-        && pctx.pg_state.in_tx
-    {
-        // `ROLLBACK TO SAVEPOINT` undoes what was created since the savepoint,
-        // so those facts are not certain; what came before it stands.
-        if let Some((d0, desc0)) = pctx.pg_state.savepoint_start.or(pctx.pg_state.tx_start) {
-            pctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+    } else if has_kw_kind(stmt, "kw_begin") || has_kw_kind(stmt, "kw_start") {
+        if !pctx.pg_state.in_tx {
+            start_pg_tx(pctx);
         }
-    } else if has_kw_kind(stmt, "kw_savepoint")
-        && !has_kw_kind(stmt, "kw_release")
-        && pctx.pg_state.in_tx
-        && pctx.pg_state.savepoint_start.is_none()
-    {
-        pctx.pg_state.savepoint_start = Some((
-            pctx.build.result.declarations.len(),
-            pctx.build.result.descriptions.len(),
-        ));
+    } else if has_kw_kind(stmt, "kw_release") {
+        apply_pg_release_savepoint(pctx, stmt);
+    } else if is_rollback && (has_kw_kind(stmt, "kw_to") || has_kw_kind(stmt, "kw_savepoint")) {
+        apply_pg_rollback_to(pctx, stmt);
+    } else if has_kw_kind(stmt, "kw_savepoint") {
+        apply_pg_savepoint(pctx, stmt);
+    } else if is_commit {
+        close_pg_tx(pctx, false, has_pg_tx_chain(stmt));
+    } else if is_rollback {
+        close_pg_tx(pctx, true, has_pg_tx_chain(stmt));
     }
 }
 
@@ -1478,7 +1684,14 @@ fn extract_pg_table_elements(
     for n in items {
         match n.kind() {
             "columnDef" => {
-                extract_pg_column_def(pctx, n, table_name, table_id, stmt_idx, stmt_span);
+                extract_pg_column_def(
+                    pctx,
+                    n,
+                    table_name,
+                    ColumnEmitMode::Inline(table_id),
+                    stmt_idx,
+                    stmt_span,
+                );
             }
             "TableConstraint"
                 if !extract_pg_table_constraint(pctx, n, table_id, stmt_idx, stmt_span) =>
@@ -1495,13 +1708,18 @@ fn extract_pg_column_def(
     pctx: &mut PgCtx<'_, '_, '_>,
     col_node: Node<'_>,
     table_name: &SqlName,
-    table_id: Option<u32>,
+    mode: ColumnEmitMode,
     stmt_idx: u32,
     stmt_span: SqlSpan,
 ) {
-    if pctx.build.declarations_full() {
+    let is_full = match mode {
+        ColumnEmitMode::Inline(_) => pctx.build.inline_columns_full(),
+        ColumnEmitMode::Standalone(_) => pctx.build.declarations_full(),
+    };
+    if is_full {
         return;
     }
+    let table_id = mode.table_id();
     let Some(name_node) = find_direct_child(col_node, "ColId") else {
         return;
     };
@@ -1510,41 +1728,62 @@ fn extract_pg_column_def(
         name: col_seg.clone(),
         span: col_seg.span(),
     };
-    let full = SqlName {
-        server: table_name.server.clone(),
-        database: table_name.database.clone(),
-        schema: table_name.schema.clone(),
-        package: None,
-        object: table_name.object.clone(),
-        column: Some(col_seg),
-        db_link: None,
-        span: col_ref.span,
-    };
-    let cert = Certainty::Certain.with_name(&full);
+    let col_span = span_in_chunk(pctx.build.lines, pctx.chunk_base, name_node);
     let data_type = find_direct_child(col_node, "Typename")
         .map(|t| normalize_ws_trim(raw_node_text(pctx.chunk, t)));
-
     let (nullable, has_default) = inspect_pg_col_quals(col_node);
-    let mut decl = make_decl(
-        stmt_idx,
-        pctx.session.current_section,
-        DeclPlacement {
-            scope_idx: 0,
-            if_exists_clause: false,
-            conditional: false,
-        },
-        SqlDeclKind::Column,
-        DeclOp::Create,
-        Some(full),
-        table_id,
-        span_in_chunk(pctx.build.lines, pctx.chunk_base, name_node),
-        stmt_span,
-        cert,
-    );
-    decl.data_type = data_type;
-    decl.nullable = nullable;
-    decl.has_default = has_default;
-    pctx.build.push_decl(decl);
+
+    if let ColumnEmitMode::Inline(Some(tid)) = mode {
+        let col_cert = Certainty::Certain
+            .with_name(table_name)
+            .with_segment(&col_seg);
+        let inline_ok = pctx.build.push_inline_column(
+            Some(tid),
+            ColumnDecl {
+                name: col_seg,
+                decl_span: (col_span != col_ref.span).then_some(col_span),
+                data_type,
+                nullable,
+                has_default,
+                certainty: col_cert,
+            },
+        );
+        if !inline_ok {
+            return;
+        }
+    } else {
+        let full = SqlName {
+            server: table_name.server.clone(),
+            database: table_name.database.clone(),
+            schema: table_name.schema.clone(),
+            package: None,
+            object: table_name.object.clone(),
+            column: Some(col_seg),
+            db_link: None,
+            span: col_ref.span,
+        };
+        let cert = Certainty::Certain.with_name(&full);
+        let mut decl = make_decl(
+            stmt_idx,
+            pctx.session.current_section,
+            DeclPlacement {
+                scope_idx: 0,
+                if_exists_clause: false,
+                conditional: false,
+            },
+            SqlDeclKind::Column,
+            DeclOp::Create,
+            Some(full),
+            table_id,
+            col_span,
+            stmt_span,
+            cert,
+        );
+        decl.data_type = data_type;
+        decl.nullable = nullable;
+        decl.has_default = has_default;
+        pctx.build.push_decl(decl);
+    }
 
     emit_pg_inline_col_constraints(pctx, col_node, table_id, &col_ref, stmt_idx, stmt_span);
 }
@@ -1860,38 +2099,25 @@ fn emit_pg_list_columns(
     col_list_node: Node<'_>,
     table_name: &SqlName,
     table_id: Option<u32>,
-    stmt_idx: u32,
-    stmt_span: SqlSpan,
 ) {
     let col_refs = collect_pg_column_list(pctx, col_list_node);
     for cr in col_refs {
-        let full = SqlName {
-            server: table_name.server.clone(),
-            database: table_name.database.clone(),
-            schema: table_name.schema.clone(),
-            package: None,
-            object: table_name.object.clone(),
-            column: Some(cr.name.clone()),
-            db_link: None,
-            span: cr.span,
-        };
-        let cert = Certainty::Certain.with_name(&full);
-        pctx.build.push_decl(make_decl(
-            stmt_idx,
-            pctx.session.current_section,
-            DeclPlacement {
-                scope_idx: 0,
-                if_exists_clause: false,
-                conditional: false,
-            },
-            SqlDeclKind::Column,
-            DeclOp::Create,
-            Some(full),
+        let col_cert = Certainty::Certain
+            .with_name(table_name)
+            .with_segment(&cr.name);
+        if !pctx.build.push_inline_column(
             table_id,
-            cr.span,
-            stmt_span,
-            cert,
-        ));
+            ColumnDecl {
+                decl_span: (cr.span != cr.name.span()).then_some(cr.span),
+                name: cr.name,
+                data_type: None,
+                nullable: None,
+                has_default: false,
+                certainty: col_cert,
+            },
+        ) {
+            break;
+        }
     }
 }
 
@@ -1942,7 +2168,7 @@ fn extract_pg_create_as_or_matview(
     if let Some(cl_node) = find_direct_child(target, "opt_column_list")
         .or_else(|| find_direct_child(target, "columnList"))
     {
-        emit_pg_list_columns(pctx, cl_node, &name, decl_id, stmt_idx, stmt_span);
+        emit_pg_list_columns(pctx, cl_node, &name, decl_id);
     }
     true
 }
@@ -2150,7 +2376,7 @@ fn extract_pg_type(
         },
         SqlDeclKind::Type,
         DeclOp::Create,
-        Some(name.clone()),
+        Some(name),
         None,
         span_in_chunk(pctx.build.lines, pctx.chunk_base, name_node),
         stmt_span,
@@ -2158,7 +2384,7 @@ fn extract_pg_type(
     ));
 
     if stmt.kind() == "CompositeTypeStmt" {
-        emit_pg_composite_attrs(pctx, stmt, &name, type_id, cert, stmt_idx, stmt_span);
+        emit_pg_composite_attrs(pctx, stmt, type_id, cert);
     }
     true
 }
@@ -2501,11 +2727,8 @@ fn extract_pg_alter_object_schema(
 fn emit_pg_composite_attrs(
     pctx: &mut PgCtx<'_, '_, '_>,
     stmt: Node<'_>,
-    type_name: &SqlName,
     type_id: Option<u32>,
     cert: Certainty,
-    stmt_idx: u32,
-    stmt_span: SqlSpan,
 ) {
     let Some(tfl) = find_direct_child(stmt, "OptTableFuncElementList")
         .or_else(|| find_direct_child(stmt, "TableFuncElementList"))
@@ -2519,35 +2742,22 @@ fn emit_pg_composite_attrs(
     ) {
         if let Some(cid) = find_direct_child(ch, "ColId") {
             let seg = segment_from_ast_node(cid, pctx.chunk, pctx.chunk_base, pctx.build.lines);
-            let full = SqlName {
-                server: type_name.server.clone(),
-                database: type_name.database.clone(),
-                schema: type_name.schema.clone(),
-                package: None,
-                object: type_name.object.clone(),
-                column: Some(seg.clone()),
-                db_link: None,
-                span: seg.span(),
-            };
-            let mut col_decl = make_decl(
-                stmt_idx,
-                pctx.session.current_section,
-                DeclPlacement {
-                    scope_idx: 0,
-                    if_exists_clause: false,
-                    conditional: false,
-                },
-                SqlDeclKind::Column,
-                DeclOp::Create,
-                Some(full),
-                type_id,
-                seg.span(),
-                stmt_span,
-                cert,
-            );
-            col_decl.data_type = find_direct_child(ch, "Typename")
+            let data_type = find_direct_child(ch, "Typename")
                 .map(|t| normalize_ws_trim(raw_node_text(pctx.chunk, t)));
-            pctx.build.push_decl(col_decl);
+            let col_cert = cert.with_segment(&seg);
+            if !pctx.build.push_inline_column(
+                type_id,
+                ColumnDecl {
+                    name: seg,
+                    decl_span: None,
+                    data_type,
+                    nullable: None,
+                    has_default: false,
+                    certainty: col_cert,
+                },
+            ) {
+                break;
+            }
         }
     }
 }
@@ -2573,13 +2783,13 @@ fn extract_pg_define(
             },
             SqlDeclKind::Type,
             DeclOp::Create,
-            Some(name.clone()),
+            Some(name),
             None,
             span_in_chunk(pctx.build.lines, pctx.chunk_base, name_node),
             stmt_span,
             cert,
         ));
-        emit_pg_composite_attrs(pctx, stmt, &name, type_id, cert, stmt_idx, stmt_span);
+        emit_pg_composite_attrs(pctx, stmt, type_id, cert);
         return true;
     }
     false
@@ -2850,13 +3060,13 @@ fn extract_pg_trigger(
         cert,
     );
     decl.target_name = Some(table.clone());
-    decl.trigger_action = Some(TriggerAction {
+    decl.trigger_action = Some(Box::new(TriggerAction {
         target_table: table,
         timing,
         events,
         executes,
         executes_args,
-    });
+    }));
     pctx.build.push_decl(decl);
     true
 }
@@ -3200,7 +3410,14 @@ fn apply_pg_alter_cmd(
     if has_kw_kind(ch, "kw_add") {
         if let Some(col_def) = find_direct_child(ch, "columnDef") {
             let before = pctx.build.result.declarations.len();
-            extract_pg_column_def(pctx, col_def, table_name, alter_id, stmt_idx, stmt_span);
+            extract_pg_column_def(
+                pctx,
+                col_def,
+                table_name,
+                ColumnEmitMode::Standalone(alter_id),
+                stmt_idx,
+                stmt_span,
+            );
             // `ADD COLUMN IF NOT EXISTS`: the clause is on the command, not the column.
             if has_kw_kind(ch, "kw_exists") {
                 for d in pctx.build.result.declarations.iter_mut().skip(before) {

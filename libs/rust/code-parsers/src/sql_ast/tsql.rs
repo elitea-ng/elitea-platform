@@ -1,21 +1,22 @@
 //! T-SQL Level-2 AST extractor powered by `tree-sitter-tsql`.
 
 use super::ast_support::{
-    SqlBuildCtx, has_direct_child_kind, make_decl, node_end_without_trailing_semi,
-    parse_name_segment, parse_tree_bounded, unescape_sql_string_literal,
-    unescape_sql_string_literal_with_map,
+    ColumnEmitMode, SqlBuildCtx, StmtCheckpoint, has_direct_child_kind, make_decl,
+    node_end_without_trailing_semi, parse_name_segment, parse_tree_bounded,
+    unescape_sql_string_literal, unescape_sql_string_literal_with_map,
 };
 use super::model::{
-    Certainty, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, DynamicSqlForm, DynamicSqlSite,
-    EnclosingScope, LimitHit, NamePart, NameSegment, ParamMode, Placeholder, PlaceholderStyle,
-    RoutineKey, RoutineParam, SkipReason, SkippedStatement, SqlDeclKind, SqlDescription,
-    SqlDialect, SqlName, SqlSpan, StatementContext, StatementMeta, StatementOutcome, TriggerAction,
-    TriggerEvent, TriggerTiming, UncertaintyReason,
+    Certainty, ColumnDecl, ColumnRef, DeclOp, DeclPlacement, DescriptionTarget, DynamicSqlForm,
+    DynamicSqlSite, EnclosingScope, LimitHit, NamePart, NameSegment, ParamMode, Placeholder,
+    PlaceholderStyle, RoutineKey, RoutineParam, SkipReason, SkippedStatement, SqlDeclKind,
+    SqlDescription, SqlDialect, SqlName, SqlSpan, StatementContext, StatementMeta,
+    StatementOutcome, TriggerAction, TriggerEvent, TriggerTiming, UncertaintyReason,
 };
 use super::splitter::{
-    LineIndex, ParseSession, SkipLexResult, TsqlFlowSkip, bytes_eq_icase, check_bulk_insert_limit,
-    collect_head_words, is_ident_cont, is_ident_start, line_end, skip_block_comment,
-    skip_quoted_ident, skip_single_quote, slice_bytes, slice_has_byte, slice_str, trim_ascii_range,
+    LineIndex, ParseSession, SkipLexResult, TsqlFlowSkip, TsqlTxState, bytes_eq_icase,
+    check_bulk_insert_limit, collect_head_words, has_truncating_limit, is_ident_cont,
+    is_ident_start, line_end, skip_block_comment, skip_quoted_ident, skip_single_quote,
+    slice_bytes, slice_has_byte, slice_str, trim_ascii_range,
 };
 use crate::visit_support::{byte_bounds, raw_node_text};
 use tree_sitter::{Node, Parser};
@@ -199,14 +200,40 @@ enum StmtDeclCtxState {
     Mixed,
 }
 
+const TSQL_FLAG_CONDITIONAL: u8 = 1 << 0;
+const TSQL_FLAG_IN_GUARD_IF: u8 = 1 << 1;
+const TSQL_FLAG_IN_CATCH: u8 = 1 << 2;
+const TSQL_FLAG_IN_ERROR_GUARD: u8 = 1 << 3;
+const TSQL_FLAG_BRANCH_CLOSED_TX: u8 = 1 << 4;
+
+const MAX_TSQL_ERROR_VARS: usize = 64;
+
+#[derive(Default, Clone, Copy)]
+struct TsqlFlowFlags(u8);
+
+impl TsqlFlowFlags {
+    const fn has(self, bit: u8) -> bool {
+        (self.0 & bit) != 0
+    }
+
+    const fn set(&mut self, bit: u8, val: bool) {
+        if val {
+            self.0 |= bit;
+        } else {
+            self.0 &= !bit;
+        }
+    }
+}
+
 struct TsqlCtx<'a, 'b, 'c> {
     build: &'a mut SqlBuildCtx<'b>,
     session: &'a mut ParseSession<'c>,
     chunk: &'a str,
     mapper: SpanMapper<'a>,
-    conditional: bool,
+    flags: TsqlFlowFlags,
     after_jump: TsqlFlowSkip,
-    in_guard_if: bool,
+    batch_cond_start: Option<(usize, usize)>,
+    error_vars: Vec<Vec<u8>>,
     scope_idx: u32,
     dyn_depth: u8,
     saw_use_count: u32,
@@ -214,16 +241,38 @@ struct TsqlCtx<'a, 'b, 'c> {
 }
 
 impl TsqlCtx<'_, '_, '_> {
+    const fn is_conditional(&self) -> bool {
+        self.flags.has(TSQL_FLAG_CONDITIONAL)
+    }
+
+    const fn in_guard_if(&self) -> bool {
+        self.flags.has(TSQL_FLAG_IN_GUARD_IF)
+    }
+
+    const fn in_catch(&self) -> bool {
+        self.flags.has(TSQL_FLAG_IN_CATCH)
+    }
+
+    const fn in_error_guard(&self) -> bool {
+        self.flags.has(TSQL_FLAG_IN_ERROR_GUARD)
+    }
+
     fn effective_skip(&self) -> TsqlFlowSkip {
         self.after_jump.max(*self.session.tsql_noexec)
     }
 
     fn record_jump(&mut self) {
-        if self.in_guard_if {
+        if self.in_guard_if() || self.in_catch() {
             return;
         }
-        if self.conditional {
+        if self.is_conditional() {
             self.after_jump = self.after_jump.max(TsqlFlowSkip::Conditional);
+            if self.batch_cond_start.is_none() {
+                self.batch_cond_start = Some((
+                    self.build.result.declarations.len(),
+                    self.build.result.descriptions.len(),
+                ));
+            }
         } else {
             self.after_jump = TsqlFlowSkip::Uncertain;
         }
@@ -391,6 +440,15 @@ fn parse_tsql_batch_inner(
     session: &mut ParseSession<'_>,
     already_split: bool,
 ) {
+    if already_split && ctx.is_budget_exhausted() {
+        let bytes = AsRef::<[u8]>::as_ref(chunk);
+        let (ts, te) = trim_ascii_range(bytes, 0, bytes.len());
+        if ts < te && !ctx.hit_max_statements() {
+            ctx.drop_statement_due_to_budget();
+        }
+        return;
+    }
+
     if ctx.is_timed_out() {
         ctx.result.record_limit_hit(LimitHit::MaxParseTimeMs);
         push_skipped_batch(ctx, chunk, chunk_base, session, SkipReason::ParseTimeout);
@@ -472,9 +530,10 @@ fn parse_tsql_batch_inner(
         session,
         chunk,
         mapper: SpanMapper::Direct { base: chunk_base },
-        conditional: false,
+        flags: TsqlFlowFlags::default(),
         after_jump: TsqlFlowSkip::None,
-        in_guard_if: false,
+        batch_cond_start: None,
+        error_vars: Vec::new(),
         scope_idx: 0,
         dyn_depth: 0,
         saw_use_count: 0,
@@ -535,6 +594,11 @@ fn push_skipped_batch(
         invalidate_context_on_skipped_use(slice_bytes(bytes, ts, te), session);
         return;
     }
+    if ctx.is_budget_exhausted() {
+        ctx.drop_statement_due_to_budget();
+        invalidate_context_on_skipped_use(slice_bytes(bytes, ts, te), session);
+        return;
+    }
     let mut end_no_semi = te;
     if bytes[end_no_semi - 1] == b';' {
         let (_, trimmed_end) = trim_ascii_range(bytes, ts, end_no_semi - 1);
@@ -543,10 +607,10 @@ fn push_skipped_batch(
         }
     }
     let span = ctx.lines.span(chunk_base + ts, chunk_base + end_no_semi);
+    let stmt_cp = ctx.begin_stmt();
     let context_idx = ctx.intern_context(session.current_context.clone());
     let stmt_idx = u32::try_from(ctx.result.statements.len()).unwrap_or(u32::MAX);
     ctx.result.counts.seen = ctx.result.counts.seen.saturating_add(1);
-    ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
     if ctx.push_stmt_meta(StatementMeta {
         statement_idx: stmt_idx,
         span,
@@ -559,6 +623,13 @@ fn push_skipped_batch(
             span,
             reason,
         });
+        if let Some(limit) = ctx.stmt_limit_hit() {
+            ctx.rollback_stmt(stmt_cp, limit);
+        } else {
+            ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
+        }
+    } else {
+        ctx.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
     }
     invalidate_context_on_skipped_use(slice_bytes(bytes, ts, te), session);
 }
@@ -692,6 +763,12 @@ fn walk_root_batches(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) {
         } else if !matches!(child.kind(), "go_statement" | "comment" | "line_comment") {
             handle_top_node(tctx, child);
         }
+    }
+    if has_truncating_limit(tctx.build)
+        && let Some((d0, desc0)) = tctx.batch_cond_start.take()
+    {
+        tctx.build
+            .mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
     }
 }
 
@@ -1492,9 +1569,10 @@ fn try_parse_tsql_compat_retry(
             file_map: &file_map,
             orig_chunk: Some((chunk, chunk_base)),
         },
-        conditional: false,
+        flags: TsqlFlowFlags::default(),
         after_jump: TsqlFlowSkip::None,
-        in_guard_if: false,
+        batch_cond_start: None,
+        error_vars: Vec::new(),
         scope_idx: 0,
         dyn_depth: 0,
         saw_use_count: 0,
@@ -1629,6 +1707,11 @@ fn finalize_top_stmt_ctx(
                 if matches!(decl.certainty, Certainty::Certain) {
                     decl.certainty = Certainty::Uncertain(UncertaintyReason::ContextUnknown);
                 }
+                for col in &mut decl.columns {
+                    if matches!(col.certainty, Certainty::Certain) {
+                        col.certainty = Certainty::Uncertain(UncertaintyReason::ContextUnknown);
+                    }
+                }
             }
             for desc in tctx.build.result.descriptions.iter_mut().skip(descs_before) {
                 if matches!(desc.certainty, Certainty::Certain) {
@@ -1651,7 +1734,62 @@ fn finalize_top_stmt_ctx(
     }
 }
 
+fn finish_tsql_stmt(
+    tctx: &mut TsqlCtx<'_, '_, '_>,
+    stmt_cp: StmtCheckpoint,
+    entry_ctx: &StatementContext,
+    decls_before: usize,
+    descs_before: usize,
+    supported: bool,
+) {
+    if let Some(limit) = tctx.build.stmt_limit_hit() {
+        tctx.build.rollback_stmt(stmt_cp, limit);
+        return;
+    }
+    let facts_added = tctx.build.result.declarations.len() > decls_before
+        || tctx.build.result.descriptions.len() > descs_before;
+    if facts_added && !supported {
+        tctx.build.mark_range_uncertain_unsupported(decls_before);
+    }
+    if facts_added && tctx.session.tsql_tx.savepoints_overflowed {
+        tctx.build.mark_range_uncertain(
+            decls_before,
+            descs_before,
+            UncertaintyReason::TruncatedByLimit,
+        );
+    }
+    let stmt_pos = tctx.build.result.statements.len().saturating_sub(1);
+    finalize_top_stmt_ctx(tctx, entry_ctx, stmt_pos, decls_before, descs_before);
+    let outcome = if facts_added {
+        tctx.build.result.counts.read_with_facts =
+            tctx.build.result.counts.read_with_facts.saturating_add(1);
+        StatementOutcome::ReadWithFacts
+    } else if !supported {
+        tctx.build.result.counts.known_unsupported =
+            tctx.build.result.counts.known_unsupported.saturating_add(1);
+        StatementOutcome::KnownUnsupported
+    } else {
+        tctx.build.result.counts.read_no_graph_facts = tctx
+            .build
+            .result
+            .counts
+            .read_no_graph_facts
+            .saturating_add(1);
+        StatementOutcome::ReadNoGraphFacts
+    };
+    if let Some(meta) = tctx.build.result.statements.last_mut() {
+        meta.outcome = outcome;
+    }
+}
+
 fn dispatch_top_statement(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) {
+    if tctx.build.hit_max_statements() {
+        return;
+    }
+    if tctx.build.is_budget_exhausted() {
+        tctx.build.drop_statement_due_to_budget();
+        return;
+    }
     let (raw_s, _) = byte_bounds(node);
     let raw_e = node_end_without_trailing_semi(node);
     let stmt_span = tctx.span_for_range(raw_s, raw_e);
@@ -1690,10 +1828,6 @@ fn dispatch_top_statement(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) {
         return;
     }
 
-    if tctx.build.hit_max_statements() {
-        return;
-    }
-
     if node.kind() == "use_statement" {
         if tctx.effective_skip() == TsqlFlowSkip::Uncertain {
             tctx.session.current_context.database = None;
@@ -1709,11 +1843,11 @@ fn dispatch_top_statement(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) {
         return;
     }
 
+    let stmt_cp = tctx.build.begin_stmt();
     let entry_ctx = tctx.session.current_context.clone();
     tctx.stmt_decl_ctx_state = StmtDeclCtxState::None;
     let context_idx = tctx.build.intern_context(entry_ctx.clone());
-    let stmt_pos = tctx.build.result.statements.len();
-    let stmt_idx = u32::try_from(stmt_pos).unwrap_or(u32::MAX);
+    let stmt_idx = u32::try_from(tctx.build.result.statements.len()).unwrap_or(u32::MAX);
     tctx.build.result.counts.seen = tctx.build.result.counts.seen.saturating_add(1);
     if !tctx.build.push_stmt_meta(StatementMeta {
         statement_idx: stmt_idx,
@@ -1722,58 +1856,36 @@ fn dispatch_top_statement(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) {
         migration_section: tctx.session.current_section,
         context_idx,
     }) {
-        tctx.build.result.counts.not_read = tctx.build.result.counts.not_read.saturating_add(1);
+        tctx.build.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
         return;
     }
 
     let decls_before = tctx.build.result.declarations.len();
     let descs_before = tctx.build.result.descriptions.len();
     let supported = extract_statement_tree_facts(tctx, node, stmt_idx, stmt_span);
-    let facts_added = tctx.build.result.declarations.len() > decls_before
-        || tctx.build.result.descriptions.len() > descs_before;
-    if facts_added && !supported {
-        tctx.build.mark_range_uncertain_unsupported(decls_before);
-    }
-
-    finalize_top_stmt_ctx(tctx, &entry_ctx, stmt_pos, decls_before, descs_before);
-
-    let outcome = if facts_added {
-        tctx.build.result.counts.read_with_facts =
-            tctx.build.result.counts.read_with_facts.saturating_add(1);
-        StatementOutcome::ReadWithFacts
-    } else if !supported {
-        tctx.build.result.counts.known_unsupported =
-            tctx.build.result.counts.known_unsupported.saturating_add(1);
-        StatementOutcome::KnownUnsupported
-    } else {
-        tctx.build.result.counts.read_no_graph_facts = tctx
-            .build
-            .result
-            .counts
-            .read_no_graph_facts
-            .saturating_add(1);
-        StatementOutcome::ReadNoGraphFacts
-    };
-    if let Some(meta) = tctx.build.result.statements.last_mut() {
-        meta.outcome = outcome;
-    }
+    finish_tsql_stmt(
+        tctx,
+        stmt_cp,
+        &entry_ctx,
+        decls_before,
+        descs_before,
+        supported,
+    );
 }
 
 fn record_tsql_meta(tctx: &mut TsqlCtx<'_, '_, '_>, outcome: StatementOutcome, span: SqlSpan) {
-    let context_idx = tctx
-        .build
-        .intern_context(tctx.session.current_context.clone());
+    let stmt_cp = tctx.build.begin_stmt();
+    let context_idx = tctx.build.intern_context_ref(tctx.session.current_context);
     let stmt_idx = u32::try_from(tctx.build.result.statements.len()).unwrap_or(u32::MAX);
     tctx.build.result.counts.seen = tctx.build.result.counts.seen.saturating_add(1);
-    let pushed = tctx.build.push_stmt_meta(StatementMeta {
+    if !tctx.build.push_stmt_meta(StatementMeta {
         statement_idx: stmt_idx,
         span,
         outcome,
         migration_section: tctx.session.current_section,
         context_idx,
-    });
-    if !pushed {
-        tctx.build.result.counts.not_read = tctx.build.result.counts.not_read.saturating_add(1);
+    }) {
+        tctx.build.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
         return;
     }
     match outcome {
@@ -1809,12 +1921,15 @@ fn record_tsql_skipped(
         invalidate_context_on_skipped_use(stmt_bytes, tctx.session);
         return;
     }
-    let context_idx = tctx
-        .build
-        .intern_context(tctx.session.current_context.clone());
+    if tctx.build.is_budget_exhausted() {
+        tctx.build.drop_statement_due_to_budget();
+        invalidate_context_on_skipped_use(stmt_bytes, tctx.session);
+        return;
+    }
+    let stmt_cp = tctx.build.begin_stmt();
+    let context_idx = tctx.build.intern_context_ref(tctx.session.current_context);
     let stmt_idx = u32::try_from(tctx.build.result.statements.len()).unwrap_or(u32::MAX);
     tctx.build.result.counts.seen = tctx.build.result.counts.seen.saturating_add(1);
-    tctx.build.result.counts.not_read = tctx.build.result.counts.not_read.saturating_add(1);
     if tctx.build.push_stmt_meta(StatementMeta {
         statement_idx: stmt_idx,
         span,
@@ -1827,6 +1942,13 @@ fn record_tsql_skipped(
             span,
             reason,
         });
+        if let Some(limit) = tctx.build.stmt_limit_hit() {
+            tctx.build.rollback_stmt(stmt_cp, limit);
+        } else {
+            tctx.build.result.counts.not_read = tctx.build.result.counts.not_read.saturating_add(1);
+        }
+    } else {
+        tctx.build.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
     }
     invalidate_context_on_skipped_use(stmt_bytes, tctx.session);
 }
@@ -1938,6 +2060,88 @@ fn collect_if_condition_tokens(if_node: Node<'_>) -> Vec<Node<'_>> {
     tokens
 }
 
+fn lower_ascii_bytes(bytes: &[u8]) -> Vec<u8> {
+    bytes
+        .iter()
+        .map(|&b| if b.is_ascii_uppercase() { b + 32 } else { b })
+        .collect()
+}
+
+fn is_tsql_error_var(tctx: &TsqlCtx<'_, '_, '_>, tok: Node<'_>) -> bool {
+    if tok.kind() != "LOCAL_ID_" || tctx.error_vars.is_empty() {
+        return false;
+    }
+    let key = lower_ascii_bytes(AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, tok)));
+    tctx.error_vars
+        .iter()
+        .any(|v| v.as_slice() == key.as_slice())
+}
+
+fn rhs_is_tsql_error_capture(tctx: &TsqlCtx<'_, '_, '_>, toks: &[Node<'_>], start: usize) -> bool {
+    let mut saw_err = false;
+    let mut idx = start;
+    while idx < toks.len() {
+        let tok = toks[idx];
+        let rb = AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, tok));
+        if rb == b";" {
+            idx += 1;
+            continue;
+        }
+        if rb == b"@@" && idx + 1 < toks.len() {
+            let nxt = AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, toks[idx + 1]));
+            if bytes_eq_icase(nxt, b"error") {
+                saw_err = true;
+                idx += 2;
+                continue;
+            }
+            return false;
+        }
+        if bytes_eq_icase(rb, b"@@error")
+            || bytes_eq_icase(rb, b"xact_state")
+            || bytes_eq_icase(rb, b"error_number")
+            || bytes_eq_icase(rb, b"error_severity")
+            || bytes_eq_icase(rb, b"error_state")
+            || is_tsql_error_var(tctx, tok)
+        {
+            saw_err = true;
+            idx += 1;
+            continue;
+        }
+        if bytes_eq_icase(rb, b"isnull")
+            || bytes_eq_icase(rb, b"coalesce")
+            || matches!(rb, b"(" | b")" | b"," | b"+" | b"-" | b"|")
+            || (!rb.is_empty() && rb.iter().all(u8::is_ascii_digit))
+        {
+            idx += 1;
+            continue;
+        }
+        return false;
+    }
+    saw_err
+}
+
+fn observe_tsql_var_assign(
+    tctx: &mut TsqlCtx<'_, '_, '_>,
+    var_tok: Node<'_>,
+    toks: &[Node<'_>],
+    rhs_start: usize,
+    allow_insert: bool,
+) {
+    let key = lower_ascii_bytes(AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, var_tok)));
+    if allow_insert && !tctx.is_conditional() && rhs_is_tsql_error_capture(tctx, toks, rhs_start) {
+        if !tctx
+            .error_vars
+            .iter()
+            .any(|v| v.as_slice() == key.as_slice())
+            && tctx.error_vars.len() < MAX_TSQL_ERROR_VARS
+        {
+            tctx.error_vars.push(key);
+        }
+    } else {
+        tctx.error_vars.retain(|v| v.as_slice() != key.as_slice());
+    }
+}
+
 fn is_tsql_guard_condition(tctx: &TsqlCtx<'_, '_, '_>, if_node: Node<'_>) -> bool {
     let tokens = collect_if_condition_tokens(if_node);
     if tokens.is_empty() {
@@ -1981,7 +2185,7 @@ fn is_tsql_guard_condition(tctx: &TsqlCtx<'_, '_, '_>, if_node: Node<'_>) -> boo
             Some(false) => {}
             None => return false,
         }
-        if is_tsql_guard_ident(rb) {
+        if is_tsql_guard_ident(rb) || is_tsql_error_var(tctx, tok) {
             saw_guard = true;
             idx += 1;
             continue;
@@ -1995,34 +2199,296 @@ fn is_tsql_guard_condition(tctx: &TsqlCtx<'_, '_, '_>, if_node: Node<'_>) -> boo
     saw_guard
 }
 
+fn is_tsql_error_or_xact_guard(tctx: &TsqlCtx<'_, '_, '_>, if_node: Node<'_>) -> bool {
+    let tokens = collect_if_condition_tokens(if_node);
+    if tokens.is_empty() {
+        return false;
+    }
+    if is_tsql_tmp_errors_exists_guard(tctx.chunk, &tokens) {
+        return true;
+    }
+    let mut saw_error_or_xact = false;
+    let mut idx = 0usize;
+    while idx < tokens.len() {
+        let tok = tokens[idx];
+        let rb = AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, tok));
+        if rb == b"@@" && idx + 1 < tokens.len() {
+            let nxt = AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, tokens[idx + 1]));
+            if bytes_eq_icase(nxt, b"error") {
+                saw_error_or_xact = true;
+                idx += 2;
+                continue;
+            }
+            if bytes_eq_icase(nxt, b"trancount") {
+                idx += 2;
+                continue;
+            }
+            return false;
+        }
+        if bytes_eq_icase(rb, b"@@error")
+            || bytes_eq_icase(rb, b"xact_state")
+            || bytes_eq_icase(rb, b"error_number")
+            || bytes_eq_icase(rb, b"error_severity")
+            || bytes_eq_icase(rb, b"error_state")
+            || is_tsql_error_var(tctx, tok)
+        {
+            saw_error_or_xact = true;
+            idx += 1;
+            continue;
+        }
+        if bytes_eq_icase(rb, b"@@trancount") || is_tsql_guard_glue(rb, tok) {
+            idx += 1;
+            continue;
+        }
+        return false;
+    }
+    saw_error_or_xact
+}
+
+fn is_tsql_tmp_errors_exists_guard(chunk: &str, tokens: &[Node<'_>]) -> bool {
+    let mut saw_exists = false;
+    let mut saw_tmp_errors = false;
+    for &tok in tokens {
+        let rb = AsRef::<[u8]>::as_ref(raw_node_text(chunk, tok));
+        if bytes_eq_icase(rb, b"exists") {
+            saw_exists = true;
+        } else if bytes_eq_icase(rb, b"#tmperrors") {
+            saw_tmp_errors = true;
+        } else if !(bytes_eq_icase(rb, b"select")
+            || bytes_eq_icase(rb, b"from")
+            || bytes_eq_icase(rb, b"top")
+            || matches!(rb, b"1" | b"*" | b"(" | b")"))
+        {
+            return false;
+        }
+    }
+    saw_exists && saw_tmp_errors
+}
+
+enum TsqlTxTarget {
+    None,
+    Named(Vec<u8>),
+    DynamicVar,
+}
+
+fn is_tsql_tx_keyword(bytes: &[u8]) -> bool {
+    bytes_eq_icase(bytes, b"begin")
+        || bytes_eq_icase(bytes, b"commit")
+        || bytes_eq_icase(bytes, b"rollback")
+        || bytes_eq_icase(bytes, b"save")
+        || bytes_eq_icase(bytes, b"tran")
+        || bytes_eq_icase(bytes, b"transaction")
+        || bytes_eq_icase(bytes, b"work")
+        || bytes_eq_icase(bytes, b"distributed")
+        || bytes_eq_icase(bytes, b"with")
+        || bytes_eq_icase(bytes, b"mark")
+        || bytes_eq_icase(bytes, b"delayed_durability")
+}
+
+fn tsql_tx_target(tctx: &TsqlCtx<'_, '_, '_>, node: Node<'_>) -> TsqlTxTarget {
+    let candidate = node
+        .child_by_field_name("name")
+        .or_else(|| node.child_by_field_name("variable"));
+    if let Some(c) = candidate {
+        if c.kind() == "LOCAL_ID_" {
+            return TsqlTxTarget::DynamicVar;
+        }
+        if let NameSegment::Identifier(part) = tctx.segment_from_node(c) {
+            let b = AsRef::<[u8]>::as_ref(part.text.as_str());
+            if !b.is_empty() {
+                return TsqlTxTarget::Named(b.to_vec());
+            }
+        }
+    }
+    let mut cur = node.walk();
+    for ch in node.named_children(&mut cur) {
+        if ch.kind() == "LOCAL_ID_" {
+            return TsqlTxTarget::DynamicVar;
+        }
+        if matches!(ch.kind(), "id_" | "identifier" | "delimited_name")
+            && let NameSegment::Identifier(part) = tctx.segment_from_node(ch)
+        {
+            let b = AsRef::<[u8]>::as_ref(part.text.as_str());
+            if !b.is_empty() && !is_tsql_tx_keyword(b) {
+                return TsqlTxTarget::Named(b.to_vec());
+            }
+        }
+    }
+    TsqlTxTarget::None
+}
+
+fn close_one_tsql_tx_level(tctx: &mut TsqlCtx<'_, '_, '_>) {
+    if tctx.session.tsql_tx.depth > 1 {
+        tctx.session.tsql_tx.depth -= 1;
+    } else if tctx.session.tsql_tx.depth == 1 {
+        *tctx.session.tsql_tx = TsqlTxState::default();
+    }
+}
+
 fn handle_tsql_tx_control(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) {
-    if node.kind() != "transaction_statement"
-        || tctx.conditional
-        || tctx.effective_skip() != TsqlFlowSkip::None
-    {
+    if node.kind() != "transaction_statement" || tctx.effective_skip() == TsqlFlowSkip::Uncertain {
         return;
     }
-    if has_direct_child_kind(node, "ROLLBACK") && !has_direct_child_kind(node, "SAVE") {
-        // A `ROLLBACK` ends every open level; `ROLLBACK name` (a savepoint or a
-        // named transaction) is not followed, so all since the start are uncertain.
-        if let Some((d0, desc0, _)) = tctx.session.tsql_tx_start.take() {
-            tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+    let target = tsql_tx_target(tctx, node);
+    let mark = (
+        tctx.build.result.declarations.len(),
+        tctx.build.result.descriptions.len(),
+    );
+    if has_direct_child_kind(node, "SAVE") {
+        if !tctx.is_conditional()
+            && tctx.effective_skip() == TsqlFlowSkip::None
+            && tctx.session.tsql_tx.depth > 0
+        {
+            if tctx.session.tsql_tx.savepoints_overflowed
+                || tctx.session.tsql_tx.savepoints.len() >= tctx.build.limits.max_savepoints
+            {
+                tctx.build.result.record_limit_hit(LimitHit::MaxSavepoints);
+                tctx.session.tsql_tx.savepoints_overflowed = true;
+                if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start {
+                    tctx.build
+                        .mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+                }
+            } else if let TsqlTxTarget::Named(name) = target {
+                tctx.session.tsql_tx.savepoints.push((name, mark));
+            }
+        }
+    } else if has_direct_child_kind(node, "BEGIN") {
+        if !tctx.is_conditional() && tctx.effective_skip() == TsqlFlowSkip::None {
+            if tctx.session.tsql_tx.depth == 0 {
+                tctx.session.tsql_tx.outer_start = Some(mark);
+                tctx.session.tsql_tx.outer_name = match target {
+                    TsqlTxTarget::Named(n) => Some(n),
+                    _ => None,
+                };
+                tctx.session.tsql_tx.savepoints.clear();
+                tctx.session.tsql_tx.savepoints_overflowed = false;
+            }
+            tctx.session.tsql_tx.depth = tctx.session.tsql_tx.depth.saturating_add(1);
         }
     } else if has_direct_child_kind(node, "COMMIT") {
-        // An inner `COMMIT` only lowers `@@TRANCOUNT`.
-        *tctx.session.tsql_tx_start = match tctx.session.tsql_tx_start.take() {
-            Some((d, s, depth)) if depth > 1 => Some((d, s, depth - 1)),
-            _ => None,
-        };
-    } else if has_direct_child_kind(node, "BEGIN") {
-        *tctx.session.tsql_tx_start = Some(match tctx.session.tsql_tx_start.take() {
-            Some((d, s, depth)) => (d, s, depth.saturating_add(1)),
-            None => (
-                tctx.build.result.declarations.len(),
-                tctx.build.result.descriptions.len(),
-                1,
-            ),
-        });
+        if tctx.in_catch() {
+            return;
+        }
+        if !tctx.is_conditional() || tctx.in_guard_if() || tctx.in_error_guard() {
+            close_one_tsql_tx_level(tctx);
+        } else if tctx.session.tsql_tx.depth > 0 {
+            tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, true);
+        }
+    } else if has_direct_child_kind(node, "ROLLBACK") {
+        if tctx.in_catch() || (tctx.is_conditional() && tctx.in_error_guard()) {
+            return;
+        }
+        apply_tsql_rollback(tctx, target, tctx.is_conditional());
+    }
+}
+
+fn apply_tsql_named_rollback(tctx: &mut TsqlCtx<'_, '_, '_>, name: &[u8], is_cond: bool) {
+    if tctx.session.tsql_tx.savepoints_overflowed {
+        if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start {
+            tctx.build
+                .mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+        }
+        return;
+    }
+    let sp_ci_conflict = tctx
+        .session
+        .tsql_tx
+        .savepoints
+        .iter()
+        .any(|(n, _)| bytes_eq_icase(n, name) && n.as_slice() != name);
+    let outer_ci_conflict = tctx
+        .session
+        .tsql_tx
+        .outer_name
+        .as_deref()
+        .is_some_and(|o| bytes_eq_icase(o, name) && o != name);
+    if sp_ci_conflict || outer_ci_conflict {
+        let outer_matches_ci = tctx
+            .session
+            .tsql_tx
+            .outer_name
+            .as_deref()
+            .is_some_and(|o| bytes_eq_icase(o, name));
+        let has_exact_sp = tctx
+            .session
+            .tsql_tx
+            .savepoints
+            .iter()
+            .any(|(n, _)| n.as_slice() == name);
+        if outer_matches_ci || !has_exact_sp {
+            if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start {
+                tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+            }
+        } else if let Some(min_idx) = tctx
+            .session
+            .tsql_tx
+            .savepoints
+            .iter()
+            .position(|(n, _)| bytes_eq_icase(n, name))
+        {
+            let (_, (sd0, sdesc0)) = tctx.session.tsql_tx.savepoints[min_idx];
+            tctx.build.mark_all_range_uncertain_unsupported(sd0, sdesc0);
+            tctx.session.tsql_tx.savepoints.truncate(min_idx + 1);
+        }
+        return;
+    }
+    if let Some(idx) = tctx
+        .session
+        .tsql_tx
+        .savepoints
+        .iter()
+        .rposition(|(n, _)| n.as_slice() == name)
+    {
+        let (_, (sd0, sdesc0)) = tctx.session.tsql_tx.savepoints[idx];
+        tctx.build.mark_all_range_uncertain_unsupported(sd0, sdesc0);
+        tctx.session.tsql_tx.savepoints.truncate(idx + 1);
+    } else if tctx.session.tsql_tx.outer_name.as_deref() == Some(name) {
+        if is_cond {
+            if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start {
+                tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+            }
+            if tctx.session.tsql_tx.depth > 0 {
+                tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, true);
+            }
+        } else {
+            if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start.take() {
+                tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+            }
+            *tctx.session.tsql_tx = TsqlTxState::default();
+        }
+    } else if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start {
+        tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+    }
+}
+
+fn apply_tsql_rollback(tctx: &mut TsqlCtx<'_, '_, '_>, target: TsqlTxTarget, is_cond: bool) {
+    match target {
+        TsqlTxTarget::None => {
+            if is_cond {
+                if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start {
+                    tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+                }
+                if tctx.session.tsql_tx.depth > 0 {
+                    tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, true);
+                }
+            } else {
+                if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start.take() {
+                    tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+                }
+                *tctx.session.tsql_tx = TsqlTxState::default();
+            }
+        }
+        TsqlTxTarget::Named(name) => apply_tsql_named_rollback(tctx, &name, is_cond),
+        TsqlTxTarget::DynamicVar => {
+            if let Some((d0, desc0)) = tctx.session.tsql_tx.outer_start {
+                if tctx.session.tsql_tx.savepoints_overflowed {
+                    tctx.build
+                        .mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+                } else {
+                    tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+                }
+            }
+        }
     }
 }
 
@@ -2033,35 +2499,54 @@ fn extract_if_statement_facts(
     stmt_span: SqlSpan,
 ) -> bool {
     let saved_ctx = tctx.session.current_context.clone();
-    let saved_cond = tctx.conditional;
-    let saved_guard = tctx.in_guard_if;
+    let saved_flags = tctx.flags;
     let use_before = tctx.saw_use_count;
     let jump_before = tctx.after_jump;
     let is_guard = is_tsql_guard_condition(tctx, node);
-    tctx.conditional = true;
-    tctx.in_guard_if = saved_guard || is_guard;
+    let is_err_guard = is_tsql_error_or_xact_guard(tctx, node);
+    let next_err_guard = saved_flags.has(TSQL_FLAG_IN_ERROR_GUARD) || is_err_guard;
+    tctx.flags.set(TSQL_FLAG_CONDITIONAL, true);
+    tctx.flags.set(
+        TSQL_FLAG_IN_GUARD_IF,
+        saved_flags.has(TSQL_FLAG_IN_GUARD_IF) || is_guard,
+    );
+    tctx.flags.set(TSQL_FLAG_IN_ERROR_GUARD, next_err_guard);
+    tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, false);
     let mut supported = true;
     if let Some(cons) = node.child_by_field_name("consequence") {
         supported &= extract_statement_tree_facts(tctx, cons, stmt_idx, stmt_span);
     }
+    let cons_closed = tctx.flags.has(TSQL_FLAG_BRANCH_CLOSED_TX);
     let jump_cons = tctx.after_jump;
     *tctx.session.current_context = saved_ctx.clone();
     tctx.after_jump = jump_before;
-    tctx.in_guard_if = saved_guard;
-    if let Some(alt) = node
+    tctx.flags.set(
+        TSQL_FLAG_IN_GUARD_IF,
+        saved_flags.has(TSQL_FLAG_IN_GUARD_IF),
+    );
+    tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, false);
+    let alt_node = node
         .child_by_field_name("alternative")
-        .or_else(|| node.child_by_field_name("else"))
-    {
+        .or_else(|| node.child_by_field_name("else"));
+    let has_alt = alt_node.is_some();
+    if let Some(alt) = alt_node {
         supported &= extract_statement_tree_facts(tctx, alt, stmt_idx, stmt_span);
     }
+    let alt_closed = has_alt && tctx.flags.has(TSQL_FLAG_BRANCH_CLOSED_TX);
     tctx.after_jump = tctx.after_jump.max(jump_cons);
     if tctx.saw_use_count > use_before {
         mark_context_unknown(tctx.session.current_context);
     } else {
         *tctx.session.current_context = saved_ctx;
     }
-    tctx.conditional = saved_cond;
-    tctx.in_guard_if = saved_guard;
+    tctx.flags = saved_flags;
+    if cons_closed && alt_closed {
+        if tctx.is_conditional() {
+            tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, true);
+        } else {
+            close_one_tsql_tx_level(tctx);
+        }
+    }
     supported
 }
 
@@ -2091,6 +2576,19 @@ fn extract_set_statement(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) -> bool
         }
     }
     tokens.sort_by_key(|n| byte_bounds(*n).0);
+    if tokens.len() >= 4
+        && bytes_eq_icase(
+            AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, tokens[0])),
+            b"set",
+        )
+        && tokens[1].kind() == "LOCAL_ID_"
+        && matches!(
+            AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, tokens[2])),
+            b"=" | b"+=" | b"|="
+        )
+    {
+        observe_tsql_var_assign(tctx, tokens[1], &tokens, 3, true);
+    }
     for tok in tokens {
         let raw = raw_node_text(tctx.chunk, tok);
         let rb = AsRef::<[u8]>::as_ref(raw);
@@ -2114,19 +2612,26 @@ fn extract_set_statement(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>) -> bool
         }
         if saw_noexec {
             if bytes_eq_icase(rb, b"on") {
-                if !tctx.in_guard_if {
-                    if tctx.conditional {
+                if !tctx.in_guard_if() {
+                    if tctx.is_conditional() {
                         *tctx.session.tsql_noexec =
                             (*tctx.session.tsql_noexec).max(TsqlFlowSkip::Conditional);
+                        if tctx.session.tsql_cond_start.is_none() {
+                            *tctx.session.tsql_cond_start = Some((
+                                tctx.build.result.declarations.len(),
+                                tctx.build.result.descriptions.len(),
+                            ));
+                        }
                     } else {
                         *tctx.session.tsql_noexec = TsqlFlowSkip::Uncertain;
                     }
                 }
             } else if bytes_eq_icase(rb, b"off")
-                && !tctx.conditional
+                && !tctx.is_conditional()
                 && tctx.after_jump != TsqlFlowSkip::Uncertain
             {
                 *tctx.session.tsql_noexec = TsqlFlowSkip::None;
+                *tctx.session.tsql_cond_start = None;
             }
             saw_noexec = false;
         }
@@ -2143,7 +2648,7 @@ fn extract_use_statement_in_tree(tctx: &mut TsqlCtx<'_, '_, '_>, node: Node<'_>)
     if let Some(db_node) = node.child_by_field_name("database") {
         let seg = tctx.segment_from_node(db_node);
         tctx.session.current_context.database = Some(seg);
-        tctx.session.current_context.certainty = if tctx.conditional {
+        tctx.session.current_context.certainty = if tctx.is_conditional() {
             Certainty::Uncertain(UncertaintyReason::ContextUnknown)
         } else {
             super::ast_support::recompute_context_certainty(tctx.session.current_context)
@@ -2202,28 +2707,34 @@ fn extract_try_statement_facts(
     let mut supported = true;
     let mut cursor = node.walk();
     let mut in_catch = false;
-    let mut catch_saved: Option<(StatementContext, u32)> = None;
+    let mut catch_saved: Option<(StatementContext, u32, TsqlFlowSkip)> = None;
     for ch in node.children(&mut cursor) {
         if !ch.is_named() {
             if ch.kind() == "CATCH" {
                 in_catch = true;
-                catch_saved = Some((tctx.session.current_context.clone(), tctx.saw_use_count));
+                catch_saved = Some((
+                    tctx.session.current_context.clone(),
+                    tctx.saw_use_count,
+                    tctx.after_jump,
+                ));
             }
             continue;
         }
-        let saved = tctx.conditional;
+        let saved_flags = tctx.flags;
         if in_catch {
-            tctx.conditional = true;
+            tctx.flags.set(TSQL_FLAG_CONDITIONAL, true);
+            tctx.flags.set(TSQL_FLAG_IN_CATCH, true);
         }
         supported &= extract_statement_tree_facts(tctx, ch, stmt_idx, stmt_span);
-        tctx.conditional = saved;
+        tctx.flags = saved_flags;
     }
-    if let Some((prev_ctx, use_before)) = catch_saved {
+    if let Some((prev_ctx, use_before, prev_jump)) = catch_saved {
         if tctx.saw_use_count > use_before {
             mark_context_unknown(tctx.session.current_context);
         } else {
             *tctx.session.current_context = prev_ctx;
         }
+        tctx.after_jump = prev_jump;
     }
     supported
 }
@@ -2288,15 +2799,15 @@ fn extract_statement_tree_facts(
             if let Some(body) = node.child_by_field_name("body") {
                 let saved_ctx = tctx.session.current_context.clone();
                 let use_before = tctx.saw_use_count;
-                let saved = tctx.conditional;
-                tctx.conditional = true;
+                let saved_flags = tctx.flags;
+                tctx.flags.set(TSQL_FLAG_CONDITIONAL, true);
                 let ok = extract_statement_tree_facts(tctx, body, stmt_idx, stmt_span);
                 if tctx.saw_use_count > use_before {
                     mark_context_unknown(tctx.session.current_context);
                 } else {
                     *tctx.session.current_context = saved_ctx;
                 }
-                tctx.conditional = saved;
+                tctx.flags = saved_flags;
                 ok
             } else {
                 false
@@ -2437,7 +2948,7 @@ fn placement(tctx: &TsqlCtx<'_, '_, '_>, if_exists_clause: bool) -> DeclPlacemen
     DeclPlacement {
         scope_idx: tctx.scope_idx,
         if_exists_clause,
-        conditional: tctx.conditional || tctx.effective_skip() != TsqlFlowSkip::None,
+        conditional: tctx.is_conditional() || tctx.effective_skip() != TsqlFlowSkip::None,
     }
 }
 
@@ -2625,7 +3136,14 @@ fn extract_table_elements(
     for ch in items {
         match ch.kind() {
             "column_definition" => {
-                extract_column_def(tctx, ch, table_name, table_id, stmt_idx, stmt_span);
+                extract_column_def(
+                    tctx,
+                    ch,
+                    table_name,
+                    ColumnEmitMode::Inline(table_id),
+                    stmt_idx,
+                    stmt_span,
+                );
             }
             "table_constraint" => {
                 let ok = extract_table_constraint(tctx, ch, table_id, stmt_idx, stmt_span);
@@ -2646,13 +3164,18 @@ fn extract_column_def(
     tctx: &mut TsqlCtx<'_, '_, '_>,
     node: Node<'_>,
     table_name: Option<&SqlName>,
-    table_id: Option<u32>,
+    mode: ColumnEmitMode,
     stmt_idx: u32,
     stmt_span: SqlSpan,
 ) {
-    if tctx.build.declarations_full() {
+    let is_full = match mode {
+        ColumnEmitMode::Inline(_) => tctx.build.inline_columns_full(),
+        ColumnEmitMode::Standalone(_) => tctx.build.declarations_full(),
+    };
+    if is_full {
         return;
     }
+    let table_id = mode.table_id();
     let Some(name_node) = node.child_by_field_name("name") else {
         return;
     };
@@ -2661,44 +3184,65 @@ fn extract_column_def(
         name: col_seg.clone(),
         span: col_seg.span(),
     };
-    let full_name = table_name.map(|tbl| SqlName {
-        server: tbl.server.clone(),
-        database: tbl.database.clone(),
-        schema: tbl.schema.clone(),
-        package: None,
-        object: tbl.object.clone(),
-        column: Some(col_seg.clone()),
-        db_link: None,
-        span: col_seg.span(),
-    });
-    let cert = match &full_name {
-        Some(n) => Certainty::Certain.with_name(n),
-        None => Certainty::Certain.with_segment(&col_seg),
-    };
+    let col_span = tctx.span_for_node(name_node);
     let data_type = node
         .child_by_field_name("type")
         .map(|t| normalize_type_text(tctx.original_node_text(t)));
-
     let (nullable, has_default) = inspect_column_options_meta(node);
-    let mut col_decl = make_decl(
-        stmt_idx,
-        tctx.session.current_section,
-        placement(tctx, false),
-        SqlDeclKind::Column,
-        DeclOp::Create,
-        full_name,
-        table_id,
-        tctx.span_for_node(name_node),
-        stmt_span,
-        cert,
-    );
-    col_decl.data_type = data_type;
-    col_decl.nullable = nullable;
-    col_decl.has_default = has_default;
-    if table_name.is_none() {
-        col_decl.own_columns = vec![col_ref.clone()];
+
+    if let ColumnEmitMode::Inline(Some(tid)) = mode
+        && let Some(tbl) = table_name
+    {
+        let col_cert = Certainty::Certain.with_name(tbl).with_segment(&col_seg);
+        let inline_ok = tctx.build.push_inline_column(
+            Some(tid),
+            ColumnDecl {
+                name: col_seg,
+                decl_span: (col_span != col_ref.span).then_some(col_span),
+                data_type,
+                nullable,
+                has_default,
+                certainty: col_cert,
+            },
+        );
+        if !inline_ok {
+            return;
+        }
+    } else {
+        let full_name = table_name.map(|tbl| SqlName {
+            server: tbl.server.clone(),
+            database: tbl.database.clone(),
+            schema: tbl.schema.clone(),
+            package: None,
+            object: tbl.object.clone(),
+            column: Some(col_seg.clone()),
+            db_link: None,
+            span: col_seg.span(),
+        });
+        let cert = match &full_name {
+            Some(n) => Certainty::Certain.with_name(n),
+            None => Certainty::Certain.with_segment(&col_seg),
+        };
+        let mut col_decl = make_decl(
+            stmt_idx,
+            tctx.session.current_section,
+            placement(tctx, false),
+            SqlDeclKind::Column,
+            DeclOp::Create,
+            full_name,
+            table_id,
+            col_span,
+            stmt_span,
+            cert,
+        );
+        col_decl.data_type = data_type;
+        col_decl.nullable = nullable;
+        col_decl.has_default = has_default;
+        if table_name.is_none() {
+            col_decl.own_columns = vec![col_ref.clone()];
+        }
+        tctx.build.push_decl(col_decl);
     }
-    tctx.build.push_decl(col_decl);
 
     emit_inline_column_constraints(
         tctx, node, table_name, table_id, &col_ref, stmt_idx, stmt_span,
@@ -3067,21 +3611,30 @@ fn run_routine_body(
 ) {
     let prev_scope = tctx.scope_idx;
     let prev_jump = tctx.after_jump;
-    let prev_guard = tctx.in_guard_if;
+    let prev_batch_cond_start = tctx.batch_cond_start.take();
+    let prev_flags = tctx.flags;
+    let prev_err_vars = std::mem::take(&mut tctx.error_vars);
     let prev_noexec = *tctx.session.tsql_noexec;
-    let prev_tx = tctx.session.tsql_tx_start.take();
+    let prev_tx = std::mem::take(tctx.session.tsql_tx);
+    let prev_cond = tctx.session.tsql_cond_start.take();
     let prev_use_count = tctx.saw_use_count;
     let prev_ctx = tctx.session.current_context.clone();
     tctx.scope_idx = tctx.build.intern_scope(scope);
     tctx.after_jump = TsqlFlowSkip::None;
-    tctx.in_guard_if = false;
+    tctx.flags.set(TSQL_FLAG_IN_GUARD_IF, false);
+    tctx.flags.set(TSQL_FLAG_IN_CATCH, false);
+    tctx.flags.set(TSQL_FLAG_IN_ERROR_GUARD, false);
+    tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, false);
     *tctx.session.tsql_noexec = TsqlFlowSkip::None;
     let body_ok = walk_routine_body(tctx, body, stmt_idx, stmt_span);
     tctx.scope_idx = prev_scope;
     tctx.after_jump = prev_jump;
-    tctx.in_guard_if = prev_guard;
+    tctx.batch_cond_start = prev_batch_cond_start;
+    tctx.flags = prev_flags;
+    tctx.error_vars = prev_err_vars;
     *tctx.session.tsql_noexec = prev_noexec;
-    *tctx.session.tsql_tx_start = prev_tx;
+    *tctx.session.tsql_tx = prev_tx;
+    *tctx.session.tsql_cond_start = prev_cond;
     tctx.saw_use_count = prev_use_count;
     *tctx.session.current_context = prev_ctx;
     if !body_ok && let Some(pid) = decl_id {
@@ -3258,13 +3811,13 @@ fn extract_create_trigger(
         cert,
     );
     decl.target_name = Some(table.clone());
-    decl.trigger_action = Some(TriggerAction {
+    decl.trigger_action = Some(Box::new(TriggerAction {
         target_table: table,
         timing,
         events,
         executes: None,
         executes_args: None,
-    });
+    }));
     let decl_id = tctx.build.push_decl(decl);
 
     if let Some(body) = body_node {
@@ -3326,22 +3879,22 @@ enum RoutineBodyItem<'a> {
     RestoreWhile {
         saved_ctx: StatementContext,
         use_before: u32,
-        saved_cond: bool,
+        saved_flags: TsqlFlowFlags,
     },
     MidIf {
         saved_ctx: StatementContext,
         jump_before: TsqlFlowSkip,
-        saved_guard: bool,
+        saved_flags: TsqlFlowFlags,
     },
     EndIf {
         saved_ctx: StatementContext,
         use_before: u32,
-        saved_cond: bool,
-        saved_guard: bool,
+        saved_flags: TsqlFlowFlags,
+        has_alt: bool,
     },
     BeginCatch,
     EndCatch {
-        saved_cond: bool,
+        saved_flags: TsqlFlowFlags,
     },
 }
 
@@ -3362,7 +3915,7 @@ fn push_routine_try_children<'a>(
     stack: &mut Vec<RoutineBodyItem<'a>>,
     un: Node<'a>,
 ) {
-    let saved_cond = tctx.conditional;
+    let saved_flags = tctx.flags;
     let mut tc = un.walk();
     let parts: Vec<Node<'_>> = un.children(&mut tc).collect();
     let catch_byte = parts
@@ -3382,7 +3935,7 @@ fn push_routine_try_children<'a>(
         }
     }
     if catch_byte.is_some() {
-        stack.push(RoutineBodyItem::EndCatch { saved_cond });
+        stack.push(RoutineBodyItem::EndCatch { saved_flags });
         for p in catch_nodes.into_iter().rev() {
             stack.push(RoutineBodyItem::Visit(p));
         }
@@ -3399,29 +3952,38 @@ fn push_routine_if_children<'a>(
     un: Node<'a>,
 ) {
     let saved_ctx = tctx.session.current_context.clone();
-    let saved_cond = tctx.conditional;
-    let saved_guard = tctx.in_guard_if;
+    let saved_flags = tctx.flags;
     let use_before = tctx.saw_use_count;
     let jump_before = tctx.after_jump;
     let is_guard = is_tsql_guard_condition(tctx, un);
-    tctx.conditional = true;
-    tctx.in_guard_if = saved_guard || is_guard;
+    let is_err_guard = is_tsql_error_or_xact_guard(tctx, un);
+    let alt_node = un
+        .child_by_field_name("alternative")
+        .or_else(|| un.child_by_field_name("else"));
+    let has_alt = alt_node.is_some();
+    tctx.flags.set(TSQL_FLAG_CONDITIONAL, true);
+    tctx.flags.set(
+        TSQL_FLAG_IN_GUARD_IF,
+        saved_flags.has(TSQL_FLAG_IN_GUARD_IF) || is_guard,
+    );
+    tctx.flags.set(
+        TSQL_FLAG_IN_ERROR_GUARD,
+        saved_flags.has(TSQL_FLAG_IN_ERROR_GUARD) || is_err_guard,
+    );
+    tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, false);
     stack.push(RoutineBodyItem::EndIf {
         saved_ctx: saved_ctx.clone(),
         use_before,
-        saved_cond,
-        saved_guard,
+        saved_flags,
+        has_alt,
     });
-    if let Some(alt) = un
-        .child_by_field_name("alternative")
-        .or_else(|| un.child_by_field_name("else"))
-    {
+    if let Some(alt) = alt_node {
         stack.push(RoutineBodyItem::Visit(alt));
     }
     stack.push(RoutineBodyItem::MidIf {
         saved_ctx,
         jump_before,
-        saved_guard,
+        saved_flags,
     });
     if let Some(cons) = un.child_by_field_name("consequence") {
         stack.push(RoutineBodyItem::Visit(cons));
@@ -3432,14 +3994,81 @@ fn restore_routine_cond_scope(
     tctx: &mut TsqlCtx<'_, '_, '_>,
     saved_ctx: StatementContext,
     use_before: u32,
-    saved_cond: bool,
+    saved_flags: TsqlFlowFlags,
 ) {
     if tctx.saw_use_count > use_before {
         mark_context_unknown(tctx.session.current_context);
     } else {
         *tctx.session.current_context = saved_ctx;
     }
-    tctx.conditional = saved_cond;
+    tctx.flags = saved_flags;
+}
+
+fn apply_routine_control_item(
+    tctx: &mut TsqlCtx<'_, '_, '_>,
+    item: RoutineBodyItem<'_>,
+    if_jumps: &mut Vec<TsqlFlowSkip>,
+    if_closed: &mut Vec<bool>,
+    catch_ctxs: &mut Vec<(StatementContext, u32, TsqlFlowSkip)>,
+) {
+    match item {
+        RoutineBodyItem::RestoreWhile {
+            saved_ctx,
+            use_before,
+            saved_flags,
+        } => restore_routine_cond_scope(tctx, saved_ctx, use_before, saved_flags),
+        RoutineBodyItem::EndIf {
+            saved_ctx,
+            use_before,
+            saved_flags,
+            has_alt,
+        } => {
+            if let Some(jump_cons) = if_jumps.pop() {
+                tctx.after_jump = tctx.after_jump.max(jump_cons);
+            }
+            let cons_closed = if_closed.pop().unwrap_or(false);
+            let alt_closed = has_alt && tctx.flags.has(TSQL_FLAG_BRANCH_CLOSED_TX);
+            restore_routine_cond_scope(tctx, saved_ctx, use_before, saved_flags);
+            if cons_closed && alt_closed {
+                if tctx.is_conditional() {
+                    tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, true);
+                } else {
+                    close_one_tsql_tx_level(tctx);
+                }
+            }
+        }
+        RoutineBodyItem::MidIf {
+            saved_ctx,
+            jump_before,
+            saved_flags,
+        } => {
+            if_jumps.push(tctx.after_jump);
+            if_closed.push(tctx.flags.has(TSQL_FLAG_BRANCH_CLOSED_TX));
+            *tctx.session.current_context = saved_ctx;
+            tctx.after_jump = jump_before;
+            tctx.flags.set(
+                TSQL_FLAG_IN_GUARD_IF,
+                saved_flags.has(TSQL_FLAG_IN_GUARD_IF),
+            );
+            tctx.flags.set(TSQL_FLAG_BRANCH_CLOSED_TX, false);
+        }
+        RoutineBodyItem::BeginCatch => {
+            catch_ctxs.push((
+                tctx.session.current_context.clone(),
+                tctx.saw_use_count,
+                tctx.after_jump,
+            ));
+            tctx.flags.set(TSQL_FLAG_CONDITIONAL, true);
+            tctx.flags.set(TSQL_FLAG_IN_CATCH, true);
+        }
+        RoutineBodyItem::EndCatch { saved_flags } => {
+            if let Some((saved_ctx, use_before, prev_jump)) = catch_ctxs.pop() {
+                restore_routine_cond_scope(tctx, saved_ctx, use_before, saved_flags);
+                tctx.after_jump = prev_jump;
+            }
+        }
+        RoutineBodyItem::Visit(_) => {}
+    }
 }
 
 fn walk_routine_body(
@@ -3450,54 +4079,22 @@ fn walk_routine_body(
 ) -> bool {
     let mut supported = true;
     let mut if_jumps: Vec<TsqlFlowSkip> = Vec::new();
-    let mut catch_ctxs: Vec<(StatementContext, u32)> = Vec::new();
+    let mut if_closed: Vec<bool> = Vec::new();
+    let mut catch_ctxs: Vec<(StatementContext, u32, TsqlFlowSkip)> = Vec::new();
     let mut stack = vec![RoutineBodyItem::Visit(node)];
     while let Some(item) = stack.pop() {
         let cur = match item {
-            RoutineBodyItem::RestoreWhile {
-                saved_ctx,
-                use_before,
-                saved_cond,
-            } => {
-                restore_routine_cond_scope(tctx, saved_ctx, use_before, saved_cond);
-                continue;
-            }
-            RoutineBodyItem::EndIf {
-                saved_ctx,
-                use_before,
-                saved_cond,
-                saved_guard,
-            } => {
-                if let Some(jump_cons) = if_jumps.pop() {
-                    tctx.after_jump = tctx.after_jump.max(jump_cons);
-                }
-                tctx.in_guard_if = saved_guard;
-                restore_routine_cond_scope(tctx, saved_ctx, use_before, saved_cond);
-                continue;
-            }
-            RoutineBodyItem::MidIf {
-                saved_ctx,
-                jump_before,
-                saved_guard,
-            } => {
-                if_jumps.push(tctx.after_jump);
-                *tctx.session.current_context = saved_ctx;
-                tctx.after_jump = jump_before;
-                tctx.in_guard_if = saved_guard;
-                continue;
-            }
-            RoutineBodyItem::BeginCatch => {
-                catch_ctxs.push((tctx.session.current_context.clone(), tctx.saw_use_count));
-                tctx.conditional = true;
-                continue;
-            }
-            RoutineBodyItem::EndCatch { saved_cond } => {
-                if let Some((saved_ctx, use_before)) = catch_ctxs.pop() {
-                    restore_routine_cond_scope(tctx, saved_ctx, use_before, saved_cond);
-                }
-                continue;
-            }
             RoutineBodyItem::Visit(n) => n,
+            other => {
+                apply_routine_control_item(
+                    tctx,
+                    other,
+                    &mut if_jumps,
+                    &mut if_closed,
+                    &mut catch_ctxs,
+                );
+                continue;
+            }
         };
         let un = unwrap_wrapper_node(cur);
         match un.kind() {
@@ -3510,10 +4107,10 @@ fn walk_routine_body(
                     stack.push(RoutineBodyItem::RestoreWhile {
                         saved_ctx: tctx.session.current_context.clone(),
                         use_before: tctx.saw_use_count,
-                        saved_cond: tctx.conditional,
+                        saved_flags: tctx.flags,
                     });
                     stack.push(RoutineBodyItem::Visit(body));
-                    tctx.conditional = true;
+                    tctx.flags.set(TSQL_FLAG_CONDITIONAL, true);
                 } else {
                     supported = false;
                 }
@@ -3532,6 +4129,12 @@ fn walk_routine_body(
                     record_stmt_decl_ctx(tctx);
                     if tctx.effective_skip() == TsqlFlowSkip::Uncertain {
                         tctx.build.mark_all_range_uncertain_unsupported(d0, desc0);
+                    } else if tctx.session.tsql_tx.savepoints_overflowed {
+                        tctx.build.mark_range_uncertain(
+                            d0,
+                            desc0,
+                            UncertaintyReason::TruncatedByLimit,
+                        );
                     }
                 }
                 supported &= ok;
@@ -3539,6 +4142,71 @@ fn walk_routine_body(
         }
     }
     supported
+}
+
+fn observe_tsql_select_var_assigns(tctx: &mut TsqlCtx<'_, '_, '_>, qspec: Node<'_>) {
+    let Some(sel_list) = find_child_kind(qspec, "select_list") else {
+        return;
+    };
+    let has_no_from = !has_direct_child_kind(qspec, "from_clause")
+        && !has_direct_child_kind(qspec, "FROM")
+        && qspec.child_by_field_name("from").is_none();
+    let mut stack = vec![sel_list];
+    let mut tokens: Vec<Node<'_>> = Vec::new();
+    while let Some(cur) = stack.pop() {
+        let mut cursor = cur.walk();
+        for ch in cur.children(&mut cursor) {
+            if matches!(ch.kind(), "comment" | "line_comment") {
+                continue;
+            }
+            if ch.child_count() == 0 {
+                tokens.push(ch);
+            } else {
+                stack.push(ch);
+            }
+        }
+    }
+    tokens.sort_by_key(|n| byte_bounds(*n).0);
+    let mut depth = 0usize;
+    let mut seg_start = 0usize;
+    for idx in 0..=tokens.len() {
+        let is_sep = if idx == tokens.len() {
+            true
+        } else {
+            let rb = AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, tokens[idx]));
+            if rb == b"(" {
+                depth = depth.saturating_add(1);
+                false
+            } else if rb == b")" {
+                depth = depth.saturating_sub(1);
+                false
+            } else {
+                depth == 0 && rb == b","
+            }
+        };
+        if !is_sep {
+            continue;
+        }
+        if idx.saturating_sub(seg_start) >= 3 {
+            let var_tok = tokens[seg_start];
+            let op_tok = tokens[seg_start + 1];
+            if var_tok.kind() == "LOCAL_ID_"
+                && matches!(
+                    AsRef::<[u8]>::as_ref(raw_node_text(tctx.chunk, op_tok)),
+                    b"=" | b"+=" | b"|="
+                )
+            {
+                let seg: Vec<Node<'_>> = tokens
+                    .iter()
+                    .copied()
+                    .skip(seg_start)
+                    .take(idx.saturating_sub(seg_start))
+                    .collect();
+                observe_tsql_var_assign(tctx, var_tok, &seg, 2, has_no_from);
+            }
+        }
+        seg_start = idx + 1;
+    }
 }
 
 fn extract_select_into_table(
@@ -3550,6 +4218,7 @@ fn extract_select_into_table(
     let mut stack = vec![node];
     while let Some(cur) = stack.pop() {
         if cur.kind() == "query_specification" {
+            observe_tsql_select_var_assigns(tctx, cur);
             if let Some(into_node) = nonempty_field(cur, "into")
                 && let Some(name) = try_parse_tsql_object_name(tctx, into_node)
             {
@@ -3856,7 +4525,14 @@ fn extract_alter_add_clause(
     for ch in nodes {
         match ch.kind() {
             "column_definition" => {
-                extract_column_def(tctx, ch, Some(table_name), alter_id, stmt_idx, stmt_span);
+                extract_column_def(
+                    tctx,
+                    ch,
+                    Some(table_name),
+                    ColumnEmitMode::Standalone(alter_id),
+                    stmt_idx,
+                    stmt_span,
+                );
             }
             "table_constraint" => {
                 supported &= extract_table_constraint(tctx, ch, alter_id, stmt_idx, stmt_span);
@@ -4563,14 +5239,16 @@ fn try_parse_embedded_literal_sql(
     let mut local_ctx = tctx.session.current_context.clone();
     let mut local_qi_off = *tctx.session.tsql_quoted_identifier_off;
     let mut local_noexec = *tctx.session.tsql_noexec;
-    let mut local_tx_start = None;
+    let mut local_tx = TsqlTxState::default();
+    let mut local_cond_start = None;
     let mut local_session = ParseSession {
         dialect: tctx.session.dialect,
         current_context: &mut local_ctx,
         current_section: tctx.session.current_section,
         tsql_quoted_identifier_off: &mut local_qi_off,
         tsql_noexec: &mut local_noexec,
-        tsql_tx_start: &mut local_tx_start,
+        tsql_tx: &mut local_tx,
+        tsql_cond_start: &mut local_cond_start,
     };
     let mut child_ctx = TsqlCtx {
         build: tctx.build,
@@ -4580,15 +5258,31 @@ fn try_parse_embedded_literal_sql(
             file_map: &child_map,
             orig_chunk: None,
         },
-        conditional: tctx.conditional,
+        flags: tctx.flags,
         after_jump: tctx.after_jump,
-        in_guard_if: tctx.in_guard_if,
+        batch_cond_start: None,
+        error_vars: Vec::new(),
         scope_idx: tctx.scope_idx,
         dyn_depth: tctx.dyn_depth.saturating_add(1),
         saw_use_count: 0,
         stmt_decl_ctx_state: StmtDeclCtxState::None,
     };
-    walk_embedded_tsql_root(&mut child_ctx, root, outer_stmt_idx, outer_stmt_span)
+    let ok = walk_embedded_tsql_root(&mut child_ctx, root, outer_stmt_idx, outer_stmt_span);
+    let child_batch_cond = child_ctx.batch_cond_start.take();
+    if has_truncating_limit(tctx.build) {
+        for (d0, desc0) in [
+            child_batch_cond,
+            local_tx.outer_start.take(),
+            local_cond_start.take(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            tctx.build
+                .mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+        }
+    }
+    ok
 }
 
 fn walk_embedded_tsql_root(

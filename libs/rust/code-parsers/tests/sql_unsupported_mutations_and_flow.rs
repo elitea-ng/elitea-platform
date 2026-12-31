@@ -647,6 +647,13 @@ BEGIN TRAN\nCREATE TABLE dbo.rolled (Id int)\nROLLBACK\nGO\n";
             decl.placement.conditional, want_cond,
             "q2 conditional mismatch on {tbl}"
         );
+        if op == DeclOp::Create {
+            assert!(
+                !decl.columns.is_empty() && decl.columns.iter().all(|c| c.certainty == want_cert),
+                "q2 {tbl} columns certainty mismatch: {:?}",
+                decl.columns
+            );
+        }
     }
 
     let pg_rb = "BEGIN; ALTER TABLE a.t ADD COLUMN m1 int; ROLLBACK;";
@@ -698,6 +705,26 @@ CREATE TABLE dbo.recovered (Id int)\nGO\n";
         decl_stmt_context(&uncond_res, SqlDeclKind::Table, "recovered").expect("recovered ctx");
     assert_eq!(rec_ctx.database.as_ref().map(seg_text), Some("Main"));
     assert_eq!(rec_ctx.certainty, Certainty::Certain);
+    let uncond_tbl = uncond_res
+        .declarations
+        .iter()
+        .find(|d| {
+            d.kind == SqlDeclKind::Table
+                && d.name
+                    .as_ref()
+                    .is_some_and(|n| seg_text(&n.object).eq_ignore_ascii_case("uncond_noexec"))
+        })
+        .expect("uncond_noexec decl");
+    assert!(
+        !uncond_tbl.columns.is_empty()
+            && uncond_tbl
+                .columns
+                .iter()
+                .all(|c| c.certainty
+                    == Certainty::Uncertain(UncertaintyReason::UnsupportedConstruct)),
+        "uncond_noexec columns certainty mismatch: {:?}",
+        uncond_tbl.columns
+    );
 }
 
 #[test]
