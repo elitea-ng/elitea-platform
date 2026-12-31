@@ -442,15 +442,23 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     'src/routes/_shell/archive.tsx:3 /_shell/archive: Archive is not found',
   ];
   const missingLost = expectedLost.filter((line) => !lostOut.includes(line));
+  // With no base (the nightly run) the same head is a report, and it names the route.
+  const nightly = spawnSync(process.execPath, [join(SCRIPT_DIR, 'theme-gate.mjs'), '--root', join(RATCHET, 'lost-page', 'head')], {
+    encoding: 'utf8',
+  });
+  const nightlyOk =
+    nightly.status === 0 &&
+    ['theme-gate 10-style-ratchet: REPORT', expectedLost[1]].every((line) => nightly.stdout.includes(line));
   record(
     'THEME/10-style-ratchet-lost-page',
     'scripts/theme-gate.mjs check 10, a route whose page is not found (ADR-0062 Amendment 8, item 4)',
     lost.status !== 0 && missingLost.length === 0,
-    greenOk,
+    greenOk && nightlyOk,
   );
   if (missingLost.length > 0) {
     console.error(`\n[style ratchet] lost-page fixture did not print: ${missingLost.join(' | ')}\n${lostOut}`);
   }
+  if (!nightlyOk) console.error(`\n[style ratchet] lost-page with no base is not a report:\n${nightly.stdout}${nightly.stderr}`);
 }
 
 // ── section 6: R-M5 (vitest fixtures booting the REAL src/test/setup.ts) ──
