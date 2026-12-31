@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -49,11 +50,27 @@ type ModelResolutionReader interface {
 	ModelRowResolution(ctx context.Context, projectID objectids.ProjectID, rows []objectids.ConfigurationID) (map[objectids.ConfigurationID]objectids.ConfigurationID, error)
 }
 
-// WithModelResolution marks section=llm items the gateway never uses, with the
-// item that wins their name. Without it (or with a nil reader) no item carries
-// the mark.
+// ModelResolutionDeadline is how long the model list waits for the gateway's
+// answer about the rows it never uses. The list is the read of the model
+// picker, and the mark is an annotation on it, so a gateway that hangs costs the
+// list this much and no more: it is then served unmarked.
+const ModelResolutionDeadline = time.Second
+
+// WithModelResolution marks the items the gateway never uses, with the item
+// that wins their name. Without it (or with a nil reader) no item carries the
+// mark.
 func WithModelResolution(resolution ModelResolutionReader) CurrentModelCatalogOption {
 	return func(handler *currentModelCatalogHandler) { handler.resolution = resolution }
+}
+
+// WithModelResolutionDeadline replaces [ModelResolutionDeadline]. A value that
+// is not positive keeps it. For tests: a production route keeps the default.
+func WithModelResolutionDeadline(deadline time.Duration) CurrentModelCatalogOption {
+	return func(handler *currentModelCatalogHandler) {
+		if deadline > 0 {
+			handler.resolutionDeadline = deadline
+		}
+	}
 }
 
 // CurrentModelCatalogOption configures optional route dependencies.
@@ -122,6 +139,8 @@ type currentModelCatalogHandler struct {
 	publicProjectID objectids.ProjectID
 	prices          ModelPriceReader
 	resolution      ModelResolutionReader
+	// resolutionDeadline bounds the gateway's answer; zero means ModelResolutionDeadline.
+	resolutionDeadline time.Duration
 }
 
 func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +213,13 @@ func (h *currentModelCatalogHandler) applyShadowing(
 	if len(rows) == 0 {
 		return
 	}
-	shadowed, err := h.resolution.ModelRowResolution(r.Context(), projectID, rows)
+	deadline := h.resolutionDeadline
+	if deadline <= 0 {
+		deadline = ModelResolutionDeadline
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), deadline)
+	defer cancel()
+	shadowed, err := h.resolution.ModelRowResolution(ctx, projectID, rows)
 	if err != nil {
 		slog.WarnContext(r.Context(), "model catalog resolution read failed; serving unmarked",
 			"project_id", projectID, "error", err)

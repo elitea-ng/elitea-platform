@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
@@ -146,5 +147,58 @@ func TestCurrentModelCatalogMarksAnotherSectionToo(t *testing.T) {
 	}
 	if _, marked := items[1]["shadowed_by"]; !marked {
 		t.Fatalf("an embedding item the gateway never uses is not marked: %v", items[1])
+	}
+}
+
+// hangingResolution is a gateway that never answers: it returns when the
+// context it was given ends, as a gRPC call does.
+type hangingResolution struct{ sawDeadline bool }
+
+func (h *hangingResolution) ModelRowResolution(ctx context.Context, _ objectids.ProjectID, _ []objectids.ConfigurationID) (map[objectids.ConfigurationID]objectids.ConfigurationID, error) {
+	_, h.sawDeadline = ctx.Deadline()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// The list is the read of the model picker. A gateway that does not answer
+// costs it the deadline and no more, and the items are served unmarked.
+func TestCurrentModelCatalogDoesNotWaitLongerThanItsDeadlineForTheGateway(t *testing.T) {
+	hanging := &hangingResolution{}
+	route := shadowingRoute(t, twoRowsOfOneName(),
+		handler.WithModelResolution(hanging), handler.WithModelResolutionDeadline(50*time.Millisecond))
+	started := time.Now()
+	code, items := getCatalog(t, route, adminCaller, "")
+	elapsed := time.Since(started)
+	if code != http.StatusOK || len(items) != 3 {
+		t.Fatalf("status=%d items=%v", code, items)
+	}
+	if !hanging.sawDeadline {
+		t.Fatal("the question to the gateway carried no deadline")
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("the list waited %s for a gateway that does not answer", elapsed)
+	}
+	for _, item := range items {
+		if _, marked := item["shadowed_by"]; marked {
+			t.Fatalf("item %v is marked without an answer", item)
+		}
+	}
+}
+
+// With no option of its own the deadline is the stated one: about a second.
+func TestCurrentModelCatalogDefaultDeadlineIsAboutASecond(t *testing.T) {
+	if handler.ModelResolutionDeadline != time.Second {
+		t.Fatalf("ModelResolutionDeadline = %s, want 1s", handler.ModelResolutionDeadline)
+	}
+	hanging := &hangingResolution{}
+	route := shadowingRoute(t, twoRowsOfOneName(), handler.WithModelResolution(hanging))
+	started := time.Now()
+	code, _ := getCatalog(t, route, adminCaller, "")
+	elapsed := time.Since(started)
+	if code != http.StatusOK {
+		t.Fatalf("status=%d", code)
+	}
+	if elapsed < 900*time.Millisecond || elapsed > 3*time.Second {
+		t.Fatalf("the list waited %s, want about one second", elapsed)
 	}
 }
