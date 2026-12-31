@@ -304,6 +304,22 @@ func (e *Enrichment) SetMetered(units int64, unit string, costNanoUSD int64) {
 	e.metered = &MeteredFields{Units: units, Unit: unit, CostNanoUSD: costNanoUSD}
 }
 
+// SetMeteredDuration records how long the provider call of a metered tool
+// operation took, as the worker timed it. The row then carries that time
+// instead of the gateway's own few milliseconds. It does nothing before
+// SetMetered, and a zero or negative duration changes nothing.
+func (e *Enrichment) SetMeteredDuration(duration time.Duration) {
+	if e == nil || duration <= 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.sealed || e.metered == nil {
+		return
+	}
+	e.metered.Duration = duration
+}
+
 // SetImage records the image facts of the request (issue 1969). The handler
 // calls it at admission with the request's size and quality, and again after
 // the bill with the count and the pricing source; the last call wins.
@@ -715,6 +731,10 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 			defer func() {
 				final := enrichment.seal()
 				elapsed := recorder.now().Sub(started)
+				rowDuration := elapsed
+				if final.metered != nil && final.metered.Duration > 0 {
+					rowDuration = final.metered.Duration
+				}
 				recorder.Record(Record{
 					EventID:       enrichment.RowEventID(),
 					TraceID:       traceID,
@@ -724,7 +744,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 					Route:         routePattern(request),
 					Method:        r.Method,
 					Status:        recording.status,
-					Duration:      elapsed,
+					Duration:      rowDuration,
 					Provider:      final.provider,
 					Model:         final.model,
 					Streaming:     final.streaming,

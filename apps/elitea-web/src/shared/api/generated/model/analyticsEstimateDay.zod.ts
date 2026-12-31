@@ -50,7 +50,19 @@ export const AnalyticsEstimateDay = zod.object({
   total_tokens: zod.int(),
   input_cost: zod.number().optional(),
   output_cost: zod.number().optional(),
-  total_cost: zod.number().optional(),
+  total_cost: zod.number().optional().describe("Model cost plus tool_cost."),
+  tool_calls: zod
+    .int()
+    .optional()
+    .describe(
+      "Metered tool operations (web search, page reads, browser time) settled in this scope. They are not model calls, carry no tokens, and are not counted in calls.\n",
+    ),
+  tool_cost: zod
+    .number()
+    .optional()
+    .describe(
+      "What the tool providers billed for tool_calls, an exact decimal. Billed, not estimated, and already part of total_cost. Absent when there was no tool operation.\n",
+    ),
 });
 
 export type AnalyticsEstimateDay = zod.input<typeof AnalyticsEstimateDay>;

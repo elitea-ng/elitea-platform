@@ -616,3 +616,51 @@ func TestMeteredSettleLogsUnitsOnlyForTheFirstSettle(t *testing.T) {
 		t.Fatalf("retried settle metered = %+v, want none", sink.records[1].Metered)
 	}
 }
+
+// A settlement that names the provider's time puts it on the request-log row
+// instead of the gateway's own milliseconds; one that names none, a negative
+// or an absurd one keeps the gateway's time (or the one-hour bound), and the
+// retried settle carries none.
+func TestMeteredSettleLogsTheProviderDuration(t *testing.T) {
+	cases := []struct {
+		name        string
+		send        any
+		wantAtLeast time.Duration
+		wantExact   time.Duration
+	}{
+		{name: "provider time", send: 2500, wantExact: 2500 * time.Millisecond},
+		{name: "absent", send: nil, wantAtLeast: 0},
+		{name: "negative", send: -5, wantAtLeast: 0},
+		{name: "absurd", send: int64(1) << 40, wantExact: time.Hour},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newMeteredHandler(newScopedChecker(allow(), allow()), defaultMeteredPrices())
+			admission := admissionID(t, admit(t, h, "tavily", "web_search"))
+			body := settleBody(admission, uuid.NewString(), "tavily", "web_search", "ok", map[string]any{"credits": 1})
+			if tc.send != nil {
+				body["duration_ms"] = tc.send
+			}
+			sink := &verdictSink{}
+			recorder := requestlog.New(sink, nil)
+			requestlog.Middleware(recorder)(http.HandlerFunc(h.MeteredSettle)).ServeHTTP(httptest.NewRecorder(),
+				meteredRequest(t, "/llm/v1/metered/settle", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "exec-1", body))
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			recorder.Stop(ctx)
+			h.DrainBilling()
+			sink.mu.Lock()
+			defer sink.mu.Unlock()
+			if len(sink.records) != 1 {
+				t.Fatalf("records = %d, want 1", len(sink.records))
+			}
+			got := sink.records[0].Duration
+			if tc.wantExact != 0 && got != tc.wantExact {
+				t.Fatalf("duration = %s, want %s", got, tc.wantExact)
+			}
+			if tc.wantExact == 0 && got >= time.Second {
+				t.Fatalf("duration = %s, want the gateway's own few milliseconds", got)
+			}
+		})
+	}
+}

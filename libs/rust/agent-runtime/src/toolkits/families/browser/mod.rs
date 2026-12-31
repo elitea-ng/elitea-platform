@@ -390,6 +390,7 @@ pub(crate) async fn run_call(
     };
     let started = std::time::Instant::now();
     let answer = host.session.call(call_id, spec.name, arguments).await;
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     // Only time on a running session's engine is charged. A refusal before
     // the engine (no egress, a refused grant or argument, the supervisor's
     // capacity, an ended session) settles 0 seconds and counts nothing
@@ -423,6 +424,7 @@ pub(crate) async fn run_call(
             units: Units::seconds(seconds),
             outcome,
             failure,
+            duration_ms: Some(duration_ms),
             audit: AuditTarget {
                 tool: spec.name,
                 target: run.page_host().unwrap_or_default(),
