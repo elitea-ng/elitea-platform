@@ -237,7 +237,9 @@ proxy = [d for d in on if d["kind"] == "Deployment" and d["metadata"]["name"] ==
 assert "elitea-egress-token-signing" not in yaml.safe_dump(proxy)
 
 _, c_off = main_container(off)
-assert not [e for e in c_off.get("env", []) if e["name"].startswith("ELITEA_EGRESS")]
+# ELITEA_EGRESS_IDLE_PER_HOST is the size of the service's own connection pool
+# (#4849); it renders with and without the proxy.
+assert not [e for e in c_off.get("env", []) if e["name"].startswith(("ELITEA_EGRESS_PROXY", "ELITEA_EGRESS_TOKEN"))]
 assert "egress-token-signing-key" not in {m["name"] for m in c_off["volumeMounts"]}
 PY
 then

@@ -136,6 +136,8 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 		switch {
 		case errors.Is(err, configurationapp.ErrInvalidCurrentModelCatalogRequest):
 			writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid model catalog request")
+		case answerAbandonedRead(r.Context(), w, err):
+			// The caller left before the catalogue was read: not a failure.
 		default:
 			// Logged for the same reason as the configuration read (#293): the
 			// generic body is deliberate, discarding the cause is not. This

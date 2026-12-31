@@ -54,6 +54,17 @@ spec:
               {{- range .Values.main.ingress.stripIdentityHeaders }}
               - {{ . | quote }}
               {{- end }}
+      {{- with .Values.main.ingress.gateway.timeouts }}
+      {{- if or .request .backendRequest }}
+      timeouts:
+        {{- with .request }}
+        request: {{ . | quote }}
+        {{- end }}
+        {{- with .backendRequest }}
+        backendRequest: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      {{- end }}
       backendRefs:
         - name: {{ include "elitea-main.fullname" . }}
           port: {{ .Values.main.service.port }}

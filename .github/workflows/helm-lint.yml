@@ -175,6 +175,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-main-pod-labels.sh
 
+      # ADR-0075 / ADR-0076: the HPA's scale-down window, GOMEMLIMIT from a
+      # percent of the memory limit, and the other elitea-main performance
+      # settings of the chart.
+      - name: elitea-main performance settings render as written
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-main-perf.sh
+
       # ADR-0059 R2.6a (#2520): a sealed break-glass credential is issued in
       # the workload and printed once. The chart never creates one, runs no
       # Job that issues one, and stores none in a Secret.
@@ -213,10 +220,16 @@ jobs:
       # One edge route (#1359 P3): the Ingress / HTTPRoute is a single `/` rule
       # to elitea-main, with no RegularExpression and nothing naming elitea-web;
       # ELITEA_WEB_UPSTREAM names the web Service; the startup and readiness
-      # probes are the loopback -healthcheck the edge needs.
+      # probes are httpGets on elitea-main's admin port.
       - name: The chart edge is one route to elitea-main
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-edge-route.sh
+
+      # Long responses at the edge (#4856): streamAnnotations on the Ingress,
+      # timeouts on the HTTPRoute, nothing rendered by default.
+      - name: Long-response settings at the edge
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-edge-long-responses.sh
 
       # The GKE Ingress companions (main.ingress.gke): NEG + BackendConfig
       # (stream-safe timeout, /healthz check, optional Cloud Armor) on the

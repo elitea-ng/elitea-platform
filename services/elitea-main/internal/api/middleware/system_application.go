@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -98,12 +99,10 @@ func RefuseSystemApplications(root chi.Routes, checker SystemApplicationChecker,
 				next.ServeHTTP(w, r)
 				return
 			}
-			routePath := r.URL.RawPath
-			if routePath == "" {
-				routePath = r.URL.Path
-			}
-			rctx := chi.NewRouteContext()
-			if !root.Match(rctx, r.Method, routePath) {
+			// The same lookup the administration gates make
+			// (internal/reqscope): one per request.
+			matched, rctx := reqscope.FindRoute(root, r)
+			if matched == "" {
 				next.ServeHTTP(w, r)
 				return
 			}

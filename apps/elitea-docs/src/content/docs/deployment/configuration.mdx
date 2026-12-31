@@ -490,7 +490,9 @@ elitea-main is the single public edge. It applies these response rules on every 
 - **HSTS.** When `global.publicUrl` (`DEPLOYMENT_URL`) is `https`, every response carries `Strict-Transport-Security: max-age=63072000; includeSubDomains`: the API, the `/` redirect and the web pages it relays. A plain-HTTP origin (a local stack) gets no HSTS. If a TLS-terminating proxy or load balancer sits in front of elitea-main, it must pass the header through, not strip it. Because of `includeSubDomains`, every subdomain of the public host must also serve HTTPS.
 - **No software version.** The web image sends no nginx version (`server_tokens off`), and elitea-main drops the `Server` and `X-Powered-By` headers from every answer it relays from the web container.
 - **The API reference page** (`/api/docs`) runs only its served script (`/api/docs/app.js`). Its policy allows no inline script.
-- **Readiness is container-local.** `/readyz` and `/startupz` name each dependency's state, so they answer only a probe inside the container: a loopback caller with no `Forwarded`, `X-Forwarded-For` or `X-Real-IP` header. Every other caller gets `404`, with or without the web edge (`web.enabled`). The chart's probes run `elitea-main -healthcheck <path>` inside the container, and the compose healthchecks do the same. An external monitor uses `/healthz`, which stays public and answers `{"status":"ok"}`.
+- **JSON answers are compressed from 1 KiB.** A caller that sends `Accept-Encoding: gzip` gets a JSON answer of 1 KiB or more as gzip (level 1) and a smaller one as it is; every such answer carries `Vary: Accept-Encoding`. Event streams and byte-range answers are never compressed or held back.
+- **A read the caller abandoned is no failure.** When a browser tab closes or a page is left while the model catalogue or a configuration is read, elitea-main answers `499` with no body and logs at debug level. A real failure, a database error for example, stays a `500` logged as an error. The outbound HTTP of elitea-main keeps `ELITEA_EGRESS_IDLE_PER_HOST` (default 32) idle connections per destination host.
+- **Readiness is container-local.** `/readyz` and `/startupz` name each dependency's state, so they answer only a probe inside the container: a loopback caller with no `Forwarded`, `X-Forwarded-For` or `X-Real-IP` header. Every other caller gets `404`, with or without the web edge (`web.enabled`). The compose healthchecks run `elitea-main -healthcheck <path>` inside the container. The chart's startup and readiness probes call a second, small listener instead (`main.admin.port`, `ELITEA_ADMIN_ADDR`, default `8081`): it is on no Service and no Ingress, answers `/healthz`, `/readyz` and `/startupz` with `200` or `503` and a fixed body that names no dependency, and the NetworkPolicy admits `networkPolicies.probeFrom` to it. Set `ELITEA_ADMIN_ADDR=off` to run without it. An external monitor or a load balancer health check uses the public `/healthz` on port 8080, which answers `{"status":"ok"}`; the check of an installation is that installation's own setting.
 
 ## Observability
 
@@ -767,6 +769,16 @@ elitea-main, the scheduler, the LLM gateway and the worker export the statistics
 | `db_pool_canceled_acquires_total` | counter | Acquires canceled while they waited. |
 
 The only label is `pool`, a fixed name: `main` and `runtime_<role>` (one per runtime pool, for example `runtime_sse_replay`) in elitea-main, `scheduler`, `gateway`, and `agentstate` in the worker. The worker exports only `db_pool_total_connections` and `db_pool_idle_connections`; its pool does not count waits. No series names the connection string, the database role, the database or the host.
+
+### Browser edge metrics
+
+When elitea-main relays the web app (`web.enabled` is true, or `ELITEA_WEB_UPSTREAM` is set), it counts the requests it could not relay to the web container.
+
+| Series | Type | Meaning |
+|---|---|---|
+| `elitea_webedge_upstream_errors_total` | counter | Browser requests answered `502` because the web container did not answer. |
+
+The labels are `path_class` (`assets`, `docs` or `app`) and `reason` (`unreachable`, `timeout` or `client_gone`, a visitor who left before the answer). No label carries a path, a query string or a person. A steady `timeout` or `unreachable` rate means the web pods are not ready or are overloaded. The edge keeps `ELITEA_WEBEDGE_IDLE_PER_HOST` (chart value `main.webEdgeIdlePerHost`, default 256) idle connections to the web container, waits at most 15 seconds for its answer headers, and relays its files as they are, including their compression.
 
 ### PodMonitors and the monitoring switch
 

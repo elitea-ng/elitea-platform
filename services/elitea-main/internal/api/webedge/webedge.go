@@ -109,6 +109,14 @@ func ParseUpstream(raw string) (*url.URL, error) {
 
 // RoutesToWeb answers whether the edge sends path to the web container.
 func RoutesToWeb(path string) bool {
+	// The built files are most of the edge's traffic: answer them before the
+	// MCP expression runs. The MCP rule still comes first for the one address
+	// it already took, the MCP server of a project named "assets"
+	// (/app/assets/mcp and below it); every other path under /app/assets/
+	// takes the short way.
+	if strings.HasPrefix(path, "/app/assets/") && path != "/app/assets/mcp" && !strings.HasPrefix(path, "/app/assets/mcp/") {
+		return true
+	}
 	if MCPPath.MatchString(path) {
 		return false
 	}
@@ -142,10 +150,10 @@ func Middleware(upstream *url.URL) func(http.Handler) http.Handler {
 			request.Out.Host = request.In.Host
 			request.SetXForwarded()
 		},
+		Transport:      newTransport(),
+		BufferPool:     newBufferPool(),
 		ModifyResponse: dropUpstreamOnlyHeaders,
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			http.Error(w, "web upstream unavailable", http.StatusBadGateway)
-		},
+		ErrorHandler:   upstreamError,
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

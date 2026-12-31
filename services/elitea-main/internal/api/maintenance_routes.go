@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 )
 
 // administrationGatedRoutes answers the maintenance gate's question for a
@@ -49,12 +50,7 @@ func (a *administrationGatedRoutes) decides(req *http.Request) bool {
 	if a == nil || a.routes == nil {
 		return false
 	}
-	path := req.URL.RawPath
-	if path == "" {
-		path = req.URL.Path
-	}
-	rctx := chi.NewRouteContext()
-	pattern := a.routes.Find(rctx, req.Method, path)
+	pattern, _ := reqscope.FindRoute(a.routes, req)
 	if pattern == "" {
 		return false
 	}

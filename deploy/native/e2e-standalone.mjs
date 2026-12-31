@@ -74,6 +74,7 @@ export const NATIVE_ONLY_ENV = {
   },
   "elitea-main": {
     ELITEA_HTTP_ADDRESS: "the bind: the image listens on :8080 (cmd/elitea-main/http_address.go); natively 127.0.0.1:E2E_PORT, where compose published it",
+    ELITEA_ADMIN_ADDR: "the probes' bind: the image listens on :8081 (cmd/elitea-main/admin_listener.go); natively main's own address, because the scheduler holds 8081 on its own",
   },
   "elitea-web": {
     ELITEA_WEB_CONFIG_JS: "where docker-entrypoint.sh writes config.js (the image's path is /usr/share/nginx/html, root-owned)",
@@ -368,6 +369,7 @@ export default function table(ctx) {
           // The test-only key platform-material generates (issue 3640): see the compose file.
           ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE: path.join(platform, "security-signals-hmac-key.json"),
           ELITEA_HTTP_ADDRESS: `${ip("elitea-main")}:${e2ePort}`,
+          ELITEA_ADMIN_ADDR: `${ip("elitea-main")}:8081`,
         },
         dependsOn: [
           { name: "platform-material", condition: "completed" },
