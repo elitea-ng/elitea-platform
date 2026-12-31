@@ -1,0 +1,101 @@
+name: CI — Mock LLM capacity
+
+# The capacity check of the mock model's LOAD MODE (ADR-0074 S0a): 1,200 chat
+# streams held at once, first against ONE mock process and then against several
+# replicas, with the CPU and memory of every process. The mock is Python with a
+# thread per connection, so one process is expected NOT to hold 1,200 streams at
+# the promised rate; the numbers say how many replicas a load profile needs
+# (apps/elitea-docs/src/content/docs/development/load-test.mdx). They are a
+# measurement, not a gate: the job fails only when the check did not run or a
+# stream failed in the replicated run.
+#
+# Started by hand. Nothing here runs on a pull request or on a merge
+# (scripts/ci/check-no-push-triggers.mjs).
+
+on:
+  workflow_dispatch:
+    inputs:
+      streams:
+        description: "Streams held at once"
+        default: "1200"
+      replicas:
+        description: "Mock processes in the replicated run"
+        default: "5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-mock-llm-capacity-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  capacity:
+    name: Mock LLM capacity
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
+      - uses: actions/setup-python@v7
+        with:
+          # The mock's image is python:3.12-slim (deploy/mock-llm/Containerfile).
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Hold the streams
+        shell: bash
+        env:
+          STREAMS: ${{ inputs.streams }}
+          REPLICAS: ${{ inputs.replicas }}
+        working-directory: deploy/mock-llm
+        run: |
+          set -euo pipefail
+          case "$STREAMS$REPLICAS" in *[!0-9]*) echo "::error::streams and replicas are whole numbers"; exit 2;; esac
+          ulimit -n 65536 || true
+          export MOCK_LLM_LOAD=1
+          pids=(); urls=()
+          cleanup() { kill "${pids[@]}" 2>/dev/null || true; }
+          trap cleanup EXIT
+          start() {  # start <count> <first port>
+            pids=(); urls=()
+            for i in $(seq 0 $(($1 - 1))); do
+              MOCK_LLM_PORT=$(($2 + i)) MOCK_LLM_HOST=127.0.0.1 python3 server.py >/dev/null 2>&1 &
+              pids+=("$!"); urls+=("http://127.0.0.1:$(($2 + i))")
+            done
+            for url in "${urls[@]}"; do
+              for _ in $(seq 50); do curl -fsS "$url/healthz" >/dev/null 2>&1 && break; sleep 0.2; done
+              curl -fsS "$url/healthz" >/dev/null
+            done
+          }
+          join() { local IFS=,; echo "$*"; }
+          start 1 18090
+          node capacity-check.mjs --url "$(join "${urls[@]}")" --pid "$(join "${pids[@]}")" --streams "$STREAMS" --out "$RUNNER_TEMP/capacity-1.json" || true
+          cleanup
+          start "$REPLICAS" 18100
+          node capacity-check.mjs --url "$(join "${urls[@]}")" --pid "$(join "${pids[@]}")" --streams "$STREAMS" --out "$RUNNER_TEMP/capacity-n.json"
+          cleanup
+          node --input-type=module -e '
+            import { readFileSync, appendFileSync } from "node:fs";
+            const one = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/capacity-1.json", "utf8"));
+            const many = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/capacity-n.json", "utf8"));
+            const row = (r) => `| ${r.replicas} | ${r.ended}/${r.streams} | ${r.server.peakOpenStreams} | ${r.streamRate.medianTokensPerSecond} | ${r.streamRate.p5TokensPerSecond} | ${r.streamRate.shareAtLeast90Percent} | ${Math.max(...r.processes.map((p) => p.cpuPercentMax))} | ${Math.max(...r.processes.map((p) => p.rssMiBMax))} |`;
+            const out = ["## Mock LLM capacity", "", `Promised: ${one.promised.tokensPerSecond} tokens per second for ${one.promised.turnSeconds} s per stream.`, "",
+              "| Processes | Streams ended | Peak open | Median tokens/s | p5 tokens/s | Share at 90% of rate | CPU % (busiest process) | Memory MiB (largest) |",
+              "|---|---|---|---|---|---|---|---|", row(one), row(many), ""].join("\n");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\n");
+            console.log(out);
+          '
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mock-llm-capacity
+          path: |
+            ${{ runner.temp }}/capacity-1.json
+            ${{ runner.temp }}/capacity-n.json
+          if-no-files-found: error
+          retention-days: 30
