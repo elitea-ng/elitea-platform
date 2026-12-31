@@ -1152,7 +1152,8 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 772 -> 785 (issue 3920, 2026-12-27): the 13 operations of project backup and restore, and 785 -> 788 with
 // listRestoredRuns and the two others. The screens come with a later change, so MANIFEST_ENTRY_COUNT is unchanged.
 // 788 -> 792 (issue 3831): the three console assistant panel routes and getAdminEmailSettings.
-const GENERATED_OPERATION_COUNT = 793;
+// 793 -> 795 (contract 2.7): getProjectChatDiscovery and setProjectChatDiscovery. MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 795;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

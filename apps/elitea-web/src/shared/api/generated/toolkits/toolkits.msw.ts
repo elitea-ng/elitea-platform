@@ -1060,6 +1060,20 @@ export const getGetRuntimeCapabilitiesResponseMock = (
     },
     undefined,
   ]),
+  chat_discovery: faker.helpers.arrayElement([
+    {
+      available: faker.datatype.boolean(),
+      reason: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          "platform_forbidden",
+          "project_off",
+          "nothing_to_find",
+        ] as const),
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   allow_project_own_llms: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
