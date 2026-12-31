@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Конфигурация",
   "pages.toolkits.editToolkit.copyLink": "Копировать ссылку",
   "pages.toolkits.editToolkit.copyLinkCopied": "Скопировано!",
+  "pages.toolkits.editToolkit.exportFailed": "Не удалось экспортировать набор инструментов.",
   "pages.toolkits.editToolkit.indexesTab": "Индексы",
   "pages.toolkits.editToolkit.save": "Сохранить",
   "pages.toolkits.editToolkit.title": "Изменить набор инструментов",
@@ -12365,5 +12366,6 @@
   "shared.apiError.refused": "Сервер отклонил запрос ({{status}}). Повторите попытку или обратитесь в поддержку, если ошибка повторяется.",
   "features.agentLifecycle.error.forkForbidden": "Вы не можете создавать в выбранном проекте. Попросите у администратора проекта право на создание или выберите другой проект.",
   "features.agentLifecycle.fork.checking": "Проверяем, в каких проектах вы можете создавать.",
-  "features.agentLifecycle.fork.noProjects": "Вы не можете создавать ни в одном другом проекте, поэтому копировать некуда."
+  "features.agentLifecycle.fork.noProjects": "Вы не можете создавать ни в одном другом проекте, поэтому копировать некуда.",
+  "features.agentLifecycle.fork.skillFiles": "Копия содержит инструкции, теги, front matter и параметры запуска этой версии. Файлы пакета не копируются: чтобы перенести их, экспортируйте навык и импортируйте его."
 }

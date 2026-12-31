@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "التكوين",
   "pages.toolkits.editToolkit.copyLink": "نسخ الرابط",
   "pages.toolkits.editToolkit.copyLinkCopied": "تم النسخ!",
+  "pages.toolkits.editToolkit.exportFailed": "تعذّر تصدير مجموعة الأدوات.",
   "pages.toolkits.editToolkit.indexesTab": "الفهارس",
   "pages.toolkits.editToolkit.save": "حفظ",
   "pages.toolkits.editToolkit.title": "تعديل مجموعة الأدوات",
@@ -12365,5 +12366,6 @@
   "shared.apiError.refused": "رفض الخادم الطلب ({{status}}). حاول مرة أخرى، أو تواصل مع الدعم إذا استمر الخطأ.",
   "features.agentLifecycle.error.forkForbidden": "لا يمكنك الإنشاء في المشروع المختار. اطلب صلاحية الإنشاء من أحد مسؤولي المشروع، أو اختر مشروعًا آخر.",
   "features.agentLifecycle.fork.checking": "جارٍ التحقق من المشاريع التي يمكنك الإنشاء فيها.",
-  "features.agentLifecycle.fork.noProjects": "لا يمكنك الإنشاء في أي مشروع آخر، لذلك لا يوجد مكان للنسخ إليه."
+  "features.agentLifecycle.fork.noProjects": "لا يمكنك الإنشاء في أي مشروع آخر، لذلك لا يوجد مكان للنسخ إليه.",
+  "features.agentLifecycle.fork.skillFiles": "تحتوي النسخة على التعليمات والوسوم والبيانات الأولية وإعدادات التشغيل لهذا الإصدار. لا تُنسخ ملفات الحزمة: صدّر المهارة ثم استوردها لنقلها."
 }

@@ -1405,6 +1405,9 @@ pub(crate) struct AgentEventProjector {
     /// stopped at its step limit under an unattended grant is
     /// `RunEnd::StepLimit` (`close_for_step_limit`).
     run_end: RunEnd,
+    /// #4929: the run's last permitted step was an answer without tools. The
+    /// final `full_message` then carries `step_limit_answered: true`.
+    step_limit_answered: bool,
     /// ADR-0050 decision 9b2: an idle compaction emits no `agent_start` and
     /// completes with an empty result.
     idle_compaction: bool,
@@ -1587,6 +1590,7 @@ impl AgentEventProjector {
             run_steps: None,
             grounding: None,
             run_end: RunEnd::Ordinary,
+            step_limit_answered: false,
             idle_compaction: false,
             tool_notices: None,
         })
@@ -1683,6 +1687,15 @@ impl AgentEventProjector {
     ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
         validate_event_id(&event.id)?;
         validate_invocation_id(&event.invocation_id)?;
+        // #4929: the loop marks a run whose last step was an answer given
+        // without tools. The marker has no content of its own.
+        if event
+            .provider_metadata
+            .contains_key(adk_rust::agent::STEP_LIMIT_ANSWER_KEY)
+        {
+            self.step_limit_answered = true;
+            return Ok(ProjectedAgentEventBatch::new());
+        }
         let has_descendant_container = event
             .provider_metadata
             .contains_key(DESCENDANT_CONTAINER_INVOCATION_KEY);
@@ -4805,6 +4818,12 @@ impl AgentEventProjector {
         Ok(batch)
     }
 
+    /// Whether the run's last step was an answer without tools (#4929).
+    #[cfg(test)]
+    pub(crate) const fn step_limit_answered_for_test(&self) -> bool {
+        self.step_limit_answered
+    }
+
     /// Close a run that stopped at its step limit under an unattended grant
     /// (ADR-0045 decision 4), as `close_for_wrap_up` does. The final
     /// `full_message` then carries `step_limit_reached: true`, and it may
@@ -4975,6 +4994,14 @@ impl AgentEventProjector {
         {
             object.insert(
                 super::unattended::STEP_LIMIT_REACHED_METADATA_KEY.to_owned(),
+                Value::Bool(true),
+            );
+        }
+        if self.step_limit_answered
+            && let Some(object) = full_message_metadata.as_object_mut()
+        {
+            object.insert(
+                elitea_agent_runtime::step_limit::STEP_LIMIT_ANSWERED.to_owned(),
                 Value::Bool(true),
             );
         }

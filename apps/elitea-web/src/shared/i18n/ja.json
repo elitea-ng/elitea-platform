@@ -1915,6 +1915,7 @@
   "pages.toolkits.editToolkit.configurationTab": "構成",
   "pages.toolkits.editToolkit.copyLink": "リンクをコピー",
   "pages.toolkits.editToolkit.copyLinkCopied": "コピーしました!",
+  "pages.toolkits.editToolkit.exportFailed": "ツールキットをエクスポートできませんでした。",
   "pages.toolkits.editToolkit.indexesTab": "インデックス",
   "pages.toolkits.editToolkit.save": "保存",
   "pages.toolkits.editToolkit.title": "ツールキットを編集",
@@ -12365,5 +12366,6 @@
   "shared.apiError.refused": "サーバーがリクエストを拒否しました（{{status}}）。もう一度お試しいただき、解決しない場合はサポートにお問い合わせください。",
   "features.agentLifecycle.error.forkForbidden": "選択したプロジェクトでは作成できません。プロジェクト管理者に作成の権限を依頼するか、別のプロジェクトを選択してください。",
   "features.agentLifecycle.fork.checking": "作成できるプロジェクトを確認しています。",
-  "features.agentLifecycle.fork.noProjects": "ほかに作成できるプロジェクトがないため、コピー先がありません。"
+  "features.agentLifecycle.fork.noProjects": "ほかに作成できるプロジェクトがないため、コピー先がありません。",
+  "features.agentLifecycle.fork.skillFiles": "コピーには、このバージョンの指示、タグ、フロントマター、実行設定が含まれます。パッケージファイルはコピーされません。移すにはスキルをエクスポートしてからインポートしてください。"
 }

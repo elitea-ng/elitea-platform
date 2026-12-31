@@ -2020,6 +2020,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Configuration",
   "pages.toolkits.editToolkit.copyLink": "Copy link",
   "pages.toolkits.editToolkit.copyLinkCopied": "Copied!",
+  "pages.toolkits.editToolkit.exportFailed": "The toolkit could not be exported.",
   "pages.toolkits.editToolkit.indexesTab": "Indexes",
   "pages.toolkits.editToolkit.save": "Save",
   "pages.toolkits.editToolkit.saveWarnedByCredential": "The selected credential did not pass its connection check. You can still save this toolkit.",
@@ -12365,5 +12366,6 @@
   "features.agents.internalTools.webSearchNotAllowed": "Web search is not allowed in this project",
   "features.agentLifecycle.error.forkForbidden": "You cannot create in the chosen project. Ask a project admin for the permission to create, or choose another project.",
   "features.agentLifecycle.fork.checking": "Checking the projects where you can create.",
-  "features.agentLifecycle.fork.noProjects": "You cannot create in any other project, so there is nowhere to copy to."
+  "features.agentLifecycle.fork.noProjects": "You cannot create in any other project, so there is nowhere to copy to.",
+  "features.agentLifecycle.fork.skillFiles": "The copy holds the instructions, the tags, the front matter and the run settings of this version. Package files are not copied: export the skill and import it to move them."
 }
