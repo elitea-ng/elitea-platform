@@ -104,7 +104,7 @@ func TestTheShippedWiringRefusesOnWithoutARoot(t *testing.T) {
 // keysDB answers the census of the start check with one project key.
 type keysDB struct{ noKeysDB }
 
-type keysRow struct{ noKeysRow }
+type keysRow struct{}
 
 func (keysRow) Scan(dest ...any) error {
 	if len(dest) == 3 {
