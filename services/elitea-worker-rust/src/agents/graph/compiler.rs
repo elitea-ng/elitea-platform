@@ -3566,6 +3566,7 @@ impl PipelineDefinition {
                 .ok_or(PipelineConfigurationError::Invalid(
                     "the frozen DB action rule carries an invalid binding digest",
                 ))?;
+        let target = crate::agents::sensitive_tools::database_target_text(&rule);
         let admitted_settings = self.settings.get(node.id());
         let policy = match admitted_settings {
             Some(admitted) => admitted.settings.to_recovery_policy().map_err(|_| {
@@ -3608,7 +3609,7 @@ impl PipelineDefinition {
         }
         let question = FloorQuestion::of(
             runtimes.tool_policy(),
-            FloorSubject::Db(node.clone()),
+            FloorSubject::Db(node.clone(), target),
             &self.state,
             admitted_settings,
         );

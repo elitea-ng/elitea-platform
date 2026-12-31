@@ -65,6 +65,13 @@ impl Node for CountingNode {
     }
 }
 
+fn db_subject(target: &str) -> FloorSubject {
+    FloorSubject::Db(
+        DbActionNodeDefinition::from_yaml(DB).expect("db node"),
+        target.to_owned(),
+    )
+}
+
 fn subjects() -> [(FloorSubject, &'static str); 3] {
     [
         (
@@ -75,10 +82,7 @@ fn subjects() -> [(FloorSubject, &'static str); 3] {
             FloorSubject::Http(HttpActionNodeDefinition::from_yaml(HTTP).expect("http node")),
             "external_send",
         ),
-        (
-            FloorSubject::Db(DbActionNodeDefinition::from_yaml(DB).expect("db node")),
-            "write",
-        ),
+        (db_subject("postgres: warehouse"), "write"),
     ]
 }
 
@@ -189,6 +193,25 @@ async fn an_approval_is_for_the_inputs_it_showed() {
             .is_err()
     );
     assert_eq!(*runs.lock().expect("runs"), 0);
+}
+
+/// The card of a `db` node names the database, and the answer is for that
+/// database. The other nodes name no destination.
+#[tokio::test]
+async fn a_database_card_names_where_the_statements_go() {
+    let policy = floored_policy(RiskTier::Low);
+    for (subject, category) in subjects() {
+        let (node, _) = gate(Some(&policy), subject);
+        let data = question(node.execute(&context("a", None)).await.expect("asks"));
+        let target = (category == "write").then_some("postgres: warehouse");
+        assert_eq!(data["resolved_target"].as_str(), target, "{category}");
+        if target.is_some() {
+            let (other, runs) = gate(Some(&policy), db_subject("postgres: billing"));
+            let approved = context("a", Some(answer(&data, "approve", "")));
+            assert!(other.execute(&approved).await.is_err());
+            assert_eq!(*runs.lock().expect("runs"), 0);
+        }
+    }
 }
 
 #[tokio::test]

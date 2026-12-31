@@ -8,7 +8,7 @@
 //!
 //! The decision binds the exact visit: the node's definition, the step, and
 //! every input the node reads. The card shows a shortened copy of the inputs;
-//! the digest covers them whole.
+//! the digest covers them whole, and the database a `db` node goes to.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -43,7 +43,8 @@ const INPUT_DIGEST_DOMAIN: &[u8] = b"elitea.graph.floor-gate.input.v1\0";
 pub(super) enum FloorSubject {
     Code(CodeNodeDefinition),
     Http(HttpActionNodeDefinition),
-    Db(DbActionNodeDefinition),
+    /// The node, and the database its frozen rule goes to.
+    Db(DbActionNodeDefinition, String),
 }
 
 impl FloorSubject {
@@ -51,7 +52,7 @@ impl FloorSubject {
         match self {
             Self::Code(_) => "code",
             Self::Http(_) => "http",
-            Self::Db(_) => "db",
+            Self::Db(..) => "db",
         }
     }
 
@@ -59,7 +60,7 @@ impl FloorSubject {
         match self {
             Self::Code(node) => node.id(),
             Self::Http(node) => node.id(),
-            Self::Db(node) => node.id(),
+            Self::Db(node, _) => node.id(),
         }
     }
 
@@ -67,7 +68,7 @@ impl FloorSubject {
         match self {
             Self::Code(node) => node.input_keys(),
             Self::Http(node) => node.input_keys(),
-            Self::Db(node) => node.input_keys(),
+            Self::Db(node, _) => node.input_keys(),
         }
     }
 
@@ -75,7 +76,17 @@ impl FloorSubject {
         match self {
             Self::Code(node) => node.validated_digest(),
             Self::Http(node) => node.config_digest(),
-            Self::Db(node) => node.config_digest(),
+            Self::Db(node, _) => node.config_digest(),
+        }
+    }
+
+    /// Where the node goes, for the card. An `http` node names no
+    /// destination: Main holds the rule of its operation and sends the worker
+    /// the name of the rule only.
+    fn target(&self) -> Option<String> {
+        match self {
+            Self::Db(_, target) => Some(target.clone()),
+            Self::Code(_) | Self::Http(_) => None,
         }
     }
 
@@ -109,7 +120,8 @@ impl FloorSubject {
                     Value::String(shortened(node.operation(), MAX_SHOWN_VALUE_BYTES)),
                 );
             }
-            Self::Db(node) => {
+            Self::Db(node, target) => {
+                bound.extend_from_slice(target.as_bytes());
                 shown.insert(
                     "operation".to_owned(),
                     Value::String(shortened(node.operation(), MAX_SHOWN_VALUE_BYTES)),
@@ -202,7 +214,7 @@ impl FloorQuestion {
             call_id: &call_id,
             argument_digest: &argument_digest,
             shown: &Value::Object(shown),
-            target: None,
+            target: self.subject.target(),
             policy: &self.policy,
         }
         .decide(context)

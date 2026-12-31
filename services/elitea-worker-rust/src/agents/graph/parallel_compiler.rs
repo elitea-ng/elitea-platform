@@ -2189,6 +2189,7 @@ impl CompilerParallelBranches {
         let binding_digest_bytes = rule.binding_digest_bytes().ok_or_else(|| {
             unavailable("the frozen DB action rule carries an invalid binding digest")
         })?;
+        let target = crate::agents::sensitive_tools::database_target_text(&rule);
         let ordinal = u32::try_from(execution.branch_ordinal())
             .map_err(|_| unavailable("the DB child ordinal is out of bounds"))?;
         let item_count = u32::try_from(execution.family_size())
@@ -2230,7 +2231,7 @@ impl CompilerParallelBranches {
         let schema = Self::db_child_schema(child, admitted);
         let question = FloorQuestion::of(
             self.tool_policy.as_ref(),
-            FloorSubject::Db(definition.clone()),
+            FloorSubject::Db(definition.clone(), target),
             &child.types,
             admitted,
         );

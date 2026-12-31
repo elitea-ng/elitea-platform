@@ -850,6 +850,8 @@ In a pipeline, the type of the node decides:
 | Map, Parallel | Each member and branch by its own row, with one card for each question |
 | HITL, Aggregate, Decision, Printer, Router, Split out, State modifier | No |
 
+The card before a Code, HTTP or Database node shows what the node does and its inputs. A Database node also shows the type and the name of the database. An HTTP node shows the name of its operation, not the address: the [action rule](/menus/settings/project-settings#action-rules) of that name holds the address.
+
 An approval is for one call with the inputs it shows. The next call asks again. A saved approval of an unattended run does not answer for the person, whichever rule the card names. When a call is declined, it does not run.
 
 #### Limits

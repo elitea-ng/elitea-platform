@@ -1027,6 +1027,17 @@ pub(crate) fn resolved_target_text(
     Some(format!("{}: {target}", policy.toolkit_type()))
 }
 
+/// The database a `db` node goes to, in the form of [`resolved_target_text`],
+/// for example `postgres: warehouse`. The host is not named: it is part of
+/// the credential, which no card, log or error shows.
+#[must_use]
+pub(crate) fn database_target_text(
+    rule: &elitea_agent_runtime::graph::db_action::DbActionFrozenRuleV1,
+) -> String {
+    // The snapshot admits a short name of letters, digits, `_`, `-` and `$`.
+    format!("{}: {}", rule.dialect().as_str(), rule.database_name())
+}
+
 /// Whether a target is text a person can read as it is written: no control
 /// character, no line or paragraph separator, and no format character that
 /// reorders or hides text (bidirectional marks and overrides, zero-width
