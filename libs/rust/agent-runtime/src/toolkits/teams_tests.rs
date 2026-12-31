@@ -602,7 +602,7 @@ async fn a_message_that_is_too_long_is_not_sent() {
     let error = refusal(&graph, "send_chat_message", arguments).await;
     assert_eq!(error.category, ErrorCategory::InvalidInput);
     assert!(error.message.contains("too long"), "{error}");
-    assert!(graph.calls().is_empty());
+    assert_eq!(graph.calls(), [] as [String; 0]);
 }
 
 #[tokio::test]

@@ -86,7 +86,7 @@ Message text is returned as plain text. Pictures and files are listed by name, n
 
 ## Sign-in and where it works
 
-- A sign-in lasts about **an hour** today. After that, sign in again in the credential.
+- A sign-in lasts about **an hour** today. After that, sign in again: in the credential, or [from the chat](/integrations/third-party-integrations/microsoft-sign-in#sign-in-from-a-chat) when a run asks for it.
 - **Scheduled and unattended runs cannot use this toolkit yet**, because nobody is there to sign in.
 - The sign-in happens in the web app and stays in that browser. The desktop and mobile apps list the toolkit and the credential, but a run that starts there has no sign-in to use yet.
 
@@ -94,7 +94,7 @@ Message text is returned as plain text. Pictures and files are listed by name, n
 
 | Message | What to do |
 |---|---|
-| Sign-in is required | Open the credential, select **Sign in again**, then repeat the request. |
+| Toolkit Authorization Required | Select **Authorize** in the chat and sign in. The run goes on. |
 | A permission is missing | Tick the named permission in the credential, save, and sign in again. If it needs an administrator, ask for consent first. |
 | A team, channel or chat is not found | Use **List teams**, **List channels** or **List chats** to find the name or the ID. |
 | The ID is a channel, not a chat (or the reverse) | Channel IDs end in `@thread.tacv2`. Use the channel tool for those. |

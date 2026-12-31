@@ -1173,8 +1173,9 @@ fn checked_thread(id: String) -> Result<String, Failure> {
     }
 }
 
+/// A chat ID has an `@` too, and a `:` that no email here has.
 fn is_email(text: &str) -> bool {
-    text.contains('@') && !text.contains(char::is_whitespace)
+    is_address(text) && !text.contains(':')
 }
 
 fn each(list: Option<&Value>) -> &[Value] {
