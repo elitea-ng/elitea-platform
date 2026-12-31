@@ -16,8 +16,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/api/openapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/generated"
 )
 
 var specPlaceholder = regexp.MustCompile(`\{[^}]+\}`)
@@ -73,7 +73,7 @@ func documentsReasonRequired(spec *openapi3.T, op *openapi3.Operation) bool {
 }
 
 func TestTheSpecDocumentsTheReasonOnEveryMarkedOperation(t *testing.T) {
-	spec, err := generated.GetSpec()
+	spec, err := openapi3.NewLoader().LoadFromData(openapi.SpecYAML)
 	if err != nil {
 		t.Fatal(err)
 	}
