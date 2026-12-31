@@ -76,8 +76,37 @@ More than one replica needs the host's database (`postgresql.existingSecret`, or
 | NATS | Stateful (JetStream). | `values-nats-ha.yaml`: three nodes, streams replicated three times. |
 | Qdrant | Stateful (the vectors). | `values-qdrant-ha.yaml`: a three-node cluster. |
 | PgBouncer | Its pool is counted once in the connection budget; a second replica would double it. | A restart takes seconds; elitea-main retries its connections. |
-| Sandbox supervisor | It writes a fixed owner identity in the sandbox ledger and keeps its live runs in memory. Two would fight over the same runs. `Recreate` strategy. | A restart reconciles the ledger; runs in flight end as failed and are started again. |
+| Sandbox supervisor | It writes a fixed owner identity in the sandbox ledger and keeps its live runs in memory. Two would fight over the same runs. `Recreate` strategy. | A restart reconciles the ledger; runs in flight end as failed and are started again. Runs that arrive during the restart wait and run. See [The gap of a supervisor restart](#the-gap-of-a-supervisor-restart). |
 | Sandbox image warmup | A DaemonSet: one pod per node by design. | |
+
+### The gap of a supervisor restart
+
+A supervisor restart (a rollout, a changed certificate or profile) is a gap in which no code sandbox run starts. The supervisor stays one pod: the `Recreate` strategy ends the old pod before the new one is created, so two supervisors are never alive together. The chart shortens the gap where that is safe. The numbers below are **calculated** from the chart and the worker's code, not measured: read them in the load test (S0) as shown after the table.
+
+| Step | Time | What decides it |
+|---|---|---|
+| The old pod stops | under 1 s with no run live; at most 15 s, and the pod is ended at 25 s whatever runs | The listener closes at once. Runs in flight are aborted, not waited for, and end as failed runs. |
+| The old pod is gone, the new one is created | 1 to 3 s | `Recreate` waits for the old pod to be removed. |
+| Scheduling | under 1 s on a node with room; a new node on Autopilot takes much longer | The supervisor's `resources` requests. |
+| Image pull | 0 s when the node has the image | `IfNotPresent`. A new digest is pulled once per node: put the supervisor image in `sandboxImageWarmup.images` so a node has it before a rollout. |
+| Init container and mounts | 1 to 3 s | `prepare-material` copies a few small files. |
+| The supervisor starts and listens | 1 to 2 s | The database connection and the TLS material. The ledger reconcile runs after the listener is up and does not delay it. |
+| The pod is found Ready | up to 1 s for the startup probe, up to 2 s for the readiness probe | A TCP probe on the first profile port, a startup probe every second and a readiness probe every 2 s. |
+| The Service has the endpoint | 1 to 2 s | The cluster's endpoint and dataplane update. |
+| The worker asks again | on average 2 s after the endpoint, at most 5 s | A run that finds the supervisor away asks again after 0.5, 1, 2, 4 and then every 5 s (each wait up to a quarter shorter), until its own time limit. |
+
+With the image on the node this adds up to about 10 to 15 s, of which the worker's wait is the last part. A run that arrives in the gap waits and then runs; it fails only when its own time limit ends first. A run that was in flight when the pod stopped ends as a failed run and is started again by its caller.
+
+**Reading the gap in the load test.** Each stop and start writes a pair of log lines in the supervisor: `sandbox_shutdown_started` and `sandbox_shutdown_finished` (the field `jobs_aborted` is the number of runs that stop ended), and `sandbox_listener_bound` for each profile (the field `since_start_ms` is the time from the start of the process to that listener). The rest uses metrics that exist already:
+
+| Question | Where to read it |
+|---|---|
+| Seconds without a ready supervisor, per restart | `(count(kube_pod_status_ready{namespace="<namespace>",pod=~"elitea-sandbox-supervisor-.+",condition="true"} == 1) or vector(0)) == 0`, as the number of 15-second samples with value 1, times 15 (needs kube-state-metrics) |
+| How many restarts | `changes(elitea_sandbox_supervisor_start_time_seconds[1h])` |
+| Runs lost per restart | `jobs_aborted` of the log pair, and the increase of `elitea_worker_sandbox_failures_total` in the same minute |
+| Runs that waited and then ran | the increase of `elitea_worker_sandbox_starts_total` over the gap, without a matching increase of the failures |
+
+Record these four numbers per restart in the S0 report: the gap in seconds, `jobs_aborted`, the failures counted by the worker, and the longest wait of a run that finished.
 
 ## How gRPC load spreads
 
