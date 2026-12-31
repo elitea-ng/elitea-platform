@@ -286,6 +286,10 @@ ELITEA_TRACING_COLLECTOR_ENDPOINT
 # --- default port. The native development stacks set it.
 ELITEA_HTTP_ADDRESS
 
+# --- Read by the Go runtime, not by elitea-main's code (#4848): the chart sets it
+# --- from main.goMemLimitPercent and main.resources.limits.memory.
+GOMEMLIMIT
+
 # --- Retired names, NOT knobs: elitea-main reads each one only to refuse to
 # --- start when a manifest still sets it.
 ELITEA_DEEPWIKI_CALLBACK_BASE_URL

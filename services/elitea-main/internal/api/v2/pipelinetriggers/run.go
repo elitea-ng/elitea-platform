@@ -716,6 +716,21 @@ const (
 	agentTriggerRetryAfterSeconds = "60"
 )
 
+// agentTriggerAdmissibleSQL names the source as a literal for the partial index
+// chat_conversations_pipeline_trigger_idx (tenant 0286); see previousRunActiveSQL.
+const agentTriggerAdmissibleSQL = `
+SELECT
+    count(*) FILTER (WHERE conversation.created_at > (now() AT TIME ZONE 'UTC') - $2::interval),
+    count(*) FILTER (WHERE EXISTS (
+        SELECT 1 FROM %[1]s.chat_message_group AS response
+         WHERE response.conversation_id = conversation.id
+           AND response.is_streaming
+    ))
+  FROM %[1]s.chat_conversations AS conversation
+ WHERE conversation.source = 'pipeline_trigger'
+   AND conversation.meta ->> 'trigger_id' = $1
+   AND conversation.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($2::interval, $3::interval)`
+
 // agentTriggerAdmissible applies the agent run limit to one trigger.
 //
 // chat_conversations.created_at is a `timestamp` WITHOUT time zone holding the
@@ -724,19 +739,8 @@ const (
 // no run at all.
 func (h *Handler) agentTriggerAdmissible(ctx context.Context, schema, triggerRef string) error {
 	var recent, inFlight int
-	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT
-    count(*) FILTER (WHERE conversation.created_at > (now() AT TIME ZONE 'UTC') - $3::interval),
-    count(*) FILTER (WHERE EXISTS (
-        SELECT 1 FROM %[1]s.chat_message_group AS response
-         WHERE response.conversation_id = conversation.id
-           AND response.is_streaming
-    ))
-  FROM %[1]s.chat_conversations AS conversation
- WHERE conversation.source = $1
-   AND conversation.meta ->> 'trigger_id' = $2
-   AND conversation.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
-		TriggerConversationSource, triggerRef,
+	err := h.pool.QueryRow(ctx, fmt.Sprintf(agentTriggerAdmissibleSQL, schema),
+		triggerRef,
 		agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)
 	if err != nil {

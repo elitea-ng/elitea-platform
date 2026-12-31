@@ -11,7 +11,7 @@ export function EmptyFolderNote(): ReactNode {
       variant="bodyMedium"
       component="output"
       data-testid="toolkits-empty-folder"
-      sx={{ padding: '2rem', textAlign: 'center' }}
+      sx={{ padding: 4, textAlign: 'center' }}
     >
       {t('pages.toolkits.toolkits.emptyFolder', 'This folder is empty. Move items into it with the folder icon on a card.')}
     </Typography>

@@ -17,6 +17,7 @@ import { usePermissionSet } from '@/widgets/sidebar';
 import { sortApplicationsByField, type SortOrder } from './lib/sortApplicationsByField';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { applicationName, matchesApplicationQuery, toApplicationRow } from './lib/applicationRows';
+import { useForkSourceLinks } from './lib/useForkSourceLinks';
 import { ApplicationListPanel } from './ui/ApplicationListPanel';
 
 const PAGE_SIZE = 20;
@@ -100,6 +101,7 @@ interface SortSearch {
 export function PrivateAgentsList({ cardContentType }: PrivateAgentsListProps): ReactNode {
   const projectId = useSelectedProjectId();
   const navigate = useNavigate();
+  const forkedFromOf = useForkSourceLinks(projectId, 'agents');
   const params = useParams({ strict: false }) as { tab?: string };
   const search = useSearch({ strict: false }) as SortSearch;
   const sortBy = search.sort_by === 'name' ? 'name' : 'createdAt';
@@ -172,12 +174,7 @@ export function PrivateAgentsList({ cardContentType }: PrivateAgentsListProps): 
       >
         <ApplicationListPanel
           rows={visibleRows.map((application) =>
-            toApplicationRow(application, (id) => {
-              // #915 — always the "all" tab, matching the baseline's own fixed
-              // (old-router) target: the source agent may not appear under
-              // whichever status tab the fork's own row is showing on.
-              void navigate({ to: '/agents/$tab/$agentId', params: { tab: 'all', agentId: id } });
-            }),
+            toApplicationRow(application, forkedFromOf),
           )}
           isLoading={listQuery.isFetching && wire === undefined}
           isError={listQuery.isError}

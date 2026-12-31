@@ -17,6 +17,7 @@ sandbox-supervisor = ["dep:adk-sandbox", "dep:elitea-browser-tools", "dep:x509-p
 # Benchmark entry points only; never enabled in an image and never a gate.
 graph-shaping-bench = []
 node-settings-bench = []
+stream-merge-bench = []
 
 [dependencies]
 adk-anthropic = "=2.3.0"
@@ -179,6 +180,11 @@ tonic-prost-build = "=0.14.11"
 name = "graph_shaping"
 harness = false
 required-features = ["graph-shaping-bench"]
+
+[[bench]]
+name = "stream_merge"
+harness = false
+required-features = ["stream-merge-bench"]
 
 [[bench]]
 name = "node_settings"

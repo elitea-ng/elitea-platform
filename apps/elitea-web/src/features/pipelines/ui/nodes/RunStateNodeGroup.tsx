@@ -134,7 +134,7 @@ function flowEditorStyles(): FlowEditorGroupStyles {
     wrapper: (theme: Theme) => ({ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: theme.spacing(0.5) }),
     historyWrapper: (theme: Theme) => ({
       borderRadius: theme.vars.shape.radiusMd,
-      border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+      border: `.0625rem solid ${theme.vars.palette.role.border}`,
       background: theme.vars.palette.background.tabPanel,
       height: theme.spacing(2.25),
       width: theme.spacing(2.25),
@@ -145,12 +145,12 @@ function flowEditorStyles(): FlowEditorGroupStyles {
         cursor: 'pointer',
         border: `.0625rem solid ${theme.vars.palette.background.button.primary.disabled}`,
         background: theme.vars.palette.background.dataGrid.main,
-        svg: { path: { fill: theme.vars.palette.text.secondary } },
+        svg: { path: { fill: theme.vars.palette.role.text } },
       },
     }),
     historyMenu: (theme: Theme) => ({
       borderRadius: theme.vars.shape.radiusMd,
-      border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+      border: `.0625rem solid ${theme.vars.palette.role.border}`,
       background: theme.vars.palette.background.secondary,
       marginTop: theme.spacing(0.5),
       minWidth: '13.75rem',
@@ -165,7 +165,7 @@ function flowEditorStyles(): FlowEditorGroupStyles {
         // literals including zero and there is no "no radius" token; `0` is
         // also plain CSS `border-radius`'s own initial value, so an
         // unstyled `<div>` already renders identically without it.
-        div: { width: '100%', height: '100%', border: 'none', padding: '.5rem' },
+        div: { width: '100%', height: '100%', border: 'none', padding: 1 },
       },
     },
   };

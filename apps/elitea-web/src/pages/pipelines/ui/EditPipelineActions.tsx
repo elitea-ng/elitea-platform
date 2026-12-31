@@ -201,4 +201,4 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
   );
 }
 
-const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };

@@ -53,6 +53,12 @@ spec:
         app.kubernetes.io/component: worker
       annotations:
         checksum/runtime: {{ include (print $.Template.BasePath "/worker/configmap-runtime.yaml") . | sha256sum }}
+        {{- if not .Values.worker.safeToEvict }}
+        # A pod that runs agent turns is not moved by the cluster autoscaler to
+        # pack nodes: a move ends its turns after the drain time (#4844).
+        # worker.safeToEvict=true leaves the decision to the autoscaler.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+        {{- end }}
     spec:
       serviceAccountName: {{ include "elitea-worker.serviceAccountName" . }}
       # Nothing in this pod calls the Kubernetes API (#2953).

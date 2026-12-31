@@ -1,0 +1,9 @@
+# Files for the people who work on the chart, not for the release. Helm stores
+# every file of the chart in the Secret of each release, and a Secret holds
+# 1 MiB at most (deploy/helm/tests/release-size.sh).
+.DS_Store
+*.swp
+*.orig
+NATS.md
+build-deps.sh
+env-drift-allowlist.txt

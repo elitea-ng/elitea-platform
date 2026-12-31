@@ -116,7 +116,7 @@ function ToolRow({ action }: ToolRowProps): ReactNode {
   const rowSx: SxProps<Theme> = useCallback(
     (theme: Theme) => ({
       cursor: 'pointer',
-      backgroundColor: isExpanded ? theme.vars.palette.background.secondary : theme.vars.palette.background.default,
+      backgroundColor: isExpanded ? theme.vars.palette.background.secondary : theme.vars.palette.role.bg,
       '&:hover': { backgroundColor: theme.vars.palette.background.secondary },
     }),
     [isExpanded],
@@ -318,20 +318,20 @@ export function OpenAPIActionsTable({ tools = [], selected_tools }: OpenAPIActio
   );
 }
 
-const expandButtonSx: SxProps<Theme> = (theme: Theme) => ({ padding: '0.125rem', color: theme.vars.palette.text.secondary });
+const expandButtonSx: SxProps<Theme> = (theme: Theme) => ({ padding: '0.125rem', color: theme.vars.palette.role.text });
 const methodCellContentSx: SxProps<Theme> = { display: 'flex', alignItems: 'center' };
 const bodyCellSx: SxProps<Theme> = (theme: Theme) => ({
   padding: '0.375rem 0.5rem',
   borderBottom: `0.0625rem solid ${theme.vars.palette.border.table}`,
-  color: theme.vars.palette.text.secondary,
-  backgroundColor: theme.vars.palette.background.default,
+  color: theme.vars.palette.role.text,
+  backgroundColor: theme.vars.palette.role.bg,
 });
 const methodCellSx: SxProps<Theme> = (theme: Theme) => ({
   padding: '0.375rem 0.5rem',
   width: '5rem',
   borderBottom: `0.0625rem solid ${theme.vars.palette.border.table}`,
-  color: theme.vars.palette.text.secondary,
-  backgroundColor: theme.vars.palette.background.default,
+  color: theme.vars.palette.role.text,
+  backgroundColor: theme.vars.palette.role.bg,
 });
 const textSx: SxProps<Theme> = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const methodTextSx: SxProps<Theme> = { textTransform: 'lowercase' };
@@ -340,11 +340,11 @@ const detailsContentSx: SxProps<Theme> = (theme: Theme) => ({
   backgroundColor: theme.vars.palette.background.secondary,
   borderBottom: `0.0625rem solid ${theme.vars.palette.border.table}`,
 });
-const detailItemSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', marginBottom: '0.5rem', '&:last-child': { marginBottom: 0 } };
-const detailLabelSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary, marginBottom: '0.125rem' });
-const detailValueSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.primary });
+const detailItemSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', marginBottom: 1, '&:last-child': { marginBottom: 0 } };
+const detailLabelSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text, marginBottom: '0.125rem' });
+const detailValueSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.textMuted });
 const tableContainerSx: SxProps<Theme> = (theme: Theme) => ({
-  backgroundColor: theme.vars.palette.background.default,
+  backgroundColor: theme.vars.palette.role.bg,
   boxShadow: 'none',
   border: `0.0625rem solid ${theme.vars.palette.border.table}`,
   borderRadius: theme.vars.shape.radiusSm,
@@ -356,7 +356,7 @@ const tableContainerSx: SxProps<Theme> = (theme: Theme) => ({
 const headCellSx: SxProps<Theme> = (theme: Theme) => ({
   padding: '0.375rem 0.25rem',
   borderBottom: `0.0625rem solid ${theme.vars.palette.border.table}`,
-  backgroundColor: theme.vars.palette.background.default,
+  backgroundColor: theme.vars.palette.role.bg,
 });
 const sortLabelSx: SxProps<Theme> = { flexDirection: 'row-reverse' };
 const showMoreSx: SxProps<Theme> = { marginTop: '0.625rem' };

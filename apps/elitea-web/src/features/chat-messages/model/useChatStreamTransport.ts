@@ -66,6 +66,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   onAgentEventRef.current = onAgentEvent;
   const onStreamErrorRef = useRef(onStreamError);
   onStreamErrorRef.current = onStreamError;
+  const onConnectionChangeRef = useRef(params.onConnectionChange); onConnectionChangeRef.current = params.onConnectionChange;
   const onToolSettledRef = useRef(params.onToolSettled);
   onToolSettledRef.current = params.onToolSettled;
   const onSteerRef = useRef(params.onSteerEvent); // contract 1.27 steering frames of the owned run
@@ -221,7 +222,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       setChatHistory((prev) =>
         recordStreamFailure(prev, reason, streamContext, questionId, responseMessageId, failure),
       );
-      onStreamErrorRef.current?.(reason);
+      onStreamErrorRef.current?.(reason, { recorded: true });
     },
     [setChatHistory, detach, flushPendingBatch],
   );
@@ -258,12 +259,16 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
     onFailed,
     // A disconnected observer cannot declare the durable execution failed.
     // Retain ownership and Stop while the connection keeps retrying.
-    onConnectionInterrupted: (reason) => onStreamErrorRef.current?.(reason),
+    onConnectionInterrupted: (reason) => {
+      onConnectionChangeRef.current?.(true);
+      onStreamErrorRef.current?.(reason, { recorded: false });
+    },
+    onConnectionRestored: () => onConnectionChangeRef.current?.(false),
     onNeverOpened,
     onSteer: (event, frame) => { if (ownsRun()) onSteerRef.current?.(event, frame); },
   });
   closeStreamRef.current = connection.close;
-  const { isStreaming, open: openStream } = connection;
+  const { isStreaming, open: openStream, retryNow: retryStream } = connection;
 
   // #328: the conversation on screen changed while a stream was open. The
   // stream belongs to the previous one, so it is dropped — without settling
@@ -387,8 +392,9 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   const reattach = useReattach(ownsRun, subscribeToRun, pendingReplay);
   const runTarget = useCallback(() => (ownsRun() ? cancelRef.current : null), [ownsRun]);
 
+  const controls = useMemo(() => ({ close: detach, retryStream }), [detach, retryStream]);
   return useMemo(
-    () => ({ ...starters, isStreaming, isStopping, attachExistingRun, close: detach, stop, reattach, runTarget }),
-    [starters, isStreaming, isStopping, attachExistingRun, detach, stop, reattach, runTarget],
+    () => ({ ...starters, ...controls, isStreaming, isStopping, attachExistingRun, stop, reattach, runTarget }),
+    [starters, controls, isStreaming, isStopping, attachExistingRun, stop, reattach, runTarget],
   );
 }

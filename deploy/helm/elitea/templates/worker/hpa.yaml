@@ -32,5 +32,6 @@ spec:
   behavior:
     scaleDown:
       stabilizationWindowSeconds: {{ $a.cooldownSeconds }}
+      {{- include "elitea-worker.scaleDownPolicies" $a | nindent 6 }}
 {{- end }}
 {{- end }}

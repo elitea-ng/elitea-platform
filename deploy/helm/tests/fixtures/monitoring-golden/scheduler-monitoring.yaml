@@ -68,4 +68,36 @@ spec:
           annotations:
             summary: "The budget write-back consumer is near its MaxAckPending"
             description: "{{ $value | humanizePercentage }} of budget-writeback's 40000 ack-pending slots are held by deliveries waiting on a redelivery. When the window is full, write-back stops taking new deltas for every scope until slots free. Check the scheduler's ERROR/WARN log for the failing apply (database, schema or grants) and /readyz/budget-writeback."
+        # ADR-0078 (issue 4874): the consumer is configured but not attached to
+        # its stream (NATS unreachable, the consumer not created, or the NATS
+        # settings refused) for more than 5 minutes. Deltas wait in the stream
+        # for its MaxAge (72 hours by default) and nothing is lost, but no spend
+        # reaches the budget counters meanwhile. The scheduler is deliberately
+        # not restarted for this (/readyz/budget-writeback is not a pod probe).
+        - alert: EliteaBudgetWriteBackDetached
+          expr: max(budget_writeback_detached_seconds) > 300
+          labels:
+            severity: warning
+          annotations:
+            summary: "The budget write-back is not attached to its stream"
+            description: "The write-back consumer has been detached for {{ $value | humanizeDuration }}. Spend deltas wait in GATEWAY_BUDGET_DELTAS for its MaxAge and are applied when it attaches again; budgets read stale totals meanwhile. Check NATS, that the nats-bootstrap Job created the budget-writeback consumer, and /readyz/budget-writeback on the scheduler's health port."
+    - name: elitea-processed-events
+      rules:
+        # ADR-0078 (issue 4872): the dedup ledger's retention deletes nothing
+        # while it cannot prove the window safe (a delta stream without an age
+        # limit, a setting that is not a duration, or the index on
+        # processed_at missing). The ledger then grows by a row for every
+        # billed delta. A refusal is counted on every pass (every 10 minutes);
+        # the series exist at 0 from the first scrape, the `unless ... offset`
+        # arm catches one that appears late.
+        - alert: EliteaProcessedEventsSweepRefused
+          expr: |
+            (sum by (reason) (increase(elitea_processed_events_sweep_refused_total[1h])) > 0)
+            or
+            (sum by (reason) (elitea_processed_events_sweep_refused_total unless elitea_processed_events_sweep_refused_total offset 1h) > 0)
+          labels:
+            severity: warning
+          annotations:
+            summary: "The dedup ledger retention deletes nothing"
+            description: "The scheduler's routine scheduler.processed_events_retention refused to delete in the last hour (reason {{ $labels.reason }}). gateway.processed_event_ids keeps every row meanwhile. No spend is lost or counted twice. The scheduler's ERROR log line \"nothing deleted\" names the reason; see the runbook."
 

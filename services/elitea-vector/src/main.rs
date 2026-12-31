@@ -13,6 +13,7 @@ use elitea_vector::auth::{
     Authenticator, CachePolicy, CachingIntrospector, GrpcIntrospector, unix_now,
 };
 use elitea_vector::config::Config;
+use elitea_vector::gate::UpsertGate;
 use elitea_vector::health::ServiceReadiness;
 use elitea_vector::pb::vector_service_server::VectorServiceServer;
 use elitea_vector::service::SpaceLimits;
@@ -22,9 +23,6 @@ use elitea_vector::tls::{self, IntrospectionChannel, ReloadingCertificate};
 use qdrant_client::Qdrant;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tonic::transport::Server;
-
-/// A full Upsert batch at the largest dimension fits with room to spare.
-const MAX_MESSAGE_BYTES: usize = 64 << 20;
 
 /// How often the introspection self-check runs: well inside the window
 /// `/readyz` remembers a refusal for.
@@ -131,10 +129,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(unix_now),
     );
     let auth = Authenticator::new(Arc::new(introspector), config.admin_identities.clone());
-    let service = VectorService::new(auth, Arc::clone(&store)).with_limits(SpaceLimits {
-        max_dimension: config.max_dimension,
-        allowed: config.allowed_spaces.clone(),
-    });
+    let service = VectorService::new(auth, Arc::clone(&store))
+        .with_limits(SpaceLimits {
+            max_dimension: config.max_dimension,
+            allowed: config.allowed_spaces.clone(),
+        })
+        .with_upsert_gate(UpsertGate::new(config.max_parallel_upserts));
 
     let certificate = ReloadingCertificate::load(&config.tls_cert_file, &config.tls_key_file)?;
     let _certificate_reloader = certificate.spawn_reloader(tls::RELOAD_INTERVAL);
@@ -188,8 +188,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         ))
         .add_service(
             VectorServiceServer::new(service)
-                .max_decoding_message_size(MAX_MESSAGE_BYTES)
-                .max_encoding_message_size(MAX_MESSAGE_BYTES),
+                // The request bound: it limits one upsert batch, and the error
+                // of a larger message names the limit. The response bound
+                // stays at 64 MiB: an exact search of an inventory returns
+                // its whole depth.
+                .max_decoding_message_size(config.max_message_bytes)
+                .max_encoding_message_size(elitea_vector::config::HARD_MAX_MESSAGE_BYTES),
         )
         .serve_with_incoming_shutdown(tls::tls_incoming(listener, tls_config), shutdown())
         .await?;

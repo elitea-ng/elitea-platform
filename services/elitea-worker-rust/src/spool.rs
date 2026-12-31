@@ -363,6 +363,34 @@ impl EncryptedOutputSpool {
     /// Returns a bounded [`SpoolError`] for an invalid immutable sequence,
     /// capacity exhaustion, corrupt existing data, or filesystem failure.
     pub fn put(&mut self, sequence: NonZeroU64, payload: &[u8]) -> Result<(), SpoolError> {
+        self.put_entry(sequence, payload, true)
+    }
+
+    /// Persist one frame with two syncs instead of three (#4841): the file, and
+    /// the directory once after the link and after the removal of the
+    /// temporary name. [`Self::put`] syncs the directory after each of those.
+    ///
+    /// The one directory sync comes last, so it covers both changes. Before
+    /// it, a power loss may leave the temporary name beside the final one or
+    /// instead of it; the next open sweeps one such name (see
+    /// `clean_incomplete_temps`), and a frame is never partial. This is only
+    /// used for the one frame the output session holds, so there is never
+    /// more than one temporary name to sweep.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Self::put`].
+    pub fn put_deferred(&mut self, sequence: NonZeroU64, payload: &[u8]) -> Result<(), SpoolError> {
+        self.put_entry(sequence, payload, false)?;
+        sync_directory(&self.directory)
+    }
+
+    fn put_entry(
+        &mut self,
+        sequence: NonZeroU64,
+        payload: &[u8],
+        sync_each: bool,
+    ) -> Result<(), SpoolError> {
         self.validate_frame_length(payload.len(), false)?;
         if let Some((existing, _)) = self.read_entry(sequence)? {
             return if existing == payload {
@@ -387,7 +415,8 @@ impl EncryptedOutputSpool {
             AtFlags::empty(),
         );
         let result = match link_result {
-            Ok(()) => sync_directory(&self.directory),
+            Ok(()) if sync_each => sync_directory(&self.directory),
+            Ok(()) => Ok(()),
             Err(Errno::EXIST) => match self.read_entry(sequence)? {
                 Some((existing, _)) if existing == payload => Ok(()),
                 Some(_) => Err(SpoolError::InvalidInput(
@@ -402,7 +431,11 @@ impl EncryptedOutputSpool {
                 error,
             )),
         };
-        let cleanup = self.remove_temporary(&temporary);
+        let cleanup = if sync_each {
+            self.remove_temporary(&temporary)
+        } else {
+            self.remove_temporary_unsynced(&temporary)
+        };
         result.and(cleanup)
     }
 
@@ -1109,7 +1142,7 @@ impl EncryptedOutputSpool {
                             })
                         })
                         .and_then(|()| {
-                            file.sync_all().map_err(|error| {
+                            file.sync_all().map(|()| note_sync()).map_err(|error| {
                                 unavailable("the output spool frame cannot be synced", error)
                             })
                         });
@@ -1144,6 +1177,16 @@ impl EncryptedOutputSpool {
             )
         })?;
         Ok(format!(".tmp-{}", lower_hex(&random)))
+    }
+
+    fn remove_temporary_unsynced(&self, temporary: &str) -> Result<(), SpoolError> {
+        match unlinkat(&self.directory, temporary, AtFlags::empty()) {
+            Ok(()) | Err(Errno::NOENT) => Ok(()),
+            Err(error) => Err(unavailable_errno(
+                "the output spool temporary file cannot be removed",
+                error,
+            )),
+        }
     }
 
     fn remove_temporary(&self, temporary: &str) -> Result<(), SpoolError> {
@@ -1404,8 +1447,17 @@ fn validate_private_file_stat(stat: &rustix::fs::Stat, temporary: bool) -> Resul
     Ok(())
 }
 
+/// One sync of a frame file or a directory reached the disk call: count it for
+/// the metric (and, in tests, for the thread that made it).
+fn note_sync() {
+    crate::metrics::global().spool_fsync();
+    #[cfg(test)]
+    tests::THREAD_SYNCS.with(|count| count.set(count.get() + 1));
+}
+
 fn sync_directory(directory: &File) -> Result<(), SpoolError> {
     fsync(directory)
+        .map(|()| note_sync())
         .map_err(|error| unavailable_errno("the output spool directory cannot be synced", error))
 }
 
@@ -1524,5 +1576,97 @@ mod tests {
             .expect("ownership must end when the owning handle drops");
         drop(second);
         drop(inherited);
+    }
+
+    thread_local! {
+        pub(super) static THREAD_SYNCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    fn open_spool(root: &std::path::Path) -> EncryptedOutputSpool {
+        std::fs::set_permissions(root, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .expect("private output root");
+        EncryptedOutputSpool::open(
+            root,
+            &SpoolMasterKey::new([b's'; 32]),
+            &binding(),
+            SpoolLimits {
+                max_frames: 16,
+                max_encrypted_bytes: 256 * 1024,
+                max_frame_bytes: 4096,
+            },
+        )
+        .expect("spool")
+    }
+
+    fn syncs_of(operation: impl FnOnce()) -> u64 {
+        let before = THREAD_SYNCS.with(std::cell::Cell::get);
+        operation();
+        THREAD_SYNCS.with(std::cell::Cell::get) - before
+    }
+
+    #[test]
+    fn a_deferred_put_costs_two_syncs_where_a_put_costs_three() {
+        let base = std::env::temp_dir().canonicalize().expect("temporary root");
+        let temporary = tempfile::tempdir_in(base).expect("temporary output root");
+        let mut spool = open_spool(temporary.path());
+        let one = std::num::NonZeroU64::new(1).expect("nonzero");
+        let two = std::num::NonZeroU64::new(2).expect("nonzero");
+        assert_eq!(
+            syncs_of(|| spool.put_deferred(one, b"frame-1").expect("deferred put")),
+            2
+        );
+        assert_eq!(syncs_of(|| spool.put(two, b"frame-2").expect("put")), 3);
+        let restored = spool.pending().expect("pending frames");
+        let sequences: Vec<u64> = restored.iter().map(|frame| frame.sequence.get()).collect();
+        assert_eq!(sequences, [1, 2]);
+        assert_eq!(restored[0].payload, b"frame-1");
+    }
+
+    #[test]
+    fn a_deferred_put_is_idempotent_and_refuses_a_changed_frame() {
+        let base = std::env::temp_dir().canonicalize().expect("temporary root");
+        let temporary = tempfile::tempdir_in(base).expect("temporary output root");
+        let mut spool = open_spool(temporary.path());
+        let sequence = std::num::NonZeroU64::new(1).expect("nonzero");
+        spool.put_deferred(sequence, b"same").expect("first");
+        spool.put_deferred(sequence, b"same").expect("repeat");
+        assert!(spool.put_deferred(sequence, b"other").is_err());
+        assert_eq!(spool.pending().expect("pending").len(), 1);
+    }
+
+    /// After a power loss the temporary name may be back beside the final
+    /// one. Opening the spool sweeps it, and the frame is still there.
+    #[test]
+    fn a_temporary_name_left_beside_a_deferred_frame_is_swept_on_open() {
+        let base = std::env::temp_dir().canonicalize().expect("temporary root");
+        let temporary = tempfile::tempdir_in(base).expect("temporary output root");
+        let sequence = std::num::NonZeroU64::new(1).expect("nonzero");
+        {
+            let mut spool = open_spool(temporary.path());
+            spool
+                .put_deferred(sequence, b"frame")
+                .expect("deferred put");
+        }
+        let directories: Vec<_> = std::fs::read_dir(temporary.path())
+            .expect("root")
+            .flatten()
+            .collect();
+        assert_eq!(directories.len(), 1);
+        let directory = directories[0].path();
+        let frame = std::fs::read_dir(&directory)
+            .expect("spool directory")
+            .flatten()
+            .next()
+            .expect("the frame")
+            .path();
+        std::fs::hard_link(
+            &frame,
+            directory.join(".tmp-00112233445566778899aabbccddeeff"),
+        )
+        .expect("the temporary name reappears");
+        let mut spool = open_spool(temporary.path());
+        let restored = spool.pending().expect("pending after the sweep");
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].payload, b"frame");
     }
 }

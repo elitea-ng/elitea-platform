@@ -73,7 +73,16 @@ function percent(value: number | null | undefined): string {
 
 /** A row is enforcing only when the gateway holds a ceiling for it. */
 function isEnforcing(row: ProjectBudgetRow): boolean {
-  return row.limit_source === 'explicit' && row.effective_limit !== null;
+  return (
+    (row.limit_source === 'explicit' || row.limit_source === 'governance_default') &&
+    row.effective_limit !== null &&
+    row.effective_limit !== undefined
+  );
+}
+
+/** A project with no limit of its own that the platform default holds (issue 4903). */
+function isPlatformDefault(row: ProjectBudgetRow): boolean {
+  return row.limit_source === 'governance_default' && isEnforcing(row);
 }
 
 /** A row has something to clear only when somebody authored a ceiling. */
@@ -122,6 +131,20 @@ export const AdminBudgetsTable = memo(function AdminBudgetsTable({
         width: '11rem',
         align: 'right',
         render: (row) => {
+          // The project authored nothing: the number is the platform default's,
+          // and the chip says so, which is where a refusal's limit comes from.
+          if (isPlatformDefault(row)) {
+            return (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Typography variant="bodyMedium">{money(row.effective_limit)}</Typography>
+                <StatusChip
+                  variant="chip"
+                  tone="neutral"
+                  label={t('pages.admin.budgets.platformDefault', 'Platform default')}
+                />
+              </Box>
+            );
+          }
           const authored = money(row.monthly_limit);
           if (authored === DASH) return t('pages.admin.budgets.unlimited', 'Unlimited');
           // An authored ceiling the gateway is NOT applying. Saying so beside

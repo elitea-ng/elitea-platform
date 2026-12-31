@@ -1360,10 +1360,22 @@ jobs:
           if [ -f "${CHART_DIR}/build-deps.sh" ]; then bash "${CHART_DIR}/build-deps.sh"; fi
           node scripts/ci/check-chart-deps.mjs "$CHART_DIR"
 
+      # What is published is the chart without the Go template comments of its
+      # templates/ folder (#4995): Helm keeps every release in one Secret of
+      # 1 MiB at most, and the comments were a sixth of what it stores. The
+      # copy is made AFTER the stamps and the dependencies above, so version,
+      # image tag, annotations and the dependency archives are those of the
+      # chart it was made from; only templates/ differs, and helm-lint.yml
+      # proves on every pull request that the manifests keep their bytes
+      # (scripts/ci/check-packed-chart.mjs). The source in git keeps its
+      # comments: Argo CD and a clone install from it.
+      - name: Pack the chart (no template comments)
+        run: node scripts/ci/pack-chart.mjs "deploy/helm/${{ matrix.chart }}" /tmp/packed
+
       - name: Package chart
         run: |
           VERSION="${{ needs.release.outputs.new_release_version }}"
-          helm package "deploy/helm/${{ matrix.chart }}" --destination /tmp/charts
+          helm package "/tmp/packed/${{ matrix.chart }}" --destination /tmp/charts
           ls -l "/tmp/charts/${{ matrix.chart }}-${VERSION}.tgz"
 
       - name: Push chart and sign it

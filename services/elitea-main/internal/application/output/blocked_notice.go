@@ -60,6 +60,13 @@ type BlockedNotice struct {
 // MODEL_GUARDRAIL_BLOCKED, issue 4232).
 const FailureCodeModelGuardrailBlocked = "MODEL_GUARDRAIL_BLOCKED"
 
+// FailureCodeModelProviderQuotaRefused is the public failure code of a model
+// call that the model provider refused because of its own quota or billing
+// (#4904). No control and no budget of this platform stopped the person, so
+// the code carries no blocked notice and no client offers the usage view for
+// it. A run recorded before it keeps MODEL_BUDGET_EXHAUSTED.
+const FailureCodeModelProviderQuotaRefused = "MODEL_PROVIDER_QUOTA_REFUSED"
+
 // failureNoticeKinds maps each public failure code a control causes to its
 // notice kind. MODEL_REQUEST_REJECTED and MODEL_UNAVAILABLE stay generic in
 // the frame: a guardrail may or may not be the cause, and the notices route

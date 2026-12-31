@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
 
 // DefaultModelsCacheTTL is the per-project models-list cache lifetime. The
@@ -333,7 +334,25 @@ type ModelResolver struct {
 
 	mu    sync.RWMutex
 	cache map[string]modelsCacheEntry
+	// gen moves at every Flush. A refresh stores its result only when gen is the
+	// value it started with: a refresh that began before a change event must
+	// not write the old list back with a fresh TTL (issue 4851).
+	gen uint64
+	// loading holds the refresh in flight for each project, so a miss makes
+	// one query and every other request waits for it.
+	loading map[string]*modelsLoad
 }
+
+// modelsLoad is one refresh in flight.
+type modelsLoad struct {
+	done   chan struct{}
+	models []modelObject
+	err    error
+}
+
+// modelsLoadTimeout bounds a shared refresh. It runs on its own context, so a
+// caller that gives up does not fail the callers waiting for the same result.
+const modelsLoadTimeout = 10 * time.Second
 
 type modelsCacheEntry struct {
 	models  []modelObject
@@ -385,6 +404,7 @@ func NewModelResolver(cfg ModelResolverConfig) *ModelResolver {
 		publicProjectID: cfg.PublicProjectID,
 		logger:          logger,
 		cache:           make(map[string]modelsCacheEntry),
+		loading:         make(map[string]*modelsLoad),
 	}
 }
 
@@ -403,8 +423,9 @@ func NewModelResolver(cfg ModelResolverConfig) *ModelResolver {
 // The first %s is the quoted schema name, the second the scope predicate: empty for the caller's own
 // project, and sharedModelPredicate for the public project, whose rows are
 // visible to another project ONLY when the platform published them. `shared` is
-// selected so the public-scope result can be re-verified in Go.
-const modelsSQL = `SELECT COALESCE(c.elitea_title, ''), c.data, c.shared
+// selected so the public-scope result can be re-verified in Go. The row id is
+// selected for the duplicate-name warning only (issue #4851).
+const modelsSQL = `SELECT COALESCE(c.elitea_title, ''), c.data, c.shared, c.id::text
 	FROM %s.configuration AS c
 	JOIN unnest($1::text[], $2::text[]) WITH ORDINALITY AS s(section, type, ord)
 	  ON c.section = s.section AND c.type = s.type
@@ -530,10 +551,14 @@ func (m *ModelResolver) list(ctx context.Context, projectID string) (models []mo
 		return ent.models, true
 	}
 
-	models, err := m.query(ctx, projectID)
+	models, err := m.load(ctx, projectID)
 	if err != nil {
 		// Serve a stale cached list on a transient failure rather than emptying
-		// the project's model surface. Nothing cached ⇒ empty set.
+		// the project's model surface. A list that a change event marked stale
+		// is still here for this. Nothing cached ⇒ empty set.
+		m.mu.RLock()
+		ent, cached = m.cache[projectID]
+		m.mu.RUnlock()
 		if cached {
 			m.logger.WarnContext(ctx, "models: query failed; serving stale cached list",
 				"project_id", projectID, "err", err, "stale_count", len(ent.models))
@@ -543,11 +568,58 @@ func (m *ModelResolver) list(ctx context.Context, projectID string) (models []mo
 			"project_id", projectID, "err", err)
 		return []modelObject{}, false
 	}
+	return models, true
+}
+
+// load refreshes one project's list. Concurrent misses for a project share one
+// query. The result is stored only if no Flush ran while it was read.
+func (m *ModelResolver) load(ctx context.Context, projectID string) ([]modelObject, error) {
+	m.mu.Lock()
+	if call, ok := m.loading[projectID]; ok {
+		m.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.models, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &modelsLoad{done: make(chan struct{})}
+	m.loading[projectID] = call
+	startGen := m.gen
+	m.mu.Unlock()
+
+	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelsLoadTimeout)
+	defer cancel()
+	call.models, call.err = m.query(qctx, projectID)
 
 	m.mu.Lock()
-	m.cache[projectID] = modelsCacheEntry{models: models, expires: m.now().Add(m.ttl)}
+	delete(m.loading, projectID)
+	if call.err == nil && m.gen == startGen {
+		m.cache[projectID] = modelsCacheEntry{models: call.models, expires: m.now().Add(m.ttl)}
+	}
 	m.mu.Unlock()
-	return models, true
+	close(call.done)
+	return call.models, call.err
+}
+
+// Flush marks every cached model list stale and returns how many it marked. The
+// next List of a project reads its rows again; if that read fails, the stale
+// list is served rather than no list. A refresh that began before the flush
+// does not store its result. elitea-main's change events call it (issue #4851);
+// the cache TTL stays the bound when an event is lost.
+func (m *ModelResolver) Flush() int {
+	if m == nil {
+		return 0
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.gen++
+	for key, ent := range m.cache {
+		ent.expires = time.Time{}
+		m.cache[key] = ent
+	}
+	return len(m.cache)
 }
 
 // Get returns the single synthesised model with the given id for projectID and
@@ -689,13 +761,21 @@ func (m *ModelResolver) queryScope(
 	}
 	defer rows.Close()
 
+	// first maps a name to the row that won it IN THIS SCOPE. A name that a
+	// second row of the same scope carries is a duplicate: the first row wins,
+	// as it always did, and the refresh logs it once (issue #4851). The same
+	// name in the caller's project and in the public project is not one: the
+	// own row beats the public row by design.
+	first := make(map[string]string)
+	var dups []duplicateName
 	for rows.Next() {
 		var (
 			title     string
 			dataBytes []byte
 			shared    bool
+			rowID     string
 		)
-		if err := rows.Scan(&title, &dataBytes, &shared); err != nil {
+		if err := rows.Scan(&title, &dataBytes, &shared, &rowID); err != nil {
 			return fmt.Errorf("scan model row: %w", err)
 		}
 		// Defence in depth: a cross-project read must never yield an unpublished
@@ -714,6 +794,11 @@ func (m *ModelResolver) queryScope(
 		if id == "" {
 			continue
 		}
+		if winner, dup := first[id]; dup {
+			dups = append(dups, duplicateName{name: id, winner: winner, loser: rowID})
+			continue
+		}
+		first[id] = rowID
 		if _, dup := seen[id]; dup {
 			continue
 		}
@@ -736,7 +821,41 @@ func (m *ModelResolver) queryScope(
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterate model rows: %w", err)
 	}
+	m.warnDuplicateNames(ctx, scopeProjectID, dups)
 	return nil
+}
+
+// duplicateName is one row that carries a name an earlier row of the same
+// scope already won.
+type duplicateName struct {
+	name, winner, loser string
+}
+
+// maxDuplicatesLogged bounds the rows one warning names; the counter carries
+// the full number.
+const maxDuplicatesLogged = 20
+
+// warnDuplicateNames logs ONE warning for a scope's refresh and counts every
+// duplicate row. It names the model names and the row ids, never a value of
+// the row (issue #4851).
+func (m *ModelResolver) warnDuplicateNames(ctx context.Context, scopeProjectID string, dups []duplicateName) {
+	if len(dups) == 0 {
+		return
+	}
+	metrics.ModelDuplicateNames.Add(uint64(len(dups)))
+	shown := dups
+	if len(shown) > maxDuplicatesLogged {
+		shown = shown[:maxDuplicatesLogged]
+	}
+	names := make([]string, len(shown))
+	winners := make([]string, len(shown))
+	losers := make([]string, len(shown))
+	for i, d := range shown {
+		names[i], winners[i], losers[i] = d.name, d.winner, d.loser
+	}
+	m.logger.WarnContext(ctx, "models: two active rows of one scope carry the same model name; the older row wins, the newer one is never dispatched",
+		"project_id", scopeProjectID, "duplicates", len(dups),
+		"names", names, "winning_rows", winners, "hidden_rows", losers)
 }
 
 // applyCredentialLink resolves a model row's ai_credentials link onto mo and

@@ -45,14 +45,14 @@ const bannerSx: SxProps<Theme> = (theme: Theme) => ({
   gap: theme.spacing(1.5),
   padding: theme.spacing(2),
   borderRadius: theme.vars.shape.radiusMd,
-  border: `0.0625rem solid ${theme.vars.palette.warning.main}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.warning}`,
 });
 
 const bannerIconSx: SxProps<Theme> = (theme: Theme) => ({
   flexShrink: 0,
   width: '1rem',
   height: '1rem',
-  color: theme.vars.palette.warning.main,
+  color: theme.vars.palette.role.warning,
 });
 
 const versionNameSx: SxProps<Theme> = { fontWeight: 600 };

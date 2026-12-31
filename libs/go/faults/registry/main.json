@@ -3032,6 +3032,14 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "model_gateway.provider_quota_refused",
+      "sentence": "The model provider refused the request because of its own quota or billing.",
+      "action": "Ask an administrator to check the quota and billing of the provider account.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
     }
   ]
 }

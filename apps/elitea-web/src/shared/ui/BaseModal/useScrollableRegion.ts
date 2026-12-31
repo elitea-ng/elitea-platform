@@ -8,7 +8,7 @@ const REGION = 'region';
  * scrolls only when it is taller than the window, so it takes a tab stop only
  * then: a dialog that fits gets no extra stop.
  */
-export function useScrollableRegion(titleId: string): { readonly ref: RefCallback<HTMLElement>; readonly props: Record<string, string | number> } {
+export function useScrollableRegion(titleId: string): { readonly ref: RefCallback<HTMLElement>; readonly scrolls: boolean; readonly props: Record<string, string | number> } {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [scrollable, setScrollable] = useState(false);
   const ref = useCallback((element: HTMLElement | null) => setNode(element), []);
@@ -33,5 +33,5 @@ export function useScrollableRegion(titleId: string): { readonly ref: RefCallbac
     };
   }, [node]);
 
-  return { ref, props: scrollable ? { tabIndex: 0, role: REGION, 'aria-labelledby': titleId } : {} };
+  return { ref, scrolls: scrollable, props: scrollable ? { tabIndex: 0, role: REGION, 'aria-labelledby': titleId } : {} };
 }

@@ -185,16 +185,7 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		}
 	}
 
-	status := "PASS"
-	summary := "Skill meets all publishing requirements."
-	switch {
-	case len(critical) > 0:
-		status = "FAIL"
-		summary = fmt.Sprintf("Skill has %d critical issue(s) that must be fixed before publishing.", len(critical))
-	case len(warnings) > 0:
-		status = "WARN"
-		summary = fmt.Sprintf("Skill meets requirements but has %d warning(s) for improvement.", len(warnings))
-	}
+	status, summary := verdict(len(critical), len(warnings))
 
 	if critical == nil {
 		critical = []issue{}
@@ -219,6 +210,28 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		},
 		AIValidationRun: false,
 	}
+}
+
+// verdict is the status and the summary for the number of critical issues and
+// of warnings.
+func verdict(critical, warnings int) (status, summary string) {
+	switch {
+	case critical > 0:
+		return "FAIL", fmt.Sprintf("Skill has %d critical issue(s) that must be fixed before publishing.", critical)
+	case warnings > 0:
+		return "WARN", fmt.Sprintf("Skill meets requirements but has %d warning(s) for improvement.", warnings)
+	}
+	return "PASS", "Skill meets all publishing requirements."
+}
+
+// applyContentReview adds what the gate found in the package files, the front
+// matter and the run settings, and gives the verdict again.
+func applyContentReview(result *validationResult, review contentReview) {
+	result.CriticalIssues = append(result.CriticalIssues, review.findings...)
+	result.Warnings = append(result.Warnings, review.warnings...)
+	result.Status, result.Summary = verdict(len(result.CriticalIssues), len(result.Warnings))
+	result.Counts["critical"] = len(result.CriticalIssues)
+	result.Counts["warnings"] = len(result.Warnings)
 }
 
 // hasCustomIcon reports whether a skill version's meta carries the icon the
@@ -274,13 +287,14 @@ func secretFindings(row skillVersionRow) []issue {
 // publish path already resolved it before deciding the category was valid, and
 // an administrator saving Skill Categories between the two reads would
 // otherwise make the gate refuse a category the same request had just accepted.
-func (h *Handler) validate(ctx context.Context, schema string, row skillVersionRow, versionName, category string, activeCategories []string) validationResult {
+func (h *Handler) validate(ctx context.Context, schema string, row skillVersionRow, review contentReview, versionName, category string, activeCategories []string) validationResult {
 	result := runDeterministicChecks(row, versionName, category, activeCategories,
 		h.versionNameTaken(ctx, schema, row.SkillID, versionName))
+	applyContentReview(&result, review)
 	if result.Status != "FAIL" {
 		result.ValidationToken = h.issueValidationToken(
 			fmt.Sprint(row.VersionID),
-			contentHash(row.SkillName, row.SkillDescription, row.Instructions))
+			contentHash(row.SkillName, row.SkillDescription, row.Instructions, review.pin))
 	}
 	return result
 }
@@ -325,7 +339,12 @@ func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := h.validate(ctx, schema, row, body.VersionName, body.Category, h.activeCategories(ctx))
+	review, err := h.readContentReview(ctx, projectID, row, true)
+	if err != nil {
+		contentFailure(ctx, w, "validate: read", err)
+		return
+	}
+	result := h.validate(ctx, schema, row, review, body.VersionName, body.Category, h.activeCategories(ctx))
 	status := http.StatusOK
 	if result.Status == "FAIL" {
 		status = http.StatusUnprocessableEntity

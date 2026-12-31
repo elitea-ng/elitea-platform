@@ -959,6 +959,106 @@ VALUES ($1, 100.00, true, true, 80)`, budgetProjectID); err != nil {
 	}
 }
 
+// A platform default budget is the limit of every project that has no row of
+// its own, and the read says so: the figure the gateway enforces, from where it
+// comes (issue 4903). The rule is planted as the admin screen stores it.
+func plantPlatformBudget(t *testing.T, pool *pgxpool.Pool, name, data string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO gateway.governance_config (type, section, name, data, enabled)
+VALUES ('budget', 'governance', $1, $2::jsonb, true)`, name, data); err != nil {
+		t.Fatalf("plant platform budget: %v", err)
+	}
+}
+
+func TestProjectBudgetReportsThePlatformDefaultWhenTheProjectHasNoRow(t *testing.T) {
+	pool, router := newBudgetsEnvironment(t)
+	plantPlatformBudget(t, pool, "default", `{"budget":{"limit_usd":200,"period":"weekly","soft_alert_pct":50,"nats_fail_mode":"fail_closed"}}`)
+	plantAccumulator(t, pool, "project", fmt.Sprint(budgetProjectID), budgetProjectID,
+		periodStart(), periodEnd(), "120.00")
+
+	recorder := budgetsDo(t, router, http.MethodGet,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
+	requireStatus(t, recorder, http.StatusOK)
+	body := decodeMap(t, recorder)
+	// The gateway applies the fail mode of the rule to this project.
+	wantString(t, body, "nats_fail_mode", "fail_closed")
+	wantString(t, body, "budget_period", "monthly")
+	wantString(t, body, "limit_source", "governance_default")
+	wantNumber(t, body, "effective_limit", "200")
+	wantNumber(t, body, "remaining", "80")
+	wantNumber(t, body, "percent_used", "60.00")
+	wantBool(t, body, "warning_active", true)
+	// The project authored nothing, so nothing of its own is shown.
+	wantNull(t, body, "monthly_limit")
+	wantBool(t, body, "enabled", false)
+
+	// The listing derives it on its own and must agree.
+	listing := budgetsDo(t, router, http.MethodGet, "/project_budgets/console", budgetAdminUser, nil)
+	requireStatus(t, listing, http.StatusOK)
+	found := false
+	rows, _ := decodeMap(t, listing)["rows"].([]any)
+	for _, raw := range rows {
+		row, _ := raw.(map[string]any)
+		if fmt.Sprint(row["project_id"]) == fmt.Sprint(budgetProjectID) {
+			found = true
+			wantString(t, row, "limit_source", "governance_default")
+			wantNumber(t, row, "effective_limit", "200")
+			wantNumber(t, row, "percent_used", "60.00")
+		}
+	}
+	if !found {
+		t.Fatalf("the project is missing from the listing: %s", listing.Body.String())
+	}
+
+	// A member reads the percentage and the source, never the figure.
+	member := budgetsDo(t, router, http.MethodGet,
+		fmt.Sprintf("/project_budget/prompt_lib/%s/budget", budgetProjectID), budgetMemberUser, nil)
+	requireStatus(t, member, http.StatusOK)
+	redacted := decodeMap(t, member)
+	wantString(t, redacted, "limit_source", "governance_default")
+	// What redaction keeps: the percentage and the warning, not the money.
+	wantNumber(t, redacted, "percent_used", "60.00")
+	wantBool(t, redacted, "warning_active", true)
+	wantBool(t, redacted, "can_see_amounts", false)
+	for _, field := range []string{"effective_limit", "remaining", "monthly_limit", "spend"} {
+		wantAbsent(t, redacted, field)
+	}
+}
+
+func TestAProjectsOwnRowBeatsThePlatformDefault(t *testing.T) {
+	pool, router := newBudgetsEnvironment(t)
+	plantPlatformBudget(t, pool, "default", `{"budget":{"limit_usd":200}}`)
+	budgetsDo(t, router, http.MethodPut,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
+		map[string]any{"monthly_limit": 100, "enabled": true})
+
+	body := decodeMap(t, budgetsDo(t, router, http.MethodGet,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil))
+	wantString(t, body, "limit_source", "explicit")
+	wantNumber(t, body, "effective_limit", "100.00")
+
+	// A project whose own budget is switched off is exempt, not defaulted.
+	budgetsDo(t, router, http.MethodPut,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
+		map[string]any{"monthly_limit": 100, "enabled": false})
+	off := decodeMap(t, budgetsDo(t, router, http.MethodGet,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil))
+	wantString(t, off, "limit_source", "unlimited")
+	wantNull(t, off, "effective_limit")
+}
+
+func TestAMemberBudgetDoesNotReportThePlatformDefault(t *testing.T) {
+	pool, router := newBudgetsEnvironment(t)
+	plantPlatformBudget(t, pool, "default", `{"budget":{"limit_usd":200}}`)
+
+	body := decodeMap(t, budgetsDo(t, router, http.MethodGet,
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser), budgetAdminUser, nil))
+	if source := fmt.Sprint(body["limit_source"]); source == "governance_default" {
+		t.Fatalf("a member's limit_source = %s: the default is a limit per project", source)
+	}
+}
+
 // `?limit=` is also the capacity the result slice is preallocated with, so it
 // has to be bounded before it reaches make().
 func TestListProjectBudgetsClampsThePageSize(t *testing.T) {

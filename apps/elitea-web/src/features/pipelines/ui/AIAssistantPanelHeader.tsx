@@ -21,7 +21,7 @@ const panelHeaderSx: SxProps<Theme> = (theme) => ({
   height: theme.spacing(5.5),
   gap: theme.spacing(1.25),
   padding: theme.spacing(0.75, 3),
-  borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 const headerActionsSx: SxProps<Theme> = (theme) => ({
@@ -33,7 +33,7 @@ const headerActionsSx: SxProps<Theme> = (theme) => ({
 /**
  * Baseline's `panelTitle` sx spreads `typography.subtitle` on top of a
  * `variant="labelSmall"` `Typography` and sets `color: palette.secondary.main`
- * directly (overriding the `color="text.secondary"` prop it also passes) —
+ * directly (overriding the `color` prop it also passes) —
  * net rendered result is `subtitle`'s font metrics at `secondary.main`.
  * Reproduced directly via `variant="subtitle"` (the font that actually
  * wins) + an explicit `color` sx (R-T7: `theme.vars.palette.*`, not the

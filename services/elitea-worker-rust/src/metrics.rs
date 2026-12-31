@@ -27,7 +27,10 @@
 //!   (ADR-0058 E8.23), read at scrape time under the family names the Go
 //!   services use (`db_pool_total_connections`, `db_pool_idle_connections`)
 //!   with the one label `pool="agentstate"`. No sample is written before
-//!   bootstrap attaches the pool.
+//!   bootstrap attaches the pool. The connections in use are read as the
+//!   difference (`db_pool_acquired_connections`), and the time a session or
+//!   checkpoint transaction waited for a free connection is a histogram
+//!   (`db_pool_acquire_wait_seconds`, ADR-0074 S2a).
 //!
 //! No series carries a user, project, run, execution, tenant or agent: the
 //! registry refuses those label names (`elitea_metrics::FORBIDDEN_LABELS`).
@@ -247,6 +250,12 @@ const TOOL_DEFINITION_BYTES_BUCKETS: &[f64] = &[
     262_144.0,
 ];
 
+/// Histogram bounds for the text bytes of one gathered output frame, up to the
+/// largest `output_delta_flush_bytes`.
+const OUTPUT_BATCH_BYTES_BUCKETS: &[f64] = &[
+    16.0, 64.0, 256.0, 512.0, 1_024.0, 2_048.0, 4_096.0, 8_192.0, 16_384.0,
+];
+
 /// The pool label value of the worker's `agentstate` pool.
 pub const AGENTSTATE_POOL: &str = "agentstate";
 
@@ -265,7 +274,18 @@ pub struct WorkerMetrics {
     thinking_retries: Counter,
     tool_surface_fallbacks: Vec<Counter>,
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
+    pool_acquire_wait: Histogram,
+    output_batches: Counter,
+    output_batch_bytes: Histogram,
+    spool_fsyncs: Counter,
 }
+
+/// Histogram bounds for the time a transaction waits for a pooled connection:
+/// a free connection answers in well under a millisecond, a saturated pool
+/// shows in the tail up to the acquire timeout.
+const POOL_ACQUIRE_WAIT_BUCKETS: &[f64] = &[
+    0.000_5, 0.001, 0.005, 0.025, 0.1, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0,
+];
 
 /// The two counters of deliveries that went wrong: a failed claim and an
 /// abandoned terminal recovery (#3945).
@@ -295,6 +315,16 @@ fn tool_definition_bytes_histogram(registry: &mut Registry) -> Histogram {
     )
 }
 
+fn pool_acquire_wait_histogram(registry: &mut Registry) -> Histogram {
+    registry.histogram(
+        "db_pool_acquire_wait_seconds",
+        "Time a transaction waited for a free connection of the pool.",
+        POOL_ACQUIRE_WAIT_BUCKETS,
+        POOL_LABEL,
+        &[AGENTSTATE_POOL],
+    )
+}
+
 /// The `agentstate` pool's connection gauges, empty until a pool is attached.
 fn agentstate_pool_gauges(registry: &mut Registry) -> Arc<OnceLock<sqlx::PgPool>> {
     let agentstate_pool: Arc<OnceLock<sqlx::PgPool>> = Arc::new(OnceLock::new());
@@ -318,7 +348,54 @@ fn agentstate_pool_gauges(registry: &mut Registry) -> Arc<OnceLock<sqlx::PgPool>
                 .map(f64::from)
         }),
     );
+    let pool = Arc::clone(&agentstate_pool);
+    registry.gauge_fn(
+        "db_pool_acquired_connections",
+        "Connections of the pool in use: open minus idle.",
+        POOL_LABEL,
+        &[AGENTSTATE_POOL],
+        Arc::new(move || {
+            pool.get().map(|pool| {
+                let idle = u32::try_from(pool.num_idle()).unwrap_or(u32::MAX);
+                f64::from(pool.size().saturating_sub(idle))
+            })
+        }),
+    );
     agentstate_pool
+}
+
+fn thinking_retries_counter(registry: &mut Registry) -> Counter {
+    registry.counter(
+        "elitea_worker_model_thinking_retries_total",
+        "Model requests sent a second time without thinking blocks, because the provider refused the thinking of an earlier answer as bound to a different conversation.",
+        &[],
+        &[],
+    )
+}
+
+/// The series of the streamed text: gathered frames, their text bytes, and the
+/// syncs of the output spool (#4841).
+fn output_series(registry: &mut Registry) -> (Counter, Histogram, Counter) {
+    let batches = registry.counter(
+        "elitea_worker_output_batches_total",
+        "Output frames that carry the streamed text of a model turn, one per gathered batch of deltas (one frame per delta when batching is off).",
+        &[],
+        &[],
+    );
+    let bytes = registry.histogram(
+        "elitea_worker_output_batch_bytes",
+        "Text bytes of each output frame that carries streamed model text.",
+        OUTPUT_BATCH_BYTES_BUCKETS,
+        &[],
+        &[],
+    );
+    let fsyncs = registry.counter(
+        "elitea_worker_spool_fsync_total",
+        "Syncs of the encrypted output spool to disk: a frame file or a directory.",
+        &[],
+        &[],
+    );
+    (batches, bytes, fsyncs)
 }
 
 impl Default for WorkerMetrics {
@@ -403,13 +480,10 @@ impl WorkerMetrics {
                 )
             })
             .collect();
-        let thinking_retries = registry.counter(
-            "elitea_worker_model_thinking_retries_total",
-            "Model requests sent a second time without thinking blocks, because the provider refused the thinking of an earlier answer as bound to a different conversation.",
-            &[],
-            &[],
-        );
+        let thinking_retries = thinking_retries_counter(&mut registry);
         let agentstate_pool = agentstate_pool_gauges(&mut registry);
+        let pool_acquire_wait = pool_acquire_wait_histogram(&mut registry);
+        let (output_batches, output_batch_bytes, spool_fsyncs) = output_series(&mut registry);
         Self {
             registry: Arc::new(registry),
             commands_claimed,
@@ -424,7 +498,29 @@ impl WorkerMetrics {
             thinking_retries,
             tool_surface_fallbacks,
             agentstate_pool,
+            pool_acquire_wait,
+            output_batches,
+            output_batch_bytes,
+            spool_fsyncs,
         }
+    }
+
+    /// One output frame carrying `text_bytes` of streamed model text went out.
+    pub fn output_batch(&self, text_bytes: usize) {
+        self.output_batches.inc();
+        self.output_batch_bytes
+            .observe(f64::from(u32::try_from(text_bytes).unwrap_or(u32::MAX)));
+    }
+
+    /// The output spool synced a frame file or a directory to disk.
+    pub fn spool_fsync(&self) {
+        self.spool_fsyncs.inc();
+    }
+
+    /// A transaction of the `agentstate` pool waited `waited` for a free
+    /// connection.
+    pub fn agentstate_acquire_waited(&self, waited: Duration) {
+        self.pool_acquire_wait.observe_duration(waited);
     }
 
     /// Export the `agentstate` pool's connection gauges. The first pool

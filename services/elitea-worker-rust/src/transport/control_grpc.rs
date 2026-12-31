@@ -616,7 +616,7 @@ impl<R: ControlRpc> ControlGrpcClient<R> {
         )
         .await
         .map_err(|_| unavailable())?
-        .map_err(|_| unavailable())?
+        .map_err(|status| map_lease_status(&status))?
         .into_inner();
         validate_response(&response)?;
         Ok(response)
@@ -909,8 +909,8 @@ fn map_claim_command_status(status: &Status) -> ControlGrpcError {
 /// An older Main's strict codec refuses
 /// `RenewLeaseRequestV1.egress_proxy_expires_at_unix_millis` (field 16,
 /// issue 3507) before any handler runs, as an `Internal` status; the
-/// renewal then falls back without it. Every other status stays
-/// `Unavailable`.
+/// renewal then falls back without it. Every other status is classified by
+/// [`map_lease_status`].
 fn map_renew_lease_status(status: &Status) -> ControlGrpcError {
     if status.code() == tonic::Code::Internal {
         let msg = status.message();
@@ -923,7 +923,29 @@ fn map_renew_lease_status(status: &Status) -> ControlGrpcError {
             );
         }
     }
-    unavailable()
+    map_lease_status(status)
+}
+
+/// The status of a lease renewal or desired-state read. The lease actor waits
+/// out only an unreachable Main, so only that is `Unavailable`: a refusal of
+/// the caller (permission, identity, a malformed or unserved call) is final,
+/// and waiting would only spend the lease. `ResourceExhausted` stays
+/// `Unavailable`: the request is a few bytes, so it means Main sheds load, and
+/// a jittered backoff is the right answer to that. Anything else (a reset
+/// transport surfaces as `Unavailable`, `Unknown` or `Cancelled`) is waited
+/// out too, as before.
+fn map_lease_status(status: &Status) -> ControlGrpcError {
+    match status.code() {
+        tonic::Code::PermissionDenied
+        | tonic::Code::Unauthenticated
+        | tonic::Code::InvalidArgument
+        | tonic::Code::FailedPrecondition
+        | tonic::Code::NotFound
+        | tonic::Code::Unimplemented => {
+            ControlGrpcError::InvalidConfiguration("Main refused the lease call")
+        }
+        _ => unavailable(),
+    }
 }
 
 const fn invalid_metadata() -> ControlGrpcError {
@@ -1403,6 +1425,44 @@ mod tests {
                 map_renew_lease_status(&other),
                 ControlGrpcError::Unavailable(_)
             ));
+        }
+    }
+
+    #[test]
+    fn a_lease_call_waits_out_only_an_unreachable_main() {
+        use tonic::Code;
+        for code in [
+            Code::Unavailable,
+            Code::DeadlineExceeded,
+            Code::Unknown,
+            Code::Cancelled,
+            Code::Aborted,
+            Code::Internal,
+            Code::ResourceExhausted,
+        ] {
+            assert!(
+                matches!(
+                    map_lease_status(&Status::new(code, "x")),
+                    ControlGrpcError::Unavailable(_)
+                ),
+                "{code:?} is waited out"
+            );
+        }
+        for code in [
+            Code::PermissionDenied,
+            Code::Unauthenticated,
+            Code::InvalidArgument,
+            Code::FailedPrecondition,
+            Code::NotFound,
+            Code::Unimplemented,
+        ] {
+            assert!(
+                matches!(
+                    map_lease_status(&Status::new(code, "x")),
+                    ControlGrpcError::InvalidConfiguration(_)
+                ),
+                "{code:?} is final"
+            );
         }
     }
 }

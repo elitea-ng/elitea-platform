@@ -183,7 +183,6 @@ export function RunStateDialog(props: RunStateDialogProps): ReactNode {
             <Box sx={headerSx}>
               <Typography
                 variant="labelMedium"
-                color="text.secondary"
                 data-testid="pipeline-run-details-header"
               >
                 {data.label}
@@ -218,7 +217,6 @@ export function RunStateDialog(props: RunStateDialogProps): ReactNode {
               <Box sx={statesHeaderSx}>
                 <Typography
                   variant="subtitle"
-                  color="text.secondary"
                 >
                   {t('pipelines.flowEditor.state.states', 'States')}
                 </Typography>
@@ -249,7 +247,7 @@ export function RunStateDialog(props: RunStateDialogProps): ReactNode {
                       slotSx={{
                         accordion: accordionItemSx,
                         summary: accordionSummarySx,
-                        title: { color: 'text.secondary' },
+                        title: { color: 'role.text' },
                         details: accordionDetailsSx,
                       }}
                     />

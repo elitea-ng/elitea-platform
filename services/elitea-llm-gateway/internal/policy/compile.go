@@ -93,6 +93,13 @@ func Compile(rows []Row, now time.Time) *Snapshot {
 				inert("the budget is marked unlimited, so it imposes no ceiling")
 			}
 			snap.budgets = append(snap.budgets, def)
+			// A stored row with another period is still enforced, as monthly:
+			// the counters, the accumulators and the Budgets API all count
+			// the calendar month (UTC). It says so where odd rules are listed
+			// (ADR-0075, issue 4850). Writes of such a period are refused.
+			if def.Period != "monthly" {
+				inert(PeriodNoticePrefix + fmt.Sprintf("%q; the gateway counts the calendar month and enforces this row as monthly", def.Period))
+			}
 
 		case TypeRateLimit:
 			def, err := parseRateLimit(name, scope, data)

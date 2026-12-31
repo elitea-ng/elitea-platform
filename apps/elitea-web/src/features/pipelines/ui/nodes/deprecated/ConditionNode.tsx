@@ -210,7 +210,8 @@ const conditionalOutputsContainerSx = {
   display: 'flex',
   flexDirection: 'column',
   width: '100%',
-  padding: '.5rem 0rem',
-  gap: '.5rem',
+  py: 1,
+  px: 0,
+  gap: 1,
   overflow: 'hidden',
 } as const;

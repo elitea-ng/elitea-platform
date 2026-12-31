@@ -210,6 +210,7 @@ async fn every_refusal_reads_as_the_worker_reads_it() {
             let scope = match case["code"].as_str().unwrap_or_default() {
                 "model_gateway.member_budget_exhausted" => "member model budget",
                 "model_gateway.project_budget_exhausted" => "project model budget",
+                "model_gateway.provider_quota_refused" => "provider model quota",
                 _ => "The model budget",
             };
             assert!(error.message.contains(scope), "{name}: {}", error.message);

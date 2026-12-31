@@ -13,6 +13,8 @@
  * configuration); the copies differed (some read `message` or a string body,
  * some did not), so the same refusal read differently across the app.
  */
+import { t } from '@/shared/i18n';
+
 import { EliteaApiError } from './generated/mutator';
 
 /**
@@ -54,4 +56,29 @@ export function serverErrorOf(error: unknown): string | undefined {
 /** The server's sentence for a failed call, else `fallback` (never the `eliteaFetch` diagnostic). */
 export function serverErrorMessage(error: unknown, fallback: string): string {
   return serverErrorOf(error) ?? fallback;
+}
+
+/**
+ * A sentence for a person for ANY failed call (#4940), never the `eliteaFetch: <status> from <url>` diagnostic.
+ *
+ * The server's own sentence when the refusal body has one (it names the failing item, for example the skill in a
+ * plugin ZIP). Else a sentence for the kind of failure. An error that is not an `EliteaApiError` keeps its own
+ * message: it was written by our code, for a person.
+ */
+export function readableErrorMessage(error: unknown): string {
+  const sentence = serverErrorOf(error);
+  if (sentence !== undefined) return sentence;
+  if (!(error instanceof EliteaApiError)) return error instanceof Error ? error.message : String(error);
+  switch (error.failure.kind) {
+    case 'http':
+      return t('shared.apiError.refused', 'The server refused the request ({{status}}). Try again, or contact support if it keeps failing.', { status: error.failure.status });
+    case 'auth':
+      return t('shared.apiError.auth', 'Your session has ended. Sign in again.');
+    case 'network':
+      return t('shared.apiError.network', 'The server did not answer. Check your connection and try again.');
+    case 'aborted':
+      return t('shared.apiError.aborted', 'The request was cancelled.');
+    default:
+      return error.failure satisfies never;
+  }
 }

@@ -124,7 +124,6 @@ export function StateTypeSelector(props: StateTypeSelectorProps): ReactNode {
                 />
                 <Typography
                   variant="bodyMedium"
-                  color="text.secondary"
                 >
                   {typeConfig.label}
                 </Typography>

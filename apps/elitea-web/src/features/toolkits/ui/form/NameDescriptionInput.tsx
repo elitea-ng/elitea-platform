@@ -71,11 +71,11 @@ export interface NameDescriptionInputProps {
   readonly disabled?: boolean;
 }
 
-const nameContainerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
+const nameContainerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
 const nameInputContainerSx: SxProps<Theme> = { width: '100%', display: 'flex', flexDirection: 'column', position: 'relative' };
 const nameLengthMessageSx: SxProps<Theme> = { textAlign: 'right', position: 'absolute', right: '0', bottom: '3.125rem' };
 const descriptionContainerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', position: 'relative' };
-const descriptionLengthMessageSx: SxProps<Theme> = { textAlign: 'right', width: '100%', marginTop: '0.25rem' };
+const descriptionLengthMessageSx: SxProps<Theme> = { textAlign: 'right', width: '100%', marginTop: 0.5 };
 const iconSx: SxProps<Theme> = { width: '2.25rem', height: '2.25rem' };
 
 interface NameFieldProps {

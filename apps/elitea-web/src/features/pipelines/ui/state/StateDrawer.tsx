@@ -178,7 +178,7 @@ function containerSx(width: number, isResizing: boolean, isHovering: boolean, ri
     display: 'flex',
     flexDirection: 'column',
     borderLeft: `.0625rem solid ${
-      isResizing ? theme.vars.palette.primary.pressed : isHovering ? theme.vars.palette.border.flowNode : theme.vars.palette.border.lines
+      isResizing ? theme.vars.palette.role.primaryPressed : isHovering ? theme.vars.palette.border.flowNode : theme.vars.palette.role.border
     }`,
     background: theme.vars.palette.background.secondary,
     zIndex: 10,
@@ -200,7 +200,7 @@ const headerSx: SxProps<Theme> = (theme: Theme) => ({
   height: theme.spacing(5.5),
   padding: `${theme.spacing(1)} ${theme.spacing(1.5)} ${theme.spacing(1)} ${theme.spacing(2)}`,
   width: '100%',
-  borderBottom: `.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderBottom: `.0625rem solid ${theme.vars.palette.role.border}`,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
@@ -221,7 +221,7 @@ const headerIconSx: SxProps<Theme> = (theme: Theme) => ({
 const headerTitleSx: SxProps<Theme> = (theme: Theme) => ({
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
 });
 
 const closeButtonSx: SxProps<Theme> = (theme: Theme) => ({

@@ -73,7 +73,7 @@ export function GenerateAgentPersona({ soul, onRemove }: GenerateAgentPersonaPro
   );
 }
 
-const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingTop: '0.5rem' };
+const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1, paddingTop: 1 };
 const rowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.125rem' };
-const labelSx: SxProps<Theme> = { color: 'text.primary' };
-const valueSx: SxProps<Theme> = { color: 'text.secondary', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
+const labelSx: SxProps<Theme> = { color: 'role.textMuted' };
+const valueSx: SxProps<Theme> = { color: 'role.text', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };

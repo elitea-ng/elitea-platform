@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::AgentExecutionPayload;
 use crate::protocol::elitea::runtime::v1::{NodeEventV1, RunStepKindV1};
-use crate::protocol::output::{RuntimeFailureKind, runtime_error_policy};
+use crate::protocol::output::{ModelBudgetScope, RuntimeFailureKind, runtime_error_policy};
 use crate::protocol::run_steps::{StepDraft, StepText};
 
 /// Whether this generation continues an earlier one, whose model calls its
@@ -171,7 +171,11 @@ const fn cap_name(kind: RuntimeFailureKind) -> Option<&'static str> {
     match kind {
         RuntimeFailureKind::DeadlineExceeded => Some("deadline"),
         RuntimeFailureKind::OutputContinuationExhausted => Some("output_tokens"),
-        RuntimeFailureKind::ModelBudgetExhausted(_) => Some("budget"),
+        // A budget of the platform. The provider's own quota is no budget of
+        // this run's: it is a plain error step.
+        RuntimeFailureKind::ModelBudgetExhausted(
+            ModelBudgetScope::Unknown | ModelBudgetScope::Project | ModelBudgetScope::Member,
+        ) => Some("budget"),
         RuntimeFailureKind::ContextBudgetExceeded => Some("context_window"),
         RuntimeFailureKind::ModelRateLimited => Some("rate_limit"),
         RuntimeFailureKind::ResourceExhausted
@@ -234,6 +238,27 @@ mod tests {
         let error = terminal_failure_step(RuntimeFailureKind::ModelProviderFailure, 5, 4);
         assert_eq!(error.kind, RunStepKindV1::Error);
         assert_eq!(error.summary["error_code"], json!(error.name));
+    }
+
+    #[test]
+    fn a_used_up_budget_is_a_cap_and_a_refusal_by_the_provider_is_an_error() {
+        for scope in [
+            ModelBudgetScope::Unknown,
+            ModelBudgetScope::Project,
+            ModelBudgetScope::Member,
+        ] {
+            let cap = terminal_failure_step(RuntimeFailureKind::ModelBudgetExhausted(scope), 5, 4);
+            assert_eq!(cap.kind, RunStepKindV1::Cap, "{scope:?}");
+            assert_eq!(cap.name, "budget");
+        }
+        let provider = terminal_failure_step(
+            RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider),
+            5,
+            4,
+        );
+        assert_eq!(provider.kind, RunStepKindV1::Error);
+        assert_ne!(provider.name, "budget");
+        assert_eq!(provider.summary["error_code"], json!(provider.name));
     }
 
     #[test]

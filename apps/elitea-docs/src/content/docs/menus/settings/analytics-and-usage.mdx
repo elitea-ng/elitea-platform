@@ -15,12 +15,12 @@ Choose a date range with the quick presets (Today/Last 7d/Last 30d/Last 90d) or 
 
 <CardGroup cols={3}>
   <Card title="Overview" icon="chart-line">Team size, AI adoption, LLM calls, tool runs, and the top adopters.</Card>
-  <Card title="Costs" icon="coins">Estimated LLM spend by day, by user, by model, by agent, and by tool.</Card>
+  <Card title="Costs" icon="coins">Estimated model spend plus tool fees, by day, by user, by model, by agent, and by tool, with the tool fees per provider and operation.</Card>
   <Card title="Tokens" icon="coins">Input, output, and cache token usage by day, user, and model.</Card>
   <Card title="Agents & Pipelines" icon="diagram-project">Run counts, latency, and errors per agent or pipeline.</Card>
   <Card title="Tools" icon="toolbox">Call counts, latency, and errors per tool.</Card>
   <Card title="Users" icon="users">Per-user activity, adoption, and the tools and agents they used.</Card>
-  <Card title="Health" icon="heart-pulse">Request volume, error rates, and latency by event type.</Card>
+  <Card title="Health" icon="heart-pulse">Request volume, error rates, and latency by model and tool operation.</Card>
 </CardGroup>
 
 Select **Export to Excel** to download all tabs for the selected range as a single workbook.
@@ -28,11 +28,13 @@ Select **Export to Excel** to download all tabs for the selected range as a sing
 The counts in an administrator's [User activity summary](/console/users-and-roles#activity-summary) link here with `?user_id=<id>&date_from=…&date_to=…`: the page then opens on the Users tab with that person's detail over that day (a Custom range), for the selected project.
 
 <Note title="What counts as an LLM call">
-The LLM calls, tokens, active users and cost figures count completed model calls only. A model call is a request to a model route: chat, completions, embeddings, responses, messages, images, audio or realtime. A completed call is one the gateway answered with a status below 400. A budget refusal, a rate limit, a validation error or a provider failure is not counted, because the Usage tab does not bill it. The Agents & Pipelines tab counts every model-call attempt, because it shows errors. The Health tab counts every request on every route, including model listings and requests to unknown paths, because it exists to show what failed. Analytics reads the gateway request log, which keeps 92 days of requests.
+The LLM calls, tokens and active users figures count completed model calls only. The Costs tab adds the fees of metered tool operations to its money (see below), and counts them in no model figure. A model call is a request to a model route: chat, completions, embeddings, responses, messages, images, audio or realtime. A completed call is one the gateway answered with a status below 400. A budget refusal, a rate limit, a validation error or a provider failure is not counted, because the Usage tab does not bill it. The Agents & Pipelines tab counts every model-call attempt, because it shows errors. The Health tab counts every request on every route, including model listings and requests to unknown paths, because it exists to show what failed. A tool operation is one request there, counted on its settlement, with the time of the provider call; a refused tool call is an error. Analytics reads the gateway request log, which keeps 92 days of requests.
 </Note>
 
 <Note title="Cost by agent and by tool is an estimate, not the accounted spend">
-The Costs tab's **Cost by Agent** and **Cost by Tool** tables answer which agent or tool a call is attributable to (#875), the same estimate the by-model and by-user tables already give — derived from the request log and the price catalogue, not the figure the Usage tab's budget meter accounts. Cost by agent covers calls made from a runtime execution, which most direct `/llm` traffic is not; cost by tool attributes an execution's whole LLM spend to every tool that execution called, so a tool used inside a longer turn is not "what that one tool call cost" in isolation. Both tables are absent — not a zero row — for a deployment or a window that cannot correlate either dimension yet. Setting a spend LIMIT per agent or per tool is not available; see [Budgets and Model limits and rules](/console/budgets-and-governance).
+The Costs tab's **Cost by Agent** and **Cost by Tool** tables answer which agent or tool a call is attributable to (#875), the same estimate the by-model and by-user tables already give — derived from the request log and the price catalogue, not the figure the Usage tab's budget meter accounts. Cost by agent covers calls made from a runtime execution, which most direct `/llm` traffic is not; cost by tool attributes an execution's whole LLM spend to every tool that execution called, so a tool used inside a longer turn is not "what that one tool call cost" in isolation. Both tables are absent — not a zero row — for a deployment or a window that cannot correlate either dimension yet.
+
+**Tool fees.** Web search, page reads (crawl and map are billed as page reads), host lookups and cloud browser time are billed per use by their provider. The Costs tab adds what the provider billed, never an estimate, to the total, the daily trend and the user and agent tables, and shows it on its own **TOOL FEES** tile and in **Tool Fees by Provider and Operation** with the units billed. It is the same total the Usage tab shows for the day. A refused call costs nothing and is not listed. A search that is retried is charged for each attempt that reaches the provider, so it can be charged twice. On the Tools tab a web tool that refuses or fails shows as an error. Setting a spend LIMIT per agent or per tool is not available; see [Budgets and Model limits and rules](/console/budgets-and-governance).
 </Note>
 
 ### One person's detail on the Users tab
@@ -50,7 +52,7 @@ When a dimension is not recorded for the range, the card says so (**Tool calls a
 
 The **Analytics** row is in the menu when either `analytics_enabled` or `cost_budgets_enabled` is on. A tab whose switch is off is not shown; with only one switch on, the page has that one tab and no tab strip. An address that names a tab whose switch is off, such as the link in the budget warning, still opens that tab, without a strip.
 
-Settings › Analytics › **Spend** (it was the page Settings › Usage; `/settings/usage` still opens it, and `?scope=user` still shows your own budget) requires the `cost_budgets_enabled` admin flag and shows spend against the current monthly billing period for platform-shared models only — models configured with your own provider credentials are billed by that provider and are not included.
+Settings › Analytics › **Spend** (it was the page Settings › Usage; `/settings/usage` still opens it, and `?scope=user` still shows your own budget) requires the `cost_budgets_enabled` admin flag and shows spend against the current monthly billing period for platform-shared models and for the metered tools the platform pays for (web search, page reads, cloud browser time). Models configured with your own provider credentials are billed by that provider and are not included. **Requests** counts model calls and tool operations together.
 
 <Screenshot id="settings-usage" alt="Project usage summary with spend, limit, remaining and a usage meter" />
 
@@ -62,7 +64,7 @@ The page shows, for the current billing period:
 
 A member who is not a project administrator sees the percentage and the period but not the amounts. When a request is refused because *your own* member budget is exhausted, the error links to this page scoped to you, showing your own spend against your own limit in this project.
 
-A warning banner appears as usage approaches its limit; once the limit is reached, requests to platform-shared models are refused until the limit increases or the period resets. Select **Refresh data** (the circular-arrow button in the header) to fetch the latest figures without reloading the page; if a refresh fails, the last loaded figures stay on screen with a note that they could not be updated.
+A warning banner appears as usage approaches its limit; once the limit is reached, requests to platform-shared models and metered tool operations are refused until the limit increases or the period resets. Select **Refresh data** (the circular-arrow button in the header) to fetch the latest figures without reloading the page; if a refresh fails, the last loaded figures stay on screen with a note that they could not be updated.
 
 ## Troubleshooting
 

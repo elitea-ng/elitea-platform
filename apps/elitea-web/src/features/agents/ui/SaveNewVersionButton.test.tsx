@@ -131,7 +131,7 @@ describe('SaveNewVersionButton', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
-    expect(onError).toHaveBeenCalledWith(expect.stringContaining('500'));
+    expect(onError).toHaveBeenCalledWith('boom');
   });
 
   it("reports the CURRENT attempt's error, not a stale message from a previous failed attempt", async () => {
@@ -139,7 +139,7 @@ describe('SaveNewVersionButton', () => {
     server.use(
       http.post('*/elitea_core/versions/prompt_lib/:projectId/:applicationId', () => {
         requestCount += 1;
-        return HttpResponse.json({ error: 'boom' }, { status: requestCount === 1 ? 500 : 400 });
+        return HttpResponse.json({ error: requestCount === 1 ? 'first boom' : 'second boom' }, { status: requestCount === 1 ? 500 : 400 });
       }),
     );
     const onError = vi.fn();
@@ -150,10 +150,10 @@ describe('SaveNewVersionButton', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
-    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('500'));
+    expect(onError).toHaveBeenLastCalledWith('first boom');
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
-    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('400'));
+    expect(onError).toHaveBeenLastCalledWith('second boom');
   });
 });

@@ -73,6 +73,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
@@ -100,6 +101,10 @@ type Handler struct {
 	// development process) it is random per process, and a restart is
 	// answered with the same "validate again" error a tampered token gets.
 	validationKeys *keys.Purpose
+	// store holds the blobs of the package files. A publish and an Add to Agent
+	// copy them from one project to another. Without a store, a version that
+	// has no files copies as before, and a version with files is refused.
+	store storage.ObjectStore
 }
 
 // validationLabel is the consumer label, the one the key was always derived
@@ -124,6 +129,12 @@ func NewHandlerWithKeys(pool *pgxpool.Pool, purpose *keys.Purpose) *Handler {
 		purpose = keys.Ephemeral(keys.PublishValidation)
 	}
 	return &Handler{pool: pool, validationKeys: purpose}
+}
+
+// WithObjectStore gives the handler the store of the skill package files.
+func (h *Handler) WithObjectStore(store storage.ObjectStore) *Handler {
+	h.store = store
+	return h
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -254,11 +265,19 @@ func (h *Handler) publishBlocked(ctx context.Context, projectID string) bool {
 // contentHash pins everything the validation gate judged. Publishing with a
 // token whose hash no longer matches means the skill was edited after it
 // passed, so the token is refused and validation runs again.
-func contentHash(name, description, instructions string) string {
-	payload, _ := json.Marshal(map[string]string{
+//
+// The hash also covers the pin of the package files, the front matter and the
+// run settings (contentPin), and carries its own version. A token of the form
+// before this one never verifies, in either direction: a person who validated
+// on one release and publishes on the next validates again. During a rolling
+// upgrade two releases answer, so that person can meet this once.
+func contentHash(name, description, instructions, pin string) string {
+	payload, _ := json.Marshal(map[string]any{
+		"v":            contentHashVersion,
 		"name":         name,
 		"description":  description,
 		"instructions": instructions,
+		"content":      pin,
 	})
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])

@@ -85,7 +85,7 @@ export function resolveMcpExposureField(
   );
 }
 
-const mcpToggleSx = { display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '1rem' };
+const mcpToggleSx = { display: 'flex', alignItems: 'center', gap: 1, marginTop: 2 };
 
 /**
  * The served per-tool group classification, read off the same

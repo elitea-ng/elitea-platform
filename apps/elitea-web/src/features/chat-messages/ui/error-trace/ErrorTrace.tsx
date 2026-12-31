@@ -23,7 +23,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { triggerBlobDownload } from '@/shared/lib/download';
-import { classifyRuntimeFailure, refusalCategoryTitle, refusalFallbackMessage } from '@/shared/lib/runtimeFailure';
+import { classifyRuntimeFailure, MODEL_PROVIDER_QUOTA_REFUSED_CODE, providerQuotaRefusedMessage, refusalCategoryTitle, refusalFallbackMessage } from '@/shared/lib/runtimeFailure';
 import type { Theme } from '@mui/material/styles';
 
 import { PLATFORM_UPGRADED_CODE, UpgradeEndedNotice } from './UpgradeEndedNotice';
@@ -67,7 +67,7 @@ export function ErrorTrace({ error, defaultExpanded = false, failureCode }: Erro
 
   if (failureCode === PLATFORM_UPGRADED_CODE) return <UpgradeEndedNotice />;
 
-  const headline = errorHeadline(error);
+  const headline = failureCode === MODEL_PROVIDER_QUOTA_REFUSED_CODE ? providerQuotaRefusedMessage() : errorHeadline(error);
   const trace = errorDetail(error, headline);
   const classification = classifyRuntimeFailure(failureCode);
 

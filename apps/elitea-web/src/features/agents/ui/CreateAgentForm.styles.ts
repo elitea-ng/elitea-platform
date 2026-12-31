@@ -9,7 +9,9 @@ import type { SxProps, Theme } from '@mui/material/styles';
  * Moved verbatim: every declaration below is unchanged.
  */
 export const rootContainerSx: SxProps<Theme> = {
-  margin: '0.75rem auto 0',
+  mt: 1.5,
+  mx: 'auto',
+  mb: 0,
   maxWidth: '40.1875rem',
 };
 
@@ -18,7 +20,7 @@ export const accordionSx: SxProps<Theme> = (theme: Theme) => ({
 });
 
 export const accordionContentSx: SxProps<Theme> = {
-  paddingBottom: '1.5rem',
+  paddingBottom: 3,
 };
 
 export const nameContainerSx: SxProps<Theme> = {
@@ -26,7 +28,7 @@ export const nameContainerSx: SxProps<Theme> = {
   alignItems: 'center',
   height: '4.25rem',
   width: '100%',
-  gap: '1rem',
+  gap: 2,
 };
 
 export const nameWrapperInputSx: SxProps<Theme> = {
@@ -57,25 +59,25 @@ export const descriptionCharactersLabelSx: SxProps<Theme> = {
 };
 
 export const instructionsContainerSx: SxProps<Theme> = {
-  paddingBottom: '1rem',
-  marginTop: '1rem',
+  paddingBottom: 2,
+  marginTop: 2,
 };
 
 /** The Instructions block's own action row — holds the "Edit with AI" trigger above the editor. */
 export const instructionsAiEditSlotSx: SxProps<Theme> = {
   display: 'flex',
   justifyContent: 'flex-end',
-  marginBottom: '0.5rem',
+  marginBottom: 1,
 };
 
 export const welcomeMessageInputSx: SxProps<Theme> = {
-  marginTop: '1rem',
+  marginTop: 2,
 };
 
 export const conversationStartersSx: SxProps<Theme> = {
-  marginTop: '1rem',
+  marginTop: 2,
 };
 
 export const advanceSettingsSx: SxProps<Theme> = {
-  marginTop: '1rem',
+  marginTop: 2,
 };

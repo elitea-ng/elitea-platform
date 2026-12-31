@@ -62,6 +62,10 @@ var (
 		Help:   "Selected provider credential rows that hold a secret in plain text instead of a {{secret.NAME}} reference, by outcome: accepted (used as it is) and rejected (refused by ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject). Never labelled by project, row or value.",
 		Labels: []Label{{Name: "outcome", Values: LiteralCredentialOutcomes, Exhaustive: true}},
 	})
+	ModelDuplicateNames = newFamily(&Family{
+		Name: "gateway_model_duplicate_names_total", Kind: "counter",
+		Help: "Model rows that were hidden by an older row of the same scope with the same model name, counted at each model list refresh of a project. A non-zero rate means a project has a model that cannot be reached; the gateway log names the rows. Never labelled by project, name or row.",
+	})
 	CredentialChangeEvents = newFamily(&Family{
 		Name: "gateway_credential_change_events_total", Kind: "counter",
 		Help:   "Credential change events from elitea-main and cache flushes on a NATS reconnect, by outcome: applied, malformed, flushed.",

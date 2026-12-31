@@ -833,7 +833,10 @@ where
                 successful_terminal = pause.selection;
                 match Box::pin(run.publish_result_event(pause.event, occurred_at_unix_millis)).await
                 {
-                    Ok(AgentProgressPublishOutcome::Acknowledged { .. }) => None,
+                    Ok(
+                        AgentProgressPublishOutcome::Acknowledged { .. }
+                        | AgentProgressPublishOutcome::Held,
+                    ) => None,
                     Ok(AgentProgressPublishOutcome::Rejected { .. }) => {
                         Some(RuntimeFailureKind::Cancelled)
                     }
@@ -1088,6 +1091,7 @@ where
     let mut wrap_signal_closed = false;
     loop {
         let wrap_requested = wrap_up.as_ref().is_some_and(|wrap| wrap.requested());
+        let held_deadline = run.held_progress_deadline();
         tokio::select! {
             biased;
             lease = probe.wait_for_change() => {
@@ -1128,6 +1132,24 @@ where
                     wrap.mark_stopped();
                 }
                 let _requested = native.request_stop();
+            }
+            () = async {
+                if let Some(deadline) = held_deadline {
+                    tokio::time::sleep_until(deadline).await;
+                }
+            }, if held_deadline.is_some() && failure.is_none() => {
+                // #4841: gathered text is due; it goes out in its place.
+                match flush_held_text(run).await {
+                    BatchPublication::Acknowledged => {}
+                    BatchPublication::Rejected => {
+                        failure = Some(RuntimeFailureKind::Cancelled);
+                        let _requested = native.request_stop();
+                    }
+                    BatchPublication::RecoveryRequired { code, retryable } => {
+                        let _requested = native.request_stop();
+                        return NativeStreamOutcome::RecoveryRequired { code, retryable };
+                    }
+                }
             }
             () = async {
                 if let Some(ledger) = &lane {
@@ -1432,6 +1454,37 @@ enum BatchPublication {
     RecoveryRequired { code: &'static str, retryable: bool },
 }
 
+/// Send the text the publisher gathered, because its time is up.
+async fn flush_held_text<C>(run: &mut CursorBoundAuthorizedAgentRun<C>) -> BatchPublication
+where
+    C: AgentProgressConnector,
+{
+    match run.ensure_lease_running() {
+        Ok(()) => {}
+        Err(ClaimLeaseError::Cancelled(_)) => return BatchPublication::Rejected,
+        Err(error) => {
+            return BatchPublication::RecoveryRequired {
+                code: error.code().as_str(),
+                retryable: error.retryable(),
+            };
+        }
+    }
+    match run.flush_held_progress().await {
+        Ok(
+            None
+            | Some(
+                AgentProgressPublishOutcome::Acknowledged { .. }
+                | AgentProgressPublishOutcome::Held,
+            ),
+        ) => BatchPublication::Acknowledged,
+        Ok(Some(AgentProgressPublishOutcome::Rejected { .. })) => BatchPublication::Rejected,
+        Err(error) => BatchPublication::RecoveryRequired {
+            code: error.code(),
+            retryable: error.retryable(),
+        },
+    }
+}
+
 async fn publish_batch<C, K>(
     run: &mut CursorBoundAuthorizedAgentRun<C>,
     batch: ProjectedAgentEventBatch,
@@ -1484,7 +1537,10 @@ where
         };
         let result = publication.await;
         match result {
-            Ok(AgentProgressPublishOutcome::Acknowledged { .. }) => {}
+            Ok(
+                AgentProgressPublishOutcome::Acknowledged { .. }
+                | AgentProgressPublishOutcome::Held,
+            ) => {}
             Ok(AgentProgressPublishOutcome::Rejected { .. }) => {
                 return BatchPublication::Rejected;
             }
@@ -1828,7 +1884,10 @@ where
             run.publish_progress(event, occurred_at_unix_millis).await
         };
         match result {
-            Ok(AgentProgressPublishOutcome::Acknowledged { .. }) => {}
+            Ok(
+                AgentProgressPublishOutcome::Acknowledged { .. }
+                | AgentProgressPublishOutcome::Held,
+            ) => {}
             Ok(AgentProgressPublishOutcome::Rejected { .. }) => {
                 return BatchPublication::Rejected;
             }
@@ -2167,7 +2226,9 @@ where
         .publish_full_message(event, occurred_at_unix_millis)
         .await
     {
-        Ok(AgentProgressPublishOutcome::Acknowledged { .. }) => {
+        Ok(
+            AgentProgressPublishOutcome::Acknowledged { .. } | AgentProgressPublishOutcome::Held,
+        ) => {
             tracing::info!(
                 event = "agent_authorization_notice_published",
                 toolkit_type = requirement.toolkit_type(),
@@ -2207,7 +2268,9 @@ where
         .publish_full_message(event, occurred_at_unix_millis)
         .await
     {
-        Ok(AgentProgressPublishOutcome::Acknowledged { .. }) => {
+        Ok(
+            AgentProgressPublishOutcome::Acknowledged { .. } | AgentProgressPublishOutcome::Held,
+        ) => {
             tracing::info!(
                 event = "agent_assembly_authorization_notice_published",
                 toolkit_type = requirement.toolkit_type(),
@@ -2249,7 +2312,10 @@ async fn publish_assembly_delegation_notice<C, K>(
             return;
         };
         match run.publish_progress(event, occurred_at_unix_millis).await {
-            Ok(AgentProgressPublishOutcome::Acknowledged { .. }) => {
+            Ok(
+                AgentProgressPublishOutcome::Acknowledged { .. }
+                | AgentProgressPublishOutcome::Held,
+            ) => {
                 tracing::info!(event = "agent_assembly_delegation_notice_published");
                 return;
             }
@@ -2531,6 +2597,10 @@ mod taxonomy_tests {
             (
                 "model_gateway.member_budget_exhausted",
                 RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Member),
+            ),
+            (
+                "model_gateway.provider_quota_refused",
+                RuntimeFailureKind::ModelBudgetExhausted(ModelBudgetScope::Provider),
             ),
             (
                 "model_gateway.rejected",

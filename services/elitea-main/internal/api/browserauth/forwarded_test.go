@@ -187,3 +187,31 @@ func forwardedTestRequest(target string) *http.Request {
 	request.Header.Set("X-Forwarded-For", "198.51.100.8")
 	return request
 }
+
+// Only the configured proxy ranges influence the client address (#4856). A peer
+// next to a range, and one with no range configured at all, key as themselves
+// whatever they put in X-Forwarded-For, X-Real-IP or Forwarded.
+func TestOnlyConfiguredProxyRangesInfluenceTheClientAddress(t *testing.T) {
+	resolver := newTestTrustedProxyResolver(t) // trusts 10.0.0.0/8 only
+	for _, peer := range []string{"9.255.255.255:1", "11.0.0.0:1", "172.16.0.1:1", "[::1]:1", "[2001:db8::1]:1"} {
+		request := forwardedTestRequest("/auth/login")
+		request.RemoteAddr = peer
+		request.Header.Set("X-Forwarded-For", "203.0.113.7, 10.1.1.1")
+		request.Header.Set("X-Real-IP", "203.0.113.8")
+		request.Header.Set("Forwarded", "for=203.0.113.9")
+		key, err := resolver.ResolveClientKey(request)
+		if err != nil {
+			t.Fatalf("%s: %v", peer, err)
+		}
+		if strings.Contains(key, "203.0.113") {
+			t.Errorf("peer %s outside the trusted ranges had its forwarded address taken: key %q", peer, key)
+		}
+	}
+	// Inside the range the header is believed, and that is the only difference.
+	request := forwardedTestRequest("/auth/login")
+	request.RemoteAddr = "10.255.255.255:1"
+	request.Header.Set("X-Forwarded-For", "203.0.113.7")
+	if key, err := resolver.ResolveClientKey(request); err != nil || key != "203.0.113.7" {
+		t.Errorf("a peer inside 10.0.0.0/8 = %q, %v; want its forwarded address", key, err)
+	}
+}

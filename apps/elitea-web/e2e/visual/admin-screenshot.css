@@ -45,3 +45,15 @@
   overflow: hidden !important;
   white-space: nowrap !important;
 }
+
+/* The time of a request on App requests is masked, but its column is narrow
+   (11rem, 8px each side) and the text is as long as the column: with the
+   narrower padding of the quieter table it takes two or three lines depending
+   on the digits of the seed time (12:17:37 or 11:16:37), and the row grows
+   with it. The baseline then fits one run of the seed and no other. On one
+   line, cut at the column, the rows keep their height. */
+[data-testid='admin-app-requests-table-column-value-created_at'],
+[data-testid='admin-app-requests-table-column-value-created_at'] * {
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}

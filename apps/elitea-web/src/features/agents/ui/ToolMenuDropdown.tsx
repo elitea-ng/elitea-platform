@@ -54,7 +54,7 @@ export interface ToolMenuDropdownProps {
 
 const paperSx: SxProps<Theme> = { width: '17.5rem', maxHeight: '23.3rem' };
 const searchBoxSx: SxProps<Theme> = { px: 1.5, pt: 1, pb: 0.5 };
-const statusItemSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary });
+const statusItemSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.text });
 const listItemTextSx: SxProps<Theme> = { minWidth: 0 };
 const disabledRowWrapperSx: SxProps<Theme> = { display: 'block', cursor: 'not-allowed' };
 const itemPrimarySx: SxProps<Theme> = {

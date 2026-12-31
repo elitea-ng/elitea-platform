@@ -168,7 +168,7 @@ function CardBottomRow({ item, onTagClick }: { readonly item: EntityListItem; re
            * Here the indicator states the fact and says where to act on it.
            */
           <Tooltip
-            title={t('shared.entityList.forkedFromTooltip', 'Forked from another entity. Switch to the table view to open the original.')}
+            title={item.forkedFrom.unavailableReason ?? t('shared.entityList.forkedFromTooltip', 'Forked from another entity. Switch to the table view to open the original.')}
             placement="top"
           >
             <Typography

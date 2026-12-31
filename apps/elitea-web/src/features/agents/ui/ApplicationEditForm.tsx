@@ -237,7 +237,7 @@ const nameContainerSx: SxProps<Theme> = {
   alignItems: 'center',
   height: '4.25rem',
   width: '100%',
-  gap: '1rem',
+  gap: 2,
 };
 
 const iconWrapperSx: SxProps<Theme> = {

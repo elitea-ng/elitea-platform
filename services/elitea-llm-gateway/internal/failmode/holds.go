@@ -41,6 +41,49 @@ type Holds struct {
 	// releases at once and a late Pin is a no-op.
 	closed  bool
 	endOnce sync.Once
+	// admitted holds what this request's admission read found, by scope. The
+	// bill takes the "before" value of the soft-alert crossing from it instead
+	// of reading the budget again (ADR-0075, issue 4852). Not part of the
+	// reservations: releasing the holds does not clear it.
+	admitted map[string]admission
+}
+
+type admission struct {
+	periodStart int64
+	decision    Decision
+}
+
+// RecordAdmission keeps the decision the admission read of this request made
+// for one scope, with the billing period it was read for. A later admission of
+// the same request (a realtime session asks again) replaces it. Safe on a nil
+// receiver, where it keeps nothing.
+func (s *Holds) RecordAdmission(scope string, periodStart int64, decision Decision) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.admitted == nil {
+		s.admitted = map[string]admission{}
+	}
+	s.admitted[scope] = admission{periodStart: periodStart, decision: decision}
+}
+
+// AdmissionOf returns the decision the admission of this request made for the
+// scope, when it was read for the SAME billing period. A request that began in
+// one month and bills in the next has no usable "before" value, and the caller
+// reads one.
+func (s *Holds) AdmissionOf(scope string, periodStart int64) (Decision, bool) {
+	if s == nil {
+		return Decision{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.admitted[scope]
+	if !ok || a.periodStart != periodStart {
+		return Decision{}, false
+	}
+	return a.decision, true
 }
 
 // NewHolds returns an empty set that carries the request's own pin.

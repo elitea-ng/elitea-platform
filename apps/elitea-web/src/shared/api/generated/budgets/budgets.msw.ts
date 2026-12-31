@@ -94,6 +94,7 @@ export const getGetProjectBudgetResponseMock = (): ProjectBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -164,6 +165,7 @@ export const getGetProjectBudgetAdminResponseMock = (): ProjectBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -234,6 +236,7 @@ export const getSetProjectBudgetResponseMock = (): ProjectBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -304,6 +307,7 @@ export const getClearProjectBudgetResponseMock = (): ProjectBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -376,6 +380,7 @@ export const getListProjectBudgetsResponseMock = (
         ]),
         limit_source: faker.helpers.arrayElement([
           "explicit",
+          "governance_default",
           "unlimited",
         ] as const),
         currency: faker.helpers.arrayElement([
@@ -445,6 +450,7 @@ export const getGetMemberBudgetResponseMock = (): MemberBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -508,6 +514,7 @@ export const getGetMemberBudgetAdminResponseMock = (): MemberBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -571,6 +578,7 @@ export const getSetMemberBudgetResponseMock = (): MemberBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -634,6 +642,7 @@ export const getClearMemberBudgetResponseMock = (): MemberBudget => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([
@@ -709,6 +718,7 @@ export const getListMemberBudgetsResponseMock = (
         ]),
         limit_source: faker.helpers.arrayElement([
           "explicit",
+          "governance_default",
           "unlimited",
         ] as const),
         currency: faker.helpers.arrayElement([
@@ -788,6 +798,7 @@ export const getListMemberBudgetsAdminResponseMock = (
         ]),
         limit_source: faker.helpers.arrayElement([
           "explicit",
+          "governance_default",
           "unlimited",
         ] as const),
         currency: faker.helpers.arrayElement([
@@ -928,6 +939,7 @@ export const getGetProjectUsageResponseMock = (): UsageReport => ({
       ]),
       limit_source: faker.helpers.arrayElement([
         "explicit",
+        "governance_default",
         "unlimited",
       ] as const),
       currency: faker.helpers.arrayElement([

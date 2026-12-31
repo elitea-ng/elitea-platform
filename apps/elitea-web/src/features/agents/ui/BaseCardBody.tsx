@@ -75,7 +75,7 @@ export function BaseCardBody({ tool, onClickShowActions, showActions }: BaseCard
 
 const descriptionSx: SxProps<Theme> = (theme: Theme) => ({
   width: '100%',
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
 });
 
 const toggleButtonSx: SxProps<Theme> = (theme: Theme) => ({
@@ -88,7 +88,7 @@ const toggleButtonSx: SxProps<Theme> = (theme: Theme) => ({
 
 const toggleTextSx: SxProps<Theme> = (theme: Theme) => ({
   width: '100%',
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   '&:hover': {
     color: theme.vars.palette.text.createButton,
   },

@@ -31,18 +31,18 @@ export interface TriggerTypeSelectorProps {
   readonly onNotifyError?: (message: string) => void;
 }
 
-const containerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem', width: '100%', padding: '0.5rem 1rem', boxSizing: 'border-box' };
-const selectWrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const containerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5, width: '100%', py: 1, px: 2, boxSizing: 'border-box' };
+const selectWrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const selectSx: SxProps<Theme> = { flex: 1, marginBottom: '0' };
 const iconStyle: SxProps<Theme> = { width: '1rem', height: '1rem' };
-const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem' };
+const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };
+const rowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5 };
 /** A row with a "Runs on <thread>" line wraps it under the row's own line. */
 const threadRowSx: SxProps<Theme> = { ...rowSx, flexWrap: 'wrap' };
 const threadLineSx: SxProps<Theme> = { flexBasis: '100%' };
-const rowTextSx: SxProps<Theme> = { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text.secondary' };
+const rowTextSx: SxProps<Theme> = { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'role.text' };
 function triggerButtonSx(theme: Theme) {
-  return { padding: '0.25rem', color: theme.vars.palette.icon.fill.secondary, '&:hover': { color: theme.vars.palette.primary.main } };
+  return { padding: 0.5, color: theme.vars.palette.icon.fill.secondary, '&:hover': { color: theme.vars.palette.role.primaryText } };
 }
 
 interface TriggerActionButtonProps {

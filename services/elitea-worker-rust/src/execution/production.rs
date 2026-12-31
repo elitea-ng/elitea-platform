@@ -296,6 +296,7 @@ impl ProductionAgentRuntime {
             command_bus,
             control,
             output,
+            signals,
             input,
             platform,
             model_facade,
@@ -317,6 +318,11 @@ impl ProductionAgentRuntime {
         } else {
             None
         };
+        super::delta_batch::DeltaBatching::new(
+            limits.output_delta_flush_millis,
+            limits.output_delta_flush_bytes,
+        )
+        .configure();
         let output_config = OutputGrpcConfig {
             max_queued_frames: limits.output_max_queued_frames,
             max_queued_bytes: limits.output_max_queued_bytes,
@@ -433,7 +439,7 @@ impl ProductionAgentRuntime {
         // the output listener (gRPC over mutual TLS), on their own stream.
         super::signal_publisher::install_sender(Arc::new(
             super::signal_publisher::GrpcSignalSender::new(
-                output.clone(),
+                signals,
                 Duration::from_millis(limits.output_ack_timeout_millis),
             ),
         ));

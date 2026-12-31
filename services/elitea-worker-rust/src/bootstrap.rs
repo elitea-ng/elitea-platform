@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::PgPool;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::postgres::PgConnectOptions;
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 use zeroize::Zeroizing;
 
@@ -112,6 +112,9 @@ pub(crate) struct ProductionTransportBundle {
     pub(crate) command_bus: Arc<NatsCommandBus>,
     pub(crate) control: Arc<AgentControlClient<TonicControlRpc>>,
     pub(crate) output: Channel,
+    /// The security signals' own connection to the output listener, so a
+    /// signal never takes one of the streams a run's output needs.
+    pub(crate) signals: Channel,
     pub(crate) input: Arc<InputContentClient>,
     pub(crate) platform: Arc<PlatformClient>,
     pub(crate) model_facade: Arc<ModelFacade>,
@@ -199,8 +202,21 @@ impl ProductionTransportBundle {
             trust.private_ca(),
             trust.client_identity(),
         );
+        // The runtime context keeps its own connection to the content
+        // listener: a call that waits for a free stream of a shared connection
+        // waits inside content_timeout_millis, so sharing one connection with
+        // the input client could time out under load (ADR-0074 S1a).
         let runtime_context = RuntimeContextClient::connect(
             profiles.runtime_context,
+            trust.private_ca(),
+            trust.client_identity(),
+        );
+        // The security signals take their own connection to the output
+        // listener, so they never compete with a run for one of its streams
+        // (ADR-0074 S1a).
+        let signals = connect_private_grpc(
+            &deployment.output_target,
+            profiles.grpc_connect_timeout,
             trust.private_ca(),
             trust.client_identity(),
         );
@@ -212,9 +228,19 @@ impl ProductionTransportBundle {
             Duration::from_millis(deployment.limits.agentstate_acquire_timeout_millis),
             profiles.grpc_connect_timeout,
         );
-        let (control, output, input, runtime_context, model_facade, agentstate, command_bus) = tokio::try_join!(
+        let (
             control,
             output,
+            signals,
+            input,
+            runtime_context,
+            model_facade,
+            agentstate,
+            command_bus,
+        ) = tokio::try_join!(
+            control,
+            output,
+            signals,
             async { input.await.map_err(|error| map_input_error(&error)) },
             async {
                 runtime_context
@@ -229,6 +255,10 @@ impl ProductionTransportBundle {
         // ADR-0058 E8.23: the pool's connection gauges on the metrics
         // listener.
         crate::metrics::global().attach_agentstate_pool(&agentstate);
+        // ADR-0074 S2b: a database whose agentstate history stops before 0022
+        // (a main service of an earlier release) is written the way it always
+        // was.
+        crate::state::probe_counter_columns(&agentstate).await;
         let workspace_store_channel = control.clone();
         let control = AgentControlClient::from_channel(control, profiles.control)
             .map_err(|error| map_agent_control_error(&error))?
@@ -437,6 +467,7 @@ impl ProductionTransportBundle {
             control,
             sandbox,
             output,
+            signals,
             input,
             platform,
             model_facade,
@@ -641,10 +672,8 @@ async fn connect_agentstate(
     // (longer) acquire timeout before an unreachable database is reported.
     tokio::time::timeout(
         connect_deadline,
-        PgPoolOptions::new()
-            .max_connections(max_connections)
-            .acquire_timeout(acquire_timeout)
-            .connect_with(options),
+        crate::state::pool::pool_options(max_connections, acquire_timeout)
+            .connect_with(crate::state::pool::connect_options(options)),
     )
     .await
     .map_err(|_| ProductionBootstrapError::DependencyUnavailable)?
@@ -864,8 +893,11 @@ mod tests {
                 output_max_queued_frames: 4,
                 output_max_queued_bytes: 256 * 1_024,
                 output_max_sessions: 2,
+                output_max_streams: 128,
                 output_ack_timeout_millis: 15_000,
                 output_stream_deadline_millis: 300_000,
+                output_delta_flush_millis: 100,
+                output_delta_flush_bytes: 4096,
                 lease_poll_interval_millis: 10_000,
                 shutdown_timeout_millis: 30_000,
             },

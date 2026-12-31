@@ -23,7 +23,7 @@ export function contentBackgroundSx(showSplitView: boolean): SxProps<Theme> {
   return (theme) =>
     showSplitView
       ? { background: theme.vars.palette.background.secondary }
-      : { background: theme.vars.palette.background.default };
+      : { background: theme.vars.palette.role.bg };
 }
 
 export const splitViewContainerSx: SxProps<Theme> = {
@@ -45,7 +45,7 @@ export const improvedPanelContainerSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
   minWidth: 0,
-  borderLeft: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderLeft: `0.0625rem solid ${theme.vars.palette.role.border}`,
   overflow: 'hidden',
   backgroundColor: theme.vars.palette.background.card.hover,
 });
@@ -68,7 +68,7 @@ const cmChromeSx = (theme: Theme, background: string): Record<string, unknown> =
   '& .cm-editor': { backgroundColor: background },
   '& .cm-scroller': { backgroundColor: background },
   '& .cm-content': { paddingTop: theme.spacing(1), paddingBottom: theme.spacing(2) },
-  '& .cm-gutters': { backgroundColor: background, borderRight: `0.0313rem solid ${theme.vars.palette.border.lines}` },
+  '& .cm-gutters': { backgroundColor: background, borderRight: `0.0313rem solid ${theme.vars.palette.role.border}` },
   '& .cm-lineNumbers .cm-gutterElement': { paddingTop: theme.spacing(0.1) },
   '& .cm-lint-marker': { position: 'relative', top: '0.25rem' },
 });

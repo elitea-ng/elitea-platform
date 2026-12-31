@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -76,6 +77,8 @@ type fakeRouter struct {
 	transcriptionResp *schemas.BifrostTranscriptionResponse
 	transcriptionErr  *schemas.BifrostError
 
+	// captureMu guards what captureVK records: a test may send two calls at once.
+	captureMu sync.Mutex
 	// lastVK captures the virtual-key value seen on the context.
 	lastVK string
 	// lastResponsesReq captures the decoded Responses-API request so tests can
@@ -89,7 +92,9 @@ type fakeRouter struct {
 
 func (f *fakeRouter) captureVK(ctx *schemas.BifrostContext) {
 	if v, ok := ctx.Value(schemas.BifrostContextKeyVirtualKey).(string); ok {
+		f.captureMu.Lock()
 		f.lastVK = v
+		f.captureMu.Unlock()
 	}
 	if f.selectedKeyID != "" {
 		ctx.SetValue(schemas.BifrostContextKeySelectedKeyID, f.selectedKeyID)

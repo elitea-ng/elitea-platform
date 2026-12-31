@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.3
+ * client contract:    2.5
  * operations sha256:  896e83234a5d550ab01462378f0420a72f5c553f8749eede1bed67eb1962a346
  */
 export interface paths {
@@ -3721,12 +3721,17 @@ export interface components {
              */
             enabled: boolean;
             /**
-             * @description Where the enforced limit came from. The reference had a third
-             *     value, `default`, for a platform-wide fallback; this platform
-             *     has none.
+             * @description Where the enforced limit came from. `explicit` is the scope's
+             *     own limit. `governance_default` is the platform default budget,
+             *     which holds a project that has no limit of its own: the limit
+             *     is then `effective_limit`, it counts per project and not per
+             *     person, and a default stored with a period other than monthly
+             *     counts as monthly. `unlimited` means no limit is enforced.
+             *     Only project reads report `governance_default`; a member's
+             *     limit is `explicit` or `unlimited`.
              * @enum {string}
              */
-            limit_source: "explicit" | "unlimited";
+            limit_source: "explicit" | "governance_default" | "unlimited";
             /** @description The AUTHORED ceiling in USD. Null means none was set. */
             monthly_limit?: number | null;
             /** @description Null when the scope is unlimited or the limit is zero. */
@@ -6712,7 +6717,10 @@ export interface components {
             updated_at: string;
         };
         UsageDailyEntry: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Billed requests, model calls and metered tool operations together.
+             */
             api_requests: number;
             /** Format: int64 */
             completion_tokens: number;
@@ -6749,7 +6757,7 @@ export interface components {
         UsageDimensions: {
             /**
              * Format: int64
-             * @description Billed requests in the period.
+             * @description Billed requests in the period, model calls and metered tool operations together.
              */
             api_requests?: number;
             /** Format: int64 */
@@ -6785,7 +6793,10 @@ export interface components {
             usage_events_available: boolean;
         };
         UsageModelEntry: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Billed requests, model calls and metered tool operations together.
+             */
             api_requests: number;
             /** Format: int64 */
             completion_tokens: number;

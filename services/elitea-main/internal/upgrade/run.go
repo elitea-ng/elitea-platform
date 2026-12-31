@@ -249,15 +249,16 @@ func (r *runner) phaseA() error {
 		return r.failBeforeWindow("survey", err)
 	}
 	est := EstimateWindow(survey, d.Bounds)
-	r.log.Info("estimate of the window", "window", est.Window.Round(time.Second).String(),
+	r.log.Info("estimate of the window", "window", est.Range(),
+		"window_low", est.Low.Round(time.Second).String(), "window_high", est.Window.Round(time.Second).String(),
 		"helm_timeout", est.HelmTimeout, "disk_bytes_needed", est.DiskBytes,
-		"copy_stops_at_bytes", est.CopyLimitBytes, "fits_the_bound", est.Window <= d.Bounds.Window)
-	if est.Window > d.Bounds.Window {
+		"copy_stops_at_bytes", est.CopyLimitBytes, "fits_the_bound", est.Needed <= d.Bounds.Window)
+	if est.Needed > d.Bounds.Window {
 		// A window that cannot hold the work would stop the platform for its
 		// whole length and then return with nothing done.
 		endSurvey("error")
 		return r.failBeforeWindow("survey", Refusef("the work is estimated at %s and the longest window is %s (upgrade.window.maxSeconds, ELITEA_UPGRADE_WINDOW_MAX_SECONDS). Nothing was stopped. Set it to at least %d, give helm upgrade --timeout %s, and run the upgrade again",
-			est.Window.Round(time.Second), d.Bounds.Window, int64(est.Window/time.Second)+1, est.HelmTimeout))
+			est.Needed.Round(time.Second), d.Bounds.Window, int64(est.Needed/time.Second)+1, est.HelmTimeout))
 	}
 	endSurvey("ok")
 	r.hook(d.Hooks.AfterStep, "survey")

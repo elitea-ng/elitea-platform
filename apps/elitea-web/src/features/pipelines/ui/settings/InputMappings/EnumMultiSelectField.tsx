@@ -91,7 +91,6 @@ export function EnumMultiSelectField({ label, value, options, onChange, disabled
                   label={
                     <Typography
                       variant="labelSmall"
-                      color="text.secondary"
                     >
                       {found.label}
                     </Typography>
@@ -137,7 +136,7 @@ const formControlSx: SxProps<Theme> = {
 const chipsRowSx: SxProps<Theme> = {
   display: 'flex',
   flexWrap: 'wrap',
-  gap: '0.25rem',
+  gap: 0.5,
   padding: '0 0 0.375rem',
 };
 

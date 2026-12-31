@@ -53,7 +53,6 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
       {headline !== null && (
         <Typography
           variant="bodyMedium"
-          color="text.primary"
         >
           {headline.icon} {headline.text}
         </Typography>
@@ -82,14 +81,12 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
               >
                 <Typography
                   variant="bodySmall"
-                  color="text.secondary"
                 >
                   {group.label} ({group.count})
                 </Typography>
                 {group.code !== '' && (
                   <Typography
                     variant="bodySmall"
-                    color="text.secondary"
                     title={group.code}
                     sx={itemSx}
                   >
@@ -100,7 +97,6 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
                   <Typography
                     key={`${item}-${String(itemIndex)}`}
                     variant="bodySmall"
-                    color="text.secondary"
                     sx={itemSx}
                   >
                     {item}
@@ -109,7 +105,6 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
                 {group.more > 0 && (
                   <Typography
                     variant="bodySmall"
-                    color="text.secondary"
                     sx={itemSx}
                   >
                     {t('features.toolkits.indexingReport.andMore', '… and {{count}} more', { count: group.more })}
@@ -124,7 +119,6 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
       {unchanged !== null && (
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
           data-testid="indexing-report-unchanged"
         >
           {unchanged.text}
@@ -146,7 +140,6 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
             <Typography
               key={`${message}-${String(messageIndex)}`}
               variant="bodySmall"
-              color="text.secondary"
               sx={itemSx}
             >
               {message}
@@ -155,7 +148,6 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
           {report.errorsTotal > report.errors.length && (
             <Typography
               variant="bodySmall"
-              color="text.secondary"
               sx={itemSx}
             >
               {t('features.toolkits.indexingReport.andMoreErrors', '… and {{count}} more distinct errors', {
@@ -169,7 +161,7 @@ export function IndexingReportSummary(props: IndexingReportSummaryProps): ReactN
   );
 }
 
-const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
-const categorySx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem' };
-const groupSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', paddingLeft: '1rem' };
-const itemSx: SxProps<Theme> = { paddingLeft: '1rem' };
+const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };
+const categorySx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };
+const groupSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', paddingLeft: 2 };
+const itemSx: SxProps<Theme> = { paddingLeft: 2 };

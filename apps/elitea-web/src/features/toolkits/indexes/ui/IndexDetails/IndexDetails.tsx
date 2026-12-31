@@ -110,11 +110,11 @@ const detailsHeaderSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  padding: '1rem 0rem 1rem 2rem',
+  py: 2, pr: 0, pl: 4,
   maxHeight: '3.75rem',
   borderBottom: (theme) => `0.0625rem solid ${theme.vars.palette.divider}`,
 };
-const mainContentSx: SxProps<Theme> = { display: 'flex', flex: '1 1 auto', height: 'calc(100% - 3.75rem)', padding: '1.5rem 0rem', boxSizing: 'border-box' };
+const mainContentSx: SxProps<Theme> = { display: 'flex', flex: '1 1 auto', height: 'calc(100% - 3.75rem)', py: 3, px: 0, boxSizing: 'border-box' };
 
 export function IndexDetails(props: IndexDetailsProps): ReactNode {
   const {

@@ -294,8 +294,10 @@ func TestTranscription_TextFormatsAnswerPlainText(t *testing.T) {
 // copy it — the handler must.
 func TestTranscription_CarriesTheUploadedFileAndFilename(t *testing.T) {
 	var seen *schemas.BifrostTranscriptionRequest
-	f := &fakeRouter{transcriptionResp: &schemas.BifrostTranscriptionResponse{Text: "ok"}}
-	spy := &transcriptionCapture{fakeRouter: *f, seen: &seen}
+	spy := &transcriptionCapture{
+		fakeRouter: fakeRouter{transcriptionResp: &schemas.BifrostTranscriptionResponse{Text: "ok"}},
+		seen:       &seen,
+	}
 	h := newTestHandler(spy, nil, nil).route()
 
 	audio := []byte("RIFF-payload")

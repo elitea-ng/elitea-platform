@@ -452,3 +452,117 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (
 	wantCostNumber(t, estimate, "attributed_agent_calls", "0")
 	wantCostNumber(t, estimate, "unattributed_agent_calls", "1")
 }
+
+/* ── metered tool operations (#4965) ───────────────────────────────────── */
+
+// plantToolSettlement writes the request-log row a metered settlement leaves
+// (shared 0174): operation 'tool', the units and the cost the gateway billed.
+func plantToolSettlement(
+	t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID,
+	at time.Time, provider, operation, unit string, units int64, cost string, status int,
+) {
+	t.Helper()
+	_, err := pool.Exec(context.Background(), `
+INSERT INTO gateway.llm_request_logs
+    (project_id, user_id, occurred_at, route, method, status, duration_ms,
+     provider, model, streaming, prompt_tokens, completion_tokens,
+     operation, units, unit, cost_usd)
+VALUES ($1, $2, $3, '/llm/v1/metered/settle', 'POST', $4::smallint, 900, $5, $6, false, 0, 0,
+        'tool', $7, $8, $9::numeric)`,
+		projectID, userID, at, status, provider, operation, units, unit, cost)
+	if err != nil {
+		t.Fatalf("plant tool settlement: %v", err)
+	}
+}
+
+// One day with a model call and searches shows the Usage page's total here:
+// the model's money plus what the providers billed, with the tool part on its
+// own line, in the daily and user rows, and per provider and operation. The
+// tool rows are not model calls and add no tokens.
+func TestEstimateAddsMeteredToolCallsToTheTotals(t *testing.T) {
+	pool, router := newCostsEnvironment(t)
+	from, to := estimateWindow()
+	at := estimateNow.Add(-time.Hour)
+	user := objectids.UserIDFromTestNumber(7)
+
+	plantPrice(t, pool, "vllm", "qwen3", "3.00000000", "15.00000000")
+	plantCall(t, pool, costProjectID, user, at, "vllm", "qwen3", 2000, 40)
+	plantToolSettlement(t, pool, costProjectID, user, at, "tavily", "web_search", "credit", 1, "0.008", 200)
+	plantToolSettlement(t, pool, costProjectID, user, at.Add(time.Minute), "tavily", "web_search", "credit", 1, "0.008", 200)
+	plantToolSettlement(t, pool, costProjectID, user, at.Add(2*time.Minute), "firecrawl", "web_fetch", "page", 3, "0.003", 200)
+	// A refused call settles nothing and is not a row of this table.
+	plantToolSettlement(t, pool, costProjectID, user, at.Add(3*time.Minute), "tavily", "web_search", "credit", 0, "0", 402)
+
+	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
+	wantBool(t, estimate, "tool_cost_available", true)
+	totals, _ := estimate["totals"].(map[string]any)
+	wantCostNumber(t, totals, "calls", "1")
+	wantCostNumber(t, totals, "total_tokens", "2040")
+	wantCostNumber(t, totals, "input_cost", "0.006000000000")
+	wantCostNumber(t, totals, "output_cost", "0.000600000000")
+	wantCostNumber(t, totals, "tool_calls", "3")
+	wantCostNumber(t, totals, "tool_cost", "0.019000000000")
+	// 0.006 + 0.0006 + 0.019.
+	wantCostNumber(t, totals, "total_cost", "0.025600000000")
+	wantCostNumber(t, estimate, "priced_calls", "1")
+	wantCostNumber(t, estimate, "unpriced_calls", "0")
+
+	daily := estimateRows(t, estimate, "daily")
+	if len(daily) != 1 {
+		t.Fatalf("daily = %v, want one day", daily)
+	}
+	wantCostNumber(t, daily[0], "calls", "1")
+	wantCostNumber(t, daily[0], "tool_calls", "3")
+	wantCostNumber(t, daily[0], "tool_cost", "0.019000000000")
+	wantCostNumber(t, daily[0], "total_cost", "0.025600000000")
+
+	users := estimateRows(t, estimate, "by_user")
+	if len(users) != 1 {
+		t.Fatalf("by_user = %v, want one user", users)
+	}
+	wantCostNumber(t, users[0], "calls", "1")
+	wantCostNumber(t, users[0], "tool_calls", "3")
+	wantCostNumber(t, users[0], "total_cost", "0.025600000000")
+
+	// A tool row is not a model: by_model lists the model only.
+	models := estimateRows(t, estimate, "by_model")
+	if len(models) != 1 || models[0]["model"] != "qwen3" {
+		t.Fatalf("by_model = %v, want the model alone", models)
+	}
+
+	operations := estimateRows(t, estimate, "by_tool_operation")
+	if len(operations) != 2 {
+		t.Fatalf("by_tool_operation = %v, want two rows", operations)
+	}
+	if operations[0]["provider"] != "tavily" || operations[0]["operation"] != "web_search" || operations[0]["unit"] != "credit" {
+		t.Fatalf("by_tool_operation[0] = %v, want tavily web_search in credits", operations[0])
+	}
+	wantCostNumber(t, operations[0], "operations", "2")
+	wantCostNumber(t, operations[0], "units", "2")
+	wantCostNumber(t, operations[0], "cost", "0.016000000000")
+	wantCostNumber(t, operations[1], "units", "3")
+	wantCostNumber(t, operations[1], "cost", "0.003000000000")
+}
+
+// A window with tool operations and no priced model call still has money: the
+// tool spend is billed, not priced from a catalogue. The model input and output
+// stay absent rather than a zero.
+func TestEstimateShowsToolSpendWithoutAnyModelPrice(t *testing.T) {
+	pool, router := newCostsEnvironment(t)
+	from, to := estimateWindow()
+	at := estimateNow.Add(-time.Hour)
+	user := objectids.UserIDFromTestNumber(7)
+
+	plantToolSettlement(t, pool, costProjectID, user, at, "tavily", "web_search", "credit", 1, "0.008", 200)
+
+	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
+	wantBool(t, estimate, "cost_dimension_available", true)
+	totals, _ := estimate["totals"].(map[string]any)
+	wantCostNumber(t, totals, "calls", "0")
+	wantCostNumber(t, totals, "total_cost", "0.008000000000")
+	for _, absent := range []string{"input_cost", "output_cost"} {
+		if v, present := totals[absent]; present {
+			t.Errorf("totals.%s = %v with no priced model call", absent, v)
+		}
+	}
+}

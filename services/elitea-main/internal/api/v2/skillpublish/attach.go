@@ -23,6 +23,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -119,9 +120,25 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 		localSkillID   objectids.SkillID
 		localVersionID objectids.SkillVersionID
 		ok             bool
+		copyErr        error
 	)
 	if projectOK {
-		localSkillID, localVersionID, ok = h.resolveOrForkLocalSkill(ctx, project, schema, publicQuoted, publicID, body, userID)
+		localSkillID, localVersionID, ok, copyErr = h.resolveOrForkLocalSkill(ctx, project, schema, publicQuoted, publicID, body, userID)
+	}
+	if !ok && copyErr != nil {
+		// The copy stopped because the content of the version could not be
+		// carried: the caller reads why, and no half copy is left.
+		if body.ForkOnly {
+			contentFailure(ctx, w, "attach public skill", copyErr)
+			return
+		}
+		status, message := contentFailureText(copyErr)
+		results := make([]attachResult, 0, len(agentVersionIDs))
+		for _, id := range agentVersionIDs {
+			results = append(results, attachResult{AgentVersionID: id, OK: false, HTTPStatus: status, Error: message})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"results": results})
+		return
 	}
 	if !ok && body.ForkOnly {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "public skill or version not found"})
@@ -248,7 +265,7 @@ func (h *Handler) insertAttachment(ctx context.Context, schema, entityType strin
 // the reference. A loop that then fails leaves an unmapped local copy, which the
 // next attach of the same pair reuses — self-healing, so no cleanup path is
 // needed.
-func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids.ProjectID, schema, publicQuoted, publicID string, body attachRequest, userID objectids.UserID) (objectids.SkillID, objectids.SkillVersionID, bool) {
+func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids.ProjectID, schema, publicQuoted, publicID string, body attachRequest, userID objectids.UserID) (objectids.SkillID, objectids.SkillVersionID, bool, error) {
 	var (
 		skillID   objectids.SkillID
 		versionID objectids.SkillVersionID
@@ -262,7 +279,7 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids
 		ORDER BY created_at, id LIMIT 1`, schema),
 		publicID, body.PublicSkillID.String(), body.PublicVersionID.String()).Scan(&skillID, &versionID)
 	if err == nil {
-		return skillID, versionID, true
+		return skillID, versionID, true, nil
 	}
 
 	// PUBLISHED only. The public project also holds drafts — an admin's
@@ -273,12 +290,22 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids
 	// filters against.
 	source, found := h.readSkillVersion(ctx, publicQuoted, body.PublicSkillID.String(), body.PublicVersionID.String())
 	if !found || source.Status != "published" {
-		return objectids.SkillID{}, objectids.SkillVersionID{}, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, nil
+	}
+
+	// The copy carries the files and the settings of the catalog version, not
+	// the instructions and the tags only. The blobs come into the key space of
+	// this project before the transaction.
+	content, err := h.stageContent(ctx, publicID, source.VersionID, project.String())
+	if err != nil {
+		slog.WarnContext(ctx, "attach public skill: the content of the catalog version could not be staged",
+			"public_version_id", source.VersionID, "error", err)
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, err
 	}
 
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
-		return objectids.SkillID{}, objectids.SkillVersionID{}, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, nil
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -288,26 +315,31 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids
 		VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, schema),
 		source.SkillName, source.SkillDescription, project, userID).Scan(&forkedSkillID); err != nil {
-		return objectids.SkillID{}, objectids.SkillVersionID{}, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, nil
 	}
 
 	forkedVersionID, err := insertVersion(ctx, tx, schema, forkedSkillID, defaultVersionName, source.Instructions,
-		userID, "draft", map[string]any{
+		userID, "draft", copyMeta(source.Meta, map[string]any{
 			"parent_project_id": publicID,
 			"parent_entity_id":  body.PublicSkillID,
 			"parent_version_id": body.PublicVersionID,
 			"parent_author_id":  source.AuthorID,
-		}, source.Tags)
+		}), source.Tags)
 	if err != nil {
-		return objectids.SkillID{}, objectids.SkillVersionID{}, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, nil
+	}
+	if err := repos.WriteSkillVersionContentInTx(ctx, tx, project.String(), forkedVersionID, content); err != nil {
+		slog.WarnContext(ctx, "attach public skill: the content of the catalog version could not be written",
+			"public_version_id", source.VersionID, "error", err)
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, err
 	}
 	if err := setDefaultVersionIfUnset(ctx, tx, schema, forkedSkillID, forkedVersionID); err != nil {
-		return objectids.SkillID{}, objectids.SkillVersionID{}, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, nil
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return objectids.SkillID{}, objectids.SkillVersionID{}, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false, nil
 	}
-	return forkedSkillID, forkedVersionID, true
+	return forkedSkillID, forkedVersionID, true, nil
 }
 
 // lineageSkillIDs lists every local skill forked from one public skill, any

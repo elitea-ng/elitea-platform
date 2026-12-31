@@ -716,7 +716,7 @@ func main() {
 	})
 	// The credential change events (issue #3515) subscribe through the same
 	// loop, so a NATS that comes up late still delivers them.
-	startCredentialChanges(rlMonitor, srv, credentialResolver, natsConfigured, logger)
+	startCredentialChanges(rlMonitor, srv, credentialResolver, modelResolver, natsConfigured, logger)
 	startRateLimitMonitor(ctx, rlMonitor, natsConfigured)
 
 	errCh := make(chan error, 2)
@@ -993,6 +993,10 @@ func buildGovernance(
 	if cfg.NATSDegradedReservationUSD > 0 {
 		degradedReservationNano = int64(math.Round(cfg.NATSDegradedReservationUSD * float64(failmode.NanoUSD)))
 	}
+
+	// A configured cap whose per-replica share cannot cover one reservation:
+	// every degraded call would be refused. Fail closed stays; say so once.
+	warnDegradedShareBelowReservation(cfg, logger)
 
 	db := failmode.NewPoolDB(pool)
 	fmStore := failmode.NewStore(db)

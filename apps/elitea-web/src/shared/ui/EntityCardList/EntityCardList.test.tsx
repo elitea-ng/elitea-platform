@@ -147,6 +147,22 @@ describe('row action (#2091)', () => {
 });
 
 describe('a row of the table', () => {
+  it('shows a fork whose source cannot be opened as plain words, with the reason and no link (#4972)', () => {
+    const onClick = vi.fn();
+    const table = renderWithTheme(
+      <EntityCardList
+        items={[{ id: '1', name: 'Fork', forkedFrom: { onClick, unavailableReason: 'The original was deleted, so the link is off.' } }]}
+        view="table"
+      />,
+    );
+    expect(table.queryByTestId('entity-row-forked-from')).not.toBeInTheDocument();
+    const words = table.getByTestId('entity-row-forked-from-unavailable');
+    expect(words).toHaveTextContent('Forked from');
+    expect(words).not.toHaveAttribute('role', 'link');
+    fireEvent.click(words);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('opens from the keyboard through the name, which is a button', async () => {
     const onClick = vi.fn();
     const table = renderWithTheme(<EntityCardList items={[{ id: '1', name: 'Hired', onClick }]} view="table" />);

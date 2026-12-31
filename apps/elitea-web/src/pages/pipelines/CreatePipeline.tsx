@@ -313,7 +313,7 @@ export function CreatePipeline(): ReactNode {
               ),
               renderChat: () => (
                 <Box sx={chatLockedSx} data-testid="create-pipeline-chat-locked">
-                  <Typography variant="bodySmall" color="text.secondary">
+                  <Typography variant="bodySmall">
                     {t('pages.pipelines.createPipeline.saveToTest', 'Save the pipeline to test it.')}
                   </Typography>
                 </Box>
