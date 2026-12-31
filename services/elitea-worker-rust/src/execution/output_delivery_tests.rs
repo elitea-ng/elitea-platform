@@ -18,7 +18,7 @@ use chrono::{TimeZone, Utc};
 use prost::Message;
 use ring::digest;
 use serde_json::json;
-use tokio::sync::{Notify, Semaphore, oneshot};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, oneshot};
 use tonic::{Request, Response, Status};
 
 use super::agent_coordinator::native_agent_coordinator;
@@ -40,10 +40,11 @@ use super::native_agent_lifecycle::{AgentPauseAccumulator, NativeAuthorizedAgent
 use super::output_delivery::{
     AcceptedTerminalOutputRecovery, AgentOutputPreflight, AgentOutputPreflightError,
     AgentOutputPreflightKind, AgentOutputPreflightOutcome, AgentOutputRecoveryRequiredKind,
-    AgentProgressConnector, AgentProgressPublishError, AgentProgressPublishOutcome,
-    AgentProgressPublisherConfig, AgentProgressReplaySession, AgentProgressSession,
-    AgentTerminalRecoveryConfig, AgentTerminalRecoveryError, AgentTerminalReplay,
-    FreshAgentProgressPublisher, publish_pre_invocation_terminal, recover_accepted_terminal,
+    AgentOutputSpoolFactory, AgentProgressConnector, AgentProgressPublishError,
+    AgentProgressPublishOutcome, AgentProgressPublisherConfig, AgentProgressReplaySession,
+    AgentProgressSession, AgentTerminalRecoveryConfig, AgentTerminalRecoveryError,
+    AgentTerminalReplay, FreshAgentProgressPublisher, FreshAgentTerminalError,
+    prepare_fresh_terminal_spool, publish_pre_invocation_terminal, recover_accepted_terminal,
 };
 use crate::agents::events::{
     AgentEventProjectionContext, AgentEventProjector, CompletedAgentBrowserOutput,
@@ -9315,4 +9316,305 @@ fn an_unreadable_answer_terminal_names_its_model() {
         crate::protocol::output::restored_terminal_failure_kind(&frame),
         Some(RuntimeFailureKind::ModelResponseUnreadable)
     );
+}
+
+/// How the slot fake's sessions answer a terminal (#4899).
+#[derive(Clone, Copy)]
+enum TerminalLane {
+    /// The live session acknowledges the terminal itself.
+    Acknowledges,
+    /// The live session loses its stream before the terminal is durable.
+    Fails,
+}
+
+/// Main's Output stream slots as the worker sees them: a session holds one for
+/// as long as it is open, and a terminal that needs a fresh stream waits for
+/// one behind every run already queued.
+struct SlotState {
+    slots: Arc<Semaphore>,
+    /// The slots of the other runs of the worker, held for as long as they run.
+    _others: Vec<OwnedSemaphorePermit>,
+    lane: TerminalLane,
+    /// Queue one more run for a slot when the first progress frame is sent,
+    /// when every slot is taken.
+    queue_a_run: bool,
+    queued: Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    lane_terminals: AtomicUsize,
+    replayed_terminals: AtomicUsize,
+}
+
+#[derive(Clone)]
+struct SlotConnector {
+    state: Arc<SlotState>,
+}
+
+struct SlotSession {
+    _slot: OwnedSemaphorePermit,
+    _prepared: PreparedOutputSpool,
+    state: Arc<SlotState>,
+}
+
+struct NoProgressReplay;
+
+#[async_trait]
+impl AgentProgressReplaySession for NoProgressReplay {
+    async fn wait(&mut self) -> Result<ProgressReplayDecision, OutputGrpcError> {
+        Err(OutputGrpcError::Unavailable("no progress replay"))
+    }
+
+    async fn close(&mut self) -> Result<(), OutputGrpcError> {
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl AgentProgressSession for SlotSession {
+    async fn publish_progress(
+        &mut self,
+        frame: &ExecutionOutputFrameV1,
+    ) -> Result<ProgressReplayDecision, OutputGrpcError> {
+        if self.state.queue_a_run && self.state.queued.lock().expect("queued").is_empty() {
+            let slots = Arc::clone(&self.state.slots);
+            let waiter = tokio::spawn(async move {
+                let _slot = slots.acquire_owned().await;
+            });
+            self.state.queued.lock().expect("queued").push(waiter);
+            tokio::task::yield_now().await;
+        }
+        Ok(ProgressReplayDecision::Acknowledged(
+            test_acknowledged_progress(frame)?,
+        ))
+    }
+
+    fn take_progress_decision(
+        &self,
+        _frame: &ExecutionOutputFrameV1,
+    ) -> Result<Option<ProgressReplayDecision>, OutputGrpcError> {
+        Ok(None)
+    }
+
+    async fn publish_terminal(
+        &mut self,
+        verified: &crate::protocol::command::VerifiedAgentCommand,
+        frame: &ExecutionOutputFrameV1,
+    ) -> Result<Option<DurablyAckedTerminal>, OutputGrpcError> {
+        match self.state.lane {
+            TerminalLane::Acknowledges => {
+                self.state.lane_terminals.fetch_add(1, Ordering::SeqCst);
+                test_acknowledged_terminal(verified, frame).map(Some)
+            }
+            TerminalLane::Fails => Err(OutputGrpcError::Unavailable(
+                "the scripted live terminal stream is lost",
+            )),
+        }
+    }
+
+    async fn close(&mut self) -> Result<(), OutputGrpcError> {
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl AgentProgressConnector for SlotConnector {
+    type Session = SlotSession;
+    type Replay = NoProgressReplay;
+
+    async fn connect_progress(
+        &self,
+        prepared: PreparedOutputSpool,
+    ) -> Result<Self::Session, OutputGrpcError> {
+        let slot = Arc::clone(&self.state.slots)
+            .try_acquire_owned()
+            .map_err(|_| OutputGrpcError::Unavailable("every output stream slot is taken"))?;
+        Ok(SlotSession {
+            _slot: slot,
+            _prepared: prepared,
+            state: Arc::clone(&self.state),
+        })
+    }
+
+    async fn start_progress_replay(
+        &self,
+        _prepared: PreparedOutputSpool,
+        _expected: &ExecutionOutputFrameV1,
+    ) -> Result<Self::Replay, OutputGrpcError> {
+        Err(OutputGrpcError::Unavailable("no progress replay"))
+    }
+}
+
+#[async_trait]
+impl AgentTerminalReplay for SlotConnector {
+    async fn replay_terminal(
+        &self,
+        mut spool: PreparedOutputSpool,
+        verified: &crate::protocol::command::VerifiedAgentCommand,
+        expected: &ExecutionOutputFrameV1,
+    ) -> Result<DurablyAckedTerminal, OutputGrpcError> {
+        let _slot = Arc::clone(&self.state.slots)
+            .acquire_owned()
+            .await
+            .map_err(|_| OutputGrpcError::Unavailable("the slots are closed"))?;
+        self.state.replayed_terminals.fetch_add(1, Ordering::SeqCst);
+        spool.reconcile_pending_through(expected.sequence)?;
+        test_acknowledged_terminal(verified, expected)
+    }
+}
+
+/// One whole native run over the slot fake: the sequence number of its settled
+/// terminal. Every step is bounded, so a terminal waiting for a slot fails the
+/// test instead of hanging it.
+async fn run_over_slots(state: &Arc<SlotState>) -> u64 {
+    let trace = Arc::new(Mutex::new(Vec::new()));
+    let (_temporary, output_root) = root();
+    let outcome = preflight(output_root, "worker-1")
+        .prepare(fresh())
+        .await
+        .expect("empty preflight");
+    let AgentOutputPreflightOutcome::Empty(empty) = outcome else {
+        panic!("new spool must be empty");
+    };
+    let control = authorized_control(Arc::clone(&trace));
+    let admission = InvocationAdmission::new(
+        InvocationAdmissionConfig::new(1, Duration::from_secs(1)).expect("invocation admission"),
+    );
+    let prepared = prepare_fresh_agent_invocation_with(
+        *empty,
+        Arc::clone(&control),
+        &admission,
+        &KindAgentInput {
+            trace: Arc::clone(&trace),
+            kind: AgentExecutionKind::Application,
+        },
+        Arc::new(|| NOW),
+        AgentPreparationConfig::new(Duration::from_secs(10)).expect("preparation config"),
+    )
+    .await
+    .expect("prepared native invocation");
+    let AgentPreparationOutcome::Prepared(prepared) = prepared else {
+        panic!("valid native input must reach authorization");
+    };
+    let coordinator = native_agent_coordinator(
+        admission.clone(),
+        Arc::new(TestNativeAssembler {
+            trace: Arc::clone(&trace),
+            agent: Arc::new(ImmediateTextAgent),
+            sensitive: false,
+        }),
+        SlotConnector {
+            state: Arc::clone(state),
+        },
+        Arc::clone(&control),
+        Arc::new(recovery_retirer(Arc::clone(&trace), Ok(()))),
+        Arc::new(|| NOW + 2),
+        1,
+        recovery_config(1),
+    );
+    let invocation = match coordinator.submit(*prepared) {
+        Ok(invocation) => invocation,
+        Err(rejected) => panic!("native coordination failed: {}", rejected.error()),
+    };
+    let completion = tokio::time::timeout(Duration::from_secs(10), invocation.wait())
+        .await
+        .expect("the run finishes without waiting for another run's stream slot")
+        .expect("native lifecycle result");
+    coordinator.close().await.expect("native lifecycle drain");
+    let AgentAuthorizationJobCompletion::Authorized(completion) = completion else {
+        panic!("the native lifecycle must own the authorized outcome");
+    };
+    let AgentAuthorizedLifecycleDisposition::ExecutedSettledAcked { sequence, .. } =
+        completion.disposition()
+    else {
+        panic!("the native lifecycle must settle and retire the command");
+    };
+    *sequence
+}
+
+fn slot_state(lane: TerminalLane, others: usize, queue_a_run: bool) -> Arc<SlotState> {
+    let slots = Arc::new(Semaphore::new(others + 1));
+    let held = (0..others)
+        .map(|_| Arc::clone(&slots).try_acquire_owned().expect("a free slot"))
+        .collect();
+    Arc::new(SlotState {
+        slots,
+        _others: held,
+        lane,
+        queue_a_run,
+        queued: Mutex::new(Vec::new()),
+        lane_terminals: AtomicUsize::new(0),
+        replayed_terminals: AtomicUsize::new(0),
+    })
+}
+
+/// #4899: a finishing run's terminal goes out on the stream that carried its
+/// frames. With four other runs holding the rest of the slots and one more run
+/// queued for a slot, closing the stream first handed the slot to the queued
+/// run and the terminal waited behind it.
+#[tokio::test]
+async fn a_finishing_run_sends_its_terminal_without_waiting_for_a_stream_slot() {
+    let state = slot_state(TerminalLane::Acknowledges, 4, true);
+    assert_eq!(run_over_slots(&state).await, 13);
+    assert_eq!(state.lane_terminals.load(Ordering::SeqCst), 1);
+    assert_eq!(state.replayed_terminals.load(Ordering::SeqCst), 0);
+    let waiters = std::mem::take(&mut *state.queued.lock().expect("queued"));
+    for waiter in waiters {
+        waiter.await.expect("the queued run got the released slot");
+    }
+}
+
+/// A live stream lost before the terminal was acknowledged: the terminal is
+/// then written and replayed on a fresh stream, as it always was.
+#[tokio::test]
+async fn a_terminal_the_live_stream_could_not_send_takes_a_fresh_stream() {
+    let state = slot_state(TerminalLane::Fails, 0, false);
+    assert_eq!(run_over_slots(&state).await, 13);
+    assert_eq!(state.lane_terminals.load(Ordering::SeqCst), 0);
+    assert_eq!(state.replayed_terminals.load(Ordering::SeqCst), 1);
+}
+
+/// An execution whose terminal frame is already durable in its spool.
+async fn durable_terminal_fixture() -> (
+    tempfile::TempDir,
+    AgentOutputSpoolFactory,
+    ExecutionOutputFrameV1,
+) {
+    let (temporary, output_root) = root();
+    let AgentOutputPreflightOutcome::Empty(empty) = preflight(output_root, "worker-1")
+        .prepare(fresh())
+        .await
+        .expect("empty preflight")
+    else {
+        panic!("new spool must be empty");
+    };
+    let (accepted, output) = empty.into_parts();
+    let terminal = terminal_frame(&accepted);
+    let (mut spool, factory) = output.into_parts();
+    spool.persist(terminal.clone()).expect("durable terminal");
+    drop(spool);
+    (temporary, factory, terminal)
+}
+
+/// A live stream lost with the terminal already durable: the same bytes are
+/// replayed on a fresh stream, not written a second time.
+#[tokio::test]
+async fn a_durable_terminal_is_replayed_as_it_is() {
+    let (_temporary, factory, terminal) = durable_terminal_fixture().await;
+    let Ok((prepared, _reopener)) =
+        prepare_fresh_terminal_spool(None, factory, &terminal, None).await
+    else {
+        panic!("the exact durable terminal is accepted");
+    };
+    assert_eq!(prepared.pending_frame_count(), 1);
+    assert!(prepared.replays(&terminal));
+}
+
+/// Any other frame in the spool still refuses the terminal.
+#[tokio::test]
+async fn a_different_durable_frame_still_refuses_the_terminal() {
+    let (_temporary, factory, terminal) = durable_terminal_fixture().await;
+    let mut other = terminal;
+    other.occurred_at_unix_millis += 1;
+    assert!(matches!(
+        prepare_fresh_terminal_spool(None, factory, &other, None).await,
+        Err(FreshAgentTerminalError::RecoveryRequired(_))
+    ));
 }

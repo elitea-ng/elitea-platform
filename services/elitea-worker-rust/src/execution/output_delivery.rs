@@ -567,6 +567,30 @@ pub(crate) trait AgentProgressSession: Send {
         frame: &ExecutionOutputFrameV1,
     ) -> Result<Option<ProgressReplayDecision>, OutputGrpcError>;
 
+    /// Send the terminal frame over this session's own stream and return its
+    /// durable ACK, or `Ok(None)` when the session has no terminal lane and the
+    /// terminal takes a fresh stream (#4899).
+    ///
+    /// A run holds one Output stream of Main's listener for as long as its
+    /// progress stream is open. Closing it before the terminal and opening a
+    /// second one for the terminal gave the stream back to the runs queued
+    /// behind it, so a finishing run could wait for another run to finish.
+    /// The terminal needs no stream of its own: the session that carried the
+    /// frames before it carries it, in sequence, through the same spool.
+    ///
+    /// # Errors
+    ///
+    /// Any transport, spool or ACK error. The terminal may then be durable in
+    /// the spool; the caller closes the session and replays exactly those
+    /// bytes over a fresh stream.
+    async fn publish_terminal(
+        &mut self,
+        _verified: &VerifiedAgentCommand,
+        _frame: &ExecutionOutputFrameV1,
+    ) -> Result<Option<DurablyAckedTerminal>, OutputGrpcError> {
+        Ok(None)
+    }
+
     async fn close(&mut self) -> Result<(), OutputGrpcError>;
 }
 
@@ -590,6 +614,14 @@ impl AgentProgressSession for OutputGrpcSession {
         frame: &ExecutionOutputFrameV1,
     ) -> Result<Option<ProgressReplayDecision>, OutputGrpcError> {
         OutputGrpcSession::take_progress_decision(self, frame)
+    }
+
+    async fn publish_terminal(
+        &mut self,
+        verified: &VerifiedAgentCommand,
+        frame: &ExecutionOutputFrameV1,
+    ) -> Result<Option<DurablyAckedTerminal>, OutputGrpcError> {
+        self.send_terminal(verified, frame.clone()).await.map(Some)
     }
 
     async fn close(&mut self) -> Result<(), OutputGrpcError> {
@@ -982,7 +1014,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
     /// pending frame without Main's bound rejection remains recovery-required
     /// and cannot be replaced locally.
     pub(super) fn finish_terminal<'a>(
-        mut self,
+        self,
         verified: &'a VerifiedAgentCommand,
         selection: FreshAgentTerminalSelection,
         occurred_at_unix_millis: i64,
@@ -993,31 +1025,62 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
         C: AgentTerminalReplay + 'a,
     {
         Box::pin(async move {
-            self.close_live().await;
-            if self.replay.is_some() || self.replay_result.is_some() {
+            let Self {
+                cursor,
+                result_binding,
+                mut first,
+                factory,
+                connector,
+                mut live,
+                replay,
+                replay_result,
+                mut pending,
+                mut acked_result,
+                max_output_sessions: _,
+                failed_closed: _,
+            } = self;
+            if replay.is_some() || replay_result.is_some() {
+                close_live_session(&mut live).await;
                 return Err(FreshAgentTerminalError::RecoveryRequired(
                     "restored progress remains unresolved before terminal publication",
                 ));
             }
 
-            let (terminal, replaced_progress) = bind_selected_terminal(
-                self.cursor,
-                &self.result_binding,
-                self.acked_result.take(),
+            let bound = bind_selected_terminal(
+                cursor,
+                &result_binding,
+                acked_result.take(),
                 selection,
-                self.pending.take(),
+                pending.take(),
                 verified,
                 occurred_at_unix_millis,
-            )?;
+            );
+            let (terminal, replaced_progress) = match bound {
+                Ok(bound) => bound,
+                Err(error) => {
+                    close_live_session(&mut live).await;
+                    return Err(error);
+                }
+            };
             let terminal = terminal.into_frame();
-            let connector = self.connector;
-            let (prepared, reopener) = prepare_fresh_terminal_spool(
-                self.first.take(),
-                self.factory,
-                &terminal,
-                replaced_progress,
-            )
-            .await?;
+            // The terminal goes out on the stream that carried the frames before
+            // it, before that stream is released (#4899). A rejected progress
+            // frame is replaced in the spool instead and takes the fresh path.
+            let live_ack = if replaced_progress.is_none() {
+                publish_terminal_live(&mut live, verified, &terminal).await
+            } else {
+                None
+            };
+            close_live_session(&mut live).await;
+            if let Some(acknowledged) = live_ack {
+                return Ok(FreshAgentTerminalAck {
+                    acknowledged,
+                    frame: terminal,
+                });
+            }
+            let (prepared, reopener) =
+                prepare_fresh_terminal_spool(first.take(), factory, &terminal, replaced_progress)
+                    .await?;
 
             let main_watermark = terminal.claim_handoff_watermark;
             let (acknowledged, frame) = replay_terminal_with_replacement(
@@ -1427,16 +1490,7 @@ impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
     }
 
     async fn close_live(&mut self) {
-        if let Some(session) = self.live.as_mut() {
-            let session = match session {
-                LiveAgentProgressSession::Ready(session)
-                | LiveAgentProgressSession::InFlight(session) => session,
-            };
-            if session.close().await.is_err() {
-                tracing::warn!("progress output session close failed after delivery uncertainty");
-            }
-        }
-        self.live = None;
+        close_live_session(&mut self.live).await;
     }
 
     async fn recover_inflight_decision(
@@ -1542,7 +1596,47 @@ fn bind_selected_terminal(
     }
 }
 
-async fn prepare_fresh_terminal_spool(
+async fn close_live_session<S: AgentProgressSession>(
+    live: &mut Option<LiveAgentProgressSession<S>>,
+) {
+    if let Some(session) = live.as_mut() {
+        let session = match session {
+            LiveAgentProgressSession::Ready(session)
+            | LiveAgentProgressSession::InFlight(session) => session,
+        };
+        if session.close().await.is_err() {
+            tracing::warn!("progress output session close failed after delivery uncertainty");
+        }
+    }
+    *live = None;
+}
+
+/// Send the terminal over the live session, if there is a ready one that has a
+/// terminal lane. `None` is not a failure: the caller closes the session and
+/// the terminal takes the fresh-stream path, which accepts the terminal a
+/// failed attempt left durable in the spool (exact bytes only).
+async fn publish_terminal_live<S: AgentProgressSession>(
+    live: &mut Option<LiveAgentProgressSession<S>>,
+    verified: &VerifiedAgentCommand,
+    terminal: &ExecutionOutputFrameV1,
+) -> Option<DurablyAckedTerminal> {
+    let Some(LiveAgentProgressSession::Ready(session)) = live.as_mut() else {
+        return None;
+    };
+    match session.publish_terminal(verified, terminal).await {
+        Ok(acknowledged) => acknowledged,
+        Err(error) => {
+            tracing::warn!(
+                event = "agent_terminal_live_send_failed",
+                error = %error,
+                "the terminal could not be acknowledged on the live output stream; replaying it on a fresh one"
+            );
+            None
+        }
+    }
+}
+
+pub(super) async fn prepare_fresh_terminal_spool(
     first: Option<PreparedOutputSpool>,
     factory: AgentOutputSpoolFactory,
     terminal: &ExecutionOutputFrameV1,
@@ -1578,23 +1672,30 @@ async fn prepare_fresh_terminal_spool(
                 .await
                 .map_err(FreshAgentTerminalError::Preflight)?,
         };
-        if prepared.pending_frame_count() != 0 {
+        // A terminal the live stream made durable before it failed is exactly
+        // these bytes: it is replayed, not written a second time.
+        let already_durable = prepared.pending_frame_count() == 1 && prepared.replays(terminal);
+        if prepared.pending_frame_count() != 0 && !already_durable {
             return Err(FreshAgentTerminalError::RecoveryRequired(
                 "the output spool is not empty before terminal publication",
             ));
         }
-        let terminal_for_persist = terminal.clone();
-        tokio::task::spawn_blocking(move || {
-            prepared.persist(terminal_for_persist)?;
-            Ok::<_, OutputGrpcError>(prepared)
-        })
-        .await
-        .map_err(|_| {
-            FreshAgentTerminalError::Output(OutputGrpcError::Unavailable(
-                "the terminal persistence task did not complete",
-            ))
-        })?
-        .map_err(FreshAgentTerminalError::Output)?
+        if already_durable {
+            prepared
+        } else {
+            let terminal_for_persist = terminal.clone();
+            tokio::task::spawn_blocking(move || {
+                prepared.persist(terminal_for_persist)?;
+                Ok::<_, OutputGrpcError>(prepared)
+            })
+            .await
+            .map_err(|_| {
+                FreshAgentTerminalError::Output(OutputGrpcError::Unavailable(
+                    "the terminal persistence task did not complete",
+                ))
+            })?
+            .map_err(FreshAgentTerminalError::Output)?
+        }
     };
     Ok((prepared, factory.seal_terminal(terminal.encode_to_vec())))
 }
