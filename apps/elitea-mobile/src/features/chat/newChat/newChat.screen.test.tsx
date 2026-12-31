@@ -23,7 +23,7 @@ jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   router: { replace: (...args: unknown[]) => mockReplace(...args), canGoBack: () => true, back: () => mockBack() },
   useLocalSearchParams: () => mockParams,
-  Stack: { Screen: () => null },
+  Stack: { Screen: ({ options }: { options?: { headerLeft?: (props: object) => unknown } }) => options?.headerLeft?.({}) ?? null },
 }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
@@ -208,10 +208,12 @@ describe('a project with no default model', () => {
     expect(posts(server)).toHaveLength(0);
   });
 
-  it('Cancel on the forced list goes back and creates nothing', async () => {
+  it('Back on the forced list leaves and creates nothing; it is the only way out in the bar', async () => {
     const server = install(noModels);
     await renderWithQueries(<NewConversationScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(mockBack).toHaveBeenCalled();
     expect(posts(server)).toHaveLength(0);
   });

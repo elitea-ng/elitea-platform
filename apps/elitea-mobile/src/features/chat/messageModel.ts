@@ -1,3 +1,4 @@
+import { identity } from '@/config/identity';
 import type { components } from '@/api/generated/elitea.gen';
 import { budgetRefusalText, budgetScopeOf } from '@/features/usage/budgetRefusal';
 import { parseServerTime } from '@/lib/time';
@@ -171,7 +172,8 @@ export function participantName(participant: Participant | undefined): string | 
   if (userName) return userName;
   for (const source of [participant.meta, participant.entity_meta]) {
     const name = asString(asRecord(source)?.name);
-    if (name) return name;
+    // The server keeps this one name for the model of every model chat: people see the product's name.
+    if (name) return participant.entity_name === 'dummy' ? identity.shortName : name;
   }
   return null;
 }

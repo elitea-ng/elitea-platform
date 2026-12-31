@@ -89,12 +89,17 @@ describe('message actions on a captured answer', () => {
     expect(screen.queryByRole('button', { name: /Copy python code/ })).toBeNull();
   });
 
-  it('allow_share_out on: the transcript text is selectable', async () => {
+  it('a long press has one menu: the message text is not selectable in place, "Select text" in the menu selects it', async () => {
     installServer();
     workspace('1.3');
     await renderWithQueries(<ThreadScreen />);
     await screen.findByRole('button', { name: 'Answer actions' });
-    expect(selectableTexts(screen.toJSON()).join('\n')).toContain('MOCK: Show me code');
+    expect(selectableTexts(screen.toJSON())).toEqual([]);
+    // The code still has its copy button.
+    expect(screen.getAllByRole('button', { name: /Copy .*code block/ }).length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByRole('button', { name: 'Answer actions' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Select text' }));
+    expect(screen.getByTestId('select-text').props.value).toContain('MOCK: Show me code');
   });
 
   it("allow_share_out off: no transcript text is selectable, so the system Copy/Share menu can't take it either", async () => {

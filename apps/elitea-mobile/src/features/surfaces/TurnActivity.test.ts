@@ -72,3 +72,38 @@ it('takes the signal colour and the app ground per scheme, white on the dimmed l
   expect(tint(draw({ colorScheme: 'light' }))).toBe('#FFFFFF');
   expect(tint(draw({ colorScheme: 'dark' }))).toBe('#12172B');
 });
+
+it('gives every text of the banner a colour that can be read on the ground it paints', () => {
+  const props = activityProps({ phase: 'working', preview: 'none', conversationTitle: null, approximate: false, startedAt: Date.now() });
+  type Mod = { modifier: string; args: unknown[] };
+  const modsOf = (node: WidgetNode) => (node.props.modifiers ?? []) as Mod[];
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const contrast = (a: string, b: string) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high! + 0.05) / (low! + 0.05);
+  };
+  for (const env of [
+    { colorScheme: 'light', isLuminanceReduced: false },
+    { colorScheme: 'dark', isLuminanceReduced: false },
+    { colorScheme: 'light', isLuminanceReduced: true },
+    { colorScheme: 'dark', isLuminanceReduced: true },
+  ]) {
+    const banner = renderWidgetSource<Record<string, WidgetNode | null>>(layouts.get(TURN_ACTIVITY), props, env).banner!;
+    const ground = modsOf(banner).find((m) => m.modifier === 'activityBackgroundTint')!.args[0] as string;
+    const colours: unknown[] = [];
+    const walk = (node: WidgetNode) => {
+      if (node.type === 'Text') colours.push(modsOf(node).find((m) => m.modifier === 'foregroundStyle')?.args[0]);
+      if (node.type === 'Image') colours.push(node.props.color);
+      for (const child of node.children) if (typeof child !== 'string') walk(child);
+    };
+    walk(banner);
+    expect(colours).toHaveLength(4); // symbol, title, detail, elapsed time
+    for (const colour of colours) {
+      expect(colour).toMatch(/^#[0-9A-F]{6}$/);
+      expect(contrast(colour as string, ground)).toBeGreaterThan(4.5);
+    }
+  }
+});

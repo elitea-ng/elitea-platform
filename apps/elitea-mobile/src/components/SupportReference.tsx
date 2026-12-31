@@ -1,8 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { safeSupportRef, supportRefLine } from '@/api/errors';
+import { OwnLongPressMenu } from '@/security/textSelection';
 import { Button, haptic, Text } from '@/ui';
 
 /**
@@ -27,11 +28,12 @@ export function SupportReference({ supportRef }: { supportRef?: string | null })
     const timer = setTimeout(() => setCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [copied]);
+  const ownMenu = useContext(OwnLongPressMenu);
   const shown = safeSupportRef(supportRef);
   if (shown === undefined) return null;
   return (
     <View style={styles.row} testID="support-reference">
-      <Text variant="footnote" tone="secondary" selectable testID="support-reference-text">
+      <Text variant="footnote" tone="secondary" selectable={!ownMenu} testID="support-reference-text">
         {supportRefLine(shown)}
       </Text>
       <Button

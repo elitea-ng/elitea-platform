@@ -10,17 +10,14 @@ import { ChatRowMenu, hasRowActions, rowActions, type ChatListItem, type ChatRow
 import { UNTITLED } from '@/features/chats/ConversationRow';
 import { notificationBellAction } from '@/features/notifications/NotificationBell';
 import type { ActiveWorkspace } from '@/features/workspaces/activeWorkspace';
+import { HeaderAvatar } from '@/features/home/HeaderAvatar';
 import { WorkspacePillView } from '@/features/workspaces/WorkspacePill';
 import {
-  ArrowButton,
-  Avatar,
-  Chip,
-  ChipRow,
   EmptyState,
   GlassSurface,
-  Icon,
   headerActionOptions,
   hitTarget,
+  Icon,
   ripple,
   Text,
   uiPlatform,
@@ -121,25 +118,9 @@ export function homeHeaderOptions(
     // The app's own ground, not the system's grey material: that reads as a block on a dark workspace.
     headerStyle: { backgroundColor: scrolled || collapsed ? design.colors.background : 'transparent' },
     headerTitleStyle: { color: design.colors.textPrimary },
-    headerLeft: () => <HeaderAvatar name={userName} uri={avatarUri} onPress={onAvatar} />,
+    headerLeft: () => <HeaderAvatar testID="home-avatar" name={userName} uri={avatarUri} onPress={onAvatar} />,
     ...headerActionOptions([{ ...notificationBellAction(unseen), onPress: onBell }], design, on),
   };
-}
-
-function HeaderAvatar({ name, uri, onPress }: { name: string | null; uri: string | null; onPress: () => void }) {
-  const design = useDesign();
-  return (
-    <Pressable
-      testID="home-avatar"
-      accessibilityRole="button"
-      accessibilityLabel={name ? `${name}. Settings` : 'Settings'}
-      onPress={onPress}
-      android_ripple={ripple(design, true)}
-      hitSlop={4}
-      style={({ pressed }) => [styles.headerAvatar, { minHeight: hitTarget(), minWidth: hitTarget() }, pressed && uiPlatform === 'ios' ? styles.pressed : null]}>
-      <Avatar name={name ?? '?'} imageUri={uri} size={36} decorative />
-    </Pressable>
-  );
 }
 
 export interface HomeViewProps {
@@ -162,16 +143,12 @@ export interface HomeViewProps {
   onRetry: () => void;
   onOpenChat: (id: ObjectId) => void;
   onSeeAll: () => void;
-  onNewChat: () => void;
-  onDiscover: () => void;
-  /** Dictation into a new chat; null where the device cannot dictate on-device. */
-  onVoice: (() => void) | null;
-  onAttachPhoto: () => void;
-  onAttachFile: () => void;
   refreshing: boolean;
   onRefresh: () => void;
   /** Android: the transparent top app bar's height (iOS adjusts the scroll insets itself). */
   topInset?: number;
+  /** Room at the end of the content for the bars over it (iOS 26's "Message…" accessory); see `bottomBarsClearance`. */
+  bottomInset?: number;
   /** iOS: the inset the system adds under the transparent bar (the header height); 0 on Android. */
   scrollRestInset?: number;
   onScrollState?: (state: HomeScroll) => void;
@@ -180,9 +157,9 @@ export interface HomeViewProps {
 /**
  * Home (docs/screens.md §2, the reference board's assistant home): the workspace pill (host
  * always visible, the project by name), the greeting with the user's first name in the accent,
- * one "Message…" entry that opens New chat (keyboard ready), a chip row (dictate, photo, file,
- * Marketplace) and the five most recent chats. On the pastel gradient; at accessibility sizes the
- * chips wrap. No composer here: New chat has it.
+ * and the five most recent chats. The "Message…" bar that opens New chat is above the tabs, not
+ * here (`src/features/messageBar`): it is on Home, Chats and Marketplace alike. On the pastel
+ * gradient. No composer here: New chat has it.
  */
 export function HomeView({
   firstName,
@@ -197,14 +174,10 @@ export function HomeView({
   onRetry,
   onOpenChat,
   onSeeAll,
-  onNewChat,
-  onDiscover,
-  onVoice,
-  onAttachPhoto,
-  onAttachFile,
   refreshing,
   onRefresh,
   topInset = 0,
+  bottomInset = 0,
   scrollRestInset = 0,
   onScrollState,
 }: HomeViewProps) {
@@ -222,7 +195,7 @@ export function HomeView({
       onScroll={onScroll}
       scrollEventThrottle={32}
       style={styles.flex}
-      contentContainerStyle={[styles.content, { paddingTop: topInset + 4 }]}
+      contentContainerStyle={[styles.content, { paddingTop: topInset + 4, paddingBottom: 32 + bottomInset }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} progressViewOffset={topInset} />}>
       {/* In the bar (`homeHeaderOptions`), except at accessibility sizes: the bar cannot grow with the text. */}
       {workspace && design.accessibilityLayout ? (
@@ -251,32 +224,6 @@ export function HomeView({
           <Text variant="display">What can I help with?</Text>
         </Text>
 
-        {noProject ? null : (
-          <>
-            <Pressable
-              testID="home-message"
-              accessibilityRole="button"
-              accessibilityLabel="Message"
-              accessibilityHint="Opens a new chat with the keyboard ready"
-              onPress={onNewChat}
-              android_ripple={ripple(design)}
-              style={({ pressed }) => (pressed && uiPlatform === 'ios' ? styles.pressed : null)}>
-              <GlassSurface radius={design.radius.composer} style={[styles.message, { minHeight: Math.max(56, hitTarget()) }]}>
-                <Icon name="newChat" size={20} tone="secondary" />
-                <Text variant="body" tone="secondary" style={styles.flex}>
-                  Message…
-                </Text>
-              </GlassSurface>
-            </Pressable>
-
-            <ChipRow>
-              {onVoice ? <Chip label="Dictate" icon="mic" iconOnly onPress={onVoice} /> : null}
-              <Chip label="Ask about a photo" icon="image" iconOnly onPress={onAttachPhoto} />
-              <Chip label="Ask about a file" icon="attach" iconOnly onPress={onAttachFile} />
-              <Chip label="Marketplace" icon="discover" onPress={onDiscover} />
-            </ChipRow>
-          </>
-        )}
       </View>
 
       {noProject ? (
@@ -310,9 +257,9 @@ export function HomeView({
           ) : recentsFailed && recents.length === 0 ? (
             <EmptyState mark="none" title="Couldn't load your chats" body="Check your connection and try again." action={{ title: 'Try again', onPress: onRetry }} />
           ) : recents.length === 0 ? (
-            // No action of its own (EH-4): the Message entry and the chips above already start one, and a
-            // button this low sat under the floating tab bar at rest.
-            <EmptyState mark="small" title="Ask me anything" body="Your chats show up here. Start one with Message or your voice." />
+            // No action of its own (EH-4): the Message bar above the tabs starts one, and a button this
+            // low sat under the floating tab bar at rest.
+            <EmptyState mark="small" title="Ask me anything" body="Your chats show up here. Start one from the Message bar below." />
           ) : (
             <View style={styles.recents}>
               {recents.slice(0, HOME_RECENTS).map((chat) => (
@@ -369,7 +316,7 @@ function RecentRow({ chat, actions, onPress, onMenu }: { chat: ChatListItem; act
             {chat.age}
           </Text>
         </View>
-        <ArrowButton size={36} />
+        {uiPlatform === 'ios' ? <Icon name="chevronRight" size={14} tone="tertiary" weight="semibold" /> : null}
       </GlassSurface>
     </Pressable>
       )}

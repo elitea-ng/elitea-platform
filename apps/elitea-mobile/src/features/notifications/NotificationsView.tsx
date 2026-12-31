@@ -137,7 +137,7 @@ export function NotificationsView({
             <View style={[styles.bulk, { paddingHorizontal: margin }]}>
               {onMarkAllRead ? <Button title="Mark all as read" variant="plain" size="small" onPress={onMarkAllRead} testID="notifications-mark-all" /> : null}
               <View style={styles.flex} />
-              {onClearAll ? <Button title="Clear all" variant="plain" size="small" onPress={onClearAll} testID="notifications-clear-all" /> : null}
+              {onClearAll ? <Button title="Clear all" variant="destructivePlain" size="small" onPress={onClearAll} testID="notifications-clear-all" /> : null}
             </View>
           ) : null}
         </>

@@ -377,7 +377,7 @@ export const icons = {
   send: ['arrow.up', 'arrow_upward'], stop: ['stop.fill', 'stop'], attach: ['paperclip', 'attach_file'],
   image: ['photo', 'image'], camera: ['camera', 'photo_camera'], copy: ['doc.on.doc', 'content_copy'],
   like: ['hand.thumbsup', 'thumb_up'], dislike: ['hand.thumbsdown', 'thumb_down'],
-  readAloud: ['speaker.wave.2', 'volume_up'], regenerate: ['arrow.clockwise', 'refresh'], more: ['ellipsis', 'more_vert'],
+  selectText: ['character.cursor.ibeam', 'text_select_start'], readAloud: ['speaker.wave.2', 'volume_up'], regenerate: ['arrow.clockwise', 'refresh'], more: ['ellipsis', 'more_vert'],
   back: ['chevron.backward', 'arrow_back'], close: ['xmark', 'close'], tool: ['wrench.and.screwdriver', 'build'],
   approve: ['checkmark', 'check'], reject: ['xmark', 'close'], lock: ['lock.fill', 'lock'],
   workspace: ['building.2', 'domain'], project: ['folder', 'folder'], qr: ['qrcode.viewfinder', 'qr_code_scanner'],
