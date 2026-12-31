@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.7
+ * client contract:    2.8
  * operations sha256:  896e83234a5d550ab01462378f0420a72f5c553f8749eede1bed67eb1962a346
  */
 export interface paths {
@@ -3475,6 +3475,8 @@ export interface components {
             conversation_starters?: components["schemas"]["ConversationStarters"];
             /** Format: date-time */
             created_at?: string;
+            /** @description Client contract 2.8. True when the version is switched out of the chat's Auto-discovery. Read-only here: a save of the version keeps the stored value; setVersionDiscovery writes it. */
+            readonly discovery_off?: boolean;
             /**
              * Format: uuid
              * @description The version's id.
@@ -6642,6 +6644,8 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             description: string;
+            /** @description Client contract 2.8. True when the toolkit is switched out of the chat's Auto-discovery. Read-only here: a save of the toolkit keeps the stored value; setToolkitDiscovery writes it. */
+            readonly discovery_off?: boolean;
             /** Format: uuid */
             id: string;
             meta: {
