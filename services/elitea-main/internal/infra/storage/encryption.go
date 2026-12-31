@@ -77,3 +77,20 @@ func CopyObject(ctx context.Context, store ObjectStore, src, dst ObjectRef) (Obj
 func (s *instrumentedStore) Copy(ctx context.Context, src, dst ObjectRef) (ObjectInfo, error) {
 	return CopyObject(ctx, s.inner, src, dst)
 }
+
+// RefCapabilities is implemented by a store whose capabilities differ per object:
+// the encrypting store has no presigned address and no client multipart upload
+// for private content.
+type RefCapabilities interface {
+	CapabilitiesFor(ref ObjectRef) Capabilities
+}
+
+// CapabilitiesFor is what store can do for one object. A store that has no
+// per-object answer gives its own Capabilities. Ask this, and not
+// Capabilities, before a presigned address or a client multipart upload.
+func CapabilitiesFor(store ObjectStore, ref ObjectRef) Capabilities {
+	if scoped, ok := store.(RefCapabilities); ok {
+		return scoped.CapabilitiesFor(ref)
+	}
+	return store.Capabilities()
+}

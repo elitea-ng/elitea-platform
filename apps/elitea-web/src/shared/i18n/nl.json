@@ -8850,6 +8850,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "Niemand heeft de verouderde rol system",
   "pages.admin.access.posture.check.no_emergency_path": "Er bestaat een noodpad",
   "pages.admin.access.posture.check.no_notice_channel": "Break-glass-meldingen kunnen worden verzonden",
+  "pages.admin.access.posture.check.object_encryption_off": "Privébestanden worden versleuteld",
+  "pages.admin.access.posture.check.reserved_named_buckets": "Buckets met gereserveerde namen",
   "pages.admin.access.posture.check.sealed_credential_expired": "Geen verzegelde credential is voorbij zijn levensduur",
   "pages.admin.access.posture.check.sealed_credential_expiring": "Geen verzegelde credential verloopt binnen 30 dagen",
   "pages.admin.access.posture.check.sealed_without_network_range": "Netwerkbereik van de verzegelde aanmeldpagina",

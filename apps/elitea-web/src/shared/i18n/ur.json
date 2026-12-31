@@ -8853,6 +8853,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "کسی کے پاس پرانا کردار نظام نہیں",
   "pages.admin.access.posture.check.no_emergency_path": "ہنگامی راستہ موجود ہے",
   "pages.admin.access.posture.check.no_notice_channel": "بریک گلاس نوٹسز بھیجے جا سکتے ہیں",
+  "pages.admin.access.posture.check.object_encryption_off": "نجی فائلیں خفیہ کی گئی ہیں",
+  "pages.admin.access.posture.check.reserved_named_buckets": "محفوظ شدہ ناموں والے بکٹس",
   "pages.admin.access.posture.check.sealed_credential_expired": "کوئی سیل شدہ اسناد اپنی مدت سے آگے نہیں",
   "pages.admin.access.posture.check.sealed_credential_expiring": "کوئی سیل شدہ اسناد 30 دن کے اندر ختم نہیں ہوتی",
   "pages.admin.access.posture.check.sealed_without_network_range": "سیل شدہ سائن اِن صفحے کی نیٹ ورک رینج",

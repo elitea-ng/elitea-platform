@@ -192,6 +192,9 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.grantFitsTheUploadRoute(w, r, projectID, projectIDStr, bucket, req.MaxBytes) {
+		return
+	}
 
 	grantID, err := generateGrantID()
 	if err != nil {
@@ -221,7 +224,7 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 	// A presigned single-shot PUT addresses a STAGING key, never grantID
 	// itself: see grantStagingKey.
 	grantKey := grantID
-	if req.MaxBytes > multipartThreshold && h.store.Capabilities().NativeMultipart {
+	if req.MaxBytes > multipartThreshold && storage.CapabilitiesFor(h.store, ref).NativeMultipart {
 		id, err := h.store.StartMultipart(r.Context(), ref, storage.PutOptions{ContentType: req.ContentType})
 		if err != nil {
 			h.writeStorageError(r.Context(), w, "start multipart upload", err)
@@ -230,7 +233,7 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 		idStr := string(id)
 		uploadID = &idStr
 	} else {
-		if h.store.Capabilities().Presign {
+		if storage.CapabilitiesFor(h.store, ref).Presign {
 			grantKey = grantStagingKey(grantID)
 		}
 		url, err = h.grantURL(r.Context(), projectIDStr, bucket, grantKey, req.ContentType)
@@ -337,7 +340,7 @@ func parseGrantDigest(w http.ResponseWriter, req transferGrantRequest) (alg *str
 // There is no download branch. See methodPut for why a GET grant cannot
 // address an object.
 func (h *Handler) grantURL(ctx context.Context, projectIDStr, bucket, key, contentType string) (string, error) {
-	if h.store.Capabilities().Presign {
+	if h.presignsFor(projectIDStr, bucket, key) {
 		ref, err := storage.NewObjectRef(projectIDStr, bucket, key)
 		if err != nil {
 			return "", err
@@ -685,4 +688,46 @@ func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter
 		"updated_at": row.UpdatedAt,
 	})
 	return true
+}
+
+// presignsFor reports whether an upload address can be presigned for this
+// object. Private content has none while it is encrypted: the bytes must pass
+// through Elitea to be encrypted, so the grant falls back to the upload route of
+// Elitea itself.
+// grantFitsTheUploadRoute refuses, with 413, a grant whose max_bytes is more than
+// the upload route of Elitea accepts, where that route is the only way to send the
+// file: a private file of a project with encryption on has no presigned address
+// and no upload in parts, so the file goes through Main and is capped at the
+// project's limit for one object. Without this the person would send a large file
+// and be refused at the end. Where an address could be had the grant is not
+// capped here, as before. It writes the answer itself when it refuses.
+func (h *Handler) grantFitsTheUploadRoute(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, projectIDStr, bucket string, maxBytes int64) bool {
+	ref, err := storage.NewObjectRef(projectIDStr, bucket, "grant")
+	if err != nil {
+		return true // the bucket and key rules answer for it
+	}
+	// The backend can presign and this object may not: the encrypting layer is the
+	// reason, and the file goes through Main.
+	if !h.store.Capabilities().Presign || storage.CapabilitiesFor(h.store, ref).Presign {
+		return true // an address is available, or none ever was: not this rule
+	}
+	_, limit, err := h.resolveObjectSizeLimit(r.Context(), projectID)
+	if err != nil {
+		h.writeInternal(w, r, "read the storage policy", err)
+		return false
+	}
+	if maxBytes > limit {
+		writeError(w, http.StatusRequestEntityTooLarge, "TooLarge",
+			fmt.Sprintf("a private file is sent through Elitea and is at most %d bytes in this project; max_bytes %d is more", limit, maxBytes))
+		return false
+	}
+	return true
+}
+
+func (h *Handler) presignsFor(projectIDStr, bucket, key string) bool {
+	ref, err := storage.NewObjectRef(projectIDStr, bucket, key)
+	if err != nil {
+		return h.store.Capabilities().Presign
+	}
+	return storage.CapabilitiesFor(h.store, ref).Presign
 }

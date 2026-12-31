@@ -920,6 +920,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := configureObjectStoreRetentionLifecycle(ctx, objectStore); err != nil {
 			return objectStoreStartupError(storageCfg, "configure object store retention lifecycle", err)
 		}
+		objectStore, err = withObjectEncryption(ctx, objectStore, pool, vaultRing.Ring, auditRecorder, logger)
+		if err != nil {
+			return err
+		}
+		logReservedNamedBuckets(ctx, pool, logger)
 		// The audit export's excerpt level reads stored step parts (E7.2c).
 		setExportStepContent(objectStore, logger)
 	} else {
@@ -2249,6 +2254,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		workspaceTurnCanceller, workspaceTurnStarter, auditRecorder, apiGroupAuth, newHandoffLiveEvents(workspaceBus), workspaceForgeExpander, logger)
 	if err != nil {
 		return fmt.Errorf("compose workspace handoff routes: %w", err)
+	}
+	runStepsExport, err := runStepsExportOf(os.LookupEnv)
+	if err != nil {
+		return fmt.Errorf("read the run step export configuration: %w", err)
 	}
 	// Assigned only from a composed store, never a typed nil: the delete's
 	// workspace step purges through the store the writer uses (#3853).
@@ -4015,6 +4024,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ApplicationData:               applicationData,
 		ProjectVectorData:             projectVectorData,
 		WorkspaceStore:                workspaceStorePurger,
+		ObjectEncryptionOn:            objectEncryptionOn(os.LookupEnv),
+		RunStepsExportSinks:           runStepsExport.sinks,
+		RunStepsExportGrace:           runStepsExport.grace,
 		MemoryData:                    memoryData,
 		MemoryDataRecorded:            runtimeConfig.RustIndexing(),
 		ProjectVectorDataRecorded:     vectorStepRecorded,

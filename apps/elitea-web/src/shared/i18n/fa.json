@@ -8850,6 +8850,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "هیچ‌کس نقش system قدیمی را ندارد",
   "pages.admin.access.posture.check.no_emergency_path": "یک مسیر اضطراری وجود دارد",
   "pages.admin.access.posture.check.no_notice_channel": "اعلان‌های دسترسی اضطراری قابل ارسال هستند",
+  "pages.admin.access.posture.check.object_encryption_off": "فایل‌های خصوصی رمزگذاری می‌شوند",
+  "pages.admin.access.posture.check.reserved_named_buckets": "مخزن‌هایی با نام‌های رزروشده",
   "pages.admin.access.posture.check.sealed_credential_expired": "هیچ اعتبارنامه مهروموم‌شده‌ای از عمر خود نگذشته است",
   "pages.admin.access.posture.check.sealed_credential_expiring": "هیچ اعتبارنامه مهروموم‌شده‌ای ظرف 30 روز منقضی نمی‌شود",
   "pages.admin.access.posture.check.sealed_without_network_range": "محدوده شبکه صفحه ورود مهروموم‌شده",

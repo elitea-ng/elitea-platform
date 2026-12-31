@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
 
 const (
@@ -74,6 +75,14 @@ func storageErrorCode(err error) string {
 		return "TooLarge"
 	case errors.Is(err, storage.ErrPreconditionFailed):
 		return "PreconditionFailed"
+	case errors.Is(err, encstore.ErrMultipartNotAvailable):
+		// Before ErrNotSupported, which it also is: a client reads this code and
+		// starts again with a new grant, whose url is the upload route of Elitea.
+		return "multipart_not_available"
+	case errors.Is(err, encstore.ErrWritesRefused):
+		// Object encryption is off while project keys exist: private files are read
+		// and not written. The text names the setting; it carries no key or path.
+		return "NotImplemented"
 	case errors.Is(err, storage.ErrNotSupported):
 		return "NotImplemented"
 	default:
@@ -85,7 +94,7 @@ func statusForCode(code string) int {
 	switch code {
 	case "NotFound":
 		return http.StatusNotFound
-	case "AlreadyExists":
+	case "AlreadyExists", "multipart_not_available":
 		return http.StatusConflict
 	case "AccessDenied":
 		return http.StatusForbidden
@@ -1087,7 +1096,15 @@ func (h *Handler) streamObject(w http.ResponseWriter, r *http.Request, ref stora
 	var prefix []byte
 	if rng == nil || rng.Start == 0 {
 		bufReader := bufio.NewReaderSize(body, sniffBytes)
-		prefix, _ = bufReader.Peek(sniffBytes)
+		var peekErr error
+		prefix, peekErr = bufReader.Peek(sniffBytes)
+		// A short object ends with io.EOF and is served. Any other error is the
+		// storage's (a file that does not authenticate, a lost connection): it is
+		// answered here, before one byte of the answer is written, and never as a
+		// 200 with a short body.
+		if peekErr != nil && !errors.Is(peekErr, io.EOF) {
+			return h.classifyStorageError(r.Context(), "read object", peekErr)
+		}
 		reader = bufReader
 	} else {
 		prefix = h.objectSniffPrefix(r.Context(), ref, sniffBytes)

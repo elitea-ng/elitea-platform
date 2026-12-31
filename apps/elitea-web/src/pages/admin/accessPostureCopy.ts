@@ -73,6 +73,11 @@ function checkTitles(): Readonly<Record<string, string>> {
       'pages.admin.access.posture.check.plaintext_provider_credentials',
       'AI provider credentials are kept in the vault',
     ),
+    reserved_named_buckets: t(
+      'pages.admin.access.posture.check.reserved_named_buckets',
+      'Buckets under reserved names',
+    ),
+    object_encryption_off: t('pages.admin.access.posture.check.object_encryption_off', 'Private files are encrypted'),
   };
 }
 

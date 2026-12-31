@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 )
 
 // presignPartResponse is PresignUploadPartResponse's JSON shape
@@ -156,6 +157,12 @@ func (h *Handler) PresignUploadPart(w http.ResponseWriter, r *http.Request) {
 	}
 	url, err := h.store.PresignPart(r.Context(), ref, storage.UploadID(*grant.UploadID), int32(partNumber), ttl)
 	if err != nil {
+		if errors.Is(err, encstore.ErrMultipartNotAvailable) {
+			// The upload was started before encryption was switched on and can no
+			// longer be finished: release what the backend holds for it now, not at
+			// the end of the lifecycle rule. Best effort; the abort route still works.
+			_ = h.store.AbortMultipart(r.Context(), ref, storage.UploadID(*grant.UploadID))
+		}
 		h.writeStorageError(r.Context(), w, "presign upload part", err)
 		return
 	}

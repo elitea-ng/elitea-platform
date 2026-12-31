@@ -4697,7 +4697,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -4898,7 +4899,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -29308,7 +29310,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30143,7 +30146,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -30248,7 +30252,58 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
+                      ]
+                    },
+                    "details": {
+                      "type": "object",
+                      "properties": {
+                        "cleanup_error": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "413": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "AccessDenied",
+                        "AlreadyExists",
+                        "DigestMismatch",
+                        "Internal",
+                        "InvalidArgument",
+                        "InvalidKey",
+                        "MediaTypeMismatch",
+                        "NotFound",
+                        "NotImplemented",
+                        "PreconditionFailed",
+                        "QuotaExceeded",
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30400,7 +30455,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -30478,7 +30534,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30527,7 +30584,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30576,7 +30634,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30625,7 +30684,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30744,7 +30804,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -30822,7 +30883,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30871,7 +30933,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -30920,7 +30983,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31132,7 +31196,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31181,7 +31246,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31230,7 +31296,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31279,7 +31346,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31468,7 +31536,8 @@
                             "NotImplemented",
                             "PreconditionFailed",
                             "QuotaExceeded",
-                            "TooLarge"
+                            "TooLarge",
+                            "multipart_not_available"
                           ]
                         },
                         "details": {
@@ -31546,7 +31615,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31595,7 +31665,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31644,7 +31715,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31693,7 +31765,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {
@@ -31742,7 +31815,8 @@
                         "NotImplemented",
                         "PreconditionFailed",
                         "QuotaExceeded",
-                        "TooLarge"
+                        "TooLarge",
+                        "multipart_not_available"
                       ]
                     },
                     "details": {

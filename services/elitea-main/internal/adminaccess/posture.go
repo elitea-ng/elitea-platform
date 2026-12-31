@@ -71,6 +71,15 @@ const (
 	// configuration rows whose secret fields hold a value that is not a vault
 	// reference (issue 3719), the input for ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject.
 	PosturePlaintextProviderCredentials = "plaintext_provider_credentials"
+	// PostureReservedNamedBuckets counts the buckets that a person made under a
+	// name that the platform has since reserved (icons, avatars, agent media,
+	// skill files, workspaces, index results). Their files are written in plain
+	// text, because the platform keeps those names out of the encryption of
+	// private files (ADR-0063). A count only, never a name.
+	PostureReservedNamedBuckets = "reserved_named_buckets"
+	// PostureObjectEncryptionOff says that ELITEA_OBJECT_ENCRYPTION is off, so
+	// new private files are stored as they are given (ADR-0063).
+	PostureObjectEncryptionOff = "object_encryption_off"
 )
 
 // posturePrefix is the prefix of every text key.
@@ -122,6 +131,15 @@ type PostureSources struct {
 	PlaintextCredentials func(ctx context.Context) ([]PlaintextCredentialCount, error)
 	// BreakGlass is what the break-glass checks (R2.14b) read beside DB.
 	BreakGlass BreakGlassPostureSources
+	// ObjectEncryption says whether new private files are encrypted
+	// (ELITEA_OBJECT_ENCRYPTION=on). Nil means the process does not say, and the
+	// check does not look.
+	ObjectEncryption func() bool
+	// ReservedBucketNames and ReservedBucketPrefix are the names that the
+	// platform keeps for its own content, which the encryption leaves plain
+	// (encstore.PlatformOnlyBucket). Empty: the check does not look.
+	ReservedBucketNames  []string
+	ReservedBucketPrefix string
 
 	// seed memoizes the presence of the seed record for one RunPosture.
 	seed *seedMemo
@@ -196,10 +214,12 @@ var postureChecks = []PostureCheck{
 	{ID: PostureLegacySystemRoleHeld, Severity: PostureWarn, Run: checkLegacySystemRoleHeld},
 	{ID: PostureInitialGlobalAdminsConfigured, Severity: PostureWarn, Run: checkInitialGlobalAdmins},
 	{ID: PosturePlaintextProviderCredentials, Severity: PostureWarn, Run: checkPlaintextProviderCredentials},
+	{ID: PostureReservedNamedBuckets, Severity: PostureWarn, Run: checkReservedNamedBuckets},
 	{ID: PostureSealedWithoutNetworkRange, Severity: PostureInfo, Run: checkSealedWithoutNetworkRange},
 	{ID: PostureSuperAdminHolders, Severity: PostureInfo, Run: checkSuperAdminHolders},
 	{ID: PostureLegacySystemRoleExists, Severity: PostureInfo, Run: checkLegacySystemRoleExists},
 	{ID: PostureLegacyFormatTokens, Severity: PostureInfo, Run: checkLegacyFormatTokens},
+	{ID: PostureObjectEncryptionOff, Severity: PostureInfo, Run: checkObjectEncryptionOff},
 }
 
 // PostureChecks returns the registry, in list order.
@@ -667,4 +687,69 @@ func checkPlaintextProviderCredentials(ctx context.Context, s PostureSources) (P
 		"(ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START); a row that stays needs its value moved by hand. " +
 		"The LLM gateway refuses these rows by default (ELITEA_GATEWAY_LITERAL_CREDENTIALS=accept uses them as they are)."
 	return PostureFinding{Text: text, Facts: PostureFacts{Count: total}}, nil
+}
+
+// Buckets that a person made under a name that the platform reserves later
+// (icons, avatars, agent media, skill files, workspaces, index results). The
+// platform's own buckets of those names have another type and are not counted.
+// Their files are written in plain text and stay so while the name is kept; the
+// text says how to go on. Counts only, never a name or a project.
+func checkReservedNamedBuckets(ctx context.Context, s PostureSources) (PostureFinding, error) {
+	if s.DB == nil || (len(s.ReservedBucketNames) == 0 && s.ReservedBucketPrefix == "") {
+		return PostureFinding{Pass: true, Text: "The scan of buckets under reserved names is not available in this process, so this check did not look."}, nil
+	}
+	var count int
+	if err := s.DB.QueryRow(ctx, `
+SELECT CASE WHEN to_regclass('elitea_storage.buckets') IS NULL THEN 0 ELSE (
+  SELECT count(*) FROM elitea_storage.buckets
+   WHERE deleted_at IS NULL AND bucket_type = 'local'
+     AND (name = ANY($1::text[]) OR ($2 <> '' AND name LIKE $2 || '%'))) END`,
+		nonNilStrings(s.ReservedBucketNames), s.ReservedBucketPrefix).Scan(&count); err != nil {
+		return PostureFinding{}, fmt.Errorf("count the buckets under reserved names: %w", err)
+	}
+	if count == 0 {
+		return PostureFinding{Pass: true, Text: "No bucket of a person has a name that the platform keeps for its own files."}, nil
+	}
+	return PostureFinding{
+		Text: counted(count, "bucket was made by a person under a name that the platform now keeps for its own files", "buckets were made by people under names that the platform now keeps for its own files") +
+			". Their files are not encrypted, and new files put there are written in plain text. " +
+			"Move the files to a bucket with another name to have them encrypted.",
+		Facts: PostureFacts{Count: count},
+	}, nil
+}
+
+func nonNilStrings(in []string) []string {
+	if in == nil {
+		return []string{}
+	}
+	return in
+}
+
+// Whether new private files are encrypted. Off is the default; the check is a
+// notice, not a failure.
+func checkObjectEncryptionOff(ctx context.Context, s PostureSources) (PostureFinding, error) {
+	if s.ObjectEncryption == nil {
+		return PostureFinding{Pass: true, Text: "This process does not say whether private files are encrypted, so this check did not look."}, nil
+	}
+	if s.ObjectEncryption() {
+		return PostureFinding{Pass: true, Text: "New private files are encrypted with a key per project."}, nil
+	}
+	if s.DB != nil {
+		var keys bool
+		if err := s.DB.QueryRow(ctx, `
+SELECT CASE WHEN to_regclass('elitea_storage.project_keys') IS NULL THEN false
+            ELSE EXISTS (SELECT 1 FROM elitea_storage.project_keys) END`).Scan(&keys); err != nil {
+			return PostureFinding{}, fmt.Errorf("look for project keys: %w", err)
+		}
+		if keys {
+			return PostureFinding{
+				Text: "Encryption of private files is off while project keys exist. Encrypted files are still read, and new private files " +
+					"(attachments, artifacts, wiki and graph files, code debug files and project backups) are refused until ELITEA_OBJECT_ENCRYPTION is set to on.",
+			}, nil
+		}
+	}
+	return PostureFinding{
+		Text: "New private files (attachments, artifacts, wiki and graph files, code debug files and project backups) are stored as they are given. " +
+			"Set ELITEA_OBJECT_ENCRYPTION to on to encrypt new ones with a key per project; files stored before stay readable.",
+	}, nil
 }
