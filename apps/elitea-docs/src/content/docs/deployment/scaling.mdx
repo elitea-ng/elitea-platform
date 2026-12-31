@@ -263,6 +263,14 @@ To change the limit, roll the new value with the chart and then run `elitea-admi
 
 The metric `admission_queue_age_seconds{capability}` on the metrics port is the age in seconds of the oldest admitted run whose command has not been published yet, `0` when none waits. It is read from the database, cached for five seconds, and the same on every pod, so alert on `max()`. A value that stays above a few seconds means the publisher or the command stream is behind: see the stream limits above.
 
+### Governed credential use: the ceiling of one team
+
+Every governed decision and redemption of a team is written to that team's audit chain, and the write holds the chain's head row until its transaction commits. One team's governed credential use is therefore serial on the commit time of PostgreSQL. In one run on one machine (PostgreSQL 18, stock settings) one team reached about **400 redemptions per second**, with a p99 of 277 ms, and the same load spread over many teams reached about 970 per second. Treat 400 per second per team as an estimate from one machine, not a promise: it moves with the disk, `synchronous_commit` and the network to PostgreSQL. More elitea-main replicas do not raise it, and teams do not slow each other down. The chain stays one per team, so the order, the signed checkpoints and the prune anchor stay valid.
+
+Watch `elitea_security_audit_head_lock_wait_seconds{partition,result}`, the time each append waited for its chain head. When its p99 climbs towards the time of a whole redemption, a team is at the ceiling, and `elitea_credential_redeem_duration_seconds` rises with it. For the run and its limits, see [Credential governance](/deployment/credential-governance/#limits).
+
+The sandbox supervisor is one pod (`Recreate` strategy). While it restarts, no code runs, and the runs in flight end as failed and are started again. See [Singletons and their high-availability story](#singletons-and-their-high-availability-story).
+
 ## Streamed text: fewer frames per answer
 
 A model sends its answer in many small pieces. Each piece used to be one output frame: one write to the worker's disk spool, one round trip to elitea-main and one database write there. With many chats streaming at once this is the load that limits a worker, not the model.
