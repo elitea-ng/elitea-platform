@@ -4408,7 +4408,10 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the request body must carry an applications array"})
 		return
 	}
-	if len(apps) == 0 {
+	// A fork of one skill or one toolkit has no agent: its `applications` array
+	// is empty and its `skills` or `toolkits` array holds the one entry. That
+	// body asks for something, so it goes on to the gates and the loops below.
+	if skillsToWrite, toolkitsToWrite := forkWrites(body); len(apps) == 0 && !skillsToWrite && !toolkitsToWrite {
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"result": importChannels[any](nil, nil, nil),
 			"errors": importChannels[any](nil, nil, nil),
@@ -4515,6 +4518,13 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		skillName, _ := skill["name"].(string)
 		if skillName == "" {
 			skillName = fmt.Sprintf("skills entry %d", skillPosition)
+		}
+		if len(apps) == 0 && forkSkillIsFromProject(skill, projectID) {
+			errorSkills = append(errorSkills, map[string]any{
+				"index": skillErrorIndex, "name": skillName,
+				"msg": "Fork function has been failed: " + forkStandaloneSkillRefusal,
+			})
+			continue
 		}
 		if destinationOwnerErr != nil {
 			errorSkills = append(errorSkills, map[string]any{
