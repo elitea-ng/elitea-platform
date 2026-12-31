@@ -14,16 +14,16 @@ export interface ForkPreview {
   readonly notes: string;
 }
 
-export interface ForkPreviewToolkit {
+interface ForkPreviewToolkit {
   readonly name: string;
   readonly type: string;
 }
 
-export interface ForkPreviewNested {
+interface ForkPreviewNested {
   readonly name: string;
 }
 
-export interface ForkPreviewSkill {
+interface ForkPreviewSkill {
   /** The `import_uuid` that the versions use to refer to the skill. */
   readonly id: string;
   readonly name: string;

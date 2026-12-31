@@ -15,19 +15,19 @@ export interface ForkReport {
   readonly copyId: string | undefined;
 }
 
-export interface ForkReportItem {
+interface ForkReportItem {
   readonly name: string;
 }
 
-export interface ForkReportEntity extends ForkReportItem {
+interface ForkReportEntity extends ForkReportItem {
   readonly kind: 'agent' | 'pipeline';
 }
 
-export interface ForkReportToolkit extends ForkReportItem {
+interface ForkReportToolkit extends ForkReportItem {
   readonly needsSetup: boolean;
 }
 
-export interface ForkReportFailure {
+interface ForkReportFailure {
   readonly kind: 'agents' | 'toolkits' | 'skills';
   readonly name: string;
   readonly message: string;

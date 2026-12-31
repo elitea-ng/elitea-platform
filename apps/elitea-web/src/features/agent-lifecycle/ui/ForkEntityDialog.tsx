@@ -62,25 +62,26 @@ export interface ForkEntityDialogProps {
 
 export function ForkEntityDialog(props: ForkEntityDialogProps): ReactNode {
   if (props.report !== undefined) return <ForkCompleteView report={props.report} open={props.open} onDone={props.onOpenCopy} onClose={props.onClose} />;
-  return <ForkFormView {...props} />;
+  return <ForkFormView dialog={props} />;
 }
 
-function ForkFormView({
-  open,
-  entityName,
-  entityType,
-  sourceProjectId,
-  projects,
-  projectsChecking = false,
-  preview,
-  previewLoading,
-  previewFailed,
-  onRetryPreview,
-  isForking,
-  error,
-  onClose,
-  onFork,
-}: ForkEntityDialogProps): ReactNode {
+function ForkFormView({ dialog }: { readonly dialog: ForkEntityDialogProps }): ReactNode {
+  const {
+    open,
+    entityName,
+    entityType,
+    sourceProjectId,
+    projects,
+    projectsChecking = false,
+    preview,
+    previewLoading,
+    previewFailed,
+    onRetryPreview,
+    isForking,
+    error,
+    onClose,
+    onFork,
+  } = dialog;
   // No project is chosen when the dialog opens, and the source project is not accepted.
   const [targetProjectId, setTargetProjectId] = useState('');
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
