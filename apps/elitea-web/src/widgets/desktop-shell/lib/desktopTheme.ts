@@ -27,8 +27,9 @@ const SIZES: Record<string, number> = {
 };
 
 /**
- * The labels keep a line of 1.4 here. The 1.5 of the web is for its 12px: at
- * 11px it is 16.5px, and the letters stand 0.75px above the middle of a chip.
+ * The labels keep a line of 1.4 here. The 1.5 of the web is for its 12px. At
+ * 11px it is 16.5px, and the letters stand 0.75px above the middle of a chip;
+ * with 1.4 they stand 0.2px above it.
  * `button` is 13px here and keeps the line it had; so does `bodySmall`, 1.5.
  */
 const LABEL_LINE = { lineHeight: 1.4 };
@@ -36,7 +37,6 @@ const LINES: Record<string, { lineHeight: number }> = {
   labelSmall: LABEL_LINE,
   subtitle: LABEL_LINE,
   button: LABEL_LINE,
-  overline: LABEL_LINE,
 };
 
 /** Menus and popovers (ms): on screen at once, a short grow out. */

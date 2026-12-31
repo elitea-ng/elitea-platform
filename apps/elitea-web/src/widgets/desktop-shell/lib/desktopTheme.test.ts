@@ -21,10 +21,15 @@ describe('the desktop type ladder', () => {
     }
   });
 
-  // 11px * 1.5 is 16.5px, and with that line the letters leave the middle of a chip.
-  it.each(['labelSmall', 'subtitle', 'button', 'overline'] as const)('%s keeps its own line, not the one of the web', (name) => {
+  // 11px * 1.5 is 16.5px, and with that line the letters stand further from the middle of a chip than with 1.4.
+  it.each(['labelSmall', 'subtitle', 'button'] as const)('%s keeps its own line, not the one of the web', (name) => {
     expect(web.typography[name].lineHeight).toBe(1.5);
     expect(desktop.typography[name].lineHeight).toBe(1.4);
+  });
+
+  it.each(['overline'] as const)('%s has the 12px of the web, so it takes the line of the web too', (name) => {
+    expect(desktop.typography[name].fontSize).toBe(web.typography[name].fontSize);
+    expect(desktop.typography[name].lineHeight).toBe(1.5);
   });
 
   it('keeps the weight of the web variant', () => {
