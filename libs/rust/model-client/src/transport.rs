@@ -1285,7 +1285,9 @@ mod tests {
         assert!(transient_failure(
             &call.transport_error(&tonic::Status::deadline_exceeded("slow"), 3)
         ));
-        assert!(!transient_failure(
+        // The model service not admitting this workload is temporary (a
+        // restarting listener, a certificate being renewed): see `admission_refusal`.
+        assert!(transient_failure(
             &call.transport_error(&tonic::Status::permission_denied("no"), 1)
         ));
         assert!(!transient_failure(&call.protocol_error("bad")));
