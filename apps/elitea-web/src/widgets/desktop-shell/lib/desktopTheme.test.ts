@@ -25,6 +25,8 @@ describe('the desktop type ladder', () => {
   it.each(['labelSmall', 'subtitle', 'button'] as const)('%s keeps its own line, not the one of the web', (name) => {
     expect(web.typography[name].lineHeight).toBe(1.5);
     expect(desktop.typography[name].lineHeight).toBe(1.4);
+    // Read from labelStrong, not written again: a written line height is one more for check 10.
+    expect(desktop.typography[name].lineHeight).toBe(web.typography.labelStrong.lineHeight);
   });
 
   it.each(['overline'] as const)('%s has the 12px of the web, so it takes the line of the web too', (name) => {
