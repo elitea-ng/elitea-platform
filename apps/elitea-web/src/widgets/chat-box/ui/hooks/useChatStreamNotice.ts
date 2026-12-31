@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import type { StreamErrorInfo } from '@/features/chat-messages/model/useChatStreamTransport.types';
+import type { StreamErrorInfo } from '@/features/chat-messages';
 
 /** What the chat shows about its stream: nothing, a lost connection being retried, or one message the run's rows do not carry. */
 export interface ChatStreamNotice {
