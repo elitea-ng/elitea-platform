@@ -363,6 +363,37 @@ impl EncryptedOutputSpool {
     /// Returns a bounded [`SpoolError`] for an invalid immutable sequence,
     /// capacity exhaustion, corrupt existing data, or filesystem failure.
     pub fn put(&mut self, sequence: NonZeroU64, payload: &[u8]) -> Result<(), SpoolError> {
+        self.put_entry(sequence, payload, true)
+    }
+
+    /// Persist several frames, in the order given, with one directory sync for
+    /// the whole group (#4841). Each frame file is still synced on its own, so
+    /// a group of `n` frames costs `n + 1` syncs where `n` single puts cost
+    /// `3n`. The frames reach the directory in the order given, so after a
+    /// crash the directory holds a prefix of the group in sequence order,
+    /// whatever the filesystem did with the unsynced directory entries: a
+    /// frame whose entry did not survive is not there at all, never partial.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Self::put`]; a failure leaves the frames before it in
+    /// place (each is a complete frame) and none after it.
+    pub fn put_group(&mut self, frames: &[(NonZeroU64, &[u8])]) -> Result<(), SpoolError> {
+        for (sequence, payload) in frames {
+            self.put_entry(*sequence, payload, false)?;
+        }
+        if frames.is_empty() {
+            return Ok(());
+        }
+        sync_directory(&self.directory)
+    }
+
+    fn put_entry(
+        &mut self,
+        sequence: NonZeroU64,
+        payload: &[u8],
+        sync_each: bool,
+    ) -> Result<(), SpoolError> {
         self.validate_frame_length(payload.len(), false)?;
         if let Some((existing, _)) = self.read_entry(sequence)? {
             return if existing == payload {
@@ -387,7 +418,8 @@ impl EncryptedOutputSpool {
             AtFlags::empty(),
         );
         let result = match link_result {
-            Ok(()) => sync_directory(&self.directory),
+            Ok(()) if sync_each => sync_directory(&self.directory),
+            Ok(()) => Ok(()),
             Err(Errno::EXIST) => match self.read_entry(sequence)? {
                 Some((existing, _)) if existing == payload => Ok(()),
                 Some(_) => Err(SpoolError::InvalidInput(
@@ -402,7 +434,11 @@ impl EncryptedOutputSpool {
                 error,
             )),
         };
-        let cleanup = self.remove_temporary(&temporary);
+        let cleanup = if sync_each {
+            self.remove_temporary(&temporary)
+        } else {
+            self.remove_temporary_unsynced(&temporary)
+        };
         result.and(cleanup)
     }
 
@@ -1109,7 +1145,7 @@ impl EncryptedOutputSpool {
                             })
                         })
                         .and_then(|()| {
-                            file.sync_all().map_err(|error| {
+                            file.sync_all().map(|()| note_sync()).map_err(|error| {
                                 unavailable("the output spool frame cannot be synced", error)
                             })
                         });
@@ -1144,6 +1180,16 @@ impl EncryptedOutputSpool {
             )
         })?;
         Ok(format!(".tmp-{}", lower_hex(&random)))
+    }
+
+    fn remove_temporary_unsynced(&self, temporary: &str) -> Result<(), SpoolError> {
+        match unlinkat(&self.directory, temporary, AtFlags::empty()) {
+            Ok(()) | Err(Errno::NOENT) => Ok(()),
+            Err(error) => Err(unavailable_errno(
+                "the output spool temporary file cannot be removed",
+                error,
+            )),
+        }
     }
 
     fn remove_temporary(&self, temporary: &str) -> Result<(), SpoolError> {
@@ -1404,8 +1450,17 @@ fn validate_private_file_stat(stat: &rustix::fs::Stat, temporary: bool) -> Resul
     Ok(())
 }
 
+/// One sync of a frame file or a directory reached the disk call: count it for
+/// the metric (and, in tests, for the thread that made it).
+fn note_sync() {
+    crate::metrics::global().spool_fsync();
+    #[cfg(test)]
+    tests::THREAD_SYNCS.with(|count| count.set(count.get() + 1));
+}
+
 fn sync_directory(directory: &File) -> Result<(), SpoolError> {
     fsync(directory)
+        .map(|()| note_sync())
         .map_err(|error| unavailable_errno("the output spool directory cannot be synced", error))
 }
 
@@ -1524,5 +1579,84 @@ mod tests {
             .expect("ownership must end when the owning handle drops");
         drop(second);
         drop(inherited);
+    }
+
+    thread_local! {
+        pub(super) static THREAD_SYNCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    fn open_spool(root: &std::path::Path) -> EncryptedOutputSpool {
+        std::fs::set_permissions(root, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .expect("private output root");
+        EncryptedOutputSpool::open(
+            root,
+            &SpoolMasterKey::new([b's'; 32]),
+            &binding(),
+            SpoolLimits {
+                max_frames: 16,
+                max_encrypted_bytes: 256 * 1024,
+                max_frame_bytes: 4096,
+            },
+        )
+        .expect("spool")
+    }
+
+    fn syncs_of(operation: impl FnOnce()) -> u64 {
+        let before = THREAD_SYNCS.with(std::cell::Cell::get);
+        operation();
+        THREAD_SYNCS.with(std::cell::Cell::get) - before
+    }
+
+    #[test]
+    fn a_group_put_syncs_each_file_and_the_directory_once_and_keeps_the_order() {
+        let base = std::env::temp_dir().canonicalize().expect("temporary root");
+        let temporary = tempfile::tempdir_in(base).expect("temporary output root");
+        let mut spool = open_spool(temporary.path());
+        let payloads: Vec<(std::num::NonZeroU64, Vec<u8>)> = (1..=3_u64)
+            .map(|index| {
+                (
+                    std::num::NonZeroU64::new(index).expect("nonzero"),
+                    format!("frame-{index}").into_bytes(),
+                )
+            })
+            .collect();
+        let group: Vec<(std::num::NonZeroU64, &[u8])> = payloads
+            .iter()
+            .map(|(sequence, payload)| (*sequence, payload.as_slice()))
+            .collect();
+        let group_syncs = syncs_of(|| spool.put_group(&group).expect("group put"));
+        // One file sync per frame and one directory sync for the group.
+        assert_eq!(group_syncs, 4);
+        let restored = spool.pending().expect("pending frames");
+        let sequences: Vec<u64> = restored.iter().map(|frame| frame.sequence.get()).collect();
+        assert_eq!(sequences, [1, 2, 3]);
+        for (frame, (_, payload)) in restored.iter().zip(&payloads) {
+            assert_eq!(&frame.payload, payload);
+        }
+
+        // The same three frames put one at a time cost three syncs each.
+        let other = tempfile::tempdir_in(std::env::temp_dir().canonicalize().expect("root"))
+            .expect("second root");
+        let mut single = open_spool(other.path());
+        let single_syncs = syncs_of(|| {
+            for (sequence, payload) in &payloads {
+                single.put(*sequence, payload).expect("single put");
+            }
+        });
+        assert_eq!(single_syncs, 9);
+        assert!(group_syncs < single_syncs);
+    }
+
+    #[test]
+    fn a_group_put_is_idempotent_and_an_empty_group_syncs_nothing() {
+        let base = std::env::temp_dir().canonicalize().expect("temporary root");
+        let temporary = tempfile::tempdir_in(base).expect("temporary output root");
+        let mut spool = open_spool(temporary.path());
+        assert_eq!(syncs_of(|| spool.put_group(&[]).expect("empty group")), 0);
+        let sequence = std::num::NonZeroU64::new(1).expect("nonzero");
+        spool.put_group(&[(sequence, b"same")]).expect("first");
+        spool.put_group(&[(sequence, b"same")]).expect("repeat");
+        assert!(spool.put_group(&[(sequence, b"other")]).is_err());
+        assert_eq!(spool.pending().expect("pending").len(), 1);
     }
 }
