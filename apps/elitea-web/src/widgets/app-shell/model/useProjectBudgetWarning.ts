@@ -21,21 +21,47 @@
  * the right answer for the wrong reason, which stops being right as soon as the
  * field changes shape.
  *
- * ## Polling
+ * ## When it reads (ADR-0076 S7c, #4914)
  *
  * The banner has to appear during a session, not only on a reload: a long chat
- * is exactly how a project crosses its threshold. `refetchInterval` is a minute
- * — the accumulator is written back per request, and a warning that is a minute
- * late is still a warning, while a per-turn read would put an extra request
- * behind every message.
+ * is exactly how a project crosses its threshold. It used to poll every minute
+ * in every open shell, although the project stream already carries
+ * `budget.soft_alert`: 5,000 shells made 83 requests a second for nothing.
+ *
+ *  - It reads once at load, and once at each (re)connect of the project stream
+ *    that follows a drop, so the banner is never staler than one reconnect.
+ *  - While the stream is open, a `budget.soft_alert` frame makes it read again
+ *    (the server, not this client, decides `warning_active`: the frame says a
+ *    budget crossed, not what the banner shows). A read on window focus and
+ *    one every 15 minutes remove a banner after a budget was raised.
+ *  - Only while no project stream is open does it poll, every minute as before,
+ *    from a jittered start so shells that lost the stream together do not
+ *    fetch together.
+ *
+ * "A project stream is open" is read from this hook's own subscription to the
+ * stream, not from the realtime status store: the store answers `connected`
+ * when ANY channel is open, and an open notifications stream would have stopped
+ * the poll while the project stream (the one that carries the alert) was down.
  */
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import { jitteredDelayMs, useSharedEventSource } from '@/shared/api/sse';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { getConfig } from '@/shared/config/get-config';
 
-/** One minute. See the header for why it is not shorter. */
+/** One minute, the fallback poll while no project stream is open. */
 const BUDGET_POLL_MS = 60_000;
+/**
+ * Fifteen minutes, the safety read while the project stream IS open: a frame
+ * lost to a proxy, or a budget raised in another place, ends in a banner that
+ * goes away within a quarter of an hour even if no event said so. Returning to
+ * the tab reads too (the app's query defaults refetch a stale query on window
+ * focus; this hook does not turn that off).
+ */
+const BUDGET_STREAM_REFRESH_MS = 15 * 60_000;
 
 /**
  * The fields this widget reads. The response carries more (the authored limit,
@@ -56,13 +82,28 @@ const projectBudgetKeys = {
   project: (projectId: string) => ['app-shell', 'project-budget', projectId] as const,
 };
 
+/** The soft-alert frame of the project stream (`events.EventBudgetSoftAlert`). */
+const SOFT_ALERT_EVENT = 'budget.soft_alert';
+
+/** The project stream's URL: the one every follower of it shares. */
+function useProjectStreamUrl(projectId: string | undefined): string | null {
+  const config = getConfig();
+  const serverUrl = config.status === 'ok' ? config.config.vite_server_url : null;
+  return useMemo(
+    () => (projectId !== undefined && projectId !== '' && serverUrl ? `${serverUrl}/events/prompt_lib/${encodeURIComponent(projectId)}` : null),
+    [projectId, serverUrl],
+  );
+}
+
 export function useProjectBudgetWarning(
   projectId: string | undefined,
 ): UseQueryResult<ProjectBudgetWarning, Error> {
-  return useQuery({
-    queryKey: projectBudgetKeys.project(projectId ?? ''),
-    enabled: projectId !== undefined && projectId !== '',
-    refetchInterval: BUDGET_POLL_MS,
+  const queryClient = useQueryClient();
+  const enabled = projectId !== undefined && projectId !== '';
+  const queryKey = useMemo(() => projectBudgetKeys.project(projectId ?? ''), [projectId]);
+  const query = useQuery({
+    queryKey,
+    enabled,
     // A budget read that fails must not retry the shell into a request loop:
     // the banner is an extra, and its absence is not worth the traffic.
     retry: false,
@@ -71,4 +112,45 @@ export function useProjectBudgetWarning(
         await eliteaFetch<unknown>(`/elitea_core/project_budget/prompt_lib/${projectId ?? ''}/budget`),
       ) as ProjectBudgetWarning,
   });
+
+  const streamUrl = useProjectStreamUrl(projectId);
+  const [streamOpen, setStreamOpen] = useState(false);
+  /** The stream was down since it last opened: its next open is a RE-connect and reads once. */
+  const wasDownRef = useRef(false);
+  const read = useCallback(() => void queryClient.invalidateQueries({ queryKey }), [queryClient, queryKey]);
+  useSharedEventSource(
+    enabled ? streamUrl : null,
+    'budget-warning',
+    { [SOFT_ALERT_EVENT]: read },
+    {
+      onOpen: () => {
+        setStreamOpen(true);
+        if (wasDownRef.current) read();
+        wasDownRef.current = false;
+      },
+      onError: () => {
+        setStreamOpen(false);
+        wasDownRef.current = true;
+      },
+    },
+  );
+
+  // No stream, no event: the minute poll of before, from a jittered start.
+  // With the stream open, only the slow safety read.
+  const period = streamOpen ? BUDGET_STREAM_REFRESH_MS : BUDGET_POLL_MS;
+  const { refetch } = query;
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = (wait: number): void => {
+      timer = setTimeout(() => {
+        void refetch();
+        schedule(period);
+      }, wait);
+    };
+    schedule(jitteredDelayMs(period));
+    return () => clearTimeout(timer);
+  }, [enabled, period, refetch]);
+
+  return query;
 }
