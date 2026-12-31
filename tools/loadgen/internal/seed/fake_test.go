@@ -70,7 +70,7 @@ func newFake(t *testing.T) *fakeInstallation {
 	mux.HandleFunc("GET /api/v2/console/gateway/platform_models", f.listTitles(f.models))
 	mux.HandleFunc("POST /api/v2/console/gateway/platform_models", f.createTitle(f.models))
 	mux.HandleFunc("GET /api/v2/projects/project/default", f.listProjects)
-	mux.HandleFunc("POST /api/v2/projects/project/administration", f.createProject)
+	mux.HandleFunc("POST /api/v2/projects/project/console", f.createProject)
 	mux.HandleFunc("GET /api/v2/elitea_core/applications/prompt_lib/{project}", f.listApps)
 	mux.HandleFunc("POST /api/v2/elitea_core/applications/prompt_lib/{project}", f.createApp)
 	mux.HandleFunc("GET /api/v2/elitea_core/conversations/prompt_lib/{project}", f.listConvs)

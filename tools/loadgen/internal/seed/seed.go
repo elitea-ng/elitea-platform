@@ -215,7 +215,7 @@ func ensureProjects(ctx context.Context, admin *client, cfg Config, plan Plan, o
 			var created struct {
 				ID string `json:"id"`
 			}
-			err := admin.do(ctx, http.MethodPost, "/api/v2/projects/project/administration", map[string]any{
+			err := admin.do(ctx, http.MethodPost, "/api/v2/projects/project/console", map[string]any{
 				"name":                name,
 				"project_admin_email": cfg.AdminEmail,
 			}, &created)
