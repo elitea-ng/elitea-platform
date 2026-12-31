@@ -311,6 +311,7 @@ async fn hybrid_search_fuses_text_with_dense() {
                 text: "kubernetes".to_owned(),
                 dense_weight: 0.3,
                 text_weight: 0.7,
+                skip_dense_score: false,
             },
         )
         .await
@@ -319,6 +320,42 @@ async fn hybrid_search_fuses_text_with_dense() {
         fused[0].document_key, "readme",
         "the text weight of 0.7 outranks one dense rank"
     );
+}
+
+#[tokio::test]
+async fn hybrid_search_skips_the_dense_score_only_when_the_caller_asks() {
+    let (client, _fake) = connect().await;
+    seed(&client).await;
+    let run = |skip_dense_score: bool| {
+        let client = client.clone();
+        async move {
+            client
+                .hybrid_search(
+                    &token(TOKEN_A),
+                    HybridSearchParams {
+                        search: search_params([0.0, 1.0, 0.0], None, 3),
+                        text: "kubernetes".to_owned(),
+                        dense_weight: 0.3,
+                        text_weight: 0.7,
+                        skip_dense_score,
+                    },
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let with = run(false).await;
+    let without = run(true).await;
+    assert!(with.iter().all(|point| point.dense_score.is_some()));
+    assert!(without.iter().all(|point| point.dense_score.is_none()));
+    // The same hits in the same order with the same fused scores.
+    let ranking = |points: &[pb::ScoredPoint]| {
+        points
+            .iter()
+            .map(|point| (point.id.clone(), point.score))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ranking(&with), ranking(&without));
 }
 
 #[tokio::test]
@@ -1472,6 +1509,7 @@ async fn search_pages_are_disjoint_and_in_ranking_order() {
                 text: "e".to_owned(),
                 dense_weight: 0.0,
                 text_weight: 0.0,
+                skip_dense_score: false,
             },
         )
         .await

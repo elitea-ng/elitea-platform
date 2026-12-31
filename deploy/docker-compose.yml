@@ -705,6 +705,10 @@ services:
       ELITEA_VECTOR_QDRANT_API_KEY_FILE: /certs/qdrant-api-key
       ELITEA_VECTOR_COLLECTION_REPLICATION_FACTOR: "1"
       ELITEA_VECTOR_COLLECTION_SHARD_NUMBER: "1"
+      # The largest request message (one upsert batch) and the upsert batches
+      # worked on at once; the same defaults as the chart.
+      ELITEA_VECTOR_MAX_MESSAGE_BYTES: "16777216"
+      ELITEA_VECTOR_MAX_PARALLEL_UPSERTS: "8"
       # elitea-main's PLATFORM listener (ELITEA_RUNTIME_PLATFORM_ADDRESS=:9446);
       # this stack has no control listener. platform-server.crt names
       # DNS:elitea-main, off the provider CA.

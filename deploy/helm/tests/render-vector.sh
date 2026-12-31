@@ -487,6 +487,22 @@ both="$(render $COMPLETE \
   && note "the metrics route adds no container port: one health port" \
   || fail "the health port is not declared exactly once"
 
+echo "== request and concurrency bounds (ADR-0077)"
+env_of() { select_one "$1" Deployment elitea-vector ".spec.template.spec.containers[0].env[] | select(.name == \"$2\") | .value"; }
+[ "$(env_of "$on" ELITEA_VECTOR_MAX_MESSAGE_BYTES)" = "16777216" ] \
+  && [ "$(env_of "$on" ELITEA_VECTOR_MAX_PARALLEL_UPSERTS)" = "8" ] \
+  && note "the defaults reach the pod: 16 MiB messages, 8 parallel upserts" \
+  || fail "the default bounds do not reach the pod"
+[ -z "$(env_of "$on" TOKIO_WORKER_THREADS)" ] \
+  && note "TOKIO_WORKER_THREADS is not set by default" \
+  || fail "TOKIO_WORKER_THREADS is set without vector.workerThreads"
+bounded="$(render $COMPLETE --set vector.limits.maxMessageBytes=8388608 --set vector.limits.maxParallelUpserts=3 --set vector.workerThreads=4)"
+[ "$(env_of "$bounded" ELITEA_VECTOR_MAX_MESSAGE_BYTES)" = "8388608" ] \
+  && [ "$(env_of "$bounded" ELITEA_VECTOR_MAX_PARALLEL_UPSERTS)" = "3" ] \
+  && [ "$(env_of "$bounded" TOKIO_WORKER_THREADS)" = "4" ] \
+  && note "vector.limits.* and vector.workerThreads reach the pod" \
+  || fail "the typed values do not reach the pod"
+
 if [ "$failures" -ne 0 ]; then
   echo "render-vector: $failures failure(s)" >&2
   exit 1

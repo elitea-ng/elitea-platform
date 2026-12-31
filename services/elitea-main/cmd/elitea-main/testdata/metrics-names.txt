@@ -3,6 +3,7 @@
 # Prometheus names of every OTel instrument Main creates (ADR-0058 E8.7).
 # Alerts and dashboards read these names: a rename is a breaking change.
 # Regenerate: go test ./cmd/elitea-main -run TestMetricsListenerNames -update-metrics-names
+admission_queue_age_seconds gauge
 agentidentity_reconcile_errors_total counter
 artifact_storage_bytes_in_total counter
 artifact_storage_bytes_out_total counter

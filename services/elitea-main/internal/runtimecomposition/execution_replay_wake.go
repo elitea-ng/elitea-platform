@@ -84,11 +84,15 @@ type natsExecutionReplayWakeBus struct {
 
 	notify chan executionReplayWake
 
-	mu          sync.Mutex
-	nextWaiter  uint64
-	waiters     map[string]map[uint64]chan struct{}
-	highWater   map[string]uint64
-	historyKeys []string
+	mu         sync.Mutex
+	nextWaiter uint64
+	waiters    map[string]map[uint64]chan struct{}
+	highWater  map[string]uint64
+	// history is a ring of the keys highWater holds, oldest first from
+	// historyHead; historyLen of its slots are in use.
+	history     [executionReplayWakeHistorySize]string
+	historyHead int
+	historyLen  int
 	queueWarned atomic.Bool
 }
 
@@ -237,12 +241,16 @@ func (b *natsExecutionReplayWakeBus) dispatch(wake executionReplayWake) {
 	b.mu.Lock()
 	if wake.Cursor > b.highWater[key] {
 		if _, exists := b.highWater[key]; !exists {
-			if len(b.historyKeys) == executionReplayWakeHistorySize {
-				delete(b.highWater, b.historyKeys[0])
-				copy(b.historyKeys, b.historyKeys[1:])
-				b.historyKeys = b.historyKeys[:len(b.historyKeys)-1]
+			// The oldest key leaves when the ring is full: the same order the
+			// slice it replaces evicted in, without moving the other keys.
+			if b.historyLen == executionReplayWakeHistorySize {
+				delete(b.highWater, b.history[b.historyHead])
+				b.history[b.historyHead] = key
+				b.historyHead = (b.historyHead + 1) % executionReplayWakeHistorySize
+			} else {
+				b.history[(b.historyHead+b.historyLen)%executionReplayWakeHistorySize] = key
+				b.historyLen++
 			}
-			b.historyKeys = append(b.historyKeys, key)
 		}
 		b.highWater[key] = wake.Cursor
 	}
@@ -274,21 +282,25 @@ type outputNodeEventIngestor interface {
 }
 
 func (i wakingNodeEventIngestor) IngestNodeEvent(ctx context.Context, frame outputapp.NodeEventFrame) (outputapp.ProjectionOutcome, error) {
+	// One decode of the frame serves this check and the stages behind it.
+	frame = frame.WithEnvelope()
 	outcome, err := i.next.IngestNodeEvent(ctx, frame)
-	if err == nil && !agentTerminalNodeEvent(frame.BrowserData) {
+	if err == nil && !agentTerminalFrame(frame) {
 		i.wake.Notify(frame.ProjectionProjectID, frame.Fence.ExecutionID, outcome.Cursor)
 	}
 	return outcome, err
 }
 
-func agentTerminalNodeEvent(data []byte) bool {
-	var event struct {
-		Type string `json:"type"`
-	}
-	if json.Unmarshal(data, &event) != nil {
-		return false
-	}
-	switch event.Type {
+// agentTerminalFrame reports whether the frame is one that ends the agent's turn
+// (its type is read from the frame's shared decode); the terminal wake is the
+// run's own.
+func agentTerminalFrame(frame outputapp.NodeEventFrame) bool {
+	envelope, err := frame.Envelope()
+	return err == nil && terminalNodeEventType(envelope.Type)
+}
+
+func terminalNodeEventType(eventType string) bool {
+	switch eventType {
 	case "full_message", "agent_hitl_interrupt", "mcp_authorization_required":
 		return true
 	default:

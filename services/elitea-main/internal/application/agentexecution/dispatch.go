@@ -189,11 +189,48 @@ func (a pendingOutboxAdapter) ListPendingValidationIDs(ctx context.Context, limi
 	return a.outbox.ListPendingAgentExecutionIDs(ctx, limit, visibilityTimeout)
 }
 
+// OutboxClaimLease is how long one replica's publish of one command keeps the
+// others off it. A publish that takes longer is not wrong: after the lease
+// another replica may offer the same command, and the broker's duplicate
+// window and the publication transaction make that one stored, once-marked
+// command. A replica that dies after its claim holds the row for at most the
+// lease. It is short so a failed publish is tried again at the next pass.
+const OutboxClaimLease = 5 * time.Second
+
+// OutboxClaimer leases one outbox row to the caller.
+type OutboxClaimer interface {
+	ClaimAgentExecutionOutbox(ctx context.Context, outboxID string, lease time.Duration) (bool, error)
+}
+
+// claimingDispatcher takes the lease on a command right before it is
+// dispatched, so a lease covers one publish and never a waiting batch. A
+// command another replica holds is left to it.
+type claimingDispatcher struct {
+	claimer OutboxClaimer
+	next    executionapp.ValidationDispatchExecutor
+	lease   time.Duration
+}
+
+func (d claimingDispatcher) Dispatch(ctx context.Context, outboxID string) error {
+	held, err := d.claimer.ClaimAgentExecutionOutbox(ctx, outboxID, d.lease)
+	if err != nil {
+		return err
+	}
+	if !held {
+		return nil
+	}
+	return d.next.Dispatch(ctx, outboxID)
+}
+
 // NewOutboxPublisher reuses the bounded polling, concurrency, cancellation and
 // retry implementation while keeping repository selection capability-scoped.
 func NewOutboxPublisher(outbox PendingOutbox, dispatcher *Dispatcher, config executionapp.OutboxPublisherConfig) (*executionapp.OutboxPublisher, error) {
 	if outbox == nil || dispatcher == nil {
 		return nil, errors.New("pending agent outbox and dispatcher are required")
 	}
-	return executionapp.NewOutboxPublisher(pendingOutboxAdapter{outbox: outbox}, dispatcher, config)
+	var dispatch executionapp.ValidationDispatchExecutor = dispatcher
+	if claimer, ok := outbox.(OutboxClaimer); ok {
+		dispatch = claimingDispatcher{claimer: claimer, next: dispatcher, lease: min(OutboxClaimLease, config.VisibilityTimeout)}
+	}
+	return executionapp.NewOutboxPublisher(pendingOutboxAdapter{outbox: outbox}, dispatch, config)
 }
