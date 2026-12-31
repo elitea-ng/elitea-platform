@@ -2356,6 +2356,93 @@ impl PipelineDefinition {
         })
     }
 
+    /// Whether any non-fan-out-owned LLM or direct tool node can hit a
+    /// sensitive-tool approval pause.
+    #[must_use]
+    pub(crate) fn has_unowned_sensitive_tool(
+        &self,
+        is_sensitive_llm: impl Fn(&str, &str) -> bool,
+        is_sensitive_llm_alias: impl Fn(&str) -> bool,
+        is_sensitive_direct: impl Fn(&DirectToolSelection) -> bool,
+    ) -> bool {
+        self.nodes.iter().any(|node| match node {
+            PipelineNodeDefinition::Llm(llm) if !self.is_fanout_owned_node(llm.id()) => {
+                llm.tool_selections().iter().any(|selection| {
+                    if selection.tools().is_empty() {
+                        is_sensitive_llm_alias(selection.alias())
+                    } else {
+                        selection
+                            .tools()
+                            .iter()
+                            .any(|tool| is_sensitive_llm(selection.alias(), tool))
+                    }
+                })
+            }
+            PipelineNodeDefinition::DirectTool(direct)
+                if !self.is_fanout_owned_node(direct.id()) =>
+            {
+                is_sensitive_direct(direct.selection())
+            }
+            _ => false,
+        })
+    }
+
+    /// Whether any non-fan-out-owned LLM or direct tool node can hit a
+    /// delegated MCP authorization pause.
+    #[must_use]
+    pub(crate) fn has_unowned_delegated_auth(
+        &self,
+        is_auth_required: impl Fn(&str, &str) -> bool,
+        is_auth_required_alias: impl Fn(&str) -> bool,
+    ) -> bool {
+        self.nodes.iter().any(|node| match node {
+            PipelineNodeDefinition::Llm(llm) if !self.is_fanout_owned_node(llm.id()) => {
+                llm.tool_selections().iter().any(|selection| {
+                    if selection.tools().is_empty() {
+                        is_auth_required_alias(selection.alias())
+                    } else {
+                        selection
+                            .tools()
+                            .iter()
+                            .any(|tool| is_auth_required(selection.alias(), tool))
+                    }
+                })
+            }
+            PipelineNodeDefinition::DirectTool(direct)
+                if !self.is_fanout_owned_node(direct.id()) =>
+            {
+                is_auth_required(direct.selection().alias(), direct.selection().tool())
+            }
+            _ => false,
+        })
+    }
+
+    /// Whether every delegated-auth tool name is covered by at least one
+    /// fan-out-owned node, keeping ownership classification fail-closed when
+    /// an entry cannot be attributed to a single node.
+    #[must_use]
+    pub(crate) fn fanout_owned_tool_names(&self) -> BTreeSet<(&str, &str)> {
+        let mut owned = BTreeSet::new();
+        for node in &self.nodes {
+            match node {
+                PipelineNodeDefinition::Llm(llm) if self.is_fanout_owned_node(llm.id()) => {
+                    for selection in llm.tool_selections() {
+                        for tool in selection.tools() {
+                            owned.insert((selection.alias(), tool.as_str()));
+                        }
+                    }
+                }
+                PipelineNodeDefinition::DirectTool(direct)
+                    if self.is_fanout_owned_node(direct.id()) =>
+                {
+                    owned.insert((direct.selection().alias(), direct.selection().tool()));
+                }
+                _ => {}
+            }
+        }
+        owned
+    }
+
     fn unowned_code_definitions(&self) -> impl Iterator<Item = &CodeNodeDefinition> {
         self.nodes.iter().filter_map(|node| match node {
             PipelineNodeDefinition::Code(code) if !self.is_fanout_owned_node(code.id()) => {

@@ -12,7 +12,7 @@ use crate::agents::graph::ParallelBranchExecution;
 #[cfg(test)]
 use crate::agents::graph::tool_pipeline_threads::is_dynamic_fanout_thread;
 use crate::agents::graph::tool_pipeline_threads::{
-    MAX_TOOL_PIPELINE_DEPTH, ToolPipelineThreads, proved_durable_tool_thread_chain,
+    MAX_TOOL_PIPELINE_DEPTH, ToolPipelineThreads, proved_durable_tool_thread_chain_with_registry,
 };
 use crate::agents::pipeline::scoped_applications::PipelineApplicationActivation;
 
@@ -400,7 +400,8 @@ impl ParallelEventScope {
         let Some(registered) = self.tool_threads.as_ref() else {
             return false;
         };
-        let Ok(Some(hops)) = proved_durable_tool_thread_chain(event) else {
+        let Ok(Some(hops)) = proved_durable_tool_thread_chain_with_registry(event, registered)
+        else {
             return false;
         };
         if hops.is_empty() || hops.len() > MAX_TOOL_PIPELINE_DEPTH {
@@ -412,20 +413,41 @@ impl ParallelEventScope {
         {
             return false;
         }
-        let Some(mut current) = registered.admitted(&first.thread_id, &first.agent_thread) else {
+        let Some(current) = registered.admitted(&first.thread_id, &first.agent_thread) else {
             return false;
         };
+        let mut family_roots = current.family_threads();
+        let mut current_admitted = Some(current);
         for hop in &hops[1..] {
-            if !current.is_admitted_agent_descendant(&hop.agent_thread) {
+            let static_ok = current_admitted
+                .as_ref()
+                .is_some_and(|admitted| admitted.is_admitted_agent_descendant(&hop.agent_thread));
+            let dynamic_ok = registered.allows_dynamic_fanout_descendant_from(
+                family_roots.iter().cloned(),
+                &hop.agent_thread,
+            );
+            if !static_ok && !dynamic_ok {
                 return false;
             }
-            let Some(next) = registered.admitted(&hop.thread_id, &hop.agent_thread) else {
+            if let Some(next) = registered.admitted(&hop.thread_id, &hop.agent_thread) {
+                family_roots = next.family_threads();
+                current_admitted = Some(next);
+            } else if registered.has_exact_dynamic_child(&hop.agent_thread, &hop.thread_id) {
+                family_roots = vec![hop.thread_id.clone()];
+                current_admitted = None;
+            } else {
                 return false;
-            };
-            current = next;
+            }
         }
-        if !current.allows_descendant(thread) {
-            return registered.allows_dynamic_fanout_descendant(&current, thread);
+        let static_final = current_admitted
+            .as_ref()
+            .is_some_and(|admitted| admitted.allows_descendant(thread));
+        if !static_final && !registered.allows_dynamic_fanout_descendant_from(family_roots, thread)
+        {
+            return false;
+        }
+        if crate::agents::graph::tool_pipeline_threads::is_dynamic_fanout_thread(thread) {
+            return true;
         }
         thread
             .strip_prefix(&self.branch_root_thread)

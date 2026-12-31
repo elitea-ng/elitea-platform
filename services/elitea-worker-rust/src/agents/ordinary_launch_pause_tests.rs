@@ -124,6 +124,7 @@ fn admission(kind: &str, version: &serde_json::Value) -> pb::AdmitDelegatedLaunc
         launch_digest_sha256: "b".repeat(64),
         definition_sha256: "c".repeat(64),
         admitted_depth: 1,
+        durable_thread_supported: true,
         ..pb::AdmitDelegatedLaunchResponseV1::default()
     }
 }

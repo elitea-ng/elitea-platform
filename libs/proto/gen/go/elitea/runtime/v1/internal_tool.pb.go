@@ -1428,8 +1428,10 @@ type AdmitDelegatedLaunchResponseV1 struct {
 	LaunchDigestSha256 string `protobuf:"bytes,19,opt,name=launch_digest_sha256,json=launchDigestSha256,proto3" json:"launch_digest_sha256,omitempty"`
 	DefinitionSha256   string `protobuf:"bytes,20,opt,name=definition_sha256,json=definitionSha256,proto3" json:"definition_sha256,omitempty"`
 	AdmittedDepth      uint32 `protobuf:"varint,21,opt,name=admitted_depth,json=admittedDepth,proto3" json:"admitted_depth,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Set by Main when durable orchestrator launch threads and wake replay are supported.
+	DurableThreadSupported bool `protobuf:"varint,22,opt,name=durable_thread_supported,json=durableThreadSupported,proto3" json:"durable_thread_supported,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AdmitDelegatedLaunchResponseV1) Reset() {
@@ -1565,6 +1567,13 @@ func (x *AdmitDelegatedLaunchResponseV1) GetAdmittedDepth() uint32 {
 		return x.AdmittedDepth
 	}
 	return 0
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetDurableThreadSupported() bool {
+	if x != nil {
+		return x.DurableThreadSupported
+	}
+	return false
 }
 
 type ReadSkillFileRequestV1 struct {
@@ -2528,7 +2537,7 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\acall_id\x18\x17 \x01(\tR\x06callId\x12$\n" +
 	"\x0ebatch_event_id\x18\x18 \x01(\tR\fbatchEventId\x12\x18\n" +
 	"\aordinal\x18\x19 \x01(\rR\aordinal\x12)\n" +
-	"\x10arguments_sha256\x18\x1a \x01(\tR\x0fargumentsSha256J\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xec\x04\n" +
+	"\x10arguments_sha256\x18\x1a \x01(\tR\x0fargumentsSha256J\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xa6\x05\n" +
 	"\x1eAdmitDelegatedLaunchResponseV1\x12\x1a\n" +
 	"\badmitted\x18\x01 \x01(\bR\badmitted\x12!\n" +
 	"\frefusal_code\x18\x02 \x01(\tR\vrefusalCode\x12'\n" +
@@ -2547,7 +2556,8 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\tlaunch_id\x18\x12 \x01(\tR\blaunchId\x120\n" +
 	"\x14launch_digest_sha256\x18\x13 \x01(\tR\x12launchDigestSha256\x12+\n" +
 	"\x11definition_sha256\x18\x14 \x01(\tR\x10definitionSha256\x12%\n" +
-	"\x0eadmitted_depth\x18\x15 \x01(\rR\radmittedDepthJ\x04\b\f\x10\x10J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\xb4\x02\n" +
+	"\x0eadmitted_depth\x18\x15 \x01(\rR\radmittedDepth\x128\n" +
+	"\x18durable_thread_supported\x18\x16 \x01(\bR\x16durableThreadSupportedJ\x04\b\f\x10\x10J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\xb4\x02\n" +
 	"\x16ReadSkillFileRequestV1\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x10 \x01(\tR\tprojectId\x12\x19\n" +

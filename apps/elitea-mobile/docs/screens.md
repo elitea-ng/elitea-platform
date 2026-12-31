@@ -27,8 +27,10 @@ surface.
 /sign-in                 (existing)
 /(tabs)/(home)           Home, the `/` route and the first tab (shipped)
 /(tabs)/chats            the conversation list, `/chats` (shipped)
-/(tabs)/discover         NEW: the Marketplace tab, the workspace's published agents (fetchAgents)
-/(tabs)/settings         (existing settings, regrouped)
+/(tabs)/discover         the Marketplace tab, the workspace's published agents (shipped)
+/my-agent/[id]           one of my agents: start a chat, change its text (§6)
+/(tabs)/search           the Search tab: ONE search over chats and Marketplace agents (§3a)
+/settings                Settings: pushed above the tabs from the avatar, with a Back button (§8)
 /c/[id]                  chat thread: stack above the tabs, tab bar hidden
 /voice                   full-screen modal
 /new                     agent picker: sheet
@@ -131,18 +133,13 @@ G ──────────────────────────
 
 ---
 
-## 2. Home (tab 1)
+## 2. Home (tab 1) and the tab bar
 
 ```
 G ───────────────────────────────
- (●)   ( LOGO20 Acme Corp AI ▾ )   [glass ◯ 🔔³]   avatar 36, workspace pill, bell 40 with badge
+ (●)   ( LOGO20 Acme Corp AI ▾ )   [glass ◯ 🔔³]   avatar 36 (opens Settings), workspace pill, bell 40 with badge
  Hello, Alex                    display; "Alex" in accent
  What can I help with?          display, textPrimary
-
- ┌──────────────────────────────────┐
- │ (✎)  Message…                    │   one entry: opens New chat (glass)
- └──────────────────────────────────┘
- [🎙] [🖼] [📎] [Marketplace]          chip row (§4.3)
 
  Recent chats                     See all
  ┌──────────────────────────────────┐
@@ -151,9 +148,24 @@ G ──────────────────────────
  ├──────────────────────────────────┤
  │ [av] Start local film club…   (↗)│
  └──────────────────────────────────┘
-          (space for tab bar)
-[ Home ]  [ Chats ]  [ Discover ]  [ Settings ]
+ ┌──────────────────────────────────┐
+ │ (+)  Message…               (🎙) │   the Message bar (§4.12): iOS 26 bottom accessory,
+ └──────────────────────────────────┘   a fixed bar above the tab bar elsewhere
+[ Home ] [ Chats³ ] [ Marketplace ]  ( 🔍 )   tab bar; Search is its own round button on iOS 26
 ```
+
+- **Tabs:** Home, Chats (with the unread badge), Marketplace and Search. **Settings is not a
+  tab:** the avatar at the top left of every tab opens it (§8) as a pushed screen with a Back
+  button. The Message bar is on Home, Chats and Marketplace, not on Search (§3a).
+- **The Message bar** replaces the "Message…" box in the middle of Home and the New chat icon
+  of Chats. A tap on "Message…" opens New chat with the keyboard up (§2a); "+" opens Photo
+  library / Files (New chat opens the picker once, like the old chips); the mic dictates. At
+  accessibility text sizes, and in the minimised accessory, only "Message…" is shown (the "+"
+  and the mic are one tap further, in New chat's own composer): the accessory cannot grow with
+  the text.
+- **Minimising is off:** the tab bar stays whole while a list scrolls, so another tab is always
+  one tap away (`TAB_BAR_MINIMIZES`, `src/ui/tabs.ts`). Lists end with `BOTTOM_BARS_CLEARANCE` so the last row can
+  always scroll clear of the bars.
 
 - **The workspace pill is in the middle of the bar**, between the avatar and the bell, and stays
   there on scroll. At accessibility text sizes it stands above the greeting instead, because the
@@ -162,17 +174,15 @@ G ──────────────────────────
   projects, it reads "Acme Corp AI · Marketing" (the project replaces the old header
   `ProjectChip`).
 - **Pull to refresh** reloads recents and notifications.
-- **One "Message…" entry** opens New chat (§2a) with the keyboard ready. The chips repeat
-  nothing: dictate, photo and file open New chat and do that action once; "Marketplace" opens
-  the Marketplace tab. There are **no action cards**: they repeated the entry and the chips.
-- There is **no composer on Home**: New chat has it. This keeps Home clear of the keyboard.
+- **Starting a chat is the Message bar** (above). Home has no box, chips or action cards of its
+  own: they repeated each other. There is **no composer on Home**: New chat has it. This keeps
+  Home clear of the keyboard.
 - **Empty (no chats yet):** "Recent chats" is replaced by the empty state (Elitea mark
-  96, "Ask me anything", "Your chats show up here. Start one with Message or your voice.").
-  It has **no button of its own**: the Message entry and the chips above already start a
-  chat, and a button that low sat under the floating tab bar at rest.
+  96, "Ask me anything", "Your chats show up here. Start one from the Message bar below.").
+  It has **no button of its own**: the Message bar already starts a chat.
 - **No active project** (none, or all suspended): the greeting and the workspace pill stay;
-  the entry, chips and "Recent chats" are replaced by the Elitea mark empty state "No active
-  project", because every entry would end at "No project selected".
+  "Recent chats" is replaced by the Elitea mark empty state "No active project". The Message
+  bar stays (a host-wide accessory cannot hide per screen); New chat then says "No project selected".
 - **Offline:** the `warningSoft` offline strip sits under the workspace pill. Cards still
   work (the outbox), Talk is disabled with the reason "Voice needs a connection", and the
   recent rows come from the encrypted cache.
@@ -223,9 +233,10 @@ message goes.
 ## 3. Chat list (tab 2, "Chats")
 
 ```
- Chats                     [✎]          iOS large title + new-chat button;
- [🔍 Search chats          ]            Android: M3 top app bar + search bar
- [All] [Unread] [Pinned]                filter chips
+ (●)     [Project ▾]       [🔔³]        avatar, the project switcher in the middle, the bell. No
+ [Chats | Local work]                   title: the tab bar names the screen. (Large text: the switcher
+                                        is the list's first line.) Chats / Local work for a person
+                                        who has desktop threads
  PINNED
  ┌──────────────────────────────────┐   inset-grouped list (surface)
  │ [av] Q3 planning            9:41 │
@@ -240,8 +251,8 @@ message goes.
 - Rows are grouped by Pinned, Today, Yesterday, This week and Older. The group headers
   use the footnote role, uppercase on iOS and sentence case on Android.
 - **Activity** (client contract 1.12): a trailing glyph shows a running turn (a spinner), a
-  chat that waits for the user (an amber ring with a dot), a recent unread answer (a filled
-  check; the title is bold) or a recent read one (a light check). A group header with rows
+  chat that waits for the user (an amber ring with a dot) or a recent unread answer (a filled
+  dot; the title is bold); a chat already read has none. A group header with rows
   that wait for the user says "N needs you" in the warning colour; a tap on it opens the one
   such chat, or, with several, shows only them (with a note under the group) until tapped
   again. Opening a chat marks it read.
@@ -262,11 +273,10 @@ message goes.
   search) and comes back with it on unarchive.
 - Fork shows the row as busy ("Forking…", spinner) until the new chat opens; a fork that
   lands after a workspace or project switch does not open it.
-- Search is over the titles and messages kept on the device (the encrypted store's FTS5
-  index), the same online and offline: the workspace offers no conversation search. A message
-  hit shows the matched passage under the title.
-- **Empty:** the Elitea mark with [New chat]. **No results:** the mark with
-  "Nothing found for '…'".
+- **There is no search field here any more:** Search is the fourth tab (§3a). The Archived
+  chats row (end of the list), the Chats / Local work switch and the project switcher stay on
+  this screen. The New chat icon is gone: the Message bar above the tabs is New chat.
+- **Empty:** the Elitea mark with [New chat].
 - **iPad (regular width, ≥ 700 pt: full screen, 2/3 Split View, a wide Stage Manager window):**
   two panes, this list on the left (about a third, 320–400 pt) and the selected chat on the
   right, with its own bar (title and actions); the navigation bar is the list's, with an inline
@@ -275,6 +285,46 @@ message goes.
   The selection survives a change of width: collapsing pushes the open chat, and a chat opened
   on its own screen is the one selected when the two panes come back. It is per workspace and
   project and wiped with the session.
+
+## 3a. Search (tab 4, `/search`)
+
+```
+ (●) Search                    [🔔]     large title; avatar leading
+ Chats are searched on this device     footnote: only chats this device has saved
+ only: their titles and the messages…
+ CHATS
+ ┌──────────────────────────────────┐   the Chats list's rows: swipe, long press, a11y actions
+ │ Lisbon trip planning        1d  ›│
+ │ …the lisbon airport transfer…    │   matched passage
+ └──────────────────────────────────┘
+ MARKETPLACE
+ ┌──────────────────────────────────┐   the Marketplace's agents; a row opens the agent sheet
+ │ [icon] Northwind Travel Planner ›│
+ └──────────────────────────────────┘
+[ Home ] [ Chats ] [ Marketplace ]  ( 🔍 )   no Message bar here
+ ( 🔍 Search chats and agents        )   iOS 26: the field, at the bottom, above the keyboard
+```
+
+- **One search, two labelled groups.** The chat group is the on-device full-text search over
+  titles and messages (`src/db/search.ts`; Local work threads join it where the workspace has
+  them); the Marketplace group is the server's search of the public agents (name and
+  description, 300 ms after typing pauses). The Chats group reuses the Chats list's rows and
+  actions; the agent rows open `/discover/[id]`.
+- **Honest about the limit.** The workspace offers no conversation search (the generated
+  client's `listConversations` has no search parameter), so the screen says, above the results
+  and in the empty states, that chats are searched on this device only. When the Marketplace is
+  not offered (below client contract 1.3) its group is left out; when it fails, the group says so
+  with Try again.
+- **Where the field is.** iOS 26: the Search tab has `role="search"`, so the system draws it as its
+  own round button at the right of the tab bar; selecting it opens the field at the bottom,
+  above the keyboard, and the Message bar is hidden (`bottomAccessoryHidden`) while the tab is
+  selected. Before iOS 26 and on Android it is a normal tab with the system search field in the
+  navigation bar (Android opens it at once).
+- **Before typing:** "Search chats and agents" and what is searched. **Nothing found:** the mark
+  and "Nothing found for '…'".
+- **What moved here.** The search fields at the top of Chats and Marketplace are gone. Filters
+  (the Chats / Local work switch, category chips, grid/list), Archived chats and the
+  Marketplace's categories stay on their own screens.
 
 ## 4. Chat thread (`/c/[id]`)
 
@@ -317,7 +367,7 @@ message goes.
 - **Drafts:** text typed and not sent stays in that chat's composer when you leave it (another
   chat, another project, the background); an accepted send clears it. It survives a relaunch
   only where the workspace policy allows offline storage (`composerDrafts.ts`).
-- **States:** the thinking indicator (Elitea mark and dots), streaming (caret), error
+- **States:** the thinking indicator (Elitea mark and dots), streaming (words fade in), error
   (inline `dangerSoft` row "Couldn't get a reply · Retry"), offline outbox messages
   (clock glyph and "Waiting to send"), and paused tool calls (approval card).
 - **Android:** predictive back is on (`predictiveBackGestureEnabled: true`, app shell
@@ -371,12 +421,12 @@ G ──────────────────────────
 - The orb tint follows the corrected brand accent hue at stop 0 (decorative).
 - **Dark:** the orb stops are `#C2477E`, `#6F5BB8` and `#2F8C7E` with a dimmer highlight.
 
-## 6. Discover (tab 3)
+## 6. Marketplace (tab 3)
 
 ```
- Discover                              large title
- [🔍 Search agents          ]
- [All] [Recent] [Favourites]           filter chips
+ (●)                        [▦]        avatar leading, the grid/list button; no title
+ [ Marketplace | My agents ]           which agents are shown
+ [All] [Recent] [Favourites]           category chips (when there are two or more)
  ┌──────────────┐ ┌──────────────┐
  │ [icon 48]    │ │ [mark 48]    │     agent cards (glass, r22)
  │ Research     │ │ HR helper    │     headline
@@ -386,16 +436,23 @@ G ──────────────────────────
 ```
 
 - **Shipped (client contract 1.3) as a tab**: the native tab bar (`(app)/(tabs)`) has
-  Chats, Discover and Settings (Home comes with the home screen). `/discover` is the tab's
+  Home, Chats, Marketplace and Search. There is no search field on this screen: Search is the
+  fourth tab (§3a). `/discover` is the tab's
   root; `/discover/[id]` is pushed above the tabs, like a thread. The tab is there on every
   workspace (a changing tab set would remount the bar and every tab's content); below 1.3
-  its screen says "Discover isn't available", and it waits while the workspace is not yet known. It lists the workspace's PUBLIC agents (`listPublicApplications`, 20 per page),
-  not the project's own (those stay in `/new`); see `docs/design.md` "Discover".
+  its screen says "Marketplace isn't available", and it waits while the workspace is not yet known. It lists the workspace's PUBLIC agents (`listPublicApplications`, 20 per page),
+  and, under **My agents**, the ones the person wrote in the active project; see `docs/design.md` "Discover".
 - Target: data from `fetchAgents(projectId, search)`, 50 per page, loaded as you scroll.
 - Tapping a card opens an agent detail sheet: icon (48), name, description, [Start chat],
   [Talk].
-- **Scope:** only agents that a conversation can start with. Agent authoring is out of
-  scope (`docs/design.md`).
+- **My agents:** the active project's agents that name the person as an author, the last changed
+  first, without pipelines and without agents installed from the Marketplace. The bar has **+**
+  (New agent, the builder) in place of the grid/list button. A row opens `/my-agent/[id]`: Start
+  chat, then the name, the description and the instructions as fields with **Save** in the bar.
+  Leaving with unsaved text asks first. A published version, or a person without the right to
+  edit, gets the same screen read-only with the reason. Before a save the agent is read again: if
+  somebody changed it meanwhile, nothing is saved and the screen says so. The model, tools and
+  starters are edited on the web.
 - At accessibility sizes the grid becomes a 1-column list.
 
 ## 7. Notifications (`/notifications`, pushed from the bell)
@@ -422,10 +479,16 @@ G ──────────────────────────
 - New items show a glass toast on any screen ("Research finished · View"). It is not
   shown while VoiceOver is focused in the composer. It is announced politely.
 
-## 8. Settings (tab 4)
+## 8. Settings (pushed from the avatar)
+
+Settings is no tab. The avatar at the top left of every tab (Home, Chats, Marketplace, Search)
+opens it as a screen on the signed-in stack (`/settings`, `src/app/(app)/settings.tsx`), with a
+normal Back button to the tab you came from. Every link that opened Settings still works:
+`router.push('/settings')`, a budget refusal's "View usage" (`dismissTo('/settings')`), the
+first-run error report notice. The screens and rows are unchanged.
 
 ```
- Settings                               large title, inset-grouped
+ ‹ Back        Settings (host)          inline title, inset-grouped
  ┌──────────────────────────────────┐
  │ (●) Alex Smith                   │  account row: avatar, name, email
  │     alex@acme.example.com        │
@@ -443,7 +506,7 @@ G ──────────────────────────
  │ Keep chats offline      [on]     │
  │ Clear offline data           ›   │
  ABOUT
- │ About Elitea AI            ›   │  Elitea mark, version, privacy, support
+ │ About Elitea AI            ›   │  Elitea mark, version, privacy, support (only there)
  ┌──────────────────────────────────┐
  │           Sign out               │  danger text; confirm sheet explains the wipe
  └──────────────────────────────────┘

@@ -21,8 +21,7 @@ use zeroize::Zeroizing;
 use super::StateWriterLease;
 
 mod application_children;
-#[cfg(test)]
-pub(in crate::state) use application_children::ApplicationCheckpointers;
+pub(crate) use application_children::ApplicationCheckpointers;
 mod child_batch;
 mod fanout_children;
 mod node_attempts;
