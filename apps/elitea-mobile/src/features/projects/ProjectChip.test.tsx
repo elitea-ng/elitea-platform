@@ -19,7 +19,7 @@ describe('project switcher (D6)', () => {
   it('shows the full name with a chevron and opens the project switcher', async () => {
     const options = projectSwitcherOptions('Customer Success EMEA');
     expect(options).not.toHaveProperty('unstable_headerLeftItems');
-    await render(options.headerLeft!({ canGoBack: false }) as ReactElement);
+    await render((options.headerTitle as () => ReactElement)());
     const chip = screen.getByRole('button', { name: 'Project: Customer Success EMEA. Switch project' });
     expect(screen.getByText('Customer Success EMEA').props.numberOfLines).toBe(1);
     expect(JSON.stringify(screen.toJSON())).toContain('"symbolIos":"chevron.down"');

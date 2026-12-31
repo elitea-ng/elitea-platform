@@ -17,6 +17,8 @@ export interface MemoryViewProps {
   /** Deletes one memory; resolves false when the server refused (the row slides back). */
   onDelete: (memory: Memory) => Promise<boolean>;
   onClearAll: () => void;
+  /** Edit is on (the bar's button): each row shows its Delete button. */
+  editing?: boolean;
   onRetry: () => void;
   refreshControl?: ReactElement<RefreshControlProps>;
 }
@@ -28,12 +30,12 @@ export function memoryLabel(memory: Pick<Memory, 'content' | 'enabled' | 'tags'>
 
 /**
  * Settings → Memory (client contract 1.3): what the workspace recalls about the caller in this
- * project, as one inset-grouped section; each row has a visible Delete button, and swiping it left
- * is the shortcut (also its accessibility action, S9); "Clear all memories" is a destructive row of its own at the end (it confirms first).
+ * project, as one inset-grouped section. Edit in the bar shows a Delete button on each row, and
+ * swiping a row left is the shortcut (also its accessibility action, S9); "Clear all memories" is a destructive row of its own at the end (it confirms first).
  * The Elitea mark appears only on the empty state, never on an error. The route and the `__DEV__`
  * preview both render this (D2).
  */
-export function MemoryView({ status, rows, banner, selectable, onDelete, onClearAll, onRetry, refreshControl }: MemoryViewProps) {
+export function MemoryView({ status, rows, banner, selectable, onDelete, onClearAll, editing = false, onRetry, refreshControl }: MemoryViewProps) {
   const { colors, radius } = useDesign();
   const margin = useLayoutMargin();
 
@@ -94,15 +96,17 @@ export function MemoryView({ status, rows, banner, selectable, onDelete, onClear
                     ) : null}
                   </View>
                   {/* The visible way to delete one (S9); its own element, outside the group. */}
-                  <Button
-                    title="Delete"
-                    variant="destructivePlain"
-                    size="small"
-                    accessibilityLabel={`Delete memory: ${memory.content.slice(0, 80)}`}
-                    loading={a11y.accessibilityState?.busy === true}
-                    onPress={remove}
-                    style={styles.end}
-                  />
+                  {editing ? (
+                    <Button
+                      title="Delete"
+                      variant="destructivePlain"
+                      size="small"
+                      accessibilityLabel={`Delete memory: ${memory.content.slice(0, 80)}`}
+                      loading={a11y.accessibilityState?.busy === true}
+                      onPress={remove}
+                      style={styles.end}
+                    />
+                  ) : null}
                 </View>
               )}
             </SwipeToDelete>
@@ -142,7 +146,7 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   content: { paddingVertical: 16, paddingBottom: 40 },
   sections: { gap: 28 },
-  row: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, gap: 2 },
+  row: { paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
   memoryText: { gap: 6 },
   end: { alignSelf: 'flex-end' },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

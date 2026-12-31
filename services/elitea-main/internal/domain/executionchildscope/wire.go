@@ -98,6 +98,37 @@ func OrchestratorLaunchChildThread(parentThread, launchID, launchDigestSHA256 st
 	return parentThread + "/orch-v1:" + hex.EncodeToString(sum.Sum(nil))
 }
 
+// OrchestratorLaunchDurableThread derives the execution-independent thread
+// for a delegated launch so a parked orchestrator execution and its
+// fanout_wake continuation address the same checkpoint thread.
+func OrchestratorLaunchDurableThread(
+	parentThread, batchEventID string,
+	ordinal uint32,
+	callID, argumentsSHA256 string,
+	applicationID objectids.ApplicationID,
+	versionID objectids.ApplicationVersionID,
+) string {
+	var ord [8]byte
+	binary.BigEndian.PutUint64(ord[:], uint64(ordinal))
+	sum := sha256.New()
+	_, _ = sum.Write([]byte("elitea.runtime.orchestrator-launch-durable-thread.v1\x00"))
+	for _, field := range [][]byte{
+		[]byte(parentThread),
+		[]byte(batchEventID),
+		ord[:],
+		[]byte(callID),
+		[]byte(argumentsSHA256),
+		[]byte(applicationID.String()),
+		[]byte(versionID.String()),
+	} {
+		var length [8]byte
+		binary.BigEndian.PutUint64(length[:], uint64(len(field)))
+		_, _ = sum.Write(length[:])
+		_, _ = sum.Write(field)
+	}
+	return parentThread + "/orch-v1:" + hex.EncodeToString(sum.Sum(nil))
+}
+
 // The slot excludes input/config/catalog/child bytes: altering those under the
 // same original visit must conflict with the immutable row, not create a key.
 // Native model call identity and orchestrator launch identity are distinct from

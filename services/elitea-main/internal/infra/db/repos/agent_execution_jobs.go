@@ -757,23 +757,9 @@ WHERE execution_id = $1 AND generation = $2`,
 		int64(admission.Record.Job.Generation), admissionSafetyRecord{ToolkitTypes: toolkitTypes}); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, err
 	}
-	if admission.RootBudget != nil {
-		budget := admission.RootBudget
-		if _, err := tx.Exec(ctx, `
-INSERT INTO elitea_runtime.execution_root_budgets (
-    root_execution_id, project_id, max_tokens, max_cost_micros,
-    max_child_spawns, max_delegation_depth, hard_deadline
-) VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (root_execution_id) DO NOTHING`,
-			budget.RootExecutionID,
-			resourceProject,
-			int64(budget.MaxTokens),
-			int64(budget.MaxCostMicros),
-			int32(budget.MaxChildSpawns),
-			int32(budget.MaxDelegationDepth),
-			budget.HardDeadline.UTC(),
-		); err != nil {
-			return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("record root budget envelope: %w", err)
+	if admission.CurrentFanoutWakeTurn == nil {
+		if err := recordRootBudgetTx(ctx, pgxExecutor{queryer: tx}, admission, resourceProject); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
 		}
 	}
 	// A continuation is a new execution of the same response. The whole-run
@@ -902,6 +888,9 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		notice, err := admitCurrentFanoutWake(ctx, pgxExecutor{queryer: tx}, admission.Record.Job.ID,
 			admission.Record.Job.Generation, *admission.CurrentFanoutWakeTurn)
 		if err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
+		}
+		if err := recordRootBudgetTx(ctx, pgxExecutor{queryer: tx}, admission, resourceProject); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 		notices = append(notices, notice)
@@ -1919,4 +1908,82 @@ func agentAdmissionPin(admission agentexecutionapp.Admission) admissionPin {
 		admission.CurrentRegenerateTurn, admission.CurrentContinueTurn, admission.CurrentFanoutWakeTurn,
 		admission.CurrentIdleCompactionTurn)
 	return admissionPin{executionID: admission.Record.Outbox.ExecutionID, continuationScope: scope, continuation: continuation}
+}
+
+func recordRootBudgetTx(
+	ctx context.Context,
+	tx sqlExecutor,
+	admission agentexecutionapp.Admission,
+	resourceProject objectids.ProjectID,
+) error {
+	budget := admission.RootBudget
+	if budget == nil {
+		return nil
+	}
+	if wake := admission.CurrentFanoutWakeTurn; wake != nil {
+		tag, err := tx.Exec(ctx, `
+WITH src AS (
+    SELECT project_id, max_tokens, max_cost_micros,
+           max_child_spawns, used_child_spawns, max_delegation_depth,
+           hard_deadline, epoch
+    FROM elitea_runtime.execution_root_budgets
+    WHERE root_execution_id = COALESCE(
+        (SELECT l.root_execution_id
+         FROM elitea_runtime.run_chain_links AS l
+         WHERE l.execution_id = $2
+         LIMIT 1),
+        $2
+    )
+      AND project_id = $3
+    FOR SHARE
+)
+INSERT INTO elitea_runtime.execution_root_budgets (
+    root_execution_id, project_id, max_tokens, max_cost_micros,
+    max_child_spawns, used_child_spawns, max_delegation_depth,
+    hard_deadline, epoch
+)
+SELECT $1, project_id, max_tokens, max_cost_micros,
+       max_child_spawns, used_child_spawns, max_delegation_depth,
+       hard_deadline, epoch
+FROM src
+ON CONFLICT (root_execution_id) DO NOTHING`,
+			budget.RootExecutionID,
+			wake.ParkedExecutionID,
+			resourceProject,
+		)
+		if err != nil {
+			return fmt.Errorf("carry over root budget envelope: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			var exists bool
+			if err := tx.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM elitea_runtime.execution_root_budgets
+    WHERE root_execution_id = $1 AND project_id = $2
+)`, budget.RootExecutionID, resourceProject).Scan(&exists); err != nil {
+				return fmt.Errorf("verify carried-over root budget envelope: %w", err)
+			}
+			if !exists {
+				return fmt.Errorf("%w: parked orchestrator execution is missing root budget envelope", executionapp.ErrInvalidAdmission)
+			}
+		}
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_root_budgets (
+    root_execution_id, project_id, max_tokens, max_cost_micros,
+    max_child_spawns, max_delegation_depth, hard_deadline
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (root_execution_id) DO NOTHING`,
+		budget.RootExecutionID,
+		resourceProject,
+		int64(budget.MaxTokens),
+		int64(budget.MaxCostMicros),
+		int32(budget.MaxChildSpawns),
+		int32(budget.MaxDelegationDepth),
+		budget.HardDeadline.UTC(),
+	); err != nil {
+		return fmt.Errorf("record root budget envelope: %w", err)
+	}
+	return nil
 }

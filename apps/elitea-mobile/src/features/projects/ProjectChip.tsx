@@ -32,16 +32,15 @@ export function projectSwitcherLabel(label: string): string {
 const openProjects = () => router.push('/projects');
 
 /**
- * The project switcher in the navigation bar's leading slot (audit X6): the project name and a
- * chevron, so it reads as a control that opens a picker on every platform (D6). On iOS 26 the
- * system wraps this custom bar item in its Liquid Glass capsule (no border of ours inside it).
+ * The project switcher in the middle of the navigation bar (audit X6): the project name and a
+ * chevron, so it reads as a control that opens a picker on every platform (D6).
  * The name truncates by the space it has and the text size, not by a character count.
  *
  * A native text bar button is not used: UIKit draws a bar button's image INSTEAD of its title,
  * so it cannot show both the name and the disclosure chevron.
  */
-export function projectSwitcherOptions(label: string): Pick<NativeStackNavigationOptions, 'headerLeft'> {
-  return { headerLeft: () => <ProjectChip label={label} /> };
+export function projectSwitcherOptions(label: string): Pick<NativeStackNavigationOptions, 'headerTitle'> {
+  return { headerTitle: () => <ProjectChip label={label} /> };
 }
 
 /** The chip's frame: the platform touch target (44 pt iOS, 48 dp Android; F5) and a width cap. */

@@ -6,6 +6,7 @@
     "listApplications",
     "getApplication",
     "deleteApplication",
+    "editApplication",
     "getConversation",
     "generateConversationName",
     "listConversationMessages",

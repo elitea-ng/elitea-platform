@@ -5,9 +5,10 @@ import { useRef } from 'react';
 import { StartConversationError, startConversationWithAgent } from '@/api/queries/agents';
 import { defaultSearchToolkit } from '@/api/queries/defaultSearch';
 import { queryKeys } from '@/api/queries/keys';
-import { startConversationWithModel } from '@/api/queries/models';
+import { NEW_CHAT_NAME, startConversationWithModel } from '@/api/queries/models';
 import type { ObjectId } from '@/api/ids';
 import type { Choice } from '@/features/chat/newChat/choice';
+import { firstMessageName } from '@/features/chat/useAutoConversationName';
 import { handOff, handOffFirstMessage, type ThenAction } from '@/features/intents/intentHandoff';
 
 /** What the new conversation does once it is open. */
@@ -38,7 +39,15 @@ export function useStartChat(projectId: ObjectId | null): (choice: Choice, plan:
     busy.current = true;
     try {
       const created =
-        choice.kind === 'agent' ? await startConversationWithAgent(projectId, choice.agent) : await startConversationWithModel(projectId, choice.model, await defaultSearchToolkit(queryClient, projectId));
+        choice.kind === 'agent'
+          ? await startConversationWithAgent(projectId, choice.agent)
+          : await startConversationWithModel(
+              projectId,
+              choice.model,
+              await defaultSearchToolkit(queryClient, projectId),
+              undefined,
+              (plan.kind === 'send' ? firstMessageName(plan.text) : '') || NEW_CHAT_NAME,
+            );
       void queryClient.invalidateQueries({ queryKey: queryKeys.conversations(projectId) });
       const intent =
         plan.kind === 'send'

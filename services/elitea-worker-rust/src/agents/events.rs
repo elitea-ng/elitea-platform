@@ -583,6 +583,9 @@ pub(crate) struct ApplicationToolGuardCatalogs {
     /// ADR-0045 Amendment 1: this agent's toolkits offer `wait_for_ci`, so
     /// it can pause the run on an external condition.
     waits_for_ci: bool,
+    /// Track D2b: this saved pipeline (or a descendant) contains a
+    /// `Parallel`/`Map` fan-out node.
+    has_fanout: bool,
 }
 
 impl ApplicationToolGuardCatalogs {
@@ -595,6 +598,7 @@ impl ApplicationToolGuardCatalogs {
             && self.delegation == other.delegation
             && self.tool_pipeline_refusal == other.tool_pipeline_refusal
             && self.waits_for_ci == other.waits_for_ci
+            && self.has_fanout == other.has_fanout
     }
 
     pub(crate) const fn new(
@@ -609,7 +613,15 @@ impl ApplicationToolGuardCatalogs {
             delegation: None,
             tool_pipeline_refusal: None,
             waits_for_ci: false,
+            has_fanout: false,
         }
+    }
+
+    /// Track D2b: record whether this tool or its closure runs `Parallel`/`Map`.
+    #[must_use]
+    pub(crate) const fn with_fanout(mut self, has_fanout: bool) -> Self {
+        self.has_fanout = has_fanout;
+        self
     }
 
     /// The same guards, with whether the agent's toolkits offer
@@ -1020,6 +1032,15 @@ impl ApplicationToolPresentationCatalog {
             presentation.agent_type == "pipeline"
                 || presentation.guards.pause_kind().is_some()
                 || presentation.child_tools.has_pausing_descendant()
+        })
+    }
+
+    /// Whether any static attached application or descendant holds a
+    /// `Parallel`/`Map` fan-out node (Track D2b).
+    #[must_use]
+    pub(crate) fn has_fanout_descendant(&self) -> bool {
+        self.by_tool_name.values().any(|presentation| {
+            presentation.guards.has_fanout || presentation.child_tools.has_fanout_descendant()
         })
     }
 }
@@ -1885,6 +1906,14 @@ impl AgentEventProjector {
             self.bind_invocation_id(event);
             return Ok(batch);
         }
+        if event
+            .provider_metadata
+            .contains_key(super::application_tools::ROOT_FANOUT_PARK_METADATA_KEY)
+        {
+            let batch = self.project_root_fanout_parked(event)?;
+            self.bind_invocation_id(event);
+            return Ok(batch);
+        }
         if event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY) {
             let batch = self.project_graph_interrupt(event)?;
             self.bind_invocation_id(event);
@@ -2414,32 +2443,7 @@ impl AgentEventProjector {
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        let valid = parked.as_object().is_some_and(|object| {
-            object.len() == 3
-                && object
-                    .get("decision_revision_seen")
-                    .is_some_and(Value::is_u64)
-                && object
-                    .get("pending")
-                    .and_then(Value::as_array)
-                    .is_some_and(|pending| {
-                        (1..=elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS)
-                            .contains(&pending.len())
-                            && pending.iter().all(|entry| {
-                                entry.as_object().is_some_and(|entry| {
-                                    entry.len() == 2
-                                        && entry
-                                            .get("interrupt_key")
-                                            .and_then(Value::as_str)
-                                            .is_some_and(|key| key.len() == 64)
-                                        && entry
-                                            .get("interrupt_id")
-                                            .and_then(Value::as_str)
-                                            .is_some_and(|id| !id.is_empty() && id.len() <= 512)
-                                })
-                            })
-                    })
-        });
+        let valid = valid_fanout_parked_v1(parked);
         if !valid {
             return Err(AgentEventProjectionError::invalid_state());
         }
@@ -2447,6 +2451,92 @@ impl AgentEventProjector {
             "thread_id": self.context.thread_id,
             "chat_project_id": self.context.chat_project_id,
             "fanout_parked_v1": parked,
+        });
+        let mut batch = ProjectedAgentEventBatch::new();
+        batch.push(self.event(
+            "agent_hitl_interrupt",
+            &Value::String("Parallel branches paused.".to_owned()),
+            None,
+            &metadata,
+            event.timestamp,
+        )?)?;
+        self.state = ProjectionState::Paused;
+        Ok(batch)
+    }
+
+    /// Track D2b: project a root-level Ordinary/Orchestrator `fanout_parked_v1`
+    /// receipt into ONE root `agent_hitl_interrupt` carrying only
+    /// `{thread_id, chat_project_id, fanout_parked_v1}` (no `hitl_interrupts`
+    /// and no `parent_agent_path`).
+    fn project_root_fanout_parked(
+        &mut self,
+        event: &Event,
+    ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        if (!event.branch.is_empty() && event.branch != APPLICATION_BRANCH_ROOT)
+            || event.llm_response.content.is_some()
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let raw = event
+            .provider_metadata
+            .get(super::application_tools::ROOT_FANOUT_PARK_METADATA_KEY)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let receipt: super::application_tools::RootFanoutParkReceipt =
+            serde_json::from_str(raw).map_err(|_| AgentEventProjectionError::invalid_state())?;
+        if receipt.schema != super::application_tools::ROOT_FANOUT_PARK_METADATA_KEY
+            || receipt.parked_generation == 0
+            || receipt.parked_execution_id.len() != 32
+            || !receipt
+                .parked_execution_id
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            || receipt.routes.is_empty()
+            || receipt.routes.len()
+                > elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let mut parked_call_ids = BTreeSet::new();
+        let mut route_interrupt_ids = BTreeSet::new();
+        for route in &receipt.routes {
+            if !route_interrupt_ids.insert(route.interrupt_id.as_str()) {
+                return Err(AgentEventProjectionError::invalid_state());
+            }
+            parked_call_ids.insert(route.application_call_id.as_str());
+        }
+        if !matches!(
+            self.state,
+            ProjectionState::Active(_) | ProjectionState::Complete(_) | ProjectionState::Started
+        ) || parked_call_ids.is_empty()
+            || !parked_call_ids.iter().all(|id| {
+                self.active_tools.get(*id).is_some_and(|active| {
+                    self.application_tools.contains_runtime_tool(&active.name)
+                })
+            })
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        if !valid_fanout_parked_v1(&receipt.fanout_parked_v1) {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let pending = receipt
+            .fanout_parked_v1
+            .get("pending")
+            .and_then(Value::as_array)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let pending_interrupt_ids: BTreeSet<&str> = pending
+            .iter()
+            .filter_map(|entry| entry.get("interrupt_id").and_then(Value::as_str))
+            .collect();
+        if pending.len() != route_interrupt_ids.len()
+            || pending_interrupt_ids != route_interrupt_ids
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let metadata = json!({
+            "thread_id": self.context.thread_id,
+            "chat_project_id": self.context.chat_project_id,
+            "fanout_parked_v1": receipt.fanout_parked_v1,
         });
         let mut batch = ProjectedAgentEventBatch::new();
         batch.push(self.event(
@@ -7548,6 +7638,39 @@ fn replace_pending_interrupt_identity(
         Value::String(call_digest.to_owned()),
     );
     Ok((previous_interrupt_id, previous_call_digest))
+}
+
+pub(super) fn valid_fanout_parked_v1(parked: &Value) -> bool {
+    parked.as_object().is_some_and(|object| {
+        object.len() == 3
+            && object
+                .get("schema")
+                .and_then(Value::as_str)
+                .is_some_and(|schema| schema == super::graph::FANOUT_PARKED_SCHEMA)
+            && object
+                .get("decision_revision_seen")
+                .is_some_and(Value::is_u64)
+            && object
+                .get("pending")
+                .and_then(Value::as_array)
+                .is_some_and(|pending| {
+                    (1..=elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS)
+                        .contains(&pending.len())
+                        && pending.iter().all(|entry| {
+                            entry.as_object().is_some_and(|entry| {
+                                entry.len() == 2
+                                    && entry
+                                        .get("interrupt_key")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|key| key.len() == 64)
+                                    && entry
+                                        .get("interrupt_id")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|id| !id.is_empty() && id.len() <= 512)
+                            })
+                        })
+                })
+    })
 }
 
 pub(super) fn overlay_batch_hierarchy(

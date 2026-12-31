@@ -15,7 +15,7 @@ const P = gid(90502);
 const now = new Date().toISOString();
 const row = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ id: gid(id), name, updated_at: now, created_at: now, duration: -1, message_groups_count: 1, ...extra });
 const mockLocalWorkEnabled = jest.fn();
-const mockSearchKind = jest.fn();
+let mockLocalRows: unknown[] = [];
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
@@ -40,7 +40,7 @@ jest.mock('@/api/queries/conversations', () => ({
   useConversations: () => query([row(11, 'Q3 planning')]),
   useLocalWorkConversations: (_project: number | null, enabled: boolean) => {
     mockLocalWorkEnabled(enabled);
-    return query([row(61, 'Refactor parser', { workspace_executor: 'cloud' }), row(62, 'Write docs', { workspace_executor: 'local' })]);
+    return query(enabled ? mockLocalRows : []);
   },
   flattenConversationPages: (pages: { rows: unknown[] }[] | undefined) => (pages ?? []).flatMap((page) => page.rows),
 }));
@@ -50,10 +50,6 @@ jest.mock('@/features/chats/useChatListData', () => ({
   useArchivedListAvailable: () => false,
   useArchiveAvailable: () => false,
   useSavedPinnedRows: () => [],
-  useConversationSearch: (_project: number | null, _query: string, kind?: string) => {
-    mockSearchKind(kind);
-    return null;
-  },
 }));
 jest.mock('@/sync/appConversationOps', () => ({
   runConversationAction: jest.fn(async () => 'sent'),
@@ -66,7 +62,7 @@ beforeEach(() => {
   __resetSessionForTests();
   __resetWorkspaceInfoForTests();
   mockLocalWorkEnabled.mockClear();
-  mockSearchKind.mockClear();
+  mockLocalRows = [row(61, 'Refactor parser', { workspace_executor: 'cloud' }), row(62, 'Write docs', { workspace_executor: 'local' })];
   setSession({ hydrated: true, serverOrigin: FAKE_ORIGIN, projectId: P });
   setCredential({ kind: 'pat', token: 't' });
 });
@@ -83,12 +79,19 @@ describe('the Chats list Local work filter', () => {
     expect(mockLocalWorkEnabled).toHaveBeenLastCalledWith(false);
   });
 
+  it('is not shown to a person without desktop threads', async () => {
+    speak('1.8');
+    mockLocalRows = [];
+    await render(<ConversationsScreen />);
+    expect(screen.getByText('Q3 planning')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Local work' })).toBeNull();
+  });
+
   it('lists the desktop threads with their badges once chosen, and Chats again when switched back', async () => {
     speak('1.8');
     await render(<ConversationsScreen />);
     expect(screen.getByText('Q3 planning')).toBeTruthy();
     expect(screen.queryByTestId('executor-badge')).toBeNull();
-    expect(mockLocalWorkEnabled).toHaveBeenLastCalledWith(false);
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Local work' }));
     expect(mockLocalWorkEnabled).toHaveBeenLastCalledWith(true);
@@ -98,11 +101,8 @@ describe('the Chats list Local work filter', () => {
     expect(screen.getByText('On laptop')).toBeTruthy();
     // Pin and rename belong to the Chats list.
     expect(screen.getByRole('button', { name: 'Refactor parser, In cloud, now' }).props.accessibilityActions).toEqual([{ name: 'delete', label: 'Delete' }]);
-    // Search stays within this list.
-    expect(mockSearchKind).toHaveBeenLastCalledWith('local_work');
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Chats' }));
     expect(screen.getByText('Q3 planning')).toBeTruthy();
-    expect(mockSearchKind).toHaveBeenLastCalledWith('chat');
   });
 });
