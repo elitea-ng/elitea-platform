@@ -14,6 +14,8 @@ export interface ActionMenuItem {
   onPress: () => void;
   destructive?: boolean;
   disabled?: boolean;
+  /** Starts a new group: a line above the row. */
+  startsGroup?: boolean;
   /** A choice among several (a radio row with a trailing check when `checked`). */
   checked?: boolean;
 }
@@ -30,6 +32,7 @@ export function ActionMenu({
   title,
   items,
   onClose,
+  closeTitle,
   header,
   children,
 }: {
@@ -37,6 +40,8 @@ export function ActionMenu({
   title: string;
   items: readonly ActionMenuItem[];
   onClose: () => void;
+  /** iOS: the last row's text; "Done" where nothing is chosen. */
+  closeTitle?: 'Cancel' | 'Done';
   header?: ReactNode;
   children?: ReactNode;
 }) {
@@ -44,7 +49,7 @@ export function ActionMenu({
   return (
     <LockAwareModal visible={visible} transparent animationType={animation} onRequestClose={onClose}>
       {visible ? (
-        <MenuBody title={title} items={items} onClose={onClose} header={header}>
+        <MenuBody title={title} items={items} onClose={onClose} closeTitle={closeTitle} header={header}>
           {children}
         </MenuBody>
       ) : null}
@@ -52,7 +57,7 @@ export function ActionMenu({
   );
 }
 
-function MenuBody({ title, items, onClose, header, children }: { title: string; items: readonly ActionMenuItem[]; onClose: () => void; header?: ReactNode; children?: ReactNode }) {
+function MenuBody({ title, items, onClose, closeTitle = 'Cancel', header, children }: { title: string; items: readonly ActionMenuItem[]; onClose: () => void; closeTitle?: 'Cancel' | 'Done'; header?: ReactNode; children?: ReactNode }) {
   const design = useDesign();
   const { colors, radius, space } = design;
   const insets = useSafeAreaInsets();
@@ -95,6 +100,7 @@ function MenuBody({ title, items, onClose, header, children }: { title: string; 
                 styles.row,
                 { minHeight: rowHeight, borderRadius: radius.md, paddingHorizontal: space[3] },
                 pressed && uiPlatform === 'ios' ? { backgroundColor: pressedOverlay(design) } : null,
+                item.startsGroup ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator, borderTopLeftRadius: 0, borderTopRightRadius: 0 } : null,
                 item.disabled ? styles.disabled : null,
               ]}>
               <Icon name={item.icon} size={22} tone={item.destructive ? 'danger' : 'primary'} />
@@ -108,7 +114,7 @@ function MenuBody({ title, items, onClose, header, children }: { title: string; 
           {uiPlatform === 'ios' ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancel"
+              accessibilityLabel={closeTitle}
               accessibilityHint={`Closes ${title.toLowerCase()}`}
               onPress={onClose}
               style={({ pressed }) => [
@@ -118,7 +124,7 @@ function MenuBody({ title, items, onClose, header, children }: { title: string; 
                 pressed ? { backgroundColor: pressedOverlay(design) } : null,
               ]}>
               <Text variant="body" emphasized tone="accent" style={[styles.flex, styles.center]}>
-                Cancel
+                {closeTitle}
               </Text>
             </Pressable>
           ) : null}

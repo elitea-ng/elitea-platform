@@ -236,13 +236,61 @@ impl ParallelCompilerBinding {
         })
     }
 
+    /// Rebase this binding onto a durable tool pipeline at an explicit
+    /// `enclosing_composition_depth` (e.g. `1` for `/pt1:` or `/orch-v1:`,
+    /// `2` for `/orch-v1:.../pt1:`).
+    pub(crate) fn for_tool_pipeline_at_depth(
+        &self,
+        authority: Arc<dyn ParallelCheckpointAuthority>,
+        enclosing_composition_depth: usize,
+    ) -> Arc<Self> {
+        let next_enclosing = enclosing_composition_depth.max(self.enclosing_composition_depth);
+        Arc::new(Self {
+            root_session: self.root_session.clone(),
+            enclosing_composition_depth: next_enclosing,
+            owned_scope_segments: 0,
+            ..Self::bound(
+                authority,
+                self.deadline,
+                Arc::clone(&self.cancellation),
+                self.decision_hub.clone(),
+                Arc::clone(&self.run_budget),
+                self.fanout_depth,
+                next_enclosing,
+            )
+        })
+    }
+
     /// The run's fan-out latch; the run's durable Stop fires it.
     pub(crate) fn cancellation(&self) -> Arc<FanoutCancellation> {
         Arc::clone(&self.cancellation)
     }
 
+    /// Reserve a restore guard for a persisted nested fan-out occurrence
+    /// thread on the run's shared `DecisionHub` before starting a wake Runner.
+    pub(crate) fn reserve_nested_restore(
+        &self,
+        owner_thread: String,
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+        elitea_agent_runtime::graph::fanout::decision_hub::RunnerLimitExceeded,
+    > {
+        let Some(hub) = self.decision_hub.as_ref() else {
+            return Ok(None);
+        };
+        hub.reserve_nested_restore(owner_thread).map(Some)
+    }
+
     pub(crate) fn parent_checkpointer(&self) -> Arc<dyn Checkpointer> {
         self.authority.clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn check_composition_depth_for_test(
+        &self,
+    ) -> Result<(), elitea_agent_runtime::graph::fanout::run_budget::RunBudgetError> {
+        self.run_budget
+            .check_depth(self.fanout_depth, self.composition_depth)
     }
 
     #[cfg(test)]

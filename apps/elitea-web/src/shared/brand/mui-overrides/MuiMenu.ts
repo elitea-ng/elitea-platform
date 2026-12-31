@@ -1,3 +1,4 @@
+import { BORDER_WIDTH } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 
 /** `MuiMenu` (R-T12). Ported verbatim from `MainTheme.js:243-251` (radiusMd
@@ -7,7 +8,7 @@ export const MuiMenu: EliteaComponents['MuiMenu'] = {
     paper: ({ theme }) => ({
       background: theme.vars.palette.background.secondary,
       borderRadius: theme.vars.shape.radiusMd,
-      border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+      border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
     }),
   },
 };

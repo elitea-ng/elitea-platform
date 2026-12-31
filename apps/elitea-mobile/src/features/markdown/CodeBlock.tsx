@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { I18nManager, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { FONT_SCALE } from '@/constants/typeScale';
@@ -9,7 +9,6 @@ import { useDesign } from '@/design/DesignProvider';
 import { formatColor } from '@/theme/color';
 import { haptic, IconButton, ramp, Text } from '@/ui';
 
-import { InlineCaret } from './InlineCaret';
 import { MONOSPACE_FONT } from './monospace';
 
 /**
@@ -24,13 +23,16 @@ export function CodeBlock({
   code,
   language,
   selectable,
-  caret = false,
+  copyable = selectable,
+  draw,
 }: {
   code: string;
   language: string | null;
   selectable: boolean;
-  /** The answer is still streaming inside this block: the caret follows the code (never copied). */
-  caret?: boolean;
+  /** Has the copy button; default as `selectable`. */
+  copyable?: boolean;
+  /** Draws the code while the answer grows inside this block (its newest words fade in). */
+  draw?: (code: string, color: string) => ReactNode;
 }) {
   const { colors, radius } = useDesign();
   const [copied, setCopied] = useState(false);
@@ -53,7 +55,7 @@ export function CodeBlock({
         <Text variant="caption" tone="secondary" maxFontSizeMultiplier={FONT_SCALE.control} style={styles.language}>
           {language ?? 'Code'}
         </Text>
-        {selectable ? (
+        {copyable ? (
           <IconButton
             icon={copied ? 'check' : 'copy'}
             variant="plain"
@@ -85,8 +87,7 @@ export function CodeBlock({
         accessibilityHint={overflows ? 'Some lines are wider than the screen; swipe sideways to read them' : undefined}
         contentContainerStyle={styles.scroll}>
         <Text selectable={selectable} maxFontSizeMultiplier={FONT_SCALE.body} style={[styles.code, { color: colors.textPrimary }]}>
-          {text}
-          {caret ? <InlineCaret /> : null}
+          {draw ? draw(text, colors.textPrimary) : text}
         </Text>
       </ScrollView>
       {overflows && !atEnd ? (

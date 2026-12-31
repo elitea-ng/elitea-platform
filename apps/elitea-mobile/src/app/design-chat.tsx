@@ -5,6 +5,7 @@ import { FlatList } from 'react-native';
 
 import { DesignProvider, useDesign } from '@/design/DesignProvider';
 import { AnswerActions } from '@/features/chat/actions/AnswerActions';
+import { MessageActionsSheet } from '@/features/chat/actions/MessageActionsSheet';
 import { planActions } from '@/features/chat/actions/messageActions';
 import { AssistantAvatar } from '@/features/chat/AssistantAvatar';
 import { AttachButton, AttachmentTrayView } from '@/features/chat/attachments/AttachmentTrayView';
@@ -20,14 +21,14 @@ import { TargetChip } from '@/features/chat/TargetChip';
 import { ThreadLayout, Toast, useToast } from '@/features/chat/ThreadLayout';
 import { LiveReply, PersistedMessage } from '@/features/chat/ThreadRows';
 import { GALLERY_BRANDS, parseGalleryParams } from '@/features/designGallery/DesignGallery';
-import { SAMPLE_AGENT, SAMPLE_MESSAGES, SAMPLE_PAUSE, SAMPLE_STARTERS, SAMPLE_TOOLS, SAMPLE_TRAY, sampleLive } from '@/features/designGallery/chatFixtures';
+import { SAMPLE_AGENT, SAMPLE_MESSAGES, SAMPLE_PAUSE, SAMPLE_STARTERS, SAMPLE_TOOLS, SAMPLE_TRAY, SAMPLE_WRITING, sampleLive } from '@/features/designGallery/chatFixtures';
 import { SAMPLE_HOST } from '@/features/designGallery/fixtures';
 import { log } from '@/lib/log';
 import { headerActionOptions } from '@/ui';
 import { sampleId } from '@/features/designGallery/sampleIds';
 
-type PreviewState = 'conversation' | 'empty' | 'thinking' | 'streaming' | 'approval' | 'dictation' | 'compose' | 'scan';
-const STATES: readonly PreviewState[] = ['conversation', 'empty', 'thinking', 'streaming', 'approval', 'dictation', 'compose', 'scan'];
+type PreviewState = 'conversation' | 'empty' | 'thinking' | 'streaming' | 'writing' | 'approval' | 'dictation' | 'compose' | 'scan';
+const STATES: readonly PreviewState[] = ['conversation', 'empty', 'thinking', 'streaming', 'writing', 'approval', 'dictation', 'compose', 'scan'];
 
 type Row = { kind: 'message'; message: ChatMessage } | { kind: 'live'; live: ReturnType<typeof sampleLive> };
 
@@ -43,7 +44,8 @@ const AGENTS = [
  * real thread (`/c/[id]`) renders (`ThreadLayout`, `PersistedMessage`, `LiveReply`,
  * `AnswerActions`, `PauseCard`, `ChatEmptyState`, `Composer`; D2), so it can be checked and
  * screenshot without a server.
- * `?state=conversation|empty|thinking|streaming|approval|dictation|compose|scan&brand=default|magenta|green|lemon`.
+ * `?state=conversation|empty|thinking|streaming|writing|approval|dictation|compose|scan&brand=default|magenta|green|lemon`.
+ * `state=writing`: an answer arrives in uneven pieces, as from a server, again and again.
  * `state=scan`: the attach menu's "Scan document" runs the real scan pipeline (VisionKit on a
  * device, the sample pages on the simulator; PDF and on-device text recognition) into a real
  * tray (nothing is uploaded); `&scan=pdf|text` starts it at once with that format.
@@ -64,15 +66,41 @@ export default function DesignChatRoute() {
   );
 }
 
+const WRITING_STEP_MS = 180;
+/** Steps between two runs of the sample answer. */
+const WRITING_PAUSE = 14;
+
+/** The sample answer, arriving in pieces of 4 to 60 characters. */
+function useSampleWriting(on: boolean): ReturnType<typeof sampleLive> {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => setStep((s) => s + 1), WRITING_STEP_MS);
+    return () => clearInterval(timer);
+  }, [on]);
+  const cuts: number[] = [];
+  for (let at = 0, i = 0; at < SAMPLE_WRITING.length; i += 1) {
+    at += 4 + ((i * 37) % 57);
+    cuts.push(at);
+  }
+  const place = step % (cuts.length + WRITING_PAUSE);
+  const live = sampleLive('streaming');
+  const content = place === 0 ? '' : SAMPLE_WRITING.slice(0, cuts[Math.min(place, cuts.length) - 1]);
+  return { ...live, turn: { ...live.turn, tools: [], content, phase: place >= cuts.length ? 'done' : 'streaming' } };
+}
+
 function ChatPreview({ state, autoScan }: { state: PreviewState; autoScan: ScanFormat | null }) {
   const design = useDesign();
   const { toast, show: showToast, hide: hideToast } = useToast();
   const showScanNote = (text: string) => showToast(text);
   const scanPreview = useScanPreview(state === 'scan', autoScan, showScanNote);
   const [draft, setDraft] = useState<{ text: string; key: number } | null>(null);
+  const [acting, setActing] = useState<ChatMessage | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const newest = SAMPLE_MESSAGES[SAMPLE_MESSAGES.length - 1];
   const rows: Row[] = [];
+  const writing = useSampleWriting(state === 'writing');
+  if (state === 'writing') rows.push({ kind: 'live', live: writing });
   if (state === 'thinking' || state === 'streaming') rows.push({ kind: 'live', live: sampleLive(state) });
   if (state !== 'empty') for (const message of [...SAMPLE_MESSAGES].reverse()) rows.push({ kind: 'message', message });
   const avatar = <AssistantAvatar name={SAMPLE_AGENT} imageUri={null} mark />;
@@ -82,6 +110,8 @@ function ChatPreview({ state, autoScan }: { state: PreviewState; autoScan: ScanF
         options={{
           title: 'Northwind launch planning',
           headerShown: true,
+          // As the real thread: its inverted list would be blurred as a whole.
+          scrollEdgeEffects: { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' },
           ...headerActionOptions(
             [
               { id: 'export', icon: 'share', label: 'Export conversation', onPress: () => {} },
@@ -90,6 +120,12 @@ function ChatPreview({ state, autoScan }: { state: PreviewState; autoScan: ScanF
             design,
           ),
         }}
+      />
+      <MessageActionsSheet
+        message={acting}
+        plan={planActions(acting ?? SAMPLE_MESSAGES[0], { shareOut: true, contract13: false, online: true, canSpeak: true, canRegenerate: false })}
+        projectId={null}
+        onClose={() => setActing(null)}
       />
       <ThreadLayout
         renderTranscript={(composerHeight) =>
@@ -133,7 +169,7 @@ function ChatPreview({ state, autoScan }: { state: PreviewState; autoScan: ScanF
                     onOpenFile={() => {}}
                     tools={item.message.key === 'm2' ? SAMPLE_TOOLS : []}
                     onOpenTool={() => {}}
-                    onActions={() => {}}
+                    onActions={() => setActing(item.message)}
                     avatar={avatar}
                     actions={
                       <AnswerActions

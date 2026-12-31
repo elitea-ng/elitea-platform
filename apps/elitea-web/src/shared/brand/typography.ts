@@ -7,7 +7,7 @@ import { typeScale, type EliteaTypographyVariant, type TypeScale } from './typeS
 
 /**
  * Typography (spec §4.2 tier 2; typography spec rev. 2). ONE type scale for
- * the app and the console: four sizes, eight variants.
+ * the app and the console: four sizes, nine variants.
  *
  * The ladder: `sizePx(step) = 2 * round(baseSize * scale ** step / 2)`,
  * then two guards (see `ladderPx`):
@@ -22,11 +22,11 @@ import { typeScale, type EliteaTypographyVariant, type TypeScale } from './typeS
  *   step  raw px   ladder px   used by
  *    +2   20.16      20        headingLarge
  *    +1   16.80      16        headingMedium
- *     0   14.00      14        headingSmall / labelMedium / bodyMedium
+ *     0   14.00      14        headingSmall / labelStrong / labelMedium / bodyMedium
  *    -1   11.67      12        labelSmall / bodySmall / subtitle
  *
  * Every MUI stock variant (body1, body2, caption, h1–h6, subtitle1/2,
- * overline, button) is ALIASED onto one of the eight below through
+ * overline, button) is ALIASED onto one of the nine below through
  * `typeScale`, so a component that renders a stock variant internally
  * (DialogTitle → h6, CssBaseline's `<body>` → body1, DataGrid → body2)
  * lands on the same four sizes instead of MUI's own 11/13/15/16/20/24.
@@ -67,6 +67,8 @@ const VARIANTS = {
   headingLarge: { step: 2, lineHeight: 1.4, fontWeight: 700, letterSpacing: '-0.01em', secondaryText: true, display: true },
   headingMedium: { step: 1, lineHeight: 1.5, fontWeight: 700, letterSpacing: '-0.01em', secondaryText: true, display: true },
   headingSmall: { step: 0, lineHeight: 1.43, fontWeight: 700, secondaryText: true, display: true },
+  // The label of the brand guide v3: 14 px, 600, 1.4.
+  labelStrong: { step: 0, lineHeight: 1.4, fontWeight: 600 },
   labelMedium: { step: 0, lineHeight: 1.43, fontWeight: 500 },
   bodyMedium: { step: 0, lineHeight: 1.43, fontWeight: 400 },
   labelSmall: { step: -1, lineHeight: 1.4, fontWeight: 500 },

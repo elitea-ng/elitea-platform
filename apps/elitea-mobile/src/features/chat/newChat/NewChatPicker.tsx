@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, SectionList, StyleSheet, TextInput, View } from 'react-native';
 
 import { speaksContract } from '@/api/discovery';
 import { useAgents } from '@/api/queries/agents';
@@ -17,7 +17,7 @@ import { Avatar, EmptyState, hitTarget, Icon, IconTile, ListRow, maxScale, ramp,
  * The list behind New chat's chip: search, suggested agents, agents, models, and "Create an agent"
  * below them. A pick goes back to the composer (nothing is created here).
  */
-export function NewChatPicker({ projectId, onPick, onCancel }: { projectId: ObjectId; onPick: (choice: Choice) => void; onCancel: () => void }) {
+export function NewChatPicker({ projectId, onPick }: { projectId: ObjectId; onPick: (choice: Choice) => void }) {
   const { colors, radius } = useDesign();
   const margin = useLayoutMargin();
   const [search, setSearch] = useState('');
@@ -61,11 +61,6 @@ export function NewChatPicker({ projectId, onPick, onCancel }: { projectId: Obje
             style={[ramp.body, styles.flex, { color: colors.textPrimary, minHeight: hitTarget() }]}
           />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} hitSlop={8} style={{ minHeight: hitTarget(), justifyContent: 'center' }}>
-          <Text variant="body" tone="accent">
-            Cancel
-          </Text>
-        </Pressable>
       </View>
       {loading && sections.length === 0 ? (
         <ActivityIndicator style={styles.loading} color={colors.accent} />
