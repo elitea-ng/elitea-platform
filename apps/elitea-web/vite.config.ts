@@ -43,10 +43,13 @@ const resolvePath = (p: string): string => fileURLToPath(new URL(p, import.meta.
  *    goes from 68.2 to 59.6 KiB gzip. i18next reads `t('a.b.c')` from either
  *    shape, and the keys that cannot nest stay flat; `nestCatalogue.test.ts`
  *    resolves every key through a real i18next instance to prove it.
+ * The other languages' files (`de.json` ...) take the same steps, except the
+ *  sort, which `nestCatalogue` does itself (#4858). They are fetched only by a
+ *  person who chooses that language.
  * This changes bytes, not behaviour. Unit tests (vitest's own plugin list)
  * still read the flat file.
  */
-const compactI18nCatalogue = (omitted: readonly string[] = []): PluginOption => ({
+export const compactI18nCatalogue = (omitted: readonly string[] = []): PluginOption => ({
   name: 'elitea:compact-i18n-catalogue',
   enforce: 'pre',
   transform(code, id) {
@@ -58,9 +61,16 @@ const compactI18nCatalogue = (omitted: readonly string[] = []): PluginOption => 
         );
       }
     }
-    // A language file is the same keys in flat form, so the same groups go from it.
+    // A language file is the same keys in flat form, so the same groups go
+    // from it, and it folds into the same tree. The app adds it to i18next
+    // with `addResourceBundle` (`shared/i18n/locales.ts`), which reads a tree
+    // like the English one; `localeCatalogues.test.ts` resolves every key of
+    // every language through a real i18next instance to prove it.
     if (/\/src\/shared\/i18n\/(?!en\.json)[A-Za-z-]+\.json$/.test(id)) {
-      return { code: JSON.stringify(omitPrefixes(JSON.parse(code) as Record<string, string>, omitted)), map: null };
+      return {
+        code: JSON.stringify(nestCatalogue(omitPrefixes(JSON.parse(code) as Record<string, string>, omitted))),
+        map: null,
+      };
     }
     if (!id.endsWith('/src/shared/i18n/en.json')) return null;
     return {
