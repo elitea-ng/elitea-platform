@@ -205,11 +205,11 @@ test("rust cache with save if false passes", () => {
 });
 
 test("golangci lint default cache is refused", () => {
-  assertWrites("- uses: golangci/golangci-lint-action@v9\n  with: {version: latest}\n", "golangci-lint-action saves");
+  assertWrites("- uses: golangci/golangci-lint-action@v10\n  with: {version: latest}\n", "golangci-lint-action saves");
 });
 
 test("golangci lint skip save gated passes", () => {
-  assertClean(`- uses: golangci/golangci-lint-action@v9\n  with:\n    skip-save-cache: \${{ !(${MAIN_RUN}) }}\n`);
+  assertClean(`- uses: golangci/golangci-lint-action@v10\n  with:\n    skip-save-cache: \${{ !(${MAIN_RUN}) }}\n`);
 });
 
 test("setup node cache npm is refused", () => {

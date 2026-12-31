@@ -93,3 +93,6 @@ export function withoutSkills(document: EntityExportDocument, dropped: ReadonlyS
     ...(document.skills === undefined ? {} : { skills: document.skills.filter(kept) }),
   };
 }
+
+/** What a fork of one skill or one toolkit shows: no lists, because the entity is the whole fork. */
+export const STANDALONE_PREVIEW: ForkPreview = { toolkits: [], nested: [], skills: [], notes: '' };

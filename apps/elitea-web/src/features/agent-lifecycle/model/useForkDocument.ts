@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { fetchForkDocument, type EntityExportDocument } from '../api/lifecycleApi';
+import { fetchSkillForkDocument, fetchToolkitForkDocument } from '../api/standaloneForkApi';
+import type { ForkKind } from '../lib/forkKind';
 import type { EntityId, VersionId } from '@elitea/client-core/ids';
 
 export interface ForkDocumentState {
@@ -9,6 +11,13 @@ export interface ForkDocumentState {
   readonly isLoading: boolean;
   readonly isError: boolean;
   readonly retry: () => void;
+}
+
+/** Reads the fork document of one entity, by what the entity is. */
+function readForkDocument(kind: ForkKind, projectId: string, entityId: EntityId, versionId: VersionId | undefined): Promise<EntityExportDocument> {
+  if (kind === 'skill') return fetchSkillForkDocument(projectId, entityId, versionId);
+  if (kind === 'toolkit') return fetchToolkitForkDocument(projectId, entityId);
+  return fetchForkDocument(projectId, entityId, versionId);
 }
 
 /**
@@ -24,6 +33,7 @@ export interface ForkDocumentState {
  * nothing.
  */
 export function useForkDocument(
+  kind: ForkKind,
   projectId: string | undefined,
   entityId: EntityId | undefined,
   versionId: VersionId | undefined,
@@ -31,8 +41,8 @@ export function useForkDocument(
   session: number,
 ): ForkDocumentState {
   const query = useQuery({
-    queryKey: ['agent-lifecycle', 'fork-document', projectId, entityId, versionId, session],
-    queryFn: () => fetchForkDocument(projectId ?? '', entityId as EntityId, versionId),
+    queryKey: ['agent-lifecycle', 'fork-document', kind, projectId, entityId, versionId, session],
+    queryFn: () => readForkDocument(kind, projectId ?? '', entityId as EntityId, versionId),
     enabled: open && projectId !== undefined && entityId !== undefined,
     staleTime: Infinity,
     gcTime: 0,

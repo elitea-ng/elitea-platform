@@ -13,8 +13,8 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
-import { createTestQueryClient } from '../__tests__/testUtils';
-import { DeleteToolkitButton } from './DeleteToolkitButton';
+import { createTestQueryClient } from '../../__tests__/testUtils';
+import { useDeleteToolkit } from './useDeleteToolkit';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
@@ -26,7 +26,22 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-function renderButton(props: Partial<ComponentProps<typeof DeleteToolkitButton>> = {}) {
+type DeleteProps = Parameters<typeof useDeleteToolkit>[0];
+
+/** A row of a menu, as the toolkit page's menu draws it: it asks for the confirmation, and the dialog sits beside it. */
+function DeleteRow(props: DeleteProps & { readonly disabled?: boolean }) {
+  const { requestDelete, isDeleting, modal } = useDeleteToolkit(props);
+  return (
+    <>
+      <button type="button" aria-label="delete entity" disabled={isDeleting || props.disabled === true} onClick={requestDelete}>
+        Delete toolkit
+      </button>
+      {modal}
+    </>
+  );
+}
+
+function renderButton(props: Partial<ComponentProps<typeof DeleteRow>> = {}) {
   const queryClient = createTestQueryClient();
   const rootRoute = createRootRoute({
     component: () => (
@@ -35,7 +50,7 @@ function renderButton(props: Partial<ComponentProps<typeof DeleteToolkitButton>>
           theme={theme}
           defaultMode={DEFAULT_COLOR_SCHEME}
         >
-          <DeleteToolkitButton
+          <DeleteRow
             toolkitId={'00000042-0000-4000-8001-000000000000'}
             name="My Toolkit"
             {...props}
@@ -52,7 +67,7 @@ function renderButton(props: Partial<ComponentProps<typeof DeleteToolkitButton>>
   return render(<RouterProvider router={router} />);
 }
 
-describe('DeleteToolkitButton', () => {
+describe('useDeleteToolkit', () => {
   it('opens the confirmation modal on click, closed by default', async () => {
     const user = userEvent.setup();
     renderButton();
@@ -89,10 +104,5 @@ describe('DeleteToolkitButton', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
-  });
-
-  it('disables the trigger button while disabled is true', async () => {
-    renderButton({ disabled: true });
-    expect(await screen.findByRole('button', { name: 'delete entity' })).toBeDisabled();
   });
 });

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { ExportToolkitButton } from './ExportToolkitButton';
+import { useExportToolkit } from './useExportToolkit';
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
@@ -19,15 +19,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderButton(props: Partial<ComponentProps<typeof ExportToolkitButton>> = {}) {
+type ExportProps = Parameters<typeof useExportToolkit>[0];
+
+/** A row of a menu, as the toolkit page's menu draws it: it calls the action and shows nothing else. */
+function ExportRow(props: ExportProps & { readonly disabled?: boolean }) {
+  const { exportToolkit, isExporting } = useExportToolkit(props);
+  return (
+    <button type="button" aria-label="export toolkit" disabled={isExporting || props.disabled === true} onClick={exportToolkit}>
+      Export
+    </button>
+  );
+}
+
+function renderButton(props: Partial<ComponentProps<typeof ExportRow>> = {}) {
   const rootRoute = createRootRoute({
-    component: () => (
-      <ExportToolkitButton
-        toolkitId="tk-1"
-        name="My Toolkit"
-        {...props}
-      />
-    ),
+    component: () => <ExportRow toolkitId="tk-1" name="My Toolkit" {...props} />,
   });
   const router = createRouter({
     routeTree: rootRoute,
@@ -37,7 +43,7 @@ function renderButton(props: Partial<ComponentProps<typeof ExportToolkitButton>>
   return render(<RouterProvider router={router} />);
 }
 
-describe('ExportToolkitButton', () => {
+describe('useExportToolkit', () => {
   it('fetches the real export endpoint and triggers a blob download on success', async () => {
     server.use(http.get('/api/v2/elitea_core/export_toolkit/prompt_lib/:projectId/:id', () => HttpResponse.json({ id: 'tk-1', type: 'github', settings: {} })));
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-url');
@@ -66,10 +72,5 @@ describe('ExportToolkitButton', () => {
     (await screen.findByRole('button', { name: 'export toolkit' })).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onError).not.toHaveBeenCalled();
-  });
-
-  it('disables the button while disabled is true', async () => {
-    renderButton({ disabled: true });
-    expect(await screen.findByRole('button', { name: 'export toolkit' })).toBeDisabled();
   });
 });

@@ -5245,6 +5245,7 @@ where
     }
     let fanout_stop = runtime.fanout_stop.clone();
     let parked_identity = Some((execution_id.clone(), generation));
+    let answer_at_step_limit = step_limit_stop.is_none();
     let (agent, mut projector) = build_runtime_agent(
         dispatch_abort.guard(model.provider_model()),
         generation_config,
@@ -5256,6 +5257,7 @@ where
             checkpoint: Some(checkpoint),
             parked_identity,
             restore_guards: Vec::new(),
+            answer_at_step_limit,
         },
     )?;
     let agent = dispatch_abort.guard_agent(agent);
@@ -5481,6 +5483,9 @@ struct RuntimeAgentOptions {
     checkpoint: Option<super::model_checkpoint::ModelCheckpointWriter>,
     parked_identity: Option<(String, u64)>,
     restore_guards: Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+    /// #4929: the last permitted step is an answer without tools. Off for a
+    /// run whose unattended grant continues at the step limit.
+    answer_at_step_limit: bool,
 }
 
 struct RuntimeAgentLayers {
@@ -5526,6 +5531,7 @@ fn prepare_runtime_builder(
     instruction_plan: &super::instruction_authority::InstructionPlan,
     tool_surface: Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
     checkpoint: Option<super::model_checkpoint::ModelCheckpointWriter>,
+    answer_at_step_limit: bool,
 ) -> (
     adk_rust::agent::LlmAgentBuilder,
     Option<super::graph::PipelineNodeEventReceiver>,
@@ -5537,6 +5543,10 @@ fn prepare_runtime_builder(
     let mut builder =
         instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
     builder = give_back_free_reads(builder, tool_surface);
+    if answer_at_step_limit {
+        builder =
+            builder.answer_at_step_limit(elitea_agent_runtime::step_limit::ANSWER_INSTRUCTION);
+    }
     let context_events = if let Some(checkpoint) = checkpoint {
         // Persist the prepared request, including authoritative instructions.
         // Recovery substitutes that exact request after fresh tool binding.
@@ -5547,6 +5557,18 @@ fn prepare_runtime_builder(
         None
     };
     (builder, context_events)
+}
+
+/// The user-visible half of what the turn could not serve (see the caller).
+fn with_skipped_capabilities(
+    projection: AgentEventProjectionContext,
+    runtime: &OrdinaryRuntimeBindings,
+) -> AgentEventProjectionContext {
+    projection.with_skipped_capabilities(super::skipped_capabilities::skipped_capabilities(
+        &runtime.left_out_toolkits,
+        runtime.internal_tools,
+        &runtime.skipped_application_children,
+    ))
 }
 
 fn build_runtime_agent(
@@ -5562,17 +5584,13 @@ fn build_runtime_agent(
         checkpoint,
         parked_identity,
         restore_guards,
+        answer_at_step_limit,
     } = options;
     // The user-visible half of what the turn could not serve, on the turn's own
     // node events. Done HERE, where every path (a fresh turn, a checkpoint
     // recovery and a human-in-the-loop or authorization RESUME) builds its
     // agent, so a resumed turn's final message carries the list too.
-    let projection =
-        projection.with_skipped_capabilities(super::skipped_capabilities::skipped_capabilities(
-            &runtime.left_out_toolkits,
-            runtime.internal_tools,
-            &runtime.skipped_application_children,
-        ));
+    let projection = with_skipped_capabilities(projection, &runtime);
     let OrdinaryRuntimeBindings {
         toolsets,
         sensitive_tools,
@@ -5617,6 +5635,7 @@ fn build_runtime_agent(
         &instruction_plan,
         tool_surface.as_ref(),
         checkpoint,
+        answer_at_step_limit,
     );
     if parallel {
         builder = builder.tool_execution_strategy(ToolExecutionStrategy::Parallel);
@@ -6308,6 +6327,7 @@ where
             checkpoint: None,
             parked_identity,
             restore_guards: prepared.restore_guards,
+            answer_at_step_limit: step_limit_stop.is_none(),
         },
     )?;
     projector.attach_grounding(model.grounding_sources());

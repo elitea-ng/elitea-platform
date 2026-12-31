@@ -549,3 +549,40 @@ func TestSkillsRepoPostgres_GetResolvesVersionAuthorFromUserTable(t *testing.T) 
 		}
 	}
 }
+
+// #4830: the list answers the base version only, the detail answers every
+// version. A consumer of the list must not read `versions` as the whole set.
+func TestSkillsRepoPostgres_ListCarriesTheBaseVersionOnlyWhileGetCarriesAll(t *testing.T) {
+	pool := newSkillsTestPool(t)
+	repo := NewSkillsRepo(pool)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
+	defer cancel()
+
+	sk := createSkillWithBase(t, repo, ctx, "Two versions")
+	if _, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(1), Name: "v2"}); err != nil {
+		t.Fatalf("create version: %v", err)
+	}
+
+	got, err := repo.Get(ctx, skillsProject, sk.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if len(got.Versions) != 2 {
+		t.Fatalf("get: versions=%d, want base and v2", len(got.Versions))
+	}
+
+	list, err := repo.List(ctx, skillsProject, skills.ListParams{Page: 1, PageSize: 50, Query: "Two versions"})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(list.Items) != 1 {
+		t.Fatalf("list: items=%d, want 1", len(list.Items))
+	}
+	row := list.Items[0]
+	if len(row.Versions) != 1 || row.Versions[0].Name != "base" {
+		t.Errorf("list: versions=%+v, want [base] only", row.Versions)
+	}
+	if row.VersionDetails == nil || row.VersionDetails.Name != "base" {
+		t.Errorf("list: version_details=%+v, want the base", row.VersionDetails)
+	}
+}

@@ -120,6 +120,17 @@ to ask before a destructive `run_command` of a cloud workspace.
 the loop asks it at both places; its default is `requires_confirmation`. The
 worker's check of a webhook grant overrides it (ADR-0069 decision 14.2a).
 
+`answer_at_step_limit` (an answer when the steps are used up) adds an opt-in to
+`LlmAgentBuilder`. On the last permitted step of a run that has tool results, the
+loop appends one user message with the given instruction and sets the
+`elitea_tool_choice` extension of the request to `none`; the model routes keep the
+tool definitions and send `tool_choice: none`. A tool call in the reply is
+dropped, a reply with no text ends the run with the `Max iterations` error as
+before, and a reply with text is followed by one marker event
+(`elitea_step_limit_answer` in its provider metadata). Unset, nothing changes.
+The covering tests are in `services/elitea-worker-rust` (`agents/session_tests.rs`),
+because the tests of this crate are not built.
+
 `steering_source` (steering during execution) adds a `SteeringSource` to
 `LlmAgentBuilder`. The loop asks it at each safe point: after the tool results
 of a step are in the history and before the next model request. Each returned
@@ -789,3 +800,62 @@ compiling. `.github/dependabot.yml` excludes this directory in every cargo
 entry, and the gate holds even if Dependabot reaches a vendored manifest anyway.
 Revert such a scanner change. A dependency of a copy moves in a re-vendor, as
 described in "Moving zip" above.
+
+## `tree-sitter-tsql/` and `tree-sitter-postgres/` — compacted SQL grammars
+
+Vendored path dependencies of `libs/rust/code-parsers` for Level-2 SQL parsing
+(`src/sql_ast/tsql.rs` and `src/sql_ast/postgres.rs`). Large SQL grammars expand
+uncompressed dense parse tables into 15–19 MiB `.text`/`.rodata` payloads per
+binary. Applying `grammar-grove/tree-sitter-sql@f0384a27255c26649cd55cea7217751a60b77cb3`'s
+`scripts/compact-parser.py` (`DENSE_STATE_LIMIT = 256`, converting wide states to sparse
+small-table representations without changing grammar rules or node types) plus gzip
+compression (`parser.c.gz`, decompressed in `build.rs` into `OUT_DIR` with exact
+byte-length and SHA-256 verification) keeps git objects small and cuts stripped binary
+growth by ~22 MiB combined.
+
+| Crate | Upstream Source | Revision / Version | Licence | Uncompacted `parser.c` | Compacted `parser.c` (`256`) | Compressed `.gz` | SHA-256 (`.gz`) / Unpacked SHA-256 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `tree-sitter-tsql` | `https://github.com/grammar-grove/tree-sitter-tsql` | `6c97face589f66440eaf95f5c8d83c538230b655` (`src/parser.c` SHA-256 `0623901ce7495d3291080138d9b9eb61c531e836f57d61fcefc44a1bd921da40`) | `MIT AND BSD-2-Clause` | 52,956,640 B | 40,008,084 B | 1,287,806 B | `.gz`: `e4e9708a3162a8fe2224e0cf9c0a4c55c9e5fcf6d16aebe51de7fab1f30ce12c`<br>unpacked: `aec17fe7192a067d0690bb1cf4dca32e41083433128de4d5762395617f6fbaa3` |
+| `tree-sitter-postgres` | `https://static.crates.io/crates/tree-sitter-postgres` (`https://github.com/gmr/tree-sitter-postgres`) | `19.0.0` (`83c0cc2f4401d5e5944834a09d3f8c24184398fa`, crate SHA-256 `ee003d98a669c14ae898130211c06d5978b3ec715d01414e9741f5233ce139e5`, `postgres/src/parser.c` SHA-256 `3323887209035d7a8fc9a5df62b8a22d544e3f87c759597f49c84b524a601f52`) | `BSD-3-Clause` (`LICENSE` copied verbatim from upstream `83c0cc2f4401d5e5944834a09d3f8c24184398fa`, SHA-256 `b336477d5469bf335e7d173814e1da57d4f13c23968959a71523668ac4a9a6c2`) | 97,664,389 B | 56,532,219 B | 1,776,575 B | `.gz`: `917789fd8e193f0388605a908ec43d8d01114fa04239f8438b8cd1a6aecb73c3`<br>unpacked: `7c98c610435d8a1273efb03e793bfb880ca9f578aaafab3a4ea50ca50ee1a568` |
+
+Exact compaction command from the upstream `grammar-grove/tree-sitter-sql@f0384a27255c26649cd55cea7217751a60b77cb3` checkout:
+
+```bash
+python3 -c '
+import pathlib
+s = pathlib.Path("scripts/compact-parser.py").read_text()
+ns = {}; exec(compile(s.replace("DENSE_STATE_LIMIT = 1_200", "DENSE_STATE_LIMIT = 256"), "compact", "exec"), ns)
+for p in ["tsql/src/parser.c", "postgres/src/parser.c"]:
+    path = pathlib.Path(p)
+    path.write_text(ns["compact"](path.read_text(encoding="utf-8")), encoding="utf-8")
+' && gzip -9 -n tsql/src/parser.c postgres/src/parser.c
+```
+
+`compact-parser.py` (`DENSE_STATE_LIMIT = 1200`) SHA-256: `4e9cccfed8aa989f2f6ea81a0043665500e968903b4660b49b73ba1c25cfd479`. Re-running it with `DENSE_STATE_LIMIT = 256` against the upstream files reproduces both decompressed `parser.c` files byte-for-byte (`40,008,084 B`, SHA-256 `aec17fe7192a067d0690bb1cf4dca32e41083433128de4d5762395617f6fbaa3`; `56,532,219 B`, SHA-256 `7c98c610435d8a1273efb03e793bfb880ca9f578aaafab3a4ea50ca50ee1a568`).
+
+**Exhaustive C `(state, symbol)` parse-table equivalence proof:** a C verification program linking both upstream uncompacted and compacted `TSLanguage` structs directly checked every `TSLanguage` scalar field (`abi_version = 15`), every expanded `(state, symbol)` cell (dense `ts_parse_table` and sparse `ts_small_parse_table` + `ts_small_parse_table_map`), `lex_modes`, `primary_state_ids`, `symbol_metadata`, `public_symbol_map`, `symbol_names`, `field_names`, and `external_scanner` state/symbol tables:
+
+| Grammar | ABI | `state_count` | `symbol_count` | `large_state_count` (`orig -> comp`) | Total `(state, symbol)` cells checked | Non-zero cells | Table & metadata mismatches |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| `tree-sitter-tsql` | 15 | 22,597 | 915 | `9,224 -> 256` | 20,676,255 (`exact_val_eq = 20,676,255`) | 1,024,873 | 0 |
+| `tree-sitter-postgres` | 15 | 17,061 | 1,276 | `5,388 -> 256` | 21,769,836 (`exact_val_eq = 21,769,836`) | 2,597,635 | 0 |
+
+**Empirical size/speed trade-off (`DENSE_STATE_LIMIT = 256` vs uncompacted & `1200`)** and bit-for-bit S-expression (`ts_node_string`) equivalence (0 diffs across 23 T-SQL and 29 PostgreSQL corpus files):
+
+| Variant | Compile time (`-O3`) | Stripped binary delta | 1 MiB parse time | AST S-exp diffs vs uncompacted |
+| --- | --- | --- | --- | --- |
+| `tsql` uncompacted | 2,781.7 ms | +19,419,880 B (18.52 MiB) | 90.92 ms | baseline |
+| `tsql` `limit=1200` | 2,024.2 ms | +6,391,912 B (6.10 MiB) | 98.44 ms | 0 / 23 files |
+| `tsql` `limit=256` (selected) | 1,912.0 ms | +4,889,320 B (4.66 MiB) | 100.06 ms | 0 / 23 files |
+| `postgres` uncompacted | 4,208.2 ms | +15,143,200 B (14.44 MiB) | 70.14 ms | baseline |
+| `postgres` `limit=1200` | 3,399.9 ms | +8,786,080 B (8.38 MiB) | 128.83 ms | 0 / 29 files |
+| `postgres` `limit=256` (selected) | 3,728.8 ms | +7,498,144 B (7.15 MiB) | 101.84 ms | 0 / 29 files |
+
+**Manifest & build notes (`tree-sitter-postgres`, `tree-sitter-tsql`).**
+
+- `tree-sitter-postgres/Cargo.toml` defines optional feature gating (`[features] default = []; plpgsql = []`) so the unused `824,791 B` `plpgsql` C grammar and `LANGUAGE_PLPGSQL` binding are omitted from default builds; enabling `plpgsql` compiles them cleanly without changing `Cargo.lock`.
+- `tree-sitter-postgres/LICENSE` preserves the upstream BSD-3-Clause licence and copyright notice from commit `83c0cc2f4401d5e5944834a09d3f8c24184398fa`.
+- `tree-sitter-tsql/src/scanner.c` (SHA-256 `401f558384fdb0ca5ef2a9e3e3fc3af9e962e0957f1ee5b67405bfc992a99118`): includes only `"tree_sitter/parser.h"`, `<stdint.h>`, `<stdlib.h>`, `<wctype.h>`; uses `calloc`/`free` solely for scanner payload allocation; zero file, network, environment, or thread APIs.
+- `tree-sitter-postgres/postgres/src/scanner.c` (`3fa1faa9817ee1fbddc3ef3bb9c05b70ade6c4d2f57f3b666f24fb6c789d7cfe`) and `plpgsql/src/scanner.c` (`d9d77aee3ac73319066b322dfd3c0a8e34fe86332ac7a9e92552e74cefe49513`, `plpgsql/src/parser.c` = `824,791 B` plain C): include only `"tree_sitter/parser.h"` and `<string.h>`; zero heap allocations or OS I/O.
+- `unsafe`: limited to the `unsafe extern "C"` FFI `LanguageFn` wrappers inside the vendored binding crates (`elitea-code-parsers` keeps `unsafe_code = "forbid"`). Both `build.rs` scripts inspect `CARGO_CFG_TARGET_ENV` for target MSVC `-utf-8` flags, decompress using pure-Rust `flate2` (`rust_backend`, `default-features = false`), verify exact uncompressed byte counts (`40,008,084 B` and `56,532,219 B`) **and** full pure-Rust SHA-256 digests against hardcoded constants before compiling, and introduce zero changes to `libs/rust/Cargo.lock`.
+

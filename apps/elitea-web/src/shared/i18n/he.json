@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "תצורה",
   "pages.toolkits.editToolkit.copyLink": "העתקת קישור",
   "pages.toolkits.editToolkit.copyLinkCopied": "הועתק!",
+  "pages.toolkits.editToolkit.exportFailed": "לא ניתן היה לייצא את ערכת הכלים.",
   "pages.toolkits.editToolkit.indexesTab": "אינדקסים",
   "pages.toolkits.editToolkit.save": "שמירה",
   "pages.toolkits.editToolkit.title": "עריכת ערכת כלים",
@@ -12347,5 +12348,6 @@
   "shared.apiError.refused": "השרת דחה את הבקשה ({{status}}). יש לנסות שוב, או לפנות לתמיכה אם השגיאה חוזרת.",
   "features.agentLifecycle.error.forkForbidden": "אין לך אפשרות ליצור בפרויקט שנבחר. יש לבקש ממנהל הפרויקט הרשאה ליצירה, או לבחור פרויקט אחר.",
   "features.agentLifecycle.fork.checking": "בודקים באילו פרויקטים יש לך אפשרות ליצור.",
-  "features.agentLifecycle.fork.noProjects": "אין לך אפשרות ליצור באף פרויקט אחר, ולכן אין לאן להעתיק."
+  "features.agentLifecycle.fork.noProjects": "אין לך אפשרות ליצור באף פרויקט אחר, ולכן אין לאן להעתיק.",
+  "features.agentLifecycle.fork.skillFiles": "ההעתק כולל את ההוראות, התגיות, ה-front matter והגדרות ההרצה של גרסה זו. קובצי החבילה אינם מועתקים: ייצאו את המיומנות וייבאו אותה כדי להעביר אותם."
 }

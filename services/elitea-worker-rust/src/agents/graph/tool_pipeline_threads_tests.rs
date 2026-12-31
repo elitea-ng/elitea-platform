@@ -547,3 +547,107 @@ fn attached_run_budget_shares_the_129_cap_across_families_and_keeps_per_member_c
     };
     assert!(message.starts_with(TOOL_PIPELINE_LIMIT_CODE), "{message}");
 }
+
+fn map_children(round: usize, items: usize) -> Vec<String> {
+    (0..items)
+        .map(|item| format!("m1:{:043}", round * 1000 + item))
+        .collect()
+}
+
+fn registered_total(threads: &ToolPipelineThreads) -> usize {
+    threads
+        .dynamic_fanout_children
+        .read()
+        .unwrap()
+        .values()
+        .map(BTreeSet::len)
+        .sum()
+}
+
+#[test]
+fn a_loop_around_a_map_of_64_items_runs_20_rounds_under_the_fanout_cap() {
+    let budget = Arc::new(RunFanoutBudget::new());
+    let threads = ToolPipelineThreads::with_run_budget(1, Arc::clone(&budget));
+    for round in 0..20 {
+        let children = map_children(round, 64);
+        let lease = budget
+            .reserve_threads_guarded(children.iter().map(String::as_str))
+            .expect("one visit fits the run's thread budget");
+        threads
+            .register_dynamic_fanout_children("root", &children)
+            .unwrap_or_else(|error| panic!("round {round}: {error}"));
+        assert_eq!(registered_total(&threads), 64, "round {round}");
+        assert!(threads.has_exact_dynamic_child("root", &children[63]));
+        // The visit ends: its children lose their lease.
+        drop(lease);
+    }
+}
+
+#[test]
+fn a_child_that_is_still_live_keeps_counting_across_visits() {
+    let budget = Arc::new(RunFanoutBudget::new());
+    let threads = ToolPipelineThreads::with_run_budget(1, Arc::clone(&budget));
+    let parked = map_children(0, 64);
+    let _parked_lease = budget
+        .reserve_threads_guarded(parked.iter().map(String::as_str))
+        .unwrap();
+    threads
+        .register_dynamic_fanout_children("root", &parked)
+        .unwrap();
+    let next = map_children(1, 64);
+    let _next_lease = budget
+        .reserve_threads_guarded(next.iter().map(String::as_str))
+        .unwrap();
+    threads
+        .register_dynamic_fanout_children("root", &next)
+        .unwrap();
+    assert_eq!(registered_total(&threads), 128);
+    assert!(threads.has_exact_dynamic_child("root", &parked[0]));
+}
+
+#[test]
+fn one_visit_that_asks_for_more_than_the_cap_is_still_refused() {
+    let threads = ToolPipelineThreads::new(1);
+    let too_many = map_children(0, MAX_DYNAMIC_FANOUT_CHILDREN + 1);
+    let GraphError::CheckpointError(msg) = threads
+        .register_dynamic_fanout_children("root", &too_many)
+        .unwrap_err()
+    else {
+        panic!("expected checkpoint error");
+    };
+    assert!(msg.starts_with(TOOL_PIPELINE_TOTAL_LIMIT_CODE), "{msg}");
+    assert_eq!(registered_total(&threads), 0);
+}
+
+#[test]
+fn a_resumed_visit_counts_the_children_it_counted_before_the_crash() {
+    let budget = Arc::new(RunFanoutBudget::new());
+    let before = ToolPipelineThreads::with_run_budget(1, Arc::clone(&budget));
+    let mut leases = Vec::new();
+    for round in 0..3 {
+        let children = map_children(round, 64);
+        leases.push(
+            budget
+                .reserve_threads_guarded(children.iter().map(String::as_str))
+                .unwrap(),
+        );
+        before
+            .register_dynamic_fanout_children("root", &children)
+            .unwrap();
+        if round < 2 {
+            drop(leases.remove(0));
+        }
+    }
+    // The worker dies in round 2; a new worker restores only that visit.
+    let resumed_budget = Arc::new(RunFanoutBudget::new());
+    let after = ToolPipelineThreads::with_run_budget(1, Arc::clone(&resumed_budget));
+    let current = map_children(2, 64);
+    let _lease = resumed_budget
+        .reserve_threads_guarded(current.iter().map(String::as_str))
+        .unwrap();
+    after
+        .register_dynamic_fanout_children("root", &current)
+        .unwrap();
+    assert_eq!(registered_total(&before), registered_total(&after));
+    assert_eq!(registered_total(&after), 64);
+}

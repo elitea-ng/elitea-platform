@@ -56,6 +56,7 @@ pub mod linkers;
 pub mod model;
 pub mod python;
 pub mod rust_lang;
+pub mod sql_ast;
 pub mod swift;
 pub mod typescript;
 mod visit_support;
@@ -65,6 +66,16 @@ pub use limits::{LARGEST_PARSER_STACK, parser_threads, set_parser_threads, with_
 
 use model::ParseResult;
 use std::collections::BTreeMap;
+
+/// Opt-in gate for the structured Step 1+ SQL and ORM parser ([`sql_ast`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SqlAstMode {
+    /// Disabled so legacy [`ParseOptions::default`] and [`ParseOptions::ekg_v2`] stay bit-identical.
+    #[default]
+    Disabled,
+    /// Enabled.
+    Enabled,
+}
 
 /// How a parse departs from the Python engine's output, each opt-in. The
 /// default is the Python engine's output exactly, so a caller's results
@@ -97,6 +108,9 @@ pub struct ParseOptions {
     /// - Rust tags symbols inside `#[cfg(test)]` modules and `#[test]` functions
     ///   with `metadata["is_test"] = true`.
     pub enhanced_graph: bool,
+    /// Structured SQL & ORM extraction ([`sql_ast`]); disabled by default and
+    /// left disabled in [`Self::ekg_v2`] until enabled via [`Self::with_sql_ast`].
+    pub sql_ast: SqlAstMode,
 }
 
 impl ParseOptions {
@@ -121,14 +135,28 @@ impl ParseOptions {
         self
     }
 
+    /// [`Self::sql_ast`] enabled.
+    #[must_use]
+    pub const fn with_sql_ast(mut self) -> Self {
+        self.sql_ast = SqlAstMode::Enabled;
+        self
+    }
+
+    /// Whether structured [`sql_ast`] parsing is enabled.
+    #[must_use]
+    pub const fn is_sql_ast_enabled(self) -> bool {
+        matches!(self.sql_ast, SqlAstMode::Enabled)
+    }
+
     /// Full EKG v2 parser options (`exact_offsets`, `call_receivers`, and
-    /// `enhanced_graph`).
+    /// `enhanced_graph`, keeping `sql_ast` disabled).
     #[must_use]
     pub const fn ekg_v2() -> Self {
         Self {
             exact_offsets: true,
             call_receivers: true,
             enhanced_graph: true,
+            sql_ast: SqlAstMode::Disabled,
         }
     }
 }

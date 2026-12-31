@@ -297,6 +297,7 @@
       "tier": "fast",
       "paths": [
         "deploy/mock-llm/**",
+        "tools/loadgen/**",
         ".github/workflows/ci-mock-llm.yml"
       ]
     },

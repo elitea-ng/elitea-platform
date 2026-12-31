@@ -13,7 +13,7 @@ require (
 	github.com/elitea-ng/elitea-platform/libs/go/secretstrength v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/securitysignalclient v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/proto/gen/go v0.0.0
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.56.0
 	go.opentelemetry.io/otel v1.48.0
