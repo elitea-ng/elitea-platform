@@ -1,23 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useMarkdown } from 'react-native-marked';
 
 import { useDesign } from '@/design/DesignProvider';
-import { withCaretMark } from '@/features/markdown/InlineCaret';
+import { fadeIn, nextBirths, textLength, type Birth } from '@/features/markdown/fade';
+import { closeOpenMarks, splitBlocks } from '@/features/markdown/growingText';
 import { MONOSPACE_FONT } from '@/features/markdown/monospace';
 import { SafeRenderer, type SafeRendererOptions } from '@/features/markdown/SafeRenderer';
+import { SmoothHeight } from '@/features/markdown/SmoothHeight';
+import { withStableKeys } from '@/features/markdown/stableKeys';
+import { useSmoothText } from '@/features/markdown/useSmoothText';
 import { useShareOut } from '@/security/policy';
+import { useTextSelectable } from '@/security/textSelection';
 import type { LinkOpener } from '@/features/markdown/links';
 import { ramp } from '@/ui';
 
 export interface MarkdownProps {
   value: string;
-  /** While streaming, re-render at most every `throttleMs`. */
+  /** The answer still grows: its words fade in one after another and its height follows smoothly. */
   streaming?: boolean;
-  throttleMs?: number;
   openLink?: LinkOpener;
-  /** Draw the pulsing streaming caret right after the last character (on its last line). */
-  caret?: boolean;
   /** In-app links (the wiki reader's citations): see `SafeRendererOptions.internalLink`. */
   internalLink?: SafeRendererOptions['internalLink'];
   /** Draws a `mermaid` block (the wiki reader). */
@@ -26,25 +28,25 @@ export interface MarkdownProps {
 
 export { MONOSPACE_FONT };
 
-/** Re-render a fast-changing string at most every `ms` (latest value wins). */
-export function useThrottled(value: string, ms: number, enabled: boolean): string {
-  const [shown, setShown] = useState(value);
-  useEffect(() => {
-    if (!enabled) return;
-    const timer = setTimeout(() => setShown(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms, enabled]);
-  return enabled ? shown : value;
+/** Agent output as markdown, through the SafeRenderer (no remote images, guarded links). */
+export function Markdown({ value, streaming = false, ...options }: MarkdownProps) {
+  const drawing = useDrawing(options);
+  // Once growing, always growing: the last words of a finished answer still fade in.
+  const [grows, setGrows] = useState(streaming);
+  if (streaming && !grows) setGrows(true);
+  return grows ? <GrowingMarkdown value={value} streaming={streaming} drawing={drawing} /> : <StillMarkdown value={value} drawing={drawing} />;
 }
 
-/** Agent output as markdown, through the SafeRenderer (no remote images, guarded links). */
-export function Markdown({ value, streaming = false, throttleMs = 50, openLink, caret = false, internalLink, renderDiagram }: MarkdownProps) {
+type Drawing = NonNullable<Parameters<typeof useMarkdown>[1]>;
+
+/** How the blocks are drawn: the safe renderer and the design's styles. */
+function useDrawing({ openLink, internalLink, renderDiagram }: Omit<MarkdownProps, 'value' | 'streaming'>): Drawing {
   const { colors, scheme } = useDesign();
-  const shown = useThrottled(value, throttleMs, streaming);
-  const selectable = useShareOut();
+  const copyable = useShareOut();
+  const selectable = useTextSelectable();
   const renderer = useMemo(
-    () => new SafeRenderer({ openLink, chipStyle: { ...ramp.subheadline, color: colors.accent }, selectable, internalLink, renderDiagram }),
-    [openLink, colors.accent, selectable, internalLink, renderDiagram],
+    () => new SafeRenderer({ openLink, chipStyle: { ...ramp.subheadline, color: colors.accent }, selectable, copyable, internalLink, renderDiagram }),
+    [openLink, colors.accent, selectable, copyable, internalLink, renderDiagram],
   );
   // The type ramp, not the library's sizes: body text is the body role (17 pt on iOS), headings
   // step down the title roles, and every size scales with Dynamic Type / font scale.
@@ -68,18 +70,52 @@ export function Markdown({ value, streaming = false, throttleMs = 50, openLink, 
     }),
     [colors],
   );
-  // The caret is a mark at the end of the source that the renderer swaps for the inline caret,
-  // so it lands in whatever block the text ends in (a paragraph, a list item, an open code fence).
-  const nodes = useMarkdown(caret ? withCaretMark(shown) : shown, {
-    renderer,
-    styles: markedStyles,
-    colorScheme: scheme,
-    theme: {
-      colors: { text: colors.bubbleAgentText, link: colors.accent, border: colors.separator, code: colors.surfaceSunken },
-    },
-  });
-  return <View style={styles.container}>{nodes}</View>;
+  return useMemo(
+    () => ({
+      renderer,
+      styles: markedStyles,
+      colorScheme: scheme,
+      theme: {
+        colors: { text: colors.bubbleAgentText, link: colors.accent, border: colors.separator, code: colors.surfaceSunken },
+      },
+    }),
+    [renderer, markedStyles, scheme, colors],
+  );
 }
+
+function StillMarkdown({ value, drawing }: { value: string; drawing: Drawing }) {
+  const nodes = useMarkdown(value, drawing);
+  const stable = useMemo(() => withStableKeys(nodes), [nodes]);
+  return <View style={styles.container}>{stable}</View>;
+}
+
+/** Words can still fade in this many of the last blocks (a short heading, then a paragraph). */
+const YOUNG_BLOCKS = 3;
+
+function GrowingMarkdown({ value, streaming, drawing }: { value: string; streaming: boolean; drawing: Drawing }) {
+  const { reduceMotion } = useDesign();
+  const { text, now } = useSmoothText(value, { streaming, gradual: !reduceMotion });
+  const whole = !streaming && text.trimEnd() === value.trimEnd();
+  const blocks = useMemo(() => splitBlocks(whole ? text : closeOpenMarks(text)), [text, whole]);
+  const content = (
+    <View style={styles.container}>
+      {blocks.map((source, index) => (
+        <GrowingBlock key={index} source={source} now={index >= blocks.length - YOUNG_BLOCKS ? now : Infinity} drawing={drawing} />
+      ))}
+    </View>
+  );
+  return reduceMotion ? content : <SmoothHeight>{content}</SmoothHeight>;
+}
+
+/** One block of a growing answer. A finished block keeps its props, so only the end is worked on. */
+const GrowingBlock = memo(function GrowingBlock({ source, now, drawing }: { source: string; now: number; drawing: Drawing }) {
+  const nodes = useMarkdown(source, drawing);
+  const stable = useMemo(() => withStableKeys(nodes), [nodes]);
+  const length = useMemo(() => textLength(stable), [stable]);
+  const [births, setBirths] = useState<Birth[]>([]);
+  if (length !== (births.at(-1)?.to ?? 0)) setBirths(nextBirths(births, length, now));
+  return <>{fadeIn(stable, births, now)}</>;
+});
 
 const styles = StyleSheet.create({
   container: { gap: 4 },

@@ -1,3 +1,4 @@
+import { BORDER_WIDTH, sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -17,8 +18,8 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
   styleOverrides: {
     root: ({ theme }) => ({
       display: 'flex',
-      height: '1.75rem',
-      width: '1.75rem',
+      height: sizeRem(28),
+      width: sizeRem(28),
       padding: theme.spacing(0.5),
       alignItems: 'center',
       justifyContent: 'center',
@@ -54,7 +55,7 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
         '&:active': {
           color: theme.vars.palette.role.textMuted,
           background: theme.vars.palette.background.button.secondary.pressed,
-          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           color: theme.vars.palette.text.button.disabled,
@@ -68,8 +69,8 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
       style: ({ theme }) => ({
         color: theme.vars.palette.text.default,
         background: 'transparent',
-        minWidth: '1.75rem',
-        height: '1.75rem',
+        minWidth: sizeRem(28),
+        height: sizeRem(28),
         // Baseline `IconButton.jsx:66,122` is `16px` on a 28px-tall box — a
         // full pill. `radiusMd` (8px) rendered these as rounded rectangles.
         borderRadius: theme.vars.shape.radiusPill,
@@ -83,7 +84,7 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
         '&:active': {
           color: theme.vars.palette.role.textMuted,
           background: theme.vars.palette.background.button.secondary.pressed,
-          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           color: theme.vars.palette.text.button.disabled,
@@ -97,8 +98,8 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
       style: ({ theme }) => ({
         color: theme.vars.palette.role.text,
         background: theme.vars.palette.background.button.alarm.default,
-        minWidth: '1.75rem',
-        height: '1.75rem',
+        minWidth: sizeRem(28),
+        height: sizeRem(28),
         // Baseline `IconButton.jsx:66,122` is `16px` on a 28px-tall box — a
         // full pill. `radiusMd` (8px) rendered these as rounded rectangles.
         borderRadius: theme.vars.shape.radiusPill,
@@ -108,7 +109,7 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
         '&:active': {
           color: theme.vars.palette.role.textMuted,
           background: theme.vars.palette.background.button.alarm.pressed,
-          border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+          border: `${BORDER_WIDTH.thin} solid ${theme.vars.palette.role.border}`,
         },
         '&:disabled': {
           color: theme.vars.palette.text.button.primary,

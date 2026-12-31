@@ -65,7 +65,7 @@ export const MemoryContextManagement = memo(({ onAutoSaveRequested, models = [] 
       data-testid="context-management-section"
       showMode={AccordionConstants.AccordionShowMode.LeftMode}
       defaultExpanded
-      slotSx={{ accordion: { background: 'transparent' }, details: { paddingTop: '0rem' } }}
+      slotSx={{ accordion: { background: 'transparent' }, details: { paddingTop: 0 } }}
       items={[
         {
           title: t('settings.memory.contextManagement.title', 'Context Management'),
@@ -153,17 +153,17 @@ const styles = {
   accordionContent: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
-    paddingRight: '1rem',
+    gap: 2,
+    paddingRight: 2,
   },
   fieldsRow: {
     display: 'flex',
-    gap: '1.5rem',
+    gap: 3,
   },
   field: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
+    gap: 1,
     flex: 1,
   },
   subSections: {
@@ -171,7 +171,7 @@ const styles = {
     flexDirection: 'column',
   },
   inputContainer: {
-    padding: '0rem',
-    margin: '0rem',
+    padding: 0,
+    margin: 0,
   },
 };

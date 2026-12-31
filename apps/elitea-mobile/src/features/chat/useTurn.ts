@@ -207,6 +207,10 @@ export interface RegenerateTarget {
   onSettled?: (replaced: boolean | null) => void;
 }
 
+/** How long the last words of a finished answer take to flow out and fade in (`useSmoothText`). */
+const LAST_WORDS_MS = 700;
+const answerShown = () => new Promise<void>((resolve) => setTimeout(resolve, LAST_WORDS_MS));
+
 /**
  * Reads a conversation again once a turn has settled: its messages, and the
  * persisted tool calls. The tool history is keyed by message group, and a
@@ -375,6 +379,7 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
           { projectId, conversationUuid, participantId, model, userInput: text, ...fields, questionId: extras.questionId, timeZone: deviceTimeZone() },
           {
             onSettle: refetch,
+            onAnswerShown: answerShown,
             onRefreshNeeded: () => void refetch(),
             // Stored as a message for people alone (no turn): nothing to show live.
             onPosted: () => {
@@ -414,6 +419,7 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
       const refetch = () => refreshTranscript(queryClient, projectId, conversationRef);
       const next = TurnController.continuation({ projectId, conversationUuid }, contract, body, {
         onSettle: refetch,
+        onAnswerShown: answerShown,
         onRefreshNeeded: () => void refetch(),
         // Someone answered it first: the transcript shows what happened.
         onAlreadyResolved: () => void refetch(),
@@ -438,6 +444,7 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
         next = TurnController.regeneration(
           { projectId, conversationUuid, model, timeZone: deviceTimeZone(), ...request },
           {
+            onAnswerShown: answerShown,
             onSettle: async () => {
               const since = Date.now();
               await refetch();

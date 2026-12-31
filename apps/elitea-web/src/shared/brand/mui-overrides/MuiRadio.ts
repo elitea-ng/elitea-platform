@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 
 /**
@@ -28,8 +29,8 @@ export const MuiRadio: EliteaComponents['MuiRadio'] = {
           },
         },
         '& .MuiSvgIcon-root': {
-          width: '1.25rem',
-          height: '1.25rem',
+          width: sizeRem(20),
+          height: sizeRem(20),
         },
       };
     },

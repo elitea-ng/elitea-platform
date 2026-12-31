@@ -38,7 +38,8 @@ export function nameToReplace(
     // 1968), and, for a chat made before that, to the 200 code units the app used to send.
     ...participants.filter((p) => p?.entity_name !== 'user').flatMap((p) => {
       const named = participantName(p) ?? '';
-      return [clipToLimit(named, NAME_MAX_LENGTH), named.slice(0, 200)];
+      const stored = (p.meta as { name?: unknown } | null | undefined)?.name;
+      return [...(typeof stored === 'string' ? [stored] : []), clipToLimit(named, NAME_MAX_LENGTH), named.slice(0, 200)];
     }),
   ];
   return automatic.includes(name) && name !== '' ? name : null;

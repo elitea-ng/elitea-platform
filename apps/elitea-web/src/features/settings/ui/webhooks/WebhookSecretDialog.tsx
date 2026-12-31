@@ -26,7 +26,7 @@ export interface WebhookSecretDialogProps {
   readonly onClose: () => void;
 }
 
-const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '25rem' };
+const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: '25rem' };
 const secretInputSx: SxProps<Theme> = { '& input': { fontFamily: monoFontFamily } };
 
 export function WebhookSecretDialog({ open, secret, onClose }: WebhookSecretDialogProps) {

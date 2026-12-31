@@ -15,7 +15,7 @@ import type { CSSProperties } from 'react';
  */
 
 /**
- * The eight variants of the one type scale. Declared here, in the leaf
+ * The nine variants of the one type scale. Declared here, in the leaf
  * module, so `typography.ts` can import it without `typeScale.ts` importing
  * back (dependency-cruiser's no-circular counts type-only edges too);
  * `typography.ts` checks its VARIANTS table against this union.
@@ -26,6 +26,7 @@ export type EliteaTypographyVariant =
   | 'headingLarge'
   | 'headingMedium'
   | 'headingSmall'
+  | 'labelStrong'
   | 'labelMedium'
   | 'bodyMedium'
   | 'labelSmall'
