@@ -1035,6 +1035,11 @@ services:
       # ADR-0059 R4.1: the product default (15m) unless the environment sets
       # it; only the E2E workflows do (24h, scripts/ci/check-e2e-reauth-window.mjs).
       ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: "${ELITEA_SESSION_REAUTHENTICATION_MAX_AGE:-15m}"
+      # The per-client limit of OpenID Connect and SAML sign-in starts and
+      # answers per minute (30 to 6000); empty keeps the default, 120. A
+      # company behind one address that signs many people in at once raises it
+      # (docs: deployment/scaling, "Many people signing in at once").
+      ELITEA_SSO_ATTEMPTS_PER_MINUTE: "${ELITEA_SSO_ATTEMPTS_PER_MINUTE:-}"
       # Identity-provider egress guard: the mock sits on the compose network
       # (a private address) here and on loopback natively. Development only.
       ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
