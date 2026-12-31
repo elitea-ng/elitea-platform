@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.5"
+  x-elitea-client-contract: "2.8"
   x-elitea-client-retired:
     "GET /admin/security_signals/{signal_id}": { since: "2.2", reason: "moved to a neutral address: GET /security_signals/{signal_id}" }
   description: |
@@ -7214,6 +7214,29 @@ components:
           type: boolean
           nullable: true
           description: true or false sets the project's value; null goes back to the platform default.
+    ProjectChatDiscovery:
+      type: object
+      description: >-
+        A project's own Auto-discovery switch (client contract 2.8): whether
+        the chat's Orchestrator may search the project for agents, pipelines,
+        toolkits and skills. A project that never saved a value is on. The
+        installation's setting is separate and wins: see
+        `chat_discovery` of getRuntimeCapabilities.
+        NOTE(W2): internal/application/chatdiscovery/gate.go (ProjectState).
+      required: [project_id, enabled]
+      properties:
+        project_id: { type: string, format: uuid }
+        enabled:
+          type: boolean
+          description: The project's own value. False keeps every chat in the project from searching or starting anything through the Orchestrator.
+    ProjectChatDiscoveryUpdate:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+          description: true or false.
     WorkspaceHandoffLimits:
       type: object
       description: The effective caps of the send.
@@ -23643,6 +23666,27 @@ components:
             A module without a measured size is left out. The estimate is the
             size of the definitions in bytes times 3/8; the server is the only
             place that computes it.
+        chat_discovery:
+          type: object
+          description: >
+            Client contract 2.8. Whether the chat's Auto-discovery (the
+            Orchestrator toggle) is available for the request's project, or for
+            the installation alone without a project. Absent when the
+            deployment states no answer; a client then keeps offering it.
+          required: [available]
+          properties:
+            available:
+              type: boolean
+            reason:
+              type: string
+              enum: [platform_forbidden, project_off, nothing_to_find]
+              description: >
+                Why it is not available. `platform_forbidden`: an administrator
+                ended it for the installation. `project_off`: the project
+                administrator switched it off. `nothing_to_find`: the project
+                has no agent, pipeline, toolkit or skill to find (only when the
+                installation's release guard is past `legacy`). Absent when
+                available.
         allow_project_own_llms:
           type: boolean
           description: >
@@ -51202,6 +51246,89 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: The body turns it on while the platform has the cloud executor off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/project_chat_discovery/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectChatDiscovery
+      summary: Read a project's Auto-discovery switch
+      description: |
+        The project settings page (client contract 2.8). Whether chats in the
+        project may use the Orchestrator's search: a project that never saved a
+        value is on. The installation's own setting is read from
+        getRuntimeCapabilities. Requires `models.project_context.view` in the
+        project. NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
+      tags: [settings]
+      responses:
+        '200':
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectChatDiscovery'
+        '400':
+          description: A bad project id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      operationId: setProjectChatDiscovery
+      summary: Turn a project's Auto-discovery on or off
+      description: |
+        The project settings page (client contract 2.8). Stores `enabled` as
+        the project's `chat_discovery` setting. Off takes effect for the next
+        turn of every chat in the project: a turn that is already running
+        keeps its tools until it ends. Requires `models.project_settings.edit`
+        in the project (the project admin). NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectChatDiscoveryUpdate'
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectChatDiscovery'
+        '400':
+          description: A bad project id, or a body that is not one `enabled` of true or false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No such project.
           content:
             application/json:
               schema:

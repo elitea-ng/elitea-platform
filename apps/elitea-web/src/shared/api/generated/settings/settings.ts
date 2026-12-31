@@ -80,6 +80,8 @@ import type {
   ProjectAuditExportSinkCreate,
   ProjectAuditExportSinkList,
   ProjectAuditExportSinkUpdate,
+  ProjectChatDiscovery,
+  ProjectChatDiscoveryUpdate,
   ProjectCloudExecutorSwitch,
   ProjectCloudExecutorSwitchUpdate,
   ProjectContextDraft,
@@ -616,6 +618,510 @@ export function useSetProjectCloudExecutor<
   const queryOptions = getSetProjectCloudExecutorQueryOptions(
     projectId,
     projectCloudExecutorSwitchUpdate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getProjectChatDiscoveryResponse200 = {
+  data: ProjectChatDiscovery;
+  status: 200;
+};
+
+export type getProjectChatDiscoveryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getProjectChatDiscoveryResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getProjectChatDiscoveryResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getProjectChatDiscoveryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getProjectChatDiscoveryResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getProjectChatDiscoveryResponseSuccess =
+  getProjectChatDiscoveryResponse200 & {
+    headers: Headers;
+  };
+export type getProjectChatDiscoveryResponseError = (
+  | getProjectChatDiscoveryResponse400
+  | getProjectChatDiscoveryResponse401
+  | getProjectChatDiscoveryResponse403
+  | getProjectChatDiscoveryResponse404
+  | getProjectChatDiscoveryResponse503
+) & {
+  headers: Headers;
+};
+
+export type getProjectChatDiscoveryResponse =
+  getProjectChatDiscoveryResponseSuccess | getProjectChatDiscoveryResponseError;
+
+export const getGetProjectChatDiscoveryUrl = (projectId: string) => {
+  return `/elitea_core/project_chat_discovery/prompt_lib/${projectId}`;
+};
+
+/**
+ * The project settings page (client contract 2.8). Whether chats in the
+ * project may use the Orchestrator's search: a project that never saved a
+ * value is on. The installation's own setting is read from
+ * getRuntimeCapabilities. Requires `models.project_context.view` in the
+ * project. NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
+ * @summary Read a project's Auto-discovery switch
+ */
+export const getProjectChatDiscovery = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getProjectChatDiscoveryResponse> => {
+  return eliteaFetch<getProjectChatDiscoveryResponse>(
+    getGetProjectChatDiscoveryUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetProjectChatDiscoveryQueryKey = (projectId: string) => {
+  return [
+    `/elitea_core/project_chat_discovery/prompt_lib/${projectId}`,
+  ] as const;
+};
+
+export const getGetProjectChatDiscoveryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetProjectChatDiscoveryQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getProjectChatDiscovery>>
+  > = ({ signal }) =>
+    getProjectChatDiscovery(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetProjectChatDiscoveryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProjectChatDiscovery>>
+>;
+export type GetProjectChatDiscoveryQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useGetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectChatDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectChatDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read a project's Auto-discovery switch
+ */
+
+export function useGetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetProjectChatDiscoveryQueryOptions(
+    projectId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type setProjectChatDiscoveryResponse200 = {
+  data: ProjectChatDiscovery;
+  status: 200;
+};
+
+export type setProjectChatDiscoveryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type setProjectChatDiscoveryResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type setProjectChatDiscoveryResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type setProjectChatDiscoveryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type setProjectChatDiscoveryResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type setProjectChatDiscoveryResponseSuccess =
+  setProjectChatDiscoveryResponse200 & {
+    headers: Headers;
+  };
+export type setProjectChatDiscoveryResponseError = (
+  | setProjectChatDiscoveryResponse400
+  | setProjectChatDiscoveryResponse401
+  | setProjectChatDiscoveryResponse403
+  | setProjectChatDiscoveryResponse404
+  | setProjectChatDiscoveryResponse503
+) & {
+  headers: Headers;
+};
+
+export type setProjectChatDiscoveryResponse =
+  setProjectChatDiscoveryResponseSuccess | setProjectChatDiscoveryResponseError;
+
+export const getSetProjectChatDiscoveryUrl = (projectId: string) => {
+  return `/elitea_core/project_chat_discovery/prompt_lib/${projectId}`;
+};
+
+/**
+ * The project settings page (client contract 2.8). Stores `enabled` as
+ * the project's `chat_discovery` setting. Off takes effect for the next
+ * turn of every chat in the project: a turn that is already running
+ * keeps its tools until it ends. Requires `models.project_settings.edit`
+ * in the project (the project admin). NOTE(W2): internal/api/v2/projectchatdiscovery/handler.go.
+ * @summary Turn a project's Auto-discovery on or off
+ */
+export const setProjectChatDiscovery = async (
+  projectId: string,
+  projectChatDiscoveryUpdate: ProjectChatDiscoveryUpdate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<setProjectChatDiscoveryResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<setProjectChatDiscoveryResponse>(
+    getSetProjectChatDiscoveryUrl(projectId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(projectChatDiscoveryUpdate),
+    },
+  );
+};
+
+export const getSetProjectChatDiscoveryQueryKey = (
+  projectId: string,
+  projectChatDiscoveryUpdate?: ProjectChatDiscoveryUpdate,
+) => {
+  return [
+    "PUT",
+    `/elitea_core/project_chat_discovery/prompt_lib/${projectId}`,
+    projectChatDiscoveryUpdate,
+  ] as const;
+};
+
+export const getSetProjectChatDiscoveryQueryOptions = <
+  TData = Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectChatDiscoveryUpdate: ProjectChatDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getSetProjectChatDiscoveryQueryKey(projectId, projectChatDiscoveryUpdate);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof setProjectChatDiscovery>>
+  > = ({ signal }) =>
+    setProjectChatDiscovery(projectId, projectChatDiscoveryUpdate, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type SetProjectChatDiscoveryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof setProjectChatDiscovery>>
+>;
+export type SetProjectChatDiscoveryQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useSetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectChatDiscoveryUpdate: ProjectChatDiscoveryUpdate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof setProjectChatDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectChatDiscoveryUpdate: ProjectChatDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+          TError,
+          Awaited<ReturnType<typeof setProjectChatDiscovery>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectChatDiscoveryUpdate: ProjectChatDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Turn a project's Auto-discovery on or off
+ */
+
+export function useSetProjectChatDiscovery<
+  TData = Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectChatDiscoveryUpdate: ProjectChatDiscoveryUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectChatDiscovery>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getSetProjectChatDiscoveryQueryOptions(
+    projectId,
+    projectChatDiscoveryUpdate,
     options,
   );
 
