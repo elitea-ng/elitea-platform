@@ -1915,6 +1915,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Konfiguracja",
   "pages.toolkits.editToolkit.copyLink": "Kopiuj link",
   "pages.toolkits.editToolkit.copyLinkCopied": "Skopiowano!",
+  "pages.toolkits.editToolkit.exportFailed": "Nie udało się wyeksportować zestawu narzędzi.",
   "pages.toolkits.editToolkit.indexesTab": "Indeksy",
   "pages.toolkits.editToolkit.save": "Zapisz",
   "pages.toolkits.editToolkit.title": "Edytuj zestaw narzędzi",
@@ -12347,5 +12348,6 @@
   "shared.apiError.refused": "Serwer odrzucił żądanie ({{status}}). Spróbuj ponownie lub skontaktuj się z pomocą techniczną, jeśli błąd się powtarza.",
   "features.agentLifecycle.error.forkForbidden": "Nie możesz tworzyć w wybranym projekcie. Poproś administratora projektu o uprawnienie do tworzenia lub wybierz inny projekt.",
   "features.agentLifecycle.fork.checking": "Sprawdzanie projektów, w których możesz tworzyć.",
-  "features.agentLifecycle.fork.noProjects": "Nie możesz tworzyć w żadnym innym projekcie, więc nie ma dokąd skopiować."
+  "features.agentLifecycle.fork.noProjects": "Nie możesz tworzyć w żadnym innym projekcie, więc nie ma dokąd skopiować.",
+  "features.agentLifecycle.fork.skillFiles": "Kopia zawiera instrukcje, tagi, front matter i ustawienia uruchamiania tej wersji. Pliki pakietu nie są kopiowane: wyeksportuj umiejętność i zaimportuj ją, aby je przenieść."
 }

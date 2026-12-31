@@ -44,7 +44,7 @@ const icons: IconEntry[] = Object.entries(modules).flatMap(([moduleId, mod]) =>
 );
 
 describe('shared/ui/icons — full-set smoke test', () => {
-  it('discovered the full ported set (212 icons, see final report for the merge/rename ledger)', () => {
+  it('discovered the full ported set (213 icons, see final report for the merge/rename ledger)', () => {
     // 193 ported + `LogoMarkIcon` + the 3 catalogue brand glyphs (see this
     // file's header) + two the settings port added because the baseline maps
     // them and this set did not hold them: `BellIcon` (Settings › Notifications'
@@ -58,8 +58,9 @@ describe('shared/ui/icons — full-set smoke test', () => {
     // that legacy screens draw where this app still imports MUI icons
     // (`CloseIcon`, `CopyIcon`, `DeleteIcon`, `DownloadIcon`, `SearchIcon`,
     // `GroupsIcon`, `HelpCenterIcon`, `MonitoringIcon`, `QuestionnaireIcon`,
-    // `LoopToolIcon`, `CoinIcon`); none has a call site yet.
-    expect(icons.length).toBe(212);
+    // `LoopToolIcon`, `CoinIcon`); none has a call site yet. Then `ForkIcon`, the glyph of the
+    // Fork action, which no icon of the set drew.
+    expect(icons.length).toBe(213);
   });
 
   it('every discovered export has a unique PascalCase "*Icon" name', () => {

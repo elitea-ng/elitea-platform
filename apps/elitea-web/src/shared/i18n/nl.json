@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Configuratie",
   "pages.toolkits.editToolkit.copyLink": "Link kopiëren",
   "pages.toolkits.editToolkit.copyLinkCopied": "Gekopieerd!",
+  "pages.toolkits.editToolkit.exportFailed": "De toolkit kon niet worden geëxporteerd.",
   "pages.toolkits.editToolkit.indexesTab": "Indexen",
   "pages.toolkits.editToolkit.save": "Opslaan",
   "pages.toolkits.editToolkit.title": "Toolkit bewerken",
@@ -12347,5 +12348,6 @@
   "shared.apiError.refused": "De server weigerde het verzoek ({{status}}). Probeer het opnieuw of neem contact op met support als het blijft mislukken.",
   "features.agentLifecycle.error.forkForbidden": "Je kunt niets maken in het gekozen project. Vraag een projectbeheerder om toestemming om te maken of kies een ander project.",
   "features.agentLifecycle.fork.checking": "Er wordt gecontroleerd in welke projecten je iets kunt maken.",
-  "features.agentLifecycle.fork.noProjects": "Je kunt in geen enkel ander project iets maken, dus er is geen plek om naartoe te kopiëren."
+  "features.agentLifecycle.fork.noProjects": "Je kunt in geen enkel ander project iets maken, dus er is geen plek om naartoe te kopiëren.",
+  "features.agentLifecycle.fork.skillFiles": "De kopie bevat de instructies, de tags, de front matter en de uitvoerinstellingen van deze versie. Pakketbestanden worden niet gekopieerd: exporteer de vaardigheid en importeer die om ze te verplaatsen."
 }
