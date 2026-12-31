@@ -605,12 +605,35 @@ func validateGovernanceRow(row GovernanceRow) error {
 		return validateRoutingRule(row.Data)
 	case alertConfigType:
 		return validateBudgetAlertData(row.Data)
+	case "budget":
+		return validateBudgetPeriod(row.Data)
 	case egressAllowlistType:
 		return validateEgressAllowlistData(row.Data)
 	case guardrailType:
 		return validateGuardrailData(row.Data)
 	}
 	return nil
+}
+
+// validateBudgetPeriod refuses a budget row whose period is not monthly. The
+// gateway counts the calendar month (UTC) and nothing else, so a row that
+// names another period would be saved with one meaning and enforced with
+// another (ADR-0075, issue 4850). An absent period is monthly. A row that is
+// already stored with an old period is still enforced as monthly; only a
+// write is refused.
+func validateBudgetPeriod(data map[string]any) error {
+	budget, _ := data["budget"].(map[string]any)
+	if budget == nil {
+		budget = data
+	}
+	period, present := budget["period"]
+	if !present || period == nil || period == "" {
+		return nil
+	}
+	if text, ok := period.(string); ok && text == "monthly" {
+		return nil
+	}
+	return errors.New(`budget.period must be "monthly": the gateway counts the calendar month`)
 }
 
 // egressAllowlistType is the governance row that carries the LLM gateway's

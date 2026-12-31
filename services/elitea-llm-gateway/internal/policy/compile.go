@@ -93,6 +93,13 @@ func Compile(rows []Row, now time.Time) *Snapshot {
 				inert("the budget is marked unlimited, so it imposes no ceiling")
 			}
 			snap.budgets = append(snap.budgets, def)
+			// A stored row with another period is still enforced, as monthly:
+			// the counters, the accumulators and the Budgets API all count
+			// the calendar month (UTC). It says so where odd rules are listed
+			// (ADR-0075, issue 4850). Writes of such a period are refused.
+			if def.Period != "monthly" {
+				inert(PeriodNoticePrefix + fmt.Sprintf("%q; the gateway counts the calendar month and enforces this row as monthly", def.Period))
+			}
 
 		case TypeRateLimit:
 			def, err := parseRateLimit(name, scope, data)
@@ -302,12 +309,10 @@ func parseBudget(name string, scope Scope, data map[string]any) (BudgetDef, erro
 	if def.Period == "" {
 		def.Period = "monthly"
 	}
-	// The counters, the accumulators and the Budgets API all use the calendar
-	// month (UTC); the gateway has no other window to count in. A row that
-	// names another period would be enforced as monthly while saying otherwise,
-	// so it is refused and listed as a rejected row (ADR-0075, issue 4850).
-	if def.Period != "monthly" {
-		return BudgetDef{}, fmt.Errorf("budget.period %q is not supported: the gateway counts the calendar month, so the period is monthly", def.Period)
+	switch def.Period {
+	case "daily", "weekly", "monthly", "yearly":
+	default:
+		return BudgetDef{}, fmt.Errorf("budget.period %q is not one of daily, weekly, monthly, yearly", def.Period)
 	}
 	if def.SoftAlertPct == 0 {
 		def.SoftAlertPct = 80

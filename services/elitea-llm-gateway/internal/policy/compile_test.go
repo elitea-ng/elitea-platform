@@ -149,9 +149,6 @@ func TestBudgetValidation(t *testing.T) {
 		wantReject string
 	}{
 		{"bad period", map[string]any{"budget": map[string]any{"period": "fortnightly", "limit_usd": 1.0}}, "budget.period"},
-		{"daily period", map[string]any{"budget": map[string]any{"period": "daily", "limit_usd": 1.0}}, "budget.period"},
-		{"weekly period", map[string]any{"budget": map[string]any{"period": "weekly", "limit_usd": 1.0}}, "budget.period"},
-		{"yearly period", map[string]any{"budget": map[string]any{"period": "yearly", "limit_usd": 1.0}}, "budget.period"},
 		{"negative limit", map[string]any{"budget": map[string]any{"limit_usd": -1.0}}, "must not be negative"},
 		{"soft alert out of range", map[string]any{"budget": map[string]any{"limit_usd": 1.0, "soft_alert_pct": 101.0}}, "between 1 and 100"},
 		{"bad fail mode", map[string]any{"budget": map[string]any{"limit_usd": 1.0, "nats_fail_mode": "fail_sideways"}}, "nats_fail_mode"},
@@ -169,9 +166,40 @@ func TestBudgetValidation(t *testing.T) {
 	}
 }
 
-// TestBudgetPeriodMonthlyAndEmptyAreAccepted: the gateway counts the calendar
-// month, so "monthly" and an absent period are the two accepted forms.
-func TestBudgetPeriodMonthlyAndEmptyAreAccepted(t *testing.T) {
+// A stored row with the period daily, weekly or yearly is still enforced, as
+// monthly, as before (ADR-0075, issue 4850). It is listed beside the inert
+// rows so the console shows it. A broader monthly row keeps its precedence
+// rules: the narrower row wins, whatever the stored period.
+func TestStoredNonMonthlyBudgetIsStillEnforcedAsMonthly(t *testing.T) {
+	t.Parallel()
+
+	for _, period := range []string{"daily", "weekly", "yearly"} {
+		snap := Compile([]Row{
+			row("1", TypeBudget, "platform", map[string]any{"budget": map[string]any{"period": "monthly", "limit_usd": 500.0}}),
+			row("2", TypeBudget, "one-project", map[string]any{
+				"scope":  map[string]any{"project_ids": []any{objectids.ProjectIDFromTestNumber(1).String()}},
+				"budget": map[string]any{"period": period, "limit_usd": 7.0},
+			}),
+		}, testNow)
+		if len(snap.Rejected) != 0 {
+			t.Fatalf("%s: rejected %+v", period, snap.Rejected)
+		}
+		def, ok := snap.DefaultBudget(objectids.ProjectIDFromTestNumber(1))
+		if !ok || def.LimitUSD == nil || *def.LimitUSD != 7 {
+			t.Fatalf("%s: the stored row does not limit project 1: %+v ok=%v", period, def, ok)
+		}
+		other, ok := snap.DefaultBudget(objectids.ProjectIDFromTestNumber(2))
+		if !ok || *other.LimitUSD != 500 {
+			t.Fatalf("%s: the broader monthly row does not keep the other project: %+v", period, other)
+		}
+		if len(snap.Inert) != 1 || !strings.HasPrefix(snap.Inert[0].Reason, PeriodNoticePrefix) {
+			t.Fatalf("%s: the console note is missing: %+v", period, snap.Inert)
+		}
+	}
+}
+
+// "monthly", an empty period and an absent one carry no note.
+func TestMonthlyBudgetPeriodsCarryNoNote(t *testing.T) {
 	t.Parallel()
 
 	for name, budget := range map[string]map[string]any{
@@ -180,8 +208,8 @@ func TestBudgetPeriodMonthlyAndEmptyAreAccepted(t *testing.T) {
 		"absent":  {"limit_usd": 1.0},
 	} {
 		snap := Compile([]Row{row("1", TypeBudget, "b", map[string]any{"budget": budget})}, testNow)
-		if len(snap.Rejected) != 0 {
-			t.Errorf("%s: rejected %+v", name, snap.Rejected)
+		if len(snap.Rejected) != 0 || len(snap.Inert) != 0 {
+			t.Errorf("%s: rejected %+v inert %+v", name, snap.Rejected, snap.Inert)
 		}
 	}
 }
