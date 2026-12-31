@@ -117,7 +117,6 @@ export function InstructionsSlashSuggestionList({
         <Box sx={headerSx}>
           <Typography
             variant="subtitle"
-            color="text.primary"
           >
             {t('features.agents.instructionsSlashSuggestionList.header', 'Mention toolkit, mcp, agent or pipeline')}
           </Typography>
@@ -137,16 +136,16 @@ export function InstructionsSlashSuggestionList({
 }
 
 const containerSx: SxProps<Theme> = (theme: Theme) => ({
-  border: `1px solid ${theme.vars.palette.border.lines}`,
+  border: `1px solid ${theme.vars.palette.role.border}`,
   width: '100%',
   maxWidth: '100%',
   maxHeight: '15.4375rem',
   borderRadius: theme.vars.shape.radiusLg,
   boxSizing: 'border-box',
-  padding: '0.75rem',
+  padding: 1.5,
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
+  gap: 1,
   background: theme.vars.palette.background.secondary,
   overflowY: 'auto',
 });
@@ -158,7 +157,10 @@ const headerSx: SxProps<Theme> = {
   height: '1rem',
   display: 'flex',
   alignItems: 'center',
-  padding: '1rem 0.75rem',
-  margin: '-0.75rem -0.75rem 0',
+  py: 2,
+  px: 1.5,
+  mt: -1.5,
+  mx: -1.5,
+  mb: 0,
   background: 'inherit',
 };

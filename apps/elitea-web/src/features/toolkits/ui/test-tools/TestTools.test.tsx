@@ -184,7 +184,7 @@ describe('TestTools', () => {
   it('chatBodyContainerSx restores the baseline ChatBodyContainer card chrome', () => {
     const bodyStyles = (chatBodyContainerSx as (theme: Theme) => Record<string, unknown>)(theme);
     expect(bodyStyles['borderRadius']).toBe(theme.vars.shape.radiusLg);
-    expect(bodyStyles['border']).toBe(`.0625rem solid ${theme.vars.palette.border.lines}`);
+    expect(bodyStyles['border']).toBe(`.0625rem solid ${theme.vars.palette.role.border}`);
     expect(bodyStyles['background']).toBe(theme.vars.palette.background.eliteaDefault);
     expect(bodyStyles['boxSizing']).toBe('border-box');
     expect(bodyStyles['position']).toBe('relative');

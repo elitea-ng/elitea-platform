@@ -25,11 +25,10 @@
  * unmatched-node-colour fallback are both raw hex literals
  * (`'#666666'`/icon default). This repo's `no-raw-color` fence (R-T1) bans
  * hex literals outside `shared/brand/tokens/` entirely — `getNodeColor`'s
- * final fallback is `theme.vars.palette.text.secondary` (the same neutral
- * token `getNodeIconByType` already uses for its own icon colour) instead
- * of the baseline's bare `'#666666'`. Visually equivalent (both are the
- * app's neutral/secondary gray), sourced from the token system rather than
- * a duplicated literal.
+ * final fallback is `theme.vars.palette.role.text` (the token
+ * `getNodeIconByType` already uses for its own icon colour) instead of the
+ * baseline's bare `'#666666'`. This is the strong text colour, not a grey.
+ * No node gets it while the theme has `nodeColors.custom`.
  */
 import LanguageIcon from '@mui/icons-material/Language';
 import RepeatIcon from '@mui/icons-material/Repeat';
@@ -67,7 +66,7 @@ const DEPRECATED_NODE_TYPES: ReadonlySet<string> = new Set([
 
 export const getNodeColor = (nodeType: string, theme: Theme | undefined): string => {
   const nodeColors = theme?.vars.palette.nodeColors as Record<string, string> | undefined;
-  return nodeColors?.[nodeType] ?? nodeColors?.['custom'] ?? theme?.vars.palette.text.secondary ?? '';
+  return nodeColors?.[nodeType] ?? nodeColors?.['custom'] ?? theme?.vars.palette.role.text ?? '';
 };
 
 export const isDeprecatedNodeType = (type: string): boolean => DEPRECATED_NODE_TYPES.has(type);
@@ -102,7 +101,7 @@ const ICON_BY_NODE_TYPE: Readonly<Record<string, ComponentType<IconProps>>> = {
 };
 
 export const getNodeIconByType = (type: string, theme: Theme, specifiedColor?: string): ReactElement => {
-  const iconColor = specifiedColor ?? theme.vars.palette.text.secondary;
+  const iconColor = specifiedColor ?? theme.vars.palette.role.text;
   const style: CSSProperties = { fontSize: theme.typography.bodyMedium.fontSize, color: iconColor };
   const Icon = ICON_BY_NODE_TYPE[type] ?? JsonIcon;
   return <Icon style={style} fill={iconColor} />;

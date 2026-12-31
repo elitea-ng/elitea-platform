@@ -139,6 +139,7 @@ var (
 	upgradeParts = []string{"store", "mode", "surveyor", "fence", "db", "drain", "converter", "stored", "settings", "check", "opener"}
 	returnParts  = []string{"store", "fence", "db", "drain"}
 	openParts    = []string{"store", "opener", "drain"}
+	startParts   = []string{"store", "opener"}
 	cleanParts   = []string{"store", "cleaner"}
 )
 

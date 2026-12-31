@@ -63,7 +63,11 @@ export const UsageDailyEntry = zod.object({
       "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a request whose provider reports none, and for a request billed before shared migration 0225.\n",
     ),
   total_tokens: zod.int(),
-  api_requests: zod.int(),
+  api_requests: zod
+    .int()
+    .describe(
+      "Billed requests, model calls and metered tool operations together.",
+    ),
 });
 
 export type UsageDailyEntry = zod.input<typeof UsageDailyEntry>;

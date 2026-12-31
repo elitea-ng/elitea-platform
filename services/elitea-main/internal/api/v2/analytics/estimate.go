@@ -157,6 +157,97 @@ func totalCostExpr() string {
 // pricedPredicate is true for a row the catalogue prices on either side.
 const pricedPredicate = `(in_rate IS NOT NULL OR out_rate IS NOT NULL)`
 
+// Metered tool operations (#4965).
+//
+// A web search, a page read or browser time is billed by its own provider and
+// written to the request log as one settlement row (shared migration 0174:
+// operation 'tool', units, unit, cost_usd). The Usage page reads the ledger and
+// counts it, so this page counts it too, or one day shows two totals.
+//
+// A tool row is never a model call and never has tokens. It adds to the money
+// at the cost the gateway billed (never tokens times a rate), and to its own
+// operation count. Every model figure leaves it out with `NOT is_tool`.
+
+// requestLogWindowFor is requestLogWindow, plus the tool settlements when the
+// log has the metered columns.
+func requestLogWindowFor(metered bool) string {
+	if !metered {
+		return requestLogWindow
+	}
+	return ` WHERE l.project_id = $1 AND l.occurred_at >= $2 AND l.occurred_at < $3` +
+		` AND (l.route IN (` + analytics.InferenceRouteSQLList + `) OR l.operation = 'tool')` +
+		` AND l.` + analytics.CompletedStatusSQL
+}
+
+// toolColumns are the two columns every statement over the tool-aware window
+// selects: whether the row is a tool settlement, and what it cost.
+func toolColumns(metered bool) string {
+	if !metered {
+		return `false AS is_tool, NULL::numeric AS tool_cost`
+	}
+	return `(l.operation = 'tool') AS is_tool, l.cost_usd AS tool_cost`
+}
+
+// rateColumnsFor is rateColumns with no rate on a tool row: a tool row has no
+// tokens, and whatever a model of the same name costs is not its price.
+func rateColumnsFor(pricesPresent, metered bool) string {
+	if !pricesPresent || !metered {
+		return rateColumns(pricesPresent)
+	}
+	return `CASE WHEN l.operation = 'tool' THEN NULL ELSE m.input_cost_per_1m_tokens END AS in_rate,` +
+		` CASE WHEN l.operation = 'tool' THEN NULL ELSE m.output_cost_per_1m_tokens END AS out_rate`
+}
+
+// The aggregates over a tool-aware window. Model figures read the rows that
+// are not tool rows; the tool figures read the ones that are.
+const (
+	modelCallsExpr    = `count(*) FILTER (WHERE NOT is_tool)::bigint`
+	modelPromptExpr   = `coalesce(sum(prompt_tokens) FILTER (WHERE NOT is_tool), 0)::bigint`
+	modelCompleteExpr = `coalesce(sum(completion_tokens) FILTER (WHERE NOT is_tool), 0)::bigint`
+	modelPricedExpr   = `bool_or(NOT is_tool AND ` + pricedPredicate + `)`
+	toolCallsExpr     = `count(*) FILTER (WHERE is_tool)::bigint`
+)
+
+// toolCostNumeric is the tool spend of a group, in NUMERIC.
+func toolCostNumeric() string {
+	return fmt.Sprintf("round(coalesce(sum(tool_cost) FILTER (WHERE is_tool), 0), %d)", estimateCostScale)
+}
+
+// toolCostExpr is toolCostNumeric as the text the response publishes.
+func toolCostExpr() string { return toolCostNumeric() + "::text" }
+
+// totalWithToolsExpr adds the model side and the tool side in NUMERIC, so the
+// addition happens in PostgreSQL and never in Go.
+func totalWithToolsExpr() string {
+	return "(" + costNumeric("prompt_tokens", "in_rate") +
+		" + " + costNumeric("completion_tokens", "out_rate") +
+		" + " + toolCostNumeric() + ")::text"
+}
+
+// scanCostsWithTools publishes the model money only when a price produced it,
+// and the total also when tool operations did.
+func scanCostsWithTools(modelPriced bool, toolCalls int64, in, out, total string) (*json.Number, *json.Number, *json.Number) {
+	var inCost, outCost, totalCost *json.Number
+	if modelPriced {
+		i, o := json.Number(in), json.Number(out)
+		inCost, outCost = &i, &o
+	}
+	if modelPriced || toolCalls > 0 {
+		t := json.Number(total)
+		totalCost = &t
+	}
+	return inCost, outCost, totalCost
+}
+
+// scanToolCost is the tool spend of a group, absent when it had none.
+func scanToolCost(toolCalls int64, cost string) *json.Number {
+	if toolCalls == 0 {
+		return nil
+	}
+	value := json.Number(cost)
+	return &value
+}
+
 // estimateTotals is the window roll-up. Tokens are recorded; money is derived.
 type estimateTotals struct {
 	Calls            int64 `json:"calls"`
@@ -164,10 +255,16 @@ type estimateTotals struct {
 	CompletionTokens int64 `json:"completion_tokens"`
 	TotalTokens      int64 `json:"total_tokens"`
 	// The three money fields are pointers so they disappear from the JSON when
-	// no price produced them. See the header.
+	// no price produced them. See the header. TotalCost is the model cost plus
+	// ToolCost; InputCost and OutputCost are the model's alone.
 	InputCost  *json.Number `json:"input_cost,omitempty"`
 	OutputCost *json.Number `json:"output_cost,omitempty"`
 	TotalCost  *json.Number `json:"total_cost,omitempty"`
+	// ToolCalls and ToolCost are the metered tool operations of the
+	// window (web search, page reads, browser time) and what the providers
+	// billed for them. They are not model calls and not tokens.
+	ToolCalls int64        `json:"tool_calls"`
+	ToolCost  *json.Number `json:"tool_cost,omitempty"`
 }
 
 // estimateModelRow is one (provider, model) in the window.
@@ -200,6 +297,8 @@ type estimateUserRow struct {
 	InputCost        *json.Number `json:"input_cost,omitempty"`
 	OutputCost       *json.Number `json:"output_cost,omitempty"`
 	TotalCost        *json.Number `json:"total_cost,omitempty"`
+	ToolCalls        int64        `json:"tool_calls"`
+	ToolCost         *json.Number `json:"tool_cost,omitempty"`
 }
 
 // estimateDailyRow is one UTC day in the window. Days with no call are absent,
@@ -213,6 +312,8 @@ type estimateDailyRow struct {
 	InputCost        *json.Number `json:"input_cost,omitempty"`
 	OutputCost       *json.Number `json:"output_cost,omitempty"`
 	TotalCost        *json.Number `json:"total_cost,omitempty"`
+	ToolCalls        int64        `json:"tool_calls"`
+	ToolCost         *json.Number `json:"tool_cost,omitempty"`
 }
 
 // costEstimate is the whole block, published under `estimate`.
@@ -239,6 +340,17 @@ type costEstimate struct {
 	Daily            []estimateDailyRow `json:"daily"`
 	ByModelTruncated bool               `json:"by_model_truncated"`
 	ByUserTruncated  bool               `json:"by_user_truncated"`
+
+	// ToolCostAvailable is true when the request log records metered tool
+	// operations at all (shared migration 0174). It says nothing about
+	// whether the window holds any: see Totals.ToolCalls.
+	ToolCostAvailable bool `json:"tool_cost_available"`
+	// ByToolOperation is the tool spend per provider and operation, with the
+	// units each was billed in.
+	ByToolOperation          []estimateToolOperationRow `json:"by_tool_operation,omitempty"`
+	ByToolOperationTruncated bool                       `json:"by_tool_operation_truncated"`
+	// metered is the probe result the statements read; it is not published.
+	metered bool
 
 	// AgentDimensionAvailable is true when this deployment can correlate a
 	// request to an agent at all — the same capability GetAgentAnalytics
@@ -287,6 +399,22 @@ type costEstimate struct {
 	Evaluation *estimateEvaluation `json:"evaluation,omitempty"`
 }
 
+// estimateToolOperationRows caps ByToolOperation. The rows are one per
+// provider and operation, a short list, and the cut is reported anyway.
+const estimateToolOperationRows = 100
+
+// estimateToolOperationRow is one (provider, operation, unit) of the window.
+type estimateToolOperationRow struct {
+	Provider   string `json:"provider"`
+	Operation  string `json:"operation"`
+	Unit       string `json:"unit"`
+	Operations int64  `json:"operations"`
+	// Units is the sum of the billed units, in Unit.
+	Units int64 `json:"units"`
+	// Cost is what the provider billed, in USD.
+	Cost json.Number `json:"cost"`
+}
+
 // estimateAgentRows and estimateToolRows cap ByAgent and ByTool, in the same
 // order as estimateModelRows and for the same reason (agentRowsLimit /
 // toolRowsLimit, internal/infra/db/repos/analytics.go): the rows are one per
@@ -311,6 +439,8 @@ type estimateAgentRow struct {
 	InputCost        *json.Number            `json:"input_cost,omitempty"`
 	OutputCost       *json.Number            `json:"output_cost,omitempty"`
 	TotalCost        *json.Number            `json:"total_cost,omitempty"`
+	ToolCalls        int64                   `json:"tool_calls"`
+	ToolCost         *json.Number            `json:"tool_cost,omitempty"`
 }
 
 // estimateToolRow is one (toolkit, tool) in the window.
@@ -376,10 +506,17 @@ func buildEstimate(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID
 		return nil, err
 	}
 
+	metered, err := requestLogMeteredColumns(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+
 	estimate := &costEstimate{
 		TokenDimensionAvailable: true,
 		CacheDimensionAvailable: false,
 		Currency:                currency,
+		ToolCostAvailable:       metered,
+		metered:                 metered,
 	}
 	if err := estimateWindowTotals(ctx, tx, estimate, pricesPresent, projectID, from, to); err != nil {
 		return nil, err
@@ -388,7 +525,10 @@ func buildEstimate(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID
 	// catalogue at all: there is no money to report. Deciding it from the
 	// COUNT rather than from the table's existence is what makes an empty
 	// catalogue honest instead of free.
-	estimate.CostDimensionAvailable = estimate.PricedCalls > 0
+	//
+	// Tool operations are billed, never priced from a catalogue, so a window
+	// with only tool operations has money too.
+	estimate.CostDimensionAvailable = estimate.PricedCalls > 0 || estimate.Totals.ToolCalls > 0
 	priced := estimate.CostDimensionAvailable
 
 	if err := estimateByModel(ctx, tx, estimate, pricesPresent, priced, projectID, from, to); err != nil {
@@ -406,6 +546,9 @@ func buildEstimate(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID
 	if err := estimateByTool(ctx, tx, estimate, pricesPresent, priced, projectID, from, to); err != nil {
 		return nil, err
 	}
+	if err := estimateByToolOperation(ctx, tx, estimate, projectID, from, to); err != nil {
+		return nil, err
+	}
 	if err := buildEstimateEvaluation(ctx, tx, estimate, pricesPresent, priced, projectID, from, to); err != nil {
 		return nil, err
 	}
@@ -414,6 +557,11 @@ func buildEstimate(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID
 		// they carry. It is zero by construction here, and a published zero is
 		// the fabricated figure this package refuses to print.
 		estimate.Totals.InputCost, estimate.Totals.OutputCost, estimate.Totals.TotalCost = nil, nil, nil
+	}
+	if estimate.PricedCalls == 0 {
+		// Tool operations alone: the total is the tool spend, and there is no
+		// model input or output money to publish.
+		estimate.Totals.InputCost, estimate.Totals.OutputCost = nil, nil
 	}
 	return estimate, nil
 }
@@ -449,27 +597,31 @@ func scanCosts(priced bool, in, out, total string) (*json.Number, *json.Number, 
 func estimateWindowTotals(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 	pricesPresent bool, projectID objectids.ProjectID, from, to time.Time,
 ) error {
+	metered := estimate.metered
 	query := `
 WITH calls AS (
-  SELECT l.prompt_tokens, l.completion_tokens, ` + rateColumns(pricesPresent) +
-		sourceClause(pricesPresent) + requestLogWindow + `
+  SELECT l.prompt_tokens, l.completion_tokens, ` + rateColumnsFor(pricesPresent, metered) + `, ` + toolColumns(metered) +
+		sourceClause(pricesPresent) + requestLogWindowFor(metered) + `
 )
-SELECT count(*)::bigint,
-       coalesce(sum(prompt_tokens), 0)::bigint,
-       coalesce(sum(completion_tokens), 0)::bigint,
-       count(*) FILTER (WHERE ` + pricedPredicate + `)::bigint,
+SELECT ` + modelCallsExpr + `,
+       ` + modelPromptExpr + `,
+       ` + modelCompleteExpr + `,
+       count(*) FILTER (WHERE NOT is_tool AND ` + pricedPredicate + `)::bigint,
        ` + costExpr("prompt_tokens", "in_rate") + `,
        ` + costExpr("completion_tokens", "out_rate") + `,
-       ` + totalCostExpr() + `
+       ` + totalWithToolsExpr() + `,
+       ` + toolCallsExpr + `,
+       ` + toolCostExpr() + `
 FROM calls`
 
-	var inCost, outCost, totalCost string
+	var inCost, outCost, totalCost, toolCost string
 	if err := tx.QueryRow(ctx, query, projectID, from, to).Scan(
 		&estimate.Totals.Calls,
 		&estimate.Totals.PromptTokens,
 		&estimate.Totals.CompletionTokens,
 		&estimate.PricedCalls,
 		&inCost, &outCost, &totalCost,
+		&estimate.Totals.ToolCalls, &toolCost,
 	); err != nil {
 		return err
 	}
@@ -477,6 +629,7 @@ FROM calls`
 	estimate.UnpricedCalls = estimate.Totals.Calls - estimate.PricedCalls
 	estimate.Totals.InputCost, estimate.Totals.OutputCost, estimate.Totals.TotalCost =
 		scanCosts(true, inCost, outCost, totalCost)
+	estimate.Totals.ToolCost = scanToolCost(estimate.Totals.ToolCalls, toolCost)
 	return nil
 }
 
@@ -536,17 +689,19 @@ func estimateByUser(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 ) error {
 	query := `
 WITH calls AS (
-  SELECT l.user_id, l.prompt_tokens, l.completion_tokens, ` + rateColumns(pricesPresent) +
-		sourceClause(pricesPresent) + requestLogWindow + ` AND l.user_id IS NOT NULL
+  SELECT l.user_id, l.prompt_tokens, l.completion_tokens, ` + rateColumnsFor(pricesPresent, estimate.metered) + `, ` + toolColumns(estimate.metered) +
+		sourceClause(pricesPresent) + requestLogWindowFor(estimate.metered) + ` AND l.user_id IS NOT NULL
 )
 SELECT user_id,
-       count(*)::bigint,
-       coalesce(sum(prompt_tokens), 0)::bigint,
-       coalesce(sum(completion_tokens), 0)::bigint,
-       bool_or(` + pricedPredicate + `),
+       ` + modelCallsExpr + `,
+       ` + modelPromptExpr + `,
+       ` + modelCompleteExpr + `,
+       ` + modelPricedExpr + `,
        ` + costExpr("prompt_tokens", "in_rate") + `,
        ` + costExpr("completion_tokens", "out_rate") + `,
-       ` + totalCostExpr() + `
+       ` + totalWithToolsExpr() + `,
+       ` + toolCallsExpr + `,
+       ` + toolCostExpr() + `
 FROM calls
 GROUP BY user_id
 ORDER BY count(*) DESC, user_id ASC
@@ -562,14 +717,15 @@ LIMIT $4`
 	ids := make([]objectids.UserID, 0, estimateUserRows)
 	for rows.Next() {
 		var row estimateUserRow
-		var inCost, outCost, totalCost string
+		var inCost, outCost, totalCost, toolCost string
 		if err := rows.Scan(&row.UserID, &row.Calls,
 			&row.PromptTokens, &row.CompletionTokens, &row.Priced,
-			&inCost, &outCost, &totalCost); err != nil {
+			&inCost, &outCost, &totalCost, &row.ToolCalls, &toolCost); err != nil {
 			return err
 		}
 		row.TotalTokens = row.PromptTokens + row.CompletionTokens
-		row.InputCost, row.OutputCost, row.TotalCost = scanCosts(priced && row.Priced, inCost, outCost, totalCost)
+		row.InputCost, row.OutputCost, row.TotalCost = scanCostsWithTools(priced && row.Priced, row.ToolCalls, inCost, outCost, totalCost)
+		row.ToolCost = scanToolCost(row.ToolCalls, toolCost)
 		out = append(out, row)
 		ids = append(ids, row.UserID)
 	}
@@ -636,16 +792,18 @@ func estimateDaily(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
 ) error {
 	query := `
 WITH calls AS (
-  SELECT l.occurred_at, l.prompt_tokens, l.completion_tokens, ` + rateColumns(pricesPresent) +
-		sourceClause(pricesPresent) + requestLogWindow + `
+  SELECT l.occurred_at, l.prompt_tokens, l.completion_tokens, ` + rateColumnsFor(pricesPresent, estimate.metered) + `, ` + toolColumns(estimate.metered) +
+		sourceClause(pricesPresent) + requestLogWindowFor(estimate.metered) + `
 )
 SELECT to_char(date_trunc('day', occurred_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD'),
-       count(*)::bigint,
-       coalesce(sum(prompt_tokens), 0)::bigint,
-       coalesce(sum(completion_tokens), 0)::bigint,
+       ` + modelCallsExpr + `,
+       ` + modelPromptExpr + `,
+       ` + modelCompleteExpr + `,
        ` + costExpr("prompt_tokens", "in_rate") + `,
        ` + costExpr("completion_tokens", "out_rate") + `,
-       ` + totalCostExpr() + `
+       ` + totalWithToolsExpr() + `,
+       ` + toolCallsExpr + `,
+       ` + toolCostExpr() + `
 FROM calls
 GROUP BY 1
 ORDER BY 1`
@@ -659,20 +817,87 @@ ORDER BY 1`
 	out := make([]estimateDailyRow, 0)
 	for rows.Next() {
 		var row estimateDailyRow
-		var inCost, outCost, totalCost string
+		var inCost, outCost, totalCost, toolCost string
 		if err := rows.Scan(&row.Date, &row.Calls,
 			&row.PromptTokens, &row.CompletionTokens,
-			&inCost, &outCost, &totalCost); err != nil {
+			&inCost, &outCost, &totalCost, &row.ToolCalls, &toolCost); err != nil {
 			return err
 		}
 		row.TotalTokens = row.PromptTokens + row.CompletionTokens
-		row.InputCost, row.OutputCost, row.TotalCost = scanCosts(priced, inCost, outCost, totalCost)
+		row.InputCost, row.OutputCost, row.TotalCost = scanCostsWithTools(
+			priced && estimate.PricedCalls > 0, row.ToolCalls, inCost, outCost, totalCost)
+		row.ToolCost = scanToolCost(row.ToolCalls, toolCost)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	estimate.Daily = out
+	return nil
+}
+
+// requestLogMeteredColumns reports whether the request log has the columns
+// shared migration 0174 adds for metered tool operations. Probed before any
+// statement that names them, for the reason requestLogExecutionIDColumn gives.
+func requestLogMeteredColumns(ctx context.Context, tx pgx.Tx) (bool, error) {
+	const query = `
+SELECT count(*) = 4
+FROM information_schema.columns
+WHERE table_schema = 'gateway'
+  AND table_name = 'llm_request_logs'
+  AND column_name IN ('operation', 'units', 'unit', 'cost_usd')`
+	var present bool
+	if err := tx.QueryRow(ctx, query).Scan(&present); err != nil {
+		return false, err
+	}
+	return present, nil
+}
+
+// estimateByToolOperation is the tool spend per provider and operation, with
+// the units billed. It reads the settlement rows themselves, so its money is
+// what the providers billed and adds up to Totals.ToolCost (until the row cap).
+func estimateByToolOperation(ctx context.Context, tx pgx.Tx, estimate *costEstimate,
+	projectID objectids.ProjectID, from, to time.Time,
+) error {
+	if !estimate.metered {
+		return nil
+	}
+	query := `
+SELECT l.provider, l.model, coalesce(l.unit, ''),
+       count(*)::bigint,
+       coalesce(sum(l.units), 0)::bigint,
+       round(coalesce(sum(l.cost_usd), 0), ` + strconv.Itoa(estimateCostScale) + `)::text
+FROM gateway.llm_request_logs AS l
+WHERE l.project_id = $1 AND l.occurred_at >= $2 AND l.occurred_at < $3
+  AND l.operation = 'tool' AND l.` + analytics.CompletedStatusSQL + `
+GROUP BY l.provider, l.model, coalesce(l.unit, '')
+ORDER BY sum(l.cost_usd) DESC NULLS LAST, count(*) DESC, l.provider ASC, l.model ASC
+LIMIT $4`
+
+	rows, err := tx.Query(ctx, query, projectID, from, to, estimateToolOperationRows+1)
+	if err != nil {
+		return fmt.Errorf("analytics: estimate by tool operation: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]estimateToolOperationRow, 0)
+	for rows.Next() {
+		var row estimateToolOperationRow
+		var cost string
+		if err := rows.Scan(&row.Provider, &row.Operation, &row.Unit, &row.Operations, &row.Units, &cost); err != nil {
+			return err
+		}
+		row.Cost = json.Number(cost)
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(out) > estimateToolOperationRows {
+		estimate.ByToolOperation, estimate.ByToolOperationTruncated = out[:estimateToolOperationRows], true
+		return nil
+	}
+	estimate.ByToolOperation = out
 	return nil
 }
 
@@ -816,8 +1041,8 @@ LEFT JOIN ` + schema + `.applications AS app
 
 	query := `
 WITH calls AS (
-  SELECT l.execution_id, l.prompt_tokens, l.completion_tokens, ` + rateColumns(pricesPresent) +
-		sourceClause(pricesPresent) + requestLogWindow + `
+  SELECT l.execution_id, l.prompt_tokens, l.completion_tokens, ` + rateColumnsFor(pricesPresent, estimate.metered) + `, ` + toolColumns(estimate.metered) +
+		sourceClause(pricesPresent) + requestLogWindowFor(estimate.metered) + `
     AND l.execution_id IS NOT NULL
     AND EXISTS (
         SELECT 1 FROM elitea_runtime.execution_jobs AS j
@@ -839,13 +1064,15 @@ WITH calls AS (
 )
 SELECT agent.application_id,
        ` + nameSelect + `,
-       count(*)::bigint,
-       coalesce(sum(calls.prompt_tokens), 0)::bigint,
-       coalesce(sum(calls.completion_tokens), 0)::bigint,
-       bool_or(` + pricedPredicate + `),
+       ` + modelCallsExpr + `,
+       ` + modelPromptExpr + `,
+       ` + modelCompleteExpr + `,
+       ` + modelPricedExpr + `,
        ` + costExpr("prompt_tokens", "in_rate") + `,
        ` + costExpr("completion_tokens", "out_rate") + `,
-       ` + totalCostExpr() + `
+       ` + totalWithToolsExpr() + `,
+       ` + toolCallsExpr + `,
+       ` + toolCostExpr() + `
 FROM calls
 JOIN agent ON agent.execution_id = calls.execution_id` + nameJoin + `
 GROUP BY agent.application_id` + nameGroup + `
@@ -862,15 +1089,16 @@ LIMIT $4`
 	for rows.Next() {
 		var row estimateAgentRow
 		var rowPriced bool
-		var inCost, outCost, totalCost string
+		var inCost, outCost, totalCost, toolCost string
 		if err := rows.Scan(&row.ApplicationID, &row.Name, &row.Calls,
 			&row.PromptTokens, &row.CompletionTokens, &rowPriced,
-			&inCost, &outCost, &totalCost); err != nil {
+			&inCost, &outCost, &totalCost, &row.ToolCalls, &toolCost); err != nil {
 			return err
 		}
 		row.TotalTokens = row.PromptTokens + row.CompletionTokens
 		row.Priced = rowPriced
-		row.InputCost, row.OutputCost, row.TotalCost = scanCosts(priced && rowPriced, inCost, outCost, totalCost)
+		row.InputCost, row.OutputCost, row.TotalCost = scanCostsWithTools(priced && rowPriced, row.ToolCalls, inCost, outCost, totalCost)
+		row.ToolCost = scanToolCost(row.ToolCalls, toolCost)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {

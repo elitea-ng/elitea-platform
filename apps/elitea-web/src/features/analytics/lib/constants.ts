@@ -84,15 +84,15 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
           'Shown as "X of Y" where X is the number of unique active users, and Y is the total number of users in the project during the selected time period. This helps understand what portion of your team is currently active.',
         calculation:
           'X = Count of distinct user IDs with at least one event in the date range. Y = Count of distinct user IDs in the project (all time, no date filter).',
-        source: 'All event types (api, socketio, llm, tool, agent, rpc).',
+        source: 'The model gateway request log and the project member list.',
       },
       {
         name: 'AI ACTIVE',
         description:
           'Number of users who actually used AI capabilities - meaning they triggered at least one LLM call, tool execution, or application interaction. Users who only browsed the interface without using AI features are not counted here.',
         calculation:
-          'Count of distinct user IDs where event_type in ("llm", "tool") or entity_type = "application".',
-        source: 'Events with LLM/tool event types or application entity interactions.',
+          'Count of distinct users with at least one completed model call in the date range.',
+        source: 'The model gateway request log.',
       },
       {
         name: 'Adoption Rate',
@@ -104,14 +104,14 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
       {
         name: 'LLM CALLS',
         description:
-          'Total number of Large Language Model invocations. Every time the system sends a prompt to an AI model (Claude, GPT, Gemini, etc.) and gets a response, it counts as one LLM call.',
-        calculation: 'Count of events where event_type = "llm".',
-        source: 'Captured when the SDK calls ChatAnthropic, ChatOpenAI, ChatBedrock, etc.',
+          'Total number of completed model calls. Every time the platform sends a prompt to an AI model and gets an answer, it counts as one LLM call. A refused or failed call is not counted. Tool operations such as a web search or a page read are not model calls and are not counted here.',
+        calculation: 'Count of requests the model gateway answered on a model route with a status below 400.',
+        source: 'The model gateway request log.',
       },
       {
         name: 'COST',
         description:
-          'Billed spend from the budget accumulator, which records money per billing period (a calendar month), not per day. The tile shows every billing period that overlaps the selected range and names those dates under the figure, so under Today it is the month to date, not today\'s spend. Per-day and per-model cost estimates are on the Costs tab.',
+          'Billed spend from the budget accumulator, which records money per billing period (a calendar month), not per day. The tile shows every billing period that overlaps the selected range and names those dates under the figure, so under Today it is the month to date, not today\'s spend. It includes the fees of tools that bill per use, such as web search and page reads. Per-day and per-model cost estimates are on the Costs tab, where the total is the model estimate plus the tool fees as billed.',
         calculation: 'Sum of project-scope accumulator rows whose billing period overlaps the date range.',
         source: 'The LLM gateway\'s budget write-back.',
       },
@@ -119,8 +119,8 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
         name: 'TOOL RUNS',
         description:
           'Total number of tool executions. When an AI agent uses a tool (e.g. web search, Slack message, Jira query, database lookup), each execution is counted as one tool run.',
-        calculation: 'Count of events where event_type = "tool".',
-        source: 'Captured when the SDK executes any tool via LangChain tool calling.',
+        calculation: 'Count of tool executions recorded in the date range.',
+        source: 'The recorded tool calls.',
       },
       {
         name: 'CHAT MSG',
@@ -231,21 +231,21 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
           'Dual-line area chart showing total requests (blue) and errors (red) per day. The error line at the bottom helps visualize the error volume in context of total traffic. Spikes in the red line indicate potential issues.',
       },
       {
-        name: 'Health by Event Type Table',
+        name: 'Health by Model Table',
         description:
-          'Breaks down reliability metrics per event type. For each type shows: total events, error count, error rate percentage, and average latency. Use this to identify which parts of the system are experiencing issues.',
+          'Breaks down reliability metrics per model or tool operation. For each row shows: requests, error count, error rate percentage, and average latency. A tool operation counts as one request, on its settlement; a refused tool call counts as an error. Use this to identify which parts of the system are experiencing issues.',
       },
       {
         name: 'Error Rate',
         description:
-          'Percentage of events that resulted in an error, calculated per event type. An error is flagged when the system detects a failed response (HTTP 5xx, exception, timeout, etc.).',
-        calculation: 'Errors / Total x 100% for each event type.',
+          'Percentage of requests that ended with an error, calculated per model or tool operation. A request is an error when the gateway answered with status 400 or higher: a refusal, a limit, a bad request or a provider failure.',
+        calculation: 'Errors / Total x 100% for each row.',
       },
       {
         name: 'Avg Latency',
         description:
-          'Average time it took to complete an operation, measured in milliseconds or seconds. High latency on LLM calls is expected (model inference), but high latency on API or RPC calls may indicate performance issues.',
-        calculation: 'Average of duration_ms across all events of that type.',
+          'Average time it took to complete a request, measured in milliseconds or seconds. High latency on LLM calls is expected (model inference). For a tool operation it is the time of the provider call as the worker measured it; an operation from a worker that does not report it shows the gateway\'s own, much shorter, time.',
+        calculation: 'Average of duration_ms across all requests of that row.',
       },
     ],
   },
@@ -253,9 +253,9 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     title: 'General Concepts',
     metrics: [
       {
-        name: 'Event Types',
+        name: 'Model Calls and Tool Operations',
         description:
-          'Every action on the platform is recorded as an event with a type:\n- api: HTTP API calls (REST endpoints, UI actions)\n- socketio: WebSocket events (chat, real-time features)\n- llm: AI model calls (Claude, GPT, Gemini, etc.)\n- tool: Tool executions (Slack, Jira, search, etc.)\n- agent: Agent workflow runs\n- rpc: Internal service-to-service calls',
+          'Two kinds of request are metered through the model gateway:\n- model calls: a prompt sent to a model, priced by tokens\n- tool operations: a web search, a page read (crawl and map are billed as page reads), a host lookup or cloud browser time, billed per unit by the tool provider\nA refused call costs nothing. A search that is retried can be charged twice, once for each attempt that reaches the provider.',
       },
       {
         name: 'Date Range',

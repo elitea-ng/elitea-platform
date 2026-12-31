@@ -110,6 +110,15 @@ describe('NodeCardView', () => {
     expect(screen.getByTestId('error-output-handle')).toBeInTheDocument();
   });
 
+  it('draws the mark of a failed run only when a caller passes hasRunError', () => {
+    const card = { id: 'LLM_1', name: 'Planner', type: PipelineNodeTypes.LLM };
+    const { unmount } = renderWithTheme(<NodeCardView {...card} />);
+    expect(screen.queryByTestId('pipeline-node-v2-status-error')).not.toBeInTheDocument();
+    unmount();
+    renderWithTheme(<NodeCardView {...card} hasRunError />);
+    expect(screen.getByTestId('pipeline-node-v2-status-error')).toBeInTheDocument();
+  });
+
   it('collapses summary in mini-card mode when zoom < 0.6', () => {
     renderWithTheme(
       <NodeCardView

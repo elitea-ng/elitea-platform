@@ -36,9 +36,9 @@ export interface PipelineScheduleModalProps {
 }
 
 const contentWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.75rem' };
-const cronWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '0.5rem' };
-const descriptionContainerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '0.25rem', gap: '0.25rem' };
-const cronDescriptionSx: SxProps<Theme> = { color: 'text.secondary', textAlign: 'center' };
+const cronWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 1 };
+const descriptionContainerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: 0.5, gap: 0.5 };
+const cronDescriptionSx: SxProps<Theme> = { color: 'role.text', textAlign: 'center' };
 
 /**
  * Apply: with no change of target, the save the dialog always made (and it
@@ -125,7 +125,7 @@ export function PipelineScheduleModal(props: PipelineScheduleModalProps): ReactN
           <Box sx={cronWrapperSx}>
             <Typography
               variant="headingSmall"
-              color={parsed.ok ? 'text.secondary' : 'error'}
+              color={parsed.ok ? undefined : 'error'}
             >
               {/* Default mode leaves this blank because `CronField` already renders its
                   own internal preview (`CronField.tsx`'s own `describeCronState` call);

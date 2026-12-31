@@ -476,7 +476,7 @@ updates:
       - dependency-name: adk-anthropic
         versions: [">= 3.0.0"]
       # The desktop host links the vendored agent-desktop adapters, which
-      # depend on `windows` 0.62.2 (Windows) and `zbus =5.19.0` (Linux); one
+      # depend on `windows` 0.62.2 (Windows) and `zbus =5.19.2` (Linux); one
       # version of each in the tree. windows 0.101 / zbus 6 move with a
       # re-vendor of agent-desktop (libs/rust/vendor/README.md). Lift then.
       - dependency-name: windows

@@ -331,4 +331,41 @@ describe('AnalyticsCosts', () => {
 
     expect((await findByText('PRICED CALLS')).parentElement).toHaveTextContent('2 / 3');
   });
+  // A day with model calls and searches: the tool fees are on their own tile,
+  // part of the total, in the per-user money, and listed per provider and
+  // operation with the units billed. Without tool operations none of it shows.
+  it('shows the tool fees on their own tile and per provider and operation', async () => {
+    serveEstimate({
+      ...PRICED,
+      totals: { ...PRICED.totals, total_cost: 0.25, tool_calls: 3, tool_cost: 0.12 },
+      by_user: PRICED.by_user.map((user) => ({ ...user, total_cost: 0.25, tool_calls: 3, tool_cost: 0.12 })),
+      by_tool_operation: [
+        { provider: 'tavily', operation: 'web_search', unit: 'credit', operations: 2, units: 2, cost: 0.016 },
+        { provider: 'firecrawl', operation: 'web_fetch', unit: 'page', operations: 1, units: 3, cost: 0.104 },
+      ],
+      by_tool_operation_truncated: false,
+      tool_cost_available: true,
+    });
+    const { findByText, getByText, getAllByText } = renderTab();
+
+    expect((await findByText('TOOL FEES')).parentElement).toHaveTextContent('$0.12');
+    expect(getByText('TOTAL COST').parentElement).toHaveTextContent('$0.25');
+    expect(getByText('Tool Fees by Provider and Operation')).toBeVisible();
+    expect(getByText('web_search')).toBeVisible();
+    expect(getByText('3 page')).toBeVisible();
+    // The user and agent tables gain their tool fees column; the model and
+    // tool tables, which have no tool fees to show, do not.
+    expect(getAllByText('Tool Fees')).toHaveLength(2);
+    expect(getByText(/Crawl and map are billed as page reads/)).toBeVisible();
+  });
+
+  it('shows no tool fees tile, notice or table when the window had no tool operation', async () => {
+    serveEstimate({ ...PRICED, tool_cost_available: true, by_tool_operation: [] });
+    const { findByText, queryByText } = renderTab();
+
+    await findByText('TOTAL COST');
+    expect(queryByText('TOOL FEES')).not.toBeInTheDocument();
+    expect(queryByText('Tool Fees by Provider and Operation')).not.toBeInTheDocument();
+    expect(queryByText(/Crawl and map are billed as page reads/)).not.toBeInTheDocument();
+  });
 });

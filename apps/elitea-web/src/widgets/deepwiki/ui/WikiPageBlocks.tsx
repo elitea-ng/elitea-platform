@@ -14,6 +14,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { parseWikiDocument } from '@/entities/wiki';
 import { Markdown, type MarkdownHeadingAnchors } from '@/shared/ui/Markdown';
+import { toneInk, toneSoftFill } from '@/shared/ui/status-chip';
 
 import { partsToMarkdown, type CitationSource } from '../lib/citationMarkup';
 import { WikiCitationChip } from './WikiCitationChip';
@@ -21,7 +22,7 @@ import { WikiCitationChip } from './WikiCitationChip';
 type WikiDocument = ReturnType<typeof parseWikiDocument>;
 type Block = WikiDocument['blocks'][number];
 
-/** The inline chip of `citationMarkup` (a `<cite>`): the status chip's measures, in theme roles. */
+/** The inline chip of `citationMarkup` (a `<cite>`): the plate of a status chip, neutral, and in the info tone when it links. */
 const citationSx = (theme: Theme) => ({
   '& cite': {
     ...theme.typography.labelSmall,
@@ -33,16 +34,13 @@ const citationSx = (theme: Theme) => ({
     verticalAlign: 'middle',
     fontStyle: 'normal',
     paddingInline: theme.spacing(1),
-    borderWidth: '0.0625rem',
-    borderStyle: 'solid',
-    borderColor: theme.vars.palette.role.border,
-    borderRadius: theme.vars.shape.radiusLg,
-    background: theme.vars.palette.role.bg,
-    color: theme.vars.palette.role.textMuted,
+    borderRadius: theme.vars.shape.radiusSm,
+    background: toneSoftFill(theme, 'neutral'),
+    color: toneInk(theme, 'neutral'),
   },
-  '& a:has(> cite)': { textDecoration: 'none', borderRadius: theme.vars.shape.radiusLg },
-  '& a > cite': { color: theme.vars.palette.role.signal },
-  '& a:hover > cite': { borderColor: theme.vars.palette.role.signal },
+  '& a:has(> cite)': { textDecoration: 'none', borderRadius: theme.vars.shape.radiusSm },
+  '& a > cite': { background: toneSoftFill(theme, 'info'), color: toneInk(theme, 'info') },
+  '& a:hover > cite': { textDecoration: 'underline' },
   '& a:has(> cite):focus-visible': {
     outline: `0.125rem solid ${theme.vars.palette.focus.ring}`,
     outlineOffset: '0.0625rem',

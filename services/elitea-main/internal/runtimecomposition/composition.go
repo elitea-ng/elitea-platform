@@ -1215,6 +1215,10 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if targetErr != nil {
 			return nil, fmt.Errorf("construct current agent start service: %w", targetErr)
 		}
+		// A full capability answers a start before it loads anything.
+		if agentJobs != nil {
+			agentStart.WithCapacityGate(agentJobs)
+		}
 		// Persistent, cross-conversation personal memory (#870). WithMemories
 		// is a post-construction setter — see its own comment — precisely so
 		// this one line is the whole diff needed here, with none of the six
@@ -1343,7 +1347,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if err != nil {
 			return nil, err
 		}
-		agentPublisher, err = agentexecutionapp.NewOutboxPublisher(
+		agentOutbox, err := agentexecutionapp.NewOutboxPublisher(
 			agentJobs,
 			agentDispatcher,
 			executionapp.OutboxPublisherConfig{
@@ -1359,6 +1363,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if err != nil {
 			return nil, err
 		}
+		// An admission that commits a job wakes this process's publisher, so
+		// the command leaves at once; the 250 ms poll stays as the backstop
+		// (and the only path on another replica).
+		agentJobs.SetPublishWake(agentOutbox.Wake)
+		agentPublisher = agentOutbox
 
 		toolkitRows, toolkitErr := repos.NewCurrentToolkitsRepository(dependencies.AdmissionPool)
 		if toolkitErr != nil {
@@ -3037,6 +3046,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if dependencies.DelegationAssertions != nil {
 		controlServer.WithDelegationAssertions(dependencies.DelegationAssertions)
 	}
+	grpcStreams := config.GRPCStreams.withDefaults()
 	privateServers, err := runtimegrpc.NewPrivateServerSet(runtimegrpc.PrivateServerConfig{
 		ControlAddress:                  config.ControlAddress,
 		OutputAddress:                   config.OutputAddress,
@@ -3049,9 +3059,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		ControlMaxResponseBytes:         maxGRPCResponseBytes,
 		OutputMaxRequestBytes:           maxGRPCRequestBytes,
 		OutputMaxResponseBytes:          maxGRPCResponseBytes,
-		ControlGRPC:                     phaseOneGRPCPolicy(16),
-		OutputGRPC:                      phaseOneGRPCPolicy(4),
-		ContentGRPC:                     contentGRPCPolicy(),
+		ControlGRPC:                     phaseOneGRPCPolicy(grpcStreams.Control),
+		OutputGRPC:                      phaseOneGRPCPolicy(grpcStreams.Output),
+		ContentGRPC:                     contentGRPCPolicy(grpcStreams.Content),
 		ShutdownTimeout:                 15 * time.Second,
 	}, runtimegrpc.PrivateServices{
 		Control: controlServer,
@@ -3165,6 +3175,10 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	}, nil
 }
 
+// phaseOneGRPCPolicy bounds the control and output listeners. A connection
+// that reaches its age gets GOAWAY and its running streams finish: a streamed
+// run is long, so a fixed grace would cut it. The listener's shutdown timeout
+// still bounds a stop.
 func phaseOneGRPCPolicy(maxConcurrentStreams uint32) runtimegrpc.GRPCServerPolicy {
 	return runtimegrpc.GRPCServerPolicy{
 		MaxConcurrentStreams:  maxConcurrentStreams,
@@ -3173,16 +3187,16 @@ func phaseOneGRPCPolicy(maxConcurrentStreams uint32) runtimegrpc.GRPCServerPolic
 		KeepaliveTimeout:      10 * time.Second,
 		MaxConnectionIdle:     5 * time.Minute,
 		MaxConnectionAge:      30 * time.Minute,
-		MaxConnectionAgeGrace: 30 * time.Second,
+		MaxConnectionAgeGrace: runtimegrpc.ConnectionAgeGraceUnlimited,
 	}
 }
 
 // contentGRPCPolicy bounds the RuntimeContentService listener. Content calls
 // are short except input and bundle streams, which the per-route slots bound.
-func contentGRPCPolicy() runtimegrpc.GRPCServerPolicy {
+func contentGRPCPolicy(maxConcurrentStreams uint32) runtimegrpc.GRPCServerPolicy {
 	policy := runtimegrpc.DefaultPlatformGRPCPolicy()
 	policy.MaxConnections = 64
-	policy.MaxConcurrentStreams = uint32(maxContentRequests)
+	policy.MaxConcurrentStreams = maxConcurrentStreams
 	return policy
 }
 

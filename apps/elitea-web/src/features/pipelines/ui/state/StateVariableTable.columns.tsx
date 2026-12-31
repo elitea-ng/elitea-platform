@@ -98,7 +98,6 @@ function buildNameColumn(params: BuildStateTableColumnsParams): GridColDef<State
     renderCell: (cellParams) => (
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
       >
         {cellParams.row.name}
       </Typography>
@@ -142,7 +141,6 @@ function buildTypeColumn(params: BuildStateTableColumnsParams): GridColDef<State
     renderCell: (cellParams) => (
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
       >
         {FlowEditorConstants.StatueTypeMap[cellParams.row.type]}
       </Typography>
@@ -171,7 +169,6 @@ function buildValueColumn(params: BuildStateTableColumnsParams): GridColDef<Stat
     renderCell: (cellParams) => (
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
         sx={valueCellSx}
       >
         {formatDefaultValue(cellParams.row)}

@@ -36,13 +36,13 @@ const buildCardSx = (isSelectorOpen: boolean): SxProps<Theme> => ({
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  gap: '1rem',
+  gap: 2,
   width: '26.25rem',
   maxWidth: 'calc(100% - 2rem)',
   padding: '2rem 2.5rem 1.5rem',
   boxSizing: 'border-box',
   borderRadius: ({ vars }) => vars.shape.radiusLg,
-  border: ({ vars }) => `0.0625rem solid ${vars.palette.border.lines}`,
+  border: ({ vars }) => `0.0625rem solid ${vars.palette.role.border}`,
   backgroundColor: ({ vars }) => vars.palette.background.secondary,
   pointerEvents: 'auto',
   visibility: isSelectorOpen ? 'hidden' : 'visible',
@@ -89,7 +89,6 @@ export const FlowEmptyState = memo(function FlowEmptyState({ onAddNode, disabled
         />
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
         >
           {t('features.pipelines.emptyState.message', 'Start by adding your first node to the canvas!')}
         </Typography>

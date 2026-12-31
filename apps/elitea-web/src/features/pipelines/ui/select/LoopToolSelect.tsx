@@ -80,8 +80,8 @@ interface ToolkitOption extends SingleSelectOption {
 const noop = (): void => {};
 /** A stable empty list — see `useLoopToolSelection`'s own note on why the fallback may not be a fresh literal. */
 const NO_TOOLS: readonly string[] = [];
-const toolkitSelectSx: SxProps<Theme> = { marginBottom: '0rem' };
-const toolSelectSx: SxProps<Theme> = { marginBottom: '0rem' };
+const toolkitSelectSx: SxProps<Theme> = { marginBottom: 0 };
+const toolSelectSx: SxProps<Theme> = { marginBottom: 0 };
 
 interface LoopToolSelection {
   readonly toolkits: readonly ToolkitOption[];

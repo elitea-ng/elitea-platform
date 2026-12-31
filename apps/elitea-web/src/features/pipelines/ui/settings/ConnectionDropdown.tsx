@@ -99,21 +99,22 @@ const connectionDropdownStyles = {
     minWidth: '12.5rem',
     maxWidth: '21.875rem',
     borderRadius: theme.vars.shape.radiusMd,
-    border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    border: `0.0625rem solid ${theme.vars.palette.role.border}`,
     boxShadow: theme.vars.palette.boxShadow.default,
     background: theme.vars.palette.background.secondary,
     padding: 0,
-    marginTop: '0.5rem',
+    marginTop: 1,
   })) satisfies SxProps<Theme>,
   gridMenuPaper: ((theme: Theme) => ({
     maxHeight: '18.75rem',
     minWidth: '27.25rem',
     maxWidth: '27.25rem',
     borderRadius: theme.vars.shape.radiusMd,
-    border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    border: `0.0625rem solid ${theme.vars.palette.role.border}`,
     boxShadow: theme.vars.palette.boxShadow.default,
     background: theme.vars.palette.background.secondary,
-    padding: '0.5rem 0.75rem',
+    py: 1,
+    px: 1.5,
     marginTop: '0.625rem',
     overflow: 'hidden',
   })) satisfies SxProps<Theme>,
@@ -133,7 +134,7 @@ const connectionDropdownStyles = {
   menuItem: { minHeight: '2.5rem' } satisfies SxProps<Theme>,
   addNewNodeItem: ((theme: Theme) => ({
     minHeight: '2.5rem',
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
   })) satisfies SxProps<Theme>,
   addNewNodeItemWithoutBorder: { minHeight: '2.5rem' } satisfies SxProps<Theme>,
   listItemIcon: { minWidth: '1.5rem', maxWidth: '1.5rem' } satisfies SxProps<Theme>,
@@ -152,7 +153,7 @@ const connectionDropdownStyles = {
   gridMenuItem: ((theme: Theme) => ({
     minHeight: '3rem',
     borderRadius: theme.vars.shape.radiusMd,
-    gap: '0.5rem',
+    gap: 1,
     '&:hover': { backgroundColor: theme.vars.palette.background.conversation.hover },
   })) satisfies SxProps<Theme>,
   gridListItemTextPrimary: {
@@ -186,7 +187,6 @@ function NodeCreationColumn({ items, onSelect }: NodeCreationGridProps): ReactNo
             primary={
               <Typography
                 variant="bodyMedium"
-                color="text.secondary"
                 sx={connectionDropdownStyles.gridListItemTextPrimary}
               >
                 {item.label}
@@ -238,7 +238,6 @@ function ExistingTargetsMenu({ targetNodes, theme, onCreateNewNode, onNodeSelect
           primary={
             <Typography
               variant="bodyMedium"
-              color="text.secondary"
               sx={connectionDropdownStyles.listItemTextPrimary}
             >
               {t('pipelines.flowEditor.connectionDropdown.createNewNode', 'Create new node')}
@@ -259,7 +258,6 @@ function ExistingTargetsMenu({ targetNodes, theme, onCreateNewNode, onNodeSelect
             primary={
               <Typography
                 variant="bodyMedium"
-                color="text.secondary"
                 sx={connectionDropdownStyles.listItemTextPrimary}
               >
                 {node.data?.label ?? node.id}

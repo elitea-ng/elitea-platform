@@ -466,7 +466,9 @@ where
     // One nonce per provider call: this invocation's own billed event, the
     // same id on every settle retry of it.
     let invocation = nonce();
+    let called_at = std::time::Instant::now();
     let outcome = call.await;
+    let duration_ms = u64::try_from(called_at.elapsed().as_millis()).unwrap_or(u64::MAX);
     let (units, settle_outcome, failure) = match &outcome {
         Ok(value) => (units_of(value), Outcome::Ok, None),
         Err(failure) => (
@@ -484,6 +486,7 @@ where
             units,
             outcome: settle_outcome,
             failure,
+            duration_ms: Some(duration_ms),
             audit,
         },
         admitted_at,

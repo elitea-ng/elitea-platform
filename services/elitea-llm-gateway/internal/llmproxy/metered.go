@@ -145,6 +145,28 @@ type meteredSettleRequest struct {
 	// Failure classes a provider_error (meteredFailureTargetFailed). Absent
 	// or unknown, no failure charge is billed.
 	Failure string `json:"failure,omitempty"`
+	// DurationMS is how long the provider call took, as the worker timed it.
+	// Optional: a worker that does not send it leaves the row with the
+	// gateway's own time. Read as a plain number, so a gateway that does not
+	// know the field ignores it and a worker that omits it is unchanged.
+	DurationMS int64 `json:"duration_ms,omitempty"`
+}
+
+// maxMeteredDuration bounds the duration a worker reports: a provider call
+// runs for seconds or minutes, and a larger figure would only skew averages.
+const maxMeteredDuration = time.Hour
+
+// meteredDuration is the provider time of a settlement, or zero when the
+// worker sent none or sent a value that cannot be a call time.
+func meteredDuration(req meteredSettleRequest) time.Duration {
+	if req.DurationMS <= 0 {
+		return 0
+	}
+	duration := time.Duration(req.DurationMS) * time.Millisecond
+	if req.DurationMS > int64(maxMeteredDuration/time.Millisecond) {
+		return maxMeteredDuration
+	}
+	return duration
 }
 
 type meteredSettleResponse struct {
@@ -403,6 +425,7 @@ func (h *Handler) MeteredSettle(w http.ResponseWriter, r *http.Request) {
 		h.meteredSettled.mark(eventID.String(), time.Now())
 		if !duplicate {
 			enrichment.SetMetered(billed.Units, price.Unit, 0)
+			enrichment.SetMeteredDuration(meteredDuration(req))
 		}
 		writeJSON(w, http.StatusOK, meteredSettleResponse{Duplicate: duplicate})
 		return
@@ -413,6 +436,7 @@ func (h *Handler) MeteredSettle(w http.ResponseWriter, r *http.Request) {
 	// would otherwise count the retry twice.
 	if !duplicate {
 		enrichment.SetMetered(billed.Units, price.Unit, billed.TotalNanoUSD)
+		enrichment.SetMeteredDuration(meteredDuration(req))
 	}
 	writeJSON(w, http.StatusOK, meteredSettleResponse{BilledNanoUSD: billed.TotalNanoUSD, Duplicate: duplicate})
 }

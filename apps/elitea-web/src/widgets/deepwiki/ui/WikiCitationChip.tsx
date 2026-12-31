@@ -24,7 +24,7 @@ import { useReaderActions } from '../model/readerActions';
 const linkSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'inline-flex',
   maxWidth: '100%',
-  borderRadius: theme.vars.shape.radiusLg,
+  borderRadius: theme.vars.shape.radiusSm,
   '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.focus.ring}`, outlineOffset: '0.125rem' },
 });
 

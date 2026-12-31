@@ -16,7 +16,7 @@ tls-ring = ["tonic/tls-ring"]
 tls-aws-lc = ["tonic/tls-aws-lc"]
 # Also generates the elitea.vector.v1 SERVER, for the in-process fake the
 # tests serve. Nothing in a shipped binary needs it.
-test-server = ["dep:tokio", "tokio-stream/net"]
+test-server = ["tokio-stream/net"]
 # The SDK's output dicts keep their key order (`page_content`, `metadata`,
 # `score`) and `json.dumps` prints them in it; scores print the digits they
 # were parsed from. Both are serde_json features, and Cargo unifies them into
@@ -43,7 +43,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["net", "rt"], optional = true }
+# `time`: the pause between the retries of a refused upsert (`VectorClient::upsert`);
+# `net` and `rt`: the in-process fake the `test-server` feature serves.
+tokio = { version = "1.54.1", features = ["net", "rt", "time"] }
 tokio-stream = "0.1.19"
 # mTLS to elitea-vector: the provider is the `tls-ring` / `tls-aws-lc`
 # feature above. No reqwest: this crate makes gRPC calls only; model calls go
@@ -64,7 +66,7 @@ elitea-object-ids = { path = "../object-ids", features = ["fixtures"] }
 # The crate's own `test-server` and `sdk-key-order` features, so a plain
 # `cargo test -p` has the fake and the SDK's key order the goldens assume.
 elitea-vector-index = { path = ".", features = ["test-server", "sdk-key-order"] }
-tokio = { version = "1.54.1", features = ["macros", "rt", "rt-multi-thread", "time"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true

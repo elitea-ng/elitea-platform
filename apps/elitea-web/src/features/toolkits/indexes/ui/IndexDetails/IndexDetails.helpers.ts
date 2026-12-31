@@ -239,8 +239,8 @@ export function computeIndexConfigWrapperSx(isFullScreenChat: boolean): SxProps<
     minWidth: isFullScreenChat ? '2rem' : '25.625rem',
     maxWidth: isFullScreenChat ? '2rem' : '25.625rem',
     overflowY: 'auto',
-    paddingRight: isFullScreenChat ? 0 : '2rem',
-    paddingLeft: '2rem',
+    paddingRight: isFullScreenChat ? 0 : 4,
+    paddingLeft: 4,
     transition: 'all 0.3s ease-in-out',
   };
 }

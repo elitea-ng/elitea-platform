@@ -91,6 +91,26 @@ A gRPC client keeps one HTTP/2 connection and sends every call on it. Behind a C
 
 At its maximum age a connection closes gracefully: the calls on it finish, and the next call opens a new connection. The worker and the engines are Rust clients that dial the ClusterIP Service of elitea-vector: each new connection goes to a replica that kube-proxy selects, so their load spreads over the replicas within a few connection ages. The certificates do not change: elitea-main still checks the ClusterIP Service name (`ELITEA_DEEPWIKI_SERVER_NAME`, `ELITEA_INVENTORY_SERVER_NAME`, `ELITEA_VECTOR_GRPC_SERVER_NAME`).
 
+### A vector pod that stops answering, and how long a withdrawn right still works
+
+The Rust clients of elitea-vector (the worker and the engines) send an HTTP/2 ping every 10 seconds on their connection, also while no call is running, and drop the connection when the ping is not answered within 5 seconds. A pod that disappears without closing its sockets (a lost node, a dropped route) is therefore noticed in about 15 seconds, and the next call opens a new connection. Without the ping a client could wait for the operating system's own timeout, which is many minutes.
+
+elitea-vector asks elitea-main about every token and keeps the answer for a short time. The answer of a token that carries a right that can be withdrawn is kept for **5 seconds at most**: a worker claim token, and a callback token that was minted for a person. The answer of the platform's own callback token (it has no person) is kept for `ELITEA_VECTOR_INTROSPECTION_CACHE_MAX_SECONDS` (60 s by default, 300 s at most). A refusal is kept for 5 seconds. When elitea-main cannot answer, the call fails with `UNAVAILABLE`.
+
+### The memory of the vector service: message size, parallel upserts and threads
+
+An upsert batch needs a small multiple of its own size in memory while elitea-vector turns it into points and sends it to Qdrant. Three settings keep that inside the pod's memory limit (512 MiB in the default chart values):
+
+| Chart value | Variable | Default | Meaning |
+|---|---|---|---|
+| `vector.limits.maxMessageBytes` | `ELITEA_VECTOR_MAX_MESSAGE_BYTES` | 16777216 (16 MiB) | The largest request message the service decodes, so the largest upsert batch. 1 to 67108864. A larger message is refused and the error names the limit. |
+| `vector.limits.maxParallelUpserts` | `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` | 8 | Upsert batches worked on at once in one replica, 1 to 1024. Another batch waits up to 30 seconds for its turn and is then refused with `RESOURCE_EXHAUSTED`. The client library of the worker and the engines sends the whole upsert again, up to four more times with a growing pause, and stops at once when the call is cancelled. Sending a point twice changes nothing, because its id comes from its identity. |
+| `vector.workerThreads` | `TOKIO_WORKER_THREADS` | not set | The threads of the async runtime. Not set, the runtime uses the number of CPUs the container sees; set it when the CPU limit is much lower than the node. |
+
+The Rust clients (the worker and the engines) cut their batches at 512 points or 8 MiB, whichever comes first, so they stay under the default. Search responses are not limited by `ELITEA_VECTOR_MAX_MESSAGE_BYTES`. Memory of the text of a point is held once for the stored payload and once for the text index; the request's own copy is reused for the payload.
+
+A hybrid search that applies no score cut-off no longer makes elitea-vector read the dense vector of every hit from Qdrant: about 6 KB per hit at 1536 dimensions, so about 600 KB per search of 100 hits. The ranking and the scores of the results do not change.
+
 ## Preconditions: KEDA and a custom metrics adapter
 
 KEDA and a custom metrics adapter are **cluster-wide**: CRDs, plus an `APIService` each (`external.metrics.k8s.io` for KEDA, `custom.metrics.k8s.io` for the adapter). A cluster runs **one of each**. Two of them fight over the same cluster-scoped objects, and the scalers of whichever loses read nothing.
@@ -199,6 +219,41 @@ With the shipped defaults, every autoscaler at its ceiling: main 8 × 44 = 352, 
 | Inventory | no slot limit; ingestions of one graph run one at a time (an engine lock) | `ELITEA_INVENTORY_POOL_SIZE` (its database pool) |
 
 The fleet's capacity is the cap times the replica ceiling. 1000 concurrent agent flows need about 1000 live streams: four elitea-main replicas at 256 each.
+
+### Streams between the worker and elitea-main
+
+The worker streams the output of each run to elitea-main over one connection to its output listener, one stream per running delivery. The same holds for the control and content listeners. How many streams one connection may run at once is a setting of elitea-main:
+
+| Listener | Setting | Default |
+|---|---|---|
+| Output | `main.runtime.grpc.outputMaxStreams` | 32 |
+| Control | `main.runtime.grpc.controlMaxStreams` | 32 |
+| Content | `main.runtime.grpc.contentMaxStreams` | 16 |
+
+Each is a whole number from 1 to 256. The rule is:
+
+```text
+outputMaxStreams >= worker.runtime.limits.delivery_max_concurrency
+```
+
+With the defaults, one worker runs 32 deliveries and all 32 stream at the same time. The chart refuses a delivery cap above the Output limit, and the worker refuses to start with one. The worker's security signals use a second connection of their own, so they never take a stream that a run needs. The three limits together may hold at most a quarter of `main.resources.requests.memory` (each stream can hold one request of up to 64 KiB); the chart refuses a combination above that. A connection that reaches its age of 30 minutes is not cut: elitea-main asks the worker to open a new one, and the runs on the old one finish.
+
+### The command queue and its limits
+
+A started agent run waits as a row in PostgreSQL until elitea-main publishes it to the NATS command stream, and the worker pulls it from there. Two things decide how fast a burst of runs gets through.
+
+- **Publishing.** Each elitea-main pod publishes in passes. A pass that fills a whole batch (64 commands) is followed by the next one at once, and a newly admitted run wakes the publisher on the same pod without waiting for the next poll. Only a pass that is not full waits for the poll interval (250 ms). With several pods, each pod leases the one command it is about to publish for five seconds, so pods take different commands instead of offering the same ones. A publish that outlasts its lease is safe: another pod may offer the command again, and the broker keeps one.
+- **The stream.** A route's stream holds up to `natsBootstrap.runtime.<route>.maxMsgs` live commands (default 1024, at most 1,000,000) and `maxBytes` (default 64 MiB, a number of bytes or a number with KiB, MiB, GiB or TiB). A full stream refuses the publish and the command stays in PostgreSQL, so the limits shape the burst the broker holds, not what is lost. `maxPending` and `maxWaiting` set the same for the consumers. The default install needs no change. To raise `maxMsgs` for a large installation, raise `maxBytes` with it (a command is at most 64 KiB, so 16384 messages need 1 GiB at the limit) and make sure the NATS file store is big enough: the render adds up the reserved bytes of every stream and refuses a sum larger than the file store (`nats.config.jetstream.fileStore`, 10 Gi by default).
+
+`maxWaiting` is fixed when a consumer is created. `deploy/helm/elitea/NATS.md` lists the steps to raise it on a running install.
+
+### Admission limit and queue age
+
+Each agent capability has a limit on the runs that may be active at once (`1` to `4096`; the default is set by the install). A start that finds the capability full is answered at once with `503` and `Retry-After: 1` (`execution.capacity_busy`), before any state of the conversation is loaded, so a burst at the limit costs a few small reads and not a full start. A start with a key that was already admitted is never refused: it is replayed. The reservation in PostgreSQL stays the one decision that counts, and it reads at most as many rows as the limit allows, however many runs have finished.
+
+To change the limit, roll the new value with the chart and then run `elitea-admission-ctl set` to move the stored value; the two must agree, or a start answers with a policy mismatch.
+
+The metric `admission_queue_age_seconds{capability}` on the metrics port is the age in seconds of the oldest admitted run whose command has not been published yet, `0` when none waits. It is read from the database, cached for five seconds, and the same on every pod, so alert on `max()`. A value that stays above a few seconds means the publisher or the command stream is behind: see the stream limits above.
 
 ## High availability
 

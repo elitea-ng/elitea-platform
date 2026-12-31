@@ -23,7 +23,7 @@ const tileBaseSx = (iconBackground: string): SxProps<Theme> => ({
   padding: '0.375rem',
   boxSizing: 'border-box',
   borderRadius: ({ vars }) => vars.shape.radiusMd,
-  border: ({ vars }) => `0.0625rem solid ${vars.palette.border.lines}`,
+  border: ({ vars }) => `0.0625rem solid ${vars.palette.role.border}`,
   backgroundColor: iconBackground,
   '& svg': { width: '1rem', height: '1rem', display: 'block' },
 });

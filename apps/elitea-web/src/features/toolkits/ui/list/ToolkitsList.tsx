@@ -287,7 +287,7 @@ function combineListSx(sx: SxProps<Theme> | undefined): SxProps<Theme> {
 
 const gridContainerSx: SxProps<Theme> = { flex: 1, minWidth: 0 };
 
-const centeredSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: '2rem' };
+const centeredSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: 4 };
 
 /**
  * `DataCards.jsx`'s grid geometry, matched to `shared/ui/EntityCardList`'s
@@ -298,7 +298,7 @@ const centeredSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', 
 const cardsGridSx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-  gap: '1rem',
+  gap: 2,
   padding: '1.25rem 1.5rem 1.5rem',
   boxSizing: 'border-box',
   width: '100%',
@@ -306,5 +306,5 @@ const cardsGridSx: SxProps<Theme> = {
 
 const cardSlotSx: SxProps<Theme> = { minWidth: 0 };
 
-const sentinelSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: '1rem' };
+const sentinelSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', padding: 2 };
 

@@ -444,12 +444,20 @@ message HybridSearchRequest {
   uint32 prefetch_limit = 9;
   // score_threshold applies to the dense side only, before fusion.
   optional float score_threshold = 10;
+  // skip_dense_score, when true, leaves ScoredPoint.dense_score unset and
+  // does not read the dense vector of each hit from Qdrant (about 6 KB a hit
+  // at 1536 dimensions). A caller that does not use dense_score (it applies
+  // no cut-off on it) sets it. False, the default, is the behaviour of every
+  // earlier client: every returned point carries dense_score. The ranking and
+  // the fused scores are the same either way.
+  bool skip_dense_score = 11;
 }
 
 message HybridSearchResponse {
   // points are ordered by fused score; ScoredPoint.score is the fused score
-  // and ScoredPoint.dense_score the cosine similarity (read by a second,
-  // exact dense query over the fused points' ids).
+  // and ScoredPoint.dense_score the cosine similarity (computed from the
+  // dense vector read with each point), unless the request set
+  // skip_dense_score.
   repeated ScoredPoint points = 1;
 }
 

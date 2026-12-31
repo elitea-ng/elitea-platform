@@ -30,7 +30,7 @@ export interface NodeAdmissionIssuesProps {
 }
 
 const alertSx: SxProps<Theme> = { width: '100%', boxSizing: 'border-box', alignItems: 'flex-start' };
-const listSx: SxProps<Theme> = { margin: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' };
+const listSx: SxProps<Theme> = { margin: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: 0.5 };
 
 /** Stable key for one issue — a node can hold several issues of the same rule on different fields. */
 function issueKey(issue: GraphAdmissionIssue): string {

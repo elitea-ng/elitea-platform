@@ -87,7 +87,7 @@ function VersionSelection(props: {
     <Box sx={selectionSx}>
       <Box>
         <Typography variant="labelMedium">{t('features.agents.compareVersions.baseVersion', 'Base version')}</Typography>
-        <Typography color="text.secondary">{leftName}</Typography>
+        <Typography>{leftName}</Typography>
       </Box>
       <TextField
         select
@@ -198,7 +198,6 @@ function LoadingPane(): ReactNode {
       <CircularProgress size={24} />
       <Typography
         variant="bodySmall"
-        color="text.secondary"
       >
         {t('features.agents.compareVersions.loading', 'Loading version details…')}
       </Typography>
@@ -305,13 +304,13 @@ export function CompareVersionsModal(props: CompareVersionsModalProps): ReactNod
   );
 }
 
-const selectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.5rem', minWidth: '28rem' };
-const wizardSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '40rem' };
+const selectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 3, minWidth: '28rem' };
+const wizardSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: '40rem' };
 const loadingSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  gap: '0.75rem',
+  gap: 1.5,
   minHeight: '12rem',
   justifyContent: 'center',
 };

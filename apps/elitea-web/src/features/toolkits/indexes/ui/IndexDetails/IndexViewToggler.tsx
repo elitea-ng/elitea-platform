@@ -27,7 +27,7 @@ export interface IndexViewTogglerProps {
   readonly disableHistoryTabReason?: string | null | undefined;
 }
 
-const wrapperSx: SxProps<Theme> = { marginBottom: '1.5rem' };
+const wrapperSx: SxProps<Theme> = { marginBottom: 3 };
 
 export function IndexViewToggler(props: IndexViewTogglerProps): ReactNode {
   const { activeTab, onChangeTab, disableRunTabReason, disableHistoryTabReason } = props;

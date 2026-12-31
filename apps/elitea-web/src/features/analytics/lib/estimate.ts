@@ -52,6 +52,7 @@ export function userRow(user: AnalyticsEstimateUser): EstimateRow {
     inputCost: user.input_cost,
     outputCost: user.output_cost,
     totalCost: user.total_cost,
+    toolCost: user.tool_cost ?? 0,
   };
 }
 
@@ -78,6 +79,7 @@ export function agentRow(agent: AnalyticsEstimateAgent): EstimateRow {
     inputCost: agent.input_cost,
     outputCost: agent.output_cost,
     totalCost: agent.total_cost,
+    toolCost: agent.tool_cost ?? 0,
   };
 }
 

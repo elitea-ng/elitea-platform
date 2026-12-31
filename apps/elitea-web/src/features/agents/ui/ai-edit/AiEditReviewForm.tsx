@@ -88,4 +88,4 @@ export function AiEditReviewForm({ current, draft, onChange, agentFields = true 
   );
 }
 
-const reviewSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '30rem' };
+const reviewSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: '30rem' };

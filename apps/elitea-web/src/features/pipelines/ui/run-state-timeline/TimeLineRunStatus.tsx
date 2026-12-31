@@ -106,7 +106,6 @@ export const TimeLineRunStatus = memo(function TimeLineRunStatus({ lastStep }: T
     <Box sx={runStatusRowSx}>
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
       >
         {`${lastStep?.id ?? ''}:`}
       </Typography>

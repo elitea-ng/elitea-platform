@@ -59,7 +59,7 @@ const GRAPH_ADMISSION_KEY = 'pipelineGraphAdmission';
 const GRAPH_ADMISSION_FIELD = `root.${GRAPH_ADMISSION_KEY}`;
 
 const alertSx: SxProps<Theme> = { width: '100%', boxSizing: 'border-box' };
-const listSx: SxProps<Theme> = { margin: '0.25rem 0 0', paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' };
+const listSx: SxProps<Theme> = { mt: 0.5, mx: 0, mb: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: 0.5 };
 
 export interface GraphAdmissionGateProps {
   /** The configuration panel collapses to a 1.75rem rail; the summary is withheld there, but the veto still runs. */

@@ -30,8 +30,8 @@ import { CLEAN_VALIDATION, type EditToolDetail, type ToolkitValidationState } fr
  * no type is selected, and only pads the panel once the form is on screen.
  */
 const selectorContentSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto' };
-const contentSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '1.5rem' };
-const errorSx: SxProps<Theme> = { marginBottom: '1rem' };
+const contentSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', padding: 3 };
+const errorSx: SxProps<Theme> = { marginBottom: 2 };
 
 export interface CreateToolkitDeps {
   /** Same `UseToolkitCreateMutation` shape as `useToolkitCreate()` (`features/toolkits`' `api/toolkits.ts`, the real generated `POST /elitea_core/tools/prompt_lib/{projectId}`) — injected only by tests or callers wrapping the write. */

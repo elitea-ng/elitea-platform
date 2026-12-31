@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import Box from '@mui/material/Box';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 
 import { AttentionIcon } from '@/shared/ui/icons/attention-icon';
 import { RemoveIcon } from '@/shared/ui/icons/remove-icon';
@@ -67,8 +67,45 @@ export const Label: Story = {
 
 export const LabelWithDots: Story = { args: { withIcons: false } };
 
-/** The legacy schedule run chip. */
-export const Chip: Story = { args: { variant: 'chip' } };
+/** The word on the soft fill of its tone. No dot and no outline, so it does not look like a button. */
+export const Chip: Story = {
+  args: { variant: 'chip', withIcons: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chips = STATES.map(({ tone }) => canvas.getByTestId(`status-${tone}`));
+    const fills = chips.map((chip) => getComputedStyle(chip).backgroundColor);
+    await expect(new Set(fills).size).toBe(STATES.length);
+    for (const chip of chips) {
+      await expect(chip.querySelector('[aria-hidden="true"]')).toBeNull();
+      await expect(getComputedStyle(chip).borderTopWidth).toBe('0px');
+      await expect(chip.getBoundingClientRect().height).toBe(24);
+    }
+  },
+};
+
+export const ChipWithIcons: Story = { args: { variant: 'chip' } };
+
+/** A longer explanation on hover and on keyboard focus; the word stays the name of the status. */
+export const WithTooltip: Story = {
+  render: () => (
+    <StatusChip
+      tone="warning"
+      label="Pending"
+      variant="chip"
+      tooltip="Waits for an owner"
+      data-testid="status"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const chip = within(canvasElement).getByTestId('status');
+    await userEvent.tab();
+    await expect(chip).toHaveFocus();
+    const body = within(canvasElement.ownerDocument.body);
+    await expect(await body.findByRole('tooltip')).toHaveTextContent('Waits for an owner');
+    await expect(chip).toHaveAccessibleDescription('Waits for an owner');
+    await expect(chip).toHaveTextContent('Pending');
+  },
+};
 
 export const Text: Story = { args: { variant: 'text' } };
 

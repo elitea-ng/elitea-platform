@@ -337,4 +337,4 @@ export function GenerateAgentModal({
 }
 
 const inputContainerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', minHeight: '16rem' };
-const errorAlertSx: SxProps<Theme> = { marginTop: '0.5rem' };
+const errorAlertSx: SxProps<Theme> = { marginTop: 1 };

@@ -15,16 +15,19 @@ import { ChartTooltip } from './components/ChartTooltip';
 import { AnalyticsLoadError } from './components/DetailStatus';
 import { EstimateCard, EstimateNotice, EstimateTiles, EstimateUnavailable } from './components/EstimateShell';
 import type { EstimateTile } from './components/EstimateShell';
-import { CostTable } from './components/EstimateTables';
-import type { EstimateRow } from './components/EstimateTables';
+import { CostTable, ToolOperationTable } from './components/EstimateTables';
+import type { EstimateRow, ToolOperationRow } from './components/EstimateTables';
 
 /**
  * The Costs tab.
  *
  * ── AN ESTIMATE, AND IT SAYS SO ──
  *
- * Every figure here is tokens from `gateway.llm_request_logs` multiplied by the
- * price catalogue in `gateway.gateway_models`. It is NOT what the billing path
+ * The model figures here are tokens from `gateway.llm_request_logs` multiplied
+ * by the price catalogue in `gateway.gateway_models`. The tool fees (web
+ * search, page reads, browser time) are not estimated: they are what the tool
+ * provider billed, and they are part of the total, of the daily trend and of
+ * the user and agent tables. It is NOT what the billing path
  * accounted: that figure is `kpis.total_cost`, from the budget accumulators,
  * and it is what the Overview COST tile shows. The two can differ, and the
  * notice at the top of this tab is what keeps a reader from treating this one
@@ -76,6 +79,7 @@ function AnalyticsCostsImpl({ projectId, dateFrom, dateTo }: AnalyticsCostsProps
         value: fmtUsd(estimate.totals.output_cost),
         caption,
       },
+      ...toolFeeTiles(estimate),
       {
         key: 'priced',
         label: t('analytics.costs.pricedLabel', 'PRICED CALLS'),
@@ -89,6 +93,7 @@ function AnalyticsCostsImpl({ projectId, dateFrom, dateTo }: AnalyticsCostsProps
   const userRows = useMemo(() => (estimate?.by_user ?? []).map(userRow), [estimate]);
   const agentRows = useMemo(() => (estimate?.by_agent ?? []).map(agentRow), [estimate]);
   const toolRows = useMemo(() => (estimate?.by_tool ?? []).map(toolRow), [estimate]);
+  const toolOperationRows = useMemo(() => (estimate?.by_tool_operation ?? []).map(toolOperationRow), [estimate]);
 
   if (isFetching) {
     return (
@@ -134,6 +139,7 @@ function AnalyticsCostsImpl({ projectId, dateFrom, dateTo }: AnalyticsCostsProps
         )}
       </EstimateNotice>
       <EstimateTiles tiles={tiles} />
+      <ToolFeesNotice estimate={estimate} />
       {estimate.unpriced_calls > 0 && (
         <EstimateNotice>
           {t(
@@ -202,6 +208,16 @@ function AnalyticsCostsImpl({ projectId, dateFrom, dateTo }: AnalyticsCostsProps
         shareTotal={shareTotal}
         emptyMessage={t('analytics.costs.byModelEmpty', 'No model was called in this window.')}
       />
+      {toolOperationRows.length > 0 && (
+        <ToolOperationTable
+          title={t('analytics.costs.byToolOperationTitle', 'Tool Fees by Provider and Operation')}
+          subtitle={t(
+            'analytics.costs.byToolOperationSubtitle',
+            'Web searches, page reads and browser time, as billed',
+          )}
+          rows={toolOperationRows}
+        />
+      )}
       <AgentAndToolCostTables
         estimate={estimate}
         agentRows={agentRows}
@@ -213,6 +229,46 @@ function AnalyticsCostsImpl({ projectId, dateFrom, dateTo }: AnalyticsCostsProps
 }
 
 export const AnalyticsCosts = memo(AnalyticsCostsImpl);
+
+type CostsEstimate = NonNullable<NonNullable<ReturnType<typeof useProjectCostsQuery>['data']>['estimate']>;
+
+/** What the tool fees are and are not, shown once the window has any. */
+function ToolFeesNotice({ estimate }: { readonly estimate: CostsEstimate }): ReactNode {
+  if (toolFeeTiles(estimate).length === 0) return null;
+  return (
+    <EstimateNotice>
+      {t(
+        'analytics.costs.toolFeesNotice',
+        'Tool fees are added to the total as the tool providers billed them. Crawl and map are billed as page reads. A refused call costs nothing, and a search that is retried can be charged twice.',
+      )}
+    </EstimateNotice>
+  );
+}
+
+/** The tool fees tile, when the window has any tool operation. */
+function toolFeeTiles(estimate: CostsEstimate): readonly EstimateTile[] {
+  if (estimate.totals.tool_calls === undefined || estimate.totals.tool_calls === 0) return [];
+  return [
+    {
+      key: 'tools',
+      label: t('analytics.costs.toolFeesLabel', 'TOOL FEES'),
+      value: fmtUsd(estimate.totals.tool_cost),
+      caption: t('analytics.costs.toolFeesCaption', 'billed by tool providers'),
+    },
+  ];
+}
+
+function toolOperationRow(row: NonNullable<CostsEstimate['by_tool_operation']>[number]): ToolOperationRow {
+  return {
+    key: `${row.provider}/${row.operation}/${row.unit}`,
+    provider: row.provider,
+    operation: row.operation,
+    unit: row.unit,
+    operations: row.operations,
+    units: row.units,
+    cost: row.cost,
+  };
+}
 
 interface AgentAndToolCostTablesProps {
   readonly estimate: NonNullable<ReturnType<typeof useProjectCostsQuery>['data']>['estimate'];

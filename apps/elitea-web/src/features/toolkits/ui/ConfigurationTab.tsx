@@ -336,7 +336,7 @@ export function ConfigurationTab({
   return (
     <Grid
       sx={gridContainerSx}
-      columnSpacing="2rem"
+      columnSpacing={4}
       container
     >
       {editToolDetail && !isFullScreenChat && (

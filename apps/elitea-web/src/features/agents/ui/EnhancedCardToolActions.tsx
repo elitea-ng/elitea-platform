@@ -218,12 +218,12 @@ export function EnhancedCardToolActions({
   );
 }
 
-const actionsContainerSx: SxProps<Theme> = { mt: 0, padding: '0rem 0.5rem 0.5rem 0.5rem' };
+const actionsContainerSx: SxProps<Theme> = { mt: 0, pt: 0, px: 1, pb: 1 };
 
 const dividerLineSx: SxProps<Theme> = (theme: Theme) => ({
   width: '100%',
   height: '0.0625rem',
-  background: theme.vars.palette.border.lines,
+  background: theme.vars.palette.role.border,
   marginBottom: theme.spacing(2),
 });
 
@@ -232,8 +232,9 @@ const toolsWrapperSx: SxProps<Theme> = {
   flexWrap: 'wrap',
   alignItems: 'flex-start',
   alignContent: 'flex-start',
-  padding: '0.25rem 1rem',
-  gap: '0.5rem',
+  py: 0.5,
+  px: 2,
+  gap: 1,
   width: '100%',
 };
 
@@ -241,9 +242,10 @@ const toolContainerSx = (isSelected: boolean): SxProps<Theme> => (theme: Theme) 
   position: 'relative',
   display: 'flex',
   alignItems: 'center',
-  padding: '0.25rem 1rem',
+  py: 0.5,
+  px: 2,
   boxSizing: 'border-box',
-  gap: '0.5rem',
+  gap: 1,
   height: '2rem',
   background: isSelected ? theme.vars.palette.background.select.selected.default : theme.vars.palette.background.button.secondary.default,
   borderRadius: theme.vars.shape.radiusMd,
@@ -259,7 +261,7 @@ const toolContainerSx = (isSelected: boolean): SxProps<Theme> => (theme: Theme) 
 const checkIconSx: SxProps<Theme> = (theme: Theme) => ({
   width: '1rem',
   height: '1rem',
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   flexShrink: 0,
 });
 
@@ -277,9 +279,9 @@ const copyActionButtonSx: SxProps<Theme> = { width: '1.75rem', height: '1.75rem'
 const copyActionIconSx: SxProps<Theme> = { width: '1rem', height: '1rem' };
 
 const unavailableChipSx = (disabled: boolean): SxProps<Theme> => (theme: Theme) => ({
-  gap: '0.5rem',
+  gap: 1,
   borderRadius: theme.vars.shape.radiusMd,
-  color: !disabled ? theme.vars.palette.text.secondary : theme.vars.palette.text.disabled,
+  color: !disabled ? theme.vars.palette.role.text : theme.vars.palette.text.disabled,
   background: theme.vars.palette.background.warningBkg,
-  border: `0.0625rem solid ${theme.vars.palette.warning.main}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.warning}`,
 });

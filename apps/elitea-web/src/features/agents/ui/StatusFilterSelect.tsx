@@ -91,10 +91,10 @@ export function StatusFilterSelect({
 
 const containerSx: SxProps<Theme> = {
   display: 'flex',
-  marginLeft: '0.5rem',
+  marginLeft: 1,
   zIndex: 1001,
   minWidth: '7.3125rem',
-  gap: '0.75rem',
+  gap: 1.5,
   alignItems: 'center',
   height: '100%',
 };

@@ -68,7 +68,9 @@ export const UsageDimensions = zod
     api_requests: zod
       .int()
       .optional()
-      .describe("Billed requests in the period."),
+      .describe(
+        "Billed requests in the period, model calls and metered tool operations together.",
+      ),
     daily: zod
       .array(UsageDailyEntry)
       .optional()

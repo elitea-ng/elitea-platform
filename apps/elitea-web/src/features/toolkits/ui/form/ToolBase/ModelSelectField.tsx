@@ -149,6 +149,6 @@ export function ModelSelectField({
   );
 }
 
-const rootSx: SxProps<Theme> = { marginTop: '0.5rem' };
+const rootSx: SxProps<Theme> = { marginTop: 1 };
 // Clear of the dropdown arrow, which MUI positions at the same right edge.
-const refreshSx: SxProps<Theme> = { marginRight: '1rem', minWidth: 'auto' };
+const refreshSx: SxProps<Theme> = { marginRight: 2, minWidth: 'auto' };

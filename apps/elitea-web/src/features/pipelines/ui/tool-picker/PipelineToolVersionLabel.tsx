@@ -44,7 +44,6 @@ export const PipelineToolVersionLabel = memo(function PipelineToolVersionLabel({
   return (
     <Typography
       variant="bodySmall"
-      color="text.primary"
       noWrap
       data-testid="pipeline-tool-card-version"
     >

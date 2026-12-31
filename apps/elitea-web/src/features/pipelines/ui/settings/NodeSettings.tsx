@@ -40,19 +40,20 @@ export interface NodeSettingsProps {
   readonly disabled: boolean;
 }
 
-const columnSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%' };
-const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.5rem', width: '100%', flexDirection: 'row' };
+const columnSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1, width: '100%' };
+const rowSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: 1, width: '100%', flexDirection: 'row' };
 
 function switchLabelSx(theme: Theme) {
   return {
     width: '13.375rem',
     height: '2rem',
     borderRadius: theme.vars.shape.radiusMd,
-    marginLeft: '0rem',
-    marginRight: '0rem',
-    padding: '0.25rem 0.5rem',
+    marginLeft: 0,
+    marginRight: 0,
+    py: 0.5,
+    px: 1,
     justifyContent: 'flex-start',
-    gap: '0.5rem',
+    gap: 1,
     background: theme.vars.palette.background.userInputBackground,
   };
 }
@@ -64,7 +65,7 @@ function SettingSwitch({ label, checked, disabled, onChange }: {
     <FormControlLabel
       sx={switchLabelSx}
       control={<BaseSwitch disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} />}
-      label={<Typography variant="labelSmall" color="text.secondary">{label}</Typography>}
+      label={<Typography variant="labelSmall">{label}</Typography>}
       labelPlacement="end"
     />
   );
