@@ -2,6 +2,7 @@ package repos
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,6 +19,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -274,4 +278,405 @@ func TestPostgresOrchestratorDelegatedLaunchReceiptsAndCleanup(t *testing.T) {
 		t.Fatalf("expected 0 receipts after cleanup, got %d err=%v", remaining, err)
 	}
 	_ = objectids.UserIDFromTestNumber(11)
+}
+
+func TestPostgresFanoutWakeBudgetCarryoverReplayAndHardening(t *testing.T) {
+	w := newHTTPWorld(t, "POST")
+	ctx := t.Context()
+	projectID := g7Project(1)
+
+	seedJob := func(execID string, payload []byte) storage.ContentClaim {
+		w.exec(`INSERT INTO elitea_runtime.input_bundles (input_bundle_id, immutable_version, media_type, resource_project_id, manifest_digest, manifest_size, manifest_bytes, created_by)
+			SELECT 'bundle-'||$2, immutable_version, media_type, resource_project_id, manifest_digest, manifest_size, manifest_bytes, created_by
+			FROM elitea_runtime.input_bundles WHERE input_bundle_id='bundle-'||$1
+			ON CONFLICT (input_bundle_id) DO NOTHING`, httpWorldExecution, execID)
+		w.exec(`INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
+			SELECT 'bundle-'||$2, entry_id, entry_version, semantic_role, media_type, sha256($3), octet_length($3), content_reference, classification, required_grant_audience, $3
+			FROM elitea_runtime.input_bundle_entries WHERE input_bundle_id='bundle-'||$1
+			ON CONFLICT (input_bundle_id, entry_id) DO NOTHING`, httpWorldExecution, execID, payload)
+		w.exec(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state, invocation_state, admitted_at)
+			SELECT $2, 1, 'cmd-'||$2, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, 'bundle-'||$2, sha256(convert_to($2::text,'UTF8')), idempotency_scope, 'idem-'||$2, 'RUNNING', 'RUNNING', 'MAY_HAVE_STARTED', admitted_at
+			FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=1`, httpWorldExecution, execID)
+		w.admit(execID)
+		return w.access(execID, projectID, "claim-"+execID, 1, 0x22)
+	}
+
+	rootRaw := []byte(`{"agent_type":"agent","instructions":"Unpinned orchestrator root."}`)
+	var rootSrcRef scope.SourceReference
+	if err := w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		var err error
+		rootSrcRef, err = captureMainSourceReference(ctx, tx, projectID, httpWorldActor, na(1), nv(1), rootRaw)
+		return err
+	}); err != nil {
+		t.Fatalf("capture root source: %v", err)
+	}
+	appJSON, _ := json.Marshal(map[string]any{
+		"id":                na(1),
+		"version_id":        nv(1),
+		"source_definition": rootSrcRef,
+		"version_details":   map[string]any{"instructions": "Unpinned orchestrator root."},
+	})
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:    proto.String("root-thread"),
+		Application: appJSON,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`UPDATE elitea_runtime.input_bundle_entries SET content_bytes=$1, content_size=$2 WHERE input_bundle_id=$3`,
+		payload, len(payload), "bundle-"+httpWorldExecution)
+	w.exec(`UPDATE elitea_runtime.execution_jobs SET state='RUNNING', desired_state='RUNNING', invocation_state='MAY_HAVE_STARTED' WHERE execution_id=$1 AND generation=1`, httpWorldExecution)
+
+	e0Exec := httpWorldExecution
+	e1Exec := "e1000000000000000000000000000001"
+	e2Exec := "e2000000000000000000000000000002"
+	e3Exec := "e3000000000000000000000000000003"
+	eCondExec := "ec00000000000000000000000000000c"
+	eExpExec := "ee00000000000000000000000000000e"
+	e1Claim := seedJob(e1Exec, payload)
+	e2Claim := seedJob(e2Exec, payload)
+	e3Claim := seedJob(e3Exec, payload)
+	eCondClaim := seedJob(eCondExec, payload)
+	eExpClaim := seedJob(eExpExec, payload)
+
+	// Record run chain E0 -> E1 where E0 holds the authoritative budget (used=3, epoch=7)
+	// and E1 holds an unused row (used=0, epoch=1).
+	e0Deadline := time.Now().UTC().Add(45 * time.Minute).Truncate(time.Microsecond)
+	w.exec(`INSERT INTO elitea_runtime.execution_root_budgets (
+		root_execution_id, project_id, max_tokens, max_cost_micros,
+		max_child_spawns, used_child_spawns, max_delegation_depth, hard_deadline, epoch
+	) VALUES ($1, $2, 100000, 500000, 12, 3, 6, $3, 7)`, e0Exec, projectID, e0Deadline)
+	w.exec(`INSERT INTO elitea_runtime.execution_root_budgets (
+		root_execution_id, project_id, max_tokens, max_cost_micros,
+		max_child_spawns, used_child_spawns, max_delegation_depth, hard_deadline, epoch
+	) VALUES ($1, $2, 100000, 500000, 12, 0, 6, now() + interval '4 hours', 1)`, e1Exec, projectID)
+	w.exec(`INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin, grant_id, grant_json, max_continuations, deadline, last_execution_id)
+		VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000000777', 'cloud', '00000000-0000-0000-0000-000000000778', '{}'::jsonb, 10, now() + interval '1 hour', $1)`, e0Exec, projectID, httpWorldActor)
+	w.exec(`INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind)
+		VALUES ($1, $1, 0, 'root'), ($2, $1, 1, 'step_limit')`, e0Exec, e1Exec)
+
+	// 1. Carryover through run_chain_links (E1 -> wake E2) copies E0's used=3, epoch=7, deadline=e0Deadline.
+	if err := w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		return recordRootBudgetTx(ctx, tx, agentexecutionapp.Admission{
+			RootBudget: &agentexecutionapp.RootBudget{
+				RootExecutionID: e2Exec, ProjectID: projectID,
+				MaxTokens: 999999, MaxCostMicros: 999999, MaxChildSpawns: 99, MaxDelegationDepth: 6,
+				HardDeadline: time.Now().UTC().Add(10 * time.Hour),
+			},
+			CurrentFanoutWakeTurn: &agentexecutionapp.CurrentFanoutWakeTurn{ParkedExecutionID: e1Exec, ParkedGeneration: 1},
+		}, projectID)
+	}); err != nil {
+		t.Fatalf("E1->E2 budget carryover failed: %v", err)
+	}
+	var gotUsed int32
+	var gotEpoch int64
+	var gotDeadline time.Time
+	if err := w.pool.QueryRow(ctx, `SELECT used_child_spawns, epoch, hard_deadline FROM elitea_runtime.execution_root_budgets WHERE root_execution_id=$1`, e2Exec).Scan(&gotUsed, &gotEpoch, &gotDeadline); err != nil {
+		t.Fatal(err)
+	}
+	if gotUsed != 3 || gotEpoch != 7 || !gotDeadline.UTC().Equal(e0Deadline) {
+		t.Fatalf("run_chain_links carryover drifted: used=%d epoch=%d deadline=%v (want 3, 7, %v)", gotUsed, gotEpoch, gotDeadline.UTC(), e0Deadline)
+	}
+
+	// Multi-wake monotonic carryover E2 -> E3.
+	if err := w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		return recordRootBudgetTx(ctx, tx, agentexecutionapp.Admission{
+			RootBudget: &agentexecutionapp.RootBudget{RootExecutionID: e3Exec, ProjectID: projectID},
+			CurrentFanoutWakeTurn: &agentexecutionapp.CurrentFanoutWakeTurn{
+				ParkedExecutionID: e2Exec, ParkedGeneration: 1,
+			},
+		}, projectID)
+	}); err != nil {
+		t.Fatalf("E2->E3 budget carryover failed: %v", err)
+	}
+	if err := w.pool.QueryRow(ctx, `SELECT used_child_spawns, epoch FROM elitea_runtime.execution_root_budgets WHERE root_execution_id=$1`, e3Exec).Scan(&gotUsed, &gotEpoch); err != nil || gotUsed != 3 || gotEpoch != 7 {
+		t.Fatalf("E2->E3 carryover mismatch: used=%d epoch=%d err=%v", gotUsed, gotEpoch, err)
+	}
+
+	// Missing parked budget fails fast with executionapp.ErrInvalidAdmission.
+	err = w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		return recordRootBudgetTx(ctx, tx, agentexecutionapp.Admission{
+			RootBudget:            &agentexecutionapp.RootBudget{RootExecutionID: "ef00000000000000000000000000000f", ProjectID: projectID},
+			CurrentFanoutWakeTurn: &agentexecutionapp.CurrentFanoutWakeTurn{ParkedExecutionID: eCondExec, ParkedGeneration: 1},
+		}, projectID)
+	})
+	if !errors.Is(err, executionapp.ErrInvalidAdmission) {
+		t.Fatalf("expected ErrInvalidAdmission on missing parked budget, got %v", err)
+	}
+
+	// Seed response + wakes: E1 -> E2 (fanout_wake), E2 -> E3 (fanout_wake), E1 -> E_cond (condition_resume).
+	respID := "00000000-0000-0000-0000-000000000801"
+	convID := objectids.V4FromTestNumber[objectids.ObjectID](802)
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_responses (root_response_id, project_id, conversation_id, decision_revision)
+		VALUES ($1::uuid, $2, $3, 3)`, respID, projectID, convID)
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id, kind)
+		VALUES
+		($1::uuid, 1, $2, $3, 1, 'continue-interrupt/'||$1||'/1', 'DONE', $4, 'fanout_wake'),
+		($1::uuid, 2, $2, $4, 1, 'continue-interrupt/'||$1||'/2', 'ADMITTED', $5, 'fanout_wake')`,
+		respID, projectID, e1Exec, e2Exec, e3Exec)
+	respCondID := "00000000-0000-0000-0000-000000000803"
+	waitID := "00000000-0000-0000-0000-000000000804"
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_responses (root_response_id, project_id, conversation_id, decision_revision)
+		VALUES ($1::uuid, $2, $3, 1)`, respCondID, projectID, convID)
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id, kind, wait_id)
+		VALUES ($1::uuid, 1, $2, $3, 1, 'continue-condition/'||$1||'/'||$4, 'ADMITTED', $5, 'condition_resume', $4::uuid)`,
+		respCondID, projectID, e1Exec, waitID, eCondExec)
+	// Expired budget carried over to eExpExec must refuse AdmitDelegatedLaunch.
+	expiredAt := time.Now().UTC().Add(-5 * time.Minute)
+	w.exec(`INSERT INTO elitea_runtime.execution_root_budgets (
+		root_execution_id, project_id, max_tokens, max_cost_micros,
+		max_child_spawns, used_child_spawns, max_delegation_depth, hard_deadline, epoch
+	) VALUES ($1, $2, 100000, 500000, 12, 0, 6, $3, 1)`, eExpExec, projectID, expiredAt)
+
+	// Seed apps: App20 (with hidden toolkit T_priv), App21/App22/App23 (depth 1..3), App24 (HTTP node pipeline).
+	privToolkit := objectids.ToolkitID(objectids.V4FromTestNumber[objectids.ObjectID](95))
+	w.exec(tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES
+		($1, 'AppTK', 'tk', $6, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),
+		($2, 'AppD1', 'd1', $6, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),
+		($3, 'AppD2', 'd2', $6, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),
+		($4, 'AppD3', 'd3', $6, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'),
+		($5, 'AppHTTP', 'http', $6, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`),
+		na(20), na(21), na(22), na(23), na(24), projectID)
+	httpYAML := "state: {report: dict}\nentry_point: send\nnodes:\n  - id: send\n    type: http\n    revision: 2\n    operation: tracker.item\n    request:\n      path: {item: {from: k}}\n    response: {mode: json}\n    output: [report]\n    transition: END\n"
+	w.exec(tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions, agent_type, meta, created_at) VALUES
+		($1, $6, 'latest', 'draft', $11, '{"model_name":"gpt-4o"}'::jsonb, 'Uses private toolkit.', 'agent', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		($2, $7, 'latest', 'draft', $11, '{"model_name":"gpt-4o"}'::jsonb, 'D1', 'agent', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		($3, $8, 'latest', 'draft', $11, '{"model_name":"gpt-4o"}'::jsonb, 'D2', 'agent', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		($4, $9, 'latest', 'draft', $11, '{"model_name":"gpt-4o"}'::jsonb, 'D3', 'agent', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		($5, $10, 'latest', 'draft', $11, '{"model_name":"gpt-4o"}'::jsonb, $12, 'pipeline', '{}'::jsonb, now() AT TIME ZONE 'UTC')`),
+		nv(120), nv(121), nv(122), nv(123), nv(124), na(20), na(21), na(22), na(23), na(24), httpWorldActor, httpYAML)
+	w.exec(tq(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at)
+		VALUES ($1, 'github', 'priv-gh', 'private', '{}'::jsonb, $2, $3, '{}'::jsonb, now() AT TIME ZONE 'UTC')`),
+		privToolkit, projectID, httpWorldActor)
+	w.exec(tq(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+		VALUES ($1, $2, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`),
+		privToolkit, na(20), nv(120))
+
+	orchRepo, err := NewOrchestratorCapabilitiesRepository(w.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orchRepo.WithAllowedPurposes([]scope.Purpose{scope.NestedHTTP})
+	orchRepo.accessResolver = func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+		return foldervisibility.Access{ActorID: httpWorldActor, FolderRestrictions: true}, nil
+	}
+	scopesRepo, err := NewExecutionChildScopesRepository(w.pool, nil, []scope.Purpose{scope.NestedHTTP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	argsD := scope.Digest([]byte(`{"test":1}`))
+	makeReq := func(claim storage.ContentClaim, appNum uint64, kind, parentLaunch, callID string, ord uint32) agentexecutionapp.AdmitDelegatedLaunchRequest {
+		return agentexecutionapp.AdmitDelegatedLaunchRequest{
+			ProjectID: projectID, ActorUserID: httpWorldActor,
+			ParentExecutionID: claim.ExecutionID, ParentGeneration: 1,
+			Kind: kind, ID: on(appNum),
+			ClaimID: claim.ClaimID, FenceToken: claim.FenceToken, PeerCertificate: claim.PeerCertificate,
+			ParentLaunchID: parentLaunch, CallID: callID, BatchEventID: "b-" + callID, Ordinal: ord, ArgumentsSHA256: argsD,
+		}
+	}
+
+	// Expired deadline fails closed.
+	if out, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(eExpClaim, 21, "agent", "", "exp-1", 1)); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalBudgetExceeded {
+		t.Fatalf("expired deadline admitted: out=%+v err=%v", out, err)
+	}
+
+	// Ensure folder-visibility tables exist before initial AppTK admit (when FolderRestrictions is enabled).
+	w.exec(tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL)`))
+	w.exec(tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL)`))
+	w.exec(tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL)`))
+
+	// 2. Hidden toolkit in storedDef after live draft removal refuses BOTH E1 same-exec and E2 wake replay.
+	tkOut, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e1Claim, 20, "agent", "", "tk-1", 1))
+	if err != nil || !tkOut.Admitted || !tkOut.DurableThreadSupported {
+		t.Fatalf("initial AppTK admit failed: out=%+v err=%v", tkOut, err)
+	}
+	w.exec(tq(`INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (899, 'toolkit')`))
+	w.exec(tq(`INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES (898, 899, 'toolkit', $1)`), privToolkit)
+	w.exec(tq(`INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (897, 899, $1, 'no_access')`), httpWorldActor)
+	w.exec(tq(`DELETE FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id=$1 AND tool_id=$2`), nv(120), privToolkit)
+	if out, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e1Claim, 20, "agent", "", "tk-1", 1)); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("E1 same-exec replay served hidden toolkit: out=%+v err=%v", out, err)
+	}
+	if out, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e2Claim, 20, "agent", "", "tk-1", 1)); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("E2 wake replay served hidden toolkit: out=%+v err=%v", out, err)
+	}
+	var e2TkReceipts int64
+	if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.execution_delegated_launches WHERE execution_id=$1`, e2Exec).Scan(&e2TkReceipts); err != nil || e2TkReceipts != 0 {
+		t.Fatalf("refused wake replay wrote receipts=%d err=%v", e2TkReceipts, err)
+	}
+
+	// 3. HTTP-node pipeline wake replay preserves original source_definition provenance.
+	httpOut, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e1Claim, 24, "pipeline", "", "http-1", 1))
+	if err != nil || !httpOut.Admitted {
+		t.Fatalf("E1 HTTP pipeline admit failed: out=%+v err=%v", httpOut, err)
+	}
+	httpReplay, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e2Claim, 24, "pipeline", "", "http-1", 1))
+	if err != nil || !httpReplay.Admitted || httpReplay.DefinitionSHA256 != httpOut.DefinitionSHA256 {
+		t.Fatalf("E2 HTTP pipeline wake replay failed: out=%+v err=%v", httpReplay, err)
+	}
+	var e1SrcID, e2SrcID string
+	if err := w.pool.QueryRow(ctx, `SELECT source_id FROM elitea_runtime.execution_saved_child_captures WHERE execution_id=$1 AND application_id=$2`, e1Exec, na(24)).Scan(&e1SrcID); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.pool.QueryRow(ctx, `SELECT source_id FROM elitea_runtime.execution_saved_child_captures WHERE execution_id=$1 AND application_id=$2`, e2Exec, na(24)).Scan(&e2SrcID); err != nil || e2SrcID != e1SrcID {
+		t.Fatalf("HTTP wake replay corrupted source_id: e1=%s e2=%s err=%v", e1SrcID, e2SrcID, err)
+	}
+	// Pre-freeze source bytes differ from frozenBytes (with http_action_snapshot).
+	var origSrc []byte
+	if err := w.pool.QueryRow(ctx, `SELECT s.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.application_id=$2`, e1Exec, na(24)).Scan(&origSrc); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(origSrc, httpOut.FrozenApplicationJSON) {
+		t.Fatal("expected HTTP pipeline frozenBytes != origSourceDef")
+	}
+	if err := scopesRepo.CaptureFrozenSavedChildVersion(ctx, e2Claim, na(24), nv(124), httpOut.DefinitionSHA256, httpOut.FrozenApplicationJSON, origSrc); err != nil {
+		t.Fatalf("CaptureFrozenSavedChildVersion conflicted with wake replay source provenance: %v", err)
+	}
+
+	// 4. Depth-3 grandparent revocation blocks E2 replay of L3; condition_resume does not traverse.
+	l1, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e1Claim, 21, "agent", "", "d-1", 1))
+	if err != nil || !l1.Admitted {
+		t.Fatalf("E1 L1 failed: %v", err)
+	}
+	l2, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e1Claim, 22, "agent", l1.LaunchID, "d-2", 1))
+	if err != nil || !l2.Admitted {
+		t.Fatalf("E1 L2 failed: %v", err)
+	}
+	l3, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e1Claim, 23, "agent", l2.LaunchID, "d-3", 1))
+	if err != nil || !l3.Admitted {
+		t.Fatalf("E1 L3 failed: %v", err)
+	}
+	// condition_resume must NOT find E1's L1 (charges a fresh spawn on its own budget row instead).
+	w.exec(`INSERT INTO elitea_runtime.execution_root_budgets (
+		root_execution_id, project_id, max_tokens, max_cost_micros,
+		max_child_spawns, used_child_spawns, max_delegation_depth, hard_deadline, epoch
+	) VALUES ($1, $2, 100000, 500000, 12, 0, 6, now() + interval '1 hour', 1)`, eCondExec, projectID)
+	condOut, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(eCondClaim, 21, "agent", "", "d-1", 1))
+	if err != nil || !condOut.Admitted {
+		t.Fatalf("condition_resume fresh launch failed: out=%+v err=%v", condOut, err)
+	}
+	var condUsed int32
+	if err := w.pool.QueryRow(ctx, `SELECT used_child_spawns FROM elitea_runtime.execution_root_budgets WHERE root_execution_id=$1`, eCondExec).Scan(&condUsed); err != nil || condUsed != 1 {
+		t.Fatalf("condition_resume traversed fanout_wake predecessor chain: used=%d err=%v", condUsed, err)
+	}
+	// Replay L1 and L2 on E2, revoke grandparent E1.L1, then E2 replay of L3 must fail closed.
+	e2l1, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e2Claim, 21, "agent", "", "d-1", 1))
+	if err != nil || !e2l1.Admitted {
+		t.Fatalf("E2 L1 replay failed: out=%+v err=%v", e2l1, err)
+	}
+	e2l2, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e2Claim, 22, "agent", e2l1.LaunchID, "d-2", 1))
+	if err != nil || !e2l2.Admitted {
+		t.Fatalf("E2 L2 replay failed: out=%+v err=%v", e2l2, err)
+	}
+	w.exec(`UPDATE elitea_runtime.execution_delegated_launches SET state='revoked' WHERE execution_id=$1 AND generation=1 AND launch_id=$2`, e1Exec, l1.LaunchID)
+	if out, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e2Claim, 23, "agent", e2l2.LaunchID, "d-3", 1)); err != nil || out.Admitted || out.RefusalCode != agentexecutionapp.LaunchRefusalDelegationMissing {
+		t.Fatalf("revoked grandparent E1.L1 allowed E2 L3 replay: out=%+v err=%v", out, err)
+	}
+	// Verify hop-16 succeeds and hop-17 fails closed on the fanout_wake chain.
+	_ = e3Claim
+	chainResp := "00000000-0000-0000-0000-000000000810"
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_responses (root_response_id, project_id, conversation_id, decision_revision)
+		VALUES ($1::uuid, $2, $3, 20)`, chainResp, projectID, convID)
+	prev := e1Exec
+	for h := 1; h <= 17; h++ {
+		cur := fmt.Sprintf("aa%030x", h)
+		seedJob(cur, payload)
+		state := "DONE"
+		if h == 17 {
+			state = "ADMITTED"
+		}
+		w.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id, kind)
+			VALUES ($1::uuid, $2, $3, $4, 1, $7, $5, $6, 'fanout_wake')`,
+			chainResp, h, projectID, prev, state, cur, fmt.Sprintf("continue-interrupt/%s/%d", chainResp, h))
+		prev = cur
+	}
+	hop16 := fmt.Sprintf("aa%030x", 16)
+	hop17 := fmt.Sprintf("aa%030x", 17)
+	err = w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		rec, found, err := findPredecessorDelegatedLaunchTx(ctx, tx, hop16, makeReq(e2Claim, 24, "pipeline", "", "http-1", 1), na(24), nv(124), "pipeline", nil, nil)
+		if err != nil {
+			return err
+		}
+		if !found || rec.ExecutionID != e1Exec {
+			return fmt.Errorf("expected hop 16 to find E1 http-1, got found=%v exec=%s", found, rec.ExecutionID)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("hop 16 failed: %v", err)
+	}
+	err = w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		_, _, err := findPredecessorDelegatedLaunchTx(ctx, tx, hop17, makeReq(e2Claim, 24, "pipeline", "", "http-1", 1), na(24), nv(124), "pipeline", nil, nil)
+		return err
+	})
+	if !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("expected hop 17 to fail closed with ErrDenied, got %v", err)
+	}
+
+	// 5. Duplicate fanout_wake rows for the same wake_execution_id fail closed.
+	dupWakeExec := "dd0000000000000000000000000000dd"
+	dupResp := "00000000-0000-0000-0000-000000000813"
+	seedJob(dupWakeExec, payload)
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_responses (root_response_id, project_id, conversation_id, decision_revision)
+		VALUES ($1::uuid, $2, $3, 2)`, dupResp, projectID, convID)
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id, kind)
+		VALUES ($1::uuid, 1, $2, $3, 1, 'continue-interrupt/'||$1||'/1', 'DONE', $4, 'fanout_wake'),
+		       ($1::uuid, 2, $2, $3, 1, 'continue-interrupt/'||$1||'/2', 'ADMITTED', $4, 'fanout_wake')`,
+		dupResp, projectID, e1Exec, dupWakeExec)
+	err = w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		_, _, _, _, err := readFanoutWakePredecessorTx(ctx, tx, dupWakeExec, projectID)
+		return err
+	})
+	if !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("expected duplicate fanout_wake rows to fail closed with ErrDenied, got %v", err)
+	}
+
+	// 6. Cross-root_response_id hop mismatch fails closed.
+	crossRespA := "00000000-0000-0000-0000-000000000811"
+	crossRespB := "00000000-0000-0000-0000-000000000812"
+	crossMid := "cc000000000000000000000000000001"
+	crossLeaf := "cc000000000000000000000000000002"
+	seedJob(crossMid, payload)
+	seedJob(crossLeaf, payload)
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_responses (root_response_id, project_id, conversation_id, decision_revision)
+		VALUES ($1::uuid, $3, $4, 1), ($2::uuid, $3, $4, 1)`, crossRespA, crossRespB, projectID, convID)
+	w.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id, kind)
+		VALUES ($1::uuid, 1, $3, $4, 1, 'continue-interrupt/'||$1||'/1', 'DONE', $5, 'fanout_wake'),
+		       ($2::uuid, 1, $3, $5, 1, 'continue-interrupt/'||$2||'/1', 'ADMITTED', $6, 'fanout_wake')`,
+		crossRespA, crossRespB, projectID, e1Exec, crossMid, crossLeaf)
+	err = w.repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		_, _, err := findPredecessorDelegatedLaunchTx(ctx, tx, crossLeaf, makeReq(e2Claim, 24, "pipeline", "", "http-1", 1), na(24), nv(124), "pipeline", nil, nil)
+		return err
+	})
+	if !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("expected cross-root_response_id mismatch to fail closed with ErrDenied, got %v", err)
+	}
+
+	// 7. Full spawn budget (used == max): WorkerRootBudget reports MaxChildSpawns=0,
+	// predecessor wake replay on E3 still succeeds without charging spawns, and fresh launch is refused.
+	w.exec(`UPDATE elitea_runtime.execution_root_budgets SET used_child_spawns = max_child_spawns WHERE root_execution_id = $1`, e3Exec)
+	budgetStore, err := NewRootBudgetStore(w.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := budgetStore.WorkerRootBudget(ctx, &runtimev1.WorkerCommandV1{RootExecutionId: e3Exec})
+	if err != nil || env == nil || env.GetMaxChildSpawns() != 0 {
+		t.Fatalf("expected WorkerRootBudget MaxChildSpawns=0 at full budget, got env=%+v err=%v", env, err)
+	}
+	var beforeUsed int32
+	if err := w.pool.QueryRow(ctx, `SELECT used_child_spawns FROM elitea_runtime.execution_root_budgets WHERE root_execution_id=$1`, e3Exec).Scan(&beforeUsed); err != nil {
+		t.Fatal(err)
+	}
+	replayFull, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e3Claim, 24, "pipeline", "", "http-1", 1))
+	if err != nil || !replayFull.Admitted {
+		t.Fatalf("expected predecessor wake replay to succeed at full spawn budget, got out=%+v err=%v", replayFull, err)
+	}
+	var afterUsed int32
+	if err := w.pool.QueryRow(ctx, `SELECT used_child_spawns FROM elitea_runtime.execution_root_budgets WHERE root_execution_id=$1`, e3Exec).Scan(&afterUsed); err != nil || afterUsed != beforeUsed {
+		t.Fatalf("wake replay charged spawns at full budget: before=%d after=%d err=%v", beforeUsed, afterUsed, err)
+	}
+	freshFull, err := orchRepo.AdmitDelegatedLaunch(ctx, makeReq(e3Claim, 21, "agent", "", "fresh-over-budget", 9))
+	if err != nil || freshFull.Admitted || freshFull.RefusalCode != agentexecutionapp.LaunchRefusalBudgetExceeded {
+		t.Fatalf("expected fresh launch at full budget to fail with budget exceeded, got out=%+v err=%v", freshFull, err)
+	}
 }

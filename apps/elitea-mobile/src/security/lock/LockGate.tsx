@@ -153,7 +153,7 @@ export function LockView({
             <View style={styles.bottom}>
               <Button
                 title={noSecurity ? 'Log out & wipe' : "Can't unlock?"}
-                variant="destructivePlain"
+                variant={noSecurity ? 'destructivePlain' : 'plain'}
                 size="small"
                 accessibilityHint="Logs out of every workspace and deletes their data on this device, after you confirm"
                 onPress={onReset}

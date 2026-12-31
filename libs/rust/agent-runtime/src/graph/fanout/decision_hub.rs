@@ -523,6 +523,12 @@ impl DecisionHub {
         })
     }
 
+    /// Whether at least one [`NestedRestoreGuard`] is currently held.
+    #[must_use]
+    pub fn has_pending_nested_restores(&self) -> bool {
+        !self.lock().pending_nested_restores.is_empty()
+    }
+
     #[cfg(test)]
     fn active_runners(&self) -> usize {
         self.lock().runners.len()

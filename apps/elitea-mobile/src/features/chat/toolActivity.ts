@@ -169,6 +169,22 @@ export function providerFields(output: string | null): Pick<ToolStep, 'toolkitTy
   return inventory === null ? {} : { toolkitType: INVENTORY_SEARCH_TOOLKIT_TYPE, toolkitId: inventory.toolkitId, citedEntities: inventory.entities };
 }
 
+/** The web toolkit's tools in words; every other tool keeps its own name. */
+const TOOL_WORDS: Readonly<Record<string, { label: string; busy: string }>> = {
+  web_search: { label: 'Web search', busy: 'Searching the web' },
+  web_fetch: { label: 'Read a web page', busy: 'Reading a web page' },
+};
+
+/** A tool in words: its name in a list, and what it does while it runs; null for a tool without them. */
+export function toolWords(name: string): { label: string; busy: string } | null {
+  return Object.hasOwn(TOOL_WORDS, name) ? TOOL_WORDS[name] : null;
+}
+
+/** Is `toolkit` the platform's web toolkit by its name ("Web search", "Websearch", "web")? Its tools need no toolkit in front. */
+export function isWebToolkitName(toolkit: string): boolean {
+  return /^web[\s_-]*(search)?$/i.test(toolkit.trim());
+}
+
 function toolMeta(rm: Record<string, unknown>) {
   const meta = asRecord(rm.metadata) ?? asRecord(asRecord(rm.tool_meta)?.metadata) ?? {};
   return {

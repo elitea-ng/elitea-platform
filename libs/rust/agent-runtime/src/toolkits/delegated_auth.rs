@@ -53,7 +53,7 @@ struct DelegatedToolIdentity {
 }
 
 impl DelegatedAuthorizationCatalog {
-    pub(crate) fn insert_discovery_requirement(
+    pub fn insert_discovery_requirement(
         &mut self,
         requirement: DelegatedAuthorizationRequirement,
     ) -> Result<(), ()> {
@@ -131,6 +131,32 @@ impl DelegatedAuthorizationCatalog {
         self.provider_requirements
             .keys()
             .filter_map(|name| (!self.declined_tools.contains(name)).then_some(name.as_str()))
+    }
+
+    /// Yield every non-declined `(toolkit_name, tool_name)` pair regardless of
+    /// whether unqualified `provider_requirements` collapsed collisions.
+    pub fn scoped_identities(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.scoped_requirements
+            .iter()
+            .filter(|(_, requirement)| {
+                !self
+                    .declined_tools
+                    .contains(&requirement.authorization_tool_name())
+            })
+            .map(|(identity, _)| (identity.toolkit_name.as_str(), identity.tool_name.as_str()))
+    }
+
+    /// Yield every non-declined discovery toolkit name.
+    pub fn discovery_toolkit_names(&self) -> impl Iterator<Item = &str> {
+        self.discovery_requirements
+            .iter()
+            .filter(|(name, requirement)| {
+                !self.declined_tools.contains(*name)
+                    && !self
+                        .declined_tools
+                        .contains(&requirement.authorization_tool_name())
+            })
+            .map(|(_, requirement)| requirement.toolkit_name())
     }
 
     /// Apply an already validated decision to this invocation's exact toolkit.
@@ -1070,5 +1096,49 @@ mod tests {
         ] {
             assert!(base().with_resource_metadata(invalid).is_none());
         }
+    }
+
+    #[test]
+    fn scoped_identities_and_discovery_names_preserve_colliding_and_discovery_entries() {
+        let mut catalog = DelegatedAuthorizationCatalog::default();
+        let req_a = DelegatedAuthorizationRequirement::new(
+            "mcp_a".to_owned(),
+            "mcp".to_owned(),
+            "https://a.example.invalid/mcp".to_owned(),
+            None,
+            None,
+        )
+        .expect("req_a");
+        let req_b = DelegatedAuthorizationRequirement::new(
+            "mcp_b".to_owned(),
+            "mcp".to_owned(),
+            "https://b.example.invalid/mcp".to_owned(),
+            None,
+            None,
+        )
+        .expect("req_b");
+        let req_disc = DelegatedAuthorizationRequirement::new(
+            "mcp_disc".to_owned(),
+            "mcp".to_owned(),
+            "https://disc.example.invalid/mcp".to_owned(),
+            None,
+            None,
+        )
+        .expect("req_disc");
+        catalog.insert("shared_tool", req_a).expect("insert a");
+        catalog.insert("shared_tool", req_b).expect("insert b");
+        catalog
+            .insert_discovery_requirement(req_disc)
+            .expect("insert disc");
+
+        // Unqualified tool_names collapses colliding entries to empty!
+        assert_eq!(catalog.tool_names().count(), 0);
+        let scoped: BTreeSet<_> = catalog.scoped_identities().collect();
+        assert_eq!(
+            scoped,
+            BTreeSet::from([("mcp_a", "shared_tool"), ("mcp_b", "shared_tool")])
+        );
+        let disc: BTreeSet<_> = catalog.discovery_toolkit_names().collect();
+        assert_eq!(disc, BTreeSet::from(["mcp_disc"]));
     }
 }

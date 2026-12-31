@@ -221,7 +221,7 @@ class AdmitDelegatedLaunchRequestV1(_message.Message):
     def __init__(self, project_id: _Optional[str] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[str] = ..., version_id: _Optional[str] = ..., active_ancestor_ids: _Optional[_Iterable[str]] = ..., current_depth: _Optional[int] = ..., claim_id: _Optional[str] = ..., fence_token: _Optional[bytes] = ..., parent_launch_id: _Optional[str] = ..., call_id: _Optional[str] = ..., batch_event_id: _Optional[str] = ..., ordinal: _Optional[int] = ..., arguments_sha256: _Optional[str] = ...) -> None: ...
 
 class AdmitDelegatedLaunchResponseV1(_message.Message):
-    __slots__ = ("admitted", "refusal_code", "refusal_message", "application_id", "version_id", "kind", "name", "frozen_application_json", "grant_json", "required_toolkit_types", "required_data_classes", "launch_id", "launch_digest_sha256", "definition_sha256", "admitted_depth")
+    __slots__ = ("admitted", "refusal_code", "refusal_message", "application_id", "version_id", "kind", "name", "frozen_application_json", "grant_json", "required_toolkit_types", "required_data_classes", "launch_id", "launch_digest_sha256", "definition_sha256", "admitted_depth", "durable_thread_supported")
     ADMITTED_FIELD_NUMBER: _ClassVar[int]
     REFUSAL_CODE_FIELD_NUMBER: _ClassVar[int]
     REFUSAL_MESSAGE_FIELD_NUMBER: _ClassVar[int]
@@ -237,6 +237,7 @@ class AdmitDelegatedLaunchResponseV1(_message.Message):
     LAUNCH_DIGEST_SHA256_FIELD_NUMBER: _ClassVar[int]
     DEFINITION_SHA256_FIELD_NUMBER: _ClassVar[int]
     ADMITTED_DEPTH_FIELD_NUMBER: _ClassVar[int]
+    DURABLE_THREAD_SUPPORTED_FIELD_NUMBER: _ClassVar[int]
     admitted: bool
     refusal_code: str
     refusal_message: str
@@ -252,7 +253,8 @@ class AdmitDelegatedLaunchResponseV1(_message.Message):
     launch_digest_sha256: str
     definition_sha256: str
     admitted_depth: int
-    def __init__(self, admitted: _Optional[bool] = ..., refusal_code: _Optional[str] = ..., refusal_message: _Optional[str] = ..., application_id: _Optional[str] = ..., version_id: _Optional[str] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., frozen_application_json: _Optional[bytes] = ..., grant_json: _Optional[bytes] = ..., required_toolkit_types: _Optional[_Iterable[str]] = ..., required_data_classes: _Optional[_Iterable[str]] = ..., launch_id: _Optional[str] = ..., launch_digest_sha256: _Optional[str] = ..., definition_sha256: _Optional[str] = ..., admitted_depth: _Optional[int] = ...) -> None: ...
+    durable_thread_supported: bool
+    def __init__(self, admitted: _Optional[bool] = ..., refusal_code: _Optional[str] = ..., refusal_message: _Optional[str] = ..., application_id: _Optional[str] = ..., version_id: _Optional[str] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., frozen_application_json: _Optional[bytes] = ..., grant_json: _Optional[bytes] = ..., required_toolkit_types: _Optional[_Iterable[str]] = ..., required_data_classes: _Optional[_Iterable[str]] = ..., launch_id: _Optional[str] = ..., launch_digest_sha256: _Optional[str] = ..., definition_sha256: _Optional[str] = ..., admitted_depth: _Optional[int] = ..., durable_thread_supported: _Optional[bool] = ...) -> None: ...
 
 class ReadSkillFileRequestV1(_message.Message):
     __slots__ = ("project_id", "skill_id", "skill_version_id", "manifest_sha256", "path", "offset_bytes", "max_bytes", "allow_binary")

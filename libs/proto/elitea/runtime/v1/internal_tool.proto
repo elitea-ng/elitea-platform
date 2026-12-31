@@ -304,6 +304,8 @@ message AdmitDelegatedLaunchResponseV1 {
   string launch_digest_sha256 = 19;
   string definition_sha256 = 20;
   uint32 admitted_depth = 21;
+  // Set by Main when durable orchestrator launch threads and wake replay are supported.
+  bool durable_thread_supported = 22;
   reserved 12 to 15;
   reserved 4, 5;
 }

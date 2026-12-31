@@ -198,14 +198,14 @@ the pastel softness. Android keeps Roboto at weight 500 for display, as in M3.
   - the composer grows with spring height
   - the send button morphs mic ↔ send ↔ stop
   - the orb breathes (2.4 s loop) and scales by mic level
-  - a streaming caret pulses
+  - the words of an answer fade in one after another, and a new line slides the text up
   - the Elitea mark does not animate.
 - **Reduced motion** (`useReducedMotion()` from Reanimated, and
   `AccessibilityInfo.isReduceMotionEnabled`):
   - springs, translations and scales become 150 ms opacity cross-fades
   - the orb shows a static ring whose thickness steps with the audio level (no
     breathing)
-  - the caret is static and the stagger is off.
+  - the text of an answer shows as it arrives, without a fade, and the stagger is off.
 - **Platform transitions:** do not override them. Use the iOS push and Android predictive
   back (see the note in `screens.md`). Sheets use native presentation
   (`presentation: 'formSheet'` with detents on iOS, M3 bottom sheet on Android).
@@ -461,7 +461,7 @@ The derived soft and bubble values pass too.
   - the lock screen
   - every approval card ("Running on acme.example.com")
   - with two or more workspaces on the device: every signed-in header, as text under the title,
-    and a pill under the large title of Chats and Marketplace. With one workspace these are
+    and a pill at the top of the Chats and Marketplace lists. With one workspace these are
     left out; the switcher is on Home and in Settings only.
 - The logo is never placed over or behind the Elitea mark, and the Elitea mark is never placed over
   the logo (§5).
@@ -614,7 +614,7 @@ the app moved into the Elitea platform repository. The files and how they are ma
 - The name line above the first bubble of a run shows the agent name (footnote,
   `textSecondary`) and the time.
 - **Streaming:**
-  - a pulsing caret at the end of the text
+  - whole words flow in and fade in (420 ms); a new line slides the text above it up; no caret
   - the "Thinking…" state shows the Elitea mark with a 3-dot typing indicator (bouncy
     spring; static dots under reduced motion)
   - the screen-reader announcement is "{Agent} is responding". The text is announced on
@@ -734,16 +734,36 @@ the app moved into the Elitea platform repository. The files and how they are ma
 
 ### 4.12 Tab bar
 
-- **Four destinations:** **Home**, **Chats**, **Discover**, **Settings**. Notifications
-  are reached from the bell. New chat is reached from Home and from the Chats nav button.
+- **Four destinations:** **Home**, **Chats**, **Marketplace** and **Search**. Settings is
+  not a tab: it opens from the avatar at the top left of every tab, as a pushed screen with a
+  Back button. Notifications are reached from the bell. New chat is the Message bar (below).
+- **Search** is the fourth tab, with `role="search"`: on iOS 26 the system draws it as its own
+  round button at the right of the bar and opens its field at the bottom, above the keyboard.
+  Before iOS 26 and on Android it is a normal tab, with the system search field in the
+  navigation bar. It is ONE search over chats and Marketplace agents (screens.md §3a); the
+  search fields of Chats and Marketplace are gone.
+- **The Message bar** ("+", "Message…", dictate) stands just above the tab bar on Home, Chats
+  and Marketplace and opens New chat on its text field with the keyboard up. On iOS 26 it is the
+  tab bar's **bottom accessory** (`NativeTabs.BottomAccessory`), a glass capsule drawn by the
+  system. The system renders it twice (regular above the bar, inline beside the minimised bar,
+  `usePlacement()`), so its state (the Attach sheet) lives in `MessageBarProvider` above the
+  navigator, never in the accessory. It is hidden while Search is the selected tab
+  (`bottomAccessoryHidden`). Before iOS 26 and on Android it is a fixed bar of ours at the
+  bottom of each tab's content (`WithMessageBar`, a glass surface at the composer radius), so
+  the content ends above it. At accessibility text sizes and in the inline placement only the
+  "Message…" field is shown. Every control has an accessibility label ("Add a photo or file",
+  "Message", "Dictate a message").
 - **iOS:** use native tabs (expo-router native tabs). On iOS 26 these give the Liquid
-  Glass tab bar. It stays whole while scrolling: minimised it is one floating button that
-  covers the rows. Use SF Symbols with filled variants
-  when selected, and keep the tint as `accent`.
+  Glass tab bar. The bar stays whole while a list scrolls (`minimizeBehavior: 'never'`): shrunk,
+  it costs a tap to change tabs. ONE constant decides it, `TAB_BAR_MINIMIZES` in
+  `src/ui/tabs.ts`, and every tab list ends with
+  `BOTTOM_BARS_CLEARANCE` (72 pt on iOS 26) so the last row can always scroll clear of the bars.
+  Use SF Symbols with filled variants when selected, and keep the tint as `accent`.
 - **Android:** an M3 navigation bar, 80 dp, with an active indicator pill in `accentSoft`
   and the icon in `accentSoftOn`. Labels are always shown. Edge-to-edge (system nav bar
   transparent).
-- **Badge:** the Chats tab shows the count of unread conversations.
+- **Badge:** the Chats tab shows the count of unread conversations (the bold rows of the pages the
+  list has loaded; nothing at zero, "99+" past 99).
 - The tab bar is hidden on the chat thread, the voice screen and the connect/sign-in flow.
 - **iPad and tablets:** a sidebar-adaptable tab view on iOS, and a navigation rail on
   Android at ≥ 600 dp.
@@ -884,16 +904,19 @@ Landed on `feat/redesign-shell`:
   semantic tokens (plus `inputBorder` = `separatorStrong` and `field` = `surfaceSunken`).
 - **Settings → Appearance** (System / Light / Dark, `src/state/appearance.ts`): a device item
   (`az.appearance`) applied with `Appearance.setColorScheme`, so the native chrome follows it.
-- **Navigation.** Native tabs (Liquid Glass on iOS 26, never minimised, sidebar on iPad; M3
-  navigation bar with the `accentSoft` indicator on Android). Tab roots use large titles
-  (`largeTitleOptions`), the Chats list a native header search (`searchBarOptions`). Header
+- **Navigation.** Native tabs (Liquid Glass on iOS 26, never minimised,
+  sidebar on iPad; M3 navigation bar with the `accentSoft` indicator on Android): Home, Chats,
+  Marketplace, Search (§4.12). Chats and Marketplace have no title (`untitledTabOptions`: the tab
+  bar names them), Search has a large one (`largeTitleOptions`); each has the avatar
+  (`HeaderAvatar`, opens Settings) in the leading slot; the Search tab has the native header search
+  (`searchBarOptions`). Header
   actions are `headerActionOptions`: native SF Symbol bar buttons with system badges on iOS 26,
   48 dp icon buttons with in-frame badges on Android and older iOS. The project switcher
-  (`projectSwitcherOptions`) is the same chip on every platform: the project name and a
-  chevron, truncated by the system, in the leading slot (iOS 26 wraps it in the glass capsule;
-  a native bar button cannot show a title and a chevron together). The workspace host stays
-  visible: the inline title (`WorkspaceTitle`) or, on a screen with a large title, `WorkspacePill`
-  (Settings: its Workspace row). One title and one address per screen.
+  (`ProjectChip`, same chip on every platform: the project name and a chevron) is in the middle
+  of the Chats bar (`projectSwitcherOptions`); at accessibility text sizes it is the first line of
+  the list. The workspace host stays
+  visible: the inline title (`WorkspaceTitle`) or, on a tab, `WorkspacePill`
+  (Settings is a pushed screen with the inline title, and its Workspace row). One title and one address per screen.
 - **Keyboard and insets.** The chat uses `react-native-keyboard-controller`'s
   `KeyboardAvoidingView` with `automaticOffset` (no hard-coded header offset); the composer
   pads by the bottom safe area when the keyboard is down. Android: `predictiveBackGestureEnabled`
@@ -912,10 +935,12 @@ Landed on `feat/redesign-shell`:
 - **Design gallery** (`/design-gallery`, `__DEV__` only, Settings → About → Design gallery):
   every component, with a preview scheme and sample brands (magenta, green, lemon) run through
   the real correction. `elitea://design-gallery?scheme=dark&brand=green` opens it directly.
-  Two more `__DEV__` fixture routes: `/design-tabs/chats` (the native tab shell with sample
-  chats: large title, header search, bar buttons with a badge, project switcher, workspace
-  pill; the rows are the real `ConversationRow`, and `/design-tabs/settings` is the real
-  `SettingsList` with sample values, so its screenshots show the shipped screens) and
+  More `__DEV__` fixture routes: `/design-tabs/chats` (the native tab shell with sample
+  chats: avatar, bar button with a badge, project switcher, workspace pill, the
+  Message bar; the rows are the real `ConversationRow`), `/design-tabs/search` (the Search tab:
+  the real `SearchView`, `?q=` runs the real on-device search), `/design-settings` (the real
+  `SettingsList` with sample values, pushed from the sample avatar, so its screenshots show the
+  shipped screen) and
   `/design-composer` (the real `Composer` on the keyboard, same keyboard handling as
   `/c/[id]`); both take `?brand=default|magenta|green|lemon`. `/design-sheet` shows `sheetOptions`.
 
@@ -939,12 +964,12 @@ Landed on `feat/redesign-entry-home`:
     that confirms first. Update (`UpgradeView`) and the privacy cover use the same ground.
 - **Home** is the first tab (`(app)/(tabs)/(home)`, the `/` route; Chats moved to `/chats`):
   `HomeView` + `homeHeaderOptions`. A transparent bar with the user's initials avatar (opens
-  Settings) and the bell with its badge; the inline "Home" appears once the greeting scrolls
+  Settings: the same `HeaderAvatar` every tab has) and the bell with its badge; the inline "Home" appears once the greeting scrolls
   away. The workspace pill reads "Name · Project" over the host (unbranded: "host · Project" on one
   line, so the first segment is always the workspace) and opens the project sheet. The
-  greeting names the user ("who am I" `name`, kept in memory only). The "Message…" entry opens
-  New chat; the chips (Dictate, photo, file, Marketplace) start a chat or open the Marketplace; Dictate and
-  Attach hand the new conversation a one-time action in memory (`IntentHandoff.then`), so a URL
+  greeting names the user ("who am I" `name`, kept in memory only). Starting a chat is the Message
+  bar above the tabs (§4.12), not a box on Home: Dictate and Attach hand the new conversation a
+  one-time action in memory (`IntentHandoff.then`, `src/features/messageBar/newChat.ts`), so a URL
   can never start the microphone or a picker. Up to five recent chats; the Elitea mark empty state
   when there are none.
 - **Chats** (`ConversationList`): inset-grouped sections, Pinned first (client contract 1.4), then
@@ -987,7 +1012,9 @@ Landed on `feat/redesign-chat`:
   `allow_share_out`; like/dislike client contract 1.3 and a persisted answer (toggles, filled
   glyph in the accent; dislike opens the menu on the optional comment); regenerate only on the
   newest answer when the screen can. At accessibility sizes only "…" remains. Long press (or "…")
-  opens the full menu (`MessageActionsSheet` on `ActionMenu`: symbol rows, rating, comment).
+  opens the full menu (`MessageActionsSheet` on `ActionMenu`: symbol rows, rating, comment). The
+  message text is not selectable in place, because the system's Copy menu would open on top
+  (`OwnLongPressMenu`); "Select text" in the menu shows it with the selection handles.
 - **Markdown**: the type ramp and tokens (body 17 pt on iOS, headings on title roles, links in the
   accent); fenced code is `CodeBlock`: sunken card, language, sideways scroll, copy button only
   with share-out.
@@ -1005,9 +1032,9 @@ Landed on `feat/redesign-chat`:
   level under Reduce Motion), the words heard, and keyboard / stop / cancel (cancel restores the
   text typed before dictation). Recognition stays on the device.
 - **Thinking / streaming**: three bobbing dots in the answer bubble with "Thinking…" (static under
-  Reduce Motion), then a pulsing caret at the end of the streaming text (`InlineCaret`: an inline
-  text run after the last character, on its last line, as tall as the line at every text size;
-  its dim phase stays at 3:1 on the bubble; steady under Reduce Motion; skipped by screen readers).
+  Reduce Motion), then the words flow in: each fades in over 420 ms, the speed follows the
+  stream, and the height grows smoothly (`useSmoothText`, `fadeIn`, `SmoothHeight`). Half-written
+  marks (`**bol`) never show. Under Reduce Motion the text shows as it arrives.
 - **Empty conversation** (`ChatEmptyState`): on the gradient, the agent's icon or the Elitea mark,
   "Ask {agent} anything", its welcome message, and its conversation starters (model chats: four
   generic ones) as glass suggestion cards that put the text in the composer (never sent alone).
@@ -1025,8 +1052,8 @@ Landed on `feat/redesign-secondary`:
   grid of 2 columns on a phone and up to 4 on an iPad, one column at accessibility sizes, or as an
   inset-grouped list (the bar's grid/list button; a list row keeps the category and up to three tags,
   and its label reads the tags). Category filter chips appear when the catalogue
-  has more than one category. Search is the native field in the navigation bar (server-side,
-  debounced). Each card is ONE button labelled "name, category, description". The Elitea mark only on the
+  has more than one category. Searching the agents is the Search tab's job (the field that stood
+  here is gone; the category chips and the grid/list button stay). Each card is ONE button labelled "name, category, description". The Elitea mark only on the
   empty states; an icon-less catalogue gets monograms (§5, never a wall of Elitea marks).
 - **Agent sheet** (`PublicAgentView`, `/discover/[id]`): a sheet with detents and Done that opens at
   full height (`sheetOptions(design, 'detail')`: half and full detents, initial full, so Start chat is
@@ -1040,17 +1067,17 @@ Landed on `feat/redesign-secondary`:
   unread. At accessibility sizes a row stacks (symbol, age and chevron on top, then the full-width
   title and detail). Ages older than a week are the local calendar date in the user's locale
   ("Sep 25"), never a UTC ISO date. Empty: the mark and "You're all caught up". Error: no Elitea mark, Try again.
-- **Settings** (`SettingsList`): an account row (initials avatar, name, "Signed in to {host}"), the
+- **Settings** (`SettingsList`): an account row (initials avatar, name), the
   workspace row with its name over the host (never the name alone), Appearance, Security (device
-  lock, screenshots, **Signed-in devices**), Usage, Memory, About ("About Elitea AI" with the
-  version, privacy, support), and Log out & wipe as its own destructive row.
+  lock, screenshots, **Signed-in devices**), Usage, Memory, one About row ("About Elitea AI" with the
+  version; the privacy policy, Support and IT support are on that screen only), and Log out as its own destructive row (its question says that this device's data is deleted).
 - **Signed-in devices** (`DevicesView`, `/devices`; `listNativeDevices` / `revokeNativeDevice`): this
   device apart with no sign-out of its own, the other devices with platform, app version and last
   activity; each has a visible **Sign out** button (its own accessibility element), with the swipe
   as the shortcut and the row's accessibility action; either way a destructive confirmation names
   the host first. Online only, in memory only. No Elitea mark (security surface).
-- **Memory** (`MemoryView`): one inset-grouped section, a visible **Delete** button on each memory
-  with swipe as the shortcut (a swipe is never the only way, HIG), an "Off" badge with a
+- **Memory** (`MemoryView`): one inset-grouped section, **Edit** in the bar shows a **Delete** button on each
+  memory, with swipe as the shortcut (a swipe is never the only way, HIG), an "Off" badge with a
   symbol, "Clear all memories" as a destructive row (confirms first); the Elitea mark on the empty state.
 - **Usage** (`UsageView`): a section with a meter per scope (accessibility value 0–100), a warning row
   with a symbol and words, the period as the footer.
@@ -1073,9 +1100,9 @@ Landed on `feat/redesign-secondary`:
   Remove). Rows that add in place (Add people / Add agent) pass `chevron={false}`; a row that is
   already there is disabled, not "selected". A row that is starting work stays at full opacity.
 - **Previews** (`__DEV__`): `/design-secondary?screen=discover|discover-list|discover-empty|discover-error|
-  discover-unavailable|notifications|notifications-empty|memory|memory-empty|devices|about|offline|error`
+  discover-unavailable|notifications|notifications-empty|memory|memory-edit|memory-empty|my-agents|my-agent|devices|about|offline|error`
   and `/design-secondary/agent` (the sheet), all with `&brand=magenta|green|lemon`; `/design-tabs/discover`
-  and `/design-tabs/settings` render the real views (D2, `fixtureParity.test.tsx`).
+  and `/design-settings` render the real views (D2, `fixtureParity.test.tsx`).
 
 ## 12. Audit inventory: closed and open (phase-B checklist)
 
@@ -1199,14 +1226,16 @@ Landed on `feat/conversation-list`:
   (`conversation_ops`) and the list shows them at once; they are sent when the workspace can take
   them (reconnect, foreground, unlock) with backoff, and a refused one is dropped with an alert
   while the list returns to what the server says. Without an offline store they are sent at once.
-- **Search** is the header field, now over titles AND message text through the FTS5 index inside
-  the SQLCipher store (`src/db/search.ts`), the same online and offline (the workspace offers no
-  conversation search). Results are one Results section; a message hit shows the matched passage
+- **Search** is the Search tab's field now (screens.md §3a), over titles AND message text through the
+  FTS5 index inside the SQLCipher store (`src/db/search.ts`), the same online and offline (the
+  workspace offers no conversation search, so the tab says the chats are searched on this device
+  only). Results are the Chats group above the Marketplace group; a message hit shows the matched passage
   under the title (footnote, matched words emphasized: weight, not colour alone). Without a store
   it falls back to the title filter over the loaded rows.
 - **Gating.** Pin and Rename appear only when discovery says `client_contract` >= 1.4; Delete
   and search do not depend on it.
-- **Previews:** `/design-tabs/chats` (sample pins; `?q=lisbon` types a query and runs the real
-  FTS5 search over a throwaway SQLCipher database on the device; `?undo=1` shows the toast),
+- **Previews:** `/design-tabs/chats` (sample pins; `?undo=1` shows the toast) and
+  `/design-tabs/search` (`?q=lisbon` types a query and runs the real FTS5 search over a throwaway
+  SQLCipher database on the device),
   `/design-rename`; both take `?brand=`.
 

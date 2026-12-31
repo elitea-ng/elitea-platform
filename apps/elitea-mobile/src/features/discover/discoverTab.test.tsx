@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement, ReactNode } from 'react';
 
 import { discoveryDocument, discoveryDocument11, discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
@@ -14,6 +14,10 @@ declare const require: { (id: string): unknown; resolve(id: string): string };
 /** Every NativeTabsView mount: one per tab-bar configuration the stand-in rendered. */
 const mounts: string[] = [];
 
+jest.mock('expo-router', () => ({ ...jest.requireActual<object>('expo-router'), useSegments: () => ['(app)', '(tabs)', '(home)'] }));
+// The badge reads the conversation list; the tab bar's own tests are about which tabs it has.
+jest.mock('@/features/chats/useUnreadChatCount', () => ({ ...jest.requireActual<object>('@/features/chats/useUnreadChatCount'), useUnreadChatCount: () => 3 }));
+
 // The stand-in keeps expo-router's own rule (NativeBottomTabsNavigator.js): hidden
 // triggers are dropped, and the tab view is keyed by the remaining trigger names, so
 // a change of that set remounts the bar and every tab's content. The last test below
@@ -21,9 +25,14 @@ const mounts: string[] = [];
 jest.mock('expo-router/native-tabs', () => {
   const { Text: T, View: V } = jest.requireActual<typeof import('react-native')>('react-native');
   const React = jest.requireActual<typeof import('react')>('react');
-  const Trigger = ({ name, children }: { name: string; hidden?: boolean; children?: ReactNode }) => (
-    <V testID={`tab-${name}`}>{children}</V>
+  const Trigger = ({ name, role, children }: { name: string; hidden?: boolean; role?: string; children?: ReactNode }) => (
+    <V testID={`tab-${name}`} accessibilityValue={{ text: role ?? 'tab' }}>
+      {children}
+    </V>
   );
+  function Badge({ children, hidden }: { children?: ReactNode; hidden?: boolean }) {
+    return hidden ? null : <T testID="tab-badge">{children}</T>;
+  }
   function Label({ children }: { children: ReactNode }) {
     return <T>{children}</T>;
   }
@@ -32,6 +41,7 @@ jest.mock('expo-router/native-tabs', () => {
   }
   Trigger.Label = Label;
   Trigger.Icon = Icon;
+  Trigger.Badge = Badge;
   function TabsView({ configurationKey, children }: { configurationKey: string; children: ReactNode }) {
     React.useEffect(() => {
       mounts.push(configurationKey);
@@ -51,6 +61,11 @@ jest.mock('expo-router/native-tabs', () => {
     );
   };
   NativeTabs.Trigger = Trigger;
+  function BottomAccessory({ children }: { children?: ReactNode }) {
+    return <V testID="bottom-accessory">{children}</V>;
+  }
+  BottomAccessory.usePlacement = () => 'regular' as const;
+  NativeTabs.BottomAccessory = BottomAccessory;
   return { NativeTabs };
 });
 
@@ -68,14 +83,22 @@ describe('the tab bar', () => {
     ['1.3', discoveryDocument13()],
     ['1.1', discoveryDocument11()],
     ['1.0', discoveryDocument()],
-  ])('on a %s workspace shows Home, Chats, Marketplace and Settings (the Marketplace screen refuses below 1.3)', async (_label, doc) => {
+  ])('on a %s workspace shows Home, Chats, Marketplace and Search, and no Settings tab (the Marketplace screen refuses below 1.3)', async (_label, doc) => {
     workspace(doc);
     await render(<TabsLayout />);
     expect(screen.getByTestId('tab-(home)')).toBeTruthy();
     expect(screen.getByTestId('tab-chats')).toBeTruthy();
     expect(screen.getByTestId('tab-discover')).toBeTruthy();
-    expect(screen.getByTestId('tab-settings')).toBeTruthy();
+    expect(screen.getByTestId('tab-search')).toBeTruthy();
+    expect(screen.queryByTestId('tab-settings')).toBeNull();
     expect(screen.getByText('Marketplace')).toBeTruthy();
+  });
+
+  it('makes Search the system search tab (role search) and badges Chats with the unread count', async () => {
+    await render(<TabsLayout />);
+    expect(screen.getByTestId('tab-search').props.accessibilityValue.text).toBe('search');
+    expect(screen.getByTestId('tab-chats').props.accessibilityValue.text).toBe('tab');
+    expect(within(screen.getByTestId('tab-chats')).getByTestId('tab-badge')).toHaveTextContent('3');
   });
 
   it('keeps one configuration, so nothing remounts, when the workspace becomes known or changes contract', async () => {
@@ -83,7 +106,7 @@ describe('the tab bar', () => {
     await act(async () => workspace(discoveryDocument13()));
     await act(async () => workspace(discoveryDocument11()));
     await act(async () => workspace(discoveryDocument13()));
-    expect(mounts).toEqual(['(home);chats;discover;settings']);
+    expect(mounts).toEqual(['(home);chats;discover;search']);
   });
 
   it("matches the installed expo-router: hidden triggers leave the set and the set keys the tab view", () => {

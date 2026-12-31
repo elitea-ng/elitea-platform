@@ -119,6 +119,17 @@ const NESTED_INTERRUPT_RESULT_KEY: &str = "__elitea_nested_interrupt_v1";
 /// FU-246: the ledger cards of a fixed Parallel member's own pause, beside its
 /// interrupt ids (one card per id, `events::fanout_member_card`).
 pub(crate) const FANOUT_MEMBER_CARDS_KEY: &str = "__elitea_fanout_member_cards_v1";
+/// Track D2b: root-level persisted park receipt for an Ordinary/Orchestrator
+/// turn whose nested pipeline paused on `FANOUT_PARKED_SCHEMA` cards.
+pub(crate) const ROOT_FANOUT_PARK_METADATA_KEY: &str = "elitea.agent.fanout_parked.v1";
+
+/// Root-only durable `/pt1:` / `/orch-v1:` admission and shared fan-out
+/// compiler binding for Ordinary/Orchestrator runs.
+#[derive(Clone)]
+pub(crate) struct RootToolPipelineBinding {
+    pub(crate) admission: Arc<dyn super::graph::tool_pipeline_threads::ToolPipelineAdmission>,
+    pub(crate) parallel_binding: Option<Arc<super::graph::compiler::ParallelCompilerBinding>>,
+}
 const APPLICATION_REPLAY_BATCH_KEY: &str = "elitea.application.replay_batch.v1";
 /// FU-291 C2: the original model event of a durable pipeline batch replayed
 /// after a crash, so its calls keep their lineage and nested threads.
@@ -403,9 +414,12 @@ pub(crate) fn current_member_tool_pipelines() -> Option<MemberToolPipelines> {
 /// instead of dropping it to `None`.
 #[derive(Clone)]
 pub(crate) struct OrchestratorLaunchScope {
-    pub(crate) parent_scope:
+    pub(crate) parent_scope: Option<
         Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+    >,
     pub(crate) agent_thread: String,
+    pub(crate) enclosing_depth: usize,
+    pub(crate) launch_branch_depth: usize,
 }
 
 tokio::task_local! {
@@ -467,6 +481,7 @@ pub(super) enum ApplicationEventSignal {
         root_checkpoint_thread_id: String,
         catalog: Arc<super::pipeline::composition::PipelineCheckpointCatalog>,
         lineage: Option<super::application_pipeline::PipelineToolCallLineage>,
+        tool_threads: Option<Arc<super::graph::tool_pipeline_threads::ToolPipelineThreads>>,
         event: Box<Event>,
     },
     Event {
@@ -934,6 +949,8 @@ pub(crate) struct PreparedNestedApplicationResume {
     /// Whether the replayed calls may run in parallel: never for a mixed
     /// parent (C0 #4112), whose held calls run after the child.
     parallel: bool,
+    #[cfg(test)]
+    replay_batch: ApplicationReplayBatch,
 }
 
 impl PreparedNestedApplicationResume {
@@ -992,6 +1009,84 @@ pub(crate) struct NestedFanoutToolRoute {
     pub(crate) branch: String,
     pub(crate) thread_id: String,
     pub(crate) interrupt_id: String,
+}
+
+/// Persisted root park receipt route tying one parked fan-out card to its root
+/// application or `launch_capability` call (Track D2b).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RootFanoutToolRoute {
+    pub(crate) application_call_id: String,
+    pub(crate) container_invocation_id: String,
+    pub(crate) parent_call_id: String,
+    pub(crate) branch: String,
+    pub(crate) thread_id: String,
+    pub(crate) interrupt_id: String,
+}
+
+/// Persisted root park receipt emitted once when an Ordinary/Orchestrator
+/// batch settles solely on `FANOUT_PARKED_SCHEMA` cards (Track D2b).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RootFanoutParkReceipt {
+    pub(crate) schema: String,
+    pub(crate) parked_execution_id: String,
+    pub(crate) parked_generation: u64,
+    pub(crate) routes: Vec<RootFanoutToolRoute>,
+    pub(crate) fanout_parked_v1: Value,
+}
+
+fn validate_root_fanout_park_receipt(
+    receipt: &RootFanoutParkReceipt,
+) -> Result<HashSet<String>, NativeAgentAssemblyError> {
+    if receipt.schema != ROOT_FANOUT_PARK_METADATA_KEY
+        || receipt.parked_generation == 0
+        || receipt.parked_execution_id.len() != 32
+        || !receipt
+            .parked_execution_id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(invalid_configuration());
+    }
+    let submitted = validate_root_fanout_park_routes(&receipt.routes)?;
+    if !super::events::valid_fanout_parked_v1(&receipt.fanout_parked_v1) {
+        return Err(invalid_configuration());
+    }
+    let pending = receipt
+        .fanout_parked_v1
+        .get("pending")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid_configuration)?;
+    let pending_ids: HashSet<&str> = pending
+        .iter()
+        .filter_map(|entry| entry.get("interrupt_id").and_then(Value::as_str))
+        .collect();
+    let submitted_refs: HashSet<&str> = submitted.iter().map(String::as_str).collect();
+    if pending.len() != submitted.len() || pending_ids != submitted_refs {
+        return Err(invalid_configuration());
+    }
+    Ok(submitted)
+}
+
+/// Return the latest valid root fan-out park receipt persisted in `events`,
+/// or `Ok(None)` when none exists. Malformed receipts fail closed.
+pub(crate) fn find_root_fanout_park_receipt(
+    events: &[Event],
+) -> Result<Option<RootFanoutParkReceipt>, NativeAgentAssemblyError> {
+    for event in events.iter().rev() {
+        if event.branch != APPLICATION_BRANCH_ROOT && !event.branch.is_empty() {
+            continue;
+        }
+        let Some(raw) = event.provider_metadata.get(ROOT_FANOUT_PARK_METADATA_KEY) else {
+            continue;
+        };
+        let receipt: RootFanoutParkReceipt =
+            serde_json::from_str(raw).map_err(|_| invalid_configuration())?;
+        validate_root_fanout_park_receipt(&receipt)?;
+        return Ok(Some(receipt));
+    }
+    Ok(None)
 }
 
 fn valid_fanout_wake_route_field(value: &str) -> bool {
@@ -1118,6 +1213,8 @@ pub(crate) async fn prepare_nested_application_resume(
         REPLAY_APPLICATIONS_PENDING
     };
     Ok(PreparedNestedApplicationResume {
+        #[cfg(test)]
+        replay_batch: batch.clone(),
         model: Arc::new(ApplicationReplayModel {
             delegate,
             state: AtomicU8::new(state),
@@ -1218,15 +1315,14 @@ fn held_parent_calls(
         .cloned()
         .ok_or_else(invalid_configuration)?;
     for (index, call) in original.tool_calls().into_iter().enumerate() {
-        // Static attached apps and started/paused `launch_capability` calls
-        // belong to the children's own resume. Never-started (held) sibling
-        // `launch_capability` calls are re-emitted once after the pause.
+        // Static attached apps and started/paused calls belong to the
+        // children's own resume. Never-started (held) sibling application
+        // and `launch_capability` calls are re-emitted once after the pause.
         if applications.contains_runtime_tool(call.name) {
-            let is_unstarted_launch = call.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
-                && call
-                    .call_id
-                    .is_some_and(|id| !id.is_empty() && !started_root_calls.contains(id));
-            if !is_unstarted_launch {
+            let is_unstarted = call
+                .call_id
+                .is_some_and(|id| !id.is_empty() && !started_root_calls.contains(id));
+            if !is_unstarted {
                 continue;
             }
         }
@@ -1434,6 +1530,287 @@ pub(crate) async fn install_nested_fanout_member_wake(
     let (child_resumes, _) =
         build_nested_fanout_member_wake(events, application_call_id, routes, applications)?;
     coordinator.install_member(child_resumes).await
+}
+
+/// Anchor root fan-out wake dead-suffix stripping and supersession checks
+/// strictly after the latest `ROOT_FANOUT_PARK_METADATA_KEY` event so earlier
+/// partial-wake replay batches that legitimately re-parked into `receipt` do
+/// not conflict with the current wake owner.
+pub(super) fn live_fanout_wake_events<'a>(
+    events: &'a [Event],
+    receipt: &RootFanoutParkReceipt,
+    owner: &super::dispatch_journal::DispatchOwner,
+) -> Result<(&'a [Event], usize), NativeAgentAssemblyError> {
+    let submitted = validate_root_fanout_park_receipt(receipt)?;
+    let stale = || {
+        super::direct_hitl::assembly_error(
+            &super::direct_hitl::DirectHitlError::new(
+                super::direct_hitl::DirectHitlErrorCode::StaleDecision,
+            ),
+            "the parked fan-out receipt is no longer the latest root turn",
+        )
+    };
+    let Some(park_index) = events.iter().rposition(|event| {
+        (event.branch.is_empty() || event.branch == APPLICATION_BRANCH_ROOT)
+            && event
+                .provider_metadata
+                .contains_key(ROOT_FANOUT_PARK_METADATA_KEY)
+    }) else {
+        return Err(stale());
+    };
+    let raw = events[park_index]
+        .provider_metadata
+        .get(ROOT_FANOUT_PARK_METADATA_KEY)
+        .ok_or_else(stale)?;
+    let latest: RootFanoutParkReceipt = serde_json::from_str(raw).map_err(|_| stale())?;
+    if latest != *receipt {
+        return Err(stale());
+    }
+    let live_after = live_nested_events(&events[park_index + 1..], &submitted, owner)?;
+    for event in live_after {
+        if !(event.branch.is_empty() || event.branch == APPLICATION_BRANCH_ROOT) {
+            continue;
+        }
+        if event.content().is_some()
+            || !event.tool_calls().is_empty()
+            || !event.tool_results().is_empty()
+            || event.actions.tool_confirmation.is_some()
+            || event.actions.tool_confirmation_decision.is_some()
+            || event
+                .provider_metadata
+                .contains_key(ROOT_FANOUT_PARK_METADATA_KEY)
+            || event
+                .provider_metadata
+                .contains_key(APPLICATION_RETAINED_PAUSE_KEY)
+            || event
+                .provider_metadata
+                .contains_key(APPLICATION_RETAINED_PIPELINE_KEY)
+            || event
+                .provider_metadata
+                .contains_key(adk_rust::graph::interrupt::INTERRUPT_METADATA_KEY)
+            || replay_batch(event)?.is_some()
+        {
+            return Err(stale());
+        }
+    }
+    Ok((&events[..park_index + 1 + live_after.len()], park_index))
+}
+
+#[cfg(test)]
+pub(super) fn test_replay_batch_event(
+    event_id: &str,
+    invocation_id: &str,
+    batch_event_id: &str,
+    interrupt_ids: BTreeSet<String>,
+    call_ordinals: BTreeMap<String, usize>,
+    held_ordinals: BTreeMap<String, usize>,
+    owner: &super::dispatch_journal::DispatchOwner,
+) -> Event {
+    let mut event = Event::with_id(event_id, invocation_id);
+    event.branch = APPLICATION_BRANCH_ROOT.to_owned();
+    event.llm_response.provider_metadata = Some(json!({
+        APPLICATION_REPLAY_BATCH_KEY: ApplicationReplayBatch {
+            event_id: batch_event_id.to_owned(),
+            interrupt_ids,
+            call_ordinals,
+            held_ordinals,
+        },
+        APPLICATION_REPLAY_OWNER_KEY: owner,
+    }));
+    event
+}
+
+fn validate_root_fanout_park_routes(
+    routes: &[RootFanoutToolRoute],
+) -> Result<HashSet<String>, NativeAgentAssemblyError> {
+    if routes.is_empty() || routes.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS {
+        return Err(invalid_configuration());
+    }
+    let mut submitted = HashSet::with_capacity(routes.len());
+    for route in routes {
+        if !valid_fanout_wake_route_field(&route.application_call_id)
+            || !valid_fanout_wake_route_field(&route.container_invocation_id)
+            || !valid_fanout_wake_route_field(&route.parent_call_id)
+            || !valid_fanout_wake_route_field(&route.branch)
+            || !valid_fanout_wake_route_field(&route.thread_id)
+            || !valid_fanout_wake_route_field(&route.interrupt_id)
+            || !submitted.insert(route.interrupt_id.clone())
+        {
+            return Err(invalid_configuration());
+        }
+    }
+    Ok(submitted)
+}
+
+/// Prepare a root `fanout_wake` resume for Topologies A (`/pt1:`), B
+/// (`/orch-v1:`), and C (`/orch-v1:.../pt1:`), preserving held sibling calls,
+/// attempt-settlement records, and sensitive-tool confirmations (Track D2b).
+pub(crate) async fn prepare_nested_fanout_wake_resume(
+    events: &[Event],
+    receipt: &RootFanoutParkReceipt,
+    applications: &ApplicationToolPresentationCatalog,
+    target: RootApplicationResumeTarget<'_>,
+) -> Result<PreparedNestedApplicationResume, NativeAgentAssemblyError> {
+    let RootApplicationResumeTarget {
+        coordinator,
+        delegate,
+        journal,
+        parent_agent,
+        sensitive_tools,
+    } = target;
+    let journal_events = events;
+    let (events, park_index) = live_fanout_wake_events(events, receipt, journal.owner())?;
+    let (mut child_resumes, submitted) = build_nested_fanout_root_wake(
+        events,
+        journal_events,
+        park_index,
+        &receipt.routes,
+        applications,
+    )?;
+    let batch = application_replay_batch(&child_resumes, &submitted)?;
+    let mut held = held_parent_calls(
+        events,
+        journal_events,
+        &batch.event_id,
+        &child_resumes,
+        applications,
+        &submitted,
+    )?;
+    let (served, record_scope) = settle_stopped_attempt(
+        events,
+        journal_events,
+        &batch.event_id,
+        &submitted,
+        &mut child_resumes,
+        &mut held,
+    )?;
+    let batch = ApplicationReplayBatch {
+        call_ordinals: child_resumes
+            .iter()
+            .map(|(id, resume)| (id.clone(), resume.ordinal))
+            .collect(),
+        ..batch
+    }
+    .with_held(&held);
+    let calls = merged_replay_calls(&child_resumes, &held)?;
+    if let Some(decision_invocation_id) = record_scope {
+        child_resumes.retain(|call_id, _| !served.contains_key(call_id));
+        let interrupt_id = submitted
+            .iter()
+            .min()
+            .cloned()
+            .ok_or_else(invalid_configuration)?;
+        coordinator.turn_hold().install_children(
+            parent_agent,
+            served,
+            Some((
+                journal,
+                decision_invocation_id.as_str(),
+                interrupt_id.as_str(),
+                child_resumes.keys().cloned().collect(),
+            )),
+        );
+    }
+    let run_config =
+        confirm_held_for_sensitive_tools(application_run_config(), &held, sensitive_tools);
+    coordinator
+        .turn_hold()
+        .install(parent_agent, held, Some(journal))
+        .map_err(|_| invalid_configuration())?;
+    if !child_resumes.is_empty() {
+        coordinator.install_root(child_resumes).await?;
+    }
+    let user_content = nested_resume_user_content(&submitted);
+    let state = if calls.is_empty() {
+        REPLAY_APPLICATIONS_DELEGATING
+    } else {
+        REPLAY_APPLICATIONS_PENDING
+    };
+    Ok(PreparedNestedApplicationResume {
+        #[cfg(test)]
+        replay_batch: batch.clone(),
+        model: Arc::new(ApplicationReplayModel {
+            delegate,
+            state: AtomicU8::new(state),
+            calls,
+            batch,
+            previous_markers: nested_resume_markers(events)?,
+            replay_marker: user_content.clone(),
+            owner: Some(journal.owner().clone()),
+        }),
+        user_content,
+        run_config,
+        parallel: false,
+    })
+}
+
+fn build_nested_fanout_root_wake(
+    events: &[Event],
+    journal_events: &[Event],
+    park_index: usize,
+    routes: &[RootFanoutToolRoute],
+    applications: &ApplicationToolPresentationCatalog,
+) -> Result<(HashMap<String, ChildApplicationResume>, HashSet<String>), NativeAgentAssemblyError> {
+    if routes.is_empty() || routes.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS {
+        return Err(invalid_configuration());
+    }
+    let mut builders = HashMap::new();
+    let mut root_event_id = None;
+    let mut submitted = HashSet::with_capacity(routes.len());
+    for route in routes {
+        if !valid_fanout_wake_route_field(&route.application_call_id)
+            || !valid_fanout_wake_route_field(&route.container_invocation_id)
+            || !valid_fanout_wake_route_field(&route.parent_call_id)
+            || !valid_fanout_wake_route_field(&route.branch)
+            || !valid_fanout_wake_route_field(&route.thread_id)
+            || !valid_fanout_wake_route_field(&route.interrupt_id)
+            || !submitted.insert(route.interrupt_id.clone())
+        {
+            return Err(invalid_configuration());
+        }
+        let chain = application_call_chain_from(
+            events,
+            &format!("pipeline-child:{}", route.parent_call_id),
+            &route.container_invocation_id,
+            &route.parent_call_id,
+            &route.branch,
+        )?;
+        let root_call = chain.last().ok_or_else(invalid_configuration)?;
+        if root_call.call_id != route.application_call_id {
+            return Err(invalid_configuration());
+        }
+        bind_application_resume_batch(&mut root_event_id, &root_call.event_id)?;
+        let tool_route = NestedFanoutToolRoute {
+            container_invocation_id: route.container_invocation_id.clone(),
+            parent_call_id: route.parent_call_id.clone(),
+            branch: route.branch.clone(),
+            thread_id: route.thread_id.clone(),
+            interrupt_id: route.interrupt_id.clone(),
+        };
+        insert_fanout_wake_route(&mut builders, &chain, events, applications, &tool_route)?;
+    }
+    let root_event_id = root_event_id.ok_or_else(invalid_configuration)?;
+    ensure_submitted_unconsumed(&events[park_index + 1..], &root_event_id, &submitted)?;
+    // Inner `FANOUT_PARKED_SCHEMA` cards emit no confirmation, static pause, or
+    // `PIPELINE_TOOL_PENDING_METADATA_KEY` event in the session, so retain any
+    // untouched sibling pauses without requiring wake ids in `pending`.
+    retain_pending_nested_decisions(
+        events,
+        &root_event_id,
+        &HashSet::new(),
+        &mut builders,
+        applications,
+    )?;
+    let mut child_resumes = finish_resume_builders(builders)?;
+    attach_held_parent_calls(
+        events,
+        journal_events,
+        &mut child_resumes,
+        applications,
+        &submitted,
+        0,
+    )?;
+    Ok((child_resumes, submitted))
 }
 
 fn build_nested_fanout_member_wake(
@@ -2044,7 +2421,7 @@ pub(super) fn nested_application_branch(parent_branch: &str) -> String {
 /// pipeline that the deepest agent tier calls sits one hop further, so the
 /// deepest admitted branch is `MAX_AGENT_TIERS` (ADR-0041 decision 5). The
 /// agent tiers themselves are enforced when the composition is built.
-fn application_branch_depth(branch: &str) -> Option<usize> {
+pub(super) fn application_branch_depth(branch: &str) -> Option<usize> {
     let suffix = branch
         .strip_prefix(APPLICATION_BRANCH_ROOT)?
         .strip_prefix('.')?;
@@ -2926,6 +3303,25 @@ fn application_resume_history(
         }
     }
     Err(resource_exhausted())
+}
+
+fn ensure_submitted_unconsumed(
+    events: &[Event],
+    root_event_id: &str,
+    submitted: &HashSet<String>,
+) -> Result<(), NativeAgentAssemblyError> {
+    let mut consumed = HashSet::new();
+    for event in events {
+        if let Some(batch) = replay_batch(event)?
+            && batch.event_id == root_event_id
+        {
+            consumed.extend(batch.interrupt_ids);
+        }
+    }
+    if !submitted.is_disjoint(&consumed) {
+        return Err(invalid_configuration());
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_lines)] // Keep original batch lineage, retained siblings, and transient projection in one ordered path.
@@ -3932,6 +4328,7 @@ pub(crate) struct ApplicationToolDependencies<'a> {
     saved_child_registrar:
         Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+    root_tool_pipelines: Option<RootToolPipelineBinding>,
     orchestrator_launch: Option<OrchestratorLaunchChildConfig>,
     materialization: ApplicationMaterializationPath,
 }
@@ -3966,6 +4363,7 @@ impl<'a> ApplicationToolDependencies<'a> {
             db_session_journal: None,
             saved_child_registrar: None,
             steering_lease: None,
+            root_tool_pipelines: None,
             orchestrator_launch: None,
             materialization: ApplicationMaterializationPath::default(),
         }
@@ -4104,6 +4502,14 @@ impl<'a> ApplicationToolDependencies<'a> {
         self
     }
 
+    pub(super) fn with_root_tool_pipelines(
+        mut self,
+        binding: Option<RootToolPipelineBinding>,
+    ) -> Self {
+        self.root_tool_pipelines = binding;
+        self
+    }
+
     pub(super) fn with_event_sender(mut self, sender: Option<ApplicationEventSender>) -> Self {
         self.event_sender = sender;
         self
@@ -4173,6 +4579,8 @@ pub(crate) struct MaterializedApplicationTool {
     tool_pipeline_refusal: Option<crate::agents::graph::compiler::ToolPipelineCause>,
     /// SEC-5E4-01 + W7: action/Code capabilities across this child and its descendants.
     action_caps: ChildActionCapabilities,
+    /// Track D2b: whether this child (or a descendant) holds a `Parallel`/`Map` node.
+    has_fanout: bool,
 }
 
 /// Action and Code capabilities across a saved child and its descendants,
@@ -4206,16 +4614,10 @@ impl ChildActionCapabilities {
                 Self::from_flags([
                     (definition.has_http_nodes(), Self::HTTP),
                     (definition.has_db_nodes(), Self::DB),
-                    (definition.has_unowned_code_nodes(), Self::CODE),
-                    (definition.has_unowned_code_debug(), Self::CODE_DEBUG),
-                    (
-                        definition.has_unowned_code_workspace(),
-                        Self::CODE_WORKSPACE,
-                    ),
-                    (
-                        definition.has_unowned_platform_broker(),
-                        Self::PLATFORM_BROKER,
-                    ),
+                    (definition.has_code_nodes(), Self::CODE),
+                    (definition.has_code_debug(), Self::CODE_DEBUG),
+                    (definition.has_code_workspace(), Self::CODE_WORKSPACE),
+                    (definition.has_platform_broker(), Self::PLATFORM_BROKER),
                 ])
             },
             |owner| {
@@ -4265,6 +4667,10 @@ impl ChildActionCapabilities {
 }
 
 impl MaterializedApplicationTool {
+    pub(crate) fn has_fanout(&self) -> bool {
+        self.has_fanout
+    }
+
     pub(crate) fn action_caps_purposes(
         &self,
     ) -> Vec<super::pipeline::saved_child_scope_provider::SavedChildPurpose> {
@@ -4314,6 +4720,7 @@ impl MaterializedApplicationTool {
         .with_delegation(self.delegation.clone())
         .with_tool_pipeline_refusal(self.tool_pipeline_refusal)
         .with_external_wait(self.waits_for_ci)
+        .with_fanout(self.has_fanout)
     }
 }
 
@@ -4666,6 +5073,11 @@ async fn materialize_pipeline_children(
         // FU-291 D-7: what a fan-out member's durable nested thread cannot carry.
         let tool_pipeline_refusal =
             super::graph::compiler::PipelineDefinition::durable_tool_refusal();
+        let has_fanout = definition.has_fanout_nodes()
+            || runtimes.composition_definitions().is_some_and(|defs| {
+                defs.values()
+                    .any(super::graph::compiler::PipelineDefinition::has_fanout_nodes)
+            });
         let action_caps = ChildActionCapabilities::from_pipeline(&definition, &runtimes);
         let (name, orchestrator_launch, effective_definition_sha256) =
             match dependencies.orchestrator_launch.as_ref() {
@@ -4703,6 +5115,7 @@ async fn materialize_pipeline_children(
                 tool_journals: dependencies.pipeline_tool_journals.clone(),
                 under_graph_root: dependencies.materialization.has_native_graph_root(),
                 orchestrator_launch,
+                root_tool_pipelines: dependencies.root_tool_pipelines.clone(),
                 dispatch_abort: dependencies
                     .model_scopes
                     .as_ref()
@@ -4727,6 +5140,7 @@ async fn materialize_pipeline_children(
             member: None,
             tool_pipeline_refusal,
             action_caps,
+            has_fanout,
         });
     }
     Ok(MaterializedPipelineChildren { tools, skipped })
@@ -4796,6 +5210,7 @@ pub(crate) async fn materialize_application_tools(
         db_session_journal: dependencies.db_session_journal,
         saved_child_registrar: dependencies.saved_child_registrar,
         steering_lease: dependencies.steering_lease,
+        root_tool_pipelines: dependencies.root_tool_pipelines,
         materialization: dependencies.materialization,
         skipped: Vec::new(),
     };
@@ -4848,6 +5263,7 @@ pub(crate) async fn materialize_application_tools(
             member: Some(ScopedAgentMember(Arc::clone(&application), identity)),
             tool_pipeline_refusal: None,
             action_caps: application.action_caps,
+            has_fanout: application.child_tools.has_fanout_descendant(),
             tool: Arc::new(agent_tool),
         });
     }
@@ -4897,6 +5313,7 @@ struct ApplicationAssemblyState<'a> {
     saved_child_registrar:
         Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+    root_tool_pipelines: Option<RootToolPipelineBinding>,
     materialization: ApplicationMaterializationPath,
     /// Nested pipeline attachments this Worker could not build, named on the
     /// root's skipped notice (#990).
@@ -5111,6 +5528,7 @@ impl ApplicationAssemblyState<'_> {
         self.materialization = parent_materialization;
         self.caller_attachments_enabled = parent_attachments_enabled;
         let (nested_toolset, child_tools, action_caps) = children_result?;
+        let parallel_applications = parallel_applications && !child_tools.has_fanout_descendant();
         self.materialization.mark_agent_subgraph_bound(subgraph_key);
         let mut reserved_toolsets = BTreeSet::from([
             ASK_USER_TOOLSET_NAME.to_owned(),
@@ -5164,18 +5582,20 @@ impl ApplicationAssemblyState<'_> {
             .bind_provider_names(&binding)
             .map_err(|()| invalid_configuration())?;
         let toolsets = binding.into_toolsets();
-        // ADR-0045 A1.6 (C0 #4112): a nested parent with its own tools may
-        // call a child that can pause; its turn stops at the child's pause.
+        // ADR-0045 A1.6 (C0 #4112): a nested parent with its own tools or any
+        // fan-out descendant stops its turn at a child's pause so later
+        // sibling calls wait for the resume/wake.
+        let needs_hold = nested_agent_needs_hold(has_non_application_tools, &child_tools);
         let toolsets = match (&self.resume, nested_toolset_name) {
-            (Some(coordinator), Some(applications))
-                if has_non_application_tools && child_tools.has_pausing_descendant() =>
-            {
-                coordinator.turn_hold().wrap_parent(toolsets, &applications)
+            (Some(coordinator), Some(applications)) if needs_hold => {
+                coordinator.turn_hold().wrap_parent_with_fanout_hold(
+                    toolsets,
+                    &applications,
+                    child_tools.has_fanout_descendant(),
+                )
             }
-            // No runtime to hold the turn in: the old rule stands.
-            (None, Some(_))
-                if has_non_application_tools && child_tools.has_pausing_descendant() =>
-            {
+            // No runtime to hold the turn in: fail closed.
+            (None, Some(_)) if needs_hold => {
                 return Err(unsupported_capability());
             }
             _ => toolsets,
@@ -5321,6 +5741,7 @@ impl ApplicationAssemblyState<'_> {
             db_session_journal: self.db_session_journal.clone(),
             saved_child_registrar: self.saved_child_registrar.clone(),
             steering_lease: None,
+            root_tool_pipelines: self.root_tool_pipelines.clone(),
             orchestrator_launch: None,
             materialization: self.materialization.clone(),
         };
@@ -5698,6 +6119,7 @@ fn refused_application_tool(
         member: None,
         tool_pipeline_refusal: None,
         action_caps: ChildActionCapabilities::default(),
+        has_fanout: false,
         tool: Arc::new(
             DelegationRefusedTool::new(
                 refused.name.clone(),
@@ -5737,6 +6159,7 @@ fn refused_pipeline_tool(
         member: None,
         tool_pipeline_refusal: None,
         action_caps: ChildActionCapabilities::default(),
+        has_fanout: false,
         tool: Arc::new(
             DelegationRefusedTool::new(
                 application_tool_name(reference.identity),
@@ -7257,8 +7680,11 @@ fn event_text(event: &Event) -> Option<String> {
 struct ApplicationCallBatch {
     pending: HashSet<String>,
     interrupted: bool,
+    has_fanout_cards: bool,
+    has_legacy_pause: bool,
     interrupt_ids: BTreeSet<String>,
     fanout_cards: Vec<Value>,
+    card_root_calls: BTreeMap<String, String>,
 }
 
 enum ApplicationResultDisposition {
@@ -7297,6 +7723,51 @@ impl ApplicationCallBatch {
         Ok(())
     }
 
+    fn record_interrupt_result(
+        &mut self,
+        call_id: &str,
+        interrupt_ids: &BTreeSet<String>,
+        cards: Option<Vec<Value>>,
+    ) -> adk_rust::Result<()> {
+        for interrupt_id in interrupt_ids {
+            if !self.interrupt_ids.insert(interrupt_id.clone()) {
+                return Err(application_event_channel_error());
+            }
+        }
+        let is_fanout_park = cards.as_ref().is_some_and(|cards| {
+            !cards.is_empty()
+                && cards.iter().all(|card| {
+                    card.get("schema").and_then(Value::as_str)
+                        == Some(super::graph::FANOUT_PARKED_SCHEMA)
+                })
+        });
+        if is_fanout_park {
+            self.has_fanout_cards = true;
+        } else {
+            self.has_legacy_pause = true;
+        }
+        // Mixed pause authority in one batch fails closed.
+        if self.has_fanout_cards && self.has_legacy_pause {
+            return Err(application_event_channel_error());
+        }
+        if let Some(cards) = cards {
+            if self.fanout_cards.len().saturating_add(cards.len())
+                > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+            {
+                return Err(application_event_channel_error());
+            }
+            for card in &cards {
+                if let Some(id) = card.get("interrupt_id").and_then(Value::as_str) {
+                    self.card_root_calls
+                        .insert(id.to_owned(), call_id.to_owned());
+                }
+            }
+            self.fanout_cards.extend(cards);
+        }
+        self.interrupted = true;
+        Ok(())
+    }
+
     fn observe_results(
         &mut self,
         event: &mut Event,
@@ -7326,23 +7797,10 @@ impl ApplicationCallBatch {
                 continue;
             }
             if let Some(interrupt_ids) = interrupt_ids {
-                if !suppressed_ids.insert(call_id) {
+                if !suppressed_ids.insert(call_id.clone()) {
                     return Err(application_event_channel_error());
                 }
-                for interrupt_id in interrupt_ids {
-                    if !self.interrupt_ids.insert(interrupt_id) {
-                        return Err(application_event_channel_error());
-                    }
-                }
-                if let Some(cards) = cards {
-                    if self.fanout_cards.len().saturating_add(cards.len())
-                        > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
-                    {
-                        return Err(application_event_channel_error());
-                    }
-                    self.fanout_cards.extend(cards);
-                }
-                self.interrupted = true;
+                self.record_interrupt_result(&call_id, &interrupt_ids, cards)?;
             }
         }
         if !suppressed_ids.is_empty() {
@@ -7405,6 +7863,106 @@ impl ApplicationCallBatch {
 
     fn take_cards(&mut self) -> Vec<Value> {
         std::mem::take(&mut self.fanout_cards)
+    }
+
+    fn has_fanout_cards(&self) -> bool {
+        self.has_fanout_cards
+    }
+
+    fn take_root_park_event(
+        &mut self,
+        root_invocation_id: &str,
+        parked_identity: &(String, u64),
+        timestamp: chrono::DateTime<chrono::Utc>,
+    ) -> adk_rust::Result<Event> {
+        let cards = self.take_cards();
+        if cards.is_empty()
+            || cards.len() > super::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+            || self.has_legacy_pause
+        {
+            return Err(application_event_channel_error());
+        }
+        let mut seen = BTreeSet::new();
+        let mut routes = Vec::with_capacity(cards.len());
+        let mut pending = Vec::with_capacity(cards.len());
+        let mut min_revision: Option<u64> = None;
+        for card in &cards {
+            let interrupt_id = card
+                .get("interrupt_id")
+                .and_then(Value::as_str)
+                .filter(|v| valid_fanout_wake_route_field(v))
+                .ok_or_else(application_event_channel_error)?;
+            if !seen.insert(interrupt_id.to_owned()) {
+                return Err(application_event_channel_error());
+            }
+            let interrupt_key = card
+                .get("interrupt_key")
+                .and_then(Value::as_str)
+                .filter(|v| v.len() == 64)
+                .ok_or_else(application_event_channel_error)?;
+            let container_invocation_id = card
+                .get("container_invocation_id")
+                .and_then(Value::as_str)
+                .filter(|v| valid_fanout_wake_route_field(v))
+                .ok_or_else(application_event_channel_error)?;
+            let parent_call_id = card
+                .get("parent_call_id")
+                .and_then(Value::as_str)
+                .filter(|v| valid_fanout_wake_route_field(v))
+                .ok_or_else(application_event_channel_error)?;
+            let branch = card
+                .get("branch")
+                .and_then(Value::as_str)
+                .filter(|v| valid_fanout_wake_route_field(v))
+                .ok_or_else(application_event_channel_error)?;
+            let thread_id = card
+                .get("thread_id")
+                .and_then(Value::as_str)
+                .filter(|v| valid_fanout_wake_route_field(v))
+                .ok_or_else(application_event_channel_error)?;
+            let rev = card
+                .get("decision_revision_seen")
+                .and_then(Value::as_u64)
+                .ok_or_else(application_event_channel_error)?;
+            let application_call_id = self
+                .card_root_calls
+                .get(interrupt_id)
+                .cloned()
+                .ok_or_else(application_event_channel_error)?;
+            min_revision = Some(min_revision.map_or(rev, |cur| cur.min(rev)));
+            routes.push(RootFanoutToolRoute {
+                application_call_id,
+                container_invocation_id: container_invocation_id.to_owned(),
+                parent_call_id: parent_call_id.to_owned(),
+                branch: branch.to_owned(),
+                thread_id: thread_id.to_owned(),
+                interrupt_id: interrupt_id.to_owned(),
+            });
+            pending.push(json!({
+                "interrupt_key": interrupt_key,
+                "interrupt_id": interrupt_id,
+            }));
+        }
+        let receipt = RootFanoutParkReceipt {
+            schema: ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+            parked_execution_id: parked_identity.0.clone(),
+            parked_generation: parked_identity.1,
+            routes,
+            fanout_parked_v1: json!({
+                "schema": super::graph::FANOUT_PARKED_SCHEMA,
+                "decision_revision_seen": min_revision.unwrap_or(0),
+                "pending": pending,
+            }),
+        };
+        let encoded =
+            serde_json::to_string(&receipt).map_err(|_| application_event_channel_error())?;
+        let mut event = Event::new(root_invocation_id);
+        APPLICATION_BRANCH_ROOT.clone_into(&mut event.branch);
+        event.timestamp = timestamp;
+        event
+            .provider_metadata
+            .insert(ROOT_FANOUT_PARK_METADATA_KEY.to_owned(), encoded);
+        Ok(event)
     }
 }
 
@@ -7469,8 +8027,29 @@ fn is_nested_interrupt_result(value: &Value) -> bool {
     nested_application_interrupt_ids(value).is_some()
 }
 
+/// Whether `value` is a nested pause payload carrying `FANOUT_PARKED_SCHEMA` cards.
+pub(crate) fn is_fanout_parked_result(value: &Value) -> bool {
+    value
+        .as_object()
+        .and_then(|object| object.get(FANOUT_MEMBER_CARDS_KEY))
+        .and_then(Value::as_array)
+        .is_some_and(|cards| {
+            !cards.is_empty()
+                && cards.iter().all(|card| {
+                    card.get("schema").and_then(Value::as_str)
+                        == Some(super::graph::FANOUT_PARKED_SCHEMA)
+                })
+        })
+}
+
 pub(crate) struct ApplicationEventStreamingAgent {
     lineage: Option<ApplicationResumeCoordinator>,
+    parked_identity: Option<(String, u64)>,
+    restore_guards: Arc<
+        std::sync::Mutex<
+            Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+        >,
+    >,
     inner: Arc<dyn Agent>,
     events: ApplicationEventReceiver,
     applications: ApplicationToolPresentationCatalog,
@@ -7488,6 +8067,8 @@ impl ApplicationEventStreamingAgent {
             events,
             applications,
             lineage: None,
+            parked_identity: None,
+            restore_guards: Arc::default(),
         }
     }
     pub(crate) fn with_call_lineage(
@@ -7497,6 +8078,39 @@ impl ApplicationEventStreamingAgent {
         self.lineage = lineage;
         self
     }
+
+    pub(crate) fn with_execution_identity(mut self, execution_id: String, generation: u64) -> Self {
+        self.parked_identity = Some((execution_id, generation));
+        self
+    }
+
+    pub(crate) fn with_restore_guards(
+        self,
+        guards: Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+    ) -> Self {
+        if !guards.is_empty() {
+            *self
+                .restore_guards
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = guards;
+        }
+        self
+    }
+}
+
+fn take_optional_root_park_event(
+    batch: &mut ApplicationCallBatch,
+    root_invocation_id: &str,
+    parked_identity: Option<&(String, u64)>,
+    timestamp: chrono::DateTime<chrono::Utc>,
+) -> adk_rust::Result<Option<Event>> {
+    if !batch.has_fanout_cards() {
+        return Ok(None);
+    }
+    let identity = parked_identity.ok_or_else(application_event_channel_error)?;
+    batch
+        .take_root_park_event(root_invocation_id, identity, timestamp)
+        .map(Some)
 }
 
 #[async_trait]
@@ -7527,93 +8141,179 @@ impl Agent for ApplicationEventStreamingAgent {
         });
         // Driven on its own task: yielding a child event must never leave the
         // root agent parked mid-append holding the root session writer.
-        let mut root_events =
-            crate::agents::driven::DrivenEventStream::new(self.inner.run(root_ctx).await?);
+        let inner_stream =
+            clear_guards_on_err(self.inner.run(root_ctx).await, &self.restore_guards)?;
+        let mut root_events = crate::agents::driven::DrivenEventStream::new(inner_stream);
         let applications = self.applications.clone();
         let lineage = self.lineage.clone();
+        let parked_identity = self.parked_identity.clone();
+        let restore_guards = Arc::clone(&self.restore_guards);
         let stream = async_stream::stream! {
+            let _restore_guards_drop = RestoreGuardsDrop(Arc::clone(&restore_guards));
             let mut application_batch = ApplicationCallBatch::default();
+            let mut saw_application_batch = false;
             let mut child_events_open = true;
             loop {
                 tokio::select! {
                     biased;
                     signal = child_events.recv(), if child_events_open => {
-                        if let Some(signal) = signal {
-                            match application_signal_event(signal) {
+                        match signal {
+                            Some(signal) => match clear_guards_on_err(application_signal_event(signal), &restore_guards) {
                                 Ok(event) => yield Ok(event),
-                                Err(error) => {
-                                    yield Err(error);
-                                    return;
-                                }
-                            }
-                        } else {
-                            child_events_open = false;
+                                Err(error) => { yield Err(error); return; }
+                            },
+                            None => child_events_open = false,
                         }
                     }
                     event = root_events.next() => {
-                        if let Some(event) = event {
+                        let Some(event) = event else {
+                            clear_restore_guards(&restore_guards);
                             while let Ok(signal) = child_events.try_recv() {
-                                match application_signal_event(signal) {
-                                    Ok(event) => yield Ok(event),
-                                    Err(error) => {
-                                        yield Err(error);
-                                        return;
-                                    }
-                                }
-                            }
-                            let mut event = match event {
-                                Ok(event) => event,
-                                Err(error) => {
-                                    yield Err(error);
-                                    return;
-                                }
-                            };
-                            if event.branch.is_empty() {
-                                APPLICATION_BRANCH_ROOT.clone_into(&mut event.branch);
-                            } else if event.branch != APPLICATION_BRANCH_ROOT {
-                                yield Err(application_event_channel_error());
-                                return;
-                            }
-                            if let Some(coordinator)=&lineage
-                                && let Err(error) = coordinator.observe_call_lineage(&event).await {yield Err(lineage_observation_error(&error));return;}
-
-                            if let Err(error) = application_batch.observe_calls(&event, &applications) {
-                                yield Err(error);
-                                return;
-                            }
-                            let disposition = match application_batch.observe_results(&mut event) {
-                                Ok(disposition) => disposition,
-                                Err(error) => {
-                                    yield Err(error);
-                                    return;
-                                }
-                            };
-                            match disposition {
-                                ApplicationResultDisposition::Forward => yield Ok(event),
-                                ApplicationResultDisposition::Suppress => {}
-                                ApplicationResultDisposition::ForwardAndPause => {
-                                    yield Ok(event);
-                                    return;
-                                }
-                                ApplicationResultDisposition::SuppressAndPause => return,
-                            }
-                        } else {
-                            while let Ok(signal) = child_events.try_recv() {
-                                match application_signal_event(signal) {
-                                    Ok(event) => yield Ok(event),
-                                    Err(error) => {
-                                        yield Err(error);
-                                        return;
-                                    }
-                                }
+                                yield application_signal_event(signal);
                             }
                             return;
+                        };
+                        while let Ok(signal) = child_events.try_recv() {
+                            match clear_guards_on_err(application_signal_event(signal), &restore_guards) {
+                                Ok(event) => yield Ok(event),
+                                Err(error) => { yield Err(error); return; }
+                            }
+                        }
+                        let mut event = match clear_guards_on_err(event, &restore_guards) {
+                            Ok(event) => event,
+                            Err(error) => { yield Err(error); return; }
+                        };
+                        let disposition = match clear_guards_on_err(
+                            process_root_stream_event(
+                                &mut event,
+                                lineage.as_ref(),
+                                &mut application_batch,
+                                &applications,
+                                &mut saw_application_batch,
+                                &restore_guards,
+                            )
+                            .await,
+                            &restore_guards,
+                        ) {
+                            Ok(disposition) => disposition,
+                            Err(error) => { yield Err(error); return; }
+                        };
+                        match disposition {
+                            ApplicationResultDisposition::Forward => yield Ok(event),
+                            ApplicationResultDisposition::Suppress => {}
+                            ApplicationResultDisposition::ForwardAndPause
+                            | ApplicationResultDisposition::SuppressAndPause => {
+                                let inv = event.invocation_id.clone();
+                                let ts = event.timestamp;
+                                if matches!(disposition, ApplicationResultDisposition::ForwardAndPause) {
+                                    yield Ok(event);
+                                }
+                                if let Some(park) = match clear_guards_on_err(
+                                    take_optional_root_park_event(
+                                        &mut application_batch,
+                                        &inv,
+                                        parked_identity.as_ref(),
+                                        ts,
+                                    ),
+                                    &restore_guards,
+                                ) {
+                                    Ok(park) => park,
+                                    Err(error) => { yield Err(error); return; }
+                                } {
+                                    yield Ok(park);
+                                }
+                                return;
+                            }
                         }
                     }
                 }
             }
         };
         Ok(Box::pin(stream))
+    }
+}
+
+struct RestoreGuardsDrop(
+    Arc<
+        std::sync::Mutex<
+            Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+        >,
+    >,
+);
+
+impl Drop for RestoreGuardsDrop {
+    fn drop(&mut self) {
+        clear_restore_guards(&self.0);
+    }
+}
+
+fn nested_agent_needs_hold(
+    has_non_application_tools: bool,
+    child_tools: &ApplicationToolPresentationCatalog,
+) -> bool {
+    (has_non_application_tools && child_tools.has_pausing_descendant())
+        || child_tools.has_fanout_descendant()
+}
+
+async fn process_root_stream_event(
+    event: &mut Event,
+    lineage: Option<&ApplicationResumeCoordinator>,
+    application_batch: &mut ApplicationCallBatch,
+    applications: &ApplicationToolPresentationCatalog,
+    saw_application_batch: &mut bool,
+    restore_guards: &std::sync::Mutex<
+        Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+    >,
+) -> adk_rust::Result<ApplicationResultDisposition> {
+    normalize_root_branch(event)?;
+    if let Some(coordinator) = lineage {
+        coordinator
+            .observe_call_lineage(event)
+            .await
+            .map_err(|error| lineage_observation_error(&error))?;
+    }
+    application_batch.observe_calls(event, applications)?;
+    if !application_batch.pending.is_empty() {
+        *saw_application_batch = true;
+    }
+    let disposition = application_batch.observe_results(event)?;
+    if *saw_application_batch && application_batch.pending.is_empty() {
+        clear_restore_guards(restore_guards);
+    }
+    Ok(disposition)
+}
+
+fn clear_guards_on_err<T>(
+    result: adk_rust::Result<T>,
+    guards: &std::sync::Mutex<
+        Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+    >,
+) -> adk_rust::Result<T> {
+    if result.is_err() {
+        clear_restore_guards(guards);
+    }
+    result
+}
+
+fn clear_restore_guards(
+    guards: &std::sync::Mutex<
+        Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+    >,
+) {
+    guards
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+}
+
+fn normalize_root_branch(event: &mut Event) -> adk_rust::Result<()> {
+    if event.branch.is_empty() {
+        APPLICATION_BRANCH_ROOT.clone_into(&mut event.branch);
+        Ok(())
+    } else if event.branch == APPLICATION_BRANCH_ROOT {
+        Ok(())
+    } else {
+        Err(application_event_channel_error())
     }
 }
 
@@ -7749,6 +8449,7 @@ pub(super) fn application_signal_event(signal: ApplicationEventSignal) -> adk_ru
             root_checkpoint_thread_id,
             catalog,
             lineage,
+            tool_threads,
             event,
         } => {
             let mut event = *event;
@@ -7757,20 +8458,36 @@ pub(super) fn application_signal_event(signal: ApplicationEventSignal) -> adk_ru
                 .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
             {
                 Some(thread) => thread.clone(),
-                None => super::pipeline::scoped_applications::checkpoint_thread_for_event(
-                    &root_checkpoint_thread_id,
-                    &catalog,
-                    &event,
-                )
-                .map_err(|_| application_event_channel_error())?
-                .ok_or_else(application_event_channel_error)?,
+                None => {
+                    super::pipeline::scoped_applications::checkpoint_thread_for_event_with_registry(
+                        &root_checkpoint_thread_id,
+                        &catalog,
+                        &event,
+                        tool_threads.as_deref(),
+                    )
+                    .map_err(|_| application_event_channel_error())?
+                    .ok_or_else(application_event_channel_error)?
+                }
             };
+            let mut catalog_roots = Vec::new();
+            if catalog.root.is_some() {
+                catalog_roots.push(root_checkpoint_thread_id.clone());
+            }
+            for path in catalog.descendants.keys() {
+                catalog_roots.push(format!("{root_checkpoint_thread_id}/{path}"));
+            }
             let admitted = if checkpoint_thread == root_checkpoint_thread_id {
                 catalog.root.is_some()
             } else {
                 checkpoint_thread
                     .strip_prefix(&format!("{root_checkpoint_thread_id}/"))
                     .is_some_and(|path| catalog.descendants.contains_key(path))
+                    || tool_threads.as_ref().is_some_and(|reg| {
+                        reg.allows_dynamic_fanout_descendant_from(
+                            catalog_roots.iter().cloned(),
+                            &checkpoint_thread,
+                        )
+                    })
             };
             let has_inner_boundary = event
                 .provider_metadata
@@ -8935,8 +9652,10 @@ mod tests {
 
         with_orchestrator_launch_scope(
             OrchestratorLaunchScope {
-                parent_scope: Arc::new(DummyScope),
+                parent_scope: Some(Arc::new(DummyScope)),
                 agent_thread: "e1:root/orch-v1:test".to_owned(),
+                enclosing_depth: 1,
+                launch_branch_depth: 1,
             },
             async {
                 assert!(current_orchestrator_launch_scope().is_some());
@@ -10161,5 +10880,748 @@ nodes:
             completed_err.err().unwrap().code(),
             NativeAgentAssemblyErrorCode::InvalidConfiguration
         );
+    }
+
+    #[test]
+    fn application_call_batch_refuses_mixed_fanout_and_legacy_pause() {
+        let mut batch = ApplicationCallBatch::default();
+        let fanout_card = json!({
+            "schema": super::super::graph::FANOUT_PARKED_SCHEMA,
+            "interrupt_id": "int-fo-1",
+            "interrupt_key": "k".repeat(64),
+            "decision_revision_seen": 1
+        });
+        batch
+            .record_interrupt_result(
+                "call-1",
+                &BTreeSet::from(["int-fo-1".to_owned()]),
+                Some(vec![fanout_card]),
+            )
+            .expect("first fanout park succeeds");
+        let err = batch
+            .record_interrupt_result("call-2", &BTreeSet::from(["int-leg-1".to_owned()]), None)
+            .expect_err("mixed fanout + legacy pause must fail closed");
+        assert_eq!(err.code, application_event_channel_error().code);
+    }
+
+    struct EmptyDecisionSource;
+    #[async_trait]
+    impl elitea_agent_runtime::graph::fanout::runner::DecisionSource for EmptyDecisionSource {
+        async fn fetch(
+            &self,
+        ) -> Result<
+            elitea_agent_runtime::graph::fanout::runner::DecisionBatch,
+            elitea_agent_runtime::graph::fanout::runner::DecisionError,
+        > {
+            Ok(elitea_agent_runtime::graph::fanout::runner::DecisionBatch {
+                decisions: Vec::new(),
+                decision_revision: 0,
+            })
+        }
+        async fn ack(
+            &self,
+            _decision: &elitea_agent_runtime::graph::fanout::runner::FetchedDecision,
+            _result: &elitea_agent_runtime::graph::fanout::runner::AckResult,
+        ) -> Result<(), elitea_agent_runtime::graph::fanout::runner::DecisionError> {
+            Ok(())
+        }
+    }
+    struct ScriptedAgent {
+        events: std::sync::Mutex<Option<Vec<adk_rust::Result<Event>>>>,
+    }
+    #[async_trait]
+    impl Agent for ScriptedAgent {
+        fn name(&self) -> &'static str {
+            "scripted"
+        }
+        fn description(&self) -> &'static str {
+            "scripted"
+        }
+        fn sub_agents(&self) -> &[Arc<dyn Agent>] {
+            &[]
+        }
+        async fn run(&self, _ctx: Arc<dyn InvocationContext>) -> adk_rust::Result<EventStream> {
+            let items = self
+                .events
+                .lock()
+                .expect("scripted events")
+                .take()
+                .unwrap_or_default();
+            Ok(Box::pin(adk_rust::futures::stream::iter(items)))
+        }
+    }
+    struct DummyInvCtx {
+        agent: Arc<dyn Agent>,
+        session: Box<dyn Session>,
+        user_content: Content,
+        run_config: RunConfig,
+    }
+    impl ReadonlyContext for DummyInvCtx {
+        fn invocation_id(&self) -> &'static str {
+            "inv-root"
+        }
+        fn agent_name(&self) -> &'static str {
+            "root"
+        }
+        fn user_id(&self) -> &'static str {
+            "u"
+        }
+        fn app_name(&self) -> &'static str {
+            "app"
+        }
+        fn session_id(&self) -> &'static str {
+            "s"
+        }
+        fn branch(&self) -> &'static str {
+            ""
+        }
+        fn state(&self) -> Option<&dyn State> {
+            Some(self.session.state())
+        }
+        fn user_content(&self) -> &Content {
+            &self.user_content
+        }
+    }
+    #[async_trait]
+    impl CallbackContext for DummyInvCtx {
+        fn artifacts(&self) -> Option<Arc<dyn Artifacts>> {
+            None
+        }
+        fn tool_name(&self) -> Option<&str> {
+            None
+        }
+        fn tool_input(&self) -> Option<&Value> {
+            None
+        }
+        fn shared_state(&self) -> Option<Arc<adk_rust::SharedState>> {
+            None
+        }
+    }
+    #[async_trait]
+    impl InvocationContext for DummyInvCtx {
+        fn agent(&self) -> Arc<dyn Agent> {
+            Arc::clone(&self.agent)
+        }
+        fn memory(&self) -> Option<Arc<dyn Memory>> {
+            None
+        }
+        fn session(&self) -> &dyn Session {
+            self.session.as_ref()
+        }
+        fn run_config(&self) -> &RunConfig {
+            &self.run_config
+        }
+        fn end_invocation(&self) {}
+        fn ended(&self) -> bool {
+            false
+        }
+        fn is_cancelled(&self) -> bool {
+            false
+        }
+        fn user_scopes(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn request_metadata(&self) -> HashMap<String, Value> {
+            HashMap::new()
+        }
+        async fn get_secret(&self, _name: &str) -> adk_rust::Result<Option<String>> {
+            Ok(None)
+        }
+        async fn get_secret_for(
+            &self,
+            _request: &SecretRequest,
+        ) -> adk_rust::Result<Option<String>> {
+            Ok(None)
+        }
+    }
+    struct NoopWakeLlm;
+    #[async_trait]
+    impl Llm for NoopWakeLlm {
+        fn name(&self) -> &'static str {
+            "noop"
+        }
+        async fn generate_content(
+            &self,
+            _req: LlmRequest,
+            _stream: bool,
+        ) -> adk_rust::Result<LlmResponseStream> {
+            Err(AdkError::tool("noop"))
+        }
+    }
+
+    fn wake_test_receipt(pt1_branch: String) -> RootFanoutParkReceipt {
+        RootFanoutParkReceipt {
+            schema: ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+            parked_execution_id: "a".repeat(32),
+            parked_generation: 1,
+            routes: vec![RootFanoutToolRoute {
+                application_call_id: "call-agent".to_owned(),
+                container_invocation_id: "inv-agent".to_owned(),
+                parent_call_id: "call-pt1".to_owned(),
+                branch: pt1_branch,
+                thread_id: "conv/pt1:abc".to_owned(),
+                interrupt_id: "int-1".to_owned(),
+            }],
+            fanout_parked_v1: json!({
+                "schema": super::super::graph::FANOUT_PARKED_SCHEMA,
+                "decision_revision_seen": 1,
+                "pending": [{"interrupt_key": "k".repeat(64), "interrupt_id": "int-1"}],
+            }),
+        }
+    }
+
+    fn append_dead_wake_suffix(
+        events: &[Event],
+        owner_e2: &super::super::dispatch_journal::DispatchOwner,
+    ) -> Vec<Event> {
+        let mut with_dead = events.to_vec();
+        let mut marker = Event::with_id("m-e2", "inv-e2");
+        marker.author = "user".to_owned();
+        marker.llm_response.content = Some(nested_resume_user_content(&HashSet::from([
+            "int-1".to_owned()
+        ])));
+        with_dead.push(marker);
+        let mut batch_ev = Event::with_id("b-e2", "inv-e2");
+        batch_ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        batch_ev.llm_response.provider_metadata = Some(json!({
+            APPLICATION_REPLAY_BATCH_KEY: ApplicationReplayBatch {
+                event_id: "root-batch-1".to_owned(),
+                interrupt_ids: BTreeSet::from(["int-1".to_owned()]),
+                call_ordinals: BTreeMap::from([("call-agent".to_owned(), 1)]),
+                held_ordinals: BTreeMap::from([("call-sibling".to_owned(), 2)]),
+            },
+            APPLICATION_REPLAY_OWNER_KEY: owner_e2,
+        }));
+        with_dead.push(batch_ev);
+        with_dead.push(super::super::dispatch_journal::test_completed_record(
+            "inv-root",
+            "int-1",
+            "call-agent",
+            owner_e2.clone(),
+            json!({"response": "done"}),
+        ));
+        let mut finished = Event::with_id("r-e2", "inv-e2");
+        finished.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        finished.llm_response.content = Some(Content {
+            role: "tool".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(
+                    "scoped_agent",
+                    json!({"response": "done"}),
+                ),
+                id: Some("call-agent".to_owned()),
+                annotations: None,
+            }],
+        });
+        with_dead.push(finished);
+        with_dead
+    }
+
+    #[tokio::test]
+    async fn restore_guards_stay_active_across_initial_non_tool_event_and_release() {
+        use elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub;
+        let session: Box<dyn Session> = Box::new(ApplicationToolSession::new(
+            "s".to_owned(),
+            "app".to_owned(),
+            "u".to_owned(),
+            Vec::new(),
+            HashMap::new(),
+        ));
+        let inv_ctx: Arc<dyn InvocationContext> = Arc::new(DummyInvCtx {
+            agent: Arc::new(ScriptedAgent {
+                events: std::sync::Mutex::new(Some(Vec::new())),
+            }),
+            session,
+            user_content: Content::new("user"),
+            run_config: RunConfig::default(),
+        });
+        let mut apps = ApplicationToolPresentationCatalog::default();
+        apps.insert(
+            "helper_app".to_owned(),
+            "Helper".to_owned(),
+            "agent".to_owned(),
+        )
+        .unwrap();
+        let initial_delta = Event::with_id("delta-1", "inv-root");
+        let mut call_ev = Event::with_id("call-ev-1", "inv-root");
+        call_ev.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "helper_app".to_owned(),
+                args: json!({"task": "x"}),
+                id: Some("call-1".to_owned()),
+                thought_signature: None,
+            }],
+        });
+        let mut resp_ev = Event::with_id("resp-ev-1", "inv-root");
+        resp_ev.llm_response.content = Some(Content {
+            role: "tool".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(
+                    "helper_app",
+                    json!({"response": "ok"}),
+                ),
+                id: Some("call-1".to_owned()),
+                annotations: None,
+            }],
+        });
+        let hub = Arc::new(DecisionHub::new(Arc::new(EmptyDecisionSource)));
+        let guard = hub.reserve_nested_restore("conv/pt1:abc").expect("guard");
+        let (_tx, raw_rx) = tokio::sync::mpsc::channel(4);
+        let streaming = ApplicationEventStreamingAgent::new(
+            Arc::new(ScriptedAgent {
+                events: std::sync::Mutex::new(Some(vec![
+                    Ok(initial_delta.clone()),
+                    Ok(call_ev),
+                    Ok(resp_ev),
+                ])),
+            }),
+            ApplicationEventReceiver::from_receiver(raw_rx),
+            apps.clone(),
+        )
+        .with_restore_guards(vec![guard]);
+        let mut out = streaming.run(Arc::clone(&inv_ctx)).await.expect("run");
+        assert!(hub.has_pending_nested_restores());
+        let _ = out.next().await.expect("delta event").expect("ok");
+        assert!(hub.has_pending_nested_restores());
+        let _ = out.next().await.expect("call event").expect("ok");
+        assert!(hub.has_pending_nested_restores());
+        let _ = out.next().await.expect("resp event").expect("ok");
+        assert!(!hub.has_pending_nested_restores());
+        drop(out);
+
+        let err_guard = hub.reserve_nested_restore("conv/pt1:err").expect("guard");
+        let (_tx2, raw_rx2) = tokio::sync::mpsc::channel(4);
+        let err_streaming = ApplicationEventStreamingAgent::new(
+            Arc::new(ScriptedAgent {
+                events: std::sync::Mutex::new(Some(vec![
+                    Ok(initial_delta),
+                    Err(AdkError::tool("boom")),
+                ])),
+            }),
+            ApplicationEventReceiver::from_receiver(raw_rx2),
+            apps,
+        )
+        .with_restore_guards(vec![err_guard]);
+        let mut err_out = err_streaming.run(inv_ctx).await.expect("run");
+        let _ = err_out.next().await.expect("delta").expect("ok");
+        assert!(hub.has_pending_nested_restores());
+        assert!(err_out.next().await.expect("err").is_err());
+        assert!(!hub.has_pending_nested_restores());
+    }
+
+    fn wake_resume_fixture() -> (
+        Vec<Event>,
+        ApplicationToolPresentationCatalog,
+        RootFanoutParkReceipt,
+    ) {
+        let (mut events, apps, pt1_branch) = fanout_wake_fixture();
+        if let Some(content) = events[0].llm_response.content.as_mut() {
+            content.parts.push(Part::FunctionCall {
+                name: "scoped_agent".to_owned(),
+                args: json!({"task": "sibling"}),
+                id: Some("call-sibling".to_owned()),
+                thought_signature: None,
+            });
+        }
+        let receipt = wake_test_receipt(pt1_branch);
+        let mut park_ev = Event::with_id("park-1", "inv-root");
+        park_ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        park_ev.provider_metadata.insert(
+            ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+            serde_json::to_string(&receipt).expect("receipt json"),
+        );
+        events.push(park_ev);
+        (events, apps, receipt)
+    }
+
+    fn wake_journal(
+        sessions: &Arc<adk_rust::session::InMemorySessionService>,
+        owner: super::super::dispatch_journal::DispatchOwner,
+    ) -> super::super::dispatch_journal::DispatchJournal {
+        super::super::dispatch_journal::DispatchJournal::new(
+            Arc::clone(sessions) as Arc<dyn adk_rust::session::SessionService>,
+            adk_rust::AdkIdentity::new(
+                adk_rust::AppName::new("app").expect("app"),
+                adk_rust::UserId::new("u").expect("user"),
+                adk_rust::SessionId::new("s").expect("session"),
+            ),
+            owner,
+            super::super::dispatch_journal::DispatchAbort::default(),
+        )
+    }
+
+    #[tokio::test]
+    async fn prepare_nested_fanout_wake_resume_recovers_dead_suffix_and_refuses_stale_or_superseded()
+     {
+        let (events, apps, receipt) = wake_resume_fixture();
+        let sessions = Arc::new(adk_rust::session::InMemorySessionService::new());
+        let owner_e2 = super::super::dispatch_journal::DispatchOwner::new("b".repeat(32), 2);
+        let owner_e3 = super::super::dispatch_journal::DispatchOwner::new("c".repeat(32), 3);
+        let sensitive = SensitiveToolCatalog::default();
+        let make_target = |coordinator, journal| RootApplicationResumeTarget {
+            coordinator,
+            delegate: Arc::new(NoopWakeLlm),
+            journal,
+            parent_agent: "root",
+            sensitive_tools: &sensitive,
+        };
+        let j2 = wake_journal(&sessions, owner_e2.clone());
+        let coord1 = ApplicationResumeCoordinator::default();
+        let clean =
+            prepare_nested_fanout_wake_resume(&events, &receipt, &apps, make_target(&coord1, &j2))
+                .await
+                .expect("clean wake resume");
+        assert!(
+            clean
+                .replay_batch
+                .held_ordinals
+                .contains_key("call-sibling")
+        );
+
+        let with_dead = append_dead_wake_suffix(&events, &owner_e2);
+        let coord2 = ApplicationResumeCoordinator::default();
+        let recovered = prepare_nested_fanout_wake_resume(
+            &with_dead,
+            &receipt,
+            &apps,
+            make_target(&coord2, &j2),
+        )
+        .await
+        .expect("E2 reclaim recovers cleanly");
+        assert!(
+            !recovered
+                .replay_batch
+                .call_ordinals
+                .contains_key("call-agent")
+        );
+        assert!(
+            recovered
+                .replay_batch
+                .held_ordinals
+                .contains_key("call-sibling")
+        );
+
+        let j3 = wake_journal(&sessions, owner_e3);
+        let coord3 = ApplicationResumeCoordinator::default();
+        let stale_err = prepare_nested_fanout_wake_resume(
+            &with_dead,
+            &receipt,
+            &apps,
+            make_target(&coord3, &j3),
+        )
+        .await
+        .err()
+        .expect("foreign owner must fail closed");
+        assert_stale_decision_error(&stale_err);
+
+        let mut superseded = events;
+        let mut later = Event::with_id("later-turn", "inv-later");
+        later.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        later.llm_response.content = Some(Content::new("model").with_text("new response"));
+        superseded.push(later);
+        let coord4 = ApplicationResumeCoordinator::default();
+        let sup_err = prepare_nested_fanout_wake_resume(
+            &superseded,
+            &receipt,
+            &apps,
+            make_target(&coord4, &j2),
+        )
+        .await
+        .err()
+        .expect("superseded receipt must fail closed");
+        assert_stale_decision_error(&sup_err);
+    }
+
+    fn assert_stale_decision_error(err: &NativeAgentAssemblyError) {
+        assert_eq!(err.code(), NativeAgentAssemblyErrorCode::InvalidInput);
+        assert_eq!(
+            err.cause()
+                .map(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::code),
+            Some(super::super::direct_hitl::DirectHitlErrorCode::StaleDecision.as_str())
+        );
+    }
+
+    #[test]
+    fn nested_agent_needs_hold_covers_fanout_without_non_app_tools() {
+        let mut fanout_only_children = ApplicationToolPresentationCatalog::default();
+        fanout_only_children
+            .insert_runtime(
+                "fanout_pipe".to_owned(),
+                "Fanout".to_owned(),
+                "pipeline".to_owned(),
+                "pipeline".to_owned(),
+                ApplicationToolPresentationCatalog::default(),
+                super::super::events::ApplicationToolGuardCatalogs::default().with_fanout(true),
+            )
+            .expect("insert");
+        assert!(nested_agent_needs_hold(false, &fanout_only_children));
+        let empty = ApplicationToolPresentationCatalog::default();
+        assert!(!nested_agent_needs_hold(false, &empty));
+        assert!(!nested_agent_needs_hold(true, &empty));
+    }
+
+    fn multistep_park_receipt(
+        pt1_branch: &str,
+        exec_hex: char,
+        generation: u64,
+        ids: &[&str],
+    ) -> RootFanoutParkReceipt {
+        let routes = ids
+            .iter()
+            .map(|id| RootFanoutToolRoute {
+                application_call_id: "call-agent".to_owned(),
+                container_invocation_id: "inv-agent".to_owned(),
+                parent_call_id: "call-pt1".to_owned(),
+                branch: pt1_branch.to_owned(),
+                thread_id: "conv/pt1:abc".to_owned(),
+                interrupt_id: (*id).to_owned(),
+            })
+            .collect();
+        let pending: Vec<Value> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let key = format!("{}{:063x}", i + 1, 0);
+                json!({"interrupt_key": key, "interrupt_id": id})
+            })
+            .collect();
+        RootFanoutParkReceipt {
+            schema: ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+            parked_execution_id: std::iter::repeat_n(exec_hex, 32).collect(),
+            parked_generation: generation,
+            routes,
+            fanout_parked_v1: json!({
+                "schema": super::super::graph::FANOUT_PARKED_SCHEMA,
+                "decision_revision_seen": generation,
+                "pending": pending,
+            }),
+        }
+    }
+
+    fn park_event(id: &str, inv: &str, receipt: &RootFanoutParkReceipt) -> Event {
+        let mut ev = Event::with_id(id, inv);
+        ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        ev.provider_metadata.insert(
+            ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+            serde_json::to_string(receipt).expect("receipt json"),
+        );
+        ev
+    }
+
+    fn append_wake_batch(
+        events: &mut Vec<Event>,
+        id_prefix: &str,
+        inv: &str,
+        owner: &super::super::dispatch_journal::DispatchOwner,
+        interrupt_ids: &[&str],
+    ) {
+        let id_set: HashSet<String> = interrupt_ids.iter().map(|s| (*s).to_owned()).collect();
+        let id_btree: BTreeSet<String> = id_set.iter().cloned().collect();
+        let mut marker = Event::with_id(format!("{id_prefix}-m"), inv);
+        marker.author = "user".to_owned();
+        marker.llm_response.content = Some(nested_resume_user_content(&id_set));
+        events.push(marker);
+        let mut batch_ev = Event::with_id(format!("{id_prefix}-b"), inv);
+        batch_ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        batch_ev.llm_response.provider_metadata = Some(json!({
+            APPLICATION_REPLAY_BATCH_KEY: ApplicationReplayBatch {
+                event_id: "root-batch-1".to_owned(),
+                interrupt_ids: id_btree,
+                call_ordinals: BTreeMap::from([("call-agent".to_owned(), 1)]),
+                held_ordinals: BTreeMap::new(),
+            },
+            APPLICATION_REPLAY_OWNER_KEY: owner,
+        }));
+        events.push(batch_ev);
+    }
+
+    fn superseded_pause_events() -> [Event; 3] {
+        let mut confirm_ev = Event::with_id("sup-confirm", "inv-later");
+        confirm_ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        confirm_ev.actions.tool_confirmation = Some(adk_rust::ToolConfirmationRequest {
+            tool_name: "sensitive".to_owned(),
+            function_call_id: Some("c-1".to_owned()),
+            args: json!({}),
+        });
+        let mut retained_ev = Event::with_id("sup-retained", "inv-later");
+        retained_ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        retained_ev
+            .provider_metadata
+            .insert(APPLICATION_RETAINED_PAUSE_KEY.to_owned(), "{}".to_owned());
+        let mut interrupt_ev = Event::with_id("sup-interrupt", "inv-later");
+        interrupt_ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        interrupt_ev.provider_metadata.insert(
+            adk_rust::graph::interrupt::INTERRUPT_METADATA_KEY.to_owned(),
+            "{}".to_owned(),
+        );
+        [confirm_ev, retained_ev, interrupt_ev]
+    }
+
+    #[tokio::test]
+    async fn prepare_nested_fanout_wake_resume_supports_multistep_partial_wake_and_rejects_superseded_pauses()
+     {
+        let (mut events, apps, pt1_branch) = fanout_wake_fixture();
+        let receipt_1 = multistep_park_receipt(&pt1_branch, 'a', 1, &["int-1", "int-2"]);
+        events.push(park_event("park-1", "inv-root", &receipt_1));
+
+        let owner_e2 = super::super::dispatch_journal::DispatchOwner::new("b".repeat(32), 2);
+        let owner_e3 = super::super::dispatch_journal::DispatchOwner::new("c".repeat(32), 3);
+        let owner_e4 = super::super::dispatch_journal::DispatchOwner::new("d".repeat(32), 4);
+        append_wake_batch(&mut events, "e2", "inv-e2", &owner_e2, &["int-1", "int-2"]);
+        let receipt_2 = multistep_park_receipt(&pt1_branch, 'b', 2, &["int-2"]);
+        events.push(park_event("park-2", "inv-e2", &receipt_2));
+
+        let sessions = Arc::new(adk_rust::session::InMemorySessionService::new());
+        let sensitive = SensitiveToolCatalog::default();
+        let j3 = wake_journal(&sessions, owner_e3.clone());
+        let j4 = wake_journal(&sessions, owner_e4);
+        let make_target = |coordinator, journal| RootApplicationResumeTarget {
+            coordinator,
+            delegate: Arc::new(NoopWakeLlm),
+            journal,
+            parent_agent: "root",
+            sensitive_tools: &sensitive,
+        };
+
+        // Clean E3 wake succeeds after E2 partial wake re-parked int-2.
+        let c1 = ApplicationResumeCoordinator::default();
+        let clean =
+            prepare_nested_fanout_wake_resume(&events, &receipt_2, &apps, make_target(&c1, &j3))
+                .await
+                .expect("E3 clean wake after partial re-park");
+        assert_eq!(
+            clean.replay_batch.interrupt_ids,
+            BTreeSet::from(["int-2".to_owned()])
+        );
+
+        // Stale wake targeting receipt_1 must fail closed.
+        let c2 = ApplicationResumeCoordinator::default();
+        let stale_r1 =
+            prepare_nested_fanout_wake_resume(&events, &receipt_1, &apps, make_target(&c2, &j3))
+                .await
+                .err()
+                .expect("receipt_1 is superseded");
+        assert_stale_decision_error(&stale_r1);
+
+        // E3 dead-suffix reclaim succeeds for E3 and fails closed for foreign E4.
+        let mut with_e3_dead = events.clone();
+        append_wake_batch(&mut with_e3_dead, "e3", "inv-e3", &owner_e3, &["int-2"]);
+        let c3 = ApplicationResumeCoordinator::default();
+        prepare_nested_fanout_wake_resume(&with_e3_dead, &receipt_2, &apps, make_target(&c3, &j3))
+            .await
+            .expect("E3 reclaim after partial re-park");
+        let c4 = ApplicationResumeCoordinator::default();
+        let foreign = prepare_nested_fanout_wake_resume(
+            &with_e3_dead,
+            &receipt_2,
+            &apps,
+            make_target(&c4, &j4),
+        )
+        .await
+        .err()
+        .expect("foreign E4 after E3 suffix must fail closed");
+        assert_stale_decision_error(&foreign);
+
+        for sup_ev in superseded_pause_events() {
+            let mut sup = events.clone();
+            sup.push(sup_ev);
+            let c = ApplicationResumeCoordinator::default();
+            let err = prepare_nested_fanout_wake_resume(
+                &sup,
+                &receipt_2,
+                &apps,
+                RootApplicationResumeTarget {
+                    coordinator: &c,
+                    delegate: Arc::new(NoopWakeLlm),
+                    journal: &j3,
+                    parent_agent: "root",
+                    sensitive_tools: &sensitive,
+                },
+            )
+            .await
+            .err()
+            .expect("content-less pause after park-2 must fail closed");
+            assert_stale_decision_error(&err);
+        }
+
+        // find_root_fanout_park_receipt rejects malformed fanout_parked_v1 and duplicate pending.
+        let mut bad_schema = receipt_2.clone();
+        bad_schema.fanout_parked_v1["schema"] = json!("wrong.schema");
+        assert!(find_root_fanout_park_receipt(&[park_event("p-bad", "i", &bad_schema)]).is_err());
+
+        let mut dup_pending = receipt_2;
+        dup_pending.fanout_parked_v1["pending"] = json!([
+            {"interrupt_key": "1".repeat(64), "interrupt_id": "int-2"},
+            {"interrupt_key": "2".repeat(64), "interrupt_id": "int-2"}
+        ]);
+        assert!(find_root_fanout_park_receipt(&[park_event("p-dup", "i", &dup_pending)]).is_err());
+    }
+
+    struct ErrOnRunAgent;
+    #[async_trait]
+    impl Agent for ErrOnRunAgent {
+        fn name(&self) -> &'static str {
+            "err-on-run"
+        }
+        fn description(&self) -> &'static str {
+            "err-on-run"
+        }
+        fn sub_agents(&self) -> &[Arc<dyn Agent>] {
+            &[]
+        }
+        async fn run(&self, _ctx: Arc<dyn InvocationContext>) -> adk_rust::Result<EventStream> {
+            Err(AdkError::tool("inner run failed"))
+        }
+    }
+
+    #[tokio::test]
+    async fn restore_guards_release_on_mid_stream_drop_and_inner_run_err() {
+        use elitea_agent_runtime::graph::fanout::decision_hub::DecisionHub;
+        let session: Box<dyn Session> = Box::new(ApplicationToolSession::new(
+            "s".to_owned(),
+            "app".to_owned(),
+            "u".to_owned(),
+            Vec::new(),
+            HashMap::new(),
+        ));
+        let inv_ctx: Arc<dyn InvocationContext> = Arc::new(DummyInvCtx {
+            agent: Arc::new(ErrOnRunAgent),
+            session,
+            user_content: Content::new("user"),
+            run_config: RunConfig::default(),
+        });
+        let apps = ApplicationToolPresentationCatalog::default();
+        let hub = Arc::new(DecisionHub::new(Arc::new(EmptyDecisionSource)));
+
+        let drop_guard = hub.reserve_nested_restore("conv/pt1:drop").expect("guard");
+        let (_tx1, rx1) = tokio::sync::mpsc::channel(4);
+        let drop_streaming = ApplicationEventStreamingAgent::new(
+            Arc::new(ScriptedAgent {
+                events: std::sync::Mutex::new(Some(vec![Ok(Event::with_id("d-1", "inv-root"))])),
+            }),
+            ApplicationEventReceiver::from_receiver(rx1),
+            apps.clone(),
+        )
+        .with_restore_guards(vec![drop_guard]);
+        let mut out = drop_streaming.run(Arc::clone(&inv_ctx)).await.expect("run");
+        let _ = out.next().await.expect("delta").expect("ok");
+        assert!(hub.has_pending_nested_restores());
+        drop(out);
+        assert!(!hub.has_pending_nested_restores());
+
+        let err_guard = hub
+            .reserve_nested_restore("conv/pt1:initerr")
+            .expect("guard");
+        let (_tx2, rx2) = tokio::sync::mpsc::channel(4);
+        let err_streaming = ApplicationEventStreamingAgent::new(
+            Arc::new(ErrOnRunAgent),
+            ApplicationEventReceiver::from_receiver(rx2),
+            apps,
+        )
+        .with_restore_guards(vec![err_guard]);
+        assert!(err_streaming.run(inv_ctx).await.is_err());
+        assert!(!hub.has_pending_nested_restores());
+        drop(err_streaming);
     }
 }
