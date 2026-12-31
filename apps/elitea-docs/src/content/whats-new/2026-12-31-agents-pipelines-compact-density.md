@@ -1,5 +1,5 @@
 ---
-date: 2026-12-30
+date: 2026-12-31
 ---
 ## Agents, pipelines and toolkits follow compact density, and some texts are easier to read
 
