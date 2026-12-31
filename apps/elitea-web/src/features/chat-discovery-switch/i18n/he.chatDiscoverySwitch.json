@@ -1,0 +1,11 @@
+{
+  "features.chatDiscoverySwitch.description": "כשהאפשרות פעילה, שיחה בפרויקט הזה יכולה לחפש את הסוכנים, צינורות העיבוד, ערכות הכלים והמיומנויות שלו ולהשתמש במה שהיא מוצאת. כשהיא כבויה, השיחות כאן עונות כשיחה רגילה עם מודל. תשובה שכבר רצה לא מוצאת ולא מתחילה שום דבר חדש; מה שכבר התחיל ממשיך.",
+  "features.chatDiscoverySwitch.error.forbidden": "אין לך הרשאה לשנות הגדרה זו.",
+  "features.chatDiscoverySwitch.error.generic": "לא ניתן לקרוא או לשמור את הגדרת הגילוי האוטומטי.",
+  "features.chatDiscoverySwitch.error.notFound": "הפרויקט הזה כבר לא קיים.",
+  "features.chatDiscoverySwitch.label": "לאפשר גילוי אוטומטי בפרויקט הזה",
+  "features.chatDiscoverySwitch.loading": "טוען",
+  "features.chatDiscoverySwitch.platformForbidden": "מנהל כיבה את הגילוי האוטומטי לכל ההתקנה, ולכן הוא כבוי בכל פרויקט.",
+  "features.chatDiscoverySwitch.readOnly": "רק מנהל הפרויקט יכול לשנות זאת.",
+  "features.chatDiscoverySwitch.section": "גילוי אוטומטי בשיחות"
+}

@@ -40,6 +40,18 @@ Settings › General shows the project's icon, name, and teammate count (hidden 
 - **Where it applies:** only to a new chat you open in the web or the desktop app by selecting **New chat**. Opening Chat from the menu, a chat made through the API, a scheduled run, the support assistant and a shared link do not use a template. The mobile app does not use templates yet: a new chat there starts empty, as before.
 - A new chat that starts from a template with participants is created at once, so it exists (empty) before you type the first message.
 
+{/* source: apps/elitea-web/src/features/chat-discovery-switch, services/elitea-main/internal/api/v2/projectchatdiscovery */}
+
+### Auto-discovery in chats
+
+**Auto-discovery in chats** decides whether a chat in this project can use the [Orchestrator](/menus/chat#modules) to search the project's agents, pipelines, toolkits and skills and use what it finds. A project that never saved the setting has it on.
+
+- **Who changes it:** members who can edit project settings (the project administrator). Everyone else who can read the project sees the value and cannot change it. The server checks the permission on every change.
+- **Off:** the **Orchestrator** button is hidden in the chats of this project, and every message is answered as a plain model chat, whatever the button said before. A running answer finds and starts nothing new, and what it already started goes on. A chat that waits for an answer resumes as before.
+- **On again:** the button comes back with the choice each chat had.
+- **An administrator can end it for the whole deployment** in Console › Platform › Configuration › Auto-discovery. A project switch cannot turn it back on.
+- **A project with nothing to find:** where the deployment's release guard is past its default, a project with no agent, pipeline, toolkit or skill shows no button and sends no search tools, so a chat there costs the same as a plain model chat. The release guard starts at its default, which keeps today's behavior for every project.
+
 <Screenshot id="settings-general" alt="Project General settings with project details and default modules" />
 
 ## Project Context
