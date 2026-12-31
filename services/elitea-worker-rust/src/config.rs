@@ -733,6 +733,14 @@ pub struct RuntimeLimits {
     pub output_max_queued_frames: usize,
     pub output_max_queued_bytes: usize,
     pub output_max_sessions: usize,
+    /// The concurrent Output streams Main's output listener serves on one
+    /// connection (`ELITEA_RUNTIME_GRPC_OUTPUT_MAX_STREAMS`), 1..=256. Optional,
+    /// default [`DEFAULT_OUTPUT_MAX_STREAMS`]. Each running delivery holds one
+    /// Output stream, so `delivery_max_concurrency` may not exceed it: the
+    /// worker refuses to start otherwise. The security signals use a second
+    /// connection with a budget of their own and take none of these.
+    #[serde(default = "default_output_max_streams")]
+    pub output_max_streams: usize,
     pub output_ack_timeout_millis: u64,
     pub output_stream_deadline_millis: u64,
     /// How long the text deltas of a model turn are gathered into one output
@@ -768,6 +776,13 @@ const fn default_output_delta_flush_millis() -> u64 {
 
 const fn default_output_delta_flush_bytes() -> usize {
     DEFAULT_OUTPUT_DELTA_FLUSH_BYTES
+}
+
+/// Main's default Output stream limit per connection.
+pub const DEFAULT_OUTPUT_MAX_STREAMS: usize = 32;
+
+const fn default_output_max_streams() -> usize {
+    DEFAULT_OUTPUT_MAX_STREAMS
 }
 
 /// The `agentstate` pool size when the configuration does not set one.
@@ -806,6 +821,8 @@ impl RuntimeLimits {
             && (RUNTIME_OUTPUT_FRAME_BYTES..=64 * 1024 * 1024)
                 .contains(&self.output_max_queued_bytes)
             && (1..=8).contains(&self.output_max_sessions)
+            && (1..=256).contains(&self.output_max_streams)
+            && self.delivery_max_concurrency <= self.output_max_streams
             && (1..=300_000).contains(&self.output_ack_timeout_millis)
             && (1..=3_600_000).contains(&self.output_stream_deadline_millis)
             && (self.output_delta_flush_millis == 0
@@ -1309,6 +1326,37 @@ mod tests {
             ),
             (250, 8192)
         );
+    }
+
+    #[test]
+    fn output_stream_limit_defaults_and_bounds_the_delivery_cap() {
+        let mut value = config(Path::new("/runtime"))["limits"].clone();
+        assert!(value.get("output_max_streams").is_none());
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_ok());
+        assert_eq!(limits.output_max_streams, super::DEFAULT_OUTPUT_MAX_STREAMS);
+
+        // A delivery cap of 32 fits the default of 32: one stream per delivery.
+        value["delivery_max_concurrency"] = json!(32);
+        value["delivery_queue_capacity"] = json!(64);
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_ok());
+
+        // One more than the limit is refused at start.
+        value["delivery_max_concurrency"] = json!(33);
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_err(), "33 deliveries on 32 streams");
+
+        // Raising the limit with Main's setting makes room.
+        value["output_max_streams"] = json!(64);
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_ok());
+
+        for bad in [0, 257] {
+            value["output_max_streams"] = json!(bad);
+            let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+            assert!(limits.validate().is_err(), "output_max_streams={bad}");
+        }
     }
 
     fn config(root: &Path) -> Value {

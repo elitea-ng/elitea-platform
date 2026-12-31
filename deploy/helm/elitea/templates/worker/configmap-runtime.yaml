@@ -46,6 +46,15 @@ data:
       "agent_checkpoint_connection_path" (printf "%s/agent-checkpoint-connection" $material)
       "limits" (deepCopy $r.limits)
     }}
+    {{- /* output_max_streams is written only when it differs from the worker's
+    own default (32), and as an integer: a worker of the version before this key
+    rejects an unknown limit (deny_unknown_fields), and the ConfigMap is changed
+    in place, so a restarting old pod must still read it. --set-string gives a
+    string; the cast makes it the integer the worker parses. */}}
+    {{- $outputStreams := int64 (dig "grpc" "outputMaxStreams" 32 (.Values.main.runtime | default dict)) }}
+    {{- if ne $outputStreams 32 }}
+    {{- $_ := set (get $config "limits") "output_max_streams" $outputStreams }}
+    {{- end }}
     {{- /* The deployment's PUBLIC base URL, for links the Rust worker puts in an
     answer (a chart's Markdown image): platformOrigin is elitea-main's in-cluster platform listener,
     which a browser cannot open. Written only when set. Links are

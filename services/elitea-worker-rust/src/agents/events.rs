@@ -9360,6 +9360,10 @@ mod code_debug;
 #[path = "events_run_steps.rs"]
 mod run_steps;
 
+#[cfg(test)]
+#[path = "events_scaling_tests.rs"]
+mod scaling_tests;
+
 #[path = "events_subagent_lane.rs"]
 mod subagent_lane_frames;
 

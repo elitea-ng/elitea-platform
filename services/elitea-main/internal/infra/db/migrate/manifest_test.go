@@ -2098,7 +2098,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// platform.texts.manage for super_admin and admin: a write of an AI
 	// instruction (service_prompt) or a display setting (environment_settings)
 	// takes platform.texts.manage.
-	require.EqualValues(t, 452, Head(shared))
+	// 453: shared/0453_command_outbox_claim.sql, the nullable claimed_until
+	// column the agent publisher leases the rows it lists with, so Main
+	// replicas take different commands (ADR-0074, issue 4839).
+	// 454: shared/0454_agent_admission_bounded_count.sql, the admission guard
+	// counts up to the limit and stops (ADR-0074, issue 4840).
+	require.EqualValues(t, 454, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

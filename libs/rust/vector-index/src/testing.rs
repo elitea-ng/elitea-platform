@@ -64,6 +64,15 @@ pub struct FakeVector {
     /// allowed for its claim; a token not listed names no user.
     users: Arc<HashMap<String, (UserId, bool)>>,
     state: Arc<Mutex<State>>,
+    gate: Option<Arc<FakeGate>>,
+}
+
+/// The turns of the real service's upsert gate: `limit` batches at once, each
+/// holding its turn for `hold` (slow storage), another waiting `wait`.
+struct FakeGate {
+    turns: tokio::sync::Semaphore,
+    hold: std::time::Duration,
+    wait: std::time::Duration,
 }
 
 impl FakeVector {
@@ -79,7 +88,27 @@ impl FakeVector {
             ),
             users: Arc::default(),
             state: Arc::default(),
+            gate: None,
         }
+    }
+
+    /// The same fake with the real service's bound on parallel upserts: at
+    /// most `limit` batches work at once, each takes `hold` (slow storage),
+    /// and a batch that finds no turn within `wait` is refused with
+    /// [`crate::error::busy_status`].
+    #[must_use]
+    pub fn with_upsert_gate(
+        mut self,
+        limit: usize,
+        hold: std::time::Duration,
+        wait: std::time::Duration,
+    ) -> Self {
+        self.gate = Some(Arc::new(FakeGate {
+            turns: tokio::sync::Semaphore::new(limit),
+            hold,
+            wait,
+        }));
+        self
     }
 
     /// The same fake where each listed token was minted for a user
@@ -515,6 +544,17 @@ impl VectorService for FakeVector {
             if batch.points.len() > 512 {
                 return Err(Status::invalid_argument("at most 512 points per batch"));
             }
+            let _turn = if let Some(gate) = &self.gate {
+                let turn = tokio::time::timeout(gate.wait, gate.turns.acquire())
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .ok_or_else(|| crate::error::busy_status("too many upserts are running"))?;
+                tokio::time::sleep(gate.hold).await;
+                Some(turn)
+            } else {
+                None
+            };
             let mut state = self.state.lock().expect("lock");
             for point in batch.points {
                 if point.vector.len() != space.1 as usize {
@@ -761,8 +801,10 @@ impl VectorService for FakeVector {
                 .map(|(index, score)| {
                     #[allow(clippy::cast_possible_truncation, reason = "a test score")]
                     let mut point = scored(candidates[index], score as f32);
-                    point.dense_score =
-                        Some(cosine(&request.vector, &candidates[index].point.vector));
+                    // Like the service: the score is left out when the request
+                    // says the caller has no use for it.
+                    point.dense_score = (!request.skip_dense_score)
+                        .then(|| cosine(&request.vector, &candidates[index].point.vector));
                     point
                 })
                 .collect(),

@@ -112,6 +112,9 @@ pub(crate) struct ProductionTransportBundle {
     pub(crate) command_bus: Arc<NatsCommandBus>,
     pub(crate) control: Arc<AgentControlClient<TonicControlRpc>>,
     pub(crate) output: Channel,
+    /// The security signals' own connection to the output listener, so a
+    /// signal never takes one of the streams a run's output needs.
+    pub(crate) signals: Channel,
     pub(crate) input: Arc<InputContentClient>,
     pub(crate) platform: Arc<PlatformClient>,
     pub(crate) model_facade: Arc<ModelFacade>,
@@ -199,8 +202,21 @@ impl ProductionTransportBundle {
             trust.private_ca(),
             trust.client_identity(),
         );
+        // The runtime context keeps its own connection to the content
+        // listener: a call that waits for a free stream of a shared connection
+        // waits inside content_timeout_millis, so sharing one connection with
+        // the input client could time out under load (ADR-0074 S1a).
         let runtime_context = RuntimeContextClient::connect(
             profiles.runtime_context,
+            trust.private_ca(),
+            trust.client_identity(),
+        );
+        // The security signals take their own connection to the output
+        // listener, so they never compete with a run for one of its streams
+        // (ADR-0074 S1a).
+        let signals = connect_private_grpc(
+            &deployment.output_target,
+            profiles.grpc_connect_timeout,
             trust.private_ca(),
             trust.client_identity(),
         );
@@ -212,9 +228,19 @@ impl ProductionTransportBundle {
             Duration::from_millis(deployment.limits.agentstate_acquire_timeout_millis),
             profiles.grpc_connect_timeout,
         );
-        let (control, output, input, runtime_context, model_facade, agentstate, command_bus) = tokio::try_join!(
+        let (
             control,
             output,
+            signals,
+            input,
+            runtime_context,
+            model_facade,
+            agentstate,
+            command_bus,
+        ) = tokio::try_join!(
+            control,
+            output,
+            signals,
             async { input.await.map_err(|error| map_input_error(&error)) },
             async {
                 runtime_context
@@ -441,6 +467,7 @@ impl ProductionTransportBundle {
             control,
             sandbox,
             output,
+            signals,
             input,
             platform,
             model_facade,
@@ -866,6 +893,7 @@ mod tests {
                 output_max_queued_frames: 4,
                 output_max_queued_bytes: 256 * 1_024,
                 output_max_sessions: 2,
+                output_max_streams: 128,
                 output_ack_timeout_millis: 15_000,
                 output_stream_deadline_millis: 300_000,
                 output_delta_flush_millis: 100,

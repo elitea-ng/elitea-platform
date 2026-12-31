@@ -37,6 +37,17 @@ type AgentExecutionJobsRepository struct {
 	// preceded it: the two run in separate transactions, and this is the
 	// statement that writes the row.
 	catalogueProjectID objectids.ProjectID
+	// publishWake, when set, is called after an admission commits a new job,
+	// so the outbox publisher of this process publishes its command at once
+	// instead of at the next poll. It is a hint: it carries no data and the
+	// poll finds the row if a call is lost.
+	publishWake func()
+}
+
+// SetPublishWake installs the after-commit wake of the outbox publisher. Call
+// it during composition, before the repository serves.
+func (r *AgentExecutionJobsRepository) SetPublishWake(wake func()) {
+	r.publishWake = wake
 }
 
 func (r *AgentExecutionJobsRepository) ExpectedAgentExecution(
@@ -264,6 +275,9 @@ func (r *AgentExecutionJobsRepository) AdmitAgentExecution(
 		// After commit: open tabs drop the cards a regenerate or new turn
 		// superseded, and attach to an admitted wake's execution.
 		r.signals.resolved(ctx, notices...)
+		if outcome.Created && r.publishWake != nil {
+			r.publishWake()
+		}
 	}
 	if err != nil || !outcome.Created {
 		// The reserve committed but this call did not commit a new job: an
@@ -291,6 +305,36 @@ func (r *AgentExecutionJobsRepository) releaseAgentAdmission(
 			IdempotencyKey:   admission.Record.IdempotencyKey,
 		},
 	)
+}
+
+// CheckAdmissionCapacity is the early, read-only form of the reservation
+// trigger's cap test (ADR-0074, issue 4840): it answers a start whose
+// capability is full before the start loads any state. It returns a
+// *executionapp.AdmissionCapacityError exactly when the trigger would refuse
+// the same start (the key is not already admitted, the persisted ceiling is
+// this process's, and the slots taken reach it), and nil otherwise, including
+// when the capability has no policy row yet and when the ceilings differ (the
+// trigger names that case). A read that fails returns the error; the caller
+// goes on to the trigger, which stays the one decision that counts.
+func (r *AgentExecutionJobsRepository) CheckAdmissionCapacity(
+	ctx context.Context,
+	capabilityID, idempotencyScope, idempotencyKey string,
+) error {
+	row, err := sqlcgen.New(r.pool).AgentAdmissionRoom(ctx, sqlcgen.AgentAdmissionRoomParams{
+		CapabilityID:     capabilityID,
+		IdempotencyScope: idempotencyScope,
+		IdempotencyKey:   idempotencyKey,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read agent admission room: %w", err)
+	}
+	if row.AlreadyAdmitted || row.MaxOutstanding != r.policy.MaxOutstanding || row.SlotsTaken < row.MaxOutstanding {
+		return nil
+	}
+	return &executionapp.AdmissionCapacityError{CapabilityID: capabilityID, MaxOutstanding: r.policy.MaxOutstanding}
 }
 
 // reserveAgentAdmission claims the admission's durable slot. It runs in its own

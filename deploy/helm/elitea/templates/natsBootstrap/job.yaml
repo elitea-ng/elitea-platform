@@ -196,14 +196,32 @@ spec:
               value: {{ include "nats-bootstrap.int" (list "runtime.validate.maxMsgs" .Values.natsBootstrap.runtime.validate.maxMsgs) }}
             - name: NATS_RT_VALIDATE_MAX_AGE
               value: {{ .Values.natsBootstrap.runtime.validate.maxAge | quote }}
+            - name: NATS_RT_VALIDATE_MAX_BYTES
+              value: {{ include "nats-bootstrap.bytes" (list "runtime.validate.maxBytes" .Values.natsBootstrap.runtime.validate.maxBytes) }}
+            - name: NATS_RT_VALIDATE_MAX_PENDING
+              value: {{ include "nats-bootstrap.int" (list "runtime.validate.maxPending" .Values.natsBootstrap.runtime.validate.maxPending) }}
+            - name: NATS_RT_VALIDATE_MAX_WAITING
+              value: {{ include "nats-bootstrap.int" (list "runtime.validate.maxWaiting" .Values.natsBootstrap.runtime.validate.maxWaiting) }}
             - name: NATS_RT_AGENT_MAX_MSGS
               value: {{ include "nats-bootstrap.int" (list "runtime.agent.maxMsgs" .Values.natsBootstrap.runtime.agent.maxMsgs) }}
             - name: NATS_RT_AGENT_MAX_AGE
               value: {{ .Values.natsBootstrap.runtime.agent.maxAge | quote }}
+            - name: NATS_RT_AGENT_MAX_BYTES
+              value: {{ include "nats-bootstrap.bytes" (list "runtime.agent.maxBytes" .Values.natsBootstrap.runtime.agent.maxBytes) }}
+            - name: NATS_RT_AGENT_MAX_PENDING
+              value: {{ include "nats-bootstrap.int" (list "runtime.agent.maxPending" .Values.natsBootstrap.runtime.agent.maxPending) }}
+            - name: NATS_RT_AGENT_MAX_WAITING
+              value: {{ include "nats-bootstrap.int" (list "runtime.agent.maxWaiting" .Values.natsBootstrap.runtime.agent.maxWaiting) }}
             - name: NATS_RT_INDEX_MAX_MSGS
               value: {{ include "nats-bootstrap.int" (list "runtime.index.maxMsgs" .Values.natsBootstrap.runtime.index.maxMsgs) }}
             - name: NATS_RT_INDEX_MAX_AGE
               value: {{ .Values.natsBootstrap.runtime.index.maxAge | quote }}
+            - name: NATS_RT_INDEX_MAX_BYTES
+              value: {{ include "nats-bootstrap.bytes" (list "runtime.index.maxBytes" .Values.natsBootstrap.runtime.index.maxBytes) }}
+            - name: NATS_RT_INDEX_MAX_PENDING
+              value: {{ include "nats-bootstrap.int" (list "runtime.index.maxPending" .Values.natsBootstrap.runtime.index.maxPending) }}
+            - name: NATS_RT_INDEX_MAX_WAITING
+              value: {{ include "nats-bootstrap.int" (list "runtime.index.maxWaiting" .Values.natsBootstrap.runtime.index.maxWaiting) }}
             - name: NATS_RT_DEADLETTER_TTL
               value: {{ .Values.natsBootstrap.runtime.deadLetterTtl | quote }}
           volumeMounts:
