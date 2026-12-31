@@ -1,0 +1,23 @@
+[package]
+name = "tree-sitter-postgres"
+description = "Vendored PostgreSQL grammar with compacted sparse parser tables"
+version = "19.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "BSD-3-Clause"
+publish = false
+build = "build.rs"
+
+[lib]
+path = "bindings/rust/lib.rs"
+
+[features]
+default = []
+plpgsql = []
+
+[dependencies]
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1"
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }

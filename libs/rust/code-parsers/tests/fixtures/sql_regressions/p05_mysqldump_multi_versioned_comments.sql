@@ -1,0 +1,4 @@
+DELIMITER ;;
+/*!50003 CREATE*/ /*!50017 DEFINER='root'@'localhost'*/ /*!50003 TRIGGER trg_orders AFTER INSERT ON orders FOR EACH ROW BEGIN INSERT INTO audit VALUES (NEW.id); END */;;
+DELIMITER ;
+CREATE TABLE summary (id int);
