@@ -195,6 +195,9 @@ func storageEncryptionRewrap(ctx context.Context, pool *pgxpool.Pool, roots root
 			return 1
 		}
 		verified = !check.Degraded()
+		for _, row := range check.Damaged {
+			_, _ = fmt.Fprintf(stderr, "storage-encryption rewrap: the key of project %s (version %d, %s) does not open; reads of that project fail closed\n", row.Project, row.Version, row.Provider)
+		}
 		if check.Degraded() {
 			_, _ = fmt.Fprintf(stderr, "storage-encryption rewrap: the final check could not reach %s; run it again later\n", strings.Join(check.Unreachable, ", "))
 		}

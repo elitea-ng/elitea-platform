@@ -8,7 +8,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -577,6 +579,97 @@ func TestTheStartGoesOnWhenARootCannotBeReached(t *testing.T) {
 	f.other.mu.Unlock()
 	_, err = StartCheck(ctx, f.pool, roots)
 	require.ErrorIs(t, err, ErrCannotOpen)
+}
+
+// One damaged row does not hold the installation down.
+func TestOneDamagedRowDoesNotStopTheStart(t *testing.T) {
+	f := newMoveFixture(t, 5)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	roots := map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other}
+	refuse := func(ids ...objectids.ProjectID) {
+		f.other.mu.Lock()
+		defer f.other.mu.Unlock()
+		f.other.rowRefused = map[objectids.ProjectID]bool{}
+		for _, id := range ids {
+			f.other.rowRefused[id] = true
+		}
+	}
+
+	// The first sampled rows are refused, one of the three opens: fine, and the
+	// refused ones are named. Which rows are sampled is by project id.
+	sorted := slices.SortedFunc(slices.Values(f.projects), func(a, b objectids.ProjectID) int { return strings.Compare(a.String(), b.String()) })
+	refuse(sorted[0], sorted[1])
+	result, err := StartCheck(ctx, f.pool, roots)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Opened)
+	require.Len(t, result.Damaged, 2)
+	require.Equal(t, sorted[0], result.Damaged[0].Project)
+	require.Equal(t, "transit", result.Damaged[0].Provider)
+	require.Equal(t, uint32(1), result.Damaged[0].Version)
+	require.False(t, result.Degraded())
+
+	// None of the three opens: the key itself is wrong, and that is fatal.
+	refuse(sorted[0], sorted[1], sorted[2])
+	_, err = StartCheck(ctx, f.pool, roots)
+	require.ErrorIs(t, err, ErrCannotOpen)
+	require.ErrorIs(t, err, objectroots.ErrRowRefused)
+
+	// Only the fourth and fifth are damaged: they are not sampled, the start is quiet.
+	refuse(sorted[3], sorted[4])
+	result, err = StartCheck(ctx, f.pool, roots)
+	require.NoError(t, err)
+	require.Empty(t, result.Damaged)
+
+	// The root itself refuses (key gone, no right): fatal even though a row would open.
+	refuse()
+	f.other.mu.Lock()
+	f.other.unwrapErr = objectroots.NewError(objectroots.ErrRefused, "transit", "unwrap", "refused", 403, "")
+	f.other.mu.Unlock()
+	_, err = StartCheck(ctx, f.pool, roots)
+	require.ErrorIs(t, err, ErrCannotOpen)
+	require.NotErrorIs(t, err, objectroots.ErrRowRefused)
+}
+
+func TestTheOnlyRowOfAGroupThatIsDamagedDoesNotStopTheStart(t *testing.T) {
+	f := newMoveFixture(t, 1)
+	ctx := context.Background()
+	_, err := Rewrap(ctx, f.pool, f.options("transit"))
+	require.NoError(t, err)
+	f.other.mu.Lock()
+	f.other.rowRefused = map[objectids.ProjectID]bool{f.projects[0]: true}
+	f.other.mu.Unlock()
+	result, err := StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{ProviderRing: f.ring, "transit": f.other})
+	require.NoError(t, err, "a single project's damaged key is that project's problem")
+	require.Equal(t, 1, result.Groups)
+	require.Zero(t, result.Opened)
+	require.Equal(t, []DamagedRow{{Provider: "transit", RootKeyID: "transit:v1", Project: f.projects[0], Version: 1}}, result.Damaged)
+
+	// Two rows under the key, both refused: that is the key, and it is fatal.
+	f2 := newMoveFixture(t, 2)
+	_, err = Rewrap(ctx, f2.pool, f2.options("transit"))
+	require.NoError(t, err)
+	f2.other.mu.Lock()
+	f2.other.rowRefused = map[objectids.ProjectID]bool{f2.projects[0]: true, f2.projects[1]: true}
+	f2.other.mu.Unlock()
+	_, err = StartCheck(ctx, f2.pool, map[string]objcrypt.RootWrapper{ProviderRing: f2.ring, "transit": f2.other})
+	require.ErrorIs(t, err, ErrCannotOpen)
+}
+
+// A ring row that does not open is a row too.
+func TestADamagedRingRowDoesNotStopTheStart(t *testing.T) {
+	f := newMoveFixture(t, 3)
+	ctx := context.Background()
+	var guid string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT project_guid::text FROM elitea_storage.project_keys ORDER BY project_guid LIMIT 1`).Scan(&guid))
+	_, err := f.pool.Exec(ctx, `UPDATE elitea_storage.project_keys SET wrapped_kek = set_byte(wrapped_kek, 20, get_byte(wrapped_kek, 20) # 255) WHERE project_guid = $1::uuid`, guid)
+	require.NoError(t, err)
+	result, err := StartCheck(ctx, f.pool, map[string]objcrypt.RootWrapper{ProviderRing: f.ring})
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Opened)
+	require.Len(t, result.Damaged, 1)
+	require.Equal(t, guid, result.Damaged[0].Project.String())
 }
 
 // Every group is looked at: the providers that sort last are not cut off.
