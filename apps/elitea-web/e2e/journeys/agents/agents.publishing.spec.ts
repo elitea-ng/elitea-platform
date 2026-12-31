@@ -35,6 +35,7 @@ import {
   skipWhenApplicationSkillsAbsent,
 } from '../../fixtures/deployment';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { createScratchProject, deleteScratchProject, type ScratchProject } from '../../fixtures/scratchProject';
 
 import type { APIRequestContext, Page } from '@playwright/test';
 
@@ -121,11 +122,12 @@ async function openLifecycleMenu(page: Page): Promise<void> {
  */
 async function forkedCopyId(
   request: APIRequestContext,
+  projectId: string,
   name: string,
   sourceId: string,
 ): Promise<string | undefined> {
   const list = await request.get(
-    `${API_BASE}/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}?agents_type=classic`,
+    `${API_BASE}/elitea_core/applications/prompt_lib/${projectId}?agents_type=classic`,
   );
   expect(list.ok(), `the agent list answered ${list.status()}`).toBe(true);
   const body = await list.json();
@@ -303,34 +305,51 @@ test.describe('J14b: the agent publish plane', () => {
   test('fork copies the agent into the chosen project', async ({ page, request }) => {
     const name = uniqueName('forkable');
     const agent = await createAgent(request, name);
+    let created: ScratchProject | undefined;
     let copyId: string | undefined;
 
     try {
+      // The dialog starts with no project and never offers the source project, so the
+      // copy goes into a project of its own that the signed-in personas may create in.
+      const target = await createScratchProject('agents-fork');
+      created = target;
       await openAgentEditor(page, agent.id);
       await openLifecycleMenu(page);
-      await page.getByTestId('agent-fork-menuitem').click();
-      await expect(page.getByTestId('fork-entity-dialog')).toBeVisible();
 
-      // The dialog pre-selects the current project, which is the "copy into
-      // the current project" case. The two requests are asserted in order:
-      // the fork document is READ with `?fork=true`, then WRITTEN.
+      // The fork document is READ with `?fork=true` when the dialog OPENS, and
+      // WRITTEN when Fork is pressed. Each wait is registered before the click
+      // that causes it.
       const exportResponse = page.waitForResponse(
         (response) => response.url().includes('/export_import/') && response.url().includes('fork=true'),
       );
+      await page.getByTestId('agent-fork-menuitem').click();
+      const dialog = page.getByTestId('fork-entity-dialog');
+      await expect(dialog).toBeVisible();
+      expect((await exportResponse).ok(), 'the fork document must be read when the dialog opens').toBe(true);
+
+      // No project is chosen yet: Fork is off until one is picked.
+      const forkButton = page.getByRole('button', { name: 'Fork', exact: true });
+      await expect(forkButton).toBeDisabled();
+      await openMuiSelect(dialog.getByRole('combobox'));
+      await page.getByRole('option', { name: target.name }).click();
+
       const forkResponse = page.waitForResponse(
         (response) => /\/fork\/prompt_lib\//.test(response.url()) && response.request().method() === 'POST',
       );
-      await page.getByRole('button', { name: 'Fork' }).click();
-      await exportResponse;
+      await forkButton.click();
       const forked = await forkResponse;
       expect([201, 207], await forked.text()).toContain(forked.status());
 
-      // The copy exists as its own row. Two agents of this name, not one.
+      // The dialog stays open as "Fork Complete".
+      await expect(page.getByTestId('fork-complete-dialog')).toBeVisible();
+      await expect(page.getByTestId('fork-complete-dialog').getByText('Fork Complete')).toBeVisible();
+
+      // The copy exists in the TARGET project, as its own row.
       await expect
         .poll(
           async () => {
             const list = await request.get(
-              `${API_BASE}/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}?agents_type=classic`,
+              `${API_BASE}/elitea_core/applications/prompt_lib/${target.id}?agents_type=classic`,
             );
             const body = await list.json();
             const rows: readonly { readonly name?: string }[] = body?.rows ?? body?.items ?? [];
@@ -338,35 +357,36 @@ test.describe('J14b: the agent publish plane', () => {
           },
           { timeout: 20_000 },
         )
-        .toBeGreaterThan(1);
+        .toBe(1);
 
       /*
        * …and the copy is a FORK, not just a second agent of the same name.
        *
        * Two rewrites separate the two, and both live only in the fork writer
        * (`eliteacore/handler.go`, `Fork`): the copy's model is re-pointed at
-       * the project that now owns it, and the version records the agent it
-       * came from. The route was once served by the IMPORT handler, which does
-       * neither, and the duplicate-row assertion above passes either way — so
-       * without these two reads this journey could not tell a fork from a
-       * plain copy. The cross-project half of the same contract is asserted
+       * the project that now owns it, and the version records the agent and
+       * the project it came from. The route was once served by the IMPORT
+       * handler, which does neither, and the row-count assertion above passes
+       * either way — so without these reads this journey could not tell a fork
+       * from a plain copy. The cross-project half of the same contract is asserted
        * through the API in `e2e/journeys/api/api.import-wizard.spec.ts`.
        */
-      copyId = await forkedCopyId(request, name, agent.id);
+      copyId = await forkedCopyId(request, target.id, name, agent.id);
       expect(copyId, 'the fork wrote no second row for this name').toBeDefined();
       const copy = await request.get(
-        `${API_BASE}/elitea_core/application/prompt_lib/${DEFAULT_PROJECT_ID}/${copyId ?? ''}`,
+        `${API_BASE}/elitea_core/application/prompt_lib/${target.id}/${copyId ?? ''}`,
       );
       expect(copy.ok(), `the copy read answered ${copy.status()}`).toBe(true);
       const copyBody = await copy.json();
       const copiedVersion = copyBody?.version_details ?? copyBody?.versions?.[0] ?? {};
       expect(String(copiedVersion?.meta?.parent_entity_id ?? '')).toBe(agent.id);
-      expect(String(copiedVersion?.llm_settings?.model_project_id ?? '')).toBe(DEFAULT_PROJECT_ID);
+      expect(String(copiedVersion?.meta?.parent_project_id ?? '')).toBe(DEFAULT_PROJECT_ID);
+      expect(String(copiedVersion?.llm_settings?.model_project_id ?? '')).toBe(target.id);
     } finally {
-      // The copy is deleted too. A fork journey that removed only its source
-      // leaves one agent behind on the rig for every run.
-      if (copyId !== undefined) await deleteAgent(request, copyId);
+      // The copy is deleted in the project it lives in, and so is its project.
+      if (copyId !== undefined && created !== undefined) await deleteAgent(request, copyId, created.id);
       await deleteAgent(request, agent.id);
+      await deleteScratchProject(created);
     }
   });
 
