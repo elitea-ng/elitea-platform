@@ -107,7 +107,7 @@ function BindingSection({
   return (
     <Stack spacing={1} className="nodrag nopan nowheel">
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="labelSmall" color="text.secondary">{title}</Typography>
+        <Typography variant="labelSmall">{title}</Typography>
         <Button
           size="small"
           variant="text"
@@ -126,7 +126,7 @@ function BindingSection({
           ...stateKeys.map((key) => ({ value: key, label: key })),
         ];
         return (
-          <Stack key={`${testIdPrefix}-${index}`} spacing={0.75} sx={{ p: 1, borderRadius: ({ vars }) => vars.shape.radiusMd, border: ({ vars }) => `0.0625rem solid ${vars.palette.border.lines}` }}>
+          <Stack key={`${testIdPrefix}-${index}`} spacing={0.75} sx={{ p: 1, borderRadius: ({ vars }) => vars.shape.radiusMd, border: ({ vars }) => `0.0625rem solid ${vars.palette.role.border}` }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <InputBase
                 size="small"

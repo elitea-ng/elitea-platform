@@ -377,6 +377,11 @@ type RejectedRow struct {
 	Reason string `json:"reason"`
 }
 
+// PeriodNoticePrefix starts the reason of a budget row that is stored with a
+// period other than monthly. Such a row is enforced, as monthly, and is listed
+// beside the inert rows so the console shows it.
+const PeriodNoticePrefix = "budget.period is stored as "
+
 // InertRow names a row that PARSED but can never match anything, with the
 // condition that makes it inert. It is reported separately from RejectedRow
 // because the row is not malformed — it is well-formed and unenforceable, which

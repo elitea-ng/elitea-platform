@@ -54,14 +54,43 @@ const BASE_RECONNECT_DELAY_MS = 1_000;
  */
 const MAX_RECONNECT_DELAY_MS = 8_000;
 
+/** How long the loop after the short ladder waits between tries, at most (it never stops while the run is open). */
+export const OUTAGE_RETRY_MS = 30_000;
+
+/** A random number in [0, 1): `Math.random` in the app, a seeded one in a test. */
+export type RandomSource = () => number;
+
+/**
+ * Full jitter: a wait drawn uniformly from 0 up to `ceilingMs`. Many clients
+ * that lose one pod at the same moment would otherwise reconnect together,
+ * every 1, 2, 4 and 8 seconds, as one wave each time (ADR-0076).
+ *
+ * A server's `Retry-After` is a floor, not a hint: the wait is never shorter
+ * than it, whatever the draw. `retryAfterSeconds` is absent when the failure
+ * carries none; an `EventSource` error exposes no status and no headers, so
+ * the stream loops below pass none, and a caller that does know one (a fetch
+ * that answered 429 or 503) passes it through here.
+ */
+export function jitteredDelayMs(ceilingMs: number, retryAfterSeconds?: number, random: RandomSource = Math.random): number {
+  const drawn = Math.floor(Math.max(0, Math.min(random(), 0.999_999_999)) * (ceilingMs + 1));
+  const floor = retryAfterSeconds !== undefined && retryAfterSeconds > 0 ? retryAfterSeconds * 1_000 : 0;
+  return Math.max(drawn, floor);
+}
+
 /**
  * The delay before reconnect attempt `attempt` (1-based), or `undefined` once
  * the bound is spent — which is the caller's signal to give up rather than a
- * delay of zero.
+ * delay of zero. The ceiling doubles from 1 s to 8 s; the wait is a full
+ * jitter below it (see `jitteredDelayMs`).
  */
-export function streamReconnectDelayMs(attempt: number): number | undefined {
+export function streamReconnectDelayMs(attempt: number, retryAfterSeconds?: number, random?: RandomSource): number | undefined {
   if (!Number.isInteger(attempt) || attempt < 1 || attempt > MAX_STREAM_RECONNECT_ATTEMPTS) return undefined;
-  return Math.min(BASE_RECONNECT_DELAY_MS * 2 ** (attempt - 1), MAX_RECONNECT_DELAY_MS);
+  return jitteredDelayMs(Math.min(BASE_RECONNECT_DELAY_MS * 2 ** (attempt - 1), MAX_RECONNECT_DELAY_MS), retryAfterSeconds, random);
+}
+
+/** The wait of the loop after the short ladder: a full jitter below `OUTAGE_RETRY_MS`. */
+export function outageRetryDelayMs(retryAfterSeconds?: number, random?: RandomSource): number {
+  return jitteredDelayMs(OUTAGE_RETRY_MS, retryAfterSeconds, random);
 }
 
 /**

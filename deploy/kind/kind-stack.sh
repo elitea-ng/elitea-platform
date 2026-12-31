@@ -398,7 +398,25 @@ install_chart() {
   # From a clone the chart's dependencies are built from Chart.lock first;
   # the published OCI chart carries them.
   bash "${REPO_ROOT}/deploy/helm/elitea/build-deps.sh" >/dev/null
-  helm --kube-context "kind-${CLUSTER}" upgrade --install "$RELEASE" "${REPO_ROOT}/deploy/helm/elitea" \
+  # KIND_CHART=source (the default) installs the chart directory as it is in
+  # git, which is what Argo CD and a clone install. KIND_CHART=packed installs
+  # the copy that publish.yml publishes, the same chart without the Go template
+  # comments of its templates (scripts/ci/pack-chart.mjs), so that CI installs
+  # what users install. helm-install-smoke.yml does the second.
+  local chart="${REPO_ROOT}/deploy/helm/elitea"
+  case "${KIND_CHART:-source}" in
+    source) note "installing the chart from the source directory" ;;
+    packed)
+      command -v node >/dev/null 2>&1 || die "KIND_CHART=packed needs node on PATH"
+      local packed
+      packed="$(mktemp -d)"
+      node "${REPO_ROOT}/scripts/ci/pack-chart.mjs" "$chart" "$packed" | sed 's/^/    /'
+      chart="${packed}/elitea"
+      note "installing the packed chart (the published copy, no template comments)"
+      ;;
+    *) die "KIND_CHART is '${KIND_CHART}': use source or packed" ;;
+  esac
+  helm --kube-context "kind-${CLUSTER}" upgrade --install "$RELEASE" "$chart" \
     --namespace "$NS" \
     -f "${SCRIPT_DIR}/values-kind.yaml" \
     --set-string "main.env.ELITEA_AI_PROJECT_ID=${PUBLIC_PROJECT_ID}" \

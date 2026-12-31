@@ -36,14 +36,14 @@ const accordionSlotSx = {
 const fieldsSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.75rem',
+  gap: 1.5,
   width: '100%',
 };
 
 const headingRowSx: SxProps<Theme> = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
 };
 
 /**
@@ -60,7 +60,7 @@ export const NodeFieldHeading = memo(function NodeFieldHeading({
 
   return (
     <Box sx={headingRowSx} data-testid="pipeline-node-field-heading">
-      <Typography variant="labelSmall" color="text.secondary">
+      <Typography variant="labelSmall">
         {required ? `${label} *` : label}
       </Typography>
       {infoText ? (

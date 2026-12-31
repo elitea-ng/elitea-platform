@@ -170,7 +170,7 @@ func TestHyphenatedKeyInInstructionsBlocks(t *testing.T) {
 
 func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 	handler := NewHandler(nil)
-	hash := contentHash("pr-reviewer", "description", "instructions")
+	hash := contentHash("pr-reviewer", "description", "instructions", "")
 	token := handler.issueValidationToken("00000000-0000-0000-0000-000000000011", hash)
 
 	if !handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
@@ -179,7 +179,7 @@ func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 	if handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000012", hash) {
 		t.Error("a token issued for version 11 verified against version 12")
 	}
-	if handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", contentHash("pr-reviewer", "description", "edited instructions")) {
+	if handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", contentHash("pr-reviewer", "description", "edited instructions", "")) {
 		t.Error("a token verified after the content it approved changed")
 	}
 	if handler.verifyValidationToken("", "00000000-0000-0000-0000-000000000011", hash) {
@@ -197,7 +197,7 @@ func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 // token of a retired kid verifies only inside its overlap window.
 func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 	const secret = "shared-application-secret-key-0123456789"
-	hash := contentHash("pr-reviewer", "description", "instructions")
+	hash := contentHash("pr-reviewer", "description", "instructions", "")
 	fallback, err := keys.New(keys.Options{ApplicationSecret: secret})
 	if err != nil {
 		t.Fatal(err)

@@ -139,6 +139,7 @@ export const NATIVE_ONLY_ENV = {
   },
   "elitea-main": {
     ELITEA_HTTP_ADDRESS: "the bind: the image listens on :8080 (cmd/elitea-main/http_address.go); natively 127.0.0.1:8080",
+    ELITEA_ADMIN_ADDR: "the probes' bind: the image listens on :8081 (cmd/elitea-main/admin_listener.go); natively main's own address, because the scheduler holds 8081 on its own",
   },
   "elitea-web": {
     ELITEA_WEB_CONFIG_JS: "where docker-entrypoint.sh writes config.js (the image's path is /usr/share/nginx/html, root-owned)",
@@ -698,6 +699,7 @@ export default function table(ctx) {
           // docker-compose.standalone-rust-agent.yml
           ELITEA_INDEXING_RUNTIME: "rust",
           ELITEA_HTTP_ADDRESS: `${ip("elitea-main")}:${MAIN_PORT}`,
+          ELITEA_ADMIN_ADDR: `${ip("elitea-main")}:8081`,
           ...delta("elitea-main"),
         },
         dependsOn: [
@@ -728,6 +730,8 @@ export default function table(ctx) {
           AUDIT_RETENTION_DAYS: "365",
           SYNC_TOMBSTONE_RETENTION_DAYS: "97",
           NOTIFICATION_RETENTION_DAYS: "90",
+          ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: "72h",
+          PRICE_SYNC_LITELLM_MAX_BYTES: "16777216",
         },
         dependsOn: [
           { name: "elitea-upgrade", condition: "completed" },

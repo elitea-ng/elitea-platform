@@ -13,14 +13,14 @@ export const contentWrapperSx: SxProps<Theme> = { display: 'inline-flex', alignI
 export const selectorSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
   cursor: 'pointer',
-  padding: '0rem',
+  padding: 0,
   '&:hover .agents-version-text': { color: theme.vars.palette.text.createButton },
   '&:hover .agents-dropdown-icon': { color: theme.vars.palette.text.createButton },
 });
 
-export const warningIconSx: SxProps<Theme> = (theme: Theme) => ({ width: '0.875rem', height: '0.875rem', color: theme.vars.palette.warning.main, mr: '0.25rem', flexShrink: 0 });
+export const warningIconSx: SxProps<Theme> = (theme: Theme) => ({ width: '0.875rem', height: '0.875rem', color: theme.vars.palette.role.warning, mr: 0.5, flexShrink: 0 });
 
 const versionTextBaseSx = {
   overflow: 'hidden',
@@ -30,17 +30,17 @@ const versionTextBaseSx = {
   flexShrink: 1,
 } as const;
 
-export const versionTextSx: SxProps<Theme> = (theme: Theme) => ({ ...versionTextBaseSx, color: theme.vars.palette.text.primary });
-export const versionTextInvalidSx: SxProps<Theme> = (theme: Theme) => ({ ...versionTextBaseSx, color: theme.vars.palette.warning.main });
+export const versionTextSx: SxProps<Theme> = (theme: Theme) => ({ ...versionTextBaseSx, color: theme.vars.palette.role.textMuted });
+export const versionTextInvalidSx: SxProps<Theme> = (theme: Theme) => ({ ...versionTextBaseSx, color: theme.vars.palette.role.warning });
 
 const dropdownIconBaseSx = { width: '1rem', height: '1rem', transition: 'transform 0.2s ease-in-out', flexShrink: 0 } as const;
-export const dropdownIconSx: SxProps<Theme> = (theme: Theme) => ({ ...dropdownIconBaseSx, color: theme.vars.palette.text.primary });
-export const dropdownIconInvalidSx: SxProps<Theme> = (theme: Theme) => ({ ...dropdownIconBaseSx, color: theme.vars.palette.warning.main });
+export const dropdownIconSx: SxProps<Theme> = (theme: Theme) => ({ ...dropdownIconBaseSx, color: theme.vars.palette.role.textMuted });
+export const dropdownIconInvalidSx: SxProps<Theme> = (theme: Theme) => ({ ...dropdownIconBaseSx, color: theme.vars.palette.role.warning });
 
 /** Passed via `Menu`'s own `slotProps.paper.sx` (a real, documented MUI slot) instead of an outer `sx`-based `'& .MuiPaper-root'` selector — R-T6 bans `.Mui<Component>-<slot>` selectors outside `shared/brand/mui-overrides/`. */
 export const menuPaperSx: SxProps<Theme> = (theme: Theme) => ({
   borderRadius: theme.vars.shape.radiusMd,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   background: theme.vars.palette.background.secondary,
   boxShadow: theme.vars.palette.boxShadow.default,
   minWidth: '15rem',
@@ -51,7 +51,9 @@ export const menuPaperSx: SxProps<Theme> = (theme: Theme) => ({
 
 /** Baseline's own `'& .MuiList-root'` override on the menu (R-T6-banned selector shape here) — carried via `Menu`'s `slotProps.list.sx` instead, mirroring `menuPaperSx`'s slot-based approach above. Without this the list has no scrollable region of its own and overflowing version entries are silently clipped by `menuPaperSx`'s `overflow: 'hidden'`. */
 export const menuListSx: SxProps<Theme> = {
-  padding: '0 0 0.25rem',
+  pt: 0,
+  px: 0,
+  pb: 0.5,
   maxHeight: '11.5rem',
   overflowY: 'auto',
 };
@@ -61,9 +63,9 @@ export const versionHeaderSx: SxProps<Theme> = (theme: Theme) => ({
   alignItems: 'center',
   justifyContent: 'space-between',
   padding: '0.25rem 0.75rem 0.25rem 1.25rem',
-  borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
   minHeight: '1.75rem',
-  marginBottom: '0.25rem',
+  marginBottom: 0.5,
 });
 
 export const versionHeaderTitleSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.default, textTransform: 'uppercase' });
@@ -75,15 +77,15 @@ export const searchBoxSx: SxProps<Theme> = { padding: '0.25rem 0.75rem 0.5rem 1.
 export const versionMetaLineSx: SxProps<Theme> = (theme: Theme) => ({ ...versionTextBaseSx, display: 'block', color: theme.vars.palette.text.default, maxWidth: '10rem' });
 
 const menuItemBaseSx = { padding: '0.5rem 1.25rem', minHeight: '2.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' } as const;
-export const menuItemSx: SxProps<Theme> = (theme: Theme) => ({ ...menuItemBaseSx, color: theme.vars.palette.text.secondary, cursor: 'pointer' });
-export const selectedMenuItemSx: SxProps<Theme> = (theme: Theme) => ({ ...menuItemBaseSx, fontWeight: 500, color: theme.vars.palette.text.secondary, background: theme.vars.palette.background.conversation.selected, cursor: 'default' });
+export const menuItemSx: SxProps<Theme> = (theme: Theme) => ({ ...menuItemBaseSx, color: theme.vars.palette.role.text, cursor: 'pointer' });
+export const selectedMenuItemSx: SxProps<Theme> = (theme: Theme) => ({ ...menuItemBaseSx, fontWeight: 500, color: theme.vars.palette.role.text, background: theme.vars.palette.background.conversation.selected, cursor: 'default' });
 
-export const selectedCheckIconSx: SxProps<Theme> = (theme: Theme) => ({ width: '1rem', height: '1rem', color: theme.vars.palette.text.secondary, ml: 1 });
+export const selectedCheckIconSx: SxProps<Theme> = (theme: Theme) => ({ width: '1rem', height: '1rem', color: theme.vars.palette.role.text, ml: 1 });
 
 export const refreshIconStyle = { width: '0.75rem', height: '0.75rem' };
 
 /** #147 — the trailing cluster of a version row: the "Default" marker, then the selected check. */
-export const rowEndSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 };
+export const rowEndSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 };
 
 /** The filled pin that marks the default version (#3894). */
 export const defaultPinSx: SxProps<Theme> = (theme: Theme) => ({ width: theme.spacing(2), height: theme.spacing(2), color: theme.vars.palette.text.default });
@@ -104,10 +106,10 @@ export const rowPinSx: SxProps<Theme> = (theme: Theme) => ({
 export const setDefaultItemSx: SxProps<Theme> = (theme: Theme) => ({
   ...menuItemBaseSx,
   justifyContent: 'flex-start',
-  gap: '0.5rem',
-  color: theme.vars.palette.text.secondary,
-  borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-  marginTop: '0.25rem',
+  gap: 1,
+  color: theme.vars.palette.role.text,
+  borderTop: `0.0625rem solid ${theme.vars.palette.role.border}`,
+  marginTop: 0.5,
 });
 
 export const setDefaultIconSx: SxProps<Theme> = { width: '1rem', height: '1rem', flexShrink: 0 };
@@ -116,8 +118,8 @@ export const setDefaultIconSx: SxProps<Theme> = { width: '1rem', height: '1rem',
 export const deleteItemSx: SxProps<Theme> = (theme: Theme) => ({
   ...menuItemBaseSx,
   justifyContent: 'flex-start',
-  gap: '0.5rem',
-  color: theme.vars.palette.text.secondary,
+  gap: 1,
+  color: theme.vars.palette.role.text,
 });
 
 export const deleteIconSx: SxProps<Theme> = { width: '1rem', height: '1rem', flexShrink: 0 };

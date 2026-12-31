@@ -75,7 +75,7 @@ function customHandleStyles({
   const borderStyle = isPerforming ? '.125rem dashed' : '.0625rem solid';
   const borderColor =
     isPerforming || (!isRunningPipeline && isConnectedEdgeSelected)
-      ? theme.vars.palette.primary.main
+      ? theme.vars.palette.role.primary
       : theme.vars.palette.border.flowNode;
 
   const handleSize = isExpanded === false ? '.75rem' : '1.5rem';
@@ -139,11 +139,11 @@ function customHandleStyles({
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
       zIndex: 10,
       '&:hover': {
-        borderColor: theme.vars.palette.primary.main,
-        color: theme.vars.palette.primary.main,
+        borderColor: theme.vars.palette.role.primary,
+        color: theme.vars.palette.role.primaryText,
       },
     },
     plusIcon: { width: '.625rem', height: '.625rem' },
@@ -245,7 +245,6 @@ export const CustomHandle = memo(function CustomHandle(props: CustomHandleProps)
         <>
           <Typography
             variant="labelSmall"
-            color="text.secondary"
           >
             {finalLabel}
           </Typography>

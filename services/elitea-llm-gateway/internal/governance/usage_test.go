@@ -7,6 +7,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 )
 
 // stubDefaults is a BudgetDefaults that answers with fixed values.
@@ -183,6 +184,41 @@ func TestAuthoredDefaultDoesNotOverrideAProjectRow(t *testing.T) {
 	}
 	if stub.calls != 0 {
 		t.Error("the authored default was consulted for a project that has its own row")
+	}
+}
+
+// TestAuthoredDefaultIsForTheProjectScopeOnly: a member (user scope) with no
+// row of their own does not take the project default as their own ceiling
+// (ADR-0075, issue 4850). The project scope still gets it.
+func TestAuthoredDefaultIsForTheProjectScopeOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		scope string
+		want  failmode.Verdict
+	}{
+		{"project scope gets the default", failmode.ScopeProject, failmode.Block402},
+		{"member scope with no row is not limited by it", failmode.ScopeUser, failmode.Allow},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nc := newFakeNATS()
+			scopeID := testScopeID
+			if tc.scope == failmode.ScopeUser {
+				scopeID = failmode.UserScopeID(testProject, objectids.UserIDFromTestNumber(5))
+			}
+			nc.totals[nats.BudgetSubject(tc.scope, scopeID, testPeriod)] = limitNano * 2
+			db := &fakeDB{rowErr: failmode.ErrNoBudgetRow}
+			gs := newStore(nc, db)
+			stub := &stubDefaults{limitNano: limitNano, softPct: 80, ok: true}
+			gs.SetBudgetDefaults(stub)
+
+			dec, err := gs.CheckBudget(context.Background(), testProject, tc.scope, scopeID, testPeriod, 0)
+			if err != nil {
+				t.Fatalf("CheckBudget: %v", err)
+			}
+			if dec.Verdict != tc.want {
+				t.Errorf("verdict = %v, want %v", dec.Verdict, tc.want)
+			}
+		})
 	}
 }
 

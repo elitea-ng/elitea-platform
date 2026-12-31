@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { EliteaApiError } from './generated/mutator';
-import { serverErrorMessage, serverErrorOf, serverErrorSentence } from './serverErrorMessage';
+import type { HttpFailure } from './http';
+import { readableErrorMessage, serverErrorMessage, serverErrorOf, serverErrorSentence } from './serverErrorMessage';
 
 const url = 'http://localhost/api/v2/elitea_core/agent_teams/prompt_lib/00000001-0000-4000-8001-000000000000';
 const refusal = (body: unknown, status = 400): EliteaApiError => new EliteaApiError({ kind: 'http', status, url, body });
@@ -56,5 +57,34 @@ describe('serverErrorOf / serverErrorSentence', () => {
   it('reads the body the same way the message does', () => {
     expect(serverErrorOf(refusal({ error: 'Only a manager may pin.' }, 403))).toBe('Only a manager may pin.');
     expect(serverErrorSentence({ message: 'm' })).toBe('m');
+  });
+});
+
+describe('readableErrorMessage (issue 4940: never the eliteaFetch line)', () => {
+  it('shows the sentence that names the failing item in a refused plugin ZIP', () => {
+    const sentence = '"plugin/skills/qa5-exp-plug-bad/SKILL.md": description is required';
+    expect(readableErrorMessage(refusal({ error: sentence }))).toBe(sentence);
+  });
+
+  it('says a sentence about the status when the body says nothing, not the diagnostic', () => {
+    const message = readableErrorMessage(refusal('', 500));
+    expect(message).not.toContain('eliteaFetch');
+    expect(message).toContain('500');
+  });
+
+  it('has a sentence for each other kind of failure', () => {
+    const failures: readonly HttpFailure[] = [
+      { kind: 'auth', status: 401, url },
+      { kind: 'network', url, message: 'Failed to fetch', cause: undefined },
+      { kind: 'aborted', url },
+    ];
+    for (const failure of failures) {
+      expect(readableErrorMessage(new EliteaApiError(failure))).not.toContain('eliteaFetch');
+    }
+  });
+
+  it('keeps the message of an error that our code wrote', () => {
+    expect(readableErrorMessage(new Error('Invalid skill package file path.'))).toBe('Invalid skill package file path.');
+    expect(readableErrorMessage('plain')).toBe('plain');
   });
 });

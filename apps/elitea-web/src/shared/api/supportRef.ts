@@ -31,12 +31,19 @@ const TRACE_ID = /^(?!0{32})[0-9a-f]{32}$/;
  */
 type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string; traceId?: string; retryAfterSeconds?: number; previewId?: string };
 
-/** `Retry-After` of a 429, in whole seconds (the delta form only; a date is not read), or `undefined`. */
-function retryAfterSecondsOf(response: Response): number | undefined {
-  if (response.status !== 429) return undefined;
+/**
+ * `Retry-After` of a 429 or a 503, in whole seconds, or `undefined`. Both
+ * forms of RFC 9110 are read: delta seconds, and an HTTP date (the seconds
+ * from `now` to it, rounded up; a date in the past is 0). Any other status,
+ * and a value that is neither, give `undefined`.
+ */
+function retryAfterSecondsOf(response: Response, now: number = Date.now()): number | undefined {
+  if (response.status !== 429 && response.status !== 503) return undefined;
   const raw = response.headers.get('retry-after')?.trim() ?? '';
-  const seconds = /^\d{1,6}$/.test(raw) ? Number(raw) : Number.NaN;
-  return Number.isSafeInteger(seconds) ? seconds : undefined;
+  if (/^\d{1,6}$/.test(raw)) return Number(raw);
+  if (!/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(raw)) return undefined;
+  const at = Date.parse(raw);
+  return Number.isNaN(at) ? undefined : Math.min(Math.max(0, Math.ceil((at - now) / 1_000)), 999_999);
 }
 
 /** `Elitea-Preview-Id` of a refused preview of an upload (issue 3920): the kept upload to ask again about, when the answer names one. */

@@ -108,10 +108,12 @@ const budgetScopeUser = "user"
 // enforce USD regardless.
 const defaultCurrency = "USD"
 
-// Limit sources reported as `limit_source`, narrowed from the reference's three
-// to two. The legacy "default" meant a platform-wide LiteLLM fallback limit;
-// this platform has no such fallback — gateway.project_budget is the only limit
-// there is — so a project either has an explicit one or is unlimited.
+// Limit sources reported as `limit_source`. They describe the project's own
+// row in gateway.project_budget: `explicit` for a row that is enforced and
+// `unlimited` for none. The platform default budget (a governance row of type
+// budget) that the gateway applies to a project with no row of its own is a
+// separate source; reporting it needs the gateway's own selection of the row
+// (issue 4903).
 const (
 	limitSourceExplicit  = "explicit"
 	limitSourceUnlimited = "unlimited"

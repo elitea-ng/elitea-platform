@@ -1640,6 +1640,9 @@ services:
     labels:
       elitea.upgrade.writer: "true"
     image: ghcr.io/elitea-ng/elitea-scheduler:standalone
+    # The write-back consumer finishes the delta group it is applying before it
+    # exits (ADR-0078, issue 4874); the default 10 s could cut it off.
+    stop_grace_period: 30s
     build:
       # Repo root: the Containerfile COPYs libs/go/observability from there.
       context: ..
@@ -1654,6 +1657,9 @@ services:
       AUDIT_RETENTION_DAYS: "365"
       SYNC_TOMBSTONE_RETENTION_DAYS: "97"
       NOTIFICATION_RETENTION_DAYS: "90"
+      ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: "72h"
+      # ADR-0078 (issue 4876): the largest price sheet the sync reads, in bytes.
+      PRICE_SYNC_LITELLM_MAX_BYTES: "16777216"
     depends_on:
       elitea-upgrade:
         condition: service_completed_successfully

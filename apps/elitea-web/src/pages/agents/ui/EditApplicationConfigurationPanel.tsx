@@ -83,6 +83,8 @@ function forkOrigin(activeVersion: ApplicationVersionDetail | undefined): {
   readonly isForked: boolean;
   readonly forkedProjectId: string | undefined;
   readonly forkedApplicationId: string | undefined;
+  /** The Marketplace listing of a fork from the Agent Hub (`origin_listing_id`), when the version names one. */
+  readonly forkedListing: { readonly id: string; readonly name: string } | undefined;
 } {
   const meta: Record<string, unknown> = activeVersion?.meta ?? {};
   const parentProjectId = meta['parent_project_id'];
@@ -91,10 +93,13 @@ function forkOrigin(activeVersion: ApplicationVersionDetail | undefined): {
     parseObjectId(parentProjectId) ?? undefined;
   const forkedApplicationId =
     parseObjectId(parentEntityId) ?? undefined;
+  const listingId = parseObjectId(meta['origin_listing_id']) ?? undefined;
+  const listingName = meta['origin_listing_name'];
   return {
     isForked: forkedProjectId !== undefined && forkedApplicationId !== undefined,
     forkedProjectId,
     forkedApplicationId,
+    forkedListing: listingId === undefined ? undefined : { id: listingId, name: typeof listingName === 'string' ? listingName : '' },
   };
 }
 
@@ -308,6 +313,7 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
         isForked={fork.isForked}
         forkedProjectId={fork.forkedProjectId}
         forkedApplicationId={fork.forkedApplicationId}
+        forkedListing={fork.forkedListing}
       />
     </Box>
   );

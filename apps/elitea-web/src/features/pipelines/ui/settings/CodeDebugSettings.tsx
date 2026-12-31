@@ -19,7 +19,7 @@ export function CodeDebugSettings({ id, disabled }: Props): ReactNode {
         onChange={(_, checked) => {
           if (!disabled) updateYamlNode(id, 'debug', checked, context.yamlJsonObject, context.setYamlJsonObject);
         }} />} />
-    <Typography variant="bodySmall" color="text.secondary">
+    <Typography variant="bodySmall">
       {t('pipelines.flowEditor.codeNode.debugHelp', 'Save executable Code source and selected input state in a debug snapshot. Artifact permissions control export and download.')}
     </Typography>
   </Stack>;

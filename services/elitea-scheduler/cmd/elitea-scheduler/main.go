@@ -28,10 +28,20 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/maintenance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/nativeauthretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/pricesync"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/processedevents"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securityauditretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securitysignalretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/syncretention"
+)
+
+// The shutdown budget, inside terminationGracePeriodSeconds (30 in the chart
+// and 30 in compose): the write-back consumer finishes the group it is applying
+// (at most budgetwriteback's 20 s apply timeout plus the ack), then NATS closes,
+// then the health port.
+const (
+	writeBackStopTimeout  = 22 * time.Second
+	healthShutdownTimeout = 3 * time.Second
 )
 
 func main() {
@@ -93,6 +103,9 @@ func main() {
 
 	// Health server
 	writeBackStatus := budgetwriteback.NewStatus()
+	// budget_writeback_detached_seconds on /metrics, behind the alert that
+	// tells an operator the drain has been detached for more than 5 minutes.
+	writeBackStatus.ExportMetrics()
 	mux := newHealthMux(health.New(pool), writeBackStatus, obsProvider)
 
 	srv := &http.Server{
@@ -117,7 +130,9 @@ func main() {
 	if cfg.PriceSyncEnabled {
 		var sources []pricesync.PriceSource
 		if cfg.PriceSyncLiteLLM {
-			sources = append(sources, pricesync.NewLiteLLMSource(cfg.PriceSyncURL, nil))
+			litellm := pricesync.NewLiteLLMSource(cfg.PriceSyncURL, nil)
+			litellm.MaxBytes = cfg.PriceSyncMaxBytes
+			sources = append(sources, litellm)
 		}
 		if cfg.PriceSyncSeed {
 			sources = append(sources, pricesync.NewSeedSource())
@@ -316,6 +331,11 @@ func main() {
 	// consumer is lost, and /readyz/budget-writeback reports the state. A
 	// refused configuration is the one permanent failure.
 	var natsConn *budgetwriteback.Connector
+	// writeBackStopped closes when the supervisor has returned: shutdown waits
+	// for it (bounded) before it closes NATS, so a group that is applying is
+	// committed and acked, or rolled back and not acked, never cut off by the
+	// close (ADR-0078, issue 4874).
+	var writeBackStopped chan struct{}
 	if cfg.BudgetWriteBackEnabled && cfg.BudgetWriteBackNATSURL != "" {
 		dialCfg := budgetwriteback.DialConfig{
 			URL:         cfg.BudgetWriteBackNATSURL,
@@ -342,18 +362,52 @@ func main() {
 				Logger: logger,
 			}
 			slog.Info("starting budget write-back consumer", "batch", wbCfg.BatchSize)
-			go supervisor.Run(ctx)
+			writeBackStopped = make(chan struct{})
+			go func() {
+				defer close(writeBackStopped)
+				supervisor.Run(ctx)
+			}()
 		}
+	}
+
+	// Dedup ledger retention (ADR-0078, issue 4872): bounded batched deletes
+	// of gateway.processed_event_ids rows older than the larger of 14 days
+	// and twice the delta stream's MaxAge, once the index on processed_at
+	// exists. Gated on maintenance like the other sweeps.
+	var streamAge processedevents.StreamMaxAge
+	if natsConn != nil {
+		streamAge = func(ctx context.Context) (time.Duration, error) {
+			js, err := natsConn.JetStream()
+			if err != nil {
+				return 0, err
+			}
+			return budgetwriteback.ReadStreamMaxAge(ctx, js)
+		}
+	}
+	if eventsSweeper, eventsErr := processedevents.New(pool, maintenanceSwitch.Active, streamAge,
+		processedevents.Config{SettingMaxAge: cfg.ProcessedEventsStreamMaxAge}, logger); eventsErr != nil {
+		slog.Error("dedup ledger retention did not start; gateway.processed_event_ids grows without bound", "err", eventsErr)
+	} else {
+		go runRoutine(ctx, routineStore, logger, "scheduler.processed_events_retention",
+			"Deletes dedup ledger rows older than the window a redelivered spend delta can still come in.",
+			eventsSweeper.Interval(), time.Minute, eventsSweeper.Pass)
 	}
 
 	<-ctx.Done()
 	slog.Info("shutting down")
 
+	if writeBackStopped != nil {
+		if !budgetwriteback.WaitStopped(writeBackStopped, writeBackStopTimeout) {
+			slog.Warn("budget write-back: the consumer did not stop in time; closing NATS. "+
+				"A group in flight is rolled back by the database and its deltas stay in the stream",
+				"timeout", writeBackStopTimeout.String())
+		}
+	}
 	if natsConn != nil {
 		natsConn.Close()
 	}
 
-	shutCtx, sc := context.WithTimeout(context.Background(), 10*time.Second)
+	shutCtx, sc := context.WithTimeout(context.Background(), healthShutdownTimeout)
 	defer sc()
 	if err := srv.Shutdown(shutCtx); err != nil {
 		slog.Error("health server shutdown error", "err", err)
@@ -389,6 +443,7 @@ func healthMetricsHandler(metrics *observability.Provider) http.Handler {
 		var body bytes.Buffer
 		budgetwriteback.WriteMetricsText(&body)
 		securitysignalretention.WriteMetricsText(&body)
+		processedevents.WriteMetricsText(&body)
 		if err := metrics.WriteTextContext(r.Context(), &body); err != nil {
 			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
 			return

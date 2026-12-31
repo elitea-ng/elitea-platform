@@ -3,6 +3,7 @@ package pricesync
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -187,6 +188,25 @@ func (e litellmEntry) hasAnyPrice() bool {
 type LiteLLMSource struct {
 	URL    string
 	Client *http.Client
+	// MaxBytes caps the body that Fetch reads; 0 takes DefaultMaxBodyBytes. A
+	// longer body is an error, never a partial sheet (ADR-0078, issue 4876).
+	MaxBytes int64
+}
+
+// DefaultMaxBodyBytes is the largest price sheet Fetch accepts: 16 MiB. The
+// real sheet is about a tenth of that; the cap is there so that a wrong URL,
+// a hijacked answer or a runaway upstream cannot fill the scheduler's memory.
+const DefaultMaxBodyBytes int64 = 16 << 20
+
+// ErrBodyTooLarge reports a sheet longer than the cap. The syncer logs it and
+// the next run tries again; the catalog is left as it was.
+var ErrBodyTooLarge = errors.New("litellm: the price sheet is larger than the allowed size")
+
+func (s *LiteLLMSource) maxBytes() int64 {
+	if s.MaxBytes > 0 {
+		return s.MaxBytes
+	}
+	return DefaultMaxBodyBytes
 }
 
 // NewLiteLLMSource builds a LiteLLM source. A nil client falls back to a bounded
@@ -246,28 +266,50 @@ func (s *LiteLLMSource) Fetch(ctx context.Context) ([]RawModelPrice, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("litellm: unexpected status %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(resp.Body)
+	limit := s.maxBytes()
+	if resp.ContentLength > limit {
+		return nil, fmt.Errorf("%w (announced %d bytes, limit %d)", ErrBodyTooLarge, resp.ContentLength, limit)
+	}
+	// One byte more than the cap is read, so that a body of exactly the cap is
+	// accepted and a longer one is told apart from it. Nothing past that byte
+	// is read.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("litellm: read body: %w", err)
 	}
-	models, err := parseLiteLLM(body)
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("%w (limit %d bytes)", ErrBodyTooLarge, limit)
+	}
+	// The body is decoded once; the model prices and the image prices are read
+	// from the same decoded sheet.
+	raw, err := decodeLiteLLM(body)
 	if err != nil {
 		return nil, err
 	}
-	images, err := parseLiteLLMImagePrices(body)
-	if err != nil {
-		return nil, err
+	return append(modelsFromSheet(raw), imagesFromSheet(raw)...), nil
+}
+
+// decodeLiteLLM decodes the sheet body once.
+func decodeLiteLLM(body []byte) (map[string]litellmEntry, error) {
+	var raw map[string]litellmEntry
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, fmt.Errorf("litellm: decode: %w", err)
 	}
-	return append(models, images...), nil
+	return raw, nil
 }
 
 // parseLiteLLM decodes the price sheet body into RawModelPrices. Split out from
 // Fetch so it is unit-testable without HTTP.
 func parseLiteLLM(body []byte) ([]RawModelPrice, error) {
-	var raw map[string]litellmEntry
-	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("litellm: decode: %w", err)
+	raw, err := decodeLiteLLM(body)
+	if err != nil {
+		return nil, err
 	}
+	return modelsFromSheet(raw), nil
+}
+
+// modelsFromSheet turns a decoded sheet into model RawModelPrices.
+func modelsFromSheet(raw map[string]litellmEntry) []RawModelPrice {
 	out := make([]RawModelPrice, 0, len(raw))
 	for name, e := range raw {
 		// sample_spec is a schema-template placeholder, not a real model.
@@ -312,5 +354,5 @@ func parseLiteLLM(body []byte) ([]RawModelPrice, error) {
 			OutputCostPerCharacter: outChar,
 		})
 	}
-	return out, nil
+	return out
 }

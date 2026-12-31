@@ -18,6 +18,9 @@ type Config struct {
 	PriceSyncLiteLLM  bool
 	PriceSyncSeed     bool
 	PriceSyncURL      string
+	// PriceSyncMaxBytes caps the price sheet body (PRICE_SYNC_LITELLM_MAX_BYTES,
+	// default 16 MiB); a larger body is an error that is retried next run.
+	PriceSyncMaxBytes int64
 
 	// Budget write-back consumer (design §8.6): the durable pull consumer that
 	// drains GATEWAY_BUDGET_DELTAS into gateway.llm_budget_accumulators. Disabled
@@ -74,6 +77,14 @@ type Config struct {
 	// negative value falls back to the default: a negative one would stop
 	// the erasure jobs too, which do not depend on the window.
 	NotificationRetentionDays int
+
+	// ProcessedEventsStreamMaxAge is the MaxAge of GATEWAY_BUDGET_DELTAS as the
+	// dedup ledger's retention reads it when the stream itself cannot be read
+	// (ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE; the chart renders the
+	// bootstrap Job's own value). Empty is "not set": with no readable stream
+	// either, the sweeper deletes nothing. "0" is a stream without a limit,
+	// which makes the sweeper delete nothing.
+	ProcessedEventsStreamMaxAge string
 }
 
 // FromEnv reads configuration from environment variables.
@@ -87,6 +98,7 @@ func FromEnv() Config {
 		PriceSyncLiteLLM:  boolEnv("PRICE_SYNC_LITELLM", true),
 		PriceSyncSeed:     boolEnv("PRICE_SYNC_SEED", true),
 		PriceSyncURL:      os.Getenv("PRICE_SYNC_LITELLM_URL"),
+		PriceSyncMaxBytes: int64(intEnv("PRICE_SYNC_LITELLM_MAX_BYTES", 16<<20)),
 
 		BudgetWriteBackEnabled: boolEnv("BUDGET_WRITEBACK_ENABLED", false),
 		BudgetWriteBackNATSURL: os.Getenv("GATEWAY_NATS_URL"),
@@ -119,6 +131,8 @@ func FromEnv() Config {
 
 		SyncTombstoneRetentionDays: intEnv("SYNC_TOMBSTONE_RETENTION_DAYS", 97),
 		NotificationRetentionDays:  nonNegativeIntEnv("NOTIFICATION_RETENTION_DAYS", 90),
+
+		ProcessedEventsStreamMaxAge: os.Getenv("ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE"),
 	}
 }
 

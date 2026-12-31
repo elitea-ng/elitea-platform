@@ -69,23 +69,23 @@ function textFieldSx(hasError: boolean, width: string): SxProps<Theme> {
       padding: `${theme.spacing(0.5)} ${theme.spacing(1.25)}`,
       borderRadius: theme.vars.shape.radiusMd,
       background: theme.vars.palette.background.userInputBackground,
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
     },
     [`& .${outlinedInputClasses.notchedOutline}`]: {
-      borderColor: hasError ? theme.vars.palette.error.main : 'transparent',
+      borderColor: hasError ? theme.vars.palette.role.dangerFill : 'transparent',
       borderWidth: '.0625rem',
     },
     [`& .${inputBaseClasses.root}:hover .${outlinedInputClasses.notchedOutline}`]: {
-      borderColor: hasError ? theme.vars.palette.error.main : theme.vars.palette.border.lines,
+      borderColor: hasError ? theme.vars.palette.role.dangerFill : theme.vars.palette.role.border,
       borderWidth: '.0625rem',
     },
     [`& .${inputBaseClasses.root}.Mui-focused .${outlinedInputClasses.notchedOutline}`]: {
-      borderColor: hasError ? theme.vars.palette.error.main : theme.vars.palette.primary.main,
+      borderColor: hasError ? theme.vars.palette.role.dangerFill : theme.vars.palette.role.primary,
       borderWidth: '.0625rem',
     },
     [`& .${inputBaseClasses.input}`]: {
       padding: 0,
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
       overflow: 'hidden',
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',

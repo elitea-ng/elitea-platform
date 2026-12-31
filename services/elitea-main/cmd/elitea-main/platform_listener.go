@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 
 	"google.golang.org/grpc"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/health"
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
@@ -386,23 +388,59 @@ type platformLifecycle interface {
 }
 
 // applicationServers runs the public server and, when present, the platform
-// listener as ONE lifecycle component: serveApplication drains them together
-// within one deadline, and either one failing stops both.
+// listener and the admin listener as ONE lifecycle component: serveApplication
+// drains them together within one deadline, and any one failing stops all.
 type applicationServers struct {
 	public   *http.Server
 	platform platformLifecycle
+	admin    *http.Server
+	// gate is the admin /readyz gate: opened once the public listener is
+	// bound, closed when shutdown starts. Nil with no admin listener.
+	gate *health.Gate
 }
 
 func (servers applicationServers) ListenAndServe() error {
-	if servers.platform == nil {
+	if servers.platform == nil && servers.admin == nil {
 		return servers.public.ListenAndServe()
 	}
 	results := make(chan error, 2)
-	go func() { results <- servers.public.ListenAndServe() }()
-	go func() { results <- platformServeResult(servers.platform.ListenAndServe()) }()
-	// The first to stop decides; serveApplication then shuts both down. The
-	// second result lands in the buffered channel and is dropped.
+	go func() { results <- servers.servePublic() }()
+	if servers.platform != nil {
+		go func() { results <- platformServeResult(servers.platform.ListenAndServe()) }()
+	}
+	if servers.admin != nil {
+		// The probe listener is a convenience for the cluster, not part of
+		// the service: when it cannot bind or stops, an error is logged and the
+		// public API keeps serving. Its /readyz then does not answer, which is
+		// the honest state for a pod whose probe cannot be read.
+		go func() {
+			if err := servers.admin.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("admin listener stopped; the public listener keeps serving and the readiness probe will fail", "addr", servers.admin.Addr, "err", err)
+			}
+		}()
+	}
+	// The first of the others to stop decides; serveApplication then shuts
+	// all down. The other result lands in the buffered channel and is dropped.
 	return <-results
+}
+
+// servePublic binds the public address, opens the readiness gate and serves.
+// The gate opens after the bind, so the admin /readyz never says yes for a
+// port that is not listening, and it needs no request through that port.
+func (servers applicationServers) servePublic() error {
+	if servers.gate == nil {
+		return servers.public.ListenAndServe()
+	}
+	address := servers.public.Addr
+	if address == "" {
+		address = ":http"
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return err
+	}
+	servers.gate.MarkServing()
+	return servers.public.Serve(listener)
 }
 
 // platformServeResult speaks the gRPC server's "stopped" in the public
@@ -417,13 +455,28 @@ func platformServeResult(err error) error {
 }
 
 func (servers applicationServers) Shutdown(ctx context.Context) error {
-	if servers.platform == nil {
+	if servers.gate != nil {
+		servers.gate.MarkDraining()
+	}
+	if servers.platform == nil && servers.admin == nil {
 		return shutdownPublic(ctx, servers.public)
 	}
-	errs := make(chan error, 2)
+	errs := make(chan error, 3)
+	pending := 1
 	go func() { errs <- shutdownPublic(ctx, servers.public) }()
-	go func() { errs <- servers.platform.Shutdown(ctx) }()
-	return errors.Join(<-errs, <-errs)
+	if servers.platform != nil {
+		pending++
+		go func() { errs <- servers.platform.Shutdown(ctx) }()
+	}
+	if servers.admin != nil {
+		pending++
+		go func() { errs <- shutdownPublic(ctx, servers.admin) }()
+	}
+	var all []error
+	for range pending {
+		all = append(all, <-errs)
+	}
+	return errors.Join(all...)
 }
 
 // shutdownPublic stops admitting and waits for the open requests, then, at

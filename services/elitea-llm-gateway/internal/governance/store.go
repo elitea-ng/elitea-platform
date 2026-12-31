@@ -199,8 +199,9 @@ func (g *GovernanceStore) CheckBudget(
 	snap, snapErr := g.store.ReadSnapshot(ctx, projectID, scope, scopeID, periodStartUnix)
 	if snapErr != nil {
 		if errors.Is(snapErr, failmode.ErrNoBudgetRow) {
-			// No per-project budget row. Before an authored fallback exists this
-			// is unlimited; with one, the operator's global ceiling applies.
+			// No budget row. Before an authored fallback exists this is
+			// unlimited; with one, the operator's global ceiling applies to a
+			// PROJECT.
 			//
 			// AccumulatedNano stays 0 and Found stays false, which is what the
 			// FSM already assumes for a budgeted project with no accumulator
@@ -208,7 +209,12 @@ func (g *GovernanceStore) CheckBudget(
 			// counter, read above, is what actually gates the request on the
 			// healthy path.
 			snap = failmode.Snapshot{IsUnlimited: true}
-			if g.defaults != nil {
+			//
+			// The platform default is a PROJECT ceiling. A member (user scope)
+			// with no row of their own is not limited by it: the project's own
+			// counter bounds the members together, and a member row, when one
+			// exists, is read before this branch (ADR-0075, issue 4850).
+			if g.defaults != nil && scope == failmode.ScopeProject {
 				if limitNano, softPct, failMode, ok := g.defaults.DefaultBudgetNano(projectID); ok && limitNano > 0 {
 					snap = failmode.Snapshot{
 						IsUnlimited:   false,

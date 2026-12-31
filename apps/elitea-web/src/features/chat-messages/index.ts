@@ -59,6 +59,7 @@ export { useSyncChatMessage } from './model/useSyncChatMessage';
 export { useChatStreamTransport } from './model/useChatStreamTransport';
 export { useBuilderResultRefresh } from './model/useBuilderResultRefresh';
 export type { UseChatStreamTransportParams, UseChatStreamTransportResult } from './model/useChatStreamTransport';
+export type { StreamErrorInfo } from './model/useChatStreamTransport.types';
 export type { ChatStreamContext } from './lib/chatStreamReducer';
 // Steering during execution (client contract 1.27): send while a cloud turn runs.
 export { useChatSteering } from './model/useChatSteering';

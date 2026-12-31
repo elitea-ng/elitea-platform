@@ -347,7 +347,8 @@ func gatewayModelTitles(
 		var title string
 		var data []byte
 		var shared bool
-		if err := rows.Scan(&title, &data, &shared); err != nil {
+		var rowID string
+		if err := rows.Scan(&title, &data, &shared, &rowID); err != nil {
 			t.Fatalf("scan the gateway model read: %v", err)
 		}
 		titles = append(titles, title)

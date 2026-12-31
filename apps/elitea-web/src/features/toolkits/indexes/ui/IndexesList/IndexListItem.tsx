@@ -81,7 +81,7 @@ export function IndexListItem(props: IndexListItemProps): ReactNode {
 
   if (useMock) {
     return (
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '.25rem', width: '100%', height: '4rem', padding: '.375rem 1rem' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, width: '100%', height: '4rem', padding: '.375rem 1rem' }}>
         <Skeleton
           data-testid="index-list-item-skeleton"
           variant="text"
@@ -124,26 +124,25 @@ export function IndexListItem(props: IndexListItemProps): ReactNode {
         // precedence (selected-first) would let a plain "selected" style win
         // and silently drop the error/stale indicator the baseline
         // deliberately preserves.
-        border: (theme) => `.0625rem solid ${isProgressError ? theme.vars.palette.error.main : isSelected ? theme.vars.palette.action.selected : 'transparent'}`,
+        border: (theme) => `.0625rem solid ${isProgressError ? theme.vars.palette.role.dangerFill : isSelected ? theme.vars.palette.action.selected : 'transparent'}`,
         background: (theme) => (isProgressError ? theme.vars.palette.error.light : isSelected ? theme.vars.palette.action.selected : theme.vars.palette.action.hover),
         position: 'relative',
-        gap: '.25rem',
+        gap: 0.5,
         cursor: 'pointer',
       }}
     >
       <Typography
         variant="bodyMedium"
-        color="text.secondary"
       >
         {toDisplayString(index.metadata?.['collection'])}
       </Typography>
-      <Box sx={{ display: 'flex', gap: '0.5rem' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap', gap: '0.5rem' }}>
+      <Box sx={{ display: 'flex', gap: 1 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap', gap: 1 }}>
           <ClockIcon />
           <Typography variant="bodySmall">{formatCreatedOn(createdOn)}</Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap', gap: '0.5rem' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap', gap: 1 }}>
           <FileIcon />
           <Tooltip title={documents.tooltip}>
             <Typography variant="bodySmall">{documents.count}</Typography>
@@ -151,7 +150,7 @@ export function IndexListItem(props: IndexListItemProps): ReactNode {
         </Box>
 
         {Number(documents.skipped) > 0 && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap', gap: '0.5rem' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap', gap: 1 }}>
             <AttentionIcon
               width={16}
               height={16}
@@ -180,11 +179,11 @@ export function IndexListItem(props: IndexListItemProps): ReactNode {
           // the worker's error is not markdown.
           title={<span>{failureReason ?? t('features.toolkits.indexListItem.processingError', 'Index processing error')}</span>}
           disableTooltip={failureReason === undefined}
-          sx={{ position: 'absolute', top: '50%', right: '1rem', marginTop: '-.4375rem', color: 'error.main' }}
+          sx={{ position: 'absolute', top: '50%', right: '1rem', marginTop: '-.4375rem', color: 'role.danger' }}
         />
       )}
       {state === IndexStatuses.cancelled && (
-        <Box sx={{ position: 'absolute', top: '50%', right: '1rem', marginTop: '-.4375rem', color: 'warning.main' }}>
+        <Box sx={{ position: 'absolute', top: '50%', right: '1rem', marginTop: '-.4375rem', color: 'role.warning' }}>
           <StopIcon
             width={16}
             height={16}
@@ -192,7 +191,7 @@ export function IndexListItem(props: IndexListItemProps): ReactNode {
         </Box>
       )}
       {state === IndexStatuses.partlyOk && (
-        <Box sx={{ position: 'absolute', top: '50%', right: '1rem', marginTop: '-.4375rem', color: 'warning.main' }}>
+        <Box sx={{ position: 'absolute', top: '50%', right: '1rem', marginTop: '-.4375rem', color: 'role.warning' }}>
           <AttentionIcon
             width={16}
             height={16}

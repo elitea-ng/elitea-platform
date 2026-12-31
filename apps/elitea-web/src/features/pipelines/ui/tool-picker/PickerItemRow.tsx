@@ -42,7 +42,7 @@ const inUseSx: SxProps<Theme> = (theme: Theme) => ({
   paddingBlock: theme.spacing(0.25),
   paddingInline: theme.spacing(0.75),
   borderRadius: theme.vars.shape.radiusMd,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   color: theme.vars.palette.text.metrics,
 });
 
@@ -55,7 +55,7 @@ const checkSx: SxProps<Theme> = (theme: Theme) => ({
   height: '1rem',
   minWidth: '1rem',
   marginLeft: theme.spacing(2),
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   '& svg': { width: '1rem', height: '1rem' },
 });
 
@@ -104,11 +104,11 @@ function PickerItemRowInner<TItem extends PickerItem = PickerItem>({
     >
       <Box sx={iconBoxSx}>{icon}</Box>
       <Box sx={textBoxSx}>
-        <Typography variant="bodyMedium" color="text.secondary" noWrap>
+        <Typography variant="bodyMedium" noWrap>
           {item.label}
         </Typography>
         {item.description ? (
-          <Typography variant="bodySmall" color="text.primary" noWrap>
+          <Typography variant="bodySmall" noWrap>
             {item.description}
           </Typography>
         ) : null}

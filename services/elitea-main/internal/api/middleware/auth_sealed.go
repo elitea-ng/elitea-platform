@@ -38,6 +38,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 )
 
 // SealedSessionValidator resolves a sealed session cookie
@@ -76,12 +77,9 @@ func findRoute(r *http.Request) (string, *chi.Context) {
 	if rctx == nil || rctx.Routes == nil {
 		return "", nil
 	}
-	path := r.URL.RawPath
-	if path == "" {
-		path = r.URL.Path
-	}
-	found := chi.NewRouteContext()
-	return rctx.Routes.Find(found, r.Method, path), found
+	// Both route questions of a sealed request (the surface, the end route)
+	// share one lookup, and so do the gates after them (internal/reqscope).
+	return reqscope.FindRoute(rctx.Routes, r)
 }
 
 // serveSealedSession serves r with the sealed session its cookie names and

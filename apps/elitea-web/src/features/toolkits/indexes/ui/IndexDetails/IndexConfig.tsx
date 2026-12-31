@@ -107,7 +107,7 @@ export function IndexConfig(props: IndexConfigProps): ReactNode {
           justifyContent: 'flex-start',
         }}
       >
-        <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', position: 'relative', ...(withNavigation && { marginBottom: '1rem' }) }}>
+        <Box sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', position: 'relative', ...(withNavigation && { marginBottom: 2 }) }}>
           {toolsConfig && (
             <Box>
               <SingleSelect

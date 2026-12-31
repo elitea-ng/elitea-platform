@@ -272,9 +272,15 @@ jobs:
           cluster_name: elitea-kind
           wait: 180s
 
-      - name: Install the chart (kind-stack.sh up)
+      # The PACKED chart: what publish.yml publishes, without the Go template
+      # comments (#4995). The source directory, which Argo CD and a clone
+      # install, is installed by the upgrade legs of ci-guid-upgrade.yml
+      # (upgrade-from-guid-kind.mjs), and rendered against the packed copy by
+      # helm-lint.yml.
+      - name: Install the packed chart (kind-stack.sh up)
         env:
           KIND_ENGINE: docker
+          KIND_CHART: packed
         run: bash deploy/kind/kind-stack.sh up
 
       - name: Verify the installed stack (kind-stack.sh verify)

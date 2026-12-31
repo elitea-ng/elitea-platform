@@ -38,9 +38,10 @@ var metrics = newWriteBackMetrics()
 // alerts read, pinned by the scheduler's metrics golden test (ADR-0058
 // E8.8). The two gauges are written once the consumer was seen.
 var MetricFamilies = map[string]string{
-	"budget_writeback_dropped_total":   "counter",
-	"budget_writeback_num_ack_pending": "gauge",
-	"budget_writeback_num_redelivered": "gauge",
+	"budget_writeback_dropped_total":    "counter",
+	"budget_writeback_num_ack_pending":  "gauge",
+	"budget_writeback_num_redelivered":  "gauge",
+	"budget_writeback_detached_seconds": "gauge",
 }
 
 type writeBackMetrics struct {
@@ -50,7 +51,14 @@ type writeBackMetrics struct {
 	numAckPending  atomic.Int64
 	numRedelivered atomic.Int64
 	consumerSeen   atomic.Bool
+
+	// status is the write-back status the detached gauge reads (ExportMetrics).
+	status atomic.Pointer[Status]
 }
+
+// ExportMetrics makes the process's /metrics report how long the consumer has
+// been detached (budget_writeback_detached_seconds), from this Status.
+func (s *Status) ExportMetrics() { metrics.status.Store(s) }
 
 type droppedKey struct{ reason, class string }
 
@@ -150,6 +158,18 @@ func (m *writeBackMetrics) render() string {
 		b.WriteString("# HELP budget_writeback_num_redelivered Messages of the budget-writeback consumer delivered more than once.\n")
 		b.WriteString("# TYPE budget_writeback_num_redelivered gauge\n")
 		fmt.Fprintf(&b, "budget_writeback_num_redelivered %d\n", m.numRedelivered.Load())
+	}
+	// Written whenever the consumer is configured: 0 while attached, the
+	// seconds since it was last attached (or since boot) while it waits or is
+	// refused. A disabled consumer writes nothing.
+	if st := m.status.Load(); st != nil {
+		b.WriteString("# HELP budget_writeback_detached_seconds Seconds the budget write-back consumer has been configured but not attached to its stream (0 while attached).\n")
+		b.WriteString("# TYPE budget_writeback_detached_seconds gauge\n")
+		if detached, ok := st.detachedFor(); ok {
+			fmt.Fprintf(&b, "budget_writeback_detached_seconds %d\n", int64(detached.Seconds()))
+		} else if st.Snapshot().State == StateAttached {
+			b.WriteString("budget_writeback_detached_seconds 0\n")
+		}
 	}
 	return b.String()
 }

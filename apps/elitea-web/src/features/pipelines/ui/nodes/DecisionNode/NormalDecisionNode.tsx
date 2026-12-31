@@ -156,7 +156,7 @@ export const NormalDecisionNode = memo(function NormalDecisionNode(props: Normal
       )}
     >
       <NodeConfigSection section="basic">
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: '0.25rem', width: '100%' }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, width: '100%' }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <AIAssistantInput
               value={description}

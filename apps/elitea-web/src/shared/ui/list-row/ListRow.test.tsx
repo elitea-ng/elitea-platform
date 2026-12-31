@@ -36,6 +36,8 @@ function lastValue(element: Element, match: (selector: string) => boolean, prope
 const exactly = (suffix: string) => (selector: string) =>
   selector.split(/,\s*/).some((part) => part.replace(/^\.[\w-]+/, '') === suffix);
 const base = exactly('');
+/** The neutral fill of a chosen row (`lib/rowFill`). */
+const CHOSEN = 'color-mix(in srgb, var(--el-palette-role-textMuted) 14%, transparent)';
 
 describe('ListRows', () => {
   it('renders a plain list with no menu surface', () => {
@@ -54,6 +56,18 @@ describe('ListRows', () => {
       expect(lastValue(list, base, property)).toBe('');
     }
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('framed: puts the rows on one surface', () => {
+    renderWithTheme(
+      <ListRows framed aria-label="Folders">
+        <ListRow primary="Inbox" />
+      </ListRows>,
+    );
+    const list = screen.getByRole('list', { name: 'Folders' });
+    expect(lastValue(list, base, 'border')).toBe('0.0625rem solid var(--el-palette-role-border)');
+    expect(lastValue(list, base, 'background')).toBe('var(--el-palette-background-card-default)');
+    expect(lastValue(list, base, 'border-radius')).toBe('var(--el-shape-radiusMd)');
   });
 
   it('states the list role outright, so Safari keeps it on an unstyled list', () => {
@@ -77,7 +91,7 @@ describe('ListRow', () => {
     expect(row.tagName).toBe('LI');
     expect(within(row).queryByRole('button')).toBeNull();
     expect(row).not.toHaveAttribute('tabindex');
-    expect(within(row).getByText('Inbox')).toBeInTheDocument();
+    expect(lastValue(within(row).getByText('Inbox'), base, 'color')).toBe('var(--el-palette-role-text)');
     expect(within(row).getByText('12 chats').tagName).toBe('P');
     const box = row.firstElementChild as HTMLElement;
     expect(lastValue(box, base, 'min-height')).toBe('2.5rem');
@@ -124,10 +138,8 @@ describe('ListRow', () => {
     );
     const selected = screen.getByTestId('selected');
     const plain = screen.getByTestId('plain');
-    expect(lastValue(selected, base, 'background-color')).toBe('var(--el-palette-role-selected)');
-    expect(lastValue(selected, exactly(':hover'), 'background-color')).toBe(
-      'var(--el-palette-background-select-selected-hover)',
-    );
+    expect(lastValue(selected, base, 'background-color')).toBe(CHOSEN);
+    expect(lastValue(selected, exactly(':hover'), 'background-color')).toBe(CHOSEN);
     expect(lastValue(selected, base, 'border-radius')).toBe('var(--el-shape-radiusSm)');
     expect(lastValue(plain, base, 'background-color')).toBe('');
     expect(lastValue(plain, exactly(':hover'), 'background-color')).toBe('var(--el-palette-role-hover)');
@@ -151,9 +163,7 @@ describe('ListRow', () => {
     expect(lastValue(screen.getByTestId('plain'), exactly(':hover'), 'background-color', '(hover: none)')).toBe(
       'transparent',
     );
-    expect(lastValue(screen.getByTestId('selected'), exactly(':hover'), 'background-color', '(hover: none)')).toBe(
-      'var(--el-palette-role-selected)',
-    );
+    expect(lastValue(screen.getByTestId('selected'), exactly(':hover'), 'background-color', '(hover: none)')).toBe(CHOSEN);
   });
 
   it('outlines the selected row in forced colours, where its fill is dropped', () => {
@@ -183,7 +193,7 @@ describe('ListRow', () => {
     for (const element of [screen.getByTestId('row'), button]) {
       expect(
         rulesFor(element).some(
-          ({ selector, style }) => selector.endsWith(':hover') && /role-hover|selected-hover/.test(style.getPropertyValue('background-color')),
+          ({ selector, style }) => selector.endsWith(':hover') && /role-hover|role-textMuted/.test(style.getPropertyValue('background-color')),
         ),
       ).toBe(false);
     }
@@ -272,6 +282,48 @@ describe('ListRow', () => {
     const orphan = error.mock.calls.filter(([message]) => String(message).startsWith('ListRow: render it inside ListRows'));
     expect(orphan).toHaveLength(1);
     error.mockRestore();
+  });
+
+  it('is a link when it has an address, and lets its handler stop the page load', () => {
+    const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    renderWithTheme(
+      <ListRows>
+        <ListRow primary="Inbox" href="/chat/1" selected onClick={onClick} dataAttributes={{ 'data-chat-id': 'c1' }} data-testid="row" />
+        <ListRow primary="Archive" href="/chat/2" />
+      </ListRows>,
+    );
+    const link = screen.getByRole('link', { name: 'Inbox' });
+    expect(link).toHaveAttribute('href', '/chat/1');
+    expect(link).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('row')).toHaveAttribute('data-chat-id', 'c1');
+    expect(fireEvent.click(link)).toBe(false);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Archive' })).toHaveAttribute('href', '/chat/2');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('leaves a click that asks for a new tab to the browser', () => {
+    const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    renderWithTheme(
+      <ListRows>
+        <ListRow primary="Inbox" href="#inbox" onClick={onClick} />
+      </ListRows>,
+    );
+    const link = screen.getByRole('link', { name: 'Inbox' });
+    for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) expect(fireEvent.click(link, { [key]: true }), key).toBe(true);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('gives a status on a chosen row more of the text colour', () => {
+    renderWithTheme(
+      <ListRows>
+        <ListRow primary="Inbox" selected onClick={() => {}} data-testid="selected" />
+        <ListRow primary="Drafts" onClick={() => {}} data-testid="plain" />
+      </ListRows>,
+    );
+    const onStatus = exactly(' [data-tone][data-variant="chip"]');
+    expect(lastValue(screen.getByTestId('selected'), onStatus, 'color')).toBe('var(--status-ink-chosen)');
+    expect(lastValue(screen.getByTestId('plain'), onStatus, 'color')).toBe('');
   });
 
   it('refuses selected and disabled on a static row by type', () => {

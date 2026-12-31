@@ -326,7 +326,7 @@ export function IndexesTab(props: IndexesTabProps): ReactNode {
         severity="info"
         variant="outlined"
         data-testid="indexes-unavailable"
-        sx={{ margin: '1.5rem' }}
+        sx={{ margin: 3 }}
       >
         <AlertTitle>{t('features.toolkits.indexesTab.unavailableTitle', 'Indexing is not available for this toolkit type')}</AlertTitle>
         {/*

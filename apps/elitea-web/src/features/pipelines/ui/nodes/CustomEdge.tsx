@@ -95,7 +95,7 @@ export const CustomEdge = memo(function CustomEdge(props: EdgeProps<FlowEdge>): 
         id={id}
         path={fallbackPath}
         style={{
-          stroke: !selected ? theme.vars.palette.border.flowNode : theme.vars.palette.primary.main,
+          stroke: !selected ? theme.vars.palette.border.flowNode : theme.vars.palette.role.primary,
           strokeWidth: selected ? 3 : 2,
           fill: 'none',
           filter: selected ? `drop-shadow(0px 2px 4px ${theme.vars.palette.common.black})` : 'none',
@@ -111,11 +111,10 @@ export const CustomEdge = memo(function CustomEdge(props: EdgeProps<FlowEdge>): 
               background: theme.vars.palette.background.tabPanel,
               padding: theme.spacing(1, 2),
               borderRadius: theme.vars.shape.radiusMd,
-              border: `1px solid ${!selected ? theme.vars.palette.border.flowNode : theme.vars.palette.primary.main}`,
+              border: `1px solid ${!selected ? theme.vars.palette.border.flowNode : theme.vars.palette.role.primary}`,
               zIndex: selected ? 10 : undefined,
             }}
             variant="bodyMedium"
-            color="text.secondary"
           >
             {data.label}
           </Typography>

@@ -39,6 +39,20 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
   // (white, or dark on amber) and so was unreadable on it: 1.27:1 for `warning` in the dark scheme.
   // Each colour is written out: the brand pack's reference scan reads only static paths.
   variants: [
+    // A tag that only says something is a small plate; one that can be pressed or removed keeps the pill. These are
+    // variants and not nested selectors: Emotion writes a nested rule after the call site's `sx`, so it would win over it.
+    {
+      props: ({ clickable, onDelete }) => !clickable && !onDelete,
+      style: ({ theme }) => ({ borderRadius: theme.vars.shape.radiusSm }),
+    },
+    {
+      props: ({ variant, color, clickable, onDelete }) => variant === 'outlined' && color === 'default' && !clickable && !onDelete,
+      style: ({ theme }) => ({
+        background: theme.vars.palette.role.hover,
+        borderColor: 'transparent',
+        color: theme.vars.palette.role.textMuted,
+      }),
+    },
     {
       props: { variant: 'filled', color: 'primary' },
       style: ({ theme }) => ({ background: theme.vars.palette.role.primary, color: theme.vars.palette.primary.contrastText }),

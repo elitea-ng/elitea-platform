@@ -84,7 +84,6 @@ function ModalHeader({ contextLabel, showCopyAction, onCopy, onClose }: ModalHea
   return (
     <DialogTitle
       variant="headingMedium"
-      color="text.secondary"
       sx={dialogTitleSx}
     >
       <Box sx={titleContainerSx}>
@@ -140,7 +139,6 @@ function ModalBody({ context, messages, renderContextAsMermaid, mermaidDefinitio
       {!renderContextAsMermaid && context && (
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
           sx={renderInMarkdown ? undefined : preserveWhitespaceSx}
         >
           {renderInMarkdown ? <Markdown>{context}</Markdown> : context}
@@ -219,7 +217,7 @@ export function StyledShowContextModal({
 const dialogPaperSx: SxProps<Theme> = (theme: Theme) => ({
   background: theme.vars.palette.background.tabPanel,
   borderRadius: theme.vars.shape.radiusLg,
-  border: `1px solid ${theme.vars.palette.border.lines}`,
+  border: `1px solid ${theme.vars.palette.role.border}`,
   boxShadow: theme.vars.palette.boxShadow.default,
   marginTop: 0,
   maxWidth: '90vw',
@@ -228,7 +226,8 @@ const dialogPaperSx: SxProps<Theme> = (theme: Theme) => ({
 
 const dialogTitleSx: SxProps<Theme> = {
   height: '3.75rem',
-  padding: '1rem 2rem',
+  py: 2,
+  px: 4,
 };
 
 const titleContainerSx: SxProps<Theme> = {
@@ -238,22 +237,23 @@ const titleContainerSx: SxProps<Theme> = {
   alignItems: 'center',
 };
 
-const buttonsContainerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const buttonsContainerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 
 const dialogContentSx: SxProps<Theme> = (theme: Theme) => ({
   // R-T5 bans `!important` (elitea/no-important-sx) — dropped from the baseline's
   // `padding: '1rem 2rem !important'`; MUI's `DialogContent` default padding may
   // win this specificity fight where the baseline's `!important` guaranteed it.
-  padding: '1rem 2rem',
+  py: 2,
+  px: 4,
   width: '80vw',
   maxWidth: '90vw',
   height: 'calc(100vh - 13.75rem)',
-  borderTop: `1px solid ${theme.vars.palette.border.lines}`,
+  borderTop: `1px solid ${theme.vars.palette.role.border}`,
   background: theme.vars.palette.background.showContextDialog,
   overflowY: 'scroll',
   display: 'flex',
   flexDirection: 'column',
-  gap: '1rem',
+  gap: 2,
 });
 
 const preserveWhitespaceSx: SxProps<Theme> = {

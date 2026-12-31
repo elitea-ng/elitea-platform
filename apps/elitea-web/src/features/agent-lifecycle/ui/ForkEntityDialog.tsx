@@ -35,6 +35,8 @@ export interface ForkEntityDialogProps {
   /** The open version's Editor notes (#3756). Shown read-only when not empty, as production does. */
   readonly notes?: string | undefined;
   readonly projects: readonly ForkTargetProject[];
+  /** The permissions of the projects are still being read, so the list may grow. */
+  readonly projectsChecking?: boolean | undefined;
   /** Pre-selected so a single-project deployment can fork in two clicks. */
   readonly defaultProjectId: string | undefined;
   readonly isForking: boolean;
@@ -49,6 +51,7 @@ export function ForkEntityDialog({
   entityType,
   notes,
   projects,
+  projectsChecking = false,
   defaultProjectId,
   isForking,
   error,
@@ -117,6 +120,16 @@ export function ForkEntityDialog({
                 {notes}
               </Typography>
             </>
+          )}
+          {projectsChecking && (
+            <Typography variant="bodySmall" data-testid="fork-projects-checking">
+              {t('features.agentLifecycle.fork.checking', 'Checking the projects where you can create.')}
+            </Typography>
+          )}
+          {!projectsChecking && projects.length === 0 && (
+            <Typography variant="bodySmall" data-testid="fork-no-projects">
+              {t('features.agentLifecycle.fork.noProjects', 'You cannot create in any other project, so there is nowhere to copy to.')}
+            </Typography>
           )}
           {targetProjectId === '' && (
             <Typography variant="bodySmall">

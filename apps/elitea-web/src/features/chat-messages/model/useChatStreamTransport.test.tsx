@@ -26,6 +26,7 @@ import {
   useChatStreamTransport,
   type UseChatStreamTransportResult,
 } from "./useChatStreamTransport";
+import type { StreamErrorInfo } from "./useChatStreamTransport.types";
 import type { ChatMessage } from "../lib/convertMessagesToChatHistory";
 import { fanoutFixture } from "../__tests__/fanoutFixtures";
 
@@ -76,6 +77,8 @@ function harness(initial: readonly ChatMessage[] = [pendingAssistant()]): {
   readonly history: { current: readonly ChatMessage[] };
   readonly agentEvents: unknown[];
   readonly errors: string[];
+  readonly infos: (StreamErrorInfo | undefined)[];
+  readonly connection: boolean[];
   readonly contextRefreshes: (string | number)[];
   readonly Probe: () => null;
 } {
@@ -85,6 +88,8 @@ function harness(initial: readonly ChatMessage[] = [pendingAssistant()]): {
   const history: { current: readonly ChatMessage[] } = { current: initial };
   const agentEvents: unknown[] = [];
   const errors: string[] = [];
+  const infos: (StreamErrorInfo | undefined)[] = [];
+  const connection: boolean[] = [];
   const contextRefreshes: (string | number)[] = [];
 
   function Probe(): null {
@@ -94,13 +99,14 @@ function harness(initial: readonly ChatMessage[] = [pendingAssistant()]): {
       },
       context: { name: "Agent", now: () => "2026-08-13T00:00:00.000Z" },
       onAgentEvent: (frame) => agentEvents.push(frame),
-      onStreamError: (reason) => errors.push(reason),
+      onStreamError: (reason, info) => { errors.push(reason); infos.push(info); },
+      onConnectionChange: (lost) => connection.push(lost),
       onContextChanged: (projectId) => contextRefreshes.push(projectId),
     });
     return null;
   }
 
-  return { api, history, agentEvents, errors, contextRefreshes, Probe };
+  return { api, history, agentEvents, errors, infos, connection, contextRefreshes, Probe };
 }
 
 function nodeEvent(payload: Record<string, unknown>): string {
@@ -1411,8 +1417,11 @@ describe("stop (#328)", () => {
 describe("resume after a drop (#329)", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    // The waits are full jitters (ADR-0076); these tests count milliseconds, so every draw is the top of its range.
+    vi.spyOn(Math, "random").mockReturnValue(0.999_999_999);
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -1534,6 +1543,61 @@ describe("resume after a drop (#329)", () => {
       vi.advanceTimersByTime(20);
     });
     expect(history.current[0]?.content).toContain("recovered");
+  });
+
+  it("tells the surface the connection is lost after the short ladder, and that it works again (#4861)", async () => {
+    okStart();
+    const { api, errors, infos, connection, Probe } = harness();
+    render(<Probe />);
+    await started(api);
+    for (const delay of [1_000, 2_000, 4_000, 8_000]) {
+      act(() => { registry.fail(); });
+      act(() => { vi.advanceTimersByTime(delay); });
+      await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
+    }
+    expect(connection).toEqual([]);
+    act(() => { registry.fail(); });
+    expect(connection).toEqual([true]);
+    expect(errors).toEqual(["Connection interrupted. Reconnecting to the existing run."]);
+    expect(infos).toEqual([{ recorded: false }]);
+    // The person's Retry reopens at once, without the long wait.
+    act(() => { api.current?.retryStream(); });
+    await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
+    act(() => { registry.emit("execution.node_event", nodeEvent({ type: "agent_llm_chunk", content: "back" }), "5"); });
+    expect(connection).toEqual([true, false]);
+  });
+
+  it("the lost-connection state does not survive Stop, a conversation switch or the next send (#4861)", async () => {
+    okStart();
+    const { api, connection, Probe } = harness();
+    render(<Probe />);
+    const outage = async (): Promise<void> => {
+      await started(api);
+      for (const delay of [1_000, 2_000, 4_000, 8_000]) {
+        act(() => { registry.fail(); });
+        act(() => { vi.advanceTimersByTime(delay); });
+        await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
+      }
+      act(() => { registry.fail(); });
+    };
+    await outage();
+    expect(connection).toEqual([true]);
+    // Stop settles and a conversation switch detaches through the same close.
+    act(() => { api.current?.close(); });
+    expect(connection).toEqual([true, false]);
+    // The next send is healthy: no banner state is raised or left.
+    await started(api);
+    expect(connection).toEqual([true, false]);
+    // A new send over a run still in its outage clears it too.
+    for (const delay of [1_000, 2_000, 4_000, 8_000]) {
+      act(() => { registry.fail(); });
+      act(() => { vi.advanceTimersByTime(delay); });
+      await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
+    }
+    act(() => { registry.fail(); });
+    expect(connection).toEqual([true, false, true]);
+    await started(api);
+    expect(connection).toEqual([true, false, true, false]);
   });
 
   it("does not invent a failure when an outage precedes the first frame", async () => {

@@ -168,7 +168,9 @@ func Families() []*Family {
 		ModelRequestDuration,
 		// Issue #2974 (credential.go).
 		CredentialResolveDuration, CredentialCacheHits, CredentialCacheMisses, CredentialRefusals,
-		CredentialChangeEvents, LiteralCredentials}
+		CredentialChangeEvents, LiteralCredentials,
+		// Issue #4851 (credential.go).
+		ModelDuplicateNames}
 }
 
 // Write appends every family.

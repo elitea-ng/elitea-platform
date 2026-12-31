@@ -187,11 +187,11 @@ const accordionSlotSx: {
     minHeight: '2rem',
   }),
   title: (theme: Theme) => ({
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
   }),
   details: {
-    paddingLeft: '0rem',
-    gap: '0.5rem',
+    paddingLeft: 0,
+    gap: 1,
   },
 };
 
