@@ -29,6 +29,8 @@ export function MicrosoftRunSignIn({ projectId, slot }: { readonly projectId: st
   const ensureSaved = useCallback(() => Promise.resolve(credentialUuid), [credentialUuid]);
   const onSignedIn = useCallback(
     ({ tokenKey, redeemed }: SignedIn) => {
+      // `project_id` is the project whose runs send this token (`getExecutionTokens`), so it is the
+      // chat's, also when the credential lives in the person's own project.
       setAccessToken(tokenStorageKey ?? tokenKey, redeemed.access_token, redeemed.expires_in, null, null, null, { project_id: projectId });
       onClose(true);
     },

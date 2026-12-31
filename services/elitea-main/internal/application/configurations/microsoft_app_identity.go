@@ -34,7 +34,8 @@ type MicrosoftAppIdentity struct {
 
 // MicrosoftAppSource reads the Default app registry. found is false for an app
 // that cannot be used (it does not exist, it is not active, it does not serve
-// the type or the project); an error means the registry could not be read.
+// the type or the project, its ceiling allows none of the scopes the credential
+// selected); an error means the registry could not be read.
 type MicrosoftAppSource interface {
 	MicrosoftAppIdentity(ctx context.Context, use MicrosoftAppUse) (identity MicrosoftAppIdentity, found bool, err error)
 }

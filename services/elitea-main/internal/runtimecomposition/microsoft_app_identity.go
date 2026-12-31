@@ -55,6 +55,20 @@ func (s microsoftAppIdentitySource) MicrosoftAppIdentity(
 	if err != nil {
 		return configurationapp.MicrosoftAppIdentity{}, false, err
 	}
-	scopes, _ := app.EffectiveScopes(use.CredentialType, use.Scopes)
+	scopes, removed := app.EffectiveScopes(use.CredentialType, use.Scopes)
+	if len(removed) > 0 {
+		// The counts only: which permissions a person chose is not for a log.
+		code := "scopes_cut"
+		if len(scopes) == 0 {
+			code = "scopes_all_cut"
+		}
+		slog.WarnContext(ctx, "a run uses a Microsoft credential whose Default app does not allow every permission it selected",
+			"type", use.CredentialType, "code", code, "project_id", use.ProjectID,
+			"removed", len(removed), "left", len(scopes))
+		if len(scopes) == 0 {
+			// A sign-in without one permission gives a token every tool is refused with.
+			return configurationapp.MicrosoftAppIdentity{}, false, nil
+		}
+	}
 	return configurationapp.MicrosoftAppIdentity{ClientID: app.ClientID, Authority: app.Authority, Scopes: scopes}, true, nil
 }

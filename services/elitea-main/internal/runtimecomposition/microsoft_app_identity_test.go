@@ -47,3 +47,20 @@ func TestMicrosoftAppIdentityCutsTheScopesAndNamesARefusal(t *testing.T) {
 		t.Fatal("a registry that cannot be read is not an answer")
 	}
 }
+
+// The ceiling left nothing: the person would sign in and every tool would answer 403.
+func TestMicrosoftAppIdentityRefusesAnAppWhoseCeilingLeavesNoPermission(t *testing.T) {
+	t.Parallel()
+	for name, selected := range map[string][]string{"selected": {"Mail.Send"}, "type defaults": nil} {
+		stub := &describeStub{app: microsoftapps.Resolved{
+			ClientID: "client", Authority: "https://login.microsoftonline.com/common", Ceiling: []string{"Calendars.Read"},
+		}}
+		got, found, err := microsoftAppIdentitySource{apps: stub}.MicrosoftAppIdentity(context.Background(),
+			configurationapp.MicrosoftAppUse{
+				AppID: "app-1", CredentialType: "outlook", ProjectID: objectids.ProjectIDFromTestNumber(7), Scopes: selected,
+			})
+		if err != nil || found || got.ClientID != "" {
+			t.Errorf("%s: identity = %#v, found = %v, err = %v", name, got, found, err)
+		}
+	}
+}
