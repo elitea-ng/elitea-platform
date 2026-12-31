@@ -213,6 +213,8 @@ func (db *fakeLaunchDB) Exec(_ context.Context, query string, args ...any) (pgco
 			db.sourcesDef[defSHA] = bytes.Clone(sw)
 		}
 		return pgconn.NewCommandTag("INSERT 0 1"), nil
+	case strings.Contains(query, "INSERT INTO elitea_runtime.execution_nested_agents"):
+		return pgconn.NewCommandTag("INSERT 0 1"), nil
 	case strings.Contains(query, "INSERT INTO elitea_runtime.execution_delegated_launches"):
 		var parentID string
 		if p, ok := args[4].(*string); ok && p != nil {
