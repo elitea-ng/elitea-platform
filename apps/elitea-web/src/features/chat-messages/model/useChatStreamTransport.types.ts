@@ -11,6 +11,12 @@ type SetChatHistory = (
   updater: (prev: readonly ChatMessage[]) => readonly ChatMessage[],
 ) => void;
 
+/** @public What `onStreamError` is told besides the reason. */
+export interface StreamErrorInfo {
+  /** The reason is already a row of the conversation (a failed run): a surface that shows it again would show it twice. */
+  readonly recorded: boolean;
+}
+
 /** @public Params for `useChatStreamTransport`. */
 export interface UseChatStreamTransportParams {
   readonly setChatHistory: SetChatHistory;
@@ -36,7 +42,13 @@ export interface UseChatStreamTransportParams {
   /** A tool call of the owned run reported back (#3744): the surface refreshes what a builder write changed. */
   readonly onToolSettled?: ((projectId: ProjectId | undefined, frame: ChatStreamFrame) => void) | undefined;
   /** The run itself failed server-side, or its stream dropped. */
-  readonly onStreamError?: ((reason: string) => void) | undefined;
+  readonly onStreamError?: ((reason: string, info?: StreamErrorInfo) => void) | undefined;
+  /**
+   * The stream is lost for longer than the short retry ladder (`true`), or
+   * works again (`false`). The surface shows a "connection lost, retrying"
+   * state and a Retry button while it is `true` (`retryStream`).
+   */
+  readonly onConnectionChange?: ((lost: boolean) => void) | undefined;
   /**
    * A steering frame of the run this transport owns (client contract 1.27):
    * the SSE event name (`steer.queued`, `steer.injected`, `steer.dropped`)
@@ -67,6 +79,8 @@ export interface UseChatStreamTransportResult extends ChatStreamRunStarters {
    */
   readonly attachExistingRun: (target: { readonly projectId: ProjectId; readonly conversationUuid: string; readonly run: EditorTestRun }) => boolean;
   readonly close: () => void;
+  /** Reopen a lost stream now, from the last cursor (the Retry button of the "connection lost" state). */
+  readonly retryStream: () => void;
   /**
    * The user pressed Stop. Cancels the run SERVER-SIDE (`DELETE
    * /elitea_core/task/prompt_lib/{projectId}/{responseMessageId}` — the id the

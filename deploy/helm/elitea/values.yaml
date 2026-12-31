@@ -6346,9 +6346,10 @@ web:
     VITE_CLIENT_TRACE_CONTEXT: "false"
 
   probes:
-    # There is no /healthz in this image and no `location /` in spa.conf, so the
-    # container root returns 404 — probing "/" would fail a perfectly healthy
-    # pod. /app/index.html is served by the SPA-shell location block.
+    # There is no `location /` in spa.conf, so the container root returns 404 —
+    # probing "/" would fail a perfectly healthy pod. /app/index.html is served by
+    # the SPA-shell location block. The image also answers /healthz from memory
+    # (#4857); the probes move to it with #4909, not here.
     liveness:
       path: /app/index.html
       periodSeconds: 20
