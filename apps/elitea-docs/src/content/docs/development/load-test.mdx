@@ -82,10 +82,10 @@ The full set (5,000 users, 500 projects, 200 agents, 20 conversations per user: 
 | Minting the token | 9 ms |
 | All 20 conversations | 0.2 s (10 ms each) |
 
-The installation creates one personal project per new user when that user first signs in, and it did so at about one user per second at the start and more slowly the more projects existed: the first 250 users took 5.3 minutes, the last 250 took 10.7 minutes. Two things of the installation show in the runs:
+The installation creates one personal project per new user when that user first signs in, and it did so at fewer than one user per second at the start and more slowly the more projects existed: the first 250 users took 5.3 minutes, the last 250 took 10.7 minutes. Two things of the installation show in the runs:
 
 - **Sign-in starts are limited per client address** (120 a minute). The seed runs from one address. At 32 users at the same time the installation answered `429` to a sign-in start, and the seed, which does not retry a sign-in, stopped and said so. The seed now spaces the sign-ins (`--sign-ins-per-minute`, 100 by default, 0 switches it off), so it stays under the limit.
-- **Personal-project creation is the cost.** It is about 10 s of a new user's 10.4 s, and it grows with the number of projects. The seed cannot make it faster; a smaller set is the way to a shorter run. At `--scale 0.05` with 20 conversations per user (250 users, 5,000 conversations) a run takes about 3 minutes, at `--scale 0.2` (1,000 users) about 20 minutes.
+- **Sign-in and the personal project are the cost.** Together they are 10.4 s of the 10.6 s a new user takes, and the rate falls as the number of projects grows. The seed cannot make it faster; a smaller set is the way to a shorter run. At `--scale 0.05` with 20 conversations per user (250 users, 5,000 conversations) a run takes about 3 minutes, at `--scale 0.2` (1,000 users) about 20 minutes.
 
 ### What it refuses
 
