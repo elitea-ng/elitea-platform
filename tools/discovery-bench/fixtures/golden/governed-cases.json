@@ -435,13 +435,18 @@
       "terms": [
         "send",
         "mail"
-      ]
+      ],
+      "whole": []
     },
     {
       "query": "Classify INVOICES, classify!",
       "terms": [
         "classi",
         "invoic"
+      ],
+      "whole": [
+        "classify",
+        "invoices"
       ]
     },
     {
@@ -451,26 +456,35 @@
         "cd",
         "jira",
         "sync"
-      ]
+      ],
+      "whole": []
     },
     {
       "query": "I need a report",
       "terms": [
         "need",
         "repor"
+      ],
+      "whole": [
+        "report"
       ]
     },
     {
       "query": "a",
       "terms": [
         "a"
-      ]
+      ],
+      "whole": []
     },
     {
       "query": "перевірити рахунки",
       "terms": [
         "перевіри",
         "рахун"
+      ],
+      "whole": [
+        "перевірити",
+        "рахунки"
       ]
     },
     {
@@ -478,21 +492,25 @@
       "terms": [
         "報",
         "告"
-      ]
+      ],
+      "whole": []
     },
     {
       "query": "",
-      "terms": []
+      "terms": [],
+      "whole": []
     },
     {
       "query": "' OR 1=1; -- & | ! ( :*",
       "terms": [
         "or"
-      ]
+      ],
+      "whole": []
     },
     {
       "query": "!!! ~",
-      "terms": []
+      "terms": [],
+      "whole": []
     },
     {
       "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19",
@@ -500,6 +518,34 @@
         "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
         "word",
         "word1"
+      ],
+      "whole": [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "word10",
+        "word11",
+        "word12",
+        "word13",
+        "word14",
+        "word15",
+        "word16",
+        "word17",
+        "word18",
+        "word19"
+      ]
+    },
+    {
+      "query": "Bericht über Lieferungen, Lieferungen und Prüfberichte",
+      "terms": [
+        "beric",
+        "über",
+        "lieferung",
+        "und",
+        "prüfberich"
+      ],
+      "whole": [
+        "bericht",
+        "lieferungen",
+        "prüfberichte"
       ]
     }
   ],
@@ -693,6 +739,220 @@
       ]
     },
     {
+      "name": "similar_words_are_marked",
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Agent 001",
+          "tags": [],
+          "summary": "reads orders",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "Agent 002",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "Agent 003",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted",
+          "similar": true
+        }
+      ],
+      "expect": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Agent 001",
+          "summary": "reads orders"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "Agent 002",
+          "summary": "Similar words only. Checks the purchase orders of one team and lists what is missing."
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "Agent 003",
+          "summary": "Similar words only."
+        }
+      ]
+    },
+    {
+      "name": "the_mark_stays_when_lines_are_cut",
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted",
+          "similar": true
+        }
+      ],
+      "expect": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "kind": "agent",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "Similar words only. reads orders reads orders reads orders reads orders reads orders reads orders re"
+        }
+      ]
+    },
+    {
       "name": "then_rows_are_dropped",
       "entries": [
         {
@@ -811,6 +1071,78 @@
       ]
     }
   ],
+  "notes": [
+    {
+      "name": "no_item",
+      "items": 0,
+      "names": [],
+      "note": ""
+    },
+    {
+      "name": "some_names",
+      "items": 3,
+      "names": [
+        "Refund Desk",
+        "Weekly\nReport",
+        "Помічник із рахунками"
+      ],
+      "note": "Nothing has these words or similar ones. If you have not done so, search with the words of the request as the person wrote them, or in the language of these names. The project has 3 agents and pipelines, for example: Refund Desk; Weekly Report; Помічник із рахунками"
+    },
+    {
+      "name": "long_names_are_cut",
+      "items": 500,
+      "names": [
+        "0 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "1 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "2 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "3 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "4 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "5 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "6 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "7 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "8 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "9 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "10 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "11 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "12 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "13 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "14 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "15 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "16 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "17 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "18 long name long name long name long name long name long name long name long name long name long name long name long name ",
+        "19 long name long name long name long name long name long name long name long name long name long name long name long name "
+      ],
+      "note": "Nothing has these words or similar ones. If you have not done so, search with the words of the request as the person wrote them, or in the language of these names. The project has 500 agents and pipelines, for example: 0 long name long name long name long nam; 1 long name long name long name long nam; 2 long name long name long name long nam; 3 long name long name long name long nam; 4 long name long name long name long nam; 5 long name long name long name long nam; 6 long name long name long name long nam; 7 long name long name long name long nam; 8 long name long name long name long nam; 9 long name long name long name long nam; 10 long name long name long name long na; 11 long name long name long name long na; 12 long name long name long name long na; 13 long name long name long name long na; 14 long name long name long name long na; 15 long name long name long name long na; 16 long name long name long name long na; 17 long name long name long name long na; 18 long name long name long name long na; 19 long name long name long name long na"
+    },
+    {
+      "name": "then_names_are_dropped",
+      "items": 500,
+      "names": [
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника ",
+        "довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника довга назва помічника "
+      ],
+      "note": "Nothing has these words or similar ones. If you have not done so, search with the words of the request as the person wrote them, or in the language of these names. The project has 500 agents and pipelines, for example: довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов; довга назва помічника дов"
+    }
+  ],
   "specs": [
     {
       "name": "Refund Desk",
@@ -920,8 +1252,50 @@
         "tags": [],
         "summary": "Перевіряє рахунки постачальників.",
         "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "kind": "agent",
+        "name": "Wareneingang",
+        "tags": [],
+        "summary": "Prüft Lieferscheine und Rechnungsbeträge.",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "kind": "agent",
+        "name": "Plan Reader",
+        "tags": [],
+        "summary": "Lists the constraints of a plan and collects open points.",
+        "trust": "trusted"
       }
     ],
+    "sample": {
+      "generated": 47,
+      "total": 57,
+      "names": [
+        "Agent 001",
+        "Agent 004",
+        "Agent 007",
+        "Agent 010",
+        "Agent 013",
+        "Agent 016",
+        "Agent 019",
+        "Agent 021",
+        "Agent 024",
+        "Agent 027",
+        "Agent 030",
+        "Agent 033",
+        "Agent 036",
+        "Agent 039",
+        "Agent 041",
+        "Agent 044",
+        "Agent 047",
+        "Invoice Checker",
+        "Refund Desk",
+        "Zeta Translator"
+      ]
+    },
     "cases": [
       {
         "name": "words_in_any_order_and_inside_a_word",
@@ -932,7 +1306,8 @@
           "names": [
             "Email Sender"
           ],
-          "total": 1
+          "total": 1,
+          "similar": 0
         }
       },
       {
@@ -943,10 +1318,12 @@
         "expect": {
           "names": [
             "Invoice Checker",
-            "Refund Desk",
-            "Quarterly numbers"
+            "Plan Reader",
+            "Quarterly numbers",
+            "Refund Desk"
           ],
-          "total": 3
+          "total": 4,
+          "similar": 0
         }
       },
       {
@@ -959,7 +1336,8 @@
             "Invoice Checker",
             "Quarterly numbers"
           ],
-          "total": 2
+          "total": 2,
+          "similar": 0
         }
       },
       {
@@ -972,7 +1350,8 @@
             "Alpha Translator",
             "Zeta Translator"
           ],
-          "total": 2
+          "total": 2,
+          "similar": 0
         }
       },
       {
@@ -984,7 +1363,8 @@
           "names": [
             "Quarterly numbers"
           ],
-          "total": 1
+          "total": 1,
+          "similar": 0
         }
       },
       {
@@ -996,7 +1376,8 @@
           "names": [
             "Quarterly numbers"
           ],
-          "total": 1
+          "total": 1,
+          "similar": 0
         }
       },
       {
@@ -1009,7 +1390,8 @@
             "Refund Policy Writer",
             "Refund Desk"
           ],
-          "total": 2
+          "total": 2,
+          "similar": 0
         }
       },
       {
@@ -1021,7 +1403,8 @@
           "names": [
             "Помічник із рахунками"
           ],
-          "total": 1
+          "total": 1,
+          "similar": 0
         }
       },
       {
@@ -1031,7 +1414,8 @@
         },
         "expect": {
           "names": [],
-          "total": 0
+          "total": 0,
+          "similar": 0
         }
       },
       {
@@ -1041,7 +1425,8 @@
         },
         "expect": {
           "names": [],
-          "total": 0
+          "total": 0,
+          "similar": 0
         }
       },
       {
@@ -1056,7 +1441,8 @@
             "Alpha Translator",
             "Zeta Translator"
           ],
-          "total": 2
+          "total": 2,
+          "similar": 0
         }
       },
       {
@@ -1071,7 +1457,8 @@
           "names": [
             "Quarterly numbers"
           ],
-          "total": 1
+          "total": 1,
+          "similar": 0
         }
       },
       {
@@ -1083,7 +1470,145 @@
         },
         "expect": {
           "names": [],
-          "total": 0
+          "total": 0,
+          "similar": 0
+        }
+      },
+      {
+        "name": "similar_another_form_of_a_word",
+        "request": {
+          "query": "translation"
+        },
+        "expect": {
+          "names": [
+            "Alpha Translator",
+            "Zeta Translator"
+          ],
+          "total": 2,
+          "similar": 2
+        }
+      },
+      {
+        "name": "similar_a_compound",
+        "request": {
+          "query": "Lieferung"
+        },
+        "expect": {
+          "names": [
+            "Wareneingang"
+          ],
+          "total": 1,
+          "similar": 1
+        }
+      },
+      {
+        "name": "similar_letters_that_are_not_ascii",
+        "request": {
+          "query": "постачання"
+        },
+        "expect": {
+          "names": [
+            "Помічник із рахунками"
+          ],
+          "total": 1,
+          "similar": 1
+        }
+      },
+      {
+        "name": "similar_comes_after_the_words",
+        "request": {
+          "query": "refund payments invoicing"
+        },
+        "expect": {
+          "names": [
+            "Refund Desk",
+            "Refund Policy Writer",
+            "Invoice Checker",
+            "Quarterly numbers"
+          ],
+          "total": 4,
+          "similar": 2
+        }
+      },
+      {
+        "name": "similar_a_rare_word_weighs_more",
+        "request": {
+          "query": "lieferung translations"
+        },
+        "expect": {
+          "names": [
+            "Alpha Translator",
+            "Zeta Translator",
+            "Wareneingang"
+          ],
+          "total": 3,
+          "similar": 3
+        }
+      },
+      {
+        "name": "similar_five_letters_are_too_few",
+        "request": {
+          "query": "colleague"
+        },
+        "expect": {
+          "names": [],
+          "total": 0,
+          "similar": 0
+        }
+      },
+      {
+        "name": "similar_less_than_sixty_percent",
+        "request": {
+          "query": "constructions"
+        },
+        "expect": {
+          "names": [],
+          "total": 0,
+          "similar": 0
+        }
+      },
+      {
+        "name": "similar_keeps_the_filters",
+        "request": {
+          "query": "translation",
+          "kinds": [
+            "pipeline"
+          ]
+        },
+        "expect": {
+          "names": [],
+          "total": 0,
+          "similar": 0
+        }
+      },
+      {
+        "name": "similar_is_not_needed",
+        "request": {
+          "query": "refund translation",
+          "limit": 2
+        },
+        "expect": {
+          "names": [
+            "Refund Desk",
+            "Refund Policy Writer"
+          ],
+          "total": 2,
+          "similar": 0
+        }
+      },
+      {
+        "name": "similar_fills_the_limit",
+        "request": {
+          "query": "policy translation",
+          "limit": 2
+        },
+        "expect": {
+          "names": [
+            "Refund Policy Writer",
+            "Alpha Translator"
+          ],
+          "total": 3,
+          "similar": 1
         }
       },
       {
@@ -1096,7 +1621,8 @@
           "names": [
             "Refund Desk"
           ],
-          "total": 2
+          "total": 2,
+          "similar": 0
         }
       }
     ]

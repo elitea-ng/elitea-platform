@@ -46,7 +46,8 @@ export function governedSearchAnswer(catalogue, args) {
   const kinds = Array.isArray(args.kinds) ? args.kinds : [];
   const out = searchByWords(entriesOf(catalogue), { query: String(args.query ?? ''), kinds, tags: Array.isArray(args.tags) ? args.tags : [], limit: args.limit });
   const answer = { items: out.rows, total_matching: out.total };
-  if (kinds.includes('skill') || out.rows.length === 0) answer.note = governedSurface().search_note;
+  const notes = [escapeXml(out.note), ...(kinds.includes('skill') || out.rows.length === 0 ? [governedSurface().search_note] : [])].filter((note) => note !== '');
+  if (notes.length > 0) answer.note = notes.join(' ');
   return answer;
 }
 

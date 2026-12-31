@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -21,7 +22,26 @@ const (
 	MaxSearchTermRunes = 64
 	// maxSearchQueryRunes is the most of the query that is read at all.
 	maxSearchQueryRunes = 1024
+
+	// SimilarWordRunes: two words are similar when they begin with the same
+	// SimilarWordRunes letters or more, and with 60% or more of the shorter
+	// word. That is one rule for the forms of a word and for compounds that
+	// begin with it, in any language that writes words with spaces and with no
+	// dictionary. With five letters "colleague" and "collects" were similar.
+	SimilarWordRunes = 6
+	// similarWordsMark starts the line of a row that has only similar words, so
+	// that a loose match is not taken for a fit.
+	similarWordsMark = "Similar words only."
+
+	// ProjectNamesShown is the most names in the note of a search that found
+	// nothing, and projectNamesBytes the most bytes they take together.
+	ProjectNamesShown = 20
+	projectNamesBytes = 1000
 )
+
+// projectNameRunes are the lengths a name of the note is cut to, the longest
+// that fits projectNamesBytes first.
+var projectNameRunes = [...]int{60, 40, 25}
 
 // governedSummaryRunes are the lengths a row's line is cut to, the longest that
 // fits GovernedSearchBytes first: a short line for each of 8 items helps more
@@ -36,17 +56,29 @@ var governedSummaryRunes = [...]int{MaxCapabilitySummaryChars, 120, 80, 40, 0}
 // single ASCII letter or digit says nothing and is dropped unless the query has
 // nothing else. Any input is valid; one with no word gives no term.
 func SearchTerms(query string) []string {
-	words := strings.FieldsFunc(strings.ToLower(truncateUTF8Runes(query, maxSearchQueryRunes)), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
-	})
-	terms := distinctTerms(words, func(word string) bool { return len(word) > 1 })
+	words := queryWords(query)
+	terms := distinctTerms(words, cutWordEnding, func(word string) bool { return len(word) > 1 })
 	if len(terms) == 0 {
-		terms = distinctTerms(words, func(string) bool { return true })
+		terms = distinctTerms(words, cutWordEnding, func(string) bool { return true })
 	}
 	return terms
 }
 
-func distinctTerms(words []string, keep func(string) bool) []string {
+// SimilarWords are the whole words of a query for the second pass of the
+// search: the ones with SimilarWordRunes letters or more, each once, at most
+// MaxSearchTerms.
+func SimilarWords(query string) []string {
+	return distinctTerms(queryWords(query), func(word string) string { return word },
+		func(word string) bool { return utf8.RuneCountInString(word) >= SimilarWordRunes })
+}
+
+func queryWords(query string) []string {
+	return strings.FieldsFunc(strings.ToLower(truncateUTF8Runes(query, maxSearchQueryRunes)), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
+	})
+}
+
+func distinctTerms(words []string, cut func(string) string, keep func(string) bool) []string {
 	seen := make(map[string]struct{}, len(words))
 	terms := make([]string, 0, min(len(words), MaxSearchTerms))
 	for _, word := range words {
@@ -56,7 +88,7 @@ func distinctTerms(words []string, keep func(string) bool) []string {
 		if !keep(word) {
 			continue
 		}
-		term := cutWordEnding(truncateUTF8Runes(word, MaxSearchTermRunes))
+		term := cut(truncateUTF8Runes(word, MaxSearchTermRunes))
 		if _, ok := seen[term]; ok {
 			continue
 		}
@@ -99,6 +131,9 @@ func boundSearchRows(items []CapabilityEntry) []CapabilityEntry {
 				ID: item.ID, Kind: item.Kind, Name: item.Name,
 				Summary: truncateUTF8Runes(oneLine(item.Summary), runes), Trust: item.Trust,
 			}
+			if item.Similar {
+				rows[i].Summary = strings.TrimSpace(similarWordsMark + " " + rows[i].Summary)
+			}
 		}
 		if searchRowsBytes(rows) <= GovernedSearchBytes {
 			return rows
@@ -108,6 +143,30 @@ func boundSearchRows(items []CapabilityEntry) []CapabilityEntry {
 		rows = rows[:len(rows)-1]
 	}
 	return rows
+}
+
+// nothingFoundNote tells the model what the project has when a search found
+// nothing: a model that searched in another language than the names are written
+// in sees that. It is empty for a project with no item.
+func nothingFoundNote(items int, names []string) string {
+	if items == 0 {
+		return ""
+	}
+	var shown []string
+	for _, runes := range projectNameRunes {
+		shown = shown[:0]
+		for _, name := range names {
+			shown = append(shown, truncateUTF8Runes(oneLine(name), runes))
+		}
+		if len(strings.Join(shown, "; ")) <= projectNamesBytes {
+			break
+		}
+	}
+	for len(strings.Join(shown, "; ")) > projectNamesBytes {
+		shown = shown[:len(shown)-1]
+	}
+	return fmt.Sprintf("Nothing has these words or similar ones. If you have not done so, search with the words of the request as the person wrote them, or in the language of these names. The project has %d agents and pipelines, for example: %s",
+		items, strings.Join(shown, "; "))
 }
 
 func searchRowsBytes(rows []CapabilityEntry) int {

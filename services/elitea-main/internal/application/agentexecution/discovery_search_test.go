@@ -70,6 +70,42 @@ func TestBoundSearchRowsKeepsEightRowsInTwoKiB(t *testing.T) {
 	}
 }
 
+func TestGovernedSearchTellsWhatTheProjectHas(t *testing.T) {
+	t.Parallel()
+	names := make([]string, ProjectNamesShown)
+	for i := range names {
+		names[i] = strings.Repeat("long\nname ", 12)
+	}
+	search := func(mode chatdiscovery.Mode, out SearchCapabilitiesOutcome) SearchCapabilitiesOutcome {
+		service, err := NewOrchestratorCapabilityService(&searchBackendStub{out: &out})
+		if err != nil {
+			t.Fatal(err)
+		}
+		service.WithDiscovery(discoveryGateStub{mode: mode})
+		got, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(3), Query: "x",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	note := search(chatdiscovery.ModeGoverned, SearchCapabilitiesOutcome{ProjectItems: 500, ProjectNames: names}).Note
+	if !strings.Contains(note, "500 agents and pipelines") || strings.Contains(note, "\n") || strings.Count(note, "; ") != ProjectNamesShown-1 || len(note) > 1200 {
+		t.Errorf("note of %d bytes = %s", len(note), note)
+	}
+	if note := search(chatdiscovery.ModeGoverned, SearchCapabilitiesOutcome{}).Note; note != "" {
+		t.Errorf("a project with nothing = %s", note)
+	}
+	row := CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(1), Kind: "agent", Name: "Desk", Summary: "Reads orders.", Similar: true}
+	if got := search(chatdiscovery.ModeGoverned, SearchCapabilitiesOutcome{Items: []CapabilityEntry{row}, TotalMatching: 1}); got.Note != "" || got.Items[0].Summary != "Similar words only. Reads orders." {
+		t.Errorf("a similar row = %+v", got)
+	}
+	if got := search(chatdiscovery.ModeLegacy, SearchCapabilitiesOutcome{Items: []CapabilityEntry{row}, TotalMatching: 1}); got.Note != "" || got.Items[0].Summary != "Reads orders." {
+		t.Errorf("legacy = %+v", got)
+	}
+}
+
 func TestSearchCapabilitiesByMode(t *testing.T) {
 	t.Parallel()
 	search := func(mode chatdiscovery.Mode, kinds ...string) SearchCapabilitiesRequest {

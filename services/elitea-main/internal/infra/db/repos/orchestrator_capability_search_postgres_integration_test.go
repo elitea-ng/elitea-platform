@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 )
 
 type searchItem struct{ kind, name, description, tag string }
@@ -111,6 +112,19 @@ func TestPostgresSearchCapabilitiesByWords(t *testing.T) {
 			t.Errorf("search %q = %q, want %q", tt.query, got, tt.want)
 		}
 	}
+	// A stopped agent is not found, not listed and not among the names.
+	repo.WithSuspensionGate(fixedSuspensions{active: []safety.Suspension{agentSuspended(1, 5003, safety.SourceManual)}})
+	if got := search("translation"); !slices.Equal(got, []string{"Alpha Translator"}) {
+		t.Errorf("with a stopped agent = %q", got)
+	}
+	nothing, err := repo.SearchCapabilities(t.Context(), agentexecutionapp.SearchCapabilitiesRequest{
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Query: "nothingmatches",
+		Kinds: []string{"pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, ByWords: true,
+	})
+	if err != nil || nothing.ProjectItems != 7 || slices.Contains(nothing.ProjectNames, "Zeta Translator") || !slices.Contains(nothing.ProjectNames, "Alpha Translator") {
+		t.Errorf("nothing found = %+v, %v", nothing, err)
+	}
+	repo.suspensions = nil
 	if got := search("", func(r *agentexecutionapp.SearchCapabilitiesRequest) {
 		r.Kinds, r.Tags = []string{"agent"}, []string{" LANGUAGE "}
 	}); !slices.Equal(got, []string{"Alpha Translator", "Zeta Translator"}) {
@@ -132,8 +146,10 @@ INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_i
 INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (1, 1, '00000000-0000-0000-0000-000000000011', 'no_access');`)); err != nil {
 		t.Fatal(err)
 	}
-	if got := search("translator"); len(got) != 0 {
-		t.Errorf("a hidden and a system item were found: %q", got)
+	for _, query := range []string{"translator", "translation"} { // the first and the second pass
+		if got := search(query); len(got) != 0 {
+			t.Errorf("a hidden and a system item were found by %q: %q", query, got)
+		}
 	}
 	actor = 12
 	if got := search("translator"); !slices.Equal(got, []string{"Alpha Translator"}) {

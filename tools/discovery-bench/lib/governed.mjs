@@ -40,6 +40,12 @@ const MAX_DESCRIPTION_CHARS = 1500;
 const MAX_NAME_CHARS = 80;
 const MAX_SPEC_BYTES = 6 * 1024;
 const MAX_SEARCHED_DESCRIPTION = 8000;
+/** Two words are similar when they begin with the same 6 letters or more, and with 60 % or more of the shorter word. */
+export const SIMILAR_LETTERS = 6;
+export const SIMILAR_MARK = 'Similar words only.';
+const SAMPLE_NAMES = 20;
+const SAMPLE_BYTES = 1000;
+const SAMPLE_CUTS = [60, 40, 25];
 const SUMMARY_CUTS = [160, 120, 80, 40, 0];
 /** The default limits of an installation (chatdiscovery.DefaultLimits). */
 export const LIMITS = { searches: 4, describes: 6, launches: 3 };
@@ -173,6 +179,20 @@ export function searchTerms(query) {
   return long.length > 0 ? long : distinct(all);
 }
 
+/** SimilarWords of Main: the whole words of a query that are long enough for the second pass, each once, at most 16. */
+export function similarWords(query) {
+  return [...new Set(words(cut(query, MAX_QUERY_CHARS)).map((word) => cut(word, MAX_TERM_CHARS)).filter((word) => Array.from(word).length >= SIMILAR_LETTERS))].slice(0, MAX_TERMS);
+}
+
+/** Whether two words are similar: forms of a word and compounds that begin with it, in any language that writes words with spaces. */
+export function isSimilar(a, b) {
+  const [x, y] = [Array.from(a), Array.from(b)];
+  const need = Math.max(SIMILAR_LETTERS, Math.ceil((Math.min(x.length, y.length) * 3) / 5));
+  if (x.length < need || y.length < need) return false;
+  for (let i = 0; i < need; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+
 const indexed = new WeakMap();
 /** The words of an entry by field. PostgreSQL reads them with its `simple` parser after ASCII punctuation became spaces. */
 function wordsOf(entry) {
@@ -193,6 +213,29 @@ function placeOf(entry, term, inside) {
   return starts(has.text) ? 1 : 0;
 }
 
+/** The same for a whole word and its similar words. */
+function similarPlaceOf(entry, word) {
+  const has = wordsOf(entry);
+  const start = cut(word, SIMILAR_LETTERS);
+  const like = (list) => list.some((other) => other.startsWith(start) && isSimilar(word, other));
+  if (like(has.name)) return 4;
+  if (like(has.tags)) return 2;
+  return like(has.text) ? 1 : 0;
+}
+
+/** The items a pass finds, best first: the place of each word by how rare the word is among the items. */
+function rank(wanted, asked, place) {
+  const scores = new Map();
+  for (const word of asked) {
+    const hits = wanted.map((entry) => [entry, place(entry, word)]).filter(([, at]) => at > 0);
+    const weight = Math.log(1 + wanted.length / hits.length);
+    for (const [entry, at] of hits) scores.set(entry, (scores.get(entry) ?? 0) + at * weight);
+  }
+  return [...scores].sort(([a, x], [b, y]) => y - x || byName(a, b)).map(([entry]) => entry);
+}
+
+const byName = (a, b) => byBytes(a.name, b.name) || byBytes(a.kind, b.kind) || byBytes(summaryOf(a), summaryOf(b));
+
 const rowOf = (row) => ({
   id: row.id,
   kind: escapeXml(row.kind),
@@ -203,12 +246,16 @@ const rowOf = (row) => ({
 
 /** boundSearchRows of Main, in the form the worker shows: at most 8 rows and 2 KiB; lines are shortened before rows are dropped. */
 export function shortRows(entries) {
-  const items = entries.slice(0, MAX_SEARCH_ROWS).map(normalizeEntry);
+  const items = entries.slice(0, MAX_SEARCH_ROWS).map((entry) => ({ ...normalizeEntry(entry), similar: entry.similar === true }));
+  const lineOf = (item, chars) => {
+    const line = cut(oneLine(item.summary), chars);
+    return item.similar ? `${SIMILAR_MARK} ${line}`.trim() : line;
+  };
   // Main counts the line break after the JSON document too.
   const size = (rows) => Buffer.byteLength(JSON.stringify(rows)) + 1;
   let rows = [];
   for (const chars of SUMMARY_CUTS) {
-    rows = items.map((item) => rowOf({ ...item, summary: cut(oneLine(item.summary), chars) }));
+    rows = items.map((item) => rowOf({ ...item, summary: lineOf(item, chars) }));
     if (size(rows) <= MAX_SEARCH_BYTES) return rows;
   }
   while (rows.length > 0 && size(rows) > MAX_SEARCH_BYTES) rows = rows.slice(0, -1);
@@ -216,30 +263,53 @@ export function shortRows(entries) {
 }
 
 /**
- * searchByWordsSQL of Main: any word of the query may match, a rare word counts
- * more. Answers the ranked entries (before they are cut to rows) and the total.
+ * The governed search of Main. The first pass (searchByWordsSQL) finds the items
+ * with any word of the query, or a word that begins with it; a rare word counts
+ * more. When it fills fewer rows than asked, a second pass (similarWordsSQL) adds
+ * items with a similar word, always after the first ones and marked. Answers the
+ * ranked entries (before they are cut to rows) and the total.
  */
 export function rankByWords(entries, { query = '', kinds = [], tags = [], limit = MAX_SEARCH_ROWS } = {}) {
   const wantedKinds = new Set(searchableKinds(kinds).filter((kind) => kind !== 'toolkit'));
   const wantedTags = tags.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== '');
   const wanted = entries.filter((e) => wantedKinds.has(e.kind) && wantedTags.every((tag) => (e.tags ?? []).some((has) => has.trim().toLowerCase() === tag)));
-  const scores = new Map(query.trim() === '' ? wanted.map((entry) => [entry, 0]) : []);
-  for (const term of query.trim() === '' ? [] : searchTerms(query)) {
-    const { length } = Array.from(term);
-    const inside = length > 2 || Buffer.byteLength(term) > length;
-    const hits = wanted.map((entry) => [entry, placeOf(entry, term, inside)]).filter(([, place]) => place > 0);
-    const weight = Math.log(1 + wanted.length / hits.length);
-    for (const [entry, place] of hits) scores.set(entry, (scores.get(entry) ?? 0) + place * weight);
-  }
-  const ranked = [...scores].sort(([a, x], [b, y]) => y - x || byBytes(a.name, b.name) || byBytes(a.kind, b.kind) || byBytes(summaryOf(a), summaryOf(b)));
   const max = !Number.isInteger(limit) || limit <= 0 || limit > MAX_SEARCH_ROWS ? MAX_SEARCH_ROWS : limit;
-  return { entries: ranked.slice(0, max).map(([entry]) => entry), total: ranked.length };
+  if (query.trim() === '') return { entries: [...wanted].sort(byName).slice(0, max), total: wanted.length };
+  const first = rank(wanted, searchTerms(query), (entry, term) => {
+    const { length } = Array.from(term);
+    return placeOf(entry, term, length > 2 || Buffer.byteLength(term) > length);
+  });
+  if (first.length >= max) return { entries: first.slice(0, max), total: first.length };
+  const found = new Set(first);
+  const second = rank(wanted, similarWords(query), similarPlaceOf).filter((entry) => !found.has(entry));
+  return { entries: [...first, ...second.map((entry) => ({ ...entry, similar: true }))].slice(0, max), total: first.length + second.length };
 }
 
-/** One governed search: the rows as the model reads them and the number of matches. */
+/** projectNamesSQL of Main: how many agents and pipelines there are, and at most 20 names spread evenly over the names in order. */
+export function sampleNames(entries) {
+  const all = entries.filter((e) => e.kind === 'agent' || e.kind === 'pipeline').sort(byName);
+  const bucket = (n) => Math.floor((n * SAMPLE_NAMES) / all.length);
+  return { total: all.length, names: all.filter((_, n) => all.length <= SAMPLE_NAMES || n === 0 || bucket(n) !== bucket(n - 1)).map((e) => e.name) };
+}
+
+/** nothingFoundNote of Main: what a search says that found nothing in a project with items, or ''. */
+export function nothingFoundNote({ total, names }) {
+  if (total === 0) return '';
+  let shown = [];
+  for (const chars of SAMPLE_CUTS) {
+    shown = names.map((name) => cut(oneLine(name), chars));
+    if (Buffer.byteLength(shown.join('; ')) <= SAMPLE_BYTES) break;
+  }
+  while (Buffer.byteLength(shown.join('; ')) > SAMPLE_BYTES) shown.pop();
+  return `Nothing has these words or similar ones. If you have not done so, search with the words of the request as the person wrote them, or in the language of these names. The project has ${total} agents and pipelines, for example: ${shown.join('; ')}`;
+}
+
+const asksForItems = (kinds = []) => searchableKinds(kinds).some((kind) => kind !== 'toolkit');
+
+/** One governed search: the rows as the model reads them, the number of matches, and Main's note when there is none. */
 export function searchByWords(entries, request) {
   const { entries: found, total } = rankByWords(entries, request);
-  return { rows: shortRows(found), total };
+  return { rows: shortRows(found), total, note: total === 0 && (request.query ?? '').trim() !== '' && asksForItems(request.kinds) ? nothingFoundNote(sampleNames(entries)) : '' };
 }
 
 // ----------------------------------------------------------- the answers

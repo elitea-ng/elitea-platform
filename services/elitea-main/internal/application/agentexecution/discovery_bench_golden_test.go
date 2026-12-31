@@ -35,13 +35,22 @@ func TestGovernedListMatchesBenchGolden(t *testing.T) {
 			}
 		}
 		Terms []struct {
-			Query string
-			Terms []string
+			Query        string
+			Terms, Whole []string
 		}
 		Rows []struct {
 			Name    string
-			Entries []CapabilityEntry
-			Expect  []governedSearchRow
+			Entries []struct {
+				CapabilityEntry
+				Similar bool
+			}
+			Expect []governedSearchRow
+		}
+		Notes []struct {
+			Name  string
+			Items int
+			Names []string
+			Note  string
 		}
 		Specs []struct {
 			Name, Description string
@@ -57,7 +66,7 @@ func TestGovernedListMatchesBenchGolden(t *testing.T) {
 	if golden.MaxListBytes != CapabilityListBytes {
 		t.Errorf("the list may take %d bytes, the bench golden file has %d", CapabilityListBytes, golden.MaxListBytes)
 	}
-	if len(golden.Lists) == 0 || len(golden.Terms) == 0 || len(golden.Rows) == 0 || len(golden.Specs) == 0 {
+	if len(golden.Lists) == 0 || len(golden.Terms) == 0 || len(golden.Rows) == 0 || len(golden.Notes) == 0 || len(golden.Specs) == 0 {
 		t.Fatal("the bench golden file holds no case")
 	}
 	for _, c := range golden.Lists {
@@ -89,13 +98,18 @@ func TestGovernedListMatchesBenchGolden(t *testing.T) {
 		if got := SearchTerms(c.Query); !slices.Equal(got, c.Terms) {
 			t.Errorf("SearchTerms(%q) = %q, the bench golden file has %q", c.Query, got, c.Terms)
 		}
+		if got := SimilarWords(c.Query); !slices.Equal(got, c.Whole) {
+			t.Errorf("SimilarWords(%q) = %q, the bench golden file has %q", c.Query, got, c.Whole)
+		}
 	}
 	for _, c := range golden.Rows {
-		for i := range c.Entries {
-			c.Entries[i] = normalizeCapabilityEntry(c.Entries[i])
+		entries := make([]CapabilityEntry, 0, len(c.Entries))
+		for _, entry := range c.Entries {
+			entry.CapabilityEntry.Similar = entry.Similar
+			entries = append(entries, normalizeCapabilityEntry(entry.CapabilityEntry))
 		}
 		var got []governedSearchRow
-		for _, row := range boundSearchRows(c.Entries) {
+		for _, row := range boundSearchRows(entries) {
 			shown := governedSearchRow{ID: row.ID.String(), Kind: row.Kind, Name: escapeCapabilityText(row.Name), Summary: escapeCapabilityText(row.Summary)}
 			if row.Trust == "untrusted" {
 				shown.Trust = row.Trust
@@ -104,6 +118,11 @@ func TestGovernedListMatchesBenchGolden(t *testing.T) {
 		}
 		if !slices.Equal(got, c.Expect) {
 			t.Errorf("%s: the rows differ from the bench golden file: %+v", c.Name, got)
+		}
+	}
+	for _, c := range golden.Notes {
+		if got := nothingFoundNote(c.Items, c.Names); got != c.Note {
+			t.Errorf("%s: the note differs from the bench golden file: %s", c.Name, got)
 		}
 	}
 	for _, c := range golden.Specs {

@@ -108,6 +108,31 @@ func (r *OrchestratorCapabilitiesRepository) withoutSuspended(
 	return kept, nil
 }
 
+// stoppedApplications is withoutSuspended for a statement: whether the whole
+// project is stopped, or else the ids of its stopped agents and pipelines.
+func (r *OrchestratorCapabilitiesRepository) stoppedApplications(
+	ctx context.Context, projectID objectids.ProjectID,
+) (all bool, ids []string, err error) {
+	ids = []string{}
+	if r.suspensions == nil {
+		return false, ids, nil
+	}
+	active, err := r.suspensions.Active(ctx)
+	if err != nil {
+		return false, nil, fmt.Errorf("read the suspensions for the capability search: %w", err)
+	}
+	if safety.CheckSnapshot(active, safety.Subject{ProjectID: projectID}) != nil {
+		return true, ids, nil
+	}
+	for _, suspension := range active {
+		id := suspension.Target.ApplicationID
+		if id.Valid() && safety.CheckSnapshot(active, safety.Subject{ProjectID: projectID, ApplicationID: id}) != nil {
+			ids = append(ids, id.String())
+		}
+	}
+	return false, ids, nil
+}
+
 // describeSuspended is the uniform "not found" of a describe of a stopped
 // agent or pipeline.
 func (r *OrchestratorCapabilitiesRepository) describeSuspended(

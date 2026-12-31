@@ -919,12 +919,17 @@ impl Tool for SearchCapabilitiesTool {
             "items": items,
             "total_matching": resp.total_matching,
         });
+        let mut note = escape_xml_text(&resp.note);
         // An empty answer here says nothing about skills (#4067): the model
         // read it as "no such skill" and told the person so.
-        if (asks_for_skills || resp.items.is_empty())
-            && let Some(object) = answer.as_object_mut()
-        {
-            object.insert("note".to_owned(), Value::from(SKILLS_ELSEWHERE_NOTE));
+        if asks_for_skills || resp.items.is_empty() {
+            if !note.is_empty() {
+                note.push(' ');
+            }
+            note.push_str(SKILLS_ELSEWHERE_NOTE);
+        }
+        if !note.is_empty() {
+            answer["note"] = Value::from(note);
         }
         Ok(answer)
     }

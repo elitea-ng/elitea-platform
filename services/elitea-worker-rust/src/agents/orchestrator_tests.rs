@@ -4101,6 +4101,36 @@ async fn bench_refusals(config: &OrchestratorConfig, launches: u32) -> Value {
     Value::Object(refusals)
 }
 
+/// What the project has is Main's to say when nothing was found: its note comes
+/// first, escaped because it holds names, and the one about skills stays.
+#[tokio::test]
+async fn a_search_that_finds_nothing_shows_the_note_of_main() {
+    let config =
+        OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+            .expect("valid list");
+    let toolset = listed_orchestrator_toolset(
+        skill_answer_runtime(
+            FakeInternalTools::new("elmrt_tok")
+                .with_search_note("The project has 1 agents and pipelines, for example: <Desk>"),
+        ),
+        config.capability_list.as_ref(),
+    );
+    let answer = tool_named(&toolset, "search_capabilities")
+        .await
+        .execute(
+            Arc::new(SimpleToolContext::new("search-note")),
+            json!({"query": "x"}),
+        )
+        .await
+        .expect("search");
+    assert_eq!(
+        answer["note"],
+        json!(format!(
+            "The project has 1 agents and pipelines, for example: &lt;Desk&gt; {SKILLS_ELSEWHERE_NOTE}"
+        ))
+    );
+}
+
 /// The rows the model reads for the rows Main answers.
 async fn bench_rows(config: &OrchestratorConfig, entries: &Value) -> Value {
     let text = |entry: &Value, key: &str| entry[key].as_str().expect(key).to_owned();

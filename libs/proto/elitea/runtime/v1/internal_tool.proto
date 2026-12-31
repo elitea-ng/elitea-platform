@@ -233,6 +233,10 @@ message CapabilityIndexEntryV1 {
 message SearchCapabilitiesResponseV1 {
   repeated CapabilityIndexEntryV1 items = 1;
   uint32 total_matching = 2;
+  // A sentence of elitea-main for the model, for example what the project has
+  // when nothing was found (ADR-0080). It can hold names, so the worker escapes
+  // it. Empty in the mode `legacy`; a worker that does not know it leaves it out.
+  string note = 16;
   reserved 3 to 15;
 }
 

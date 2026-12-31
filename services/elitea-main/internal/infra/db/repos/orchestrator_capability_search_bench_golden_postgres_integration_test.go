@@ -2,6 +2,7 @@ package repos
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"testing"
@@ -25,6 +26,12 @@ func TestPostgresGovernedSearchMatchesBenchGolden(t *testing.T) {
 				Kind, Name, Summary string
 				Tags                []string
 			}
+			// Sample is the names a search shows that found nothing, with
+			// Generated more agents in the project.
+			Sample struct {
+				Generated, Total int
+				Names            []string
+			}
 			Cases []struct {
 				Name    string
 				Request struct {
@@ -35,6 +42,8 @@ func TestPostgresGovernedSearchMatchesBenchGolden(t *testing.T) {
 				Expect struct {
 					Names []string
 					Total uint32
+					// Similar is how many of the names are from the second pass.
+					Similar int
 				}
 			}
 		}
@@ -71,6 +80,7 @@ func TestPostgresGovernedSearchMatchesBenchGolden(t *testing.T) {
 		}
 		names := []string{}
 		var total uint32
+		similar := 0
 		if len(kinds) > 0 {
 			out, err := repo.SearchCapabilities(t.Context(), agentexecutionapp.SearchCapabilitiesRequest{
 				ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Query: c.Request.Query,
@@ -81,11 +91,31 @@ func TestPostgresGovernedSearchMatchesBenchGolden(t *testing.T) {
 			}
 			for _, item := range out.Items {
 				names = append(names, item.Name)
+				if item.Similar {
+					similar++
+				} else if similar > 0 {
+					t.Errorf("%s: %q has the words and is behind an item with similar words", c.Name, item.Name)
+				}
 			}
 			total = out.TotalMatching
 		}
-		if total != c.Expect.Total || !slices.Equal(names, c.Expect.Names) {
-			t.Errorf("%s: the search differs from the bench golden file: total=%d %q, want %d %q", c.Name, total, names, c.Expect.Total, c.Expect.Names)
+		if total != c.Expect.Total || similar != c.Expect.Similar || !slices.Equal(names, c.Expect.Names) {
+			t.Errorf("%s: the search differs from the bench golden file: total=%d similar=%d %q, want %d %d %q", c.Name, total, similar, names, c.Expect.Total, c.Expect.Similar, c.Expect.Names)
 		}
+	}
+	generated := make([]searchItem, golden.Search.Sample.Generated)
+	for i := range generated {
+		generated[i] = searchItem{kind: "agent", name: fmt.Sprintf("Agent %03d", i+1)}
+	}
+	seedSearchItems(t, pool, 6000, generated)
+	out, err := repo.SearchCapabilities(t.Context(), agentexecutionapp.SearchCapabilitiesRequest{
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Query: "nothingmatches",
+		Kinds: []string{"agent", "pipeline"}, Limit: agentexecutionapp.GovernedSearchRows, ByWords: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.ProjectItems != golden.Search.Sample.Total || !slices.Equal(out.ProjectNames, golden.Search.Sample.Names) {
+		t.Errorf("the names differ from the bench golden file: %d %q, want %d %q", out.ProjectItems, out.ProjectNames, golden.Search.Sample.Total, golden.Search.Sample.Names)
 	}
 }

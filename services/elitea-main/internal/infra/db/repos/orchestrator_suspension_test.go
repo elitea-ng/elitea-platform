@@ -125,6 +125,30 @@ func TestCapabilityListLeavesOutSuspendedAgentsAndPipelines(t *testing.T) {
 	}
 }
 
+func TestSearchByWordsKnowsTheStoppedApplications(t *testing.T) {
+	t.Parallel()
+	project := objectids.ProjectIDFromTestNumber(1)
+	for name, tt := range map[string]struct {
+		gate fixedSuspensions
+		all  bool
+		ids  int
+	}{
+		"nothing stopped":       {},
+		"one agent":             {gate: fixedSuspensions{active: []safety.Suspension{agentSuspended(1, 50, safety.SourceManual), agentSuspended(2, 51, safety.SourceManual)}}, ids: 1},
+		"the project":           {gate: fixedSuspensions{active: []safety.Suspension{{Target: safety.Target{Scope: safety.ScopeProject, ProjectID: project}}}}, all: true},
+		"the platform":          {gate: fixedSuspensions{active: []safety.Suspension{{Target: safety.Target{Scope: safety.ScopePlatform}}}}, all: true},
+		"another project":       {gate: fixedSuspensions{active: []safety.Suspension{{Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(2)}}}}},
+		"a type of toolkit":     {gate: fixedSuspensions{active: []safety.Suspension{{Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "jira"}}}}},
+		"state cannot be read ": {gate: fixedSuspensions{err: safety.ErrStateUnavailable}},
+	} {
+		repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(tt.gate)
+		all, ids, err := repo.stoppedApplications(t.Context(), project)
+		if !errors.Is(err, tt.gate.err) || all != tt.all || len(ids) != tt.ids {
+			t.Errorf("%s: all=%v ids=%q err=%v", name, all, ids, err)
+		}
+	}
+}
+
 func TestCapabilityListIsRefusedWhenTheStateCannotBeRead(t *testing.T) {
 	t.Parallel()
 	repo := (&OrchestratorCapabilitiesRepository{}).WithSuspensionGate(fixedSuspensions{err: safety.ErrStateUnavailable})

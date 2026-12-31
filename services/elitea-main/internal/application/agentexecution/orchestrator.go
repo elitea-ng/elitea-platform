@@ -54,6 +54,9 @@ type CapabilityEntry struct {
 	Tags      []string           `json:"tags,omitempty"`
 	Summary   string             `json:"summary,omitempty"`
 	Trust     string             `json:"trust"`
+	// Similar marks a row of a search by words that has only similar words.
+	// The mark reaches the model in the summary (boundSearchRows).
+	Similar bool `json:"-"`
 }
 
 // CapabilityIndex is the frozen Stage 1 index attached to OrchestratorConfigV1.
@@ -294,6 +297,13 @@ type SearchCapabilitiesRequest struct {
 type SearchCapabilitiesOutcome struct {
 	Items         []CapabilityEntry
 	TotalMatching uint32
+	// ProjectItems and ProjectNames are what the project has, when a search by
+	// words found nothing: the number of visible agents and pipelines and some
+	// of their names. The service makes Note of them.
+	ProjectItems int
+	ProjectNames []string
+	// Note is a sentence for the model beside the rows.
+	Note string
 }
 
 // DescribeCapabilityRequest asks for Stage 2 invocation metadata of one capability.
@@ -462,6 +472,7 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	}
 	if req.ByWords {
 		out.Items = boundSearchRows(out.Items)
+		out.Note = nothingFoundNote(out.ProjectItems, out.ProjectNames)
 	}
 	return out, nil
 }
@@ -711,6 +722,7 @@ func normalizeCapabilityEntry(entry CapabilityEntry) CapabilityEntry {
 		Tags:      tags,
 		Summary:   truncateUTF8Runes(strings.TrimSpace(entry.Summary), MaxCapabilitySummaryChars),
 		Trust:     normalizeTrustState(entry.Trust),
+		Similar:   entry.Similar,
 	}
 }
 

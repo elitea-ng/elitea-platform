@@ -27,7 +27,7 @@ import { MAX_ERROR_SHARE, buildResult, formatValue, gate, renderReport } from '.
 import { pairedMeasures, parallelism, pending, runPool } from './lib/run.mjs';
 import { generator, guid, seedOf } from './lib/rng.mjs';
 import { judge, scoreRun } from './lib/score.mjs';
-import { asksQuestion, runJob, runTool, searchAnswer } from './lib/sim.mjs';
+import { asksQuestion, governedSearchAnswer, runJob, runTool, searchAnswer } from './lib/sim.mjs';
 import { ANCHOR_TOPICS, DOMAINS, LANGUAGES, TASKS, topicsOf } from './lib/topics.mjs';
 import { bootstrap, percentile, share, wilson } from './lib/stats.mjs';
 import { openRun, readJobs } from './lib/store.mjs';
@@ -582,6 +582,19 @@ test('governed: a turn searches by words, reads short rows, and a call over its 
   const u = await runJob({ chat: again.chat, catalogue, request: 'Refund', reply: 'Order 7.', ...GOVERNED });
   assert.equal(u.questions, 1);
   assert.deepEqual(again.seen.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content.includes('Limit reached')), [false, false, false, false, true, false]);
+});
+
+test('governed: a search that finds nothing says what the project has, and a loose match is marked', () => {
+  const catalogue = catalogueMain();
+  const ask = (args) => governedSearchAnswer(catalogue, args);
+  const none = ask({ query: 'zzzzzz' });
+  assert.deepEqual(none.items, []);
+  assert.ok(none.note.includes(`has ${entriesOf(catalogue).length} agents and pipelines`) && none.note.endsWith(governedSurface().search_note));
+  assert.ok(Buffer.byteLength(none.note) - governedSurface().search_note.length <= 1300);
+  assert.equal(ask({ query: 'zzzzzz', kinds: ['skill'] }).note, governedSurface().search_note);
+  const loose = ask({ query: 'Lieferung' });
+  assert.ok(loose.items.length > 0 && loose.items.every((row) => row.summary.startsWith('Similar words only.')));
+  assert.ok(ask({ query: 'refund' }).items.every((row) => !(row.summary ?? '').startsWith('Similar')));
 });
 
 test('governed: a tool that the list did not need is not sent and not answered, and a project with nothing to start is a plain chat', async () => {

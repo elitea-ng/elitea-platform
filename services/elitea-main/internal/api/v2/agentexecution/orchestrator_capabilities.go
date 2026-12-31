@@ -267,10 +267,14 @@ func (h *orchestratorCapabilitiesHandler) Search(writer http.ResponseWriter, req
 		writeCapabilityError(writer, request, err)
 		return
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{
+	answer := map[string]any{
 		"items":          out.Items,
 		"total_matching": out.TotalMatching,
-	})
+	}
+	if out.Note != "" {
+		answer["note"] = out.Note
+	}
+	writeJSON(writer, http.StatusOK, answer)
 }
 
 func (h *orchestratorCapabilitiesHandler) Describe(writer http.ResponseWriter, request *http.Request) {

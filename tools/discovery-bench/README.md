@@ -109,7 +109,10 @@ and goes into the report. `legacy` is the default. With `governed` a run has:
   of the list and found by search;
 - only the tools that the form of the list needs, and no list, no preamble and
   no tool at all in a project with no agent and no pipeline;
-- the search by words, with at most 8 short rows, and the short description;
+- the search by words, with at most 8 short rows, and the short description.
+  When the words fill fewer rows, items with similar words follow, marked as
+  such; when nothing is found, the answer says how many items there are and
+  gives some of their names;
 - the default limits of a turn (4 searches, 6 descriptions, 3 starts). A reply
   of the simulated person begins a new turn. The limits per conversation, of
   tokens and of cost are not simulated.
