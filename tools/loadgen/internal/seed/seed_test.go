@@ -439,3 +439,16 @@ func TestManifestJSONHoldsNoBaseURL(t *testing.T) {
 		t.Fatal("the manifest names the installation's address; the profile takes the target from a variable")
 	}
 }
+
+func TestANameUnderLocalhostIsTheLoopbackAddress(t *testing.T) {
+	f := newFake(t)
+	port := f.host()[strings.LastIndex(f.host(), ":")+1:]
+	c, err := newClient("http://idp.localhost:"+port, noSleep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info map[string]any
+	if err := c.do(context.Background(), http.MethodGet, "/auth/info", nil, &info); err != nil {
+		t.Fatalf("idp.localhost did not reach the loopback server: %v", err)
+	}
+}

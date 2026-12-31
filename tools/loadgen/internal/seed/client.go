@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -14,6 +15,25 @@ import (
 	"strings"
 	"time"
 )
+
+// transport is shared by every client of a run, so the connections are reused
+// across thousands of users. A name under `.localhost` is the loopback address
+// (RFC 6761): the test identity provider of a local stack is reached as
+// `oidc.localhost`, which a browser resolves itself and a Go program may not.
+var transport = func() *http.Transport {
+	dialer := &net.Dialer{Timeout: 30 * time.Second}
+	return &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if host, port, err := net.SplitHostPort(addr); err == nil && (host == "localhost" || strings.HasSuffix(host, ".localhost")) {
+				addr = net.JoinHostPort("127.0.0.1", port)
+			}
+			return dialer.DialContext(ctx, network, addr)
+		},
+		MaxIdleConns:        256,
+		MaxIdleConnsPerHost: 64,
+		IdleConnTimeout:     60 * time.Second,
+	}
+}()
 
 // client is one principal talking to the installation: its own cookie jar (a
 // browser sign-in) or a bearer token. Every error it returns names the method,
@@ -36,7 +56,7 @@ func newClient(base string, sleep func(time.Duration)) (*client, error) {
 	}
 	return &client{
 		base:  base,
-		hc:    &http.Client{Jar: jar, Timeout: 60 * time.Second},
+		hc:    &http.Client{Jar: jar, Timeout: 60 * time.Second, Transport: transport},
 		sleep: sleep,
 	}, nil
 }
@@ -46,7 +66,7 @@ func newClient(base string, sleep func(time.Duration)) (*client, error) {
 func (c *client) withBearer(token string) *client {
 	return &client{
 		base:   c.base,
-		hc:     &http.Client{Timeout: 60 * time.Second},
+		hc:     &http.Client{Timeout: 60 * time.Second, Transport: transport},
 		bearer: token,
 		sleep:  c.sleep,
 	}
