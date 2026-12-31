@@ -477,6 +477,22 @@ expect_refusal "a zero-padded LLM_BUDGET_EXPECTED_REPLICAS (007)" "llmGateway.en
   --set-string llmGateway.env.LLM_BUDGET_EXPECTED_REPLICAS=007
 check default "LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD renders its 0.10 default" \
   "env('elitea-llm-gateway','elitea-llm-gateway','LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD') == '0.10'"
+# A configured degraded cap whose per-replica share cannot cover one
+# reservation (ADR-0075, issue 4850): 1 USD / 20 replicas = 0.05 USD < 0.10 USD.
+# The refusal names both numbers; the boundary (2 USD / 20 = 0.10) renders; the
+# default cap of 0 ("10 % of the hard limit") is not judged here.
+expect_refusal "a degraded cap of 1 USD over 20 replicas against a 0.10 USD reservation: the share" "each replica admits 0.0500 USD" \
+  --set llmGateway.autoscaling.maxReplicas=20 --set-string llmGateway.env.LLM_BUDGET_NATS_DEGRADED_CAP_USD=1
+expect_refusal "the same: the reservation" "below the 0.10 USD that LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD reserves" \
+  --set llmGateway.autoscaling.maxReplicas=20 --set-string llmGateway.env.LLM_BUDGET_NATS_DEGRADED_CAP_USD=1
+expect_refusal "the same: the cap that would do" "Raise the cap to at least 2.0000 USD" \
+  --set llmGateway.autoscaling.maxReplicas=20 --set-string llmGateway.env.LLM_BUDGET_NATS_DEGRADED_CAP_USD=1
+expect_render "a degraded cap of 2 USD over 20 replicas: the share equals the reservation" gw-share-equal \
+  --set llmGateway.autoscaling.maxReplicas=20 --set-string llmGateway.env.LLM_BUDGET_NATS_DEGRADED_CAP_USD=2
+expect_render "twenty replicas and the default cap of 0" gw-share-default \
+  --set llmGateway.autoscaling.maxReplicas=20
+expect_refusal "a larger reservation than the share" "below the 0.50 USD that LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD reserves" \
+  --set-string llmGateway.env.LLM_BUDGET_NATS_DEGRADED_CAP_USD=1 --set-string llmGateway.env.LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD=0.50
 expect_refusal "the removed preStop.command" "llmGateway.preStop.command was removed" \
   --set 'llmGateway.preStop.command[0]=sleep'
 

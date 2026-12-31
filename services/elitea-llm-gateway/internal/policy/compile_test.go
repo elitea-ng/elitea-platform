@@ -149,6 +149,9 @@ func TestBudgetValidation(t *testing.T) {
 		wantReject string
 	}{
 		{"bad period", map[string]any{"budget": map[string]any{"period": "fortnightly", "limit_usd": 1.0}}, "budget.period"},
+		{"daily period", map[string]any{"budget": map[string]any{"period": "daily", "limit_usd": 1.0}}, "budget.period"},
+		{"weekly period", map[string]any{"budget": map[string]any{"period": "weekly", "limit_usd": 1.0}}, "budget.period"},
+		{"yearly period", map[string]any{"budget": map[string]any{"period": "yearly", "limit_usd": 1.0}}, "budget.period"},
 		{"negative limit", map[string]any{"budget": map[string]any{"limit_usd": -1.0}}, "must not be negative"},
 		{"soft alert out of range", map[string]any{"budget": map[string]any{"limit_usd": 1.0, "soft_alert_pct": 101.0}}, "between 1 and 100"},
 		{"bad fail mode", map[string]any{"budget": map[string]any{"limit_usd": 1.0, "nats_fail_mode": "fail_sideways"}}, "nats_fail_mode"},
@@ -163,6 +166,23 @@ func TestBudgetValidation(t *testing.T) {
 				t.Errorf("reason %q does not mention %q", snap.Rejected[0].Reason, tc.wantReject)
 			}
 		})
+	}
+}
+
+// TestBudgetPeriodMonthlyAndEmptyAreAccepted: the gateway counts the calendar
+// month, so "monthly" and an absent period are the two accepted forms.
+func TestBudgetPeriodMonthlyAndEmptyAreAccepted(t *testing.T) {
+	t.Parallel()
+
+	for name, budget := range map[string]map[string]any{
+		"monthly": {"period": "monthly", "limit_usd": 1.0},
+		"empty":   {"period": "", "limit_usd": 1.0},
+		"absent":  {"limit_usd": 1.0},
+	} {
+		snap := Compile([]Row{row("1", TypeBudget, "b", map[string]any{"budget": budget})}, testNow)
+		if len(snap.Rejected) != 0 {
+			t.Errorf("%s: rejected %+v", name, snap.Rejected)
+		}
 	}
 }
 

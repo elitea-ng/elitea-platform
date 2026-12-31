@@ -67,6 +67,27 @@
 {{- $expected = $n }}
 {{- end }}
 {{- $env = merge (dict "LLM_BUDGET_EXPECTED_REPLICAS" (toString $expected)) (omit $env "LLM_BUDGET_EXPECTED_REPLICAS") }}
+{{- /*
+  A degraded-mode share below one reservation (ADR-0075, issue 4850). While NATS
+  is down each replica admits floor(cap / LLM_BUDGET_EXPECTED_REPLICAS) of the
+  fleet-wide cap LLM_BUDGET_NATS_DEGRADED_CAP_USD, and one admitted request
+  reserves LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD of that share. A share
+  smaller than the reservation admits nothing: every call would be refused
+  while NATS is down. The reservation is never cut to the share (that would
+  admit past the cap), so the chart refuses the values instead. Same integer
+  nano-USD arithmetic as the gateway (main.go buildGovernance). A cap of 0 is
+  "10 % of the project's hard limit", which is not known here.
+*/ -}}
+{{- $capText := get $env "LLM_BUDGET_NATS_DEGRADED_CAP_USD" | toString | trim }}
+{{- if and $capText (ne $capText "0") }}
+{{- $capNano := int64 (round (mulf (float64 $capText) 1000000000.0) 0) }}
+{{- $resText := get $env "LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD" | toString | trim | default "0.10" }}
+{{- $resNano := int64 (round (mulf (float64 $resText) 1000000000.0) 0) }}
+{{- if le $resNano 0 }}{{- $resNano = 100000000 }}{{- $resText = "0.10" }}{{- end }}
+{{- if and (gt $capNano 0) (lt (div $capNano $expected) $resNano) }}
+{{- fail (printf "llmGateway.env.LLM_BUDGET_NATS_DEGRADED_CAP_USD is %s USD and the gateway can run %d replicas, so each replica admits %s USD while NATS is down, which is below the %s USD that LLM_BUDGET_NATS_DEGRADED_RESERVATION_USD reserves for one request: every call would be refused during an outage. Raise the cap to at least %s USD (reservation x replicas), lower the replica ceiling, or lower the reservation. The reservation is never cut to the share." $capText $expected (printf "%.4f" (divf (float64 (div $capNano $expected)) 1000000000.0)) $resText (printf "%.4f" (divf (float64 (mul $resNano $expected)) 1000000000.0))) }}
+{{- end }}
+{{- end }}
 {{- $aiProjectId := include "elitea.aiProjectGuid" . }}
 {{- if and $aiProjectId (not (get $env "ELITEA_AI_PROJECT_ID")) }}{{- $env = merge (deepCopy $env) (dict "ELITEA_AI_PROJECT_ID" $aiProjectId) }}{{- end }}
 {{- /*

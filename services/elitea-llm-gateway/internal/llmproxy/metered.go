@@ -86,9 +86,15 @@ func WithMeteredPrices(p MeteredPricer) HandlerOption {
 	return func(h *Handler) { h.meteredPrices = p }
 }
 
-// meteredAdmissionTTL is how long an admission may be settled. It sits inside
-// the NATS dedup window (at least 12 minutes), so a settle retried until the
-// admission expires is still deduplicated on the counter.
+// meteredAdmissionTTL is how long an admission may be settled: 10 minutes. It
+// sits inside the NATS dedup window (at least 12 minutes), so a settle retried
+// until the admission expires is still deduplicated on the counter.
+//
+// It is also the age at which a degraded-mode hold frees its share when the
+// settle never reaches this replica (meteredHolds.keep, below): a call that was
+// admitted while NATS was down and never settled keeps part of its replica's
+// share for at most this long, which over-counts but never lets the fleet spend
+// past the cap (ADR-0075, issue 4850).
 const meteredAdmissionTTL = 10 * time.Minute
 
 // meteredLedgerLookupTimeout bounds the duplicate lookup on the usage ledger.
@@ -342,7 +348,11 @@ func (h *Handler) MeteredAdmit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request_error", "the metered estimate is out of range", "invalid_request")
 		return
 	}
-	expires := time.Now().Add(meteredAdmissionTTL)
+	ttl := meteredAdmissionTTL
+	if h.meteredTTL > 0 {
+		ttl = h.meteredTTL // tests only: a short admission lifetime
+	}
+	expires := time.Now().Add(ttl)
 	nonce := newAdmissionNonce()
 	// A degraded-mode reservation of this admission must outlive the
 	// handler: the provider is called after it returns (see the file header).

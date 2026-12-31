@@ -302,10 +302,12 @@ func parseBudget(name string, scope Scope, data map[string]any) (BudgetDef, erro
 	if def.Period == "" {
 		def.Period = "monthly"
 	}
-	switch def.Period {
-	case "daily", "weekly", "monthly", "yearly":
-	default:
-		return BudgetDef{}, fmt.Errorf("budget.period %q is not one of daily, weekly, monthly, yearly", def.Period)
+	// The counters, the accumulators and the Budgets API all use the calendar
+	// month (UTC); the gateway has no other window to count in. A row that
+	// names another period would be enforced as monthly while saying otherwise,
+	// so it is refused and listed as a rejected row (ADR-0075, issue 4850).
+	if def.Period != "monthly" {
+		return BudgetDef{}, fmt.Errorf("budget.period %q is not supported: the gateway counts the calendar month, so the period is monthly", def.Period)
 	}
 	if def.SoftAlertPct == 0 {
 		def.SoftAlertPct = 80

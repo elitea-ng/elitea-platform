@@ -994,6 +994,10 @@ func buildGovernance(
 		degradedReservationNano = int64(math.Round(cfg.NATSDegradedReservationUSD * float64(failmode.NanoUSD)))
 	}
 
+	// A configured cap whose per-replica share cannot cover one reservation:
+	// every degraded call would be refused. Fail closed stays; say so once.
+	warnDegradedShareBelowReservation(cfg, logger)
+
 	db := failmode.NewPoolDB(pool)
 	fmStore := failmode.NewStore(db)
 	degraded := failmode.NewDegradedCounters()
