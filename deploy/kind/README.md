@@ -190,6 +190,11 @@ Image side-loading dominates a cold `up`, so the node's existing images are
 skipped on a re-run; pass `KIND_FORCE_LOAD=1` after rebuilding an image under
 a tag the node already carries.
 
+`up` installs the chart directory as it is in git. `KIND_CHART=packed` installs
+the copy that is published instead: the same chart without the Go template
+comments of its templates (`scripts/ci/pack-chart.mjs`). The CI smoke does so,
+so that it installs what a user installs.
+
 ## Why this stack carries Form authentication
 
 The obvious minimal install is OIDC-only — that is the smallest configuration

@@ -249,6 +249,11 @@ jobs:
           LEG_CASE: ${{ matrix.case }}
           # guid-upgrade-kind.mjs for the 8.x starts (the conversion), upgrade-from-guid-kind.mjs for 9.0.1 (none).
           LEG_SCRIPT: ${{ matrix.script }}
+          # The chart this tree upgrades to (#4995). The 8.x legs upgrade to the
+          # PACKED chart, the copy publish.yml publishes without template
+          # comments; the 9.0.1 leg upgrades to the SOURCE directory, which
+          # Argo CD and a clone install. Both copies are upgraded to in every run.
+          UPGRADE_CHART: ${{ matrix.script == 'upgrade-from-guid-kind.mjs' && 'source' || 'packed' }}
         run: node "scripts/ci/${LEG_SCRIPT}" --from "$LEG_FROM" --case "$LEG_CASE"
 
       - name: Upload the logs of the leg
