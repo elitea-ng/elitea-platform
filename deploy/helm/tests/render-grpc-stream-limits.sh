@@ -38,6 +38,30 @@ else
   grep -q 'output_max_streams.*64' <<<"$output" && note "ok: worker output_max_streams" || fail "the worker config did not get output_max_streams 64"
 fi
 
+echo "== the worker config: no key at the default, an integer when raised =="
+WORKER=(--set worker.enabled=true --set main.runtime.indexIngestDispatch.enabled=false)
+if ! output="$(render "${WORKER[@]}")"; then
+  fail "the default worker render failed: $output"
+elif grep -q 'output_max_streams' <<<"$output"; then
+  fail "the default worker config carries output_max_streams: a worker of the version before it would not start"
+else
+  note "ok: the default writes no output_max_streams"
+fi
+if ! output="$(render "${WORKER[@]}" --set-string main.runtime.grpc.outputMaxStreams=64)"; then
+  fail "a string Output limit was refused: $output"
+elif ! grep -q '"output_max_streams": 64[,}[:space:]]' <<<"$output" && ! grep -Eq '"output_max_streams": *64($|[^0-9"])' <<<"$output"; then
+  fail "output_max_streams is not the integer 64 under --set-string: $(grep output_max_streams <<<"$output")"
+else
+  note "ok: --set-string 64 is the integer 64"
+fi
+if ! output="$(render "${WORKER[@]}" --set main.runtime.grpc.outputMaxStreams=32)"; then
+  fail "an explicit 32 was refused: $output"
+elif grep -q 'output_max_streams' <<<"$output"; then
+  fail "an explicit default is written to the worker config"
+else
+  note "ok: an explicit 32 writes nothing"
+fi
+
 echo "== a value outside 1..256 is refused with the setting named =="
 for setting in outputMaxStreams controlMaxStreams contentMaxStreams; do
   for value in 0 257; do
