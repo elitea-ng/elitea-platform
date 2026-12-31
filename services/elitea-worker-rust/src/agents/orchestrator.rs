@@ -824,7 +824,7 @@ impl Tool for SearchCapabilitiesTool {
 
     fn description(&self) -> &'static str {
         if self.governed {
-            "Find the project's agents and pipelines by the words of a need. Skills are not here: use list_skills."
+            "Find the project's agents and pipelines by the words of a need. Names and descriptions can be in any language: search with the request's own words and, if nothing fits, in the language of the names in the list. Skills are not here: use list_skills."
         } else {
             "Search actor-visible project agents, pipelines, and toolkits (Stage 1 overflow). Skills are not here: use list_skills."
         }
