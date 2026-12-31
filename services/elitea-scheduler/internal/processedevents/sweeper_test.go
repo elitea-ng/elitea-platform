@@ -164,7 +164,7 @@ func TestNoAgeAtAllDeletesNothing(t *testing.T) {
 	if stats, _ := s.Sweep(context.Background()); stats.Refused != ReasonBadSetting || len(store.sizes) != 0 {
 		t.Fatalf("stats = %+v batches %v, want a refusal and no delete", stats, store.sizes)
 	}
-	s = newSweeper(t, &fakeStore{}, nil, Config{})
+	s = newSweeper(t, &fakeStore{index: true}, nil, Config{})
 	if stats, _ := s.Sweep(context.Background()); stats.Refused != ReasonBadSetting {
 		t.Fatalf("no reader and no setting: stats = %+v, want a refusal", stats)
 	}
