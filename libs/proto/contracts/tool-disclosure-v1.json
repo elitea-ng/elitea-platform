@@ -60,6 +60,10 @@
     "slack": {
       "send_message": {"format": "plain", "text_parameters": ["message"]}
     },
+    "teams": {
+      "send_channel_message": {"format": "plain", "text_parameters": ["message"]},
+      "send_chat_message": {"format": "plain", "text_parameters": ["message"]}
+    },
     "testio": {
       "confirm_bug_fix": {"format": "plain", "text_parameters": ["comment"]}
     },

@@ -70,6 +70,7 @@ import { SharepointIcon } from '../icons/sharepoint-icon';
 import { SlackIcon } from '../icons/slack-icon';
 import { SonarIcon } from '../icons/sonar-icon';
 import { SqlIcon } from '../icons/sql-icon';
+import { TeamsIcon } from '../icons/teams-icon';
 import { TestioIcon } from '../icons/testio-icon';
 import { TestrailIcon } from '../icons/testrail-icon';
 import { ToolIcon } from '../icons/tool-icon';
@@ -119,6 +120,7 @@ const TOOLKIT_TYPE_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   slack: SlackIcon,
   sonar: SonarIcon,
   sql: SqlIcon,
+  teams: TeamsIcon,
   testio: TestioIcon,
   testrail: TestrailIcon,
   vertex_ai: GoogleIcon,

@@ -1,0 +1,101 @@
+---
+title: "Microsoft Teams"
+description: "Read your Microsoft Teams chats, search messages, and with your approval send chat messages and channel posts: sign-in, access choice, permissions, tools and limits."
+---
+
+Read your Microsoft Teams chats and search your messages, and send chat messages and channel posts. The tools act **as you**: they see what your Microsoft account sees, and a message they send comes from you. The type is listed under the **office** category in the toolkit type picker.
+
+## Prerequisites
+
+- A **Teams** credential, signed in with your Microsoft account. See [Microsoft sign-in](/integrations/third-party-integrations/microsoft-sign-in).
+- A Microsoft Entra app that may ask for the permissions below. An administrator sets it up once; see [Microsoft apps](/console/microsoft-apps#what-microsoft-entra-needs).
+
+## Connect the toolkit
+
+<Steps>
+<Step title="Open the toolkit type picker">
+In the left navigation, open **Toolkits**, then select **New**. Filter the type picker by the **office** category, or search for "Teams".
+</Step>
+
+<Step title="Pick or create a credential">
+Under the credential field, choose an existing **Teams** credential, or select **Create credential** to add one without leaving the form.
+</Step>
+
+<Step title="Choose the access">
+**Read only** is the default: the toolkit has only the tools that read. **Read and write** adds the two tools that send a message. The form shows the permissions that the credential needs for your choice.
+</Step>
+
+<Step title="Save">
+Name the toolkit and select **Create**. It's now available to attach to agents, pipelines and conversations in this project.
+</Step>
+</Steps>
+
+## Access and permissions
+
+| Access | Microsoft Graph permissions (delegated) |
+|---|---|
+| Read only | `User.ReadBasic.All`, `Chat.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All` |
+| Read and write | The four above, and `ChatMessage.Send`, `Chat.Create`, `ChannelMessage.Send` |
+
+**Search teams messages** needs one more permission, `ChannelMessage.Read.All`. A Microsoft Entra administrator must consent to it. Without it the other tools work, and the search says which permission is missing.
+
+The write permissions are not selected in a new credential. For **Read and write**, tick them in the credential, save it, and sign in again.
+
+## Sending always asks
+
+**Send chat message** and **Send channel message** ask a person for approval before each message. An approval policy or an "always allow" choice does not remove this question.
+
+A message is sent once. If Microsoft gives no clear answer, the tool does not send it again: it says that the message may or may not be sent, and where to look.
+
+## Available tools
+
+<Accordion title="Available tools (7)">
+
+The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+
+| Tool | Category |
+|---|---|
+| Find chat messages | `read` |
+| List channels | `read` |
+| List chats | `read` |
+| List teams | `read` |
+| Search teams messages | `read` |
+| Send channel message | `external_send` |
+| Send chat message | `external_send` |
+
+</Accordion>
+
+- **Find chat messages** reads one chat, named by its ID, the topic of a group chat, or a person's email. By default it returns only unread messages of other people from that chat. It does not read channels: use **Search teams messages** for those.
+- **Send chat message** goes to an existing chat, or to people by email. One person is your 1:1 chat. Several people are the group chat with exactly those members, which is created if there is none.
+- **Send channel message** posts to a channel, or replies to a post.
+- To mention a person, which notifies them, the message contains `@[anna@contoso.com]`. A plain `@Anna` notifies nobody.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| Chats looked at in one call | 500 |
+| Messages of a chat looked at in one call | 1,000 |
+| Messages returned by one search | 200 |
+| Time of one search | 60 seconds; then you get what was found so far |
+| Text of one message in a result | 4,000 characters (1,000 unless the call asks for more) |
+| Size of one result | About 200 KB; a cut result says so |
+| Size of a message to send | About 28 KB, a limit of Microsoft Teams |
+
+Message text is returned as plain text. Pictures and files are listed by name, not downloaded.
+
+## Sign-in and where it works
+
+- A sign-in lasts about **an hour** today. After that, sign in again in the credential.
+- **Scheduled and unattended runs cannot use this toolkit yet**, because nobody is there to sign in.
+- The sign-in happens in the web app and stays in that browser. The desktop and mobile apps list the toolkit and the credential, but a run that starts there has no sign-in to use yet.
+
+## Common issues
+
+| Message | What to do |
+|---|---|
+| Sign-in is required | Open the credential, select **Sign in again**, then repeat the request. |
+| A permission is missing | Tick the named permission in the credential, save, and sign in again. If it needs an administrator, ask for consent first. |
+| A team, channel or chat is not found | Use **List teams**, **List channels** or **List chats** to find the name or the ID. |
+| The ID is a channel, not a chat (or the reverse) | Channel IDs end in `@thread.tacv2`. Use the channel tool for those. |
+| Too many requests | The tool waits as long as Microsoft asks, up to 30 seconds. If it still fails, try again later. |

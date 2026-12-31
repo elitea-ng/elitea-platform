@@ -218,6 +218,8 @@ mod sql_tests;
 #[cfg(test)]
 mod tavily_tests;
 #[cfg(test)]
+mod teams_tests;
+#[cfg(test)]
 mod testio_tests;
 #[cfg(test)]
 mod testrail_tests;

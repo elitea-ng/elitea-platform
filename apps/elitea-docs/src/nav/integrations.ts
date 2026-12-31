@@ -48,6 +48,7 @@ export const integrationsTab: NavTab = {
         { kind: 'page', slug: 'integrations/toolkits/slack_toolkit', title: 'Slack' },
         { kind: 'page', slug: 'integrations/toolkits/sonar_toolkit', title: 'Sonar' },
         { kind: 'page', slug: 'integrations/toolkits/sql_toolkit', title: 'SQL' },
+        { kind: 'page', slug: 'integrations/toolkits/teams_toolkit', title: 'Microsoft Teams' },
         { kind: 'page', slug: 'integrations/toolkits/testio_toolkit', title: 'TestIO' },
         { kind: 'page', slug: 'integrations/toolkits/testrail_toolkit', title: 'TestRail' },
         { kind: 'page', slug: 'integrations/toolkits/web_search_toolkit', title: 'Web Search and Host Intelligence' },

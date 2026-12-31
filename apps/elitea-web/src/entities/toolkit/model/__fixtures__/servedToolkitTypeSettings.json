@@ -3949,6 +3949,82 @@
     "title": "tavily",
     "type": "object"
   },
+  "teams": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "check_connection_supported": false,
+      "extra_categories": [
+        "microsoft",
+        "teams",
+        "chat",
+        "messaging",
+        "communication"
+      ],
+      "has_function_validators": false,
+      "icon_url": "teams.svg",
+      "label": "Teams"
+    },
+    "name_required": true,
+    "properties": {
+      "access": {
+        "enum": [
+          "read_only",
+          "read_write"
+        ],
+        "title": "Access",
+        "type": "string",
+        "ui_component": "toolkit_access"
+      },
+      "selected_tools": {
+        "args_schemas": {
+          "find_chat_messages": {
+            "type": "object"
+          },
+          "list_channels": {
+            "type": "object"
+          },
+          "list_chats": {
+            "type": "object"
+          },
+          "list_teams": {
+            "type": "object"
+          },
+          "search_teams_messages": {
+            "type": "object"
+          },
+          "send_channel_message": {
+            "type": "object"
+          }
+        },
+        "items": {
+          "enum": [
+            "list_teams",
+            "list_channels",
+            "list_chats",
+            "find_chat_messages",
+            "search_teams_messages",
+            "send_chat_message"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
+        "type": "array"
+      },
+      "teams_configuration": {
+        "$ref": "#/$defs/teams",
+        "configuration_types": [
+          "teams"
+        ]
+      }
+    },
+    "required": [
+      "teams_configuration"
+    ],
+    "title": "teams",
+    "type": "object"
+  },
   "testio": {
     "metadata": {
       "categories": [

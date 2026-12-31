@@ -100,6 +100,7 @@ var knownTypeMetadata = map[string]TypeMetadata{
 	// Office.
 	"pptx":       {Label: "PPTX", Category: CategoryOffice},
 	"sharepoint": {Label: "SharePoint", Category: CategoryOffice},
+	"teams":      {Label: "Teams", Category: CategoryOffice},
 
 	// Project management.
 	"ado_boards": {Label: "ADO Boards", Category: CategoryProjectMgmt},

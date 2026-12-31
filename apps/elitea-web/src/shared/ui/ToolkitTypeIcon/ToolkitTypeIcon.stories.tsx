@@ -49,6 +49,7 @@ const types = [
   'slack',
   'sonar',
   'sql',
+  'teams',
   'testio',
   'testrail',
   'vertex_ai',

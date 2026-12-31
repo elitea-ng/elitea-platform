@@ -549,6 +549,15 @@
       "execute_sql": "code_execution",
       "list_tables_and_columns": "read"
     },
+    "teams": {
+      "find_chat_messages": "read",
+      "list_channels": "read",
+      "list_chats": "read",
+      "list_teams": "read",
+      "search_teams_messages": "read",
+      "send_channel_message": "external_send",
+      "send_chat_message": "external_send"
+    },
     "testio": {
       "get_exploratory_test": "read",
       "get_feature": "read",

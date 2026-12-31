@@ -15,7 +15,7 @@ use serde_json::Value;
 use super::families::index_tools::{IndexToolName, is_index_family};
 use super::families::{
     ado_boards, ado_repos, bitbucket, confluence, github, gitlab, gitlab_org, jira, sharepoint,
-    slack,
+    slack, teams,
 };
 use crate::tool_category::{asks_by_design, declared_category};
 
@@ -65,6 +65,7 @@ fn families() -> Vec<(&'static str, Served)> {
         ("ado_repos", ado_repos::tools::served_tool_names as Served),
         ("sharepoint", sharepoint::tools::served_tool_names as Served),
         ("slack", slack::tools::served_tool_names as Served),
+        ("teams", teams::tools::served_tool_names as Served),
     ];
     #[cfg(feature = "toolkit-office")]
     let families = [

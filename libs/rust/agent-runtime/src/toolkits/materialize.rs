@@ -52,6 +52,7 @@ use super::families::provider::{self, ProviderListingFailure};
 use super::families::qtest;
 #[cfg(feature = "toolkit-sql")]
 use super::families::sql;
+use super::families::teams;
 use super::families::testio;
 use super::families::testrail;
 use super::families::xray_cloud;
@@ -1089,6 +1090,7 @@ fn family_tool_catalog(tool_type: &str) -> Option<Vec<(&'static str, bool)>> {
         "sonar" => sonar::tools::tool_catalog(),
         #[cfg(feature = "toolkit-sql")]
         "sql" => sql::tools::tool_catalog(),
+        "teams" => teams::tools::tool_catalog(),
         "testio" => testio::tools::tool_catalog(),
         "testrail" => testrail::tools::tool_catalog(),
         #[cfg(feature = "toolkit-office")]
@@ -1685,6 +1687,17 @@ async fn materialize_family(
         let materialized =
             sharepoint::tools::build_sharepoint_toolset(name, config, policy, office)
                 .map_err(|error| sharepoint_toolset_materialization_error(error.code()))?;
+        return Ok((
+            Arc::new(materialized.toolset),
+            materialized.delegated_authorization,
+        ));
+    }
+    if reference.tool_type() == "teams" {
+        let config = teams::config::TeamsToolkitConfig::parse(name, settings, delegated_tokens)
+            .map_err(teams_materialization_error)?
+            .with_toolkit_id(reference.tool_id());
+        let materialized = teams::tools::build_teams_toolset(name, config, policy)
+            .map_err(teams_materialization_error)?;
         return Ok((
             Arc::new(materialized.toolset),
             materialized.delegated_authorization,
@@ -2518,6 +2531,17 @@ const fn sharepoint_materialization_error(
     }
 }
 
+const fn teams_materialization_error(
+    error: teams::config::TeamsBuildError,
+) -> ToolsetMaterializationError {
+    match error {
+        teams::config::TeamsBuildError::InvalidConfiguration => settings_invalid(),
+        teams::config::TeamsBuildError::InvalidDefinition => invalid_configuration(),
+        teams::config::TeamsBuildError::ResourceExhausted => resource_exhausted(),
+        teams::config::TeamsBuildError::UnsupportedSelection => unsupported_toolkit(),
+    }
+}
+
 const fn sharepoint_toolset_materialization_error(
     code: sharepoint::tools::SharePointToolsetErrorCode,
 ) -> ToolsetMaterializationError {
@@ -2931,6 +2955,11 @@ mod materialize_matrix_tests {
                 // and the readers and upload still need the Office host.
                 "sharepoint",
                 json!({"sharepoint_configuration": {"client_id": "client-id", "client_secret": "secret", "site_url": "https://tenant.sharepoint.com/sites/default", "oauth_discovery_endpoint": "https://login.example.test/.well-known/openid-configuration", "configuration_uuid": "00000000-0000-4000-8000-000000000123", "scopes": ["Sites.Read.All"]}, "site_path": "teams/project"}),
+            ),
+            (
+                // No delegated token: every tool asks for the sign-in.
+                "teams",
+                json!({"teams_configuration": {"client_id": "client-id", "oauth_discovery_endpoint": "https://login.microsoftonline.com/contoso", "configuration_uuid": "00000000-0000-4000-8000-000000000124", "scopes": ["Chat.Read"]}, "access": "read_write"}),
             ),
         ];
         if cfg!(feature = "toolkit-delta-lake") {

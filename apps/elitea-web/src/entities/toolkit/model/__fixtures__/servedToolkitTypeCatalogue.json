@@ -664,6 +664,22 @@
       "label": "Tavily"
     }
   },
+  "teams": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "extra_categories": [
+        "microsoft",
+        "teams",
+        "chat",
+        "messaging",
+        "communication"
+      ],
+      "icon_url": "teams.svg",
+      "label": "Teams"
+    }
+  },
   "testio": {
     "metadata": {
       "categories": [

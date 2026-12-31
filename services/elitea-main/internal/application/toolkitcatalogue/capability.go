@@ -144,6 +144,7 @@ var rustNativeToolTypes = []string{
 	"sonar",
 	"sql",
 	"tavily",
+	"teams",
 	"testio",
 	"testrail",
 	"web",

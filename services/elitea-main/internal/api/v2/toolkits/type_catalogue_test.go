@@ -269,7 +269,7 @@ func TestRustWorkerCapabilityWithholdsTheFamiliesItCannotMaterialize(t *testing.
 	// creatable under the rust worker instead of withheld.
 	for _, toolkitType := range []string{
 		"github", "openapi", "sharepoint", "sql", "artifact", "bitbucket", "testrail", "qtest", "pptx",
-		"docx", "xlsx", "delta_lake",
+		"docx", "xlsx", "delta_lake", "teams",
 	} {
 		metadata := metadataOf(t, body, toolkitType)
 		if unavailable, _ := metadata["unavailable"].(bool); unavailable {

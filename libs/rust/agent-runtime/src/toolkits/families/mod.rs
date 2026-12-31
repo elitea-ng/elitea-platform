@@ -82,6 +82,7 @@ pub(crate) mod slack;
 pub(crate) mod sonar;
 #[cfg(feature = "toolkit-sql")]
 pub(crate) mod sql;
+pub(crate) mod teams;
 pub(crate) mod testio;
 pub(crate) mod testrail;
 pub(crate) mod vcs_text;
@@ -618,6 +619,7 @@ pub(crate) fn rust_only_catalogue_document() -> serde_json::Value {
             // snapshot (the worked example of docs/contributing/adding-types.md),
             // built by `web::tavily_toolkit` (#2261).
             "tavily": web::tavily_catalogue::tavily_type_entry(),
+            "teams": teams::catalogue::teams_type_entry(),
             // The Jira analysis toolkit (#2263), authored here: its upstream
             // wrapper is not public (see `analyse_jira::catalogue`).
             "analyse_jira": analyse_jira::catalogue::analyse_jira_type_entry(),

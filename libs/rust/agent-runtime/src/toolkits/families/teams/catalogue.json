@@ -1,0 +1,584 @@
+{
+  "args_schemas": {
+    "find_chat_messages": {
+      "properties": {
+        "after_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of a message already processed; messages created after it count as new. Pass the previous call's latest_message_id here (e.g. '1727085300123'). If since is also given, the later point wins",
+          "title": "After Message Id"
+        },
+        "chat": {
+          "description": "Chat ID (19:...), exact group chat topic, or a person's email for your 1:1 chat with them. Examples: '19:abc...@thread.v2', 'Launch team', 'anna@contoso.com'",
+          "title": "Chat",
+          "type": "string"
+        },
+        "include_links": {
+          "default": false,
+          "description": "Include web links (webUrl / webLink / attachment contentUrl); omitted by default to save space. Example: include_links=True when the user wants a link to open in Teams",
+          "title": "Include Links",
+          "type": "boolean"
+        },
+        "include_own": {
+          "default": false,
+          "description": "Include messages sent by the signed-in user (default False: only messages from others)",
+          "title": "Include Own",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of messages to return. Example: 20",
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "lookback_hours": {
+          "default": 24,
+          "description": "When neither since nor after_message_id is given, how many hours back to look. Example: 72 = the last three days",
+          "maximum": 2160,
+          "minimum": 1,
+          "title": "Lookback Hours",
+          "type": "integer"
+        },
+        "only_new": {
+          "default": true,
+          "description": "Only return new messages. When neither since nor after_message_id is given, new means unread. Example: False to read the chat history of the last lookback_hours regardless of read state",
+          "title": "Only New",
+          "type": "boolean"
+        },
+        "senders": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only messages from these people: emails, Azure AD user IDs or exact display names. Omit for messages from anyone. Example: ['anna@contoso.com', 'Ben Miller']",
+          "title": "Senders"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ISO 8601 date/time (e.g. 2026-09-23T10:15:00Z). Messages created after it count as new; pass the previous call's watermark here",
+          "title": "Since"
+        },
+        "text_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only messages whose text contains this substring (case-insensitive). Example: 'release notes'",
+          "title": "Text Contains"
+        },
+        "text_max_chars": {
+          "default": 1000,
+          "description": "Maximum characters of each message text (default 1000, 0 = up to 4000). Cut messages are flagged with text_truncated. Example: 4000 to read long announcements in full",
+          "maximum": 4000,
+          "minimum": 0,
+          "title": "Text Max Chars",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "chat"
+      ],
+      "title": "FindChatMessages",
+      "type": "object"
+    },
+    "list_channels": {
+      "properties": {
+        "include_links": {
+          "default": false,
+          "description": "Include web links (webUrl / webLink / attachment contentUrl); omitted by default to save space. Example: include_links=True when the user wants a link to open in Teams",
+          "title": "Include Links",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of channels to return; the response says when results were truncated. Example: 10",
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "name_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only channels whose name contains this text. Example: 'release'",
+          "title": "Name Contains"
+        },
+        "team": {
+          "description": "Team ID or exact team display name (see list_teams). Example: 'Engineering'",
+          "title": "Team",
+          "type": "string"
+        }
+      },
+      "required": [
+        "team"
+      ],
+      "title": "ListChannels",
+      "type": "object"
+    },
+    "list_chats": {
+      "properties": {
+        "chat_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "oneOnOne",
+                "group",
+                "meeting"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only chats of this type. Example: 'group' for group chats, 'oneOnOne' for direct chats",
+          "title": "Chat Type"
+        },
+        "include_ids": {
+          "default": false,
+          "description": "Include member user IDs and the last message ID. Example: True when the IDs are needed for mentions or for after_message_id",
+          "title": "Include Ids",
+          "type": "boolean"
+        },
+        "include_links": {
+          "default": false,
+          "description": "Include web links (webUrl / webLink / attachment contentUrl); omitted by default to save space. Example: include_links=True when the user wants a link to open in Teams",
+          "title": "Include Links",
+          "type": "boolean"
+        },
+        "last_message_chars": {
+          "default": 300,
+          "description": "Maximum characters of each chat's last message preview (0 = no preview). Example: 1000",
+          "maximum": 4000,
+          "minimum": 0,
+          "title": "Last Message Chars",
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Maximum number of chats to return. Response time grows with it (about 0.4 s per chat when no filter is set). Example: 10 for a quick look at the latest chats",
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "max_members": {
+          "default": 5,
+          "description": "With members='summary', how many members to list per chat; members_truncated is set when more exist. Example: 10",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Max Members",
+          "type": "integer"
+        },
+        "member": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only chats with this member (email or display name). Example: 'anna@contoso.com'",
+          "title": "Member"
+        },
+        "members": {
+          "default": "summary",
+          "description": "How many chat members to list: 'summary' (default) = the first max_members people other than you, 'all' = every member (can be very large for group/meeting chats), 'none' = only member_count. Example: 'none' when only chat names and last messages matter",
+          "enum": [
+            "none",
+            "summary",
+            "all"
+          ],
+          "title": "Members",
+          "type": "string"
+        },
+        "topic_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only chats whose topic contains this text (1:1 chats have no topic). Example: 'launch'",
+          "title": "Topic Contains"
+        },
+        "unread_only": {
+          "default": false,
+          "description": "Only chats with unread messages",
+          "title": "Unread Only",
+          "type": "boolean"
+        }
+      },
+      "title": "ListChats",
+      "type": "object"
+    },
+    "list_teams": {
+      "properties": {
+        "name_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only teams whose name contains this text. Example: 'eng'",
+          "title": "Name Contains"
+        }
+      },
+      "title": "ListTeams",
+      "type": "object"
+    },
+    "search_teams_messages": {
+      "properties": {
+        "include_links": {
+          "default": false,
+          "description": "Include web links (webUrl / webLink / attachment contentUrl); omitted by default to save space. Example: include_links=True when the user wants a link to open in Teams",
+          "title": "Include Links",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 25,
+          "description": "Maximum number of messages to return. Example: 10",
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "KQL query over all your chats and channels, e.g. 'release AND deploy', 'IsMentioned:true', 'hasAttachment:true'",
+          "title": "Query"
+        },
+        "senders": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only messages from these people (emails or names). Example: ['anna@contoso.com']",
+          "title": "Senders"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only messages created after this ISO 8601 date/time. Example: '2026-09-23T00:00:00Z'",
+          "title": "Since"
+        }
+      },
+      "title": "SearchTeamsMessages",
+      "type": "object"
+    },
+    "send_channel_message": {
+      "properties": {
+        "channel": {
+          "description": "Channel ID (19:...@thread.tacv2) or exact channel display name (see list_channels). Example: 'General'",
+          "title": "Channel",
+          "type": "string"
+        },
+        "html": {
+          "default": false,
+          "description": "If True, message is HTML (<b>, <i>, <a>, <br>, ...); otherwise plain text. Example: html=True with message='<b>Deploy done</b><br>See <a href=\"https://wiki/x\">notes</a>'",
+          "title": "Html",
+          "type": "boolean"
+        },
+        "importance": {
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Message priority. Omit (or 'normal') for an ordinary message. 'high' marks it with a red '!' Important label. 'urgent' marks it Urgent and Teams re-notifies each recipient every 2 minutes for 20 minutes (a chat feature; may not apply to channel posts). Use 'high' or 'urgent' only when the user asks for it or the content is time-critical. Example: importance='high' with message='Prod deploy starts at 14:00'",
+          "title": "Importance"
+        },
+        "mentions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "People to @mention, as emails/UPNs or Azure AD user IDs (display names are not accepted). Each becomes a real @mention that notifies the person. To place a mention inside the text, write @[email] where it should appear, e.g. message='Thanks @[anna@contoso.com], please review by 3pm' posts 'Thanks @Anna Kowalski, please review by 3pm'. People in mentions that are not placed inline are tagged at the start of the message. Do not type a plain '@name': it is just text and notifies no one. Example: mentions=['anna@contoso.com', 'ben@contoso.com'] with message='Please review' posts '@Anna Kowalski @Ben Miller Please review'",
+          "title": "Mentions"
+        },
+        "message": {
+          "description": "Message text; use @[email] to mention someone in place. Example: 'Release is out, @[anna@contoso.com] please verify'",
+          "title": "Message",
+          "type": "string"
+        },
+        "reply_to_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ID of the root post to reply to (the message_id returned when the post was created); omit to start a new post. Example: '1727085300123'",
+          "title": "Reply To Message Id"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Subject of a new post (ignored for replies). Example: 'Release 4.2 is live'",
+          "title": "Subject"
+        },
+        "team": {
+          "description": "Team ID or exact team display name (see list_teams). Example: 'Engineering'",
+          "title": "Team",
+          "type": "string"
+        }
+      },
+      "required": [
+        "team",
+        "channel",
+        "message"
+      ],
+      "title": "SendChannelMessage",
+      "type": "object"
+    },
+    "send_chat_message": {
+      "properties": {
+        "chat": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Existing chat: chat ID (19:...), exact group chat topic, or a person's email. Omit when using recipients. Examples: '19:abc...@thread.v2', 'Launch team', 'anna@contoso.com'",
+          "title": "Chat"
+        },
+        "html": {
+          "default": false,
+          "description": "If True, message is HTML (<b>, <i>, <a>, <br>, ...); otherwise plain text. Example: html=True with message='<b>Deploy done</b><br>See <a href=\"https://wiki/x\">notes</a>'",
+          "title": "Html",
+          "type": "boolean"
+        },
+        "importance": {
+          "anyOf": [
+            {
+              "enum": [
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Message priority. Omit (or 'normal') for an ordinary message. 'high' marks it with a red '!' Important label. 'urgent' marks it Urgent and Teams re-notifies each recipient every 2 minutes for 20 minutes (a chat feature; may not apply to channel posts). Use 'high' or 'urgent' only when the user asks for it or the content is time-critical. Example: importance='high' with message='Prod deploy starts at 14:00'",
+          "title": "Importance"
+        },
+        "mentions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "People to @mention, as emails/UPNs or Azure AD user IDs (display names are not accepted). Each becomes a real @mention that notifies the person. To place a mention inside the text, write @[email] where it should appear, e.g. message='Thanks @[anna@contoso.com], please review by 3pm' posts 'Thanks @Anna Kowalski, please review by 3pm'. People in mentions that are not placed inline are tagged at the start of the message. Do not type a plain '@name': it is just text and notifies no one. Example: mentions=['anna@contoso.com', 'ben@contoso.com'] with message='Please review' posts '@Anna Kowalski @Ben Miller Please review'",
+          "title": "Mentions"
+        },
+        "message": {
+          "description": "Message text; use @[email] to mention someone in place. Example: 'Thanks @[anna@contoso.com], the build is green'",
+          "title": "Message",
+          "type": "string"
+        },
+        "recipients": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "People to message (emails). One person: your 1:1 chat. Several: the group chat with exactly these members (created if it does not exist). Only chooses the chat, it does not @mention anyone. Example: ['anna@contoso.com', 'ben@contoso.com']",
+          "title": "Recipients"
+        },
+        "topic": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Group chat name, used when a new group chat is created. Example: 'Release 4.2 coordination'",
+          "title": "Topic"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "SendChatMessage",
+      "type": "object"
+    }
+  },
+  "metadata": {
+    "categories": [
+      "office"
+    ],
+    "check_connection_supported": false,
+    "extra_categories": [
+      "microsoft",
+      "teams",
+      "chat",
+      "messaging",
+      "communication"
+    ],
+    "has_function_validators": false,
+    "icon_url": "teams.svg",
+    "label": "Teams"
+  },
+  "properties": {
+    "teams_configuration": {
+      "configuration_types": [
+        "teams"
+      ]
+    }
+  },
+  "settings": {
+    "properties": {
+      "selected_tools": {
+        "default": [],
+        "items": {
+          "enum": [
+            "list_teams",
+            "list_channels",
+            "list_chats",
+            "find_chat_messages",
+            "search_teams_messages",
+            "send_chat_message",
+            "send_channel_message"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
+        "type": "array"
+      },
+      "teams_configuration": {
+        "$ref": "#/$defs/TeamsConfiguration",
+        "configuration_types": [
+          "teams"
+        ],
+        "description": "Teams Configuration"
+      }
+    },
+    "required": [
+      "teams_configuration"
+    ],
+    "title": "teams",
+    "type": "object"
+  }
+}
