@@ -104,23 +104,30 @@ function openStream(base, agent) {
   });
 }
 
+const MIN_WINDOW_SECONDS = 0.5;
+
 export async function run({ urls, streams, pids, tokensPerSecond, turnSeconds }) {
   const agent = new http.Agent({ keepAlive: false, maxSockets: Infinity });
   await Promise.all(urls.map(fetchReset));
   /** @type {{cpuPercent:number, rssMiB:number}[][]} */
   const perProcess = pids.map(() => []);
-  const last = pids.map(() => ({ at: Date.now(), usage: null }));
-  pids.forEach((pid, index) => (last[index] = { at: Date.now(), usage: processUsage(pid) }));
+  // The CPU is the difference of the cumulative CPU time over the wall time
+  // between two readings. A late timer can be followed at once by the next one,
+  // which leaves a very short interval and an inflated value, so a reading that
+  // is under MIN_WINDOW_SECONDS after the last kept one is skipped: its CPU time
+  // is not lost, it joins the next window.
+  const first = pids.map((pid) => ({ at: Date.now(), usage: processUsage(pid) }));
+  const last = first.map((reading) => ({ ...reading }));
   const sampler = pids.length
     ? setInterval(() => {
         pids.forEach((pid, index) => {
           const usage = processUsage(pid);
           const now = Date.now();
           const before = last[index];
-          if (usage && before.usage) {
-            const wall = (now - before.at) / 1000;
-            perProcess[index].push({ cpuPercent: ((usage.cpuSeconds - before.usage.cpuSeconds) / wall) * 100, rssMiB: usage.rssMiB });
-          }
+          if (!usage || !before.usage) return;
+          const wall = (now - before.at) / 1000;
+          if (wall < MIN_WINDOW_SECONDS) return;
+          perProcess[index].push({ cpuPercent: ((usage.cpuSeconds - before.usage.cpuSeconds) / wall) * 100, rssMiB: usage.rssMiB });
           last[index] = { at: now, usage };
         });
       }, 1000)
@@ -129,6 +136,7 @@ export async function run({ urls, streams, pids, tokensPerSecond, turnSeconds })
   // The streams are dealt out to the replicas in turn, as a Service would.
   const results = await Promise.all(Array.from({ length: streams }, (_, i) => openStream(urls[i % urls.length], agent)));
   if (sampler) clearInterval(sampler);
+  const ended = pids.map((pid) => ({ at: Date.now(), usage: processUsage(pid) }));
   const allStats = await Promise.all(urls.map((url) => getJSON(url + "/__stats")));
   const stats = {
     peak_open_streams: sum(allStats, "peak_open_streams"),
@@ -156,13 +164,22 @@ export async function run({ urls, streams, pids, tokensPerSecond, turnSeconds })
       shareAtLeast90Percent: round(rates.filter((r) => r >= 0.9 * promised).length / Math.max(1, results.length)),
     },
     firstTokenSeconds: { p50: round(percentile(firsts, 50)), p95: round(percentile(firsts, 95)), max: round(firsts.at(-1) ?? 0) },
-    // One entry per server process: the busiest second and the largest size.
-    processes: perProcess.map((samples) => ({
+    // One entry per server process: the CPU averaged over the whole streaming
+    // time, the busiest window of at least MIN_WINDOW_SECONDS, and the largest size.
+    processes: perProcess.map((samples, index) => ({
       samples: samples.length,
-      cpuPercentMax: round(Math.max(0, ...samples.map((s) => s.cpuPercent))),
+      cpuPercentAverage: round(averageCpu(first[index], ended[index])),
+      cpuPercentPeak: round(Math.max(0, ...samples.map((s) => s.cpuPercent))),
       rssMiBMax: round(Math.max(0, ...samples.map((s) => s.rssMiB))),
     })),
   };
+}
+
+/** CPU percent of one process between two readings (0 when either is missing). */
+export function averageCpu(from, to) {
+  if (!from?.usage || !to?.usage) return 0;
+  const wall = (to.at - from.at) / 1000;
+  return wall > 0 ? ((to.usage.cpuSeconds - from.usage.cpuSeconds) / wall) * 100 : 0;
 }
 
 function sum(list, key) {

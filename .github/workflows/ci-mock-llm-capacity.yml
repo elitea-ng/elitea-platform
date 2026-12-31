@@ -83,10 +83,10 @@ jobs:
             import { readFileSync, appendFileSync } from "node:fs";
             const one = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/capacity-1.json", "utf8"));
             const many = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/capacity-n.json", "utf8"));
-            const row = (r) => `| ${r.replicas} | ${r.ended}/${r.streams} | ${r.server.peakOpenStreams} | ${r.streamRate.medianTokensPerSecond} | ${r.streamRate.p5TokensPerSecond} | ${r.streamRate.shareAtLeast90Percent} | ${Math.max(...r.processes.map((p) => p.cpuPercentMax))} | ${Math.max(...r.processes.map((p) => p.rssMiBMax))} |`;
+            const row = (r) => `| ${r.replicas} | ${r.ended}/${r.streams} | ${r.server.peakOpenStreams} | ${r.streamRate.medianTokensPerSecond} | ${r.streamRate.p5TokensPerSecond} | ${r.streamRate.shareAtLeast90Percent} | ${Math.max(...r.processes.map((p) => p.cpuPercentAverage))} | ${Math.max(...r.processes.map((p) => p.cpuPercentPeak))} | ${Math.max(...r.processes.map((p) => p.rssMiBMax))} |`;
             const out = ["## Mock LLM capacity", "", `Promised: ${one.promised.tokensPerSecond} tokens per second for ${one.promised.turnSeconds} s per stream.`, "",
-              "| Processes | Streams ended | Peak open | Median tokens/s | p5 tokens/s | Share at 90% of rate | CPU % (busiest process) | Memory MiB (largest) |",
-              "|---|---|---|---|---|---|---|---|", row(one), row(many), ""].join("\n");
+              "| Processes | Streams ended | Peak open | Median tokens/s | p5 tokens/s | Streams at 90% of rate or more | CPU % average (busiest process) | CPU % peak window of 0.5 s or more (busiest process) | Memory MiB (largest) |",
+              "|---|---|---|---|---|---|---|---|---|", row(one), row(many), ""].join("\n");
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\n");
             console.log(out);
           '
