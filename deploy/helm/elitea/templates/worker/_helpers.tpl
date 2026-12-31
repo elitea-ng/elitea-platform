@@ -72,3 +72,25 @@ wins when set, which is how an image is pinned by digest or pulled from a mirror
 {{- define "elitea-worker.metricsPort" -}}
 {{- include "elitea.integer" (dict "field" "worker.metrics.port" "value" (dig "metrics" "port" 9464 .Values.worker) "min" 1 "max" 65535) -}}
 {{- end }}
+
+{{/*
+The worker fleet's scale-down policy (#4844), the HPA `behavior.scaleDown`
+rules shared by the KEDA ScaledObject and the CPU HorizontalPodAutoscaler.
+Every pod removed ends the turns it runs after the drain time, so the fleet
+gives up at most scaleDownMaxPods pods AND at most scaleDownMaxPercent of its
+pods in each scaleDownPeriodSeconds; `selectPolicy: Min` takes the stricter of
+the two. Takes the worker autoscaling values.
+*/}}
+{{- define "elitea-worker.scaleDownPolicies" -}}
+{{- $pods := include "elitea.integer" (dict "field" "worker.autoscaling.scaleDownMaxPods" "value" .scaleDownMaxPods "min" 1) -}}
+{{- $percent := include "elitea.integer" (dict "field" "worker.autoscaling.scaleDownMaxPercent" "value" .scaleDownMaxPercent "min" 1 "max" 100) -}}
+{{- $period := include "elitea.integer" (dict "field" "worker.autoscaling.scaleDownPeriodSeconds" "value" .scaleDownPeriodSeconds "min" 1 "max" 1800) -}}
+selectPolicy: Min
+policies:
+  - type: Pods
+    value: {{ $pods }}
+    periodSeconds: {{ $period }}
+  - type: Percent
+    value: {{ $percent }}
+    periodSeconds: {{ $period }}
+{{- end }}

@@ -15,3 +15,5 @@ elitea_worker_tool_surface_fallbacks_total counter reason
 elitea_worker_model_thinking_retries_total counter -
 db_pool_total_connections gauge pool
 db_pool_idle_connections gauge pool
+db_pool_acquired_connections gauge pool
+db_pool_acquire_wait_seconds histogram pool

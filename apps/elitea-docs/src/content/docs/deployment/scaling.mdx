@@ -210,6 +210,12 @@ With the shipped defaults, every autoscaler at its ceiling: main 8 × 44 = 352, 
 
 `values-gke.yaml` sizes for a Cloud SQL instance with 4 vCPU and 16 GB. Cloud SQL sets `max_connections` from memory, and from 15 GB up to 30 GB the value is **500**. The arithmetic, also in the file: main 3 × 44 = 132, gateway 3 × 8 = 24, scheduler 2 × 4 = 8, DeepWiki host 3 × 5 = 15, DeepWiki engine 3 × 16 = 48, Inventory host 3 × 3 = 9, Inventory engine 3 × 8 = 24, worker 4 × 8 = 32. That totals **292** of the 475 available. If you set the flag yourself, state that number in `postgresql.maxConnections`.
 
+### The worker's AgentState connections
+
+The worker's AgentState pool sends every statement unnamed, so it works behind PgBouncer in transaction mode (`pool_mode = transaction`) as well as straight to the server. A connection that was used in the last 5 seconds is handed out without a test round trip; one that was idle longer is tested first, and a dead one is replaced. A transaction that finds its connection closed (a database failover, a reset by a proxy) is begun again on another connection. Only the statement that begins a transaction is sent again, never a statement inside it.
+
+To see whether the pool is the limit, read the worker's `db_pool_acquire_wait_seconds` histogram (the time a session or checkpoint transaction waited for a free connection) together with `db_pool_acquired_connections` and `db_pool_idle_connections`. A tail of the histogram near `limits.agentstate_acquire_timeout_millis` means the pool is too small for the runs that write at the same time: raise `limits.agentstate_max_connections` (and the connection budget above) or the PgBouncer pool.
+
 ## Per-replica capacity
 
 | Component | Cap per replica | Setting |
@@ -274,6 +280,12 @@ helm upgrade --install elitea oci://ghcr.io/elitea-ng/charts/elitea -n elitea \
 Each workload that can run more than one replica gets two **soft** topology spread constraints, over zones and then over nodes (`whenUnsatisfiable: ScheduleAnyway`). Soft on purpose: a single-zone or single-node cluster still schedules every replica. `<component>.topologySpreadConstraints` replaces them, and `scaling.topologySpread.enabled: false` turns them off everywhere.
 
 A PodDisruptionBudget (`minAvailable: 1`) is rendered only where the component's **floor** is above one replica: `autoscaling.minReplicas`, else `replicaCount`. Over a single replica it would block every voluntary eviction for good: `kubectl drain`, a node-pool upgrade, the cluster autoscaler. With the defaults, elitea-main, elitea-web, elitea-vector, the LLM gateway and the scheduler have one. DeepWiki, Inventory, the worker and the OTel collector get one when you raise their floor to two.
+
+### Taking pods away from the agent worker
+
+Every worker pod that goes away drains for up to `limits.shutdown_timeout_millis` and then drops the turns that are still running, so the fleet gives pods up slowly. Both the KEDA ScaledObject and the CPU HorizontalPodAutoscaler carry a scale-down policy: in each `worker.autoscaling.scaleDownPeriodSeconds` (60) the fleet loses at most `scaleDownMaxPods` pods (1) **and** at most `scaleDownMaxPercent` percent of its pods (25), whichever is fewer (`selectPolicy: Min`). Scale-up is not slowed. The chart refuses a pod count below 1, a percentage outside 1 to 100 and a period outside 1 to 1800 seconds.
+
+The worker pod also carries `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, so the cluster autoscaler does not move it to pack nodes. Node upgrades and `kubectl drain` still evict it, and the pod then drains as above. Set `worker.safeToEvict: true` to leave the annotation out. The chart refuses a `worker.terminationGracePeriodSeconds` below the drain time plus 15 seconds and names the setting that is too small.
 
 ## Drain and grace periods
 

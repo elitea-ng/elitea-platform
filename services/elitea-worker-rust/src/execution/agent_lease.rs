@@ -25,7 +25,7 @@ use crate::protocol::control::{
     RuntimeControlRejectionKind,
 };
 use crate::state::{StateWriterLease, StateWriterLeaseLost};
-use crate::transport::ControlRpc;
+use crate::transport::{ControlGrpcError, ControlRpc};
 
 const MIN_LEASE_POLL_INTERVAL: Duration = Duration::from_millis(1);
 const MAX_LEASE_POLL_INTERVAL: Duration = Duration::from_secs(10);
@@ -1374,14 +1374,41 @@ where
     R: ControlRpc,
     K: UnixMillisClock,
 {
-    let renewal = control
-        .renew_lease(lease)
-        .await
-        .map_err(ClaimLeaseError::from_control)?;
-    let observed = control
-        .observe_lease(lease)
-        .await
-        .map_err(ClaimLeaseError::from_control)?;
+    let mut attempt = 0_u32;
+    let renewal = loop {
+        let budget = attempt_budget(lease.lease_expires_at_unix_millis(), attempt, clock, config)?;
+        match bounded(budget, control.renew_lease(lease)).await {
+            Ok(renewal) => break renewal,
+            Err(error) => {
+                let wait = transient_wait(
+                    error,
+                    attempt,
+                    lease.lease_expires_at_unix_millis(),
+                    clock,
+                    config,
+                )?;
+                attempt = attempt.saturating_add(1);
+                tokio::time::sleep(wait).await;
+            }
+        }
+    };
+    // The read of the desired state is judged by the expiry the renewal just
+    // granted, which is what the lease will hold if this poll succeeds. The
+    // renewal itself becomes the baseline (`commit_renewal`) only below, once
+    // both calls are done and the margin is checked.
+    let renewed_expiry = renewal.lease_expires_at_unix_millis;
+    let mut attempt = 0_u32;
+    let observed = loop {
+        let budget = attempt_budget(renewed_expiry, attempt, clock, config)?;
+        match bounded(budget, control.observe_lease(lease)).await {
+            Ok(observed) => break observed,
+            Err(error) => {
+                let wait = transient_wait(error, attempt, renewed_expiry, clock, config)?;
+                attempt = attempt.saturating_add(1);
+                tokio::time::sleep(wait).await;
+            }
+        }
+    };
     let now_unix_millis = clock.now_unix_millis();
     if now_unix_millis <= 0 {
         return Err(ClaimLeaseError::InvalidClock(
@@ -1407,6 +1434,123 @@ where
         renewal.lease_expires_at_unix_millis,
         renewal.workspace_wrap_up,
     ))
+}
+
+/// How long one attempt may take: until the lease ends, less the state-write
+/// margin. A call that hangs would otherwise outlast the lease while the run
+/// goes on starting model and tool calls. The first attempt of a poll with no
+/// such time left is still made, unbounded by this (the renewal is what
+/// extends the lease); a later attempt with none left ends the poll.
+fn attempt_budget<K>(
+    lease_expires_at_unix_millis: i64,
+    attempt: u32,
+    clock: &K,
+    config: ValidatedLeaseConfig,
+) -> Result<Option<Duration>, ClaimLeaseError>
+where
+    K: UnixMillisClock,
+{
+    let left = lease_expires_at_unix_millis
+        .saturating_sub(clock.now_unix_millis())
+        .saturating_sub(config.state_write_margin_millis);
+    match u64::try_from(left) {
+        Ok(millis) if millis > 0 => Ok(Some(Duration::from_millis(millis))),
+        _ if attempt == 0 => Ok(None),
+        _ => Err(ClaimLeaseError::Control(AgentControlError::Transport(
+            ControlGrpcError::Unavailable("the lease has no time left to try the call again"),
+        ))),
+    }
+}
+
+/// `call`, cut at `budget`; the cut is an unreachable Main like any other.
+async fn bounded<T>(
+    budget: Option<Duration>,
+    call: impl Future<Output = Result<T, AgentControlError>>,
+) -> Result<T, AgentControlError> {
+    let Some(budget) = budget else {
+        return call.await;
+    };
+    tokio::time::timeout(budget, call)
+        .await
+        .unwrap_or(Err(AgentControlError::Transport(
+            ControlGrpcError::Unavailable("the control call outlasted the lease margin"),
+        )))
+}
+
+/// The first wait after a transient control failure.
+const TRANSIENT_RETRY_INITIAL: Duration = Duration::from_millis(200);
+/// The most tries after the first one in a single poll.
+const MAX_TRANSIENT_TRIES: u32 = 40;
+/// The longest cap of the wait between two tries.
+const TRANSIENT_RETRY_CAP: Duration = Duration::from_secs(5);
+
+/// The wait before try number `attempt + 1`: full jitter in `(0, cap]`, where
+/// the cap doubles from 200 ms up to 5 s. `sample` is any uniform `u64`.
+pub(crate) fn transient_backoff(attempt: u32, sample: u64) -> Duration {
+    let cap = TRANSIENT_RETRY_INITIAL
+        .saturating_mul(1_u32.checked_shl(attempt.min(16)).unwrap_or(u32::MAX))
+        .min(TRANSIENT_RETRY_CAP);
+    let millis = u64::try_from(cap.as_millis()).unwrap_or(u64::MAX);
+    Duration::from_millis((millis * (sample % 1024 + 1)).div_ceil(1024).max(1))
+}
+
+/// A non-cryptographic uniform sample; a failed read only removes the jitter.
+fn jitter_sample() -> u64 {
+    use ring::rand::{SecureRandom as _, SystemRandom};
+    #[cfg(test)]
+    if let Some(fixed) = FIXED_JITTER.get() {
+        return fixed;
+    }
+    let mut bytes = [0_u8; 8];
+    let _ = SystemRandom::new().fill(&mut bytes);
+    u64::from_le_bytes(bytes)
+}
+
+// Test-only: a fixed sample for the test's own thread, so the waits are exact.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FIXED_JITTER: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Decide what follows one failed control call. A short hiccup of Main (the
+/// service cannot be reached) is waited out with a jittered
+/// backoff while the lease still has more than the state-write margin plus
+/// that wait left; a refusal, or a lease that cannot wait any longer, ends the
+/// poll with the error as before.
+fn transient_wait<K>(
+    error: AgentControlError,
+    attempt: u32,
+    lease_expires_at_unix_millis: i64,
+    clock: &K,
+    config: ValidatedLeaseConfig,
+) -> Result<Duration, ClaimLeaseError>
+where
+    K: UnixMillisClock,
+{
+    // Only an unreachable Main is waited out. A Main that answers with a
+    // refusal, even a retryable one, has made its decision: it ends the poll.
+    let unreachable = matches!(
+        error,
+        AgentControlError::Transport(ControlGrpcError::Unavailable(_))
+    );
+    if !unreachable || attempt >= MAX_TRANSIENT_TRIES {
+        return Err(ClaimLeaseError::from_control(error));
+    }
+    let wait = transient_backoff(attempt, jitter_sample());
+    let wait_millis = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+    let remaining = lease_expires_at_unix_millis.saturating_sub(clock.now_unix_millis());
+    if remaining.saturating_sub(wait_millis) <= config.state_write_margin_millis {
+        return Err(ClaimLeaseError::from_control(error));
+    }
+    tracing::warn!(
+        event = "claim_lease_control_retry",
+        attempt,
+        wait_millis,
+        remaining_millis = remaining,
+        error = %error,
+        "a lease control call failed; trying again before the lease runs out"
+    );
+    Ok(wait)
 }
 
 /// Latch the take-back signal (it never turns back off for this claim).

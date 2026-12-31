@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::PgPool;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::postgres::PgConnectOptions;
 use tonic::transport::{Channel, ClientTlsConfig, Endpoint};
 use zeroize::Zeroizing;
 
@@ -255,6 +255,10 @@ impl ProductionTransportBundle {
         // ADR-0058 E8.23: the pool's connection gauges on the metrics
         // listener.
         crate::metrics::global().attach_agentstate_pool(&agentstate);
+        // ADR-0074 S2b: a database whose agentstate history stops before 0022
+        // (a main service of an earlier release) is written the way it always
+        // was.
+        crate::state::probe_counter_columns(&agentstate).await;
         let workspace_store_channel = control.clone();
         let control = AgentControlClient::from_channel(control, profiles.control)
             .map_err(|error| map_agent_control_error(&error))?
@@ -668,10 +672,8 @@ async fn connect_agentstate(
     // (longer) acquire timeout before an unreachable database is reported.
     tokio::time::timeout(
         connect_deadline,
-        PgPoolOptions::new()
-            .max_connections(max_connections)
-            .acquire_timeout(acquire_timeout)
-            .connect_with(options),
+        crate::state::pool::pool_options(max_connections, acquire_timeout)
+            .connect_with(crate::state::pool::connect_options(options)),
     )
     .await
     .map_err(|_| ProductionBootstrapError::DependencyUnavailable)?

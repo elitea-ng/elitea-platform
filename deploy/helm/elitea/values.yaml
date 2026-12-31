@@ -9201,6 +9201,21 @@ worker:
     # that each wait out an in-flight turn.
     cooldownSeconds: 300
 
+    # How fast the fleet gives pods up (#4844). Every pod removed drains for
+    # up to limits.shutdown_timeout_millis and then drops the turns still
+    # running, so a drop in the queue never removes many pods at once: in each
+    # period at most scaleDownMaxPods pods AND at most scaleDownMaxPercent of
+    # the fleet (the stricter of the two, selectPolicy Min).
+    scaleDownMaxPods: 1
+    scaleDownMaxPercent: 25
+    scaleDownPeriodSeconds: 60
+
+  # The cluster autoscaler never moves a worker pod to pack nodes while this is
+  # false (the pod carries cluster-autoscaler.kubernetes.io/safe-to-evict:
+  # "false"): a move ends its running turns after the drain time. true leaves
+  # the pod without the annotation.
+  safeToEvict: false
+
   # The worker drains on SIGTERM for limits.shutdown_timeout_millis (30s):
   # in-flight turns that finish in time settle; one still running is dropped
   # with no ack and reclaimed after the claim lease (it resumes only where
