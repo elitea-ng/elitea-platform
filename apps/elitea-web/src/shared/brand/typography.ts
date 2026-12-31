@@ -71,8 +71,9 @@ const VARIANTS = {
   labelStrong: { step: 0, lineHeight: 1.4, fontWeight: 600 },
   labelMedium: { step: 0, lineHeight: 1.43, fontWeight: 500 },
   bodyMedium: { step: 0, lineHeight: 1.43, fontWeight: 400 },
-  // 1.5 on every 12px variant, not 1.4: with a line of 16.8px the browser
-  // draws the letters about 1px above the middle of a button, chip or tooltip.
+  // 1.5 on every variant of rung −1, not 1.4. The rung is 12px in the default
+  // pack, and with a line of 16.8px the browser draws the letters about 1px
+  // above the middle of a button, chip or tooltip.
   labelSmall: { step: -1, lineHeight: 1.5, fontWeight: 500 },
   bodySmall: { step: -1, lineHeight: 1.5, fontWeight: 400 },
   subtitle: {

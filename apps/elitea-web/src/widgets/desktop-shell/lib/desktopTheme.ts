@@ -29,6 +29,7 @@ const SIZES: Record<string, number> = {
 /**
  * The labels keep a line of 1.4 here. The 1.5 of the web is for its 12px: at
  * 11px it is 16.5px, and the letters stand 0.75px above the middle of a chip.
+ * `button` is 13px here and keeps the line it had; so does `bodySmall`, 1.5.
  */
 const LABEL_LINE = { lineHeight: 1.4 };
 const LINES: Record<string, { lineHeight: number }> = {
