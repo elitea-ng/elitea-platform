@@ -35,6 +35,12 @@ describe('the Access field of a toolkit', () => {
     expect(getByText(/can only read\. The credential needs these permissions: Mail\.Read\./)).toBeInTheDocument();
   });
 
+  it('shows a toolkit that is older than the setting with the access its type says', () => {
+    const older = { ...props({}), field: { key: 'access', schema: { ...access, absent: 'read_write' }, required: false } };
+    const { getByRole } = renderWithTheme(<ToolBaseProperty {...older} />);
+    expect(getByRole('combobox', { name: /Access/ })).toHaveTextContent('Read and write');
+  });
+
   it('names the permissions of read and write', () => {
     const { getByRole, getByText } = renderWithTheme(<ToolBaseProperty {...props({ access: 'read_write' })} />);
     expect(getByRole('combobox', { name: /Access/ })).toHaveTextContent('Read and write');
@@ -68,10 +74,17 @@ describe('toolsWithinAccess', () => {
 
   it('offers the change tools only with an exact read and write', () => {
     for (const value of [undefined, null, 'read_only', 'READ_WRITE', true]) {
-      expect(accessOf(value)).toBe('read_only');
+      expect(accessOf(access, value)).toBe('read_only');
       expect(toolsWithinAccess(schema, { access: value }, tools)).toEqual(['list_messages']);
     }
     expect(toolsWithinAccess(schema, { access: 'read_write' }, tools)).toEqual(tools);
+  });
+
+  it('takes no value as the type says, and any unknown value as read only', () => {
+    const older = { ...access, absent: 'read_write' };
+    for (const value of [undefined, null, 'read_write']) expect(accessOf(older, value)).toBe('read_write');
+    for (const value of ['', 'READ_WRITE', true, 'read_only']) expect(accessOf(older, value)).toBe('read_only');
+    expect(toolsWithinAccess({ properties: { access: older } }, {}, tools)).toEqual(tools);
   });
 
   it('offers every tool of a type with no Access setting, also when a setting is called access', () => {

@@ -1138,9 +1138,10 @@ thing a change must say. The new tools therefore answer a failure as text
 one sentence per cause: invalid request, not authorized, not found, a conflict
 with the current state, over a limit, rate limited, Graph unavailable, an
 invalid Graph answer, and, for a change whose answer was lost (a timeout, a
-connection that dropped after the request went out, a 500/502/504), "SharePoint did not confirm the change: it may or may not
-have been applied, so check the target before repeating it". Throttling (429,
-503) and a refused connection are *not* unknown: nothing was applied. A 2xx is
+connection that dropped after the request went out, a 500/502/503/504), "SharePoint did not confirm the change: it may or may not
+have been applied, so check the target before repeating it". Throttling (429)
+and a refused connection are *not* unknown: nothing was applied. A 503 to a
+change is unknown (#5063): a busy service does not promise that it did nothing. A 2xx is
 Graph's word that the change happened: whatever its body looks like (oversize,
 unreadable, a projection over the output cap) the answer is a success that says
 what could not be shown (`applied; the response was too large to show`), never a
@@ -1153,6 +1154,20 @@ marked retryable. A resumable upload follows what the session asks for: a 202 th
 names missing bytes after the last chunk is fed them again (three repairs at most),
 then it is a definite failure; every failure cancels the session; a refusal (any 4xx: 410, 416, ...) of any chunk is a
 definite failure; only a lost answer or 5xx to the last chunk is unknown.
+
+**File tools of this platform (#5064).** The SDK has none of these:
+`search_files`, `get_file_info`, `save_file_to_artifacts`, `create_folder`,
+`move_file`, `copy_file` and `delete_file` are in
+`families/microsoft_drive/{files,reads,changes,tools}.rs`, over the one HTTP
+client of the family (`wire.rs`, `transfer.rs`). They take any drive
+(`DriveSpace`). A changing tool takes a readable path in a library of the site;
+nothing replaces an item (`conflictBehavior=fail`), a change carries the version
+that was read (`If-Match`), and a deletion states and checks the kind of the
+item and its direct children. The monitor of a copy is asked without the token
+and only on `https` `*.sharepoint.com`. The `access` setting
+(`toolkit-access-v1.json`) offers the reading tools and
+`save_file_to_artifacts` with `read_only`; a toolkit without a value keeps every
+tool. Proving tests: `sharepoint_files_tests.rs`, `toolkit_access_tests.rs`.
 
 **Bounds, all before buffering.** File reads 20 MiB,
 by `Content-Length` and by the streamed body; uploads 50 MiB; the raw markup of a
@@ -1168,7 +1183,7 @@ rule.
 reads plain text, code and HTML itself (`elitea-doc-extract`) and sends a PDF or
 Office file to the `elitea-doc-extractor` sidecar through the one
 `ExtractorClient` the index runs use (now built once in `bootstrap.rs` and shared
-by both; a client that cannot be built is logged and the worker starts without document reading, unless an index run needs it). The Office host is built for a run only when the SharePoint toolkit selects a tool that uses it (a reader or `upload_file`). Without a sidecar a PDF or Office read says the runtime lends no
+by both; a client that cannot be built is logged and the worker starts without document reading, unless an index run needs it). The Office host is built for a run only when the SharePoint toolkit selects a tool that uses it (a reader, `upload_file` or `save_file_to_artifacts`). Without a sidecar a PDF or Office read says the runtime lends no
 document reader; an image, an archive and an unknown extension are "not
 supported". A direct (`toolkit.call_tool.v1`) call is lent the host for the five
 text readers only; its uploads are effects and are refused there.

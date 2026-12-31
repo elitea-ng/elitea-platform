@@ -55,16 +55,18 @@ func TestAMalformedContractIsNotLoaded(t *testing.T) {
 	document := func(entry string) string {
 		return `{"contract": "elitea.toolkit-access.v1", "toolkits": {"t": {` + entry + `}}}`
 	}
-	if _, err := load([]byte(document(`"read": ["a"], "change": ["b"], "always_ask": ["b"], ` + permissions))); err != nil {
+	if _, err := load([]byte(document(`"absent": "read_only", "read": ["a"], "change": ["b"], "always_ask": ["b"], ` + permissions))); err != nil {
 		t.Fatalf("a good contract was refused: %v", err)
 	}
 	for name, raw := range map[string]string{
-		"not JSON":                "{",
-		"another contract":        `{"contract": "x", "toolkits": {}}`,
-		"a read listed twice":     document(`"read": ["a", "a"], "change": ["b"], ` + permissions),
-		"a tool on both lists":    document(`"read": ["a"], "change": ["a"], ` + permissions),
-		"a read that always asks": document(`"read": ["a"], "change": ["b"], "always_ask": ["a"], ` + permissions),
-		"no permission":           document(`"read": ["a"], "change": ["b"], "permissions": {"read_only": ["R"]}`),
+		"not JSON":                   "{",
+		"another contract":           `{"contract": "x", "toolkits": {}}`,
+		"a read listed twice":        document(`"absent": "read_only", "read": ["a", "a"], "change": ["b"], ` + permissions),
+		"a tool on both lists":       document(`"absent": "read_only", "read": ["a"], "change": ["a"], ` + permissions),
+		"a read that always asks":    document(`"absent": "read_only", "read": ["a"], "change": ["b"], "always_ask": ["a"], ` + permissions),
+		"no word on an absent value": document(`"read": ["a"], "change": ["b"], ` + permissions),
+		"another absent value":       document(`"absent": "write", "read": ["a"], "change": ["b"], ` + permissions),
+		"no permission":              document(`"absent": "read_only", "read": ["a"], "change": ["b"], "permissions": {"read_only": ["R"]}`),
 	} {
 		if _, err := load([]byte(raw)); err == nil {
 			t.Errorf("%s was loaded", name)
@@ -102,13 +104,60 @@ func TestOnlyReadWriteLetsAChangeToolIn(t *testing.T) {
 	}
 }
 
-// A type without the setting is not judged by it: SharePoint toolkits saved
-// before the setting existed keep their change tools.
+// SharePoint toolkits were saved before the setting existed: with no value they
+// keep their change tools. An unknown value is read only for every type.
+func TestWhatNoValueMeansIsTheTypesOwn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		toolkitType, change string
+		access              any
+		want                string
+	}{
+		{"outlook", "send_mail", nil, ReadOnly},
+		{"outlook_calendar", "create_event", nil, ReadOnly},
+		{"sharepoint", "upload_file", nil, ReadWrite},
+		{"outlook", "send_mail", "READ_WRITE", ReadOnly},
+		{"sharepoint", "upload_file", "READ_WRITE", ReadOnly},
+		{"sharepoint", "upload_file", "", ReadOnly},
+		{"sharepoint", "upload_file", true, ReadOnly},
+		{"sharepoint", "upload_file", ReadOnly, ReadOnly},
+		{"sharepoint", "upload_file", ReadWrite, ReadWrite},
+	} {
+		settings := map[string]any{SettingKey: tc.access}
+		if got := Of(tc.toolkitType, settings); got != tc.want {
+			t.Errorf("%s with access %v is %s, want %s", tc.toolkitType, tc.access, got, tc.want)
+		}
+		if got := Withholds(tc.toolkitType, settings, tc.change); got != (tc.want == ReadOnly) {
+			t.Errorf("%s with access %v: %s withheld = %v", tc.toolkitType, tc.access, tc.change, got)
+		}
+	}
+	if Of("sharepoint", nil) != ReadWrite || !OlderThanTheSetting("sharepoint") || OlderThanTheSetting("outlook") || OlderThanTheSetting("github") {
+		t.Error("only a SharePoint toolkit is older than the setting")
+	}
+}
+
+// Saving a file to the project changes nothing in the site, so a read only
+// toolkit has it.
+func TestAReadOnlySharePointToolkitSavesToTheProject(t *testing.T) {
+	t.Parallel()
+	if Withholds("sharepoint", map[string]any{SettingKey: ReadOnly}, "save_file_to_artifacts") {
+		t.Error("save_file_to_artifacts is withheld")
+	}
+	for _, tool := range []string{"create_folder", "move_file", "copy_file", "delete_file", "create_list_item", "onenote_delete_page"} {
+		if !Withholds("sharepoint", map[string]any{SettingKey: ReadOnly}, tool) {
+			t.Errorf("%s is not withheld", tool)
+		}
+	}
+	if !AlwaysAsks("sharepoint", "delete_file") || AlwaysAsks("sharepoint", "move_file") {
+		t.Error("of the SharePoint tools, delete_file always asks")
+	}
+}
+
 func TestATypeWithoutTheSettingIsNotJudged(t *testing.T) {
 	t.Parallel()
 	settings := map[string]any{SettingKey: "anything"}
-	if !Valid("sharepoint", settings) || Withholds("sharepoint", settings, "upload_file") || AlwaysAsks("sharepoint", "upload_file") {
-		t.Fatal("a sharepoint toolkit was judged by the access setting")
+	if !Valid("github", settings) || Of("github", settings) != "" || Withholds("github", settings, "create_file") || AlwaysAsks("github", "create_file") {
+		t.Fatal("a github toolkit was judged by the access setting")
 	}
 }
 

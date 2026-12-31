@@ -3,8 +3,10 @@
 //! A toolkit type that has the setting is listed in the shared contract
 //! `libs/proto/contracts/toolkit-access-v1.json` with the tools that read and
 //! the tools that change something. A toolkit of such a type is read only
-//! unless its settings say `read_write`: an absent or unknown value is read
-//! only, never more.
+//! unless its settings say `read_write`: an unknown value is read only, never
+//! more. What a toolkit without a value may do is the contract's `absent`:
+//! read only, but for `SharePoint`, whose toolkits were saved before the
+//! setting existed and keep their change tools.
 //!
 //! The setting holds in the worker and not only in the form, because a sign-in
 //! token carries every permission the person ever consented to, also the ones
@@ -41,10 +43,11 @@ const CONTRACT_NAME: &str = "elitea.toolkit-access.v1";
 
 /// The toolkit types that must have the setting. Main's `toolkitaccess` test
 /// reads this list.
-const ACCESS_TYPES: &[&str] = &["outlook", "outlook_calendar"];
+const ACCESS_TYPES: &[&str] = &["outlook", "outlook_calendar", "sharepoint"];
 
 /// The settings key that holds the choice.
 const ACCESS_SETTING: &str = "access";
+const READ_ONLY: &str = "read_only";
 const READ_WRITE: &str = "read_write";
 const SELECTED_TOOLS: &str = "selected_tools";
 
@@ -62,17 +65,31 @@ enum Access {
 }
 
 impl Access {
-    fn from_settings(settings: &Map<String, Value>) -> Self {
-        match settings.get(ACCESS_SETTING).and_then(Value::as_str) {
-            Some(READ_WRITE) => Self::ReadWrite,
-            _ => Self::ReadOnly,
+    /// The access of a toolkit; `absent` is what no value means for its type.
+    fn from_settings(settings: &Map<String, Value>, absent: Self) -> Self {
+        match settings.get(ACCESS_SETTING) {
+            None | Some(Value::Null) => absent,
+            Some(value) => value
+                .as_str()
+                .and_then(Self::named)
+                .unwrap_or(Self::ReadOnly),
+        }
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            READ_ONLY => Some(Self::ReadOnly),
+            READ_WRITE => Some(Self::ReadWrite),
+            _ => None,
         }
     }
 }
 
 /// The tools of one toolkit type, as the contract lists them.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct AccessRules {
+    /// The access of a toolkit whose settings do not say.
+    absent: Access,
     read: Vec<String>,
     change: Vec<String>,
     /// Canonical keys, as the sensitive tool rules compare names.
@@ -101,6 +118,10 @@ fn parse_contract(raw: &str) -> Option<HashMap<String, AccessRules>> {
                 .collect()
         };
         let (read, change, asks) = (names("read")?, names("change")?, names("always_ask")?);
+        let absent = entry
+            .get("absent")
+            .and_then(Value::as_str)
+            .and_then(Access::named)?;
         let mut listed = HashSet::new();
         if !read.iter().chain(&change).all(|name| listed.insert(name))
             || !asks.iter().all(|name| change.contains(name))
@@ -114,6 +135,7 @@ fn parse_contract(raw: &str) -> Option<HashMap<String, AccessRules>> {
         parsed.insert(
             toolkit_type.clone(),
             AccessRules {
+                absent,
                 read,
                 change,
                 always_ask,
@@ -161,7 +183,7 @@ impl AccessScope {
     ) -> Result<Option<Self>, RulesMissing> {
         match rules.get(tool_type) {
             Some(rules) => Ok(Some(Self {
-                access: Access::from_settings(settings),
+                access: Access::from_settings(settings, rules.absent),
                 rules,
             })),
             None if ACCESS_TYPES.contains(&tool_type) => Err(RulesMissing),
@@ -183,8 +205,10 @@ impl AccessScope {
 
     /// The settings the family builds from: the selection without the withheld
     /// tools. No selection means every tool, so it becomes the list of the
-    /// tools the access allows. A selection that is not a list of names stays
-    /// as it is, for the family to refuse.
+    /// tools the access allows; for a type that is older than the setting it
+    /// stays as it was saved, because the setting must not add a tool. A
+    /// selection that is not a list of names stays as it is, for the family
+    /// to refuse.
     pub(crate) fn narrow(
         self,
         settings: &Map<String, Value>,
@@ -194,6 +218,9 @@ impl AccessScope {
             Some(Value::Array(selected)) => selected.as_slice(),
             Some(_) => return Ok(settings.clone()),
         };
+        if selected.is_empty() && self.rules.absent == Access::ReadWrite {
+            return Ok(settings.clone());
+        }
         let kept: Vec<Value> = if selected.is_empty() {
             self.rules
                 .read
@@ -357,9 +384,10 @@ pub(crate) fn settings_property(tool_type: &str) -> Option<Value> {
     Some(serde_json::json!({
         "title": "Access",
         "type": "string",
-        "enum": ["read_only", READ_WRITE],
-        "default": "read_only",
+        "enum": [READ_ONLY, READ_WRITE],
+        "default": READ_ONLY,
         "ui_component": "toolkit_access",
+        "absent": entry.get("absent")?,
         "change_tools": entry.get("change")?,
         "permissions": entry.get("permissions")?,
     }))

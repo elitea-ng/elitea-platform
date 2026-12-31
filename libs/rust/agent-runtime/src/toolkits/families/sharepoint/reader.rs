@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::client::{MAX_READ_BYTES, SharePointApi, SharePointClientError};
 use super::html::{self, AttachmentRef, Chunk};
+pub(super) use crate::toolkits::families::microsoft_drive::files::Failure;
 use crate::toolkits::families::office_host::{
     OfficeToolHost, SharedOfficeToolHost, TextExtractionFailure,
 };
@@ -51,25 +52,6 @@ pub(super) fn is_blocked_binary(path: &str) -> bool {
             let extension = extension.to_ascii_lowercase();
             BLOCKED_EXTENSIONS.contains(&extension.as_str())
         })
-}
-
-/// Why a read failed: Graph (which may mean a token to renew), or a refusal
-/// the tool words itself.
-pub(super) enum Failure {
-    Client(SharePointClientError),
-    Tool(AdkError),
-}
-
-impl From<SharePointClientError> for Failure {
-    fn from(error: SharePointClientError) -> Self {
-        Self::Client(error)
-    }
-}
-
-impl From<AdkError> for Failure {
-    fn from(error: AdkError) -> Self {
-        Self::Tool(error)
-    }
 }
 
 fn refusal(code: &'static str, message: &'static str) -> AdkError {

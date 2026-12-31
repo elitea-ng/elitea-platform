@@ -824,7 +824,7 @@ A tool call needs a human approval when one of these rules applies:
 
 - **Platform rule.** The administrator's sensitive action tools name the tool. This is the list under [Sensitive action authorization](/how-tos/chat-conversations/sensitive-action-authorization-guardrail). It applies at every tier.
 - **Policy rule.** The approval policy names the tool's category for the risk tier of the run's agent.
-- **Personal account rule.** The tool sends to other people or deletes in the Microsoft account of the person: Outlook `send_mail`, `reply_to_message` and `delete_message`, and every Calendar tool that changes an event. It applies at every tier.
+- **Personal account rule.** The tool sends to other people or deletes in the Microsoft account of the person: Outlook `send_mail`, `reply_to_message` and `delete_message`, every Calendar tool that changes an event, and SharePoint `delete_file`. It applies at every tier.
 - **Read untrusted, then act.** The tool's category is `delete`, `external_send` or `payment`, the rule is on for the risk tier of the run's agent, and a tool returned a result earlier in the same turn. A tool result can contain an injected instruction, so an action after a read stops at a person. The rule is on by default at the `high` and `critical` tiers. See [Untrusted content](/console/enterprise-controls/content-controls#untrusted-content).
 
 The rules only add approvals. An agent author cannot remove an approval that a rule requires. A toolkit setting cannot move a declared tool to another category.

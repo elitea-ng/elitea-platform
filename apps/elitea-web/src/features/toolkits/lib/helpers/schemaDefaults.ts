@@ -64,6 +64,15 @@ export function newToolkitSettingsDefaults(toolType: string, properties: Readonl
 }
 
 /**
+ * The Access setting a new toolkit starts with: read only, said out loud. No
+ * value can mean read and write (SharePoint), so it is never left out.
+ */
+export function newToolkitAccess(properties: Readonly<Record<string, unknown>> | undefined): Readonly<Record<string, string>> {
+  const access = properties?.['access'];
+  return isRecord(access) && access['ui_component'] === 'toolkit_access' ? { access: 'read_only' } : {};
+}
+
+/**
  * The settings the form of a stored toolkit shows (#4236): a setting the row
  * does not have, because it is newer than the toolkit, shows the default it
  * runs with. The same object comes back when nothing is missing.

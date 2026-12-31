@@ -8,6 +8,22 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkitaccess"
 )
 
+// settleAccess writes the Access setting that a save leaves out, for a type
+// whose toolkits are older than the setting: no value means read and write
+// there. A new toolkit starts read only. An existing one keeps the access it
+// has, so that a client that does not know the setting neither takes tools away
+// nor gives them. stored is nil for a new toolkit.
+func settleAccess(toolkitType string, stored, settings map[string]any) {
+	if settings == nil || settings[toolkitaccess.SettingKey] != nil ||
+		!toolkitaccess.OlderThanTheSetting(toolkitType) {
+		return
+	}
+	settings[toolkitaccess.SettingKey] = toolkitaccess.ReadOnly
+	if stored != nil {
+		settings[toolkitaccess.SettingKey] = toolkitaccess.Of(toolkitType, stored)
+	}
+}
+
 // refuseUnknownAccess answers 400 for a toolkit of a type with the Access
 // setting whose value is neither read_only nor read_write. It reports whether
 // it wrote a response. The worker reads such a value as read only, so a saved

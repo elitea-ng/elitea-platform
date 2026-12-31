@@ -1,9 +1,9 @@
 ---
 title: "SharePoint"
-description: "Connect SharePoint to Elitea: prerequisites, credential setup and the tools it exposes."
+description: "Let an agent read a SharePoint site, or also change its files, lists and OneNote pages: the credential, the Access setting, the permissions, the tools and their limits."
 ---
 
-Read and update files and lists in a SharePoint site. It's listed under the **office** category in the toolkit type picker.
+Search and read the files, lists and OneNote pages of a SharePoint site, and, when you allow it, change them. It's listed under the **office** category in the toolkit type picker.
 
 ## Prerequisites
 
@@ -21,6 +21,10 @@ In the left navigation, open **Toolkits**, then select **New**. Filter the type 
 Under the credential field, choose an existing **sharepoint** credential, or select **Create credential** to add one without leaving the form.
 </Step>
 
+<Step title="Choose the access">
+Leave **Access** on **Read only**, or select **Read and write** to let agents change the site. See [Access](#access).
+</Step>
+
 <Step title="Add indexing settings (optional)">
 If you plan to index this source, set an **embedding model**. Indexes are kept in the platform's vector store, so there is no vector-storage setting to pick. Leave it empty to use the toolkit without indexing.
 </Step>
@@ -32,20 +36,50 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 <Screenshot id="toolkit-new-generic" alt="New toolkit dialog with the SharePoint type selected" />
 
+## Access
+
+**Access** decides which tools an agent gets. A new toolkit is **Read only**. A toolkit that was saved before this setting existed can read and write, as before, until you change it. It does not get a new tool by itself: an agent has only the tools that are selected in the toolkit.
+
+| Access | Tools | Permissions the credential needs |
+|---|---|---|
+| **Read only** | The tools that read, and **Save file to artifacts** | `Sites.Read.All` |
+| **Read and write** | All tools | `Sites.ReadWrite.All` |
+
+**Read and write** adds **Upload file**, **Create folder**, **Move file**, **Copy file**, **Delete file**, **Create list item** and the OneNote tools that create, change or delete.
+
+**Save file to artifacts** changes nothing in SharePoint: it puts a copy of a file in a bucket of your project. So a read only toolkit has it too. Its category is `write`, because it writes to the project, and the approval policy treats it so. The index tools do not depend on **Access** either.
+
+Some tools need one more permission:
+
+| Tools | Additional permission |
+|---|---|
+| The OneNote tools that read | `Notes.Read.All` |
+| The OneNote tools that create, change or delete | `Notes.ReadWrite.All` |
+| **Read file from sharing link** | `Files.ReadWrite`. Microsoft asks for it to open a sharing link; `Sites.ReadWrite.All` is enough also. |
+
+Enter the permissions in the scopes of the credential, then sign in again. An administrator of your Microsoft tenant can have to approve them. If a permission is missing, the tool fails and names it. A permission never gives more than the person who signs in can do in SharePoint.
+
+With **Read only**, the tools that change something are not offered to the agent, and a call of one by its name is refused. **Selected tools** works on top of this setting: it can leave tools out, but it cannot add a tool that the access does not allow.
+
 ## Available tools
 
-<Accordion title="Available tools (28)">
+<Accordion title="Available tools (35)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/console/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
 | Tool | Category |
 |---|---|
+| Copy file | `write` |
+| Create folder | `write` |
 | Create list item | `write` |
+| Delete file | `delete` |
+| Get file info | `read` |
 | Get files list | `read` |
 | Get list columns | `read` |
 | Get lists | `read` |
 | Index data | `write` |
 | List indexes | `read` |
+| Move file | `write` |
 | Onenote create notebook | `write` |
 | Onenote create page | `write` |
 | Onenote create section | `write` |
@@ -64,12 +98,31 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Read file from sharing link | `read` |
 | Read list | `read` |
 | Remove index | `delete` |
+| Save file to artifacts | `write` |
+| Search files | `read` |
 | Search index | `read` |
 | Stepback search index | `read` |
 | Stepback summary index | `read` |
 | Upload file | `write` |
 
 </Accordion>
+
+**Delete file** asks you in the chat before each call, for every agent and every approval policy.
+
+## Work with files and folders
+
+- **Paths.** The tools take the path of a file or a folder, not an ID, so the question before a change shows a path that you can read. A path starts with the document library, for example `Shared Documents/Reports/plan.docx`. The name that the site shows for the library works too.
+- **Only this site.** A path stays in the document libraries of the site in the credential. The tools refuse a path with `..`, a link, the path of another site, and a shortcut to another drive. A search leaves out files that are kept outside the site.
+- **Search.** **Search files** looks for your words in the names and the text of the files. It looks in all libraries of the site, or in one folder and the folders in it. It gives 20 results by default and 50 at most, and says when there are more. A new file can take some minutes to show up.
+- **Save to the project.** **Save file to artifacts** keeps the original file, up to 50 MB. It does not replace a file that is in the bucket.
+- **Nothing else is replaced.** **Create folder**, **Move file** and **Copy file** stop if the name is taken, or if the target folder does not exist. **Move file** also gives a new name. It works inside one library; to put a file in another library, copy it.
+- **Upload.** **Upload file** replaces a file of the same name, unless the agent asks not to. The answer says whether a file was replaced. SharePoint keeps the earlier version only if version history is switched on for the library.
+- **Copy.** SharePoint copies in the background. The tool waits up to 30 seconds. If the copy is not complete then, the agent is told that it still runs.
+- **Delete.** A deleted file goes to the recycle bin of the site. The settings of the site decide if and how long you can restore it. To delete a folder, the agent must say that it is a folder and how many items are directly in it. The question shows this, and the tool compares it with the real folder and deletes nothing if it is different. A document library cannot be deleted.
+- **A change is made once.** If SharePoint does not confirm a change, the agent is told that the result is not known and to look before it repeats the change. If somebody changed the item in between, or has the file open, nothing is done and the agent is told why.
+- **Only your organization.** The bytes of a file go only to and from the SharePoint and OneDrive hosts of the organization of the site. A file that another organization shares with you is refused.
+
+The content of a file comes from outside. It reaches the agent marked as [untrusted content](/console/enterprise-controls/content-controls#untrusted-content), so an instruction in a file is not an instruction to the agent.
 
 ## Common issues
 
@@ -82,7 +135,7 @@ The Indexes tab only appears when the configured worker can run this type's `ind
 </Note>
 
 <Note>
-The tools act as the signed-in person: the credential needs an OAuth discovery endpoint so each person authorizes SharePoint once. A credential without one (app-only access with a client secret) can't be used by agents, and the toolkit is reported as not enabled with that reason. Microsoft retired app-only access to the OneNote API, so the OneNote tools need the signed-in access in any case. Text and Office files are read as text, pictures in them aren't described, and a change (an upload, a new list item, an edit in OneNote) is sent once: if SharePoint doesn't confirm it the agent is told the outcome is unknown and checks before repeating it.
+The tools act as the signed-in person: the credential needs an OAuth discovery endpoint so each person authorizes SharePoint once. A credential without one (app-only access with a client secret) can't be used by agents, and the toolkit is reported as not enabled with that reason. Microsoft retired app-only access to the OneNote API, so the OneNote tools need the signed-in access in any case. Text and Office files are read as text, and pictures in them aren't described.
 </Note>
 
 <Note>

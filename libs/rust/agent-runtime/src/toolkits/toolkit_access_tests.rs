@@ -144,7 +144,7 @@ fn a_malformed_contract_is_not_read() {
     let with = |read: Value, change: Value, asks: Value| {
         json!({
             "contract": "elitea.toolkit-access.v1",
-            "toolkits": {"t": {"read": read, "change": change, "always_ask": asks}},
+            "toolkits": {"t": {"absent": "read_only", "read": read, "change": change, "always_ask": asks}},
         })
         .to_string()
     };
@@ -167,6 +167,14 @@ fn a_malformed_contract_is_not_read() {
             json!({"contract": "x", "toolkits": {}}).to_string(),
         ),
         ("not JSON", "{".to_owned()),
+        (
+            "no word on an absent value",
+            json!({
+                "contract": "elitea.toolkit-access.v1",
+                "toolkits": {"t": {"read": ["a"], "change": ["b"], "always_ask": []}},
+            })
+            .to_string(),
+        ),
     ] {
         assert!(parse_contract(&raw).is_none(), "{what} was read");
     }
@@ -174,9 +182,7 @@ fn a_malformed_contract_is_not_read() {
 
 #[test]
 fn a_type_that_is_not_listed_has_no_access_setting() {
-    // SharePoint toolkits were saved before the setting existed: they keep
-    // their change tools.
-    for tool_type in ["sharepoint", "github", "mcp", ""] {
+    for tool_type in ["github", "mcp", ""] {
         assert!(matches!(AccessScope::of(tool_type, &Map::new()), Ok(None)));
         assert!(always_asks(tool_type).is_none());
         assert!(settings_property(tool_type).is_none());
@@ -201,6 +207,47 @@ async fn only_an_exact_read_write_offers_the_change_tools() {
         offered(&json!({"access": "read_write"})).await,
         [READ, SEND, MOVE]
     );
+}
+
+/// `SharePoint` toolkits were saved before the setting existed: without a value
+/// they keep their change tools. An unknown value is read only for every type.
+#[test]
+fn what_no_value_means_is_the_types_own_and_an_unknown_value_is_read_only() {
+    for (tool_type, change, absent_changes) in [
+        ("outlook", SEND, false),
+        ("outlook_calendar", "create_event", false),
+        ("sharepoint", "upload_file", true),
+    ] {
+        for (settings, changes) in [
+            (json!({}), absent_changes),
+            (json!({"access": null}), absent_changes),
+            (json!({"access": "read_write"}), true),
+            (json!({"access": "read_only"}), false),
+            (json!({"access": "READ_WRITE"}), false),
+            (json!({"access": ""}), false),
+            (json!({"access": 1}), false),
+            (json!({"access": ["read_write"]}), false),
+        ] {
+            let scope = AccessScope::of(tool_type, &object(&settings))
+                .expect("rules")
+                .expect("the setting");
+            assert_eq!(scope.allows(change), changes, "{tool_type} {settings}");
+            assert_eq!(scope.withholds(change), !changes, "{tool_type} {settings}");
+        }
+    }
+}
+
+/// An empty selection of a type that is older than the setting stays as it
+/// was saved: the setting takes tools away and never adds one.
+#[test]
+fn the_setting_adds_no_tool_to_an_older_toolkit() {
+    for access in [json!(null), json!("read_only"), json!("read_write")] {
+        let settings = object(&json!({"selected_tools": [], "access": access}));
+        let scope = AccessScope::of("sharepoint", &settings)
+            .expect("rules")
+            .expect("the setting");
+        assert_eq!(scope.narrow(&settings), Ok(settings.clone()));
+    }
 }
 
 #[tokio::test]
@@ -314,6 +361,12 @@ fn a_send_and_a_delete_ask_at_every_tier_under_the_default_policy() {
                 "{name} asks at {tier:?}"
             );
         }
+        assert!(
+            policy
+                .sensitive_tool("sharepoint", "Site", "delete_file")
+                .is_some(),
+            "delete_file runs without a question at {tier:?}"
+        );
         // The rule is about the type: the same name elsewhere is not judged.
         assert_ne!(
             policy

@@ -4,7 +4,8 @@
 //!
 //! The catalogue names sites, lists and files. List writes, `OneNote` and
 //! `read_file_from_sharing_link` (a link can name a file on another site)
-//! have no governed operation and are not mapped.
+//! have no governed operation and are not mapped, and neither are the file
+//! tools of `microsoft_drive` (search, folders, move, copy, delete, save).
 
 use std::sync::Arc;
 
