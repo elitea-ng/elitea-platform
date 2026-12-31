@@ -90,20 +90,20 @@ func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 		    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
 		    {"id":"00000000-0000-0000-0000-000000000040","type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
-	got, _, err := service.runToolkitSet(context.Background(), request)
+	got, _, _, err := service.runToolkitSet(context.Background(), request)
 	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(5), objectids.ToolkitIDFromTestNumber(6), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("run memory toolkits = %v, %v; want [5 6 9]", got, err)
 	}
 	request.Input = &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 	    {"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000099","application_version_id":"00000000-0000-0000-0000-000000000099"}}]}}`)}
-	if _, _, err := service.runToolkitSet(context.Background(), request); err == nil {
+	if _, _, _, err := service.runToolkitSet(context.Background(), request); err == nil {
 		t.Fatal("an unreadable sub-agent did not fail the admission")
 	}
 	// Without the reader only the run's own toolkits count.
 	request.Input = &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 	    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
 	    {"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)}
-	if got, _, err := (&AdmissionService{}).runToolkitSet(context.Background(), request); err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}) {
+	if got, _, _, err := (&AdmissionService{}).runToolkitSet(context.Background(), request); err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("without a reader = %v, %v", got, err)
 	}
 }
@@ -124,7 +124,7 @@ func TestRunToolkitTypesIncludeSubAgents(t *testing.T) {
 		    {"id":"00000000-0000-0000-0000-000000000010","type":"github","settings":{}},
 		    {"id":"00000000-0000-0000-0000-000000000040","type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}}]}}`)},
 	}
-	_, types, err := service.runToolkitSet(context.Background(), request)
+	_, types, _, err := service.runToolkitSet(context.Background(), request)
 	if err != nil || !slices.Equal(types, []string{"application", "github", "jira"}) {
 		t.Fatalf("run toolkit types = %v, %v", types, err)
 	}
@@ -175,7 +175,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	service := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
 		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(5), objectids.ToolkitIDFromTestNumber(9)}})
-	got, _, err := service.runToolkitSet(context.Background(), request)
+	got, _, _, err := service.runToolkitSet(context.Background(), request)
 	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(6), objectids.ToolkitIDFromTestNumber(7)}) {
 		t.Fatalf("filtered nested = %v, %v; want [6 7]", got, err)
 	}
@@ -185,7 +185,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	hiddenMid := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
 		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hiddenApps: []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(31)}})
-	got, _, err = hiddenMid.runToolkitSet(context.Background(), request)
+	got, _, _, err = hiddenMid.runToolkitSet(context.Background(), request)
 	if err != nil || !slices.Equal(got, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("FU353-07 hidden intermediate sub-agent = %v, %v; want [9]", got, err)
 	}
@@ -194,7 +194,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	for _, actor := range []string{"svc-not-a-person", "42", objectids.UserID{}.String()} {
 		badActor := request
 		badActor.Identity.ActorID = actor
-		if _, _, err := service.runToolkitSet(context.Background(), badActor); !errors.Is(err, ErrInvalidAgentAdmission) {
+		if _, _, _, err := service.runToolkitSet(context.Background(), badActor); !errors.Is(err, ErrInvalidAgentAdmission) {
 			t.Fatalf("FU353-07 malformed actor %q: want ErrInvalidAgentAdmission, got %v", actor, err)
 		}
 	}
@@ -205,7 +205,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input:        &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[{"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}}]}}`)},
 	}
-	got, _, err = (&AdmissionService{}).WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}}).runToolkitSet(context.Background(), rootOnly)
+	got, _, _, err = (&AdmissionService{}).WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9)}}).runToolkitSet(context.Background(), rootOnly)
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("all hidden root = %v, %v; want non-nil empty slice", got, err)
 	}
@@ -214,13 +214,13 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	failing := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
 		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{err: errors.New("folder access unavailable")})
-	if _, _, err := failing.runToolkitSet(context.Background(), request); err == nil {
+	if _, _, _, err := failing.runToolkitSet(context.Background(), request); err == nil {
 		t.Fatal("toolkit filter error did not fail admission closed")
 	}
 	failingApps := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
 		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{appErr: errors.New("folder access unavailable")})
-	if _, _, err := failingApps.runToolkitSet(context.Background(), request); err == nil {
+	if _, _, _, err := failingApps.runToolkitSet(context.Background(), request); err == nil {
 		t.Fatal("hidden-app filter error did not fail admission closed")
 	}
 }

@@ -17,7 +17,7 @@ A **suspension** has one of four scopes:
 
 | Scope | What it stops | Who can create it |
 | --- | --- | --- |
-| `agent` | Every run of one agent in its project | A project admin of that project, or a platform administrator |
+| `agent` | Every run of one agent in its project, also a run in which the agent acts as the sub-agent of another agent (see [An agent as a sub-agent](#an-agent-as-a-sub-agent)) | A project admin of that project, or a platform administrator |
 | `project` | Every run in one project: agent chats, pipeline runs, index runs, direct toolkit runs | A project admin of that project, or a platform administrator |
 | `toolkit_type` | Every call of one toolkit type (for example `github`) on the platform | A platform administrator |
 | `platform` | Every run on the platform | A platform administrator, who must also type `STOP` |
@@ -53,6 +53,18 @@ Each replica of the main service keeps a copy of the active suspensions. A chang
 
 A suspension stays active until it is resumed. Resuming lets new runs start again. Runs that were cancelled stay cancelled; start them again if necessary.
 
+#### An agent as a sub-agent
+
+An agent suspension covers the agent wherever it starts to act, not only when a person or a trigger starts it as the root of a run:
+
+- **A saved agent or pipeline attached to another agent**, a pipeline's Agent node, and the participants of a multi-agent chat. The worker reads the definition of each sub-agent from the platform when it builds the run, at the start of the run and again when a paused run resumes, each time with the live state of the suspensions (the 10-second bound above). A suspended sub-agent is not built. The agent that holds it goes on without it, and the run's notice names it as left out ("attached agent 'name' is suspended"). A pipeline node that runs a suspended agent fails.
+- **An agent that a model chat's Orchestrator starts** with `launch_capability`. The launch is refused at the moment of the launch, and the model reads only "This agent is suspended." The answer names no scope, no key and no reason. A lapsed certification keeps its own code, `agent_certification_lapsed`. The Orchestrator's capability index, its search and its description leave a suspended agent out: a person who can only see the list gets the same "not found" as for an agent that does not exist.
+- **A fan-out wake**, which resumes a paused run of an agent, is checked against that agent as a new run is.
+
+A launch is serialised with the suspension in the same way as an admission: it either is refused, or it is stopped with the run it belongs to. If the state cannot be read, the launch is not admitted.
+
+A sub-agent that is already running when its agent is suspended is stopped with the whole run that holds it. Each run records the saved agents it holds as sub-agents when it is admitted (those of its frozen toolkit set, at any depth, and each agent an Orchestrator launch adds with the agents below it), and the suspension cancels those runs in the same transaction, as it cancels the runs of the agent itself. The platform cannot end a sub-agent alone and let its parent go on: the stop covers the whole run. The `project`, `platform` and `toolkit_type` scopes cover sub-agents in the same way as the runs they already cover.
+
 #### What a person sees when a control stops their work
 
 A control that stops a person's work answers with one typed blocked notice (`blocked_notice`, ADR-0058 decision 10), so every client shows the same notice for the same refusal:
@@ -82,6 +94,7 @@ The web chat and the mobile app read the notice from each of these places with t
 #### Limits
 
 - An agent suspension cancels only the runs that were admitted after migration 0194, because older runs do not record their agent. The project and platform scopes cancel all runs.
+- Only a run admitted after migration 0460 records its sub-agents. To be sure that an older run in flight stops, also suspend its project or the platform. A sub-agent that such a run builds again after a pause is refused in any case.
 - A run admitted before migration 0201 did not record its toolkit types. A `toolkit_type` suspension reads them from the run's stored input, which names only the run's own toolkits, not those of its sub-agents. To be sure that such a run stops, also suspend its project or the platform.
 - A suspension, like a run cap, takes effect at the run's next lease renewal, not instantly.
 - A cancelled run keeps the state `cancelled`. Only a chat agent run shows `EXECUTION_SUSPENDED`; other run kinds (indexing, toolkit calls, pipelines run by a schedule) end as `cancelled`.

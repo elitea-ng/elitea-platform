@@ -21,6 +21,7 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
@@ -95,6 +96,7 @@ type OrchestratorCapabilitiesRepository struct {
 	retiredLookup   func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error)
 	accessResolver  func(context.Context, string, objectids.UserID) (foldervisibility.Access, error)
 	clock           func() time.Time
+	suspensions     SuspensionChecker
 }
 
 // WithAllowedPurposes configures the operator policy ceiling recorded in
@@ -250,7 +252,7 @@ func (r *OrchestratorCapabilitiesRepository) ListActorVisibleCapabilities(
 	if err != nil {
 		return nil, err
 	}
-	return entries, nil
+	return r.withoutSuspended(ctx, projectID, entries)
 }
 
 // SearchCapabilities searches actor-visible capabilities with relevance ranking.
@@ -281,6 +283,9 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 	schema, err := tenantSchema(req.ProjectID.String())
 	if err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, agentexecutionapp.ErrCapabilityNotFound
+	}
+	if err := r.describeSuspended(ctx, req); err != nil {
+		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	access, err := r.resolveAccessOrPropagate(ctx, schema, req.ActorUserID)
 	if err != nil {
@@ -334,6 +339,15 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, agentexecutionapp.ErrCapabilityNotFound
 	}
+	// The kill switch, live: a stopped agent is not started as a child. The
+	// refusal comes before any other check, so the launch of a stopped agent
+	// answers the same whatever else is wrong with it.
+	launchSubject := safety.Subject{ProjectID: req.ProjectID, ApplicationID: objectids.ApplicationID(req.ID)}
+	if refused, err := r.checkLaunchSuspension(ctx, launchSubject); err != nil {
+		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, err
+	} else if refused != nil {
+		return *refused, nil
+	}
 	hasReceiptRequest := req.ClaimID != "" || len(req.FenceToken) > 0 ||
 		req.ParentLaunchID != "" || req.CallID != "" || req.BatchEventID != "" ||
 		req.Ordinal != 0 || req.ArgumentsSHA256 != ""
@@ -375,6 +389,15 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 		req.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
+			// The admission fence, first, as for a root run: a suspension that
+			// was written after the gate's snapshot still refuses this launch,
+			// or, if the launch commits first, stops the run it belongs to.
+			if refused, err := r.fenceLaunch(ctx, tx, launchSubject); err != nil {
+				return err
+			} else if refused != nil {
+				outcome = *refused
+				return nil
+			}
 			var (
 				claimInput    storage.HTTPActionInput
 				rootInputSHA  string
@@ -589,6 +612,20 @@ WHERE a.id = $1
 				}
 				return err
 			}
+			// The agents this launch puts into the run: the agent and the saved
+			// agents attached below it. A stop of any of them stops the run.
+			nestedApps, nestedComplete, nestedErr := launchNestedAgents(ctx, compSource, compIdentity)
+			if nestedErr != nil {
+				return nestedErr
+			}
+			if !nestedComplete {
+				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+					Admitted:       false,
+					RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
+					RefusalMessage: applicationcomposition.RuntimeMessage,
+				}
+				return nil
+			}
 			if hasReceiptRequest {
 				tiers, err := applicationcomposition.SubtreeTiers(ctx, compSource, []applicationcomposition.Identity{compIdentity})
 				if err != nil {
@@ -671,6 +708,12 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 				}
 				if err != nil {
 					return fmt.Errorf("reserve orchestrator child spawn: %w", err)
+				}
+				if req.ParentGeneration > 0 {
+					if err := recordNestedAgents(ctx, tx, strings.TrimSpace(req.ParentExecutionID),
+						int64(req.ParentGeneration), req.ProjectID, nestedApps); err != nil {
+						return err
+					}
 				}
 				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
 					Admitted:              true,
@@ -920,6 +963,9 @@ FOR SHARE`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&budgetEpoch); err != ni
 				if err := insertDelegatedLaunchReceiptTx(ctx, tx, receipt); err != nil {
 					return err
 				}
+				if err := recordNestedAgents(ctx, tx, claim.ExecutionID, int64(claim.Generation), req.ProjectID, nestedApps); err != nil {
+					return err
+				}
 				replayOut, ok := replayOutcomeFromStoredDef(
 					name, storedDef, predReceipt, r.allowedPurposes, parentPurposes,
 					grantJSON, receipt.LaunchID, receipt.DigestSHA256,
@@ -1021,6 +1067,9 @@ RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan
 			}
 			receipt.DigestSHA256 = delegatedLaunchDigest(receipt)
 			if err := insertDelegatedLaunchReceiptTx(ctx, tx, receipt); err != nil {
+				return err
+			}
+			if err := recordNestedAgents(ctx, tx, claim.ExecutionID, int64(claim.Generation), req.ProjectID, nestedApps); err != nil {
 				return err
 			}
 			outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{

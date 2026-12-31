@@ -50,10 +50,13 @@ interface ApplicationsState {
   readonly shouldRefetchDetails: boolean;
   /** #1997 — the ⋮ menu's "Compare versions" item opens the version bar's compare modal through this flag. */
   readonly compareVersionsOpen: boolean;
+  /** The ⋮ menu's "Compare to public version" item (a fork only) opens the public comparison through this flag. */
+  readonly comparePublicOpen: boolean;
   readonly versionValidationInfo: Readonly<Record<string, readonly VersionValidationEntry[]>>;
   readonly setIsSaving: (isSaving: boolean) => void;
   readonly setShouldRefetchDetails: (shouldRefetch: boolean) => void;
   readonly setCompareVersionsOpen: (open: boolean) => void;
+  readonly setComparePublicOpen: (open: boolean) => void;
   readonly setVersionValidationInfo: (key: string, info: readonly VersionValidationEntry[]) => void;
 }
 
@@ -64,10 +67,12 @@ export function createApplicationsStore(): ApplicationsStore {
     isSaving: false,
     shouldRefetchDetails: false,
     compareVersionsOpen: false,
+    comparePublicOpen: false,
     versionValidationInfo: {},
     setIsSaving: (isSaving) => set({ isSaving }),
     setShouldRefetchDetails: (shouldRefetchDetails) => set({ shouldRefetchDetails }),
     setCompareVersionsOpen: (compareVersionsOpen) => set({ compareVersionsOpen }),
+    setComparePublicOpen: (comparePublicOpen) => set({ comparePublicOpen }),
     setVersionValidationInfo: (key, info) =>
       set((state) => ({ versionValidationInfo: { ...state.versionValidationInfo, [key]: info } })),
   }));
