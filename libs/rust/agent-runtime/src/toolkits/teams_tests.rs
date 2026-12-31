@@ -558,6 +558,41 @@ async fn a_plain_message_is_sent_as_text() {
 }
 
 #[tokio::test]
+async fn a_personal_chat_id_is_an_id_and_never_an_email() {
+    let id = format!("19:{ANNA}_{ME}@unq.gbl.spaces");
+    let graph = MockGraph::new(vec![sent()]);
+    let arguments = json!({"chat": id, "message": "hi"});
+    call(&graph, "send_chat_message", arguments)
+        .await
+        .expect("sent");
+    let calls = graph.calls();
+    assert_eq!(calls.len(), 1);
+    assert!(calls[0].starts_with("POST ") && calls[0].ends_with("/messages"));
+    assert!(calls[0].contains("@unq.gbl.spaces"), "{calls:?}");
+
+    for crafted in [
+        "19:x@unq.gbl.spaces/../../me",
+        "19:x@unq.gbl.spaces?a=b",
+        "19:x@unq.gbl.spaces%2F..",
+        "19:x@unq.gbl.spaces#a",
+    ] {
+        for tool in ["send_chat_message", "find_chat_messages"] {
+            let graph = MockGraph::new(Vec::new());
+            let mut arguments = json!({"chat": crafted});
+            if tool == "send_chat_message" {
+                arguments["message"] = json!("hi");
+            }
+            let error = refusal(&graph, tool, arguments).await;
+            assert!(
+                error.message.contains("not a Microsoft Graph id"),
+                "{error}"
+            );
+            assert_eq!(graph.calls(), [] as [String; 0]);
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_mention_makes_the_message_html_with_its_text_escaped() {
     let graph = MockGraph::new(vec![
         anna(),
