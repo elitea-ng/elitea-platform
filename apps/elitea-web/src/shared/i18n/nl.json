@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "Dit gesprek of bericht is niet meer beschikbaar.",
   "features.chatConversationList.fork.unsettled": "Wacht tot het antwoord klaar is en fork dan opnieuw.",
   "features.chatConversationList.import.badContent": "Het bestand bevat inhoud die niet kan worden geïmporteerd. Het is mogelijk gewijzigd of afgebroken.",
+  "features.chatConversationList.import.busy": "Er lopen al andere imports. Probeer het over een paar seconden opnieuw.",
   "features.chatConversationList.import.choose": "Bestand kiezen",
   "features.chatConversationList.import.confirm": "Importeren",
   "features.chatConversationList.import.failed": "De chat kon niet worden geïmporteerd. Probeer het opnieuw.",

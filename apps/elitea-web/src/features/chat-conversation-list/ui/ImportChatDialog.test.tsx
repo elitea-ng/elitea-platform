@@ -79,4 +79,12 @@ describe('ImportChatDialog (#4834)', () => {
     expect(onImported).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('tells the person to try again when the server is busy with other imports', async () => {
+    serve(429, { error: 'import_busy', message: 'busy', retryable: true });
+    renderDialog();
+    await choose('plan.json');
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByTestId('import-chat-error')).toHaveTextContent('Try again in a few seconds');
+  });
 });

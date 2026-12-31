@@ -196,3 +196,58 @@ func TestImportRefusesABodyThatIsNotAFilePart(t *testing.T) {
 		t.Fatalf("answered %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+// A failure in the middle of the write leaves no chat: the message that the
+// database refuses (a NUL in its text) sits in the second batch, so the first
+// batch of messages and the conversation row are already written in the
+// transaction when it fails.
+func TestImportThatFailsInTheMiddleOfTheWriteLeavesNothing(t *testing.T) {
+	f := newChatImportFixture(t)
+	caller := "00000000-0000-0000-0000-000000000007"
+	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: caller})
+	at := time.Now().UTC().Add(-time.Hour)
+	messages := make([]conversations.ImportMessage, 0, 400)
+	for index := range 400 {
+		messages = append(messages, conversations.ImportMessage{Role: "user", Text: "message", CreatedAt: at.Add(time.Duration(index) * time.Second)})
+	}
+	messages[350].Text = "a\x00b"
+
+	count := func(query string) int {
+		t.Helper()
+		var n int
+		if err := f.pool.QueryRow(context.Background(), query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const chats = `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE name = 'Imported: rollback'`
+	const groups = `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group`
+	const texts = `SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_text`
+	groupsBefore, textsBefore := count(groups), count(texts)
+
+	_, err := NewConversationsRepo(f.pool).ImportConversation(ctx, importProject, conversations.ImportRequest{Name: "Imported: rollback", Messages: messages})
+	if err == nil {
+		t.Fatal("the import of a message the database refuses succeeded")
+	}
+	if n := count(chats); n != 0 {
+		t.Fatalf("%d chats were left behind by the failed import", n)
+	}
+	if got := count(groups); got != groupsBefore {
+		t.Fatalf("message groups: %d before, %d after the failed import", groupsBefore, got)
+	}
+	if got := count(texts); got != textsBefore {
+		t.Fatalf("message texts: %d before, %d after the failed import", textsBefore, got)
+	}
+
+	// The same request without the refused message is written whole.
+	messages[350].Text = "fine"
+	if _, err := NewConversationsRepo(f.pool).ImportConversation(ctx, importProject, conversations.ImportRequest{Name: "Imported: rollback", Messages: messages}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(chats); n != 1 {
+		t.Fatalf("chats after the good import = %d, want 1", n)
+	}
+	if got := count(groups); got != groupsBefore+400 {
+		t.Fatalf("message groups after the good import = %d, want %d", got, groupsBefore+400)
+	}
+}

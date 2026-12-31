@@ -4997,6 +4997,7 @@
   "features.chatConversationList.fork.notFound": "This conversation or message is no longer available.",
   "features.chatConversationList.fork.unsettled": "Wait for the reply to finish, then fork again.",
   "features.chatConversationList.import.badContent": "The file has content that cannot be imported. It may have been changed or cut short.",
+  "features.chatConversationList.import.busy": "Other imports are running. Try again in a few seconds.",
   "features.chatConversationList.import.choose": "Choose file",
   "features.chatConversationList.import.confirm": "Import",
   "features.chatConversationList.import.failed": "The chat could not be imported. Try again.",

@@ -61,6 +61,16 @@ const (
 	// ImportMetaKey is the server-owned `chat_conversations.meta` key of an imported chat.
 	ImportMetaKey = "imported_from_file"
 
+	// ImportMaxAttachments bounds the files one message may name. A real export
+	// holds a handful; more is refused, not cut, so a file never loses a name quietly.
+	ImportMaxAttachments = 50
+	// ImportMaxConcurrent is the number of imports one replica reads and parses at
+	// the same time. An import holds up to the body bound in memory, so a full set
+	// of slots answers 429 with Retry-After instead of queueing more of it.
+	ImportMaxConcurrent = 4
+	// importReadWindow is how long one import may take to send its body.
+	importReadWindow = 2 * time.Minute
+
 	importTranscriptName = "transcript.json"
 	importMaxZipEntries  = 2000
 	importMaxFileName    = 120
@@ -122,20 +132,101 @@ func writeImportRefusal(w http.ResponseWriter, err error) bool {
 // importFile is the part of an export that the importer reads. Every other key
 // of the file is ignored by the decoder and never copied.
 type importFile struct {
-	Name         string           `json:"name"`
-	MessageCount *int             `json:"message_count"`
-	Messages     *[]importMessage `json:"messages"`
+	Name         string         `json:"name"`
+	MessageCount *int           `json:"message_count"`
+	Messages     importMessages `json:"messages"`
 }
 
 type importMessage struct {
-	Role        string             `json:"role"`
-	Content     string             `json:"content"`
-	CreatedAt   string             `json:"created_at"`
-	Attachments []importAttachment `json:"attachments"`
+	Role        string            `json:"role"`
+	Content     string            `json:"content"`
+	CreatedAt   string            `json:"created_at"`
+	Attachments importAttachments `json:"attachments"`
 }
 
 type importAttachment struct {
 	Name string `json:"name"`
+}
+
+// importMessages is the `messages` array, decoded with a bound: the decoder
+// stops at the first element past ImportMaxMessages instead of building the
+// whole array and counting it afterwards (a 16 MiB document can hold millions of
+// `{}`). A second `messages` key is refused, so a repeated key cannot multiply
+// the work. A `null` is the same as an absent array.
+//
+// The text of all messages together is bounded by the 16 MiB document
+// (ImportMaxJSONBytes), not by ImportMaxMessages x ImportMaxMessageBytes: ten
+// thousand messages of 1 MiB do not fit in the document.
+type importMessages struct {
+	items   []importMessage
+	present bool
+	seen    bool
+}
+
+func (m *importMessages) UnmarshalJSON(data []byte) error {
+	if m.seen {
+		return refuseImport("import_not_a_chat", "The file is not a chat export. Choose a .json or .zip file that the chat export made.")
+	}
+	m.seen = true
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	if token == nil {
+		return nil
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '[' {
+		return refuseImport("import_not_a_chat", "The file is not a chat export. Choose a .json or .zip file that the chat export made.")
+	}
+	m.present = true
+	for decoder.More() {
+		if len(m.items) >= ImportMaxMessages {
+			return refuseImport("import_too_many_messages", fmt.Sprintf("The chat has more than %d messages.", ImportMaxMessages))
+		}
+		var message importMessage
+		if err := decoder.Decode(&message); err != nil {
+			return err
+		}
+		m.items = append(m.items, message)
+	}
+	return nil
+}
+
+// importAttachments is the `attachments` array of one message, bounded by
+// ImportMaxAttachments in the same way, and refused when the key is repeated.
+type importAttachments struct {
+	items []importAttachment
+	seen  bool
+}
+
+func (a *importAttachments) UnmarshalJSON(data []byte) error {
+	if a.seen {
+		return refuseImport("import_not_a_chat", "The file is not a chat export. Choose a .json or .zip file that the chat export made.")
+	}
+	a.seen = true
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	if token == nil {
+		return nil
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '[' {
+		return refuseImport("import_not_a_chat", "The file is not a chat export. Choose a .json or .zip file that the chat export made.")
+	}
+	for decoder.More() {
+		if len(a.items) >= ImportMaxAttachments {
+			return refuseImport("import_too_many_attachments", fmt.Sprintf("A message names more than %d files.", ImportMaxAttachments))
+		}
+		var attachment importAttachment
+		if err := decoder.Decode(&attachment); err != nil {
+			return err
+		}
+		a.items = append(a.items, attachment)
+	}
+	return nil
 }
 
 // ParseImport reads a chat export, JSON or zip, into a request. now bounds the
@@ -157,18 +248,19 @@ func ParseImport(raw []byte, now time.Time) (ImportRequest, error) {
 	var file importFile
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	if err := decoder.Decode(&file); err != nil {
+		var refusal *importRefusal
+		if errors.As(err, &refusal) {
+			return ImportRequest{}, refusal
+		}
 		return ImportRequest{}, refuseImport("import_not_a_chat", "The file is not a chat export. Choose a .json or .zip file that the chat export made.")
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return ImportRequest{}, refuseImport("import_not_a_chat", "The file is not a chat export. Choose a .json or .zip file that the chat export made.")
 	}
-	if file.Messages == nil {
+	if !file.Messages.present {
 		return ImportRequest{}, refuseImport("import_not_a_chat", "The file is not a chat export. Choose a .json or .zip file that the chat export made.")
 	}
-	messages := *file.Messages
-	if len(messages) > ImportMaxMessages {
-		return ImportRequest{}, refuseImport("import_too_many_messages", fmt.Sprintf("The chat has more than %d messages.", ImportMaxMessages))
-	}
+	messages := file.Messages.items
 	if file.MessageCount != nil && *file.MessageCount != len(messages) {
 		return ImportRequest{}, refuseImport("import_incomplete", "The file says it has a different number of messages than it holds. It may be cut short.")
 	}
@@ -193,15 +285,24 @@ func parseImportMessage(number int, message importMessage, now time.Time) (Impor
 	if err != nil || created.Before(earliest) || created.After(now.Add(importFutureSlack)) {
 		return ImportMessage{}, refuseImport("import_bad_time", fmt.Sprintf("Message %d has no valid time.", number))
 	}
-	text := message.Content
-	for _, attachment := range message.Attachments {
-		if name := importFileName(attachment.Name); name != "" {
-			text += "\n\n[attachment not imported: " + name + "]"
+	tooLong := refuseImport("import_message_too_large", fmt.Sprintf("Message %d is too long.", number))
+	if len(message.Content) > ImportMaxMessageBytes {
+		return ImportMessage{}, tooLong
+	}
+	var builder strings.Builder
+	builder.WriteString(message.Content)
+	for _, attachment := range message.Attachments.items {
+		name := importFileName(attachment.Name)
+		if name == "" {
+			continue
 		}
+		line := "\n\n[attachment not imported: " + name + "]"
+		if builder.Len()+len(line) > ImportMaxMessageBytes {
+			return ImportMessage{}, tooLong
+		}
+		builder.WriteString(line)
 	}
-	if len(text) > ImportMaxMessageBytes {
-		return ImportMessage{}, refuseImport("import_message_too_large", fmt.Sprintf("Message %d is too long.", number))
-	}
+	text := builder.String()
 	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
 		return ImportMessage{}, refuseImport("import_bad_text", fmt.Sprintf("Message %d is not valid text.", number))
 	}
@@ -243,26 +344,58 @@ func readImportTranscript(raw []byte) ([]byte, error) {
 	if len(archive.File) > importMaxZipEntries {
 		return nil, refuseImport("import_too_large", "The archive holds too many files.")
 	}
+	var transcript *zip.File
 	for _, entry := range archive.File {
 		if entry.Name != importTranscriptName {
 			continue
 		}
-		if entry.UncompressedSize64 > ImportMaxJSONBytes {
-			return nil, refuseImport("import_too_large", "The chat is too large to import.")
+		if transcript != nil {
+			return nil, refuseImport("import_not_a_chat", "The archive holds more than one transcript.json.")
 		}
-		reader, err := entry.Open()
-		if err != nil {
-			return nil, refuseImport("import_not_a_chat", "The archive could not be read.")
-		}
-		defer func() { _ = reader.Close() }()
-		out, err := io.ReadAll(io.LimitReader(reader, ImportMaxJSONBytes+1))
-		if err != nil {
-			return nil, refuseImport("import_not_a_chat", "The archive could not be read.")
-		}
-		return out, nil
+		transcript = entry
+	}
+	if transcript != nil {
+		return readImportEntry(transcript)
 	}
 	return nil, refuseImport("import_not_a_chat", "The archive has no transcript.json. Choose a file that the chat export made.")
 }
+
+// readImportEntry reads one entry. The declared size is checked first, and the
+// read is bounded whatever the entry declares: an entry that holds more than it
+// says (a zip bomb) stops at ImportMaxJSONBytes and is refused.
+func readImportEntry(entry *zip.File) ([]byte, error) {
+	if entry.UncompressedSize64 > ImportMaxJSONBytes {
+		return nil, refuseImport("import_too_large", "The chat is too large to import.")
+	}
+	reader, err := entry.Open()
+	if err != nil {
+		return nil, refuseImport("import_not_a_chat", "The archive could not be read.")
+	}
+	defer func() { _ = reader.Close() }()
+	out, err := io.ReadAll(io.LimitReader(reader, ImportMaxJSONBytes+1))
+	if err != nil {
+		return nil, refuseImport("import_not_a_chat", "The archive could not be read.")
+	}
+	if len(out) > ImportMaxJSONBytes {
+		return nil, refuseImport("import_too_large", "The chat is too large to import.")
+	}
+	return out, nil
+}
+
+// importSlots is one replica's set of imports in flight (ImportMaxConcurrent).
+var importSlots = make(chan struct{}, ImportMaxConcurrent)
+
+// acquireImportSlot takes a slot without waiting; false when all are taken.
+func acquireImportSlot() bool {
+	select {
+	case importSlots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func releaseImportSlot() { <-importSlots }
 
 // readImportFile reads the `file` part of the multipart body. Nothing else of
 // the form is read, and the file is held in memory only up to ImportMaxBodyBytes.
@@ -305,6 +438,14 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	if !schemaOK {
 		return
 	}
+	if !acquireImportSlot() {
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "import_busy", "message": "Other imports are running. Try again in a few seconds.", "retryable": true})
+		return
+	}
+	defer releaseImportSlot()
+	// A slow sender does not hold the slot for ever.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(importReadWindow))
 	raw, err := readImportFile(w, r)
 	if err != nil {
 		if !writeImportRefusal(w, err) {

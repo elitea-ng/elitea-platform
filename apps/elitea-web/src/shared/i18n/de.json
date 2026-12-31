@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "Diese Unterhaltung oder Nachricht ist nicht mehr verfügbar.",
   "features.chatConversationList.fork.unsettled": "Warten Sie, bis die Antwort fertig ist, und zweigen Sie dann erneut ab.",
   "features.chatConversationList.import.badContent": "Die Datei enthält Inhalte, die sich nicht importieren lassen. Sie wurde möglicherweise verändert oder ist abgeschnitten.",
+  "features.chatConversationList.import.busy": "Es laufen gerade andere Importe. Versuche es in ein paar Sekunden erneut.",
   "features.chatConversationList.import.choose": "Datei auswählen",
   "features.chatConversationList.import.confirm": "Importieren",
   "features.chatConversationList.import.failed": "Der Chat konnte nicht importiert werden. Versuche es erneut.",

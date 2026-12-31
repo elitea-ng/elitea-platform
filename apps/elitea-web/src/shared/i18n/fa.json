@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "این گفتگو یا پیام دیگر در دسترس نیست.",
   "features.chatConversationList.fork.unsettled": "صبر کنید پاسخ تمام شود، سپس دوباره فورک کنید.",
   "features.chatConversationList.import.badContent": "فایل محتوایی دارد که قابل درون‌ریزی نیست. ممکن است تغییر کرده یا ناقص باشد.",
+  "features.chatConversationList.import.busy": "درون‌ریزی‌های دیگری در حال انجام است. چند ثانیه بعد دوباره تلاش کنید.",
   "features.chatConversationList.import.choose": "انتخاب فایل",
   "features.chatConversationList.import.confirm": "درون‌ریزی",
   "features.chatConversationList.import.failed": "درون‌ریزی گفت‌وگو ناموفق بود. دوباره تلاش کنید.",

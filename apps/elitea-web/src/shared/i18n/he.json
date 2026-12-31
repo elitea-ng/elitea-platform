@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "השיחה או ההודעה הזו אינה זמינה עוד.",
   "features.chatConversationList.fork.unsettled": "המתן לסיום התשובה ואז צור הסתעפות שוב.",
   "features.chatConversationList.import.badContent": "בקובץ יש תוכן שאי אפשר לייבא. ייתכן שהוא שונה או נחתך.",
+  "features.chatConversationList.import.busy": "מתבצעים כרגע ייבואים אחרים. נסו שוב בעוד כמה שניות.",
   "features.chatConversationList.import.choose": "בחירת קובץ",
   "features.chatConversationList.import.confirm": "ייבוא",
   "features.chatConversationList.import.failed": "לא ניתן היה לייבא את הצ'אט. נסו שוב.",

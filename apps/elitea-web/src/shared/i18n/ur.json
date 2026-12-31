@@ -4730,6 +4730,7 @@
   "features.chatConversationList.fork.notFound": "یہ گفتگو یا پیغام اب دستیاب نہیں۔",
   "features.chatConversationList.fork.unsettled": "جواب مکمل ہونے کا انتظار کریں، پھر دوبارہ فورک کریں۔",
   "features.chatConversationList.import.badContent": "فائل میں ایسا مواد ہے جو امپورٹ نہیں ہو سکتا۔ ممکن ہے اسے تبدیل کیا گیا ہو یا یہ کٹا ہوا ہو۔",
+  "features.chatConversationList.import.busy": "دیگر امپورٹس جاری ہیں۔ چند سیکنڈ بعد دوبارہ کوشش کریں۔",
   "features.chatConversationList.import.choose": "فائل منتخب کریں",
   "features.chatConversationList.import.confirm": "امپورٹ کریں",
   "features.chatConversationList.import.failed": "چیٹ امپورٹ نہیں ہو سکی۔ دوبارہ کوشش کریں۔",

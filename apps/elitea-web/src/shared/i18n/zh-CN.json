@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "此对话或消息已不可用。",
   "features.chatConversationList.fork.unsettled": "请等待回复结束，然后再次派生。",
   "features.chatConversationList.import.badContent": "文件中有无法导入的内容。它可能已被修改或被截断。",
+  "features.chatConversationList.import.busy": "正在进行其他导入。请几秒钟后重试。",
   "features.chatConversationList.import.choose": "选择文件",
   "features.chatConversationList.import.confirm": "导入",
   "features.chatConversationList.import.failed": "无法导入该聊天。请重试。",

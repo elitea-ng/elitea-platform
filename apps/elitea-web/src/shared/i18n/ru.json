@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "Эта беседа или сообщение больше недоступны.",
   "features.chatConversationList.fork.unsettled": "Дождитесь завершения ответа, затем снова ответвите.",
   "features.chatConversationList.import.badContent": "В файле есть содержимое, которое нельзя импортировать. Возможно, файл был изменён или обрезан.",
+  "features.chatConversationList.import.busy": "Сейчас выполняются другие импорты. Повторите попытку через несколько секунд.",
   "features.chatConversationList.import.choose": "Выбрать файл",
   "features.chatConversationList.import.confirm": "Импортировать",
   "features.chatConversationList.import.failed": "Не удалось импортировать чат. Повторите попытку.",

@@ -4730,6 +4730,7 @@
   "features.chatConversationList.fork.notFound": "Ta rozmowa lub wiadomość nie jest już dostępna.",
   "features.chatConversationList.fork.unsettled": "Poczekaj na zakończenie odpowiedzi, a potem rozgałęź ponownie.",
   "features.chatConversationList.import.badContent": "Plik zawiera treść, której nie można zaimportować. Mógł zostać zmieniony lub ucięty.",
+  "features.chatConversationList.import.busy": "Trwają inne importy. Spróbuj ponownie za kilka sekund.",
   "features.chatConversationList.import.choose": "Wybierz plik",
   "features.chatConversationList.import.confirm": "Importuj",
   "features.chatConversationList.import.failed": "Nie udało się zaimportować czatu. Spróbuj ponownie.",

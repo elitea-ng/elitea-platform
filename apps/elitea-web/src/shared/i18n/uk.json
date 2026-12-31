@@ -4730,6 +4730,7 @@
   "features.chatConversationList.fork.notFound": "Ця розмова або повідомлення більше недоступні.",
   "features.chatConversationList.fork.unsettled": "Дочекайтеся завершення відповіді, а потім відгалузьте знову.",
   "features.chatConversationList.import.badContent": "У файлі є вміст, який не можна імпортувати. Можливо, файл було змінено або обрізано.",
+  "features.chatConversationList.import.busy": "Зараз виконуються інші імпорти. Повторіть спробу за кілька секунд.",
   "features.chatConversationList.import.choose": "Вибрати файл",
   "features.chatConversationList.import.confirm": "Імпортувати",
   "features.chatConversationList.import.failed": "Не вдалося імпортувати чат. Спробуйте ще раз.",

@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "Cette conversation ou ce message n’est plus disponible.",
   "features.chatConversationList.fork.unsettled": "Attendez la fin de la réponse, puis dupliquez de nouveau.",
   "features.chatConversationList.import.badContent": "Le fichier contient des éléments qui ne peuvent pas être importés. Il a peut-être été modifié ou tronqué.",
+  "features.chatConversationList.import.busy": "D'autres importations sont en cours. Réessayez dans quelques secondes.",
   "features.chatConversationList.import.choose": "Choisir un fichier",
   "features.chatConversationList.import.confirm": "Importer",
   "features.chatConversationList.import.failed": "Le clavardage n'a pas pu être importé. Réessayez.",

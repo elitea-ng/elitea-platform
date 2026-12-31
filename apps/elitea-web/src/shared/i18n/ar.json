@@ -4731,6 +4731,7 @@
   "features.chatConversationList.fork.notFound": "هذه المحادثة أو الرسالة لم تعد متاحة.",
   "features.chatConversationList.fork.unsettled": "انتظر حتى ينتهي الرد، ثم فرّع مرة أخرى.",
   "features.chatConversationList.import.badContent": "يحتوي الملف على محتوى لا يمكن استيراده. ربما تم تغييره أو اقتطاعه.",
+  "features.chatConversationList.import.busy": "هناك عمليات استيراد أخرى قيد التنفيذ. حاول مرة أخرى بعد بضع ثوانٍ.",
   "features.chatConversationList.import.choose": "اختيار ملف",
   "features.chatConversationList.import.confirm": "استيراد",
   "features.chatConversationList.import.failed": "تعذّر استيراد المحادثة. حاول مرة أخرى.",

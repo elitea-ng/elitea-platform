@@ -27,24 +27,20 @@ function refusalCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+const TOO_LARGE = ['import_too_large', 'import_too_many_messages', 'import_too_many_attachments', 'import_message_too_large'];
+const NOT_A_CHAT = ['import_not_a_file', 'import_empty', 'import_not_a_chat'];
+const BAD_CONTENT = ['import_incomplete', 'import_bad_role', 'import_bad_time', 'import_bad_text'];
+
 /** What a failed import says, in words a person can act on. */
 export function importFailureMessage(error: unknown): string {
-  switch (refusalCode(error)) {
-    case 'import_too_large':
-    case 'import_too_many_messages':
-    case 'import_message_too_large':
-      return t('features.chatConversationList.import.tooLarge', 'The file is too large to import.');
-    case 'import_not_a_file':
-    case 'import_empty':
-    case 'import_not_a_chat':
-      return t('features.chatConversationList.import.notChat', 'This is not a chat export. Choose a .json or .zip file that the chat export made.');
-    case 'import_incomplete':
-    case 'import_bad_role':
-    case 'import_bad_time':
-    case 'import_bad_text':
-      return t('features.chatConversationList.import.badContent', 'The file has content that cannot be imported. It may have been changed or cut short.');
-    case undefined:
-    default:
-      return t('features.chatConversationList.import.failed', 'The chat could not be imported. Try again.');
+  const code = refusalCode(error);
+  if (code === 'import_busy') return t('features.chatConversationList.import.busy', 'Other imports are running. Try again in a few seconds.');
+  if (code !== undefined && TOO_LARGE.includes(code)) return t('features.chatConversationList.import.tooLarge', 'The file is too large to import.');
+  if (code !== undefined && NOT_A_CHAT.includes(code)) {
+    return t('features.chatConversationList.import.notChat', 'This is not a chat export. Choose a .json or .zip file that the chat export made.');
   }
+  if (code !== undefined && BAD_CONTENT.includes(code)) {
+    return t('features.chatConversationList.import.badContent', 'The file has content that cannot be imported. It may have been changed or cut short.');
+  }
+  return t('features.chatConversationList.import.failed', 'The chat could not be imported. Try again.');
 }

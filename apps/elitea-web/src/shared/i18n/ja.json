@@ -4730,6 +4730,7 @@
   "features.chatConversationList.fork.notFound": "この会話またはメッセージは利用できなくなりました。",
   "features.chatConversationList.fork.unsettled": "返信が完了するまで待ってから、もう一度フォークしてください。",
   "features.chatConversationList.import.badContent": "ファイルにインポートできない内容があります。変更されたか、途中で切れている可能性があります。",
+  "features.chatConversationList.import.busy": "ほかのインポートを実行中です。数秒後にもう一度お試しください。",
   "features.chatConversationList.import.choose": "ファイルを選択",
   "features.chatConversationList.import.confirm": "インポート",
   "features.chatConversationList.import.failed": "チャットをインポートできませんでした。もう一度お試しください。",
