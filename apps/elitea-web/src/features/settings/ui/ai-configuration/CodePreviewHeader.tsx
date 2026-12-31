@@ -102,12 +102,14 @@ function codePreviewHeaderStyles(theme: ReturnType<typeof useTheme>) {
       alignItems: 'center',
       justifyContent: 'space-between',
       flexWrap: 'wrap',
-      gap: '0.5rem 1.5rem',
-      padding: '0.5rem 0.75rem',
-      borderBottom: `1px solid ${t.vars.palette.border.lines}`,
+      rowGap: 1,
+      columnGap: 3,
+      py: 1,
+      px: 1.5,
+      borderBottom: `1px solid ${t.vars.palette.role.border}`,
       minHeight: '3rem',
       flexShrink: 0,
     },
-    controlsContainer: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem 2rem' },
+    controlsContainer: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', rowGap: 1, columnGap: 4 },
   };
 }

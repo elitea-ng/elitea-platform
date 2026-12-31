@@ -152,6 +152,10 @@ type MeteredFields struct {
 	Units       int64
 	Unit        string
 	CostNanoUSD int64
+	// Duration is how long the provider call took, as the worker timed it.
+	// Zero means the worker did not say, and the row keeps the gateway's own
+	// time.
+	Duration time.Duration
 }
 
 // ImageFields are the request-log columns of an image request (shared

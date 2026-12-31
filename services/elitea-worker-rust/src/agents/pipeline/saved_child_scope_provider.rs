@@ -408,6 +408,7 @@ pub(crate) struct OrchestratorLaunchScopeParams<'a> {
     pub(crate) ordinal: u32,
     pub(crate) original_call_id: &'a str,
     pub(crate) arguments_sha256: &'a str,
+    pub(crate) use_durable_thread: bool,
 }
 
 impl RegisteredSavedChildScopeProvider {
@@ -805,6 +806,7 @@ impl RegisteredSavedChildScopeProvider {
             ordinal,
             original_call_id,
             arguments_sha256,
+            use_durable_thread,
         } = params;
         if !valid_bounded_wire_text(original_invocation_id, 1024)
             || !valid_bounded_wire_text(original_batch_event_id, 1024)
@@ -814,8 +816,21 @@ impl RegisteredSavedChildScopeProvider {
         {
             return Err(HttpActionError::InvalidInput);
         }
-        let child_thread_id =
-            orchestrator_launch_child_thread(parent_thread_id, launch_id, launch_digest_sha256)?;
+        let child_thread_id = if use_durable_thread {
+            let app_id = child_owner.application_id.to_string();
+            let ver_id = child_owner.version_id.to_string();
+            orchestrator_launch_durable_thread(
+                parent_thread_id,
+                original_batch_event_id,
+                ordinal,
+                original_call_id,
+                arguments_sha256,
+                &app_id,
+                &ver_id,
+            )?
+        } else {
+            orchestrator_launch_child_thread(parent_thread_id, launch_id, launch_digest_sha256)?
+        };
         let original_batch_sha256 = sha256_bytes(original_batch_event_id.as_bytes());
         let catalog_sha256 = sha256_domain(
             b"elitea.runtime.orchestrator-launch-catalog.v1\0",
@@ -824,23 +839,8 @@ impl RegisteredSavedChildScopeProvider {
                 child_thread_id.as_bytes(),
             ],
         );
-        let mut requested_members = Vec::with_capacity(child_owner.members.len());
-        let mut admitted_threads = Vec::with_capacity(child_owner.members.len());
-        let mut members_map: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for spec in &child_owner.members {
-            let thread_id = if spec.member_path.is_empty() {
-                child_thread_id.clone()
-            } else {
-                format!("{child_thread_id}/{}", spec.member_path)
-            };
-            admitted_threads.push(thread_id.clone());
-            requested_members.push(SavedChildRequestedMemberWire {
-                member_path: spec.member_path.clone(),
-                thread_id: thread_id.clone(),
-                frozen_definition_sha256: spec.frozen_definition_sha256.clone(),
-            });
-            members_map.insert(thread_id, spec.allowed_node_ids.clone());
-        }
+        let (requested_members, admitted_threads, members_map) =
+            orchestrator_launch_members(&child_thread_id, child_owner);
         let family = SavedChildFamilyWire {
             kind: "orchestrator_launch".to_owned(),
             parent_thread_id: parent_thread_id.to_owned(),
@@ -930,6 +930,36 @@ impl RegisteredSavedChildScopeProvider {
         *guard = Some(scope_ref.clone());
         Ok(scope_ref)
     }
+}
+
+type OrchestratorLaunchMembers = (
+    Vec<SavedChildRequestedMemberWire>,
+    Vec<String>,
+    BTreeMap<String, BTreeSet<String>>,
+);
+
+fn orchestrator_launch_members(
+    child_thread_id: &str,
+    child_owner: &SavedChildHttpOwner,
+) -> OrchestratorLaunchMembers {
+    let mut requested_members = Vec::with_capacity(child_owner.members.len());
+    let mut admitted_threads = Vec::with_capacity(child_owner.members.len());
+    let mut members_map: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for spec in &child_owner.members {
+        let thread_id = if spec.member_path.is_empty() {
+            child_thread_id.to_owned()
+        } else {
+            format!("{child_thread_id}/{}", spec.member_path)
+        };
+        admitted_threads.push(thread_id.clone());
+        requested_members.push(SavedChildRequestedMemberWire {
+            member_path: spec.member_path.clone(),
+            thread_id: thread_id.clone(),
+            frozen_definition_sha256: spec.frozen_definition_sha256.clone(),
+        });
+        members_map.insert(thread_id, spec.allowed_node_ids.clone());
+    }
+    (requested_members, admitted_threads, members_map)
 }
 
 #[async_trait]
@@ -1192,6 +1222,53 @@ pub(crate) fn orchestrator_launch_child_thread(
     ctx.update(launch_id.as_bytes());
     ctx.update(&[0]);
     ctx.update(launch_digest_sha256.as_bytes());
+    let thread = format!(
+        "{parent_thread}/orch-v1:{}",
+        crate::sandbox::code_recovery::hex(ctx.finish().as_ref())
+    );
+    if thread.len() > 1024 {
+        return Err(HttpActionError::InvalidInput);
+    }
+    Ok(thread)
+}
+
+/// Derives the execution-independent durable child graph thread matching Go
+/// `executionchildscope.OrchestratorLaunchDurableThread` byte-for-byte.
+pub(crate) fn orchestrator_launch_durable_thread(
+    parent_thread: &str,
+    batch_event_id: &str,
+    ordinal: u32,
+    call_id: &str,
+    arguments_sha256: &str,
+    application_id: &str,
+    version_id: &str,
+) -> Result<String, HttpActionError> {
+    if !valid_bounded_wire_text(parent_thread, 1024)
+        || !valid_bounded_wire_text(batch_event_id, 1024)
+        || !(1..=64).contains(&ordinal)
+        || !valid_bounded_wire_text(call_id, 1024)
+        || !is_valid_sha256_hex(arguments_sha256)
+        || !valid_bounded_wire_text(application_id, 128)
+        || !valid_bounded_wire_text(version_id, 128)
+    {
+        return Err(HttpActionError::InvalidInput);
+    }
+    let ord = u64::from(ordinal).to_be_bytes();
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(b"elitea.runtime.orchestrator-launch-durable-thread.v1\0");
+    for field in [
+        parent_thread.as_bytes(),
+        batch_event_id.as_bytes(),
+        ord.as_slice(),
+        call_id.as_bytes(),
+        arguments_sha256.as_bytes(),
+        application_id.as_bytes(),
+        version_id.as_bytes(),
+    ] {
+        let len = (field.len() as u64).to_be_bytes();
+        ctx.update(&len);
+        ctx.update(field);
+    }
     let thread = format!(
         "{parent_thread}/orch-v1:{}",
         crate::sandbox::code_recovery::hex(ctx.finish().as_ref())
@@ -1843,6 +1920,7 @@ mod tests {
                 ordinal: 1,
                 original_call_id: "call-orch-1",
                 arguments_sha256: &args_sha,
+                use_durable_thread: false,
             },
             &owner,
             vec![SavedChildPurpose::NestedHttp],
@@ -1919,5 +1997,47 @@ mod tests {
             !text.contains("delegated_launch"),
             "agent_native wire must omit delegated_launch: {text}"
         );
+    }
+
+    #[test]
+    fn orchestrator_launch_durable_thread_matches_go_golden_vector() {
+        let actual = orchestrator_launch_durable_thread(
+            "original/root",
+            "batch-1",
+            1,
+            "call-1",
+            "bfd7600c8e4fe3890e48e12816f065bfb57ce8aaac9228021d651842b6cad182",
+            "00000000-0000-0000-0000-000000000031",
+            "00000000-0000-0000-0000-000000000041",
+        )
+        .expect("durable orch thread");
+        assert_eq!(
+            actual,
+            "original/root/orch-v1:e43d141368d6e4b79c272077ac857afca32d67dc5b9a869627156fb5d4c8659b"
+        );
+        assert!(matches!(
+            orchestrator_launch_durable_thread(
+                "",
+                "batch-1",
+                1,
+                "call-1",
+                "bfd7600c8e4fe3890e48e12816f065bfb57ce8aaac9228021d651842b6cad182",
+                "00000000-0000-0000-0000-000000000031",
+                "00000000-0000-0000-0000-000000000041",
+            ),
+            Err(HttpActionError::InvalidInput)
+        ));
+        assert!(matches!(
+            orchestrator_launch_durable_thread(
+                "original/root",
+                "batch-1",
+                0,
+                "call-1",
+                "bfd7600c8e4fe3890e48e12816f065bfb57ce8aaac9228021d651842b6cad182",
+                "00000000-0000-0000-0000-000000000031",
+                "00000000-0000-0000-0000-000000000041",
+            ),
+            Err(HttpActionError::InvalidInput)
+        ));
     }
 }

@@ -1,12 +1,9 @@
 import { router } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 
 import { getClientVersion } from '@/api/clientVersion';
 import { speaksContract } from '@/api/discovery';
-import { identity } from '@/config/identity';
-import { openSupportContact, useSupportContact } from '@/security/supportContact';
 import { useDesign } from '@/design/DesignProvider';
 import { displayHost } from '@/features/connect/connectFlow';
 import { useProjectLabel } from '@/features/projects/ProjectChip';
@@ -40,7 +37,6 @@ export default function SettingsScreen() {
   const profile = useSelfProfile();
   const activeWorkspace = useActiveWorkspace();
   const host = serverOrigin ? displayHost(serverOrigin) : null;
-  const supportContact = useSupportContact();
   // Client contract 1.3: memory and usage.
   const discovery = useWorkspaceInfo()?.discovery;
   const contract13 = speaksContract(discovery, 1, 3);
@@ -52,14 +48,14 @@ export default function SettingsScreen() {
 
   const onLogOut = () => {
     Alert.alert(
-      'Log out & wipe',
-      `This signs you out of ${host ?? 'this workspace'} and deletes all data stored on this device for it.${
+      `Log out of ${host ?? 'this workspace'}?`,
+      `This deletes all data stored on this device for it.${
         workspaceCount > 1 ? ' Your other workspaces stay connected.' : ''
       }`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Log out & wipe',
+          text: 'Log out',
           style: 'destructive',
           // endSession for THIS workspace: abort in-flight work, server revoke,
           // its encrypted store and secure items; other workspaces are untouched.
@@ -127,10 +123,6 @@ export default function SettingsScreen() {
         onAbout={() => router.push('/about')}
         appVersion={getClientVersion()}
         onSwitchWorkspace={onSwitchWorkspace}
-        onPrivacy={() => void WebBrowser.openBrowserAsync(identity.privacyUrl)}
-        onSupport={() => void WebBrowser.openBrowserAsync(identity.supportUrl)}
-        supportContact={supportContact}
-        onSupportContact={supportContact ? () => openSupportContact(supportContact) : null}
         onLogOut={onLogOut}
       />
     </ScrollView>

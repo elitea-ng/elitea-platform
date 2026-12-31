@@ -110,8 +110,8 @@ const styles = {
   accordionContent: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
-    paddingRight: '1rem',
+    gap: 2,
+    paddingRight: 2,
     paddingTop: '0.6rem',
   },
 };

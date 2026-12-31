@@ -358,6 +358,7 @@ fn harness_with_parent(
             tool_journals: None,
             under_graph_root,
             orchestrator_launch: None,
+            root_tool_pipelines: None,
             dispatch_abort: None,
         },
         definition_sha256,
@@ -3300,6 +3301,7 @@ nodes:
                 tool_journals: authority,
                 under_graph_root: false,
                 orchestrator_launch: None,
+                root_tool_pipelines: None,
                 dispatch_abort: None,
             },
             Some([7; 32]),
@@ -3693,6 +3695,7 @@ nodes:
                 tool_journals,
                 under_graph_root: false,
                 orchestrator_launch: None,
+                root_tool_pipelines: None,
                 dispatch_abort: None,
             },
             Some([0x5d; 32]),
@@ -3814,5 +3817,136 @@ nodes:
             child_wires[0]["parent"]["scope_id"],
             parent_reg.scope_ref().scope_id
         );
+    }
+
+    #[derive(Default)]
+    struct DepthTestAuthority(MemoryCheckpointer);
+    #[async_trait::async_trait]
+    impl Checkpointer for DepthTestAuthority {
+        async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+            self.0.save(checkpoint).await
+        }
+        async fn load(&self, thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+            self.0.load(thread_id).await
+        }
+        async fn load_by_id(&self, checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+            self.0.load_by_id(checkpoint_id).await
+        }
+        async fn list(&self, thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+            self.0.list(thread_id).await
+        }
+        async fn delete(&self, thread_id: &str) -> Result<(), GraphError> {
+            self.0.delete(thread_id).await
+        }
+    }
+    #[async_trait::async_trait]
+    impl ParallelCheckpointAppender for DepthTestAuthority {
+        async fn append_after(
+            &self,
+            _: Option<&Checkpoint>,
+            candidate: &Checkpoint,
+        ) -> Result<String, GraphError> {
+            self.0.save(candidate).await
+        }
+    }
+    #[async_trait::async_trait]
+    impl super::super::graph::ParallelChildCheckpointerFactory for DepthTestAuthority {
+        fn child_origin(
+            &self,
+            _: &super::super::graph::ParallelActivation,
+        ) -> Result<super::super::graph::ParallelChildOrigin, GraphError> {
+            Err(GraphError::CheckpointError("unused".to_owned()))
+        }
+        fn branch_thread_id(
+            &self,
+            _: &super::super::graph::ParallelActivation,
+            _: &super::super::graph::ParallelBranchDefinition,
+            _: usize,
+            _: &[u8; 32],
+            _: &super::super::graph::ParallelChildOrigin,
+        ) -> Result<String, GraphError> {
+            Err(GraphError::CheckpointError("unused".to_owned()))
+        }
+        async fn for_branch(
+            &self,
+            _: &super::super::graph::ParallelActivation,
+            _: &super::super::graph::ParallelBranchDefinition,
+            _: usize,
+            _: &[u8; 32],
+            _: &super::super::graph::ParallelChildOrigin,
+        ) -> Result<super::super::graph::ParallelChildCheckpoint, GraphError> {
+            Err(GraphError::CheckpointError("unused".to_owned()))
+        }
+    }
+    impl super::super::graph::ParallelCheckpointAuthority for DepthTestAuthority {}
+
+    #[test]
+    fn resolve_durable_pipeline_enclosing_depth_tracks_static_and_orchestrator_tiers() {
+        use super::super::application_pipeline::resolve_durable_pipeline_enclosing_depth;
+        use super::super::application_tools::OrchestratorLaunchScope;
+        use super::super::events::APPLICATION_BRANCH_ROOT;
+        use super::super::graph::ParallelCheckpointAuthority;
+        use super::super::graph::compiler::ParallelCompilerBinding;
+        use crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH;
+
+        let static_1 = format!("{APPLICATION_BRANCH_ROOT}.application_1");
+        let static_2 = format!("{static_1}.application_1");
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(APPLICATION_BRANCH_ROOT, None, None),
+            1
+        );
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(&static_1, None, None),
+            2
+        );
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(&static_2, None, None),
+            3
+        );
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(APPLICATION_BRANCH_ROOT, Some(1), None),
+            1
+        );
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(APPLICATION_BRANCH_ROOT, Some(2), None),
+            2
+        );
+        let scope_d1 = OrchestratorLaunchScope {
+            parent_scope: None,
+            agent_thread: "conv/orch-v1:1".to_owned(),
+            enclosing_depth: 1,
+            launch_branch_depth: 1,
+        };
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(&static_1, None, Some(&scope_d1)),
+            2
+        );
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(&static_2, None, Some(&scope_d1)),
+            3
+        );
+        let scope_d2 = OrchestratorLaunchScope {
+            parent_scope: None,
+            agent_thread: "conv/orch-v1:2".to_owned(),
+            enclosing_depth: 2,
+            launch_branch_depth: 2,
+        };
+        assert_eq!(
+            resolve_durable_pipeline_enclosing_depth(&static_2, None, Some(&scope_d2)),
+            3
+        );
+
+        let auth: Arc<dyn ParallelCheckpointAuthority> = Arc::new(DepthTestAuthority::default());
+        let root_binding = ParallelCompilerBinding::for_tests(
+            Arc::clone(&auth),
+            tokio::time::Instant::now() + std::time::Duration::from_secs(60),
+            None,
+        );
+        let at_limit = root_binding
+            .for_tool_pipeline_at_depth(Arc::clone(&auth), MAX_PIPELINE_COMPOSITION_DEPTH);
+        assert!(at_limit.check_composition_depth_for_test().is_ok());
+        let over_limit =
+            root_binding.for_tool_pipeline_at_depth(auth, MAX_PIPELINE_COMPOSITION_DEPTH + 1);
+        assert!(over_limit.check_composition_depth_for_test().is_err());
     }
 }

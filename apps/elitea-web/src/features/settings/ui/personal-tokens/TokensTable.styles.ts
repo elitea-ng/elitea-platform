@@ -10,7 +10,7 @@ export const tokensTableStyles = (theme: Theme): Record<string, SxProps<Theme>> 
   },
   skeleton: {
     height: 40,
-    marginBottom: '0.5rem',
+    marginBottom: 1,
     borderRadius: 'var(--el-shape-radiusSm, 32px)',
     backgroundColor: theme.vars.palette.action.disabledBackground,
   },

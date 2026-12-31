@@ -22,6 +22,7 @@ const KIT_ICONS = {
   info: ['info.circle', 'info'],
   warning: ['exclamationmark.triangle', 'warning'],
   error: ['exclamationmark.circle', 'error'],
+  copyText: ['doc.plaintext', 'description'],
   share: ['square.and.arrow.up', 'ios_share'],
   openExternal: ['arrow.up.forward.square', 'open_in_new'],
   light: ['sun.max', 'light_mode'],

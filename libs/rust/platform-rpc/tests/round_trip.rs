@@ -552,6 +552,7 @@ async fn admit_delegated_launch_round_trips_claim_lineage_and_receipt() {
             launch_digest_sha256: launch_digest.clone(),
             definition_sha256: def_digest.clone(),
             admitted_depth: 1,
+            durable_thread_supported: true,
             ..pb::AdmitDelegatedLaunchResponseV1::default()
         },
     );
@@ -584,6 +585,7 @@ async fn admit_delegated_launch_round_trips_claim_lineage_and_receipt() {
     assert_eq!(resp.launch_digest_sha256, launch_digest);
     assert_eq!(resp.definition_sha256, def_digest);
     assert_eq!(resp.admitted_depth, 1);
+    assert!(resp.durable_thread_supported);
     let sent = tools.admit_requests();
     assert_eq!(sent[0].claim_id, "claim-1");
     assert_eq!(sent[0].fence_token.as_ref(), &[0x5a; 32]);

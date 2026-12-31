@@ -180,6 +180,11 @@ pub struct SettleRequest {
     pub outcome: Outcome,
     /// Set for [`Outcome::ProviderError`] only.
     pub failure: Option<FailureClass>,
+    /// How long the provider call took, in milliseconds, as the host timed
+    /// it. The gateway puts it on the call's log row, so Health shows the
+    /// provider's time and not the gateway's own. `None` sends nothing, and
+    /// the gateway keeps its own time.
+    pub duration_ms: Option<u64>,
     pub audit: AuditTarget,
 }
 
@@ -443,6 +448,7 @@ mod tests {
             units: Units::credits(1),
             outcome: Outcome::Ok,
             failure: None,
+            duration_ms: None,
             audit: AuditTarget {
                 tool: "web_search",
                 target: String::new(),

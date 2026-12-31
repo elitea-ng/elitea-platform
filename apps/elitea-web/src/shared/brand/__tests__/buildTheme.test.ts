@@ -1,7 +1,9 @@
+import { MOTION_TOKENS } from '@elitea/client-core/brand';
 import { describe, expect, it } from 'vitest';
 
 import { BREAKPOINT_VALUES, buildEliteaTheme } from '../buildTheme';
 import { COLOR_SCHEME_SELECTOR, CSS_VAR_PREFIX, DEFAULT_COLOR_SCHEME } from '../constants';
+import { focusRingSx } from '../focusRing';
 import { muiOverrides } from '../mui-overrides';
 import { PREVIEW_THEME_SCOPE } from '../preview';
 import { BrandPack } from '../schema';
@@ -23,8 +25,8 @@ const compactTheme = buildEliteaTheme(
   }),
 );
 
-/** Every value of the spacing variable that the theme's style sheets declare. */
-const spacingVarValues = (subject: typeof theme, name = '--el-spacing'): unknown[] => {
+/** Every value of a variable, the spacing unit by default, that the theme's style sheets declare. */
+const cssVarValues = (subject: typeof theme, name = '--el-spacing'): unknown[] => {
   const sheets: readonly Record<string, unknown>[] = subject.generateStyleSheets();
   const values: unknown[] = [];
   for (const sheet of sheets) {
@@ -37,9 +39,53 @@ const spacingVarValues = (subject: typeof theme, name = '--el-spacing'): unknown
   return values;
 };
 
+/** The global rules that `MuiCssBaseline` writes for a theme. */
+const baselineOf = (subject: typeof theme): Record<string, unknown> => {
+  const rules = muiOverrides().MuiCssBaseline?.styleOverrides;
+  if (typeof rules !== 'function') throw new Error('MuiCssBaseline has no styleOverrides callback');
+  return (rules as (arg: typeof theme) => Record<string, unknown>)(subject);
+};
+
 describe('motion', () => {
   it('follows the system reduced-motion setting for MUI transitions', () => {
     expect(theme.motion.reducedMotion).toBe('system');
+  });
+
+  it('gives the brand durations and curve as variables, from the brand tokens', () => {
+    for (const name of ['fast', 'base', 'handoff', 'easing'] as const) {
+      expect(cssVarValues(theme, `--el-brandMotion-${name}`)).toEqual([MOTION_TOKENS[name]]);
+      expect(theme.vars.brandMotion[name]).toBe(`var(--el-brandMotion-${name}, ${MOTION_TOKENS[name]})`);
+    }
+  });
+
+  it('keeps the plain value, which reduced motion does not reach, out of the Theme type', () => {
+    // @ts-expect-error `Theme` declares `vars.brandMotion` only
+    expect(theme.brandMotion).toMatchObject({ fast: MOTION_TOKENS.fast });
+  });
+
+  it('sets the durations, and not the curve, to 0 under reduced motion', () => {
+    expect(baselineOf(theme)['@media (prefers-reduced-motion: reduce)']).toEqual({
+      ':root:root': { '--el-brandMotion-fast': '0s', '--el-brandMotion-base': '0s', '--el-brandMotion-handoff': '0s' },
+    });
+  });
+
+  it('names those variables under the prefix of the theme it is built into', () => {
+    const scoped = buildEliteaTheme(DEFAULT_BRAND_PACK, PREVIEW_THEME_SCOPE);
+    expect(scoped.vars.brandMotion.fast).toBe(`var(--elp-brandMotion-fast, ${MOTION_TOKENS.fast})`);
+    expect(JSON.stringify(baselineOf(scoped))).not.toContain('--el-');
+  });
+});
+
+describe('focus ring', () => {
+  const ring = `2px solid ${theme.vars.palette.focus.ring}`;
+
+  it('is 2px in focus.ring, outside by default and inside with inset', () => {
+    expect(focusRingSx(theme)).toEqual({ outline: ring, outlineOffset: '2px' });
+    expect(focusRingSx(theme, { inset: true })).toEqual({ outline: ring, outlineOffset: '-2px' });
+  });
+
+  it('is the ring of the common :focus-visible rule', () => {
+    expect(baselineOf(theme)[':focus-visible']).toEqual(focusRingSx(theme));
   });
 });
 
@@ -111,7 +157,7 @@ describe('spacing unit in rem (ADR-0062 decision 2.4)', () => {
     ['comfortable', '0.5rem', theme],
     ['compact', '0.375rem', compactTheme],
   ] as const)('%s: the root block declares the unit %s, once', (_density, unit, subject) => {
-    expect(spacingVarValues(subject)).toEqual([unit]);
+    expect(cssVarValues(subject)).toEqual([unit]);
   });
 
   it.each([
@@ -144,7 +190,7 @@ describe('spacing unit in rem (ADR-0062 decision 2.4)', () => {
 
   it('keeps the unit under the preview scope (the admin branding preview)', () => {
     const scoped = buildEliteaTheme(DEFAULT_BRAND_PACK, PREVIEW_THEME_SCOPE);
-    expect(spacingVarValues(scoped, '--elp-spacing')).toEqual(['0.5rem']);
+    expect(cssVarValues(scoped, '--elp-spacing')).toEqual(['0.5rem']);
     expect(scoped.spacing(2)).toBe('calc(2 * var(--elp-spacing, 0.5rem))');
   });
 });

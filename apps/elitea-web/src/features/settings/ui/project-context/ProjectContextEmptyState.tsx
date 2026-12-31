@@ -89,8 +89,10 @@ const bodySx: SxProps<Theme> = {
   flexDirection: 'column',
   alignItems: 'center',
   flex: 1,
-  gap: '1.5rem',
-  padding: '1.5rem 0 0 0',
+  gap: 3,
+  pt: 3,
+  px: 0,
+  pb: 0,
   textAlign: 'center',
   width: '100%',
 };
@@ -100,11 +102,11 @@ const imageSx: SxProps<Theme> = { width: '2.5rem', height: '2.5rem' };
 /*
  * `headingSmall` is 0.875rem/600; the reference overrides the SIZE to
  * 1.125rem while keeping the weight, and the live page confirms it
- * (`18px/600/24px`). The colour goes in `sx` because `color="text.secondary"`
+ * (`18px/600/24px`). The colour goes in `sx` because the `color` prop
  * emits no rule in this MUI setup.
  */
 const titleSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   // Empty-state title: `headingMedium` (typography spec §2). The reference's
   // 18px sat off the ladder.
   ...typeScale(theme.typography.headingMedium),
@@ -123,8 +125,8 @@ const actionsSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'row',
   alignItems: 'center',
-  gap: '0.75rem',
-  marginTop: '0.5rem',
+  gap: 1.5,
+  marginTop: 1,
 };
 
 const sparkleSx: SxProps<Theme> = { width: '1rem', height: '1rem' };

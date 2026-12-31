@@ -257,6 +257,27 @@ impl OrdinaryNativeAgentAssembler {
         self
     }
 
+    /// Lend the content client whose claim-fenced routes carry the fan-out
+    /// decision ledger for Ordinary/Orchestrator roots running fan-out pipelines.
+    #[must_use]
+    pub(crate) fn with_fanout_decisions(
+        mut self,
+        client: Arc<crate::transport::InputContentClient>,
+    ) -> Self {
+        self.sessions = self.sessions.with_fanout_decisions(client);
+        self
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_fanout_decisions_for_tests(
+        mut self,
+        source: Arc<dyn elitea_agent_runtime::graph::fanout::runner::DecisionSource>,
+    ) -> Self {
+        self.sessions = self.sessions.with_fanout_decisions_for_tests(source);
+        self
+    }
+
     #[cfg(test)]
     #[must_use]
     pub(crate) fn with_sessions(
@@ -334,6 +355,13 @@ impl OrdinaryNativeAgentAssembler {
                 )
                 .await
             }
+            AdmittedNativeStart::FanoutWake(wake) => {
+                tracing::Span::current().record("tool_execution_mode", "fanout_wake_resume");
+                super::session::assemble_fanout_wake_resume_with_sessions_and_applications(
+                    model, plan, runtime, wake, sessions,
+                )
+                .await
+            }
         }?;
         Ok(assembled.map_completion(|completion| {
             completion.with_workspace(workspace).with_browser(browser)
@@ -371,9 +399,20 @@ impl OrdinaryNativeAgentAssembler {
         // steering queue of this turn (and ordinary subagents/saved agents).
         let steering_lease = Arc::clone(&state_writer_lease);
         let steering = state_writer_lease.steering_source();
-        let (sessions, model_scopes, event_source) = self
+        let orchestrator_enabled_hint = orchestrator.as_ref().is_some_and(|cfg| cfg.enabled);
+        let may_invoke_fanout = orchestrator_enabled_hint
+            || matches!(&start, AdmittedNativeStart::FanoutWake(_))
+            || tool_snapshot
+                .iter()
+                .any(|reference| reference.kind() == FrozenToolKind::Application);
+        let (sessions, model_scopes, event_source, root_fanout) = self
             .sessions
-            .open_with_model_scopes(session_authority, state_writer_lease, &plan)
+            .open_with_model_scopes_and_fanout(
+                session_authority,
+                state_writer_lease,
+                &plan,
+                may_invoke_fanout,
+            )
             .await?;
         let model_scopes = if checkpoint_recovery {
             model_scopes.with_pending_model_recovery()
@@ -566,6 +605,42 @@ impl OrdinaryNativeAgentAssembler {
             .as_ref()
             .map(|session| session.db_session_journal(self.sessions.checkpoint_limits()));
         let orchestrator_enabled = orchestrator.as_ref().is_some_and(|cfg| cfg.enabled);
+        let (root_tool_pipelines, fanout_stop) = match root_fanout {
+            Some(resources) => {
+                let parallel_binding = match resources.decisions {
+                    Some(decisions) => {
+                        let deadline = plan.code_admission_deadline()?;
+                        let authority: Arc<dyn super::graph::ParallelCheckpointAuthority> =
+                            resources.root_admission.clone();
+                        let binding = super::graph::compiler::ParallelCompilerBinding::new(
+                            authority, deadline, decisions,
+                        )
+                        .with_root_session(
+                            super::session::root_session_source(
+                                Arc::clone(&sessions),
+                                plan.user_id().to_owned(),
+                                plan.session_id().to_owned(),
+                            ),
+                        );
+                        Some(binding)
+                    }
+                    None => None,
+                };
+                let stop = parallel_binding
+                    .as_ref()
+                    .map(|binding| binding.cancellation());
+                let admission: Arc<dyn super::graph::tool_pipeline_threads::ToolPipelineAdmission> =
+                    resources.root_admission;
+                (
+                    Some(super::application_tools::RootToolPipelineBinding {
+                        admission,
+                        parallel_binding,
+                    }),
+                    stop,
+                )
+            }
+            None => (None, None),
+        };
         let (runtime, fresh_execution_mode, launch_deps) = self
             .materialize_runtime(
                 &tool_snapshot,
@@ -589,6 +664,8 @@ impl OrdinaryNativeAgentAssembler {
                 orchestrator_enabled,
                 skill_executor,
                 Some(Arc::clone(&steering_lease)),
+                root_tool_pipelines,
+                fanout_stop,
             )
             .await?;
         let runtime = runtime
@@ -926,6 +1003,8 @@ impl OrdinaryNativeAgentAssembler {
         orchestrator_enabled: bool,
         skill_executor: Option<Arc<dyn super::skills_runtime::SkillScriptExecutor>>,
         steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+        root_tool_pipelines: Option<super::application_tools::RootToolPipelineBinding>,
+        fanout_stop: Option<Arc<super::graph::fanout_control::FanoutCancellation>>,
     ) -> Result<
         (
             OrdinaryRuntimeBindings,
@@ -1380,7 +1459,8 @@ impl OrdinaryNativeAgentAssembler {
             .with_governed(governed.clone())
             .with_event_sender(shared_event_sender.clone())
             .with_resume(shared_resume.clone())
-            .with_steering_lease(steering_lease.clone()),
+            .with_steering_lease(steering_lease.clone())
+            .with_root_tool_pipelines(root_tool_pipelines.clone()),
         )
         .await?;
         // #990 review 4: named whether or not a single child survived — an
@@ -1462,6 +1542,7 @@ impl OrdinaryNativeAgentAssembler {
                 resume: shared_resume,
                 presentations: dynamic_presentations,
                 steering_lease,
+                root_tool_pipelines: root_tool_pipelines.clone(),
             })
         });
         let reserved_toolsets = BTreeSet::from([
@@ -1693,15 +1774,21 @@ impl OrdinaryNativeAgentAssembler {
         let toolsets = binding.into_toolsets();
         // C0 (#4112): beside a child that can pause, every other tool of this
         // turn waits for the child's resume once the child paused.
+        let has_fanout_descendant = application_runtime.has_fanout_descendant();
         let toolsets = match parent_hold {
             Some(hold)
                 if orchestrator_enabled
+                    || has_fanout_descendant
                     || toolsets
                         .iter()
                         .any(|toolset| toolset.name() != ROOT_APPLICATIONS_TOOLSET) =>
             {
                 hold.mark_mixed_root();
-                hold.wrap_parent(toolsets, ROOT_APPLICATIONS_TOOLSET)
+                hold.wrap_parent_with_fanout_hold(
+                    toolsets,
+                    ROOT_APPLICATIONS_TOOLSET,
+                    has_fanout_descendant,
+                )
             }
             _ => toolsets,
         };
@@ -1714,6 +1801,7 @@ impl OrdinaryNativeAgentAssembler {
         tracing::Span::current().record("materialized_toolset_count", toolsets.len());
         let fresh_execution_mode = if application_only
             && !orchestrator_enabled
+            && !has_fanout_descendant
             && sensitive_tools.is_empty()
             && delegated_authorization.is_empty()
             && internal_tools.is_empty()
@@ -1738,7 +1826,9 @@ impl OrdinaryNativeAgentAssembler {
         .with_left_out_toolkits(left_out_toolkits)
         .with_toolkit_attribution(toolkit_attribution)
         .with_egress(Arc::clone(tool_policy.egress()))
-        .with_external_waits(Some(external_waits.state()));
+        .with_external_waits(Some(external_waits.state()))
+        .with_root_tool_pipelines(root_tool_pipelines)
+        .with_fanout_stop(fanout_stop);
         let bindings = if let Some(catalog) = untrusted_skill_scripts {
             let unattended = profile.unattended_grant().is_some()
                 || profile

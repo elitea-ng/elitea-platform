@@ -57,7 +57,19 @@ export const AnalyticsEstimateAgent = zod
       ),
     input_cost: zod.number().optional(),
     output_cost: zod.number().optional(),
-    total_cost: zod.number().optional(),
+    total_cost: zod.number().optional().describe("Model cost plus tool_cost."),
+    tool_calls: zod
+      .int()
+      .optional()
+      .describe(
+        "Metered tool operations the agent's runs settled. They are not model calls and are not counted in calls.\n",
+      ),
+    tool_cost: zod
+      .number()
+      .optional()
+      .describe(
+        "What the tool providers billed for tool_calls, an exact decimal, already part of total_cost. Absent when there was none.\n",
+      ),
   })
   .describe(
     "One agent's LLM spend in the window (issue #875), from gateway.llm_request_logs.execution_id resolved through elitea_runtime.execution_jobs into the tenant chat projection — the same correlation AgentAnalytics reports as counts, priced through gateway.gateway_models.\n",
