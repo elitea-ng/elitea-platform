@@ -543,7 +543,8 @@ async fn create_list_item_names_each_cause_and_never_retries() {
         (Reply::status(409), CONFLICT),
         (Reply::status(413), TOO_BIG),
         (Reply::status(429), RATE_LIMITED),
-        (Reply::status(503), UNAVAILABLE),
+        // A busy service does not promise that it did nothing (#5063).
+        (Reply::status(503), UNKNOWN),
         (Reply::status(500), UNKNOWN),
         (Reply::status(502), UNKNOWN),
         (Reply::status(504), UNKNOWN),
@@ -2192,7 +2193,8 @@ async fn every_onenote_change_names_its_causes_and_is_never_retried() {
         (Reply::status(404), MISSING),
         (Reply::status(409), CONFLICT),
         (Reply::status(429), RATE_LIMITED),
-        (Reply::status(503), UNAVAILABLE),
+        // A busy service does not promise that it did nothing (#5063).
+        (Reply::status(503), UNKNOWN),
         (Reply::status(500), UNKNOWN),
         (Reply::Fail(SharePointClientErrorCode::Timeout), UNKNOWN),
         (

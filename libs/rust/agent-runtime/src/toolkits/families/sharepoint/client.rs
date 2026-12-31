@@ -1523,9 +1523,10 @@ fn require_success(status: StatusCode) -> Result<(), SharePointClientError> {
     }
 }
 
-/// The status of a CHANGE, one cause each. Throttling (429, 503) was not
-/// applied; a gateway or server failure after the request went out (408,
-/// 500, 502, 504, anything unlisted) may have been.
+/// The status of a CHANGE, one cause each. A refusal for too many requests
+/// (429) was not applied. Any server failure after the request went out (408,
+/// 500, 502, 503, 504, anything unlisted) may have been: Graph documents 503
+/// as a busy service, not as a promise that nothing was done.
 fn require_effect_success(status: StatusCode) -> Result<(), SharePointClientError> {
     match status.as_u16() {
         200..=299 => Ok(()),
@@ -1535,7 +1536,6 @@ fn require_effect_success(status: StatusCode) -> Result<(), SharePointClientErro
         409 | 412 | 423 => Err(conflict()),
         413 => Err(resource_exhausted()),
         429 => Err(rate_limited()),
-        503 => Err(dependency_unavailable()),
         // Any other refusal (400, 415, 422, 410 Gone, 416 Range Not Satisfiable, ...) is a
         // definite one: Graph looked at the request and said no.
         400..=499 => Err(invalid_input()),
