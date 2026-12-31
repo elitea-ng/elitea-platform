@@ -78,9 +78,11 @@ authorization error.
        nats.enabled=false the server is yours and so is this check. */ -}}
 {{- if .Values.nats.enabled -}}
 {{- $js := dig "config" "jetstream" "fileStore" dict .Values.nats -}}
-{{- $capText := toString (get $js "maxSize" | default (dig "pvc" "size" "" $js)) -}}
-{{- if $capText -}}
-{{- $capacity := int64 (include "nats-bootstrap.quantity" (list "(nats.config.jetstream.fileStore size)" $capText)) -}}
+{{- $capSource := get $js "maxSize" | default (dig "pvc" "size" "" $js) -}}
+{{- $capText := toString $capSource -}}
+{{- $capacityText := include "nats-bootstrap.capacity" $capSource -}}
+{{- if and $capText $capacityText -}}
+{{- $capacity := int64 $capacityText -}}
 {{- $fixed := add 536870912 67108864 -}}
 {{- $gateway := add (int64 (trimAll "\"" (include "nats-bootstrap.int" (list "deltas.maxBytes" $b.deltas.maxBytes)))) (int64 (trimAll "\"" (include "nats-bootstrap.int" (list "securitySignals.maxBytes" $b.securitySignals.maxBytes)))) (int64 (trimAll "\"" (include "nats-bootstrap.int" (list "securitySignalsVolume.maxBytes" $b.securitySignalsVolume.maxBytes)))) -}}
 {{- $reserved := add $streamBytes $gateway $fixed -}}

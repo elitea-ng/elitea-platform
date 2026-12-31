@@ -181,6 +181,31 @@ natscli takes as plain integers, so the unit is resolved here.
 {{- end -}}
 
 {{/*
+nats-bootstrap.capacity reads a storage size the way Kubernetes writes one
+(a plain number, a number with a fraction, or a number with Ki Mi Gi Ti Pi Ei
+or k K M G T P E) and answers its bytes, or "" for a form it cannot read. It
+never fails the render: the file-store comparison is skipped for a form it
+cannot read, and the chart's own settings fail on their own rules.
+*/}}
+{{- define "nats-bootstrap.capacity" -}}
+{{- $v := . -}}
+{{- $text := "" -}}
+{{- if kindIs "float64" $v -}}
+{{- $text = printf "%.0f" $v -}}
+{{- else -}}
+{{- $text = toString $v -}}
+{{- end -}}
+{{- $units := dict "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 "Pi" 1125899906842624.0 "Ei" 1152921504606846976.0 "k" 1000.0 "K" 1000.0 "M" 1000000.0 "G" 1000000000.0 "T" 1000000000000.0 "P" 1000000000000000.0 "E" 1000000000000000000.0 -}}
+{{- if regexMatch "^[0-9]+(\\.[0-9]+)?$" $text -}}
+{{- printf "%.0f" (float64 $text) -}}
+{{- else if regexMatch "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|K|M|G|T|P|E)$" $text -}}
+{{- $unit := regexFind "[A-Za-z]+$" $text -}}
+{{- $number := float64 (trimSuffix $unit $text) -}}
+{{- printf "%.0f" (mulf $number (get $units $unit)) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 nats-bootstrap.bytes is nats-bootstrap.quantity, quoted for an env value and
 held to the range of a command stream's MaxBytes: 1 MiB to 1 TiB (the
 script and elitea-main accept the same range).

@@ -78,6 +78,26 @@ else
   note "ok: 4GiB fits a 20Gi store"
 fi
 
+echo "== the file-store size is read in every form Kubernetes accepts, and a form it cannot read is skipped =="
+for size in 12.5Gi 1Pi 21474836480 20G 20000M; do
+  if ! output="$(render --set "nats.config.jetstream.fileStore.pvc.size=$size")"; then
+    fail "a file-store size of $size was refused: $output"
+  else
+    note "ok: size $size renders"
+  fi
+done
+# Too small in a form with a fraction: refused, with the sum in the message.
+if output="$(render --set natsBootstrap.runtime.agent.maxBytes=4GiB --set natsBootstrap.runtime.validate.maxBytes=4GiB --set nats.config.jetstream.fileStore.pvc.size=1.5Gi)"; then
+  fail "a sum of reservations above a 1.5Gi store rendered"
+else
+  note "ok: 1.5Gi is compared, not skipped"
+fi
+if ! output="$(render --set natsBootstrap.runtime.agent.maxBytes=4GiB --set nats.config.jetstream.fileStore.pvc.size=abc)"; then
+  fail "a form the guard cannot read failed the render: $output"
+else
+  note "ok: an unreadable size skips the comparison"
+fi
+
 if [ "$failures" -gt 0 ]; then
   printf '%d failure(s)\n' "$failures" >&2
   exit 1
