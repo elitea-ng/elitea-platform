@@ -1234,8 +1234,14 @@ type OrchestratorConfigV1 struct {
 	SearchOnlyMode     bool   `protobuf:"varint,3,opt,name=search_only_mode,json=searchOnlyMode,proto3" json:"search_only_mode,omitempty"`
 	TotalCapabilities  uint32 `protobuf:"varint,4,opt,name=total_capabilities,json=totalCapabilities,proto3" json:"total_capabilities,omitempty"`
 	MaxDelegationDepth uint32 `protobuf:"varint,5,opt,name=max_delegation_depth,json=maxDelegationDepth,proto3" json:"max_delegation_depth,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The discovery floor (ADR-0080): in every run this turn starts, and in
+	// everything such a run starts, a call that is not a declared read asks the
+	// person first. Main sets it in the modes after legacy only; absent means no
+	// floor. Main grants a run that has it only to a claim with the worker
+	// capability "runtime.orchestrator_governed.v1".
+	DiscoveryFloor *bool `protobuf:"varint,17,opt,name=discovery_floor,json=discoveryFloor,proto3,oneof" json:"discovery_floor,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *OrchestratorConfigV1) Reset() {
@@ -1301,6 +1307,13 @@ func (x *OrchestratorConfigV1) GetMaxDelegationDepth() uint32 {
 		return x.MaxDelegationDepth
 	}
 	return 0
+}
+
+func (x *OrchestratorConfigV1) GetDiscoveryFloor() bool {
+	if x != nil && x.DiscoveryFloor != nil {
+		return *x.DiscoveryFloor
+	}
+	return false
 }
 
 // The run's sub-agent policy (ADR-0050 decision 4).
@@ -2824,11 +2837,11 @@ type AgentExecutionResultV1 struct {
 	//
 	// INLINE, and deliberately so. The two candidate carriers were measured:
 	//
-	//   * This frame. `max_output_frame_bytes` is 64 KiB
+	//   - This frame. `max_output_frame_bytes` is 64 KiB
 	//     (runtimecomposition/composition.go's maxOutputFrameBytes, and the
 	//     worker's own _V1_OUTPUT_FRAME_BYTES); a terminal
 	//     AgentExecutionResultV1 frame measures ~1 KiB today, so ~62 KiB is free.
-	//   * `result_artifact`, which is not an object-store blob but the terminal
+	//   - `result_artifact`, which is not an object-store blob but the terminal
 	//     NodeEventV1 itself — elitea-main re-reads its bytes from
 	//     `agent_execution_node_events` and checks them against the digest here
 	//     (repos/agent_execution_results.go, loadCurrentAgentTerminal). That event
@@ -3186,13 +3199,15 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\rargument_hint\x18\v \x01(\tR\fargumentHint\x12R\n" +
 	"\x0efiles_manifest\x18\f \x03(\v2+.elitea.runtime.v1.SkillFileManifestEntryV1R\rfilesManifest\x12#\n" +
 	"\rallowed_tools\x18\x15 \x03(\tR\fallowedTools\x12H\n" +
-	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xf5\x01\n" +
+	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04\"\xb7\x02\n" +
 	"\x14OrchestratorConfigV1\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x122\n" +
 	"\x15capability_index_json\x18\x02 \x01(\fR\x13capabilityIndexJson\x12(\n" +
 	"\x10search_only_mode\x18\x03 \x01(\bR\x0esearchOnlyMode\x12-\n" +
 	"\x12total_capabilities\x18\x04 \x01(\rR\x11totalCapabilities\x120\n" +
-	"\x14max_delegation_depth\x18\x05 \x01(\rR\x12maxDelegationDepthJ\x04\b\x06\x10\x10\"q\n" +
+	"\x14max_delegation_depth\x18\x05 \x01(\rR\x12maxDelegationDepth\x12,\n" +
+	"\x0fdiscovery_floor\x18\x11 \x01(\bH\x00R\x0ediscoveryFloor\x88\x01\x01B\x12\n" +
+	"\x10_discovery_floorJ\x04\b\x06\x10\x10\"q\n" +
 	"\x10SubAgentPolicyV1\x12\x1b\n" +
 	"\tmax_depth\x18\x01 \x01(\rR\bmaxDepth\x12:\n" +
 	"\x06models\x18\x02 \x03(\v2\".elitea.runtime.v1.SubAgentModelV1R\x06modelsJ\x04\b\x03\x10\x10\"\xe3\x01\n" +
@@ -3424,6 +3439,7 @@ func file_elitea_runtime_v1_agent_proto_init() {
 	file_elitea_runtime_v1_common_proto_init()
 	file_elitea_runtime_v1_agent_proto_msgTypes[1].OneofWrappers = []any{}
 	file_elitea_runtime_v1_agent_proto_msgTypes[4].OneofWrappers = []any{}
+	file_elitea_runtime_v1_agent_proto_msgTypes[6].OneofWrappers = []any{}
 	file_elitea_runtime_v1_agent_proto_msgTypes[23].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

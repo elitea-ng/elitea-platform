@@ -843,6 +843,7 @@ impl OrdinaryNativeAgentAssembler {
                     budget,
                     launcher,
                     active_ancestors: std::sync::Mutex::new(Vec::new()),
+                    discovery_floor: deps.policy.discovery_floor(),
                 });
                 let orch_toolset = super::orchestrator::orchestrator_toolset(orch_runtime);
                 let orch_toolset = match deps.resume.as_ref() {
@@ -897,6 +898,7 @@ impl OrdinaryNativeAgentAssembler {
             let subagent_steering_lease = Arc::clone(&steering_lease);
             // Issue 4932: a child's messages carry the run's date.
             let subagent_run_clock = tool_policy.content_controls().run_clock().cloned();
+            let runtime = runtime.with_started_subagent_floor().await?;
             runtime.with_worker_subagents(
                 interactive,
                 move |toolsets,
@@ -1193,6 +1195,7 @@ impl OrdinaryNativeAgentAssembler {
         let DirectToolsets {
             mut toolsets,
             sensitive: sensitive_tools,
+            started: started_tools,
             delegated_authorization,
             left_out: mut left_out_toolkits,
         } = materialize_direct_toolsets(
@@ -1520,7 +1523,9 @@ impl OrdinaryNativeAgentAssembler {
                 elitea_context: Arc::clone(&context),
                 fallback_profile: profile.clone(),
                 model_facade: Arc::clone(&self.model_facade),
-                policy: Arc::clone(tool_policy),
+                // What a launch starts, and all it starts, is under the
+                // discovery floor (ADR-0080).
+                policy: ToolAdmissionPolicy::for_started_run(tool_policy),
                 mcp_connector: Arc::clone(&mcp_connector),
                 mcp_tokens: mcp_tokens.clone(),
                 model_scopes,
@@ -1733,6 +1738,9 @@ impl OrdinaryNativeAgentAssembler {
         } else {
             sensitive_tools
         };
+        let started_tools = started_tools
+            .map(|started| started.bind_provider_names(&binding))
+            .transpose()?;
         let sensitive_tools = sensitive_tools
             .bind_provider_names(&binding)?
             .with_browser_tools(
@@ -1817,6 +1825,13 @@ impl OrdinaryNativeAgentAssembler {
             sensitive_tools,
             delegated_authorization,
             application_runtime,
+        )
+        .with_started_tools(
+            started_tools.map(|started| super::session::StartedRunTools {
+                catalog: started,
+                policy: ToolAdmissionPolicy::for_started_run(tool_policy),
+                subagents: None,
+            }),
         )
         .with_internal_tools(internal_tools)
         .with_tool_surface(tool_surface)
@@ -2117,6 +2132,7 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
             assembly.run_caps(),
             assembly.content_controls(),
         )?;
+        let tool_policy = started_runs_floor(tool_policy, assembly.orchestrator().as_deref());
         // A recovered turn already ran its earlier steps: their tool results
         // are in the saved request (ADR-0043 decision 4).
         assembly.content_controls().untrusted().record_read();
@@ -2162,6 +2178,7 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
                 assembly.run_caps(),
                 assembly.content_controls(),
             )?;
+            let tool_policy = started_runs_floor(tool_policy, assembly.orchestrator().as_deref());
             super::sensitive_tools::seed_continued_turn(
                 &assembly.request().payload,
                 assembly.content_controls(),
@@ -2233,6 +2250,9 @@ fn assembly_span(assembly: &AuthorizedNativeAssembly<'_>, session_backend: &str)
 struct DirectToolsets {
     toolsets: Vec<Arc<dyn adk_rust::Toolset>>,
     sensitive: SensitiveToolCatalog,
+    /// The same toolkits judged for what this run starts, when that is under
+    /// the discovery floor and this run is not.
+    started: Option<SensitiveToolCatalog>,
     delegated_authorization: crate::toolkits::DelegatedAuthorizationCatalog,
     /// Configured toolkits left out for a setting this runtime refuses
     /// (#1207 review round 2), named in the session's opening notice.
@@ -2419,6 +2439,25 @@ pub(super) fn snapshot_carries_index_catalog(snapshot: &AdmittedToolSnapshot<'_>
     })
 }
 
+/// The run's tool policy with the discovery floor of its Orchestrator
+/// configuration (ADR-0080): what the run starts is under the floor, and the
+/// tools a person attached to it are judged as before.
+fn started_runs_floor(
+    policy: Arc<ToolAdmissionPolicy>,
+    orchestrator: Option<&super::orchestrator::OrchestratorConfig>,
+) -> Arc<ToolAdmissionPolicy> {
+    if orchestrator.is_some_and(|config| config.discovery_floor) {
+        Arc::new(
+            policy
+                .as_ref()
+                .clone()
+                .with_discovery_floor_for_started_runs(),
+        )
+    } else {
+        policy
+    }
+}
+
 async fn materialize_direct_toolsets(
     snapshot: &AdmittedToolSnapshot<'_>,
     connector: &Arc<dyn McpConnector>,
@@ -2449,6 +2488,20 @@ async fn materialize_direct_toolsets(
         policy.as_ref(),
     )
     .await?;
+    let started_policy = ToolAdmissionPolicy::for_started_run(policy);
+    let mut started = if started_policy.discovery_floor() && !policy.discovery_floor() {
+        Some(
+            sensitive_tools_for_kind(
+                snapshot,
+                FrozenToolKind::Configured,
+                &toolsets,
+                started_policy.as_ref(),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
     // A governed run (#1123): every MCP access token is redeemed through
     // the broker, one listing per connection and one session per call, and
     // no claim-time MCP token is used. A connection it cannot govern is left
@@ -2472,6 +2525,12 @@ async fn materialize_direct_toolsets(
     sensitive.merge(
         sensitive_tools_for_kind(snapshot, FrozenToolKind::Mcp, &mcp, policy.as_ref()).await?,
     )?;
+    if let Some(started) = started.as_mut() {
+        started.merge(
+            sensitive_tools_for_kind(snapshot, FrozenToolKind::Mcp, &mcp, started_policy.as_ref())
+                .await?,
+        )?;
+    }
     delegated_authorization
         .merge(mcp_authorization)
         .map_err(|()| invalid_tool_authorization_catalog())?;
@@ -2485,6 +2544,7 @@ async fn materialize_direct_toolsets(
     Ok(DirectToolsets {
         toolsets,
         sensitive,
+        started,
         delegated_authorization,
         left_out,
     })

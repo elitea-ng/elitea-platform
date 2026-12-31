@@ -187,7 +187,7 @@ class DescribeCapabilityResponseV1(_message.Message):
     def __init__(self, id: _Optional[str] = ..., version_id: _Optional[str] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., trust: _Optional[str] = ..., spec_json: _Optional[bytes] = ..., truncated: _Optional[bool] = ...) -> None: ...
 
 class AdmitDelegatedLaunchRequestV1(_message.Message):
-    __slots__ = ("project_id", "parent_execution_id", "parent_generation", "kind", "id", "version_id", "active_ancestor_ids", "current_depth", "claim_id", "fence_token", "parent_launch_id", "call_id", "batch_event_id", "ordinal", "arguments_sha256")
+    __slots__ = ("project_id", "parent_execution_id", "parent_generation", "kind", "id", "version_id", "active_ancestor_ids", "current_depth", "claim_id", "fence_token", "parent_launch_id", "call_id", "batch_event_id", "ordinal", "arguments_sha256", "discovery_floor_supported")
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
     PARENT_EXECUTION_ID_FIELD_NUMBER: _ClassVar[int]
     PARENT_GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -203,6 +203,7 @@ class AdmitDelegatedLaunchRequestV1(_message.Message):
     BATCH_EVENT_ID_FIELD_NUMBER: _ClassVar[int]
     ORDINAL_FIELD_NUMBER: _ClassVar[int]
     ARGUMENTS_SHA256_FIELD_NUMBER: _ClassVar[int]
+    DISCOVERY_FLOOR_SUPPORTED_FIELD_NUMBER: _ClassVar[int]
     project_id: str
     parent_execution_id: str
     parent_generation: int
@@ -218,7 +219,8 @@ class AdmitDelegatedLaunchRequestV1(_message.Message):
     batch_event_id: str
     ordinal: int
     arguments_sha256: str
-    def __init__(self, project_id: _Optional[str] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[str] = ..., version_id: _Optional[str] = ..., active_ancestor_ids: _Optional[_Iterable[str]] = ..., current_depth: _Optional[int] = ..., claim_id: _Optional[str] = ..., fence_token: _Optional[bytes] = ..., parent_launch_id: _Optional[str] = ..., call_id: _Optional[str] = ..., batch_event_id: _Optional[str] = ..., ordinal: _Optional[int] = ..., arguments_sha256: _Optional[str] = ...) -> None: ...
+    discovery_floor_supported: bool
+    def __init__(self, project_id: _Optional[str] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[str] = ..., version_id: _Optional[str] = ..., active_ancestor_ids: _Optional[_Iterable[str]] = ..., current_depth: _Optional[int] = ..., claim_id: _Optional[str] = ..., fence_token: _Optional[bytes] = ..., parent_launch_id: _Optional[str] = ..., call_id: _Optional[str] = ..., batch_event_id: _Optional[str] = ..., ordinal: _Optional[int] = ..., arguments_sha256: _Optional[str] = ..., discovery_floor_supported: _Optional[bool] = ...) -> None: ...
 
 class AdmitDelegatedLaunchResponseV1(_message.Message):
     __slots__ = ("admitted", "refusal_code", "refusal_message", "application_id", "version_id", "kind", "name", "frozen_application_json", "grant_json", "required_toolkit_types", "required_data_classes", "launch_id", "launch_digest_sha256", "definition_sha256", "admitted_depth", "durable_thread_supported")

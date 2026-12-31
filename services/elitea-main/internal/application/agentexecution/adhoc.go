@@ -336,6 +336,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		if orchErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("build orchestrator config: %w", orchErr)
 		}
+		service.setDiscoveryFloor(ctx, orchConfig)
 		input.OrchestratorConfig = orchConfig
 	}
 	input.AttachedSkills = skills.attached

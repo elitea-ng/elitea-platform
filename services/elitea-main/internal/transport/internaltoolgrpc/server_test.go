@@ -510,6 +510,8 @@ func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
 		BatchEventId:    "batch-1",
 		Ordinal:         1,
 		ArgumentsSha256: strings.Repeat("e", 64),
+
+		DiscoveryFloorSupported: proto.Bool(true),
 	})
 	if err != nil {
 		t.Fatalf("AdmitDelegatedLaunch receipt call returned error: %v", err)
@@ -520,6 +522,14 @@ func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
 		receiptResp.GetAdmittedDepth() != 2 ||
 		!receiptResp.GetDurableThreadSupported() {
 		t.Fatalf("unexpected receipt bridge response: %+v", receiptResp)
+	}
+	// What the worker says about the discovery floor reaches the admission,
+	// and a worker that says nothing adds nothing.
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.bodies) != 2 || strings.Contains(fake.bodies[0], "discovery_floor_supported") ||
+		!strings.Contains(fake.bodies[1], `"discovery_floor_supported":true`) {
+		t.Fatalf("admission bodies = %q", fake.bodies)
 	}
 }
 

@@ -1,0 +1,252 @@
+//! The discovery floor (ADR-0080), driven through the whole ordinary
+//! assembler: in a run whose Orchestrator configuration has the floor, the
+//! tool of everything the run starts asks the person first, at every tier,
+//! and keeps asking after an answer. The tool of these tests has no declared
+//! category, and the policy names no sensitive tool.
+
+use elitea_agent_runtime::approval_policy::{ApprovalPolicy, RiskTier};
+
+use super::*;
+use crate::toolkits::ToolAdmissionPolicy;
+
+const FLOOR: Option<bool> = Some(true);
+const SUB_APPLICATION: u128 = 62;
+const SUB_VERSION: u128 = 72;
+
+/// A policy that asks for no tool by itself at this tier.
+fn quiet_policy(tier: RiskTier) -> Arc<ToolAdmissionPolicy> {
+    Arc::new(
+        ToolAdmissionPolicy::new(&[], &BTreeMap::new())
+            .expect("an empty policy")
+            .with_approval_policy(Arc::new(ApprovalPolicy::adr_default(tier))),
+    )
+}
+
+impl Harness {
+    fn at(mut self, tier: RiskTier) -> Self {
+        self.policy = quiet_policy(tier);
+        self
+    }
+
+    /// The fixture's tool says it only reads, which is no declared category.
+    /// A sub-agent is offered no other tool, and a pipeline node that may
+    /// write needs the effect journal of a stored run.
+    fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self
+    }
+
+    async fn run(&self, request: &super::super::super::request::AgentExecutionRequest) -> Run {
+        drive_bound(
+            &self.assembler(),
+            request,
+            orchestrator_binding_under(FLOOR),
+        )
+        .await
+    }
+}
+
+/// The one card of a paused run, checked to be the floor's question for the
+/// tool.
+fn floor_card(run: &Run) -> serde_json::Value {
+    let results: Vec<_> = run
+        .frames
+        .iter()
+        .map(|frame| &frame["response_metadata"]["tool_output"])
+        .filter(|output| !output.is_null())
+        .collect();
+    assert!(run.paused, "the call must ask: {results:?}");
+    let cards = cards(&run.frames);
+    assert_eq!(cards.len(), 1, "{:#?}", run.frames);
+    let pending = &cards[0]["response_metadata"]["hitl_interrupts"][0];
+    assert_eq!(pending["guardrail_type"], "sensitive_tool", "{pending}");
+    assert_eq!(
+        pending["approval_rule"]["source"], "discovery_floor",
+        "{pending}"
+    );
+    cards[0].clone()
+}
+
+fn tool_call() -> TestModelGatewayOutcome {
+    model_response_for("child-model", mcp_tool_call_response())
+}
+
+/// Ask, then approve: the tool runs once, and only after the approval.
+async fn asks_then_runs_once(harness: &Harness) -> Run {
+    let card = floor_card(&harness.run(&root_request(1)).await);
+    assert_eq!(harness.lookups(), 0, "the tool ran before an approval");
+    let resumed = harness.run(&decision_request(&card, "approve", 2)).await;
+    assert_eq!(harness.lookups(), 1, "the approved call runs once");
+    resumed
+}
+
+fn finished(run: &Run) {
+    assert!(!run.paused, "{:#?}", run.frames);
+    assert_eq!(run.answer.as_deref(), Some("orchestrated"));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_launched_agent_asks_at_every_tier() {
+    for tier in RiskTier::ALL {
+        let harness = Harness::new(outcomes("release 1.2 is shipped")).at(tier);
+        finished(&asks_then_runs_once(&harness).await);
+        // The worker tells Main that it keeps the floor, on every admission.
+        for admitted in harness.fake.admit_requests() {
+            assert_eq!(admitted.discovery_floor_supported, Some(true), "{tier}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn without_the_floor_the_same_launch_is_judged_by_the_policy_alone() {
+    for floor in [None, Some(false)] {
+        let harness = Harness::new(outcomes("release 1.2 is shipped")).at(RiskTier::Low);
+        let run = drive_bound(
+            &harness.assembler(),
+            &root_request(1),
+            orchestrator_binding_under(floor),
+        )
+        .await;
+        finished(&run);
+        assert_eq!(harness.lookups(), 1);
+        assert_eq!(
+            harness.fake.admit_requests()[0].discovery_floor_supported,
+            None
+        );
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_approval_is_for_one_call_and_the_next_call_asks_again() {
+    let harness = Harness::new(vec![
+        launch_call("agent"),
+        tool_call(),
+        model_response_for(
+            "child-model",
+            saved_agent_call_response_with_arguments(
+                "call_again",
+                "lookup_release",
+                &serde_json::json!({"release": "1.3"}),
+            ),
+        ),
+        model_response_for("child-model", text_response("both looked up")),
+        model_response_for("fixture-model", text_response("orchestrated")),
+    ])
+    .at(RiskTier::Low);
+    let second = floor_card(&asks_then_runs_once(&harness).await);
+    let last = harness.run(&decision_request(&second, "reject", 3)).await;
+    finished(&last);
+    assert_eq!(harness.lookups(), 1, "a declined call ran");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_agent_below_a_launched_agent_asks() {
+    let sub_tool = super::super::super::application_tools::application_tool_name((
+        ApplicationId::from_test_number(SUB_APPLICATION),
+        ApplicationVersionId::from_test_number(SUB_VERSION),
+    ));
+    let version = nested_agent_version(
+        "Delegate the lookup.",
+        "middle-model",
+        23,
+        vec![stored_application_reference(
+            47,
+            SUB_APPLICATION,
+            SUB_VERSION,
+            "Release Reader",
+        )],
+    );
+    let harness = Harness::with_published(
+        "agent",
+        &version,
+        vec![PublishedVersion {
+            application: SUB_APPLICATION,
+            version: SUB_VERSION,
+            details: launched_version(),
+        }],
+        vec![
+            launch_call("agent"),
+            model_response_for(
+                "middle-model",
+                saved_agent_call_response_with_arguments(
+                    "call_sub",
+                    &sub_tool,
+                    &serde_json::json!({"task": "Look up release 1.2"}),
+                ),
+            ),
+            tool_call(),
+            model_response_for("child-model", text_response("shipped")),
+            model_response_for("middle-model", text_response("it is shipped")),
+            model_response_for("fixture-model", text_response("orchestrated")),
+        ],
+    )
+    .at(RiskTier::Low);
+    finished(&asks_then_runs_once(&harness).await);
+}
+
+/// The root's `spawn_agent` and `wait_agent` calls, in one turn.
+fn spawn_and_wait() -> TestModelGatewayOutcome {
+    let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[
+        {"index":0,"id":"call_spawn","type":"function","function":{
+            "name":"spawn_agent",
+            "arguments":serde_json::json!({"task":"Look up release 1.2"}).to_string()}},
+        {"index":1,"id":"call_wait","type":"function","function":{
+            "name":"wait_agent","arguments":"{}"}}]},"finish_reason":null}]});
+    let raw = format!(
+        "data: {calls}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+    );
+    TestModelGatewayOutcome::Response(super::super::test_model_gateway_response(
+        super::super::Body::new(super::super::Full::<Bytes>::from(raw)),
+    ))
+}
+
+/// The tool a person attached to the root is judged as before; the sub-agent
+/// the root spawns asks for the same tool. A sub-agent is only offered tools
+/// that say they only read; the floor does not take that for a declaration.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spawned_sub_agent_asks_for_a_tool_the_root_may_call() {
+    let with_tool = |mut request: super::super::super::request::AgentExecutionRequest| {
+        request.payload.tools.push(remote_mcp_tool());
+        request
+    };
+    let harness = Harness::new(vec![
+        TestModelGatewayOutcome::Response(mcp_tool_call_response()),
+        spawn_and_wait(),
+        TestModelGatewayOutcome::Response(mcp_tool_call_response()),
+        TestModelGatewayOutcome::Response(text_response("shipped")),
+        TestModelGatewayOutcome::Response(text_response("orchestrated")),
+    ])
+    .at(RiskTier::Low)
+    .read_only();
+    let card = floor_card(&harness.run(&with_tool(root_request(1))).await);
+    assert_eq!(harness.lookups(), 1, "only the root's own call ran");
+    let run = harness
+        .run(&with_tool(decision_request(&card, "approve", 2)))
+        .await;
+    finished(&run);
+    assert_eq!(harness.lookups(), 2, "the approved call of the sub-agent");
+}
+
+/// Nobody can answer a question of an unattended run, so its sub-agent is not
+/// offered a tool the floor asks for.
+#[tokio::test(flavor = "current_thread")]
+async fn an_unattended_sub_agent_is_not_offered_a_tool_the_floor_asks_for() {
+    for floor in [FLOOR, None] {
+        let harness = Harness::new(vec![
+            spawn_and_wait(),
+            TestModelGatewayOutcome::Response(text_response("nothing to add")),
+            TestModelGatewayOutcome::Response(text_response("orchestrated")),
+        ])
+        .at(RiskTier::Low)
+        .read_only();
+        let mut request = root_request(1);
+        request.payload.tools.push(remote_mcp_tool());
+        let binding = orchestrator_binding_under(floor).with_unattended_grant(Some(
+            super::super::super::unattended::UnattendedGrant::fixture(&[], false),
+        ));
+        finished(&drive_bound(&harness.assembler(), &request, binding).await);
+        let child = &harness.requests_of("fixture-model")[1];
+        let offered = child["tools"].to_string().contains("lookup_release");
+        assert_eq!(offered, floor.is_none(), "{child}");
+    }
+}

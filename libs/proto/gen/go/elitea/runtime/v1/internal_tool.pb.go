@@ -1267,8 +1267,13 @@ type AdmitDelegatedLaunchRequestV1 struct {
 	BatchEventId    string `protobuf:"bytes,24,opt,name=batch_event_id,json=batchEventId,proto3" json:"batch_event_id,omitempty"`
 	Ordinal         uint32 `protobuf:"varint,25,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
 	ArgumentsSha256 string `protobuf:"bytes,26,opt,name=arguments_sha256,json=argumentsSha256,proto3" json:"arguments_sha256,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The worker runs the launch under the discovery floor of its Orchestrator
+	// configuration (OrchestratorConfigV1.discovery_floor). Sent only for a turn
+	// that has the floor. Where the floor applies, Main refuses a launch without
+	// it.
+	DiscoveryFloorSupported *bool `protobuf:"varint,27,opt,name=discovery_floor_supported,json=discoveryFloorSupported,proto3,oneof" json:"discovery_floor_supported,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *AdmitDelegatedLaunchRequestV1) Reset() {
@@ -1404,6 +1409,13 @@ func (x *AdmitDelegatedLaunchRequestV1) GetArgumentsSha256() string {
 		return x.ArgumentsSha256
 	}
 	return ""
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetDiscoveryFloorSupported() bool {
+	if x != nil && x.DiscoveryFloorSupported != nil {
+		return *x.DiscoveryFloorSupported
+	}
+	return false
 }
 
 type AdmitDelegatedLaunchResponseV1 struct {
@@ -2518,7 +2530,7 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x14\n" +
 	"\x05trust\x18\x05 \x01(\tR\x05trust\x12\x1b\n" +
 	"\tspec_json\x18\x06 \x01(\fR\bspecJson\x12\x1c\n" +
-	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xbb\x04\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\x9a\x05\n" +
 	"\x1dAdmitDelegatedLaunchRequestV1\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x10 \x01(\tR\tprojectId\x12.\n" +
@@ -2537,7 +2549,9 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\acall_id\x18\x17 \x01(\tR\x06callId\x12$\n" +
 	"\x0ebatch_event_id\x18\x18 \x01(\tR\fbatchEventId\x12\x18\n" +
 	"\aordinal\x18\x19 \x01(\rR\aordinal\x12)\n" +
-	"\x10arguments_sha256\x18\x1a \x01(\tR\x0fargumentsSha256J\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xa6\x05\n" +
+	"\x10arguments_sha256\x18\x1a \x01(\tR\x0fargumentsSha256\x12?\n" +
+	"\x19discovery_floor_supported\x18\x1b \x01(\bH\x00R\x17discoveryFloorSupported\x88\x01\x01B\x1c\n" +
+	"\x1a_discovery_floor_supportedJ\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xa6\x05\n" +
 	"\x1eAdmitDelegatedLaunchResponseV1\x12\x1a\n" +
 	"\badmitted\x18\x01 \x01(\bR\badmitted\x12!\n" +
 	"\frefusal_code\x18\x02 \x01(\tR\vrefusalCode\x12'\n" +
@@ -2752,6 +2766,7 @@ func file_elitea_runtime_v1_internal_tool_proto_init() {
 		(*InternalToolInvokeFrameV1_Progress)(nil),
 		(*InternalToolInvokeFrameV1_ResultJson)(nil),
 	}
+	file_elitea_runtime_v1_internal_tool_proto_msgTypes[19].OneofWrappers = []any{}
 	file_elitea_runtime_v1_internal_tool_proto_msgTypes[31].OneofWrappers = []any{
 		(*ProviderToolInvokeFrameV1_Progress)(nil),
 		(*ProviderToolInvokeFrameV1_Result)(nil),

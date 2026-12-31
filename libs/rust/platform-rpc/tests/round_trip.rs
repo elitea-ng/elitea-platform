@@ -526,6 +526,8 @@ async fn a_launch_without_a_version_sends_an_empty_version_id() {
     let sent = tools.admit_requests();
     assert_eq!(sent[0].version_id, "");
     assert_eq!(sent[1].version_id, version.to_string());
+    // A launch without the discovery floor sends nothing about it.
+    assert_eq!(sent[0].discovery_floor_supported, None);
 }
 
 #[tokio::test]
@@ -577,6 +579,7 @@ async fn admit_delegated_launch_round_trips_claim_lineage_and_receipt() {
                 batch_event_id: "evt-1".to_owned(),
                 ordinal: 1,
                 arguments_sha256: args_digest.clone(),
+                discovery_floor: true,
             },
         )
         .await
@@ -594,6 +597,7 @@ async fn admit_delegated_launch_round_trips_claim_lineage_and_receipt() {
     assert_eq!(sent[0].batch_event_id, "evt-1");
     assert_eq!(sent[0].ordinal, 1);
     assert_eq!(sent[0].arguments_sha256, args_digest);
+    assert_eq!(sent[0].discovery_floor_supported, Some(true));
 }
 
 #[tokio::test]

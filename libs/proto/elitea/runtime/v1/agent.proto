@@ -328,6 +328,12 @@ message OrchestratorConfigV1 {
   bool search_only_mode = 3;
   uint32 total_capabilities = 4;
   uint32 max_delegation_depth = 5;
+  // The discovery floor (ADR-0080): in every run this turn starts, and in
+  // everything such a run starts, a call that is not a declared read asks the
+  // person first. Main sets it in the modes after legacy only; absent means no
+  // floor. Main grants a run that has it only to a claim with the worker
+  // capability "runtime.orchestrator_governed.v1".
+  optional bool discovery_floor = 17;
   reserved 6 to 15;
 }
 

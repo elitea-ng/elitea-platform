@@ -151,6 +151,7 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
         search_only_mode: true,
         total_capabilities: 72,
         max_delegation_depth: 3,
+        ..Default::default()
     };
     let cfg = OrchestratorConfig::from_proto(&proto).expect("valid config");
     assert!(cfg.search_only_mode);
@@ -209,6 +210,7 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
 
     let tool = tool_named(&orchestrator_toolset(runtime), "search_capabilities").await;
@@ -265,6 +267,7 @@ async fn stage2_describe_frames_untrusted_spec_with_xml_escaping() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
 
     let tool = tool_named(&orchestrator_toolset(runtime), "describe_capability").await;
@@ -311,6 +314,7 @@ fn skill_answer_runtime(fake: FakeInternalTools) -> Arc<OrchestratorRuntime> {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     })
 }
 
@@ -445,6 +449,7 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3)),
         launcher: launcher.clone(),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
     let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Deploy v1.2"});
@@ -541,6 +546,7 @@ async fn stage3_launch_refuses_delegation_depth_and_refunds_spawn() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let denied_tool = tool_named(&orchestrator_toolset(denied_runtime), "launch_capability").await;
     let denied_args = json!({"kind": "agent", "id": guid_text(10), "task": "Should refuse"});
@@ -594,6 +600,7 @@ async fn stage3_launch_refuses_missing_grant() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let grant_denied_tool = tool_named(
         &orchestrator_toolset(grant_denied_runtime),
@@ -790,6 +797,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 4)),
         launcher: Arc::new(FailingRunner),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let toolset = orchestrator_toolset(Arc::clone(&runtime));
     let search_tool = tool_named(&toolset, "search_capabilities").await;
@@ -1415,6 +1423,7 @@ async fn b3_launch_rejects_grant_digest_mismatch_before_running_child() {
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 3)),
         launcher: launcher.clone(),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
     let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Run"});
@@ -1481,6 +1490,7 @@ async fn stage3_missing_or_malformed_receipt_fails_closed_and_refunds_budget() {
             seen: Mutex::new(Vec::new()),
         }),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
     let raw_args = json!({"kind": "agent", "id": guid_text(10), "task": "Run"});
@@ -1584,6 +1594,7 @@ async fn run_launch_refusal_fixture(
         budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 4)),
         launcher: Arc::new(UnreachableRunner),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
     });
     let toolset = orchestrator_toolset(runtime);
     let launch_tool = tool_named(&toolset, "launch_capability").await;
@@ -1797,6 +1808,7 @@ async fn stage3_launch_rejects_mismatched_kind_id_and_version_and_refunds() {
             budget: Arc::clone(&budget),
             launcher: launcher.clone(),
             active_ancestors: Mutex::new(Vec::new()),
+            discovery_floor: false,
         });
         let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
         let args = json!({
@@ -3075,6 +3087,7 @@ async fn info10_launch_rejects_empty_claim_and_short_fence() {
                 seen: Mutex::new(Vec::new()),
             }),
             active_ancestors: Mutex::new(Vec::new()),
+            discovery_floor: false,
         });
         let tool = tool_named(&orchestrator_toolset(runtime), "launch_capability").await;
         let ctx =
@@ -3675,6 +3688,7 @@ fn test_runtime_for_finalize() -> OrchestratorRuntime {
         egress: Arc::new(PublicPolicy::default()),
         launcher: Arc::new(NoopLauncher),
         active_ancestors: Mutex::new(Vec::new()),
+        discovery_floor: false,
         resume: None,
         fallback_llm_settings: None,
     }

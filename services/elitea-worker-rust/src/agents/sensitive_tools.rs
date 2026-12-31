@@ -201,7 +201,8 @@ impl SensitiveToolEntry {
         use elitea_agent_runtime::tool_category::{ToolCategory, declared_category};
         let category = match self.policy.rule() {
             ApprovalRule::Policy { category, .. }
-            | ApprovalRule::UntrustedReadThenAct { category } => Some(category),
+            | ApprovalRule::UntrustedReadThenAct { category }
+            | ApprovalRule::DiscoveryFloor { category } => Some(category),
             ApprovalRule::Platform | ApprovalRule::Builtin => {
                 declared_category(self.policy.toolkit_type(), tool_name)
             }
@@ -226,6 +227,24 @@ impl SensitiveToolEntry {
 }
 
 impl SensitiveToolEntry {
+    /// The discovery floor asks for this tool: no grant lifts its pause.
+    const fn is_discovery_floor(&self) -> bool {
+        matches!(
+            self.policy.rule(),
+            elitea_agent_runtime::approval_policy::ApprovalRule::DiscoveryFloor { .. }
+        )
+    }
+
+    /// A tool the discovery floor asks for on every call.
+    const fn floored(policy: SensitiveToolPolicy) -> Self {
+        Self {
+            policy,
+            read_only: false,
+            conditional: false,
+            granted: None,
+        }
+    }
+
     /// A cloud browser tool (ADR-0049): its effect is on a page outside the
     /// run, so an approved call that may have started is never run again (a
     /// second submit).
@@ -408,6 +427,10 @@ impl SensitiveToolCatalog {
             if grant.is_webhook() && entry.names_platform_rule() {
                 continue;
             }
+            // A run under the floor always asks a person (ADR-0080).
+            if entry.is_discovery_floor() {
+                continue;
+            }
             if !entry.conditional && grant.names_tool(&identity.toolkit_name, &identity.tool_name) {
                 entry.granted = Some(granted_approval(
                     grant,
@@ -456,6 +479,83 @@ impl SensitiveToolCatalog {
                     .contains(tool_name)
                     .then_some(true)
             })
+    }
+
+    /// Add the discovery floor's question for the platform tools of a run
+    /// under the floor (ADR-0080): every tool of `bindings` (toolset, tool,
+    /// provider name) that no toolkit and no MCP server enumerated, unless it
+    /// only reads or coordinates. `applications` is the toolset of the
+    /// nested agents and pipelines: a call of one runs under the floor
+    /// itself. Nothing changes without the floor. Call this before
+    /// `bind_provider_names`.
+    pub(crate) fn with_discovery_floor<'a>(
+        mut self,
+        policy: &ToolAdmissionPolicy,
+        bindings: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
+        applications: Option<&str>,
+    ) -> Self {
+        for (toolset, tool, _) in bindings {
+            if applications == Some(toolset) {
+                continue;
+            }
+            let identity = SensitiveToolIdentity {
+                toolkit_name: toolset.into(),
+                tool_name: tool.into(),
+            };
+            if self.scoped_entries.contains_key(&identity)
+                || self.other_tools.contains_key(&identity)
+            {
+                continue;
+            }
+            if let Some(policy) = policy.floor_platform_tool(toolset, tool) {
+                self.scoped_entries
+                    .insert(identity, SensitiveToolEntry::floored(policy));
+            }
+        }
+        self
+    }
+
+    /// The catalog of the sub-agents `spawn_agent` starts in a run whose
+    /// started runs are under the floor: this run's catalog, and the floor's
+    /// question for every other tool of `tools` (toolset, provider name).
+    /// `started` is the catalog of the same toolkits and MCP servers under
+    /// the floor, bound to the same provider names. A tool neither catalog
+    /// knows is judged as a platform tool.
+    pub(crate) fn for_started_subagents<'a>(
+        mut self,
+        started: &Self,
+        policy: &ToolAdmissionPolicy,
+        tools: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Self {
+        for (toolset, tool) in tools {
+            if self
+                .provider_entries
+                .get(tool)
+                .is_some_and(|entry| !entry.conditional && entry.granted.is_none())
+            {
+                continue;
+            }
+            let entry = if let Some(entry) = started.provider_entries.get(tool) {
+                entry.clone()
+            } else if started.other_provider_names.contains(tool) {
+                continue;
+            } else if let Some(policy) = policy.floor_platform_tool(toolset, tool) {
+                SensitiveToolEntry::floored(policy)
+            } else {
+                continue;
+            };
+            self.read_only_provider_names.remove(tool);
+            self.other_provider_names.remove(tool);
+            self.scoped_entries.insert(
+                SensitiveToolIdentity {
+                    toolkit_name: entry.policy.toolkit_name().into(),
+                    tool_name: tool.into(),
+                },
+                entry.clone(),
+            );
+            self.provider_entries.insert(tool.into(), entry);
+        }
+        self
     }
 
     /// Add the cloud workspace's conditional `run_command` (ADR-0034).
@@ -1207,6 +1307,63 @@ mod tests {
                 .sensitive_tool("openapi", "customer_api", "create_item")
                 .is_some()
         );
+    }
+
+    /// Under the discovery floor (ADR-0080) every platform tool that is not a
+    /// read or a coordination tool asks, and a saved grant does not answer
+    /// for the person. Without the floor nothing is added.
+    #[test]
+    fn the_floor_asks_for_platform_tools_and_no_grant_answers_it() {
+        let bindings = [
+            ("elitea_attachments", "read_attachment", "read_attachment"),
+            ("ask_user", "ask_user", "ask_user"),
+            ("agent_memory", "remember", "remember"),
+            ("added_later", "do_it", "do_it"),
+            ("nested", "agent_61", "agent_61"),
+        ];
+        let plain = ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+            .expect("an empty policy");
+        let grant = UnattendedGrant::fixture(&[("agent_memory", "remember")], true);
+        let floored = SensitiveToolCatalog::default()
+            .with_discovery_floor(
+                &plain.clone().with_discovery_floor(),
+                bindings,
+                Some("nested"),
+            )
+            .with_nested_unattended_grant(Some(&grant));
+        let asked: Vec<&str> = floored
+            .scoped_entries
+            .iter()
+            .filter(|(_, entry)| entry.granted.is_none())
+            .map(|(identity, _)| identity.tool_name.as_ref())
+            .collect();
+        assert_eq!(asked, ["do_it", "remember"].as_slice());
+        let without =
+            SensitiveToolCatalog::default().with_discovery_floor(&plain, bindings, Some("nested"));
+        assert!(without.scoped_entries.is_empty());
+    }
+
+    /// The sub-agents of a run whose started runs are under the floor ask for
+    /// every tool of the run that is no read, though the run itself does not.
+    #[test]
+    fn a_started_sub_agent_asks_where_the_run_itself_does_not() {
+        let started = ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
+            .expect("an empty policy")
+            .with_discovery_floor();
+        let own = SensitiveToolCatalog::default();
+        assert_eq!(own.tool_names().count(), 0);
+        let child = own.for_started_subagents(
+            &SensitiveToolCatalog::default(),
+            &started,
+            [
+                ("elitea_attachments", "read_attachment"),
+                ("elitea_subagents_added_later", "do_it"),
+                ("agent_memory", "remember"),
+            ],
+        );
+        let mut asked: Vec<&str> = child.tool_names().collect();
+        asked.sort_unstable();
+        assert_eq!(asked, ["do_it", "remember"].as_slice());
     }
 
     #[tokio::test]
@@ -2005,3 +2162,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "discovery_floor_coverage_tests.rs"]
+mod discovery_floor_coverage_tests;

@@ -157,6 +157,9 @@ pub(crate) struct OrchestratorConfig {
     pub(crate) search_only_mode: bool,
     pub(crate) total_capabilities: u32,
     pub(crate) max_delegation_depth: u32,
+    /// Everything this turn starts asks the person before a call that is not
+    /// a declared read (ADR-0080).
+    pub(crate) discovery_floor: bool,
 }
 
 impl OrchestratorConfig {
@@ -168,6 +171,7 @@ impl OrchestratorConfig {
                 search_only_mode: false,
                 total_capabilities: 0,
                 max_delegation_depth: 1,
+                discovery_floor: false,
             });
         }
         if proto.capability_index_json.len() > MAX_STAGE1_INDEX_BYTES {
@@ -195,6 +199,7 @@ impl OrchestratorConfig {
             search_only_mode: proto.search_only_mode,
             total_capabilities: proto.total_capabilities,
             max_delegation_depth: max_depth,
+            discovery_floor: proto.discovery_floor(),
         })
     }
 }
@@ -679,6 +684,8 @@ pub(crate) struct OrchestratorRuntime {
     pub(crate) budget: Arc<RootBudgetTracker>,
     pub(crate) launcher: Arc<dyn LaunchCapabilityRunner>,
     pub(crate) active_ancestors: Mutex<Vec<ApplicationId>>,
+    /// What a launch of this turn starts runs under the discovery floor.
+    pub(crate) discovery_floor: bool,
 }
 
 impl OrchestratorRuntime {
@@ -1118,6 +1125,7 @@ async fn resolve_launch_request(
         batch_event_id: batch_event_id.to_owned(),
         ordinal: ordinal_u32,
         arguments_sha256: arguments_sha256.to_owned(),
+        discovery_floor: runtime.discovery_floor,
     };
     Ok((req, call_lineage))
 }
@@ -1830,6 +1838,8 @@ pub(super) struct LaunchMaterializationDeps {
     pub(super) elitea_context: Arc<crate::transport::runtime_context::ClaimScopedEliteaContext>,
     pub(super) fallback_profile: super::assembly::OrdinaryNoToolProfile,
     pub(super) model_facade: Arc<crate::transport::model_facade::ModelFacade>,
+    /// The policy of what a launch starts
+    /// ([`ToolAdmissionPolicy::for_started_run`]).
     pub(super) policy: Arc<ToolAdmissionPolicy>,
     pub(super) mcp_connector: Arc<dyn McpConnector>,
     pub(super) mcp_tokens: Map<String, Value>,
@@ -2687,6 +2697,7 @@ impl RuntimeLaunchResumePreparer {
                     batch_event_id: batch_event_id.to_owned(),
                     ordinal: ordinal_u32,
                     arguments_sha256: args_sha256.to_owned(),
+                    discovery_floor: self.deps.policy.discovery_floor(),
                 },
             )
             .await

@@ -115,7 +115,8 @@ func decodeFrozenContextPolicy(encoded, storedDigest []byte, conversationID, gen
 	}
 	return agentexecutionapp.FrozenContextPolicy{
 		Settings: input.ContextSettings, SummaryModel: input.SummaryModel, TaskLLM: bytes.Clone(input.Llm),
-		RunClock: agentexecutionapp.FrozenRunClock(&input),
+		RunClock:     agentexecutionapp.FrozenRunClock(&input),
+		Orchestrator: agentexecutionapp.FrozenOrchestrator(&input),
 	}, nil
 }
 

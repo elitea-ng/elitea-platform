@@ -2450,6 +2450,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "discovery.floor_unsupported",
+      "sentence": "The worker of this run cannot ask before the calls of an agent or pipeline that Auto-discovery starts, so nothing was started.",
+      "action": "Send the message again; if it happens again, an administrator checks that every runtime worker runs the version of Main.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "start.adhoc_unavailable",
       "sentence": "This deployment cannot start a chat without an agent, so the message was refused.",
       "action": "Check that the agent runtime is configured on Main.",

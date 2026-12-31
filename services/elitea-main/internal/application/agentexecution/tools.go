@@ -1234,13 +1234,42 @@ func withoutBlockedSelectedTools(
 // withPinnedTools writes an approved custom MCP server's pinned tools into
 // its frozen settings (connectorapproval.PinnedToolsSetting): the worker
 // keeps only the listed tools whose live digest matches. Every other toolkit
-// is returned as it is.
+// keeps its settings, without a `read` category an approver did not give.
 func withPinnedTools(decision connectorapproval.Decision, settings map[string]any) map[string]any {
 	if !decision.Gated || decision.Kind != connectorapproval.TargetCustomMCP || settings == nil {
-		return settings
+		return withoutUnapprovedReads(settings)
 	}
 	rebuilt := make(map[string]any, len(settings))
 	maps.Copy(rebuilt, settings)
 	rebuilt[connectorapproval.PinnedToolsSetting] = connectorapproval.PinsSetting(decision.Pins)
+	return rebuilt
+}
+
+// withoutUnapprovedReads drops the category `read` from pins that did not come
+// from a connector approval. A tool that only reads runs without a question
+// under the discovery floor (ADR-0080), so only an approver may say it.
+func withoutUnapprovedReads(settings map[string]any) map[string]any {
+	pins, ok := settings[connectorapproval.PinnedToolsSetting].([]any)
+	if !ok {
+		return settings
+	}
+	kept := make([]any, 0, len(pins))
+	changed := false
+	for _, raw := range pins {
+		pin, isObject := raw.(map[string]any)
+		if category, _ := pin["category"].(string); !isObject || !strings.EqualFold(strings.TrimSpace(category), "read") {
+			kept = append(kept, raw)
+			continue
+		}
+		pin = maps.Clone(pin)
+		delete(pin, "category")
+		kept = append(kept, pin)
+		changed = true
+	}
+	if !changed {
+		return settings
+	}
+	rebuilt := maps.Clone(settings)
+	rebuilt[connectorapproval.PinnedToolsSetting] = kept
 	return rebuilt
 }

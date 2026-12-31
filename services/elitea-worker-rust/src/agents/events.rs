@@ -1377,6 +1377,9 @@ pub(crate) struct AgentEventProjector {
     /// on a ledger card; its resumed Agent re-emits each identical call once.
     member_paused_calls: BTreeSet<String>,
     sensitive_tools: SensitiveToolCatalog,
+    /// The catalog of the run's sub-agents, which may ask for tools the run
+    /// itself does not (the discovery floor, ADR-0080).
+    subagent_tools: Option<Box<SensitiveToolCatalog>>,
     delegated_authorization: DelegatedAuthorizationCatalog,
     application_tools: ApplicationToolPresentationCatalog,
     toolkit_attribution: ToolkitAttributionCatalog,
@@ -1573,6 +1576,7 @@ impl AgentEventProjector {
             active_tools: BTreeMap::new(),
             member_paused_calls: BTreeSet::new(),
             sensitive_tools,
+            subagent_tools: None,
             delegated_authorization,
             application_tools,
             toolkit_attribution: ToolkitAttributionCatalog::default(),
@@ -1594,6 +1598,13 @@ impl AgentEventProjector {
             idle_compaction: false,
             tool_notices: None,
         })
+    }
+
+    /// Judge the pauses of the run's sub-agents by the catalog they run under.
+    #[must_use]
+    pub(crate) fn with_subagent_tools(mut self, catalog: Option<SensitiveToolCatalog>) -> Self {
+        self.subagent_tools = catalog.map(Box::new);
+        self
     }
 
     /// Attach the toolkit of each bound tool, so every tool frame names the
@@ -4265,7 +4276,11 @@ impl AgentEventProjector {
             model_name,
             child_tools: ApplicationToolPresentationCatalog::default(),
             guards: ApplicationToolGuardCatalogs {
-                sensitive_tools: self.sensitive_tools.clone(),
+                sensitive_tools: self
+                    .subagent_tools
+                    .as_deref()
+                    .unwrap_or(&self.sensitive_tools)
+                    .clone(),
                 ..ApplicationToolGuardCatalogs::default()
             },
         })

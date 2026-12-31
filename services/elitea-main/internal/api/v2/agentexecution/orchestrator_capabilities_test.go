@@ -300,13 +300,13 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	wsReq := httptest.NewRequest(
 		http.MethodPost,
 		"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch",
-		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","claim_id":"   ","parent_launch_id":"   ","arguments_sha256":"   "}`),
+		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","claim_id":"   ","parent_launch_id":"   ","arguments_sha256":"   ","discovery_floor_supported":true}`),
 	)
 	wsReq.Header.Set("Content-Type", "application/json")
 	authtest.SignIn(wsReq, "00000000-0000-0000-0000-000000000011")
 	wsRec := httptest.NewRecorder()
 	wsRoute.ServeHTTP(wsRec, wsReq)
-	if wsRec.Code != http.StatusOK || capturedReq.ClaimID != "   " || capturedReq.ParentLaunchID != "   " || capturedReq.ArgumentsSHA256 != "   " {
+	if wsRec.Code != http.StatusOK || capturedReq.ClaimID != "   " || capturedReq.ParentLaunchID != "   " || capturedReq.ArgumentsSHA256 != "   " || !capturedReq.DiscoveryFloorSupported {
 		t.Fatalf("L3 whitespace fields trimmed or rejected improperly: code=%d req=%+v", wsRec.Code, capturedReq)
 	}
 

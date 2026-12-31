@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 )
@@ -37,6 +38,8 @@ const (
 	LaunchRefusalDelegationMissing  = "DELEGATION_GRANT_MISSING"
 	LaunchRefusalRetired            = "APPLICATION_RETIRED"
 	LaunchRefusalBudgetExceeded     = "DELEGATION_BUDGET_EXCEEDED"
+	// LaunchRefusalFloorUnsupported is the fault code of the same name.
+	LaunchRefusalFloorUnsupported = string(faults.DiscoveryFloorUnsupported)
 )
 
 // ErrCapabilityNotFound is returned uniformly for missing, foreign, hidden,
@@ -329,6 +332,9 @@ type AdmitDelegatedLaunchRequest struct {
 	BatchEventID      string
 	Ordinal           uint32
 	ArgumentsSHA256   string
+	// DiscoveryFloorSupported: the worker runs this launch under the
+	// discovery floor.
+	DiscoveryFloorSupported bool
 }
 
 // AdmitDelegatedLaunchOutcome describes whether the launch is admitted or refused.
@@ -483,6 +489,13 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 	}
 	if s.discoveryOff(ctx, req.ProjectID) {
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
+	}
+	if !req.DiscoveryFloorSupported && s.discovery != nil && s.discovery.FloorRequired(ctx) {
+		return AdmitDelegatedLaunchOutcome{
+			Admitted:       false,
+			RefusalCode:    LaunchRefusalFloorUnsupported,
+			RefusalMessage: "This run cannot ask before the calls of what it starts, so nothing was started. Send the message again.",
+		}, nil
 	}
 	if strings.TrimSpace(req.ParentExecutionID) == "" {
 		return AdmitDelegatedLaunchOutcome{

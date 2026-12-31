@@ -123,6 +123,15 @@ func (g *Gate) DiscoveryMode(ctx context.Context) chatdiscovery.Mode {
 	return settings.Mode
 }
 
+// FloorRequired is true when a run that Auto-discovery starts must ask before
+// every call that changes something (ADR-0080): in every mode after legacy. An
+// unreadable setting answers true, so a database fault never takes the
+// questions away.
+func (g *Gate) FloorRequired(ctx context.Context) bool {
+	settings, ok := g.read(ctx)
+	return !ok || settings.Mode.Governed()
+}
+
 // Forbidden is true when the installation ended Auto-discovery. An unreadable
 // setting counts as forbidden: a database fault never widens what a chat may
 // start on its own, and the chat itself still runs as a plain model chat.

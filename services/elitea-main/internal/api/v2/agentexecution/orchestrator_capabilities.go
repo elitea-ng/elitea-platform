@@ -156,6 +156,8 @@ type admitDelegatedLaunchBody struct {
 	BatchEventID      string                    `json:"batch_event_id"`
 	Ordinal           uint32                    `json:"ordinal"`
 	ArgumentsSHA256   string                    `json:"arguments_sha256"`
+
+	DiscoveryFloorSupported bool `json:"discovery_floor_supported"`
 }
 
 func verifiedPeerCertificate(ctx context.Context) *x509.Certificate {
@@ -331,6 +333,8 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		BatchEventID:      body.BatchEventID,
 		Ordinal:           body.Ordinal,
 		ArgumentsSHA256:   body.ArgumentsSHA256,
+
+		DiscoveryFloorSupported: body.DiscoveryFloorSupported,
 	})
 	if err != nil {
 		writeCapabilityError(writer, request, err)

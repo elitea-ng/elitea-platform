@@ -810,6 +810,7 @@ A tool call needs a human approval when one of these rules applies:
 - **Platform rule.** The administrator's sensitive action tools name the tool. This is the list under [Sensitive action authorization](/how-tos/chat-conversations/sensitive-action-authorization-guardrail). It applies at every tier.
 - **Policy rule.** The approval policy names the tool's category for the risk tier of the run's agent.
 - **Read untrusted, then act.** The tool's category is `delete`, `external_send` or `payment`, the rule is on for the risk tier of the run's agent, and a tool returned a result earlier in the same turn. A tool result can contain an injected instruction, so an action after a read stops at a person. The rule is on by default at the `high` and `critical` tiers. See [Untrusted content](/console/enterprise-controls/content-controls#untrusted-content).
+- **Discovery floor.** Auto-discovery started the agent or pipeline, and the tool is not one that only reads. See [Agents and pipelines that Auto-discovery starts](#agents-and-pipelines-that-auto-discovery-starts).
 
 The rules only add approvals. An agent author cannot remove an approval that a rule requires. A toolkit setting cannot move a declared tool to another category.
 
@@ -823,6 +824,33 @@ The default policy is the ADR default:
 | `medium` | None |
 | `high` | `delete`, `external_send`, `payment` |
 | `critical` | `delete`, `external_send`, `payment` |
+
+#### Agents and pipelines that Auto-discovery starts
+
+When the **Release guard** of [Auto-discovery](/console/features-and-configuration) is past **Legacy**, a run that Auto-discovery starts asks the person before every call that changes something. This is the discovery floor. It applies at every risk tier, whatever the approval policy says, and to everything that run starts: a nested agent, a sub-agent, a nested pipeline and each member of a Map or Parallel node. An agent author and a toolkit setting cannot turn it off. The agents, pipelines and toolkits that a person attaches to a chat keep the rules above.
+
+The floor lets a call run without a question only when the tool is known to read, or only plans or starts work:
+
+| Call | Asks |
+| --- | --- |
+| A tool declared `read`, or an MCP tool approved as `read` | No |
+| A tool of any other category, and a tool that is not declared | Yes |
+| Google Places and Vector store tools: the text of the call leaves the platform | Yes, as `external_send` |
+| Asking the person a question, looking up skills, tools and capabilities, starting a sub-agent or a capability | No. What is started asks for its own calls |
+| Platform tools for files, memory, the workspace, plans and code | By effect: reading does not ask, everything else does |
+
+In a pipeline, the type of the node decides:
+
+| Node | Asks |
+| --- | --- |
+| Toolkit, MCP, Agent, LLM | For each tool call, by its category |
+| Code | Before each run, as `code_execution` |
+| HTTP | Before each request, as `external_send`, whatever the method |
+| Database | Before each run, as `write`, also when it only reads |
+| Map, Parallel | Each member and branch by its own row, with one card for each question |
+| HITL, Aggregate, Decision, Printer, Router, Split out, State modifier | No |
+
+An approval is for one call with the inputs it shows. The next call asks again. When a call is declined, it does not run.
 
 #### Limits
 
@@ -846,7 +874,7 @@ When a tool call pauses because of a rule, the pause carries the field `approval
 { "source": "policy", "risk_tier": "high", "category": "external_send" }
 ```
 
-The `source` is `platform` for the platform rule, `policy` for the policy rule, `untrusted_read_then_act` for the "read untrusted, then act" rule (with the `category`), and `builtin` for the cloud workspace's own approvals (destructive commands, push and pull request). The platform rule is named when both rules apply. The field is on the `hitl_interrupt` and `hitl_interrupts` of the chat frame, so the decision record of the pause can name the rule.
+The `source` is `platform` for the platform rule, `policy` for the policy rule, `untrusted_read_then_act` for the "read untrusted, then act" rule (with the `category`), `discovery_floor` for the discovery floor (with the `category`), and `builtin` for the cloud workspace's own approvals (destructive commands, push and pull request). When more than one rule applies, the pause names one of them: the platform rule first, then the policy rule, then the others. The field is on the `hitl_interrupt` and `hitl_interrupts` of the chat frame, so the decision record of the pause can name the rule.
 
 When security signals are on, each confirmation the "read untrusted, then act" rule asks for also raises one `tool.untrusted_read_then_act` (disposition `approval_required`) with the tool, its toolkit type and its category (label `category:<category>`). See [What the Worker's controls report](/console/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
 

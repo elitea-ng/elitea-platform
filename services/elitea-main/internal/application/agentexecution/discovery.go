@@ -3,7 +3,10 @@ package agentexecution
 import (
 	"context"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chatdiscovery"
 )
 
@@ -15,6 +18,9 @@ type DiscoveryGate interface {
 	// Off is true when Auto-discovery is switched off for the project: by the
 	// installation or by the project's administrator. It holds in every mode.
 	Off(ctx context.Context, projectID objectids.ProjectID) bool
+	// FloorRequired is true when the runs Auto-discovery starts are under the
+	// discovery floor: every call that is not a declared read asks first.
+	FloorRequired(ctx context.Context) bool
 }
 
 // WithDiscovery attaches the discovery gate, in the same after-construction
@@ -33,6 +39,16 @@ func (service *CurrentApplicationStartService) discoveryMode(ctx context.Context
 		return chatdiscovery.ModeLegacy
 	}
 	return service.discovery.DiscoveryMode(ctx)
+}
+
+// setDiscoveryFloor puts the floor in the turn's Orchestrator configuration
+// when the installation's mode asks for it. Without it the field stays absent,
+// so the input of a legacy turn does not change. A turn without a
+// configuration has no Auto-discovery and stays as it is.
+func (service *CurrentApplicationStartService) setDiscoveryFloor(ctx context.Context, config *runtimev1.OrchestratorConfigV1) {
+	if config != nil && service.discovery != nil && service.discovery.FloorRequired(ctx) {
+		config.DiscoveryFloor = proto.Bool(true)
+	}
 }
 
 // discoveryOff is true when something switched Auto-discovery off for this

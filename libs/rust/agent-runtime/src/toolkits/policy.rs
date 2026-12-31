@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::approval_policy::{ApprovalPolicy, ApprovalRule};
+use crate::discovery_floor::{platform_tool_asks_as, toolkit_tool_asks_as};
 use crate::egress::{PermitSet, RunEgress};
 use crate::preamble::ContentControls;
 use crate::run_caps::RunCapsMeter;
@@ -97,6 +98,10 @@ impl std::error::Error for ToolAdmissionPolicyError {}
 /// `delete`, `external_send` or `payment` tool is a conditional approval
 /// candidate under the "read untrusted, then act" rule. The worker defaults
 /// unless the host lends the run's.
+///
+/// It also carries the discovery floor ([`crate::discovery_floor`]): in a run
+/// Auto-discovery started, every tool that is not a declared `read` tool is
+/// sensitive, whatever the approval policy says. Off unless the host sets it.
 #[derive(Clone)]
 pub struct ToolAdmissionPolicy {
     blocked_toolkits: HashSet<Box<str>>,
@@ -117,6 +122,19 @@ pub struct ToolAdmissionPolicy {
     /// policy admits runs inside its scope. None when the host lent none:
     /// the run's sink in scope is used then.
     signals: Option<Arc<dyn SecuritySignalSink>>,
+    discovery_floor: DiscoveryFloorScope,
+}
+
+/// Which calls the discovery floor covers. It only ever widens.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum DiscoveryFloorScope {
+    #[default]
+    Off,
+    /// The runs this run starts, not the run's own tools: a person attached
+    /// those.
+    StartedRuns,
+    /// This run and everything it starts.
+    Run,
 }
 
 /// Model/UI-safe presentation for one sensitive concrete tool.
@@ -373,6 +391,7 @@ impl ToolAdmissionPolicy {
             run_caps: RunCapsMeter::unlimited(),
             content: ContentControls::worker_default(),
             signals: None,
+            discovery_floor: DiscoveryFloorScope::Off,
         })
     }
 
@@ -448,6 +467,65 @@ impl ToolAdmissionPolicy {
     #[must_use]
     pub const fn content_controls(&self) -> &Arc<ContentControls> {
         &self.content
+    }
+
+    /// This generation under the discovery floor ([`crate::discovery_floor`]).
+    /// There is no way back: nothing takes the floor off a policy.
+    #[must_use]
+    pub const fn with_discovery_floor(mut self) -> Self {
+        self.discovery_floor = DiscoveryFloorScope::Run;
+        self
+    }
+
+    /// This generation for a run whose Auto-discovery is governed: the tools
+    /// a person attached to it are judged as before, and everything it starts
+    /// is under the floor ([`Self::for_started_run`]).
+    #[must_use]
+    pub const fn with_discovery_floor_for_started_runs(mut self) -> Self {
+        if matches!(self.discovery_floor, DiscoveryFloorScope::Off) {
+            self.discovery_floor = DiscoveryFloorScope::StartedRuns;
+        }
+        self
+    }
+
+    /// The policy of a run that a run under `policy` starts: under the floor
+    /// when `policy` carries it in either form.
+    #[must_use]
+    pub fn for_started_run(policy: &Arc<Self>) -> Arc<Self> {
+        match policy.discovery_floor {
+            DiscoveryFloorScope::StartedRuns => {
+                Arc::new(policy.as_ref().clone().with_discovery_floor())
+            }
+            DiscoveryFloorScope::Off | DiscoveryFloorScope::Run => Arc::clone(policy),
+        }
+    }
+
+    /// Whether the tools admitted under this policy are under the floor.
+    #[must_use]
+    pub const fn discovery_floor(&self) -> bool {
+        matches!(self.discovery_floor, DiscoveryFloorScope::Run)
+    }
+
+    /// The floor's question for a call of a platform tool, a tool that no
+    /// toolkit and no MCP server binds. `None` without the floor and for a
+    /// tool that runs without a question.
+    #[must_use]
+    pub fn floor_platform_tool(
+        &self,
+        toolset: &str,
+        tool_name: &str,
+    ) -> Option<SensitiveToolPolicy> {
+        self.discovery_floor()
+            .then(|| platform_tool_asks_as(toolset, tool_name))
+            .flatten()
+            .map(|category| {
+                self.sensitive_presentation(
+                    toolset,
+                    toolset,
+                    tool_name,
+                    ApprovalRule::DiscoveryFloor { category },
+                )
+            })
     }
 
     /// This generation bound to one run's security signal sink (ADR-0058
@@ -562,7 +640,8 @@ impl ToolAdmissionPolicy {
 
     /// Resolve a configured sensitive-tool rule against toolkit type, toolkit
     /// display/name identity, wildcard, and the SDK's prefixed tool aliases,
-    /// then the approval policy against the tool's declared category.
+    /// then the approval policy against the tool's declared category, then
+    /// the discovery floor of the run.
     #[must_use]
     pub fn sensitive_tool(
         &self,
@@ -576,7 +655,9 @@ impl ToolAdmissionPolicy {
     /// [`Self::sensitive_tool`] for a toolkit whose settings are at hand: an
     /// approved MCP server's pins give its tools their category.
     ///
-    /// The platform rule wins when both rules name the tool. Neither rule
+    /// The platform rule wins when both rules name the tool, and either wins
+    /// over the discovery floor, which asks for every other tool that is not
+    /// a declared `read` tool. Neither rule
     /// reads anything an agent author sets, except the pins' category for a
     /// tool the contract does not declare; the administrator who approved
     /// the server set those.
@@ -601,7 +682,13 @@ impl ToolAdmissionPolicy {
             ApprovalRule::Platform
         } else {
             self.approval
-                .rule_for(tool_category(toolkit_type, settings, tool_name))?
+                .rule_for(tool_category(toolkit_type, settings, tool_name))
+                .or_else(|| {
+                    self.discovery_floor()
+                        .then(|| toolkit_tool_asks_as(toolkit_type, settings, tool_name))
+                        .flatten()
+                        .map(|category| ApprovalRule::DiscoveryFloor { category })
+                })?
         };
         Some(self.sensitive_presentation(toolkit_type, toolkit_name, tool_name, rule))
     }

@@ -267,6 +267,12 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `dependency.database_unavailable` | Main lost its database; requests that need it fail and Workers get retryable answers until it is back. | Check PostgreSQL and PgBouncer; Main resumes on its own when the database answers again. | operator | yes | elitea-main |
 | `dependency.nats_unavailable` | Main lost NATS; admitted runs wait in the outbox and claimed runs continue. | Check the NATS server; Main reconnects on its own. | operator | yes | elitea-main |
 
+### discovery
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `discovery.floor_unsupported` | The worker of this run cannot ask before the calls of an agent or pipeline that Auto-discovery starts, so nothing was started. | Send the message again; if it happens again, an administrator checks that every runtime worker runs the version of Main. | both | yes | elitea-main |
+
 ### evaluation
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

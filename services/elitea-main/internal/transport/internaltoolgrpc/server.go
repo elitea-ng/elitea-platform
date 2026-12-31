@@ -527,6 +527,9 @@ func (s *Server) AdmitDelegatedLaunch(
 	if argumentsSHA256 := request.GetArgumentsSha256(); argumentsSHA256 != "" {
 		payload["arguments_sha256"] = argumentsSHA256
 	}
+	if request.GetDiscoveryFloorSupported() {
+		payload["discovery_floor_supported"] = true
+	}
 	if err := s.serveOrchestratorJSON(ctx, s.admitHandler, path, payload, &dto); err != nil {
 		return nil, err
 	}
