@@ -1240,6 +1240,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if codeSources != nil {
 			orchestratorCapRepo.WithAllowedPurposes(codeSources.AllowedPurposes())
 		}
+		if dependencies.ExecutionSuspensions != nil {
+			orchestratorCapRepo.WithSuspensionGate(dependencies.ExecutionSuspensions)
+		}
 		agentStart.WithOrchestratorCapabilities(orchestratorCapRepo)
 		orchestratorCapabilities, orchCapErr = agentexecutionapp.NewOrchestratorCapabilityService(orchestratorCapRepo)
 		if orchCapErr != nil {
@@ -2280,6 +2283,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	}
 	if nestedApplicationVersions != nil && codeSources != nil {
 		nestedApplicationVersions.WithFrozenSavedChildVersionCapture(codeSources)
+	}
+	if nestedApplicationVersions != nil && dependencies.ExecutionSuspensions != nil {
+		nestedApplicationVersions.WithSuspensionGate(dependencies.ExecutionSuspensions)
 	}
 	if nestedApplicationVersions != nil && dbActionCreds != nil {
 		nestedApplicationVersions.WithDBActionRules(dbActionCreds)

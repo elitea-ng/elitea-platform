@@ -79,6 +79,7 @@ use crate::transport::model_facade::{
 };
 use crate::transport::platform_client::PlatformClient;
 use crate::transport::runtime_context::ClaimScopedEliteaContext;
+use crate::transport::runtime_context::RuntimeContextError;
 use crate::transport::runtime_context::SavedAgentFingerprint;
 use elitea_agent_runtime::delegation::{
     Delegation, DelegationEvidence, DelegationNotice, DelegationRefusal, DelegationScope, GrantSet,
@@ -4963,6 +4964,7 @@ fn push_skipped_pipeline(skipped: &mut Vec<SkippedApplicationChild>, alias: &str
             agent_type: PIPELINE_APPLICATION_AGENT_TYPE.to_owned(),
             name: crate::toolkits::bounded_label(alias),
             too_large,
+            suspended: false,
         });
     }
 }
@@ -5051,6 +5053,19 @@ async fn materialize_pipeline_children(
             // that selects it cannot run without it.
             Err(error) if is_composition_size(&error) && selected_aliases.is_none() => {
                 push_skipped_pipeline(&mut skipped, &reference.alias, true);
+                continue;
+            }
+            // A suspended pipeline (or one of its own sub-agents): left out and named
+            // where the root offers its attachments to its own model.
+            Err(error) if is_suspended_child(&error) && selected_aliases.is_none() => {
+                if skipped.len() < MAX_SKIPPED_APPLICATION_CHILDREN {
+                    skipped.push(SkippedApplicationChild {
+                        agent_type: PIPELINE_APPLICATION_AGENT_TYPE.to_owned(),
+                        name: crate::toolkits::bounded_label(&reference.alias),
+                        too_large: false,
+                        suspended: true,
+                    });
+                }
                 continue;
             }
             Err(error) => {
@@ -5234,6 +5249,18 @@ pub(crate) async fn materialize_application_tools(
                         agent_type: crate::toolkits::bounded_label(&agent_type),
                         name: crate::toolkits::bounded_label(&alias),
                         too_large: true,
+                        suspended: false,
+                    });
+                }
+                continue;
+            }
+            Err(error) if is_suspended_child(&error) && selected_aliases.is_none() => {
+                if state.skipped.len() < MAX_SKIPPED_APPLICATION_CHILDREN {
+                    state.skipped.push(SkippedApplicationChild {
+                        agent_type: crate::toolkits::bounded_label(&agent_type),
+                        name: crate::toolkits::bounded_label(&alias),
+                        too_large: false,
+                        suspended: true,
                     });
                 }
                 continue;
@@ -5435,7 +5462,7 @@ impl ApplicationAssemblyState<'_> {
                         reference.identity.1,
                     )
                     .await
-                    .map_err(NativeAgentAssemblyError::from)?;
+                    .map_err(definition_read_error)?;
                 let saved_agent_fingerprint = loaded.saved_agent_fingerprint();
                 let (version, data_classes) = loaded.into_parts();
                 self.resolved_versions.insert(
@@ -5800,7 +5827,21 @@ impl ApplicationAssemblyState<'_> {
             let identity = reference.identity;
             let alias = reference.name.clone();
             let agent_type = reference.agent_type.clone();
-            let application = match self.build(reference, tier + 1).await? {
+            let assembled = match self.build(reference, tier + 1).await {
+                Err(error) if is_suspended_child(&error) => {
+                    if self.skipped.len() < MAX_SKIPPED_APPLICATION_CHILDREN {
+                        self.skipped.push(SkippedApplicationChild {
+                            agent_type: crate::toolkits::bounded_label(&agent_type),
+                            name: crate::toolkits::bounded_label(&alias),
+                            too_large: false,
+                            suspended: true,
+                        });
+                    }
+                    continue;
+                }
+                other => other?,
+            };
+            let application = match assembled {
                 AssembledApplication::Built(application) => application,
                 AssembledApplication::Refused(refused) => {
                     let entry = refused_application_tool(&refused, alias, agent_type);
@@ -6302,6 +6343,37 @@ struct ApplicationReference {
     project_id: Option<ProjectId>,
 }
 
+/// The typed cause of a saved agent a suspension covers: Main answered
+/// `FailedPrecondition` to the read of its definition.
+pub(crate) const SUSPENDED_CHILD_CODE: &str = "application.suspended";
+
+/// The assembly error of a sub-agent that is suspended. A caller that can
+/// leave the sub-agent out does (`is_suspended_child`); a pipeline node that
+/// runs it fails with this error.
+pub(crate) fn suspended_child() -> NativeAgentAssemblyError {
+    NativeAgentAssemblyError::new(
+        NativeAgentAssemblyErrorCode::AuthorizationFailed,
+        "this agent is suspended",
+    )
+    .with_cause(SUSPENDED_CHILD_CODE, None)
+}
+
+/// Whether `error` is a suspended sub-agent (see [`suspended_child`]).
+pub(crate) fn is_suspended_child(error: &NativeAgentAssemblyError) -> bool {
+    error
+        .cause()
+        .is_some_and(|cause| cause.code() == SUSPENDED_CHILD_CODE)
+}
+
+/// The assembly error of a failed read of a sub-agent's definition: a
+/// suspended agent is its own cause, every other failure keeps its mapping.
+pub(crate) fn definition_read_error(error: RuntimeContextError) -> NativeAgentAssemblyError {
+    match error {
+        RuntimeContextError::Rejected(_) => suspended_child(),
+        other => NativeAgentAssemblyError::from(other),
+    }
+}
+
 /// One attached application child this worker cannot build, kept so the run
 /// can SAY so (#973).
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -6314,6 +6386,10 @@ pub(crate) struct SkippedApplicationChild {
     /// Left out because it does not fit the composition's byte budget, not because this
     /// worker cannot build its type.
     pub(crate) too_large: bool,
+    /// Left out because an administrator stopped this agent: Main refused to
+    /// serve its definition (the kill switch covers an agent's runs as a
+    /// sub-agent too). The parent goes on without it.
+    pub(crate) suspended: bool,
 }
 
 /// The attached application children whose `agent_type` this worker does not
@@ -6372,6 +6448,7 @@ pub(crate) fn skipped_application_children(
             agent_type: crate::toolkits::bounded_label(agent_type),
             name: crate::toolkits::bounded_label(reference.toolkit_name()),
             too_large: false,
+            suspended: false,
         });
     }
     skipped.into_iter().collect()
@@ -6390,7 +6467,12 @@ pub(crate) fn skipped_application_children_notice_text(
     let mut lines = skipped
         .iter()
         .map(|child| {
-            if child.too_large {
+            if child.suspended {
+                format!(
+                    "attached {} '{}' is suspended",
+                    child.agent_type, child.name
+                )
+            } else if child.too_large {
                 format!(
                     "attached {} '{}' is too large to load with the other attachments",
                     child.agent_type, child.name

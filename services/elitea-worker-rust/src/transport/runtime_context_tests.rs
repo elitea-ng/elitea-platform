@@ -528,6 +528,38 @@ async fn a_deleted_nested_application_version_is_terminal_and_not_retryable() {
     assert!(!mapped.retryable());
 }
 
+/// An administrator stopped the saved agent: Main refuses to serve its
+/// definition (`FailedPrecondition`). That is its own, terminal answer, so the
+/// assembly leaves the sub-agent out instead of failing the parent or
+/// retrying a refusal that will not change.
+#[tokio::test(flavor = "current_thread")]
+async fn a_suspended_nested_application_is_refused_and_not_retryable() {
+    let (client, _) = fake_client(
+        Err(Status::failed_precondition("suspended")),
+        Duration::from_secs(1),
+        32 * 1_024,
+    );
+
+    let Err(error) = client
+        .load_application_version(
+            &test_runtime_context_authority(),
+            ApplicationId::from_test_number(31),
+            ApplicationVersionId::from_test_number(41),
+        )
+        .await
+    else {
+        panic!("a suspended nested application must be refused")
+    };
+
+    assert_eq!(error.code(), "runtime_context.rejected");
+    assert!(!error.retryable());
+    let mapped = crate::agents::application_tools::definition_read_error(error);
+    assert!(crate::agents::application_tools::is_suspended_child(
+        &mapped
+    ));
+    assert!(!mapped.retryable());
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn refusals_map_to_the_variants_the_http_statuses_produced() {
     for (code, expected_code, retryable) in [

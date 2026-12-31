@@ -138,7 +138,7 @@ impl CompositionAdmission<'_> {
             .platform
             .resolve_application_version(self.authority, identity.0, identity.1)
             .await
-            .map_err(NativeAgentAssemblyError::from)?;
+            .map_err(crate::agents::application_tools::definition_read_error)?;
         let frozen = resolved
             .saved_agent_fingerprint()
             .map(|fingerprint| fingerprint.definition_digest());
