@@ -345,6 +345,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	// The admin listener's address is checked now, with the public one, so a
+	// bad value stops the process before any work starts.
+	adminAddress, err := configuredAdminAddress(os.LookupEnv, publicAddress)
+	if err != nil {
+		return err
+	}
 	bootstrapLegacySchema, err := developmentFlagsFromEnv(os.Getenv)
 	if err != nil {
 		return err
@@ -4337,6 +4343,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 	slog.Info("starting server", "addr", srv.Addr, "runtime_enabled", runtimeRoot != nil)
 	servers := applicationServers{public: srv}
+	if adminAddress != "" {
+		// The probes' listener (ELITEA_ADMIN_ADDR): the same readiness
+		// checks as /readyz, a body that names no dependency.
+		slog.Info("starting admin listener", "addr", adminAddress)
+		servers.gate = &health.Gate{}
+		servers.admin = newAdminServer(adminAddress, health.Deps{
+			Checks:  readinessMonitor.Checks(),
+			Monitor: readinessMonitor,
+		}, servers.gate)
+	}
 	if platformSrv != nil {
 		slog.Info("starting platform gRPC listener", "addr", platformSrv.Addr())
 		servers.platform = platformSrv

@@ -213,7 +213,7 @@ jobs:
       # One edge route (#1359 P3): the Ingress / HTTPRoute is a single `/` rule
       # to elitea-main, with no RegularExpression and nothing naming elitea-web;
       # ELITEA_WEB_UPSTREAM names the web Service; the startup and readiness
-      # probes are the loopback -healthcheck the edge needs.
+      # probes are httpGets on elitea-main's admin port.
       - name: The chart edge is one route to elitea-main
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-edge-route.sh

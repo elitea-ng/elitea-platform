@@ -66,17 +66,6 @@ root redirect — are made in Go. The hop is browser traffic relayed, not a
 service-to-service call, so it is plain HTTP to the web Service, the same
 Service a browser-facing route once named directly.
 */}}
-{{/*
-elitea-main.healthcheckExec — the exec probe that reads one probe path over
-loopback inside the container: `<main.probes.execCommand> -healthcheck <path>`.
-The one place the binary path and the flag are spelled. Takes (list $ path).
-*/}}
-{{- define "elitea-main.healthcheckExec" -}}
-{{- $root := index . 0 -}}
-exec:
-  command: [{{ $root.Values.main.probes.execCommand | default "/elitea-main" | quote }}, "-healthcheck", {{ index . 1 | quote }}]
-{{- end }}
-
 {{- define "elitea-main.webUpstream" -}}
 {{- if .Values.web.enabled -}}
 {{- printf "http://%s:%v" (include "elitea-web.fullname" .) .Values.web.service.port -}}

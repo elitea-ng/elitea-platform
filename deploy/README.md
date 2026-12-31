@@ -1311,6 +1311,21 @@ kubectl scale deployment/elitea-worker -n elitea --replicas=2
 A GitOps deployment changes `main.replicaCount` or `worker.replicaCount` in
 the Application values instead. The order is the same.
 
+## elitea-main performance settings (ADR-0075, ADR-0076)
+
+Each setting below keeps today's behaviour at its default unless the
+"default" column says otherwise.
+
+| values key | environment variable | default | what it does |
+| --- | --- | --- | --- |
+| `main.admin.port` | `ELITEA_ADMIN_ADDR` (`:<port>`; `off` switches the listener off) | 8081 | The probes' listener: `/healthz`, `/readyz` and `/startupz` with a fixed body that names no dependency. On no Service and no Ingress; the NetworkPolicy admits `networkPolicies.probeFrom` to it. The kubelet's startup and readiness probes read it, so no probe starts the binary. |
+
+The load balancer health check of an installation is that installation's own
+setting. Point it at the public `/healthz` on port 8080: it is the only path
+the public port answers to every caller. `/readyz` and `/startupz` on the
+public port answer only a probe inside the container. The admin port is for
+the kubelet and must not be exposed outside the cluster.
+
 ## What a Kubernetes install does NOT give you
 
 Stated plainly, because the gap between compose and Helm is where deploys break:
@@ -1348,10 +1363,10 @@ Stated plainly, because the gap between compose and Helm is where deploys break:
   `deploy/gateway-api/httproute.yaml` is the same one-rule shape for a Gateway
   managed outside the release. `services/elitea-main/tests/deployedge/` drives
   the routing through the real router and holds the manifest to that shape
-  (#568). With the edge on, elitea-main's startup and readiness probes run
-  `/elitea-main -healthcheck <path>` inside the container, because the edge
-  refuses `/readyz` and `/startupz` to a non-loopback caller, the kubelet
-  included; and elitea-web's NetworkPolicy admits elitea-main only.
+  (#568). elitea-main's startup and readiness probes are httpGets on its admin
+  port (`main.admin.port`, `ELITEA_ADMIN_ADDR`, default 8081), which is on no
+  Service and no Ingress and answers a fixed body that names no dependency;
+  elitea-web's NetworkPolicy admits elitea-main only.
 - **GKE Ingress.** `main.ingress.gke.enabled` (or `className: gce`) puts
   elitea-main behind the standard Google Cloud load balancer, optionally behind
   a proxy of your own: the Service gets `cloud.google.com/neg` and a

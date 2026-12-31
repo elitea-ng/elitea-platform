@@ -266,7 +266,7 @@ Third-party subcharts (NATS, Qdrant) keep their own values. The CI test `deploy/
 ```bash
 curl -si https://elitea.example.com/healthz   # 200 {"status":"ok"} with "vary: Origin"
 ```
-`/readyz` and `/startupz` are deliberately not routed by the edge: their bodies name each dependency's state. elitea-main answers them only inside the container, and the chart's startup and readiness probes run `elitea-main -healthcheck <path>` there.
+`/readyz` and `/startupz` are deliberately not routed by the edge: their bodies name each dependency's state. elitea-main answers them only inside the container. The chart's startup and readiness probes read elitea-main's admin port (`main.admin.port`, default `8081`), which is on no Service and no Ingress and answers a fixed body that names no dependency.
 </Step>
 <Step title="Console">
 `/console` — sign in as the account you named above.

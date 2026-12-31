@@ -96,10 +96,9 @@
   elitea-main's routes nor /app and /docs see them), so a plain Ingress is as
   safe as the HTTPRoute.
 
-  elitea-main's startup and readiness exec probes
-  (templates/main/deployment.yaml) run `elitea-main -healthcheck <path>`,
-  which reads only the three probe paths; any other path would leave the pod
-  never Ready.
+  elitea-main's startup and readiness probes (templates/main/deployment.yaml)
+  are httpGets on its admin listener, which answers only the three probe
+  paths; any other path would leave the pod never Ready.
 */ -}}
 {{- /*
   main.ingress.gke wires a GKE Ingress (BackendConfig, FrontendConfig, NEG).
@@ -117,7 +116,20 @@
 {{- range $probe := list "startup" "readiness" }}
 {{- $path := (index $.Values.main.probes $probe).path }}
 {{- if not (has $path (list "/readyz" "/startupz" "/healthz")) }}
-{{- fail (printf "main.probes.%s.path is %q, but the %s probe runs `elitea-main -healthcheck <path>`, which reads only /readyz, /startupz or /healthz (elitea-main answers /readyz and /startupz only inside the container, never to a kubelet httpGet from the node)." $probe $path $probe) }}
+{{- fail (printf "main.probes.%s.path is %q, but the %s probe reads elitea-main's admin listener, which answers only /readyz, /startupz or /healthz (the public /readyz and /startupz answer only inside the container)." $probe $path $probe) }}
+{{- end }}
+{{- end }}
+{{- if hasKey (.Values.main.env | default dict) "ELITEA_ADMIN_ADDR" }}
+{{- fail "main.env sets ELITEA_ADMIN_ADDR; the chart renders it from main.admin.port, which the probes and the NetworkPolicy also use. Remove it from env." }}
+{{- end }}
+{{- $adminPort := .Values.main.admin.port | int }}
+{{- $listeners := dict "the public port" 8080 "main.auditExport.metrics.port" (.Values.main.auditExport.metrics.port | int) }}
+{{- range $name, $address := (dig "runtime" "listeners" dict .Values.main) }}
+{{- $_ := set $listeners (printf "main.runtime.listeners.%s" $name) (splitList ":" (toString $address) | last | int) }}
+{{- end }}
+{{- range $name, $port := $listeners }}
+{{- if eq $adminPort ($port | int) }}
+{{- fail (printf "main.admin.port is %d, which is %s. The admin listener needs a port no other elitea-main listener uses." $adminPort $name) }}
 {{- end }}
 {{- end }}
 {{- end }}
