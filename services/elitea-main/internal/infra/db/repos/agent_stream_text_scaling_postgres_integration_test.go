@@ -81,7 +81,7 @@ func TestPostgresProvisionalTextAppendBytesGrowLinearlyWithTheNumberOfAppends(t 
 	// From 100 appends on (below that the size is a few pages), a tenfold
 	// number of appends may write at most 1.7 times ten times the bytes, and
 	// a threefold number at most 1.7 times three times.
-	expectedScalingFailure(t, "#4841 and #4842 (one append per batch, then a bound on the rewrite)", func() error {
+	expectedScalingFailure(t, "#4842 (a bound on the rewrite of the stored text; the worker batching of #4841 sends fewer appends but each one still rewrites the whole text)", func() error {
 		for i := 1; i < len(counts); i++ {
 			factor := float64(counts[i]) / float64(counts[i-1])
 			if growth := float64(written[i]) / float64(written[i-1]); growth > 1.7*factor {

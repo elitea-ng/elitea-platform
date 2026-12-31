@@ -13,6 +13,9 @@ elitea_worker_sandbox_failures_total counter reason
 elitea_worker_model_request_tool_definition_bytes histogram -
 elitea_worker_tool_surface_fallbacks_total counter reason
 elitea_worker_model_thinking_retries_total counter -
+elitea_worker_output_batches_total counter -
+elitea_worker_output_batch_bytes histogram -
+elitea_worker_spool_fsync_total counter -
 db_pool_total_connections gauge pool
 db_pool_idle_connections gauge pool
 db_pool_acquired_connections gauge pool
