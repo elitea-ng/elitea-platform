@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -58,6 +59,15 @@ func (h *Handler) ExportFork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The front matter and the run settings travel in the payload. The package
+	// files do not: a JSON payload holds no file content, and the ZIP export
+	// carries them.
+	content, err := repos.ReadSkillVersionContent(ctx, h.pool, projectID, source.VersionID)
+	if err != nil {
+		contentFailure(ctx, w, "export fork: read the content", err)
+		return
+	}
+
 	tags := make([]map[string]any, 0, len(source.Tags))
 	for _, name := range source.Tags {
 		tags = append(tags, map[string]any{"name": name, "data": map[string]any{}})
@@ -81,15 +91,25 @@ func (h *Handler) ExportFork(w http.ResponseWriter, r *http.Request) {
 		"import_uuid": uuid.NewSHA1(uuid.NameSpaceOID,
 			[]byte(fmt.Sprintf("skill_fork:%s:%s:%s", project, skill, skillName))).String(),
 		"versions": []map[string]any{{
-			"id":           source.VersionID,
-			"name":         defaultVersionName,
-			"instructions": source.Instructions,
-			"author_id":    source.AuthorID,
-			"tags":         tags,
-			"meta":         source.Meta,
+			"id":               source.VersionID,
+			"name":             defaultVersionName,
+			"instructions":     source.Instructions,
+			"author_id":        source.AuthorID,
+			"tags":             tags,
+			"meta":             source.Meta,
+			"frontmatter_json": rawJSONOrNil(content.Frontmatter),
+			"run_settings":     rawJSONOrNil(content.RunSettings),
 		}},
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"skills": []any{payload}})
+}
+
+// rawJSONOrNil is a JSON column as it goes into the payload: the object, or null.
+func rawJSONOrNil(text []byte) any {
+	if text == nil {
+		return nil
+	}
+	return json.RawMessage(text)
 }
 
 // resolveExportVersion picks the version to copy: the one named in the path, or
