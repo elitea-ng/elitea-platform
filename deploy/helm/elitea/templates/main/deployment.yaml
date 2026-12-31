@@ -324,6 +324,10 @@ spec:
             {{- end }}
             - name: ELITEA_ADMIN_ADDR
               value: {{ printf ":%d" (.Values.main.admin.port | int) | quote }}
+            - name: ELITEA_NOTIFICATION_SSE_MAX_STREAMS
+              value: {{ (.Values.notifications | default dict).sse | default dict | dig "maxStreams" 64 | int | quote }}
+            - name: ELITEA_NOTIFICATION_SSE_MAX_PER_USER
+              value: {{ (.Values.notifications | default dict).sse | default dict | dig "maxStreamsPerUser" 4 | int | quote }}
             - name: ELITEA_EGRESS_IDLE_PER_HOST
               value: {{ .Values.main.egressIdlePerHost | default 32 | int | quote }}
             {{- with include "elitea-main.goMemLimit" . }}

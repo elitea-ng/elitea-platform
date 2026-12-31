@@ -132,6 +132,20 @@
 {{- fail (printf "main.admin.port is %d, which is %s. The admin listener needs a port no other elitea-main listener uses." $adminPort $name) }}
 {{- end }}
 {{- end }}
+{{- $notifySse := (.Values.notifications | default dict).sse | default dict }}
+{{- $notifyStreams := int (dig "maxStreams" 64 $notifySse) }}
+{{- $notifyPerUser := int (dig "maxStreamsPerUser" 4 $notifySse) }}
+{{- if or (lt $notifyStreams 1) (lt $notifyPerUser 1) }}
+{{- fail "notifications.sse.maxStreams and notifications.sse.maxStreamsPerUser must be positive whole numbers. elitea-main refuses anything else at start (ELITEA_NOTIFICATION_SSE_MAX_STREAMS, ELITEA_NOTIFICATION_SSE_MAX_PER_USER)." }}
+{{- end }}
+{{- if gt $notifyPerUser $notifyStreams }}
+{{- fail (printf "notifications.sse.maxStreamsPerUser (%d) exceeds notifications.sse.maxStreams (%d). elitea-main refuses it at start: ELITEA_NOTIFICATION_SSE_MAX_PER_USER must not exceed ELITEA_NOTIFICATION_SSE_MAX_STREAMS." $notifyPerUser $notifyStreams) }}
+{{- end }}
+{{- range $name := list "ELITEA_NOTIFICATION_SSE_MAX_STREAMS" "ELITEA_NOTIFICATION_SSE_MAX_PER_USER" }}
+{{- if hasKey ($.Values.main.env | default dict) $name }}
+{{- fail (printf "main.env sets %s; the chart renders it from notifications.sse. Remove it from env." $name) }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{- if and .Values.main.enabled .Values.main.ingress.enabled .Values.main.ingress.gatewayApi }}

@@ -1628,10 +1628,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if repositoryErr != nil {
 			return fmt.Errorf("compose current notification events repository: %w", repositoryErr)
 		}
+		notificationStreamLimits, limitsErr := notificationsapi.StreamLimitsFromEnv(os.LookupEnv)
+		if limitsErr != nil {
+			return fmt.Errorf("configure notification streams: %w", limitsErr)
+		}
 		currentNotificationEvents, err = notificationsapi.NewCurrentNotificationEventsRoute(
 			notificationEventsRepository,
 			apiGroupAuth,
 			legacyrbac.NewPostgresResolver(pool),
+			notificationsapi.WithStreamLimits(notificationStreamLimits),
 		)
 		if err != nil {
 			return fmt.Errorf("compose current notification events route: %w", err)

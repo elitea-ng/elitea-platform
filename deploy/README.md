@@ -1324,6 +1324,8 @@ Each setting below keeps today's behaviour at its default unless the
 | `main.goMemLimitPercent` | `GOMEMLIMIT` (bytes, derived) | 0 (off); `values-gke.yaml` sets 85 | The Go soft memory limit as a percent of `main.resources.limits.memory` (Gi or Mi), so the collector works harder before the kernel's OOM killer acts. `GOMAXPROCS` is not set: Go reads the CPU limit itself. |
 | `main.egressIdlePerHost` | `ELITEA_EGRESS_IDLE_PER_HOST` | 32 | Idle connections kept per destination host by the guarded outbound HTTP (model providers, MCP servers, webhooks). Go's own default is 2. A whole number from 1 to 4096; anything else stops the process at start. |
 | `main.webEdgeIdlePerHost` | `ELITEA_WEBEDGE_IDLE_PER_HOST` | 256 | Idle connections the browser edge keeps to the web container (only when `web.enabled` is true). A page load asks for dozens of files at once, all for this one host. A whole number from 1 to 4096; anything else stops the process at start. |
+| `notifications.sse.maxStreams` | `ELITEA_NOTIFICATION_SSE_MAX_STREAMS` | 64 | Notification streams one elitea-main pod keeps open. A cluster admits this times its replicas. A stream past the cap is refused with a 429 and the browser retries. |
+| `notifications.sse.maxStreamsPerUser` | `ELITEA_NOTIFICATION_SSE_MAX_PER_USER` | 4 | Notification streams one person may hold open on one pod (browser tabs). Must not exceed `maxStreams`; the render and elitea-main at start both refuse it. |
 
 Inside one request, elitea-main reads the caller's user row, the project row and
 the project permissions once, and asks the router for the route once, however

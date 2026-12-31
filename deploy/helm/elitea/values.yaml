@@ -3059,6 +3059,19 @@ vault:
     # the mode must be 0444; the render refuses 0440 then.
     defaultMode: 0440
 
+# The notification stream caps of each elitea-main pod (ELITEA_NOTIFICATION_SSE_*).
+# Every browser tab of a signed-in person holds one stream open for its
+# notifications; each costs a connection and a goroutine of the pod it reached.
+# The caps are per pod, so a cluster admits maxStreams times its replicas. A
+# person above maxStreamsPerUser, or a pod above maxStreams, is refused with a
+# 429. A refused browser tries again 4 times with growing waits, then gives up
+# until it comes back online or the tab becomes visible again. maxStreamsPerUser must not exceed maxStreams; the
+# render refuses it, and elitea-main refuses it at start.
+notifications:
+  sse:
+    maxStreams: 64
+    maxStreamsPerUser: 4
+
 main:
   # The API. Everything else is optional next to it.
   enabled: true

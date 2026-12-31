@@ -41,6 +41,11 @@ render() {
 main_env() { # main_env FILE NAME -> the env value of elitea-main's container, "" when absent
   yq eval-all "select(.kind == \"Deployment\" and .metadata.name == \"elitea-main\") | .spec.template.spec.containers[0].env[] | select(.name == \"$2\") | .value" "$1" | head -1
 }
+refused() { # refused NAME MESSAGE-PART ARGS... -> the render must fail and name MESSAGE-PART
+  local name="$1" part="$2"
+  shift 2
+  if render "$name" "$@"; then fail "$name rendered"; elif grep -qF -- "$part" "$WORK/$name.err"; then pass "$name is refused, naming its cause"; else fail "$name was refused for another reason: $(tail -1 "$WORK/$name.err")"; fi
+}
 hpa() { yq eval-all "select(.kind == \"HorizontalPodAutoscaler\" and .metadata.name == \"elitea-main\") | $2" "$1"; }
 
 # ── #4848: the HPA's behavior ────────────────────────────────────────────────
@@ -126,6 +131,20 @@ if render webedge-set --set web.enabled=true --set main.webEdgeIdlePerHost=512; 
 else
   fail "a set webEdgeIdlePerHost failed to render: $(tail -1 "$WORK/webedge-set.err")"
 fi
+
+# ── #4859: the notification stream caps ─────────────────────────────────────
+expect "ELITEA_NOTIFICATION_SSE_MAX_STREAMS is 64 by default" "$(main_env "$WORK/idle-default.yaml" ELITEA_NOTIFICATION_SSE_MAX_STREAMS)" "64"
+expect "ELITEA_NOTIFICATION_SSE_MAX_PER_USER is 4 by default" "$(main_env "$WORK/idle-default.yaml" ELITEA_NOTIFICATION_SSE_MAX_PER_USER)" "4"
+if render sse-set --set notifications.sse.maxStreams=200 --set notifications.sse.maxStreamsPerUser=8; then
+  expect "notifications.sse.maxStreams reaches the env" "$(main_env "$WORK/sse-set.yaml" ELITEA_NOTIFICATION_SSE_MAX_STREAMS)" "200"
+  expect "notifications.sse.maxStreamsPerUser reaches the env" "$(main_env "$WORK/sse-set.yaml" ELITEA_NOTIFICATION_SSE_MAX_PER_USER)" "8"
+else
+  fail "set notification stream caps failed to render: $(tail -1 "$WORK/sse-set.err")"
+fi
+refused sse-per-user-above "notifications.sse.maxStreamsPerUser (9) exceeds notifications.sse.maxStreams (8)" \
+  --set notifications.sse.maxStreams=8 --set notifications.sse.maxStreamsPerUser=9
+refused sse-zero "must be positive whole numbers" --set notifications.sse.maxStreams=0
+refused sse-env "ELITEA_NOTIFICATION_SSE_MAX_STREAMS; the chart renders it" --set main.env.ELITEA_NOTIFICATION_SSE_MAX_STREAMS=5
 
 if [ "$failures" -ne 0 ]; then
   echo "render-main-perf.sh: $failures assertion(s) failed" >&2
