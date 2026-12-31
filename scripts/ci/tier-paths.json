@@ -225,6 +225,7 @@
         "apps/elitea-docs/src/content/docs/console/break-glass.mdx",
         "apps/elitea-docs/src/content/docs/deployment/vault-key-rotation-runbook.mdx",
         "apps/elitea-docs/src/content/docs/integrations/siem/**",
+        "tools/discovery-bench/fixtures/golden/governed-cases.json",
         "tools/discovery-bench/fixtures/golden/index-cases.json",
         "tools/discovery-bench/fixtures/golden/search-cases.json"
       ]
@@ -662,6 +663,7 @@
         "scripts/acceptance/etl/pipelines/**",
         ".github/workflows/ci-rust.yml",
         "scripts/ci/debian-archive-stamp.mjs",
+        "tools/discovery-bench/fixtures/golden/governed-surface.json",
         "tools/discovery-bench/fixtures/golden/surface.json"
       ]
     },

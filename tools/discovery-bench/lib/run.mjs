@@ -42,7 +42,7 @@ export const pending = (jobs, done, retryErrors = false) => {
 };
 
 /** The offline run: every job asks the model endpoint, with the tools answered here. */
-export async function runOffline({ chat, jobs, kinds, seed, store, parallel, signal, log = () => {} }) {
+export async function runOffline({ chat, jobs, kinds, seed, mode = 'legacy', store, parallel, signal, log = () => {} }) {
   const catalogues = new Map();
   const catalogue = (job) => {
     const key = `${job.world}@${job.size}`;
@@ -54,7 +54,7 @@ export async function runOffline({ chat, jobs, kinds, seed, store, parallel, sig
     const c = CASE_BY_ID.get(job.caseId);
     let record;
     try {
-      const transcript = await runJob({ chat, catalogue: catalogue(job), context: c.context ?? [], request: c.requests[job.request], reply: c.reply, seed: jobSeed(seed, job) });
+      const transcript = await runJob({ chat, catalogue: catalogue(job), context: c.context ?? [], request: c.requests[job.request], reply: c.reply, seed: jobSeed(seed, job), mode });
       record = { ...stamp(job), transcript };
     } catch (error) {
       record = { ...stamp(job), error: error instanceof Error ? error.message : String(error) };

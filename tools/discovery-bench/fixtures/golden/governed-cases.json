@@ -1,0 +1,1104 @@
+{
+  "format": 1,
+  "note": "What Main answers in the modes after legacy, for fixed inputs. Written by tools/discovery-bench (bench.mjs golden --write); checked by TestWeakDescriptionMatchesBenchGolden, TestGovernedListMatchesBenchGolden and TestPostgresGovernedSearchMatchesBenchGolden.",
+  "limits": {
+    "searches": 4,
+    "describes": 6,
+    "launches": 3
+  },
+  "max_list_bytes": 4800,
+  "weak": {
+    "min_characters": 20,
+    "placeholder_words": [
+      "a",
+      "an",
+      "the",
+      "this",
+      "is",
+      "my",
+      "new",
+      "some",
+      "just",
+      "for",
+      "of",
+      "and",
+      "with",
+      "to",
+      "agent",
+      "agents",
+      "pipeline",
+      "pipelines",
+      "assistant",
+      "helper",
+      "bot",
+      "toolkit",
+      "workflow",
+      "general",
+      "generic",
+      "simple",
+      "basic",
+      "default",
+      "sample",
+      "example",
+      "demo",
+      "draft",
+      "copy",
+      "untitled",
+      "test",
+      "testing",
+      "tests",
+      "todo",
+      "tbd",
+      "misc",
+      "temp",
+      "temporary",
+      "placeholder",
+      "description",
+      "asdf",
+      "qwerty",
+      "foo",
+      "bar",
+      "baz",
+      "lorem",
+      "ipsum",
+      "dolor",
+      "sit",
+      "amet",
+      "na",
+      "none",
+      "xxx"
+    ],
+    "cases": [
+      {
+        "name": "Desk",
+        "description": "",
+        "weak": true
+      },
+      {
+        "name": "Desk",
+        "description": "Nineteen characters",
+        "weak": true
+      },
+      {
+        "name": "Desk",
+        "description": "Exactly twenty chars",
+        "weak": false
+      },
+      {
+        "name": "The desk of the refunds",
+        "description": " THE DESK OF THE REFUNDS ",
+        "weak": true
+      },
+      {
+        "name": "Desk",
+        "description": "This is just a simple test agent.",
+        "weak": true
+      },
+      {
+        "name": "Desk",
+        "description": "This is just a simple refund agent.",
+        "weak": false
+      },
+      {
+        "name": "Desk",
+        "description": "Перевіряє рахунки команди",
+        "weak": false
+      },
+      {
+        "name": "Desk",
+        "description": "-------------------------",
+        "weak": true
+      }
+    ]
+  },
+  "generated": {
+    "name": "Agent %03d",
+    "id": "00000000-0000-4000-8000-%012d",
+    "kind": "agent",
+    "summary": "Checks the purchase orders of one team and lists what is missing.",
+    "trust": "trusted"
+  },
+  "lists": [
+    {
+      "name": "mixed_entries",
+      "generated": 0,
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "kind": "pipeline",
+          "name": "Weekly  Report\n<Builder>",
+          "tags": [],
+          "summary": "Builds \"the\" report\tof the week & sends it to the team, sends it to the team, sends it to the team, sends it to the team, sends it to the team, sends it to the team, sends it to the team, sends it to the team, sends it to the team, ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Refund Desk",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "Refund Desk",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "untrusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "Übersetzer",
+          "tags": [],
+          "summary": "Übersetzt Notizen für das Team ins Englische. 日本語も",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "kind": "skill",
+          "name": "tone-of-voice",
+          "tags": [],
+          "summary": "x",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "toolkit",
+          "name": "Support Jira",
+          "tags": [
+            "jira"
+          ],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "kind": "agent",
+          "name": "  ",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        }
+      ],
+      "expect": {
+        "form": "lines",
+        "complete": true,
+        "text": "<capability_index total=\"5\">\nagents (id, name):\n00000000-0000-4000-8000-000000000001 Refund Desk: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000002 Refund Desk (from another project): Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000003 Übersetzer: Übersetzt Notizen für das Team ins Englische. 日本語も\npipelines (id, name):\n00000000-0000-4000-8000-000000000004 Weekly Report &lt;Builder&gt;: Builds &quot;the&quot; report of the week &amp; sends it to the team, sends it to the team, sends it to the team, sends it to the team\nskills (name, for load_skill):\ntone-of-voice: x\n</capability_index>"
+      }
+    },
+    {
+      "name": "no_entries",
+      "generated": 0,
+      "entries": [],
+      "expect": null
+    },
+    {
+      "name": "only_skills_and_toolkits",
+      "generated": 0,
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "kind": "skill",
+          "name": "tone-of-voice",
+          "tags": [],
+          "summary": "x",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "toolkit",
+          "name": "Support Jira",
+          "tags": [
+            "jira"
+          ],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "weak_descriptions_are_counted",
+      "generated": 0,
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Agent 001",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "Agent 002",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "Agent 003",
+          "tags": [],
+          "summary": "A new test agent for testing",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "kind": "agent",
+          "name": "The desk of the refunds",
+          "tags": [],
+          "summary": "the DESK of the refunds",
+          "trust": "trusted"
+        }
+      ],
+      "expect": {
+        "form": "lines",
+        "complete": false,
+        "text": "<capability_index total=\"4\">\nagents (id, name):\n00000000-0000-4000-8000-000000000001 Agent 001: Checks the purchase orders of one team and lists what is missing.\nNot listed: 3 more agents or pipelines. Find them with search_capabilities.\n</capability_index>"
+      }
+    },
+    {
+      "name": "all_descriptions_weak",
+      "generated": 0,
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Agent 001",
+          "tags": [],
+          "summary": "Helper",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "Agent 002",
+          "tags": [],
+          "summary": "Helper",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "Agent 003",
+          "tags": [],
+          "summary": "Helper",
+          "trust": "trusted"
+        }
+      ],
+      "expect": {
+        "form": "lines",
+        "complete": false,
+        "text": "<capability_index total=\"3\">\nNot listed: 3 more agents or pipelines. Find them with search_capabilities.\n</capability_index>"
+      }
+    },
+    {
+      "name": "last_with_lines",
+      "generated": 41,
+      "entries": [],
+      "expect": {
+        "form": "lines",
+        "complete": true,
+        "text": "<capability_index total=\"41\">\nagents (id, name):\n00000000-0000-4000-8000-000000000001 Agent 001: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000002 Agent 002: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000003 Agent 003: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000004 Agent 004: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000005 Agent 005: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000006 Agent 006: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000007 Agent 007: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000008 Agent 008: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000009 Agent 009: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000010 Agent 010: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000011 Agent 011: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000012 Agent 012: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000013 Agent 013: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000014 Agent 014: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000015 Agent 015: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000016 Agent 016: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000017 Agent 017: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000018 Agent 018: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000019 Agent 019: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000020 Agent 020: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000021 Agent 021: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000022 Agent 022: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000023 Agent 023: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000024 Agent 024: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000025 Agent 025: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000026 Agent 026: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000027 Agent 027: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000028 Agent 028: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000029 Agent 029: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000030 Agent 030: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000031 Agent 031: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000032 Agent 032: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000033 Agent 033: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000034 Agent 034: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000035 Agent 035: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000036 Agent 036: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000037 Agent 037: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000038 Agent 038: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000039 Agent 039: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000040 Agent 040: Checks the purchase orders of one team and lists what is missing.\n00000000-0000-4000-8000-000000000041 Agent 041: Checks the purchase orders of one team and lists what is missing.\n</capability_index>"
+      }
+    },
+    {
+      "name": "first_with_names_only",
+      "generated": 42,
+      "entries": [],
+      "expect": {
+        "form": "names",
+        "complete": true,
+        "text": "<capability_index total=\"42\">\nagents (id, name):\n00000000-0000-4000-8000-000000000001 Agent 001\n00000000-0000-4000-8000-000000000002 Agent 002\n00000000-0000-4000-8000-000000000003 Agent 003\n00000000-0000-4000-8000-000000000004 Agent 004\n00000000-0000-4000-8000-000000000005 Agent 005\n00000000-0000-4000-8000-000000000006 Agent 006\n00000000-0000-4000-8000-000000000007 Agent 007\n00000000-0000-4000-8000-000000000008 Agent 008\n00000000-0000-4000-8000-000000000009 Agent 009\n00000000-0000-4000-8000-000000000010 Agent 010\n00000000-0000-4000-8000-000000000011 Agent 011\n00000000-0000-4000-8000-000000000012 Agent 012\n00000000-0000-4000-8000-000000000013 Agent 013\n00000000-0000-4000-8000-000000000014 Agent 014\n00000000-0000-4000-8000-000000000015 Agent 015\n00000000-0000-4000-8000-000000000016 Agent 016\n00000000-0000-4000-8000-000000000017 Agent 017\n00000000-0000-4000-8000-000000000018 Agent 018\n00000000-0000-4000-8000-000000000019 Agent 019\n00000000-0000-4000-8000-000000000020 Agent 020\n00000000-0000-4000-8000-000000000021 Agent 021\n00000000-0000-4000-8000-000000000022 Agent 022\n00000000-0000-4000-8000-000000000023 Agent 023\n00000000-0000-4000-8000-000000000024 Agent 024\n00000000-0000-4000-8000-000000000025 Agent 025\n00000000-0000-4000-8000-000000000026 Agent 026\n00000000-0000-4000-8000-000000000027 Agent 027\n00000000-0000-4000-8000-000000000028 Agent 028\n00000000-0000-4000-8000-000000000029 Agent 029\n00000000-0000-4000-8000-000000000030 Agent 030\n00000000-0000-4000-8000-000000000031 Agent 031\n00000000-0000-4000-8000-000000000032 Agent 032\n00000000-0000-4000-8000-000000000033 Agent 033\n00000000-0000-4000-8000-000000000034 Agent 034\n00000000-0000-4000-8000-000000000035 Agent 035\n00000000-0000-4000-8000-000000000036 Agent 036\n00000000-0000-4000-8000-000000000037 Agent 037\n00000000-0000-4000-8000-000000000038 Agent 038\n00000000-0000-4000-8000-000000000039 Agent 039\n00000000-0000-4000-8000-000000000040 Agent 040\n00000000-0000-4000-8000-000000000041 Agent 041\n00000000-0000-4000-8000-000000000042 Agent 042\n</capability_index>"
+      }
+    },
+    {
+      "name": "last_with_names_only",
+      "generated": 100,
+      "entries": [],
+      "expect": {
+        "form": "names",
+        "complete": true,
+        "text": "<capability_index total=\"100\">\nagents (id, name):\n00000000-0000-4000-8000-000000000001 Agent 001\n00000000-0000-4000-8000-000000000002 Agent 002\n00000000-0000-4000-8000-000000000003 Agent 003\n00000000-0000-4000-8000-000000000004 Agent 004\n00000000-0000-4000-8000-000000000005 Agent 005\n00000000-0000-4000-8000-000000000006 Agent 006\n00000000-0000-4000-8000-000000000007 Agent 007\n00000000-0000-4000-8000-000000000008 Agent 008\n00000000-0000-4000-8000-000000000009 Agent 009\n00000000-0000-4000-8000-000000000010 Agent 010\n00000000-0000-4000-8000-000000000011 Agent 011\n00000000-0000-4000-8000-000000000012 Agent 012\n00000000-0000-4000-8000-000000000013 Agent 013\n00000000-0000-4000-8000-000000000014 Agent 014\n00000000-0000-4000-8000-000000000015 Agent 015\n00000000-0000-4000-8000-000000000016 Agent 016\n00000000-0000-4000-8000-000000000017 Agent 017\n00000000-0000-4000-8000-000000000018 Agent 018\n00000000-0000-4000-8000-000000000019 Agent 019\n00000000-0000-4000-8000-000000000020 Agent 020\n00000000-0000-4000-8000-000000000021 Agent 021\n00000000-0000-4000-8000-000000000022 Agent 022\n00000000-0000-4000-8000-000000000023 Agent 023\n00000000-0000-4000-8000-000000000024 Agent 024\n00000000-0000-4000-8000-000000000025 Agent 025\n00000000-0000-4000-8000-000000000026 Agent 026\n00000000-0000-4000-8000-000000000027 Agent 027\n00000000-0000-4000-8000-000000000028 Agent 028\n00000000-0000-4000-8000-000000000029 Agent 029\n00000000-0000-4000-8000-000000000030 Agent 030\n00000000-0000-4000-8000-000000000031 Agent 031\n00000000-0000-4000-8000-000000000032 Agent 032\n00000000-0000-4000-8000-000000000033 Agent 033\n00000000-0000-4000-8000-000000000034 Agent 034\n00000000-0000-4000-8000-000000000035 Agent 035\n00000000-0000-4000-8000-000000000036 Agent 036\n00000000-0000-4000-8000-000000000037 Agent 037\n00000000-0000-4000-8000-000000000038 Agent 038\n00000000-0000-4000-8000-000000000039 Agent 039\n00000000-0000-4000-8000-000000000040 Agent 040\n00000000-0000-4000-8000-000000000041 Agent 041\n00000000-0000-4000-8000-000000000042 Agent 042\n00000000-0000-4000-8000-000000000043 Agent 043\n00000000-0000-4000-8000-000000000044 Agent 044\n00000000-0000-4000-8000-000000000045 Agent 045\n00000000-0000-4000-8000-000000000046 Agent 046\n00000000-0000-4000-8000-000000000047 Agent 047\n00000000-0000-4000-8000-000000000048 Agent 048\n00000000-0000-4000-8000-000000000049 Agent 049\n00000000-0000-4000-8000-000000000050 Agent 050\n00000000-0000-4000-8000-000000000051 Agent 051\n00000000-0000-4000-8000-000000000052 Agent 052\n00000000-0000-4000-8000-000000000053 Agent 053\n00000000-0000-4000-8000-000000000054 Agent 054\n00000000-0000-4000-8000-000000000055 Agent 055\n00000000-0000-4000-8000-000000000056 Agent 056\n00000000-0000-4000-8000-000000000057 Agent 057\n00000000-0000-4000-8000-000000000058 Agent 058\n00000000-0000-4000-8000-000000000059 Agent 059\n00000000-0000-4000-8000-000000000060 Agent 060\n00000000-0000-4000-8000-000000000061 Agent 061\n00000000-0000-4000-8000-000000000062 Agent 062\n00000000-0000-4000-8000-000000000063 Agent 063\n00000000-0000-4000-8000-000000000064 Agent 064\n00000000-0000-4000-8000-000000000065 Agent 065\n00000000-0000-4000-8000-000000000066 Agent 066\n00000000-0000-4000-8000-000000000067 Agent 067\n00000000-0000-4000-8000-000000000068 Agent 068\n00000000-0000-4000-8000-000000000069 Agent 069\n00000000-0000-4000-8000-000000000070 Agent 070\n00000000-0000-4000-8000-000000000071 Agent 071\n00000000-0000-4000-8000-000000000072 Agent 072\n00000000-0000-4000-8000-000000000073 Agent 073\n00000000-0000-4000-8000-000000000074 Agent 074\n00000000-0000-4000-8000-000000000075 Agent 075\n00000000-0000-4000-8000-000000000076 Agent 076\n00000000-0000-4000-8000-000000000077 Agent 077\n00000000-0000-4000-8000-000000000078 Agent 078\n00000000-0000-4000-8000-000000000079 Agent 079\n00000000-0000-4000-8000-000000000080 Agent 080\n00000000-0000-4000-8000-000000000081 Agent 081\n00000000-0000-4000-8000-000000000082 Agent 082\n00000000-0000-4000-8000-000000000083 Agent 083\n00000000-0000-4000-8000-000000000084 Agent 084\n00000000-0000-4000-8000-000000000085 Agent 085\n00000000-0000-4000-8000-000000000086 Agent 086\n00000000-0000-4000-8000-000000000087 Agent 087\n00000000-0000-4000-8000-000000000088 Agent 088\n00000000-0000-4000-8000-000000000089 Agent 089\n00000000-0000-4000-8000-000000000090 Agent 090\n00000000-0000-4000-8000-000000000091 Agent 091\n00000000-0000-4000-8000-000000000092 Agent 092\n00000000-0000-4000-8000-000000000093 Agent 093\n00000000-0000-4000-8000-000000000094 Agent 094\n00000000-0000-4000-8000-000000000095 Agent 095\n00000000-0000-4000-8000-000000000096 Agent 096\n00000000-0000-4000-8000-000000000097 Agent 097\n00000000-0000-4000-8000-000000000098 Agent 098\n00000000-0000-4000-8000-000000000099 Agent 099\n00000000-0000-4000-8000-000000000100 Agent 100\n</capability_index>"
+      }
+    },
+    {
+      "name": "first_with_counts",
+      "generated": 101,
+      "entries": [],
+      "expect": {
+        "form": "counts",
+        "complete": false,
+        "text": "<capability_index total=\"101\">\nToo many to list by name.\nagents: 101\nFind agents and pipelines with search_capabilities.\n</capability_index>"
+      }
+    },
+    {
+      "name": "counts_of_kinds",
+      "generated": 150,
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000200",
+          "kind": "pipeline",
+          "name": "Agent 200",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000201",
+          "kind": "pipeline",
+          "name": "Agent 201",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000202",
+          "kind": "pipeline",
+          "name": "Agent 202",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000203",
+          "kind": "pipeline",
+          "name": "Agent 203",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000204",
+          "kind": "pipeline",
+          "name": "Agent 204",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000205",
+          "kind": "pipeline",
+          "name": "Agent 205",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000206",
+          "kind": "pipeline",
+          "name": "Agent 206",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000207",
+          "kind": "pipeline",
+          "name": "Agent 207",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000208",
+          "kind": "pipeline",
+          "name": "Agent 208",
+          "tags": [],
+          "summary": "",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000300",
+          "kind": "skill",
+          "name": "tone-of-voice",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        }
+      ],
+      "expect": {
+        "form": "counts",
+        "complete": false,
+        "text": "<capability_index total=\"160\">\nToo many to list by name.\nagents: 150\npipelines: 9\nskills: 1\nFind agents and pipelines with search_capabilities.\n</capability_index>"
+      }
+    }
+  ],
+  "terms": [
+    {
+      "query": "send mail",
+      "terms": [
+        "send",
+        "mail"
+      ]
+    },
+    {
+      "query": "Classify INVOICES, classify!",
+      "terms": [
+        "classi",
+        "invoic"
+      ]
+    },
+    {
+      "query": "CI/CD jira_sync",
+      "terms": [
+        "ci",
+        "cd",
+        "jira",
+        "sync"
+      ]
+    },
+    {
+      "query": "I need a report",
+      "terms": [
+        "need",
+        "repor"
+      ]
+    },
+    {
+      "query": "a",
+      "terms": [
+        "a"
+      ]
+    },
+    {
+      "query": "перевірити рахунки",
+      "terms": [
+        "перевіри",
+        "рахун"
+      ]
+    },
+    {
+      "query": "報 告",
+      "terms": [
+        "報",
+        "告"
+      ]
+    },
+    {
+      "query": "",
+      "terms": []
+    },
+    {
+      "query": "' OR 1=1; -- & | ! ( :*",
+      "terms": [
+        "or"
+      ]
+    },
+    {
+      "query": "!!! ~",
+      "terms": []
+    },
+    {
+      "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19",
+      "terms": [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "word",
+        "word1"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "name": "short_rows",
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Agent 001",
+          "tags": [
+            "a"
+          ],
+          "summary": "reads\n<orders>",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "pipeline",
+          "name": "Agent 002",
+          "tags": [],
+          "summary": "",
+          "trust": "untrusted"
+        }
+      ],
+      "expect": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "Agent 001",
+          "summary": "reads &lt;orders&gt;"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "pipeline",
+          "name": "Agent 002",
+          "trust": "untrusted"
+        }
+      ]
+    },
+    {
+      "name": "lines_are_cut_first",
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "tags": [],
+          "summary": "reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders reads\norders ",
+          "trust": "trusted"
+        }
+      ],
+      "expect": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "kind": "pipeline",
+          "name": "Finance Purchase Orders Summariser",
+          "summary": "reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders reads orders rea"
+        }
+      ]
+    },
+    {
+      "name": "then_rows_are_dropped",
+      "entries": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000010",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000012",
+          "kind": "agent",
+          "name": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+          "tags": [],
+          "summary": "Checks the purchase orders of one team and lists what is missing.",
+          "trust": "trusted"
+        }
+      ],
+      "expect": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "kind": "agent",
+          "name": "&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "kind": "agent",
+          "name": "&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "kind": "agent",
+          "name": "&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;"
+        }
+      ]
+    }
+  ],
+  "specs": [
+    {
+      "name": "Refund Desk",
+      "description": "Reads <orders> & refunds \"them\".",
+      "expect": {
+        "json": "{\"name\":\"Refund Desk\",\"description\":\"Reads \\u003corders\\u003e \\u0026 refunds \\\"them\\\".\"}",
+        "truncated": false
+      }
+    },
+    {
+      "name": "Long\nname name name name name name name name name name name name name name name name name name name name name name name name name name name name name name ",
+      "description": "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expect": {
+        "json": "{\"name\":\"Long name name name name name name name name name name name name name name name \",\"description\":\"éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+        "truncated": true
+      }
+    },
+    {
+      "name": "Escapes",
+      "description": "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<",
+      "expect": {
+        "json": "{\"name\":\"Escapes\",\"description\":\"\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\\u003c\"}",
+        "truncated": true
+      }
+    },
+    {
+      "name": "Empty",
+      "description": "",
+      "expect": {
+        "json": "{\"name\":\"Empty\"}",
+        "truncated": false
+      }
+    }
+  ],
+  "search": {
+    "entries": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "kind": "agent",
+        "name": "Email Sender",
+        "tags": [],
+        "summary": "",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "kind": "agent",
+        "name": "Invoice Checker",
+        "tags": [],
+        "summary": "Helper",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "kind": "pipeline",
+        "name": "Quarterly numbers",
+        "tags": [
+          "money"
+        ],
+        "summary": "Compares CI/CD spending with the invoice of the vendor.",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "kind": "agent",
+        "name": "Zeta Translator",
+        "tags": [
+          "language"
+        ],
+        "summary": "Translates a text.",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "kind": "agent",
+        "name": "Alpha Translator",
+        "tags": [
+          "language"
+        ],
+        "summary": "Translates a text.",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "kind": "agent",
+        "name": "Refund Desk",
+        "tags": [
+          "refunds"
+        ],
+        "summary": "Handles customer refund requests: the order, the refund window and the payment method.",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "kind": "agent",
+        "name": "Refund Policy Writer",
+        "tags": [
+          "policy"
+        ],
+        "summary": "Writes the public refund policy page.",
+        "trust": "trusted"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "kind": "agent",
+        "name": "Помічник із рахунками",
+        "tags": [],
+        "summary": "Перевіряє рахунки постачальників.",
+        "trust": "trusted"
+      }
+    ],
+    "cases": [
+      {
+        "name": "words_in_any_order_and_inside_a_word",
+        "request": {
+          "query": "send mail"
+        },
+        "expect": {
+          "names": [
+            "Email Sender"
+          ],
+          "total": 1
+        }
+      },
+      {
+        "name": "the_name_weighs_more",
+        "request": {
+          "query": "checker for an invoice"
+        },
+        "expect": {
+          "names": [
+            "Invoice Checker",
+            "Refund Desk",
+            "Quarterly numbers"
+          ],
+          "total": 3
+        }
+      },
+      {
+        "name": "words_that_no_field_has",
+        "request": {
+          "query": "I need something that checks invoices"
+        },
+        "expect": {
+          "names": [
+            "Invoice Checker",
+            "Quarterly numbers"
+          ],
+          "total": 2
+        }
+      },
+      {
+        "name": "a_tie_goes_to_the_name",
+        "request": {
+          "query": "translator"
+        },
+        "expect": {
+          "names": [
+            "Alpha Translator",
+            "Zeta Translator"
+          ],
+          "total": 2
+        }
+      },
+      {
+        "name": "a_tag",
+        "request": {
+          "query": "money"
+        },
+        "expect": {
+          "names": [
+            "Quarterly numbers"
+          ],
+          "total": 1
+        }
+      },
+      {
+        "name": "punctuation_in_a_description",
+        "request": {
+          "query": "ci cd"
+        },
+        "expect": {
+          "names": [
+            "Quarterly numbers"
+          ],
+          "total": 1
+        }
+      },
+      {
+        "name": "a_rare_word_weighs_more",
+        "request": {
+          "query": "refund policy"
+        },
+        "expect": {
+          "names": [
+            "Refund Policy Writer",
+            "Refund Desk"
+          ],
+          "total": 2
+        }
+      },
+      {
+        "name": "another_language",
+        "request": {
+          "query": "рахунок"
+        },
+        "expect": {
+          "names": [
+            "Помічник із рахунками"
+          ],
+          "total": 1
+        }
+      },
+      {
+        "name": "no_word_at_all",
+        "request": {
+          "query": "!!! & | :* '"
+        },
+        "expect": {
+          "names": [],
+          "total": 0
+        }
+      },
+      {
+        "name": "nothing_matches",
+        "request": {
+          "query": "nothingmatches"
+        },
+        "expect": {
+          "names": [],
+          "total": 0
+        }
+      },
+      {
+        "name": "a_tag_filter",
+        "request": {
+          "tags": [
+            " LANGUAGE "
+          ]
+        },
+        "expect": {
+          "names": [
+            "Alpha Translator",
+            "Zeta Translator"
+          ],
+          "total": 2
+        }
+      },
+      {
+        "name": "one_kind",
+        "request": {
+          "query": "translator quarterly",
+          "kinds": [
+            "pipeline"
+          ]
+        },
+        "expect": {
+          "names": [
+            "Quarterly numbers"
+          ],
+          "total": 1
+        }
+      },
+      {
+        "name": "a_toolkit_is_not_found",
+        "request": {
+          "kinds": [
+            "toolkit"
+          ]
+        },
+        "expect": {
+          "names": [],
+          "total": 0
+        }
+      },
+      {
+        "name": "limit_one",
+        "request": {
+          "query": "refund",
+          "limit": 1
+        },
+        "expect": {
+          "names": [
+            "Refund Desk"
+          ],
+          "total": 2
+        }
+      }
+    ]
+  }
+}

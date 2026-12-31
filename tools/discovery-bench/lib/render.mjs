@@ -55,7 +55,7 @@ export function normalizeEntry(entry) {
 }
 
 /** Go's encoding/json escapes these four, which makes the bytes longer than JSON.stringify's. */
-const goJson = (value) => JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+export const goJson = (value) => JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -129,8 +129,8 @@ export function toolDefinitions() {
 }
 
 /** Whether the launch tool takes a toolkit. It is the harness's one reading of "toolkits can be launched". */
-export function toolkitsLaunchable() {
-  const launch = surface().tools.find((t) => t.name === 'launch_capability');
+export function toolkitsLaunchable(from = surface()) {
+  const launch = from.tools.find((t) => t.name === 'launch_capability');
   return launch?.parameters?.properties?.kind?.enum?.includes('toolkit') === true;
 }
 

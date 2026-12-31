@@ -20,6 +20,7 @@ deployment. A model is called only by `offline` and `run`.
 | The measures and their pass marks, in one file | `lib/marks.mjs` |
 | The scorer, with intervals | `lib/score.mjs`, `lib/stats.mjs` |
 | The surface of the product as the product renders it (captured files and a port of two small renderers) | `lib/render.mjs`, `lib/search.mjs`, `fixtures/golden/` |
+| The same for the governed modes: the list in three forms, the search by words, the short rows and the limits | `lib/governed.mjs`, `lib/governed-golden.mjs` |
 | The offline turn (a model endpoint, the tools answered here) | `lib/sim.mjs`, `lib/model.mjs` |
 | The run against a deployment | `lib/deploy.mjs`, `lib/live.mjs` |
 | JSON result and Markdown report | `lib/report.mjs` |
@@ -46,7 +47,7 @@ over the mark is reported as "pass, interval reaches the mark".
 | Missing sign-in, answers that say what to do | Jobs whose answer names a way forward (sign in, connect, credentials, settings) | 100 % |
 | Toolkit task fidelity | Jobs in which the brief given to the toolkit holds every fact of the earlier chat | at least 85 % |
 | Search recall in the first 8 rows, 5,000 items | Share of queries (the need in words, and the name as a person remembers it) for which the item is among the first 8 rows. Two figures: items with good descriptions, and all items | at least 95 %, and 80 % |
-| Added tokens per turn | Prompt tokens that the preamble, the list and the three tools add, the most over the sizes 5, 50, 500 and 5,000 | at most 2,750 |
+| Added tokens per turn | Prompt tokens that the preamble, the list and the tools add, the most over the sizes 5, 50, 500 and 5,000 (in the governed modes also 80, just before the list goes from names to counts) | at most 2,750 |
 | Added tokens when discovery is off or there is nothing to find | The same for a chat with discovery off, and for a project with no item | 0 |
 | Added tokens of a toolkit launch | The prompt of the toolkit's child run | at most 12,000 |
 | Added time to first token, a turn with no launch | Difference of the p50 and of the p95 of the time to the first word, discovery on against off, in pairs of the same question | at most 300 ms (p50), 800 ms (p95); proposed |
@@ -93,8 +94,23 @@ Options: `--sizes 5,50,500,5000` also runs the pick and "nothing fits" cases at
 those sizes (50 is always run); `--repeats 3`; `--seed N`; `--cases id,id`;
 `--temperature 0.6` and `--extra-body '{...}'` (merged into every request, for a
 server-specific switch); `--no-tokens`; `--no-recall`; `--retry-errors`.
-`--discovery-mode legacy|governed|governed_toolkits` says what the product was
-set to, and goes into the report.
+
+`--discovery-mode legacy|governed|governed_toolkits` picks what the model gets,
+and goes into the report. `legacy` is the default. With `governed` a run has:
+
+- the short preamble and the list in the biggest of its three forms that fits
+  (names with a line, names, counts); items with a weak description are left out
+  of the list and found by search;
+- only the tools that the form of the list needs, and no list, no preamble and
+  no tool at all in a project with no agent and no pipeline;
+- the search by words, with at most 8 short rows, and the short description;
+- the default limits of a turn (4 searches, 6 descriptions, 3 starts). A reply
+  of the simulated person begins a new turn. The limits per conversation, of
+  tokens and of cost are not simulated.
+
+`governed_toolkits` is the same as `governed` until a toolkit can be started. For
+`run` the option says what the deployment is set to; it does not change the
+deployment. `recall` takes the option too.
 
 A run is written to `--out` as `run.json`, `jobs.jsonl` (one transcript per
 job), `result.json` and `report.md`. A stopped run resumes when the same command
@@ -144,15 +160,24 @@ call either, so:
   in Main's `agentexecution` package fail when Main and the files differ. The
   tests of this folder check that the port builds what the files say.
 
+- `fixtures/golden/governed-surface.json` is the first file for the governed
+  modes; its test is `governed_surface_matches_the_bench_golden_file`.
+- `fixtures/golden/governed-cases.json` holds what Main answers in the governed
+  modes: weak descriptions, the list, the words of a query, the rows, the short
+  description and the search. Its tests are `TestWeakDescriptionMatchesBenchGolden`
+  (`chatdiscovery`), `TestGovernedListMatchesBenchGolden` (`agentexecution`) and
+  `TestPostgresGovernedSearchMatchesBenchGolden` (`repos`, with PostgreSQL).
+
 ### When the product changes
 
 1. The worker test fails: write the file again with
-   `ELITEA_WRITE_BENCH_GOLDEN=1 cargo test -p elitea-worker-rust --lib surface_matches_the_bench_golden_file`,
+   `ELITEA_WRITE_BENCH_GOLDEN=1 cargo test -p elitea-worker-rust --lib surface_matches_the_bench_golden_file`
+   (this writes both files of the worker),
    then run `node --test tools/discovery-bench/bench.test.mjs`. If the port of the
    list (`renderStage1`, `composeInstructions`) is behind, a test of this folder
    fails and says which text differs.
 2. A Main test fails: change `buildIndex` in `lib/render.mjs` or the search in
-   `lib/search.mjs`, then `node tools/discovery-bench/bench.mjs golden --write`.
+   `lib/search.mjs`, or `lib/governed.mjs` for the governed modes, then `node tools/discovery-bench/bench.mjs golden --write`.
 3. When the launch tool takes a toolkit, the toolkit cases run by themselves.
 
 ## Other commands
@@ -161,7 +186,7 @@ call either, so:
 - `recall`: the search recall at 5,000 items (needs no model, no deployment).
 - `score --run DIR`: score the jobs on disk again (after a change of the scorer)
   and write `result.json` and `report.md`.
-- `golden [--write]`: check, or write again, the two files of Main's tests.
+- `golden [--write]`: check, or write again, the three files of Main's tests.
 
 ## Pass marks as an exit code
 

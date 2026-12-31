@@ -15,6 +15,8 @@ import { ANCHORS, QUALITY_SHARE, entryOf, generateCatalogue, isWeak, weakDescrip
 import { CASES, WORLDS, selectCases } from './lib/cases.mjs';
 import { ApiError, applicationBody, createDeployClient, createLedger, createWorld, launchArguments, readSteps, removeLedger, toolkitBody } from './lib/deploy.mjs';
 import { indexCases, searchCases } from './lib/golden.mjs';
+import { governedCases } from './lib/governed-golden.mjs';
+import { LIMITS, buildList, composeGoverned, governedSurface, launchableIn, renderGovernedTurn, sentTools, shortRows, turnLimits } from './lib/governed.mjs';
 import { runLiveJob } from './lib/live.mjs';
 import { MARKS, markOf, threshold, verdict } from './lib/marks.mjs';
 import { chatBase, createChat, parseArguments, probe, stripReasoning, textOf, toolCallsOf } from './lib/model.mjs';
@@ -28,7 +30,7 @@ import { judge, scoreRun } from './lib/score.mjs';
 import { asksQuestion, runJob, runTool, searchAnswer } from './lib/sim.mjs';
 import { bootstrap, percentile, share, wilson } from './lib/stats.mjs';
 import { openRun, readJobs } from './lib/store.mjs';
-import { estimateAdded, measureTokens, tokenMeasures } from './lib/tokens.mjs';
+import { GOVERNED_TOKEN_SIZES, TOKEN_SIZES, estimateAdded, measureTokens, tokenMeasures, tokenSizes } from './lib/tokens.mjs';
 import { searchCapabilities, searchableKinds } from './lib/search.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -426,6 +428,94 @@ test('with discovery off the turn has no system prompt and no tool', async () =>
   assert.equal(seen[0].messages[0].role, 'user');
   assert.deepEqual(seen[0].tools, []);
   assert.equal(t.discovery, null);
+});
+
+// ------------------------------------------------------- the governed modes
+
+const GOVERNED = { mode: 'governed' };
+const entriesOf = (catalogue) => catalogue.items.map(entryOf);
+
+test('governed: the port renders and answers what the worker did in the captured file, per form of the list', () => {
+  const captured = governedSurface();
+  assert.deepEqual(captured.tools.map((t) => t.name), ['search_capabilities', 'describe_capability', 'launch_capability']);
+  assert.deepEqual([captured.limits.max_list_bytes, captured.limits.max_search_rows], [4800, 8]);
+  for (const c of captured.configs) {
+    assert.deepEqual(sentTools(c).map((t) => t.name), c.tools, c.name);
+    assert.equal(composeGoverned(c.text), c.composed, c.name);
+    assert.equal(composeGoverned(c.text, 'Reply in <b>French</b> & keep it short.'), c.composed_with_instructions, c.name);
+  }
+  assert.deepEqual(shortRows(captured.rows.entries), captured.rows.expect);
+  assert.equal(launchableIn('governed'), false);
+  const take = turnLimits();
+  assert.deepEqual(LIMITS, { searches: 4, describes: 6, launches: captured.limits.launches });
+  for (const [name, most] of [['search_capabilities', 4], ['describe_capability', 6], ['launch_capability', 3]]) {
+    for (let i = 0; i < most; i++) assert.equal(take(name), null);
+    assert.deepEqual(take(name), captured.refusals[name]);
+  }
+});
+
+test('governed: the file of Main\'s cases is what the port makes, and the three forms are at their edges', () => {
+  const cases = governedCases();
+  assert.deepEqual(JSON.parse(readFileSync(join(GOLDEN_DIR, 'governed-cases.json'), 'utf8')), JSON.parse(JSON.stringify(cases)));
+  const forms = Object.fromEntries(cases.lists.map((c) => [c.name, c.expect?.form ?? null]));
+  assert.deepEqual([forms.last_with_lines, forms.first_with_names_only, forms.last_with_names_only, forms.first_with_counts], ['lines', 'names', 'names', 'counts']);
+  assert.equal(forms.only_skills_and_toolkits, null);
+  assert.ok(cases.lists.every((c) => c.expect === null || Buffer.byteLength(c.expect.text) <= 4800));
+});
+
+test('governed: a turn searches by words, reads short rows, and a call over its limit gets the refusal until the person replies', async () => {
+  const catalogue = catalogueMain();
+  const refund = catalogue.byAnchor.refund_agent;
+  const launchIt = call('launch_capability', { kind: 'agent', id: refund.id, task: 'Refund order 1042' });
+  const { chat, seen } = scripted([
+    call('search_capabilities', { query: 'someone who gives a refund to customers' }),
+    launchIt, launchIt, launchIt, launchIt,
+    { text: 'The refund was issued.' },
+  ]);
+  const t = await runJob({ chat, catalogue, request: 'Refund order 1042', seed: 1, ...GOVERNED });
+  const turn = renderGovernedTurn(entriesOf(catalogue));
+  assert.equal(seen[0].messages[0].content, turn.system);
+  assert.deepEqual(seen[0].tools, turn.tools);
+  assert.equal(t.discovery.form, 'names');
+  const answers = seen.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content);
+  const found = JSON.parse(answers[0]);
+  assert.ok(found.items.length <= 8 && found.items.some((row) => row.id === refund.id));
+  assert.ok(found.items.every((row) => !('version_id' in row) && !('tags' in row)));
+  assert.equal(JSON.parse(runTool(catalogue, { name: 'search_capabilities', raw: '{"query":"someone who gives a refund to customers"}' }).content).items.length, 0, 'the search of legacy needs the phrase');
+  assert.deepEqual(answers.slice(1).map((a) => a.includes('Limit reached')), [false, false, false, true]);
+  assert.equal(t.launches.length, 3);
+  const look = call('search_capabilities', { query: 'refund' });
+  const again = scripted([look, look, look, look, look, { text: 'Which order?' }, look, { text: 'Done.' }]);
+  const u = await runJob({ chat: again.chat, catalogue, request: 'Refund', reply: 'Order 7.', ...GOVERNED });
+  assert.equal(u.questions, 1);
+  assert.deepEqual(again.seen.at(-1).messages.filter((m) => m.role === 'tool').map((m) => m.content.includes('Limit reached')), [false, false, false, false, true, false]);
+});
+
+test('governed: a tool that the list did not need is not sent and not answered, and a project with nothing to start is a plain chat', async () => {
+  const small = generateCatalogue({ seed: SEED, size: 5, kinds: ['agent', 'pipeline'] });
+  const items = small.items.map((item) => ({ ...item, description: 'Checks the purchase orders of one team.' }));
+  const catalogue = { ...small, items };
+  assert.deepEqual(renderGovernedTurn(entriesOf(catalogue)).tools.map((t) => t.function.name), ['launch_capability']);
+  const { chat, seen } = scripted([call('search_capabilities', { query: 'x' }), { text: 'Done.' }]);
+  const t = await runJob({ chat, catalogue, request: 'x', ...GOVERNED });
+  assert.equal(t.invalid, 1);
+  assert.match(seen[1].messages.at(-1).content, /not available/);
+  const plain = scripted([{ text: 'Canberra.' }]);
+  await runJob({ chat: plain.chat, catalogue: { ...small, items: [] }, request: 'Capital of Australia?', ...GOVERNED });
+  assert.equal(plain.seen[0].messages[0].role, 'user');
+  assert.deepEqual(plain.seen[0].tools, []);
+  assert.equal(buildList([]), null);
+});
+
+test('governed: the token figure has the size at which the list is dearest, nothing to find costs nothing, and the recall is over the marks', async () => {
+  assert.deepEqual(tokenSizes('legacy'), TOKEN_SIZES);
+  assert.deepEqual(tokenSizes('governed_toolkits'), GOVERNED_TOKEN_SIZES);
+  const measured = await measureTokens({ mode: 'governed', kinds: ['agent', 'pipeline'] });
+  assert.deepEqual(measured.rows.map((row) => row.size), GOVERNED_TOKEN_SIZES);
+  assert.equal(measured.nothing, 0);
+  assert.equal(tokenMeasures(measured).added_tokens_on.value, measured.rows[2].total);
+  const recall = measureRecall({ size: 5000, count: 20, ...GOVERNED });
+  assert.ok(recall.search_recall_good.value >= 0.95 && recall.search_recall_all.value >= 0.8);
 });
 
 // ---------------------------------------------------------------- the scorer

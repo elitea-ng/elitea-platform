@@ -53,7 +53,9 @@ use super::orchestrator::{
     orchestrator_toolset, parse_and_verify_admitted_grants, parse_launch_args,
     render_stage1_context, resolve_launch_llm_settings,
 };
-use super::orchestrator_list::{GOVERNED_PREAMBLE, MAX_LIST_BYTES};
+use super::orchestrator_list::{
+    CapabilityList, GOVERNED_PREAMBLE, MAX_GOVERNED_SEARCH_ROWS, MAX_LIST_BYTES,
+};
 use crate::protocol::elitea::runtime::v1::{
     CapabilityListFormV1, CapabilityListV1, DiscoveryLimitsV1, OrchestratorConfigV1,
     RootBudgetEnvelopeV1,
@@ -3945,8 +3947,9 @@ const BENCH_GOLDEN: &str =
     include_str!("../../../../tools/discovery-bench/fixtures/golden/surface.json");
 const BENCH_INSTRUCTIONS: &str = "  Reply in <b>French</b> & keep it short. ";
 
-async fn bench_tool_definitions() -> Value {
-    let toolset = orchestrator_toolset(skill_answer_runtime(FakeInternalTools::new("elmrt_tok")));
+async fn bench_tool_definitions(list: Option<&CapabilityList>) -> Value {
+    let runtime = skill_answer_runtime(FakeInternalTools::new("elmrt_tok"));
+    let toolset = listed_orchestrator_toolset(runtime, list);
     let ctx = Arc::new(SimpleToolContext::new("bench-golden"));
     let tools = toolset.tools(ctx).await.expect("tools");
     Value::Array(
@@ -4000,7 +4003,7 @@ async fn surface_matches_the_bench_golden_file() {
         "max_index_bytes": MAX_STAGE1_INDEX_BYTES,
         "max_search_limit": MAX_SEARCH_LIMIT,
     });
-    actual["tools"] = bench_tool_definitions().await;
+    actual["tools"] = bench_tool_definitions(None).await;
     for entry in actual["configs"].as_array_mut().expect("configs") {
         let config = bench_config(entry);
         entry["stage1"] = json!(render_stage1_context(&config));
@@ -4029,5 +4032,156 @@ async fn surface_matches_the_bench_golden_file() {
         actual, golden,
         "tools/discovery-bench/fixtures/golden/surface.json is not what the worker renders; \
          write it again with ELITEA_WRITE_BENCH_GOLDEN=1 (see the comment above this test)"
+    );
+}
+
+/// The same for the modes after `legacy` (ADR-0080): the short preamble, the
+/// tools that each form of Main's list sends, the refusals at a limit and the
+/// rows of a search. Written again with
+/// `ELITEA_WRITE_BENCH_GOLDEN=1 cargo test -p elitea-worker-rust --lib governed_surface_matches_the_bench_golden_file`
+const BENCH_GOVERNED_PATH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tools/discovery-bench/fixtures/golden/governed-surface.json"
+);
+const BENCH_GOVERNED: &str =
+    include_str!("../../../../tools/discovery-bench/fixtures/golden/governed-surface.json");
+
+/// The answer to the first call of each tool that is over its limit.
+async fn bench_refusals(config: &OrchestratorConfig, launches: u32) -> Value {
+    let mut runtime = skill_answer_runtime(
+        FakeInternalTools::new("elmrt_tok").with_describe_capability(
+            pb::DescribeCapabilityResponseV1 {
+                id: guid_text(55),
+                kind: "agent".to_owned(),
+                ..pb::DescribeCapabilityResponseV1::default()
+            },
+        ),
+    );
+    Arc::get_mut(&mut runtime).expect("not shared yet").budget =
+        Arc::new(RootBudgetTracker::from_proto(&RootBudgetEnvelopeV1 {
+            root_execution_id: "exec-1".to_owned(),
+            max_total_tokens: 300_000,
+            max_total_cost_micros: 5_000_000,
+            hard_deadline_unix_ms: i64::MAX,
+            max_child_spawns: launches,
+            max_delegation_depth: 6,
+        }));
+    let toolset =
+        listed_orchestrator_toolset(Arc::clone(&runtime), config.capability_list.as_ref());
+    for _ in 0..launches {
+        runtime.budget.try_reserve_spawn(1, 0).expect("a launch");
+    }
+    let mut refusals = serde_json::Map::new();
+    for (name, allowed, arguments) in [
+        ("search_capabilities", 4, json!({"query": "x"})),
+        (
+            "describe_capability",
+            6,
+            json!({"kind": "agent", "id": guid_text(55)}),
+        ),
+        (
+            "launch_capability",
+            0,
+            json!({"kind": "agent", "id": guid_text(55), "task": "x"}),
+        ),
+    ] {
+        let tool = tool_named(&toolset, name).await;
+        let mut answer = Value::Null;
+        for _ in 0..=allowed {
+            answer = tool
+                .execute(
+                    Arc::new(SimpleToolContext::new("bench-golden")),
+                    arguments.clone(),
+                )
+                .await
+                .expect("a limit never fails the call");
+        }
+        refusals.insert(name.to_owned(), answer);
+    }
+    Value::Object(refusals)
+}
+
+/// The rows the model reads for the rows Main answers.
+async fn bench_rows(config: &OrchestratorConfig, entries: &Value) -> Value {
+    let text = |entry: &Value, key: &str| entry[key].as_str().expect(key).to_owned();
+    let entries = entries
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| pb::CapabilityIndexEntryV1 {
+            id: text(entry, "id"),
+            kind: text(entry, "kind"),
+            name: text(entry, "name"),
+            summary: text(entry, "summary"),
+            trust: text(entry, "trust"),
+            ..pb::CapabilityIndexEntryV1::default()
+        })
+        .collect();
+    let toolset = listed_orchestrator_toolset(
+        skill_answer_runtime(FakeInternalTools::new("elmrt_tok").with_capabilities(entries)),
+        config.capability_list.as_ref(),
+    );
+    let answer = tool_named(&toolset, "search_capabilities")
+        .await
+        .execute(
+            Arc::new(SimpleToolContext::new("bench-golden")),
+            json!({"query": "incident"}),
+        )
+        .await
+        .expect("search");
+    answer["items"].clone()
+}
+
+#[tokio::test]
+async fn governed_surface_matches_the_bench_golden_file() {
+    let golden: Value = serde_json::from_str(BENCH_GOVERNED).expect("golden file is JSON");
+    let mut actual = golden.clone();
+    let all = OrchestratorConfig::from_proto(&listed_config(CapabilityListFormV1::Counts, false))
+        .expect("valid list");
+    let launches = 3;
+    actual["format"] = json!(1);
+    actual["preamble"] = json!(GOVERNED_PREAMBLE);
+    actual["search_note"] = bench_search_note().await;
+    actual["limits"] = json!({
+        "max_list_bytes": MAX_LIST_BYTES,
+        "max_search_rows": MAX_GOVERNED_SEARCH_ROWS,
+        "launches": launches,
+    });
+    actual["tools"] = bench_tool_definitions(all.capability_list.as_ref()).await;
+    actual["refusals"] = bench_refusals(&all, launches).await;
+    for entry in actual["configs"].as_array_mut().expect("configs") {
+        let form = match entry["form"].as_str().expect("form") {
+            "lines" => CapabilityListFormV1::Lines,
+            "names" => CapabilityListFormV1::Names,
+            _ => CapabilityListFormV1::Counts,
+        };
+        let mut proto = listed_config(form, entry["complete"].as_bool().expect("complete"));
+        if let Some(list) = proto.capability_list.as_mut() {
+            list.text = entry["text"].as_str().expect("text").to_owned();
+        }
+        let config = OrchestratorConfig::from_proto(&proto).expect("valid list");
+        let tools = bench_tool_definitions(config.capability_list.as_ref()).await;
+        entry["tools"] = tools
+            .as_array()
+            .expect("tools")
+            .iter()
+            .map(|tool| tool["name"].clone())
+            .collect();
+        entry["composed"] = json!(compose_orchestrator_instructions(&config, ""));
+        entry["composed_with_instructions"] = json!(compose_orchestrator_instructions(
+            &config,
+            BENCH_INSTRUCTIONS
+        ));
+    }
+    actual["rows"]["expect"] = bench_rows(&all, &golden["rows"]["entries"]).await;
+    if std::env::var_os("ELITEA_WRITE_BENCH_GOLDEN").is_some() {
+        let text = serde_json::to_string_pretty(&actual).expect("json");
+        std::fs::write(BENCH_GOVERNED_PATH, format!("{text}\n")).expect("write the golden file");
+        return;
+    }
+    assert_eq!(
+        actual, golden,
+        "tools/discovery-bench/fixtures/golden/governed-surface.json is not what the worker \
+         renders; write it again with ELITEA_WRITE_BENCH_GOLDEN=1 (see the comment above)"
     );
 }
