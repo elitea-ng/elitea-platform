@@ -40,6 +40,16 @@ A saved value belongs to the address you entered it for. When you change the add
 
 If a toolkit uses a shared credential that each team member must supply individually, a **Credential setup required** banner appears on its card until you create the matching private credential. Changing a shared credential can make the toolkit stop working for teammates who have not configured their own — consider the impact before doing so.
 
+## The toolkit page menu
+
+The **⋮** menu on a toolkit's or an MCP's page holds the page's actions, each in this one place:
+
+- **Export** downloads the toolkit as a file, without its credentials. It is off when you may not export toolkits.
+- **Fork** copies the toolkit into another project you can create toolkits in, without its credentials; see [Fork a skill or a toolkit](/how-tos/agents-pipelines/forking#fork-a-skill-or-a-toolkit). It shows only if you may fork.
+- **Copy link** copies the address of the page; see below.
+- **Pin** keeps the toolkit at the top of your list, the same as the pin on its card. It reads **Unpin** once pinned, and it is not offered in the public project.
+- **Delete** asks for the toolkit's name, then deletes it. It is off when you may not delete toolkits.
+
 ## Share a toolkit
 
 On a toolkit's detail page, the three-dot menu's **Copy link** copies an address that names the project. Someone who opens it from another project is switched to that project and lands on the toolkit; they still need access to the project.
@@ -67,7 +77,7 @@ The MCPs page has the same layout as the Toolkits page; create a server with **+
 
 A connection shows **Connected** or **Disconnected** on its card. Elitea's own MCP connections run over streamable HTTP only — there is no local, STDIO-based MCP server or client in the platform, so the web app has no **Local** type to filter by. Local (STDIO) MCP servers run in the desktop app.
 
-To delete a toolkit or an MCP, select the trash icon on its page, type its name and select **Delete**. The page goes back to the list, which confirms the delete; if the server refuses, the page stays open and says why.
+To delete a toolkit or an MCP, open the **⋮** menu on its page, select **Delete**, type its name and select **Delete** again. The page goes back to the list, which confirms the delete; if the server refuses, the page stays open and says why.
 
 <Tip>
 Enable **Make tools available by MCP** on a toolkit's Tools section to expose its selected tools to external MCP clients through Elitea's own MCP server. See [Make tools available by MCP](/integrations/mcp/make-tools-available-by-mcp).

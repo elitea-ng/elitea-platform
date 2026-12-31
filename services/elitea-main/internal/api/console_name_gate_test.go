@@ -17,7 +17,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/generated"
+	"github.com/getkin/kin-openapi/openapi3"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/api/openapi"
 )
 
 // oldAddressSegments are the whole segments an address must not hold.
@@ -46,7 +48,7 @@ func TestNoRouteOfTheRouterHoldsTheOldName(t *testing.T) {
 }
 
 func TestNoPathOfTheAPIDescriptionHoldsTheOldName(t *testing.T) {
-	spec, err := generated.GetSpec()
+	spec, err := openapi3.NewLoader().LoadFromData(openapi.SpecYAML)
 	if err != nil {
 		t.Fatal(err)
 	}

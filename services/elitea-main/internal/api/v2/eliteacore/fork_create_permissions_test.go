@@ -42,6 +42,12 @@ var forkRefusalBodies = []struct {
 	{"a key twice, the last one counts", `{"applications":[{"name":"a"}],"toolkits":[],"toolkits":[` + forkToolkitEntry + `]}`, true},
 	{"a skill list that holds one object and one text", `{"applications":[{"name":"a"}],"skills":["x",` + forkSkillEntry + `]}`, true},
 
+	// A fork of one skill or one toolkit has no agent (the Fork action of a skill or toolkit page).
+	{"a skill and no agent", `{"applications":[],"skills":[` + forkSkillEntry + `]}`, true},
+	{"a toolkit and no agent", `{"applications":[],"toolkits":[` + forkToolkitEntry + `]}`, true},
+
+	{"no agent, no skills and no toolkits", `{"applications":[],"skills":[],"toolkits":[]}`, false},
+	{"no agent and only a stand-in for a nested agent", `{"applications":[],"toolkits":[{"name":"n","type":"application"}]}`, false},
 	{"no skills and no toolkits", `{"applications":[{"name":"a"}]}`, false},
 	{"a stand-in for a nested agent", `{"applications":[{"name":"a"}],"toolkits":[{"name":"n","type":"application"}]}`, false},
 	{"a toolkit entry that is not an object", `{"applications":[{"name":"a"}],"toolkits":["x",7,null]}`, false},
@@ -134,3 +140,29 @@ func TestForkAnswersAFailedPermissionReadWithARefusal(t *testing.T) {
 // The fork tests that are not about the check build their handler with it: a
 // handler built with no check refuses a body that carries skills or toolkits.
 func allowForkCreates(*http.Request, string) (bool, error) { return true, nil }
+
+// A body that asks for nothing keeps the answer it always had, with or without an agent.
+func TestForkWithNothingToWriteAnswersTheEmptyEnvelope(t *testing.T) {
+	handler := forkRefusalHandler(t, func(*http.Request, string) (bool, error) { return false, nil })
+	for _, body := range []string{`{"applications":[]}`, `{"applications":[],"skills":[],"toolkits":[]}`} {
+		if recorder := forkRefusalDo(t, handler, body); recorder.Code != http.StatusCreated {
+			t.Fatalf("body %s: status = %d, want 201", body, recorder.Code)
+		}
+	}
+}
+
+// A skill with no agent that names the target project as its own is refused:
+// the copy would be written over the source skill.
+func TestForkOfASkillIntoItsOwnProjectIsRefused(t *testing.T) {
+	handler := forkRefusalHandler(t, allowForkCreates)
+	for _, key := range []string{"project_id", "owner_id"} {
+		body := `{"applications":[],"skills":[{"name":"s","import_uuid":"u1","` + key + `":"` + forkRefusalTarget + `","versions":[{"name":"base","instructions":"x"}]}]}`
+		recorder := forkRefusalDo(t, handler, body)
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status = %d, want 400 (nothing was forked); body=%s", key, recorder.Code, recorder.Body.String())
+		}
+		if !strings.Contains(recorder.Body.String(), "a skill is not forked into the project it is in") {
+			t.Fatalf("%s: the answer does not give the reason: %s", key, recorder.Body.String())
+		}
+	}
+}

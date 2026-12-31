@@ -1916,6 +1916,7 @@
   "pages.toolkits.editToolkit.configurationTab": "Configuración",
   "pages.toolkits.editToolkit.copyLink": "Copiar enlace",
   "pages.toolkits.editToolkit.copyLinkCopied": "¡Copiado!",
+  "pages.toolkits.editToolkit.exportFailed": "No se pudo exportar el kit de herramientas.",
   "pages.toolkits.editToolkit.indexesTab": "Índices",
   "pages.toolkits.editToolkit.save": "Guardar",
   "pages.toolkits.editToolkit.title": "Editar kit de herramientas",
@@ -12347,5 +12348,6 @@
   "shared.apiError.refused": "El servidor rechazó la solicitud ({{status}}). Inténtalo de nuevo o contacta con soporte si sigue fallando.",
   "features.agentLifecycle.error.forkForbidden": "No puedes crear nada en el proyecto elegido. Pide a un administrador del proyecto el permiso para crear o elige otro proyecto.",
   "features.agentLifecycle.fork.checking": "Comprobando en qué proyectos puedes crear.",
-  "features.agentLifecycle.fork.noProjects": "No puedes crear en ningún otro proyecto, así que no hay dónde copiar."
+  "features.agentLifecycle.fork.noProjects": "No puedes crear en ningún otro proyecto, así que no hay dónde copiar.",
+  "features.agentLifecycle.fork.skillFiles": "La copia incluye las instrucciones, las etiquetas, el front matter y los ajustes de ejecución de esta versión. Los archivos del paquete no se copian: exporte la habilidad e impórtela para moverlos."
 }
