@@ -28,8 +28,8 @@ describe('features/toolkits public surface (A4e contribution)', () => {
 
 /**
  * A4g's own contribution — `ToolkitEditor` MUST be exported here (see
- * `index.ts`'s own doc comment); `DeleteToolkitButton`/`ExportToolkitButton`
- * are exported alongside it, plus the four pieces `pages/toolkits/
+ * `index.ts`'s own doc comment); `useDeleteToolkit`/`useExportToolkit`
+ * (the toolkit page menu) are exported alongside it, plus the four pieces `pages/toolkits/
  * CreateToolkit.tsx`/`EditToolkit.tsx` need as cross-slice entry points
  * (`ToolkitForm`/`ToolkitTypeSelector`/`CreateToolkitToolTabBar`/
  * `ConfigurationTab` — see `index.ts`'s own doc comment for the exact
@@ -37,8 +37,8 @@ describe('features/toolkits public surface (A4e contribution)', () => {
  */
 const A4G_PUBLIC_SURFACE = [
   'ToolkitEditor',
-  'DeleteToolkitButton',
-  'ExportToolkitButton',
+  'useDeleteToolkit',
+  'useExportToolkit',
   'ToolkitForm',
   'ToolkitTypeSelector',
   'CreateToolkitToolTabBar',

@@ -31,6 +31,9 @@ import { getConfig } from '@/shared/config';
 /** `agents` and `pipelines` are the two list routes that carry an editor. */
 export type LifecycleEntity = 'agents' | 'pipelines';
 
+/** Every entity a link can name: the two editors, and the skill and toolkit pages that share the Fork dialog. */
+export type LinkedEntity = LifecycleEntity | 'skills' | 'toolkits' | 'mcps';
+
 export interface ShareLinkParts {
   /** `window.location.origin`, passed in so the builder stays pure. */
   readonly origin: string;
@@ -41,7 +44,7 @@ export interface ShareLinkParts {
    * (`/{projectId}/skills/{tab}/{skillId}`) with the same builder, so the two
    * Share actions cannot drift apart.
    */
-  readonly entity: LifecycleEntity | 'skills';
+  readonly entity: LinkedEntity;
   /** The project the entity lives in; the link opens it in that project. */
   readonly projectId?: string;
   /** The list tab the editor was opened from; `latest` when the route has none. */

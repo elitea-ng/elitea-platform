@@ -31,7 +31,11 @@ export interface CreatableProjects {
  * is not "no permission", and the server refuses a fork that is not allowed.
  * So does every project when the list is longer than `MAX_PERMISSION_CHECKS`.
  */
-export function useCreatableProjects(projects: readonly ForkTargetProject[], enabled: boolean): CreatableProjects {
+export function useCreatableProjects(
+  projects: readonly ForkTargetProject[],
+  enabled: boolean,
+  required: readonly string[] = [PERMISSIONS.applications.create],
+): CreatableProjects {
   const checked = enabled && projects.length <= MAX_PERMISSION_CHECKS;
   const results = useQueries({
     queries: projects.map((project) => ({
@@ -45,7 +49,7 @@ export function useCreatableProjects(projects: readonly ForkTargetProject[], ena
     if (result === undefined || result.isError) return true;
     if (result.data === undefined) return false;
     const list = unwrapList<Permission>(result.data, 'fork target permissions');
-    return list.some((entry) => entry.enabled && entry.name === PERMISSIONS.applications.create);
+    return required.every((permission) => list.some((entry) => entry.enabled && entry.name === permission));
   });
   return { projects: offered, isChecking: results.some((result) => result.isPending) };
 }
