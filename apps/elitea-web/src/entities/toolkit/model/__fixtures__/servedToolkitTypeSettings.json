@@ -3034,6 +3034,82 @@
     "title": "outlook",
     "type": "object"
   },
+  "outlook_calendar": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "check_connection_supported": false,
+      "extra_categories": [
+        "microsoft",
+        "outlook",
+        "calendar",
+        "meetings",
+        "events"
+      ],
+      "has_function_validators": false,
+      "icon_url": "outlook-calendar.svg",
+      "label": "Calendar"
+    },
+    "name_required": true,
+    "properties": {
+      "access": {
+        "enum": [
+          "read_only",
+          "read_write"
+        ],
+        "title": "Access",
+        "type": "string",
+        "ui_component": "toolkit_access"
+      },
+      "outlook_configuration": {
+        "$ref": "#/$defs/outlook",
+        "configuration_types": [
+          "outlook"
+        ]
+      },
+      "selected_tools": {
+        "args_schemas": {
+          "cancel_event": {
+            "type": "object"
+          },
+          "create_event": {
+            "type": "object"
+          },
+          "find_free_time": {
+            "type": "object"
+          },
+          "get_event": {
+            "type": "object"
+          },
+          "list_calendars": {
+            "type": "object"
+          },
+          "list_events": {
+            "type": "object"
+          }
+        },
+        "items": {
+          "enum": [
+            "list_calendars",
+            "list_events",
+            "get_event",
+            "search_events",
+            "find_free_time",
+            "create_event"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
+        "type": "array"
+      }
+    },
+    "required": [
+      "outlook_configuration"
+    ],
+    "title": "outlook_calendar",
+    "type": "object"
+  },
   "postman": {
     "metadata": {
       "check_connection_supported": true,

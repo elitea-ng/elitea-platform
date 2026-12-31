@@ -436,6 +436,17 @@
       "search_messages": "read",
       "send_mail": "external_send"
     },
+    "outlook_calendar": {
+      "cancel_event": "external_send",
+      "create_event": "external_send",
+      "find_free_time": "read",
+      "get_event": "read",
+      "list_calendars": "read",
+      "list_events": "read",
+      "respond_to_event": "external_send",
+      "search_events": "read",
+      "update_event": "external_send"
+    },
     "postman": {
       "delete_collection": "delete",
       "delete_folder": "delete",

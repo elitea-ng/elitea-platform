@@ -180,6 +180,8 @@ mod openapi_bounds_tests;
 #[cfg(test)]
 mod openapi_tests;
 #[cfg(test)]
+mod outlook_calendar_tests;
+#[cfg(test)]
 mod outlook_tests;
 #[cfg(test)]
 mod policy_signal_coverage_tests;

@@ -133,6 +133,7 @@ var rustNativeToolTypes = []string{
 	"memory",
 	"openapi",
 	"outlook",
+	"outlook_calendar",
 	"postman",
 	"pptx",
 	"qtest",

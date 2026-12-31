@@ -12,7 +12,7 @@ import (
 // URL is its one host, and anything that is not an https .dynamics.com origin
 // (sovereign clouds included) refuses the command.
 func TestMicrosoftToolkitsOpenGraphAndTheDataverseOrgOnly(t *testing.T) {
-	for _, toolkitType := range []string{"outlook", "teams", "ms_graph"} {
+	for _, toolkitType := range []string{"outlook", "outlook_calendar", "teams", "ms_graph"} {
 		hosts, err := HostsForToolkit(toolkitType, []byte(`{"x_configuration":{"oauth_discovery_endpoint":"https://login.microsoftonline.com/tenant","client_id":"c"}}`))
 		if err != nil || !slices.Equal(hosts, []string{"graph.microsoft.com"}) {
 			t.Fatalf("%s: %v %v", toolkitType, hosts, err)

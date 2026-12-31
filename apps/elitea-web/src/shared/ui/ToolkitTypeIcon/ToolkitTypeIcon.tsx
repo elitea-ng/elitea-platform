@@ -41,6 +41,7 @@ import { ArtifactsIcon } from '../icons/artifacts-icon';
 import { AzureIcon } from '../icons/azure-icon';
 import { BitbucketIcon } from '../icons/bitbucket-icon';
 import { BrowserUseIcon } from '../icons/browser-use-icon';
+import { CalendarIcon } from '../icons/calendar-icon';
 import { ChromaIcon } from '../icons/chroma-icon';
 import { CodeIcon } from '../icons/code-icon';
 import { ConfluenceIcon } from '../icons/confluence-icon';
@@ -109,6 +110,7 @@ const TOOLKIT_TYPE_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   open_api: CodeIcon,
   openapi: CodeIcon,
   outlook: MailIcon,
+  outlook_calendar: CalendarIcon,
   pipeline: FlowIcon,
   postman: PostmanIcon,
   pptx: PptxIcon,

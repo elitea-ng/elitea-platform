@@ -489,6 +489,22 @@
       "label": "Outlook"
     }
   },
+  "outlook_calendar": {
+    "metadata": {
+      "categories": [
+        "office"
+      ],
+      "extra_categories": [
+        "microsoft",
+        "outlook",
+        "calendar",
+        "meetings",
+        "events"
+      ],
+      "icon_url": "outlook-calendar.svg",
+      "label": "Calendar"
+    }
+  },
   "postman": {
     "metadata": {
       "icon_url": "postman.svg",
