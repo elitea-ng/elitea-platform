@@ -171,12 +171,17 @@ class LoadModeOnTest(unittest.TestCase):
                 self.assertFalse([e for e in events if e.get("choices") and e["choices"][0]["delta"].get("tool_calls")])
 
     def test_stats_count_requests_and_the_peak_of_open_streams(self):
-        with mock.patch.object(server, "LOAD_TURN_SECONDS", 0.5), _Running() as running:
+        with mock.patch.object(server, "LOAD_TURN_SECONDS", 3), _Running() as running:
             threads = [threading.Thread(target=running.stream, args=(_body(),)) for _ in range(8)]
             for thread in threads:
                 thread.start()
-            time.sleep(0.2)
-            _, midway = running.call("GET", "/__stats")
+            # Wait until all eight are open (a slow machine starts them late)
+            # rather than for a fixed time; the turn is long enough to wait in.
+            deadline = time.monotonic() + 2
+            midway = {"open_streams": 0}
+            while time.monotonic() < deadline and midway["open_streams"] < 8:
+                time.sleep(0.02)
+                _, midway = running.call("GET", "/__stats")
             self.assertEqual(midway["open_streams"], 8)
             for thread in threads:
                 thread.join()
