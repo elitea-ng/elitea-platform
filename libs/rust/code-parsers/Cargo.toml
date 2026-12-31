@@ -39,9 +39,11 @@ tree-sitter-javascript = "=0.25.0"
 # Kotlin and Swift: tree-sitter visitors that keep the output model of the
 # Inventory engine's former regex parsers (src/kotlin, src/swift).
 tree-sitter-kotlin-ng = "=1.1.0"
+tree-sitter-postgres = { path = "../vendor/tree-sitter-postgres" }
 tree-sitter-python = "=0.25.0"
 tree-sitter-rust = "=0.24.2"
 tree-sitter-swift = "=0.7.4"
+tree-sitter-tsql = { path = "../vendor/tree-sitter-tsql" }
 tree-sitter-typescript = "=0.23.2"
 
 [dev-dependencies]
