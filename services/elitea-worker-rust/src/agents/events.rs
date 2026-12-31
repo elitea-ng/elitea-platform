@@ -97,7 +97,7 @@ const MAX_ADK_EVENT_ID_BYTES: usize = 512;
 const MAX_DESCENDANT_THREAD_BYTES: usize = 1024;
 const MAX_ADK_PARTS_PER_EVENT: usize = 256;
 const MAX_CONTEXT_TEXT_BYTES: usize = 2_048;
-const MAX_COMPLETED_CONTENT_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_COMPLETED_CONTENT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_TOOL_EVENT_VALUE_BYTES: usize = 40 * 1_024;
 const PIPELINE_HITL_DIGEST_DOMAIN: &[u8] = b"elitea.pipeline-hitl-interrupt.v1\0";
 const PIPELINE_TOOL_HITL_DIGEST_DOMAIN: &[u8] = b"elitea.pipeline-tool-hitl-interrupt.v1\0";
@@ -1342,6 +1342,19 @@ struct OrdinaryModelEvent {
     timestamp: String,
 }
 
+/// What `finish_model_event` needs from `project_model_event`.
+struct ModelTurnTail<'a> {
+    event: &'a Event,
+    timestamp: String,
+    timestamp_start: String,
+    output_limited: bool,
+    closes_turn: bool,
+    starts_turn: bool,
+    streamed_parts: usize,
+    content_delta: String,
+    thinking_delta: String,
+}
+
 enum ProjectionState {
     Created,
     Started,
@@ -1475,8 +1488,7 @@ impl ContinuationOverlap {
         aggregate: bool,
         closes_turn: bool,
     ) -> Result<String, AgentEventProjectionError> {
-        let (raw_content, _) = merge_stream_value(&self.raw_content, current, aggregate)?;
-        self.raw_content = raw_content;
+        merge_stream_value(&mut self.raw_content, current, aggregate)?;
         if self.removed_prefix_bytes.is_none() {
             if !closes_turn && self.raw_content.chars().count() <= MAX_CONTINUATION_OVERLAP_CHARS {
                 return Ok(String::new());
@@ -3619,20 +3631,15 @@ impl AgentEventProjector {
         if starts_turn && !self.active_tools.is_empty() && !member_start {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        let (event_id, timestamp_start, previous_content, previous_thinking) = match &self.state {
+        let timestamp_start = match &self.state {
             ProjectionState::Started | ProjectionState::Complete(_) => {
-                (event.id.as_str(), run_steps::turn_sent_at(event), "", "")
+                run_steps::turn_sent_at(event)
             }
             ProjectionState::Active(turn) => {
                 if turn.event_id != event.id {
                     return Err(AgentEventProjectionError::unsupported());
                 }
-                (
-                    turn.event_id.as_str(),
-                    turn.timestamp_start.clone(),
-                    turn.content.as_str(),
-                    turn.thinking.as_str(),
-                )
+                turn.timestamp_start.clone()
             }
             ProjectionState::Created
             | ProjectionState::PrinterComplete
@@ -3662,11 +3669,68 @@ impl AgentEventProjector {
         } else {
             model_content
         };
-        let (next_content, content_delta) =
-            merge_stream_value(previous_content, model_content, aggregate)?;
-        let (next_thinking, thinking_delta) =
-            merge_stream_value(previous_thinking, model_thinking, aggregate)?;
+        let (mut next_content, mut next_thinking) = self.take_turn_text();
+        // The text so far is a prefix of the text after the merge, in every
+        // branch of it: cutting back to these lengths undoes the merge.
+        let (content_before, thinking_before) = (next_content.len(), next_thinking.len());
+        let (content_delta, thinking_delta) = match merge_turn_text(
+            &mut next_content,
+            &mut next_thinking,
+            (model_content, model_thinking),
+            aggregate,
+        ) {
+            Ok(deltas) => deltas,
+            Err(error) => {
+                self.restore_turn_text(next_content, next_thinking);
+                return Err(error);
+            }
+        };
 
+        let tail = ModelTurnTail {
+            event,
+            timestamp,
+            timestamp_start,
+            output_limited,
+            closes_turn: model_event.closes_turn,
+            starts_turn,
+            streamed_parts,
+            content_delta,
+            thinking_delta,
+        };
+        self.finish_model_event(tail, &mut next_content, &mut next_thinking)
+            .inspect_err(|_| {
+                // The event was not projected: the turn keeps the text it had
+                // before it, which `preserve_incomplete_output` may still emit.
+                next_content.truncate(content_before);
+                next_thinking.truncate(thinking_before);
+                self.restore_turn_text(
+                    std::mem::take(&mut next_content),
+                    std::mem::take(&mut next_thinking),
+                );
+            })
+    }
+
+    /// The events of one model event once its text is merged: the turn start,
+    /// the text chunks and, when the turn closes, its step. The text is left
+    /// in `content` and `thinking` on an error and moved into the state when
+    /// the turn stays open.
+    fn finish_model_event(
+        &mut self,
+        tail: ModelTurnTail<'_>,
+        content: &mut String,
+        thinking: &mut String,
+    ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        let ModelTurnTail {
+            event,
+            timestamp,
+            timestamp_start,
+            output_limited,
+            closes_turn,
+            starts_turn,
+            streamed_parts,
+            content_delta,
+            thinking_delta,
+        } = tail;
         let mut batch = ProjectedAgentEventBatch::new();
         if starts_turn {
             batch.push(self.model_start_event(event, &timestamp_start)?)?;
@@ -3674,13 +3738,13 @@ impl AgentEventProjector {
 
         self.push_model_chunks(&mut batch, event, content_delta, thinking_delta)?;
 
-        if model_event.closes_turn {
+        if closes_turn {
             let (response_tool_name, response_tool_metadata) = model_step_presentation(event)?;
             let step = json!({
-                "tool_run_id": event_id,
+                "tool_run_id": event.id,
                 "type": "ChatGeneration",
-                "text": next_content,
-                "thinking": next_thinking,
+                "text": content,
+                "thinking": thinking,
                 "timestamp_start": timestamp_start,
                 "timestamp_finish": timestamp,
                 "message": {"response_metadata": {
@@ -3694,7 +3758,7 @@ impl AgentEventProjector {
                 event,
                 timestamp_start: &timestamp_start,
                 timestamp_finish: &timestamp,
-                content: &next_content,
+                content,
                 output_limited,
             });
             self.state = ProjectionState::Complete(CompletedModelTurn { output_limited });
@@ -3703,7 +3767,7 @@ impl AgentEventProjector {
             // OUTPUT_CONTINUATION_EXHAUSTED, which tells the user to raise
             // the output limit (live 4.45.1, the Continue that never ends).
             let exhausted =
-                output_limited && next_content.is_empty() && self.is_reasoning_only_continuation();
+                output_limited && content.is_empty() && self.is_reasoning_only_continuation();
             if !exhausted
                 && let Some(confirmation) = self.output_limit_confirmation(event, output_limited)?
             {
@@ -3713,12 +3777,34 @@ impl AgentEventProjector {
             self.state = ProjectionState::Active(ActiveModelTurn {
                 event_id: event.id.clone(),
                 timestamp_start,
-                content: next_content,
-                thinking: next_thinking,
+                content: std::mem::take(content),
+                thinking: std::mem::take(thinking),
                 streamed_parts,
             });
         }
         Ok(batch)
+    }
+
+    /// Move the active turn's text out of the state so a delta is appended to
+    /// it in place; a turn that starts here has none. The state keeps the turn
+    /// (empty text) until [`Self::restore_turn_text`] or the caller's own
+    /// state assignment puts the text back.
+    fn take_turn_text(&mut self) -> (String, String) {
+        match &mut self.state {
+            ProjectionState::Active(turn) => (
+                std::mem::take(&mut turn.content),
+                std::mem::take(&mut turn.thinking),
+            ),
+            _ => (String::new(), String::new()),
+        }
+    }
+
+    /// Put text taken by [`Self::take_turn_text`] back after a failed merge.
+    fn restore_turn_text(&mut self, content: String, thinking: String) {
+        if let ProjectionState::Active(turn) = &mut self.state {
+            turn.content = content;
+            turn.thinking = thinking;
+        }
     }
 
     /// Drop a terminal event that only restates the streamed turn (#1082).
@@ -8376,40 +8462,63 @@ fn validate_invocation_id(value: &str) -> Result<(), AgentEventProjectionError> 
     validate_event_id(value)
 }
 
-/// Fold one model event into the turn so far, returning the new turn text and
-/// the delta to stream.
+/// Fold one model event into the turn text so far, in place, and return the
+/// delta to stream.
 ///
 /// A partial event is a provider delta and always appends: a delta that
 /// happens to start with the text so far (`"a"`, `"a"`, `"ab"`) is new text,
 /// not a restatement, and treating it as one dropped leading characters
 /// (#6675). Only an aggregate (non-partial) event may restate the turn, and
 /// then only the part beyond the text already streamed is new.
-fn merge_stream_value(
-    previous: &str,
+///
+/// The text so far is appended to, never copied: a turn of T bytes in small
+/// deltas costs O(T) here, not O(T squared). On an error the text is as it
+/// was. In every branch the old text is a prefix of the new one, which is what
+/// lets [`merge_turn_text`] undo the first of two merges.
+pub(crate) fn merge_stream_value(
+    accumulated: &mut String,
     current: String,
     aggregate: bool,
-) -> Result<(String, String), AgentEventProjectionError> {
+) -> Result<String, AgentEventProjectionError> {
     if !aggregate {
-        let mut accumulated = previous.to_owned();
-        extend_bounded(&mut accumulated, &current)?;
-        return Ok((accumulated, current));
+        extend_bounded(accumulated, &current)?;
+        return Ok(current);
     }
-    if previous.is_empty() {
+    if accumulated.is_empty() {
         if current.len() > MAX_COMPLETED_CONTENT_BYTES {
             return Err(AgentEventProjectionError {
                 code: AgentEventProjectionErrorCode::ResourceExhausted,
                 protocol: None,
             });
         }
-        let delta = current.clone();
-        Ok((current, delta))
-    } else if let Some(delta) = current.strip_prefix(previous) {
+        accumulated.push_str(&current);
+        Ok(current)
+    } else if let Some(delta) = current.strip_prefix(accumulated.as_str()) {
         let delta = delta.to_owned();
-        Ok((current, delta))
+        *accumulated = current;
+        Ok(delta)
     } else {
-        let mut accumulated = previous.to_owned();
-        extend_bounded(&mut accumulated, &current)?;
-        Ok((accumulated, current))
+        extend_bounded(accumulated, &current)?;
+        Ok(current)
+    }
+}
+
+/// Merge a turn's content and thinking. All or nothing: when the thinking
+/// does not fit, the content is cut back to its length before the call.
+fn merge_turn_text(
+    content: &mut String,
+    thinking: &mut String,
+    (model_content, model_thinking): (String, String),
+    aggregate: bool,
+) -> Result<(String, String), AgentEventProjectionError> {
+    let content_before = content.len();
+    let content_delta = merge_stream_value(content, model_content, aggregate)?;
+    match merge_stream_value(thinking, model_thinking, aggregate) {
+        Ok(thinking_delta) => Ok((content_delta, thinking_delta)),
+        Err(error) => {
+            content.truncate(content_before);
+            Err(error)
+        }
     }
 }
 
