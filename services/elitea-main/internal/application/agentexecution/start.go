@@ -195,6 +195,19 @@ type CurrentApplicationResolver interface {
 	) (CurrentApplicationTarget, error)
 }
 
+// AdmissionCapacityGate answers, read-only and before a start loads state,
+// whether a capability is full for a key (ADR-0074, issue 4840): a
+// *executionapp.AdmissionCapacityError when it is, nil otherwise.
+type AdmissionCapacityGate interface {
+	CheckAdmissionCapacity(ctx context.Context, capabilityID, idempotencyScope, idempotencyKey string) error
+}
+
+// WithCapacityGate attaches the early capacity check.
+func (service *CurrentApplicationStartService) WithCapacityGate(gate AdmissionCapacityGate) *CurrentApplicationStartService {
+	service.capacity = gate
+	return service
+}
+
 type admissionSubmitter interface {
 	Submit(context.Context, SubmitRequest) (executionapp.AdmissionOutcome, error)
 }
@@ -357,6 +370,9 @@ type CurrentApplicationStartService struct {
 	guardrails           CurrentAgentGuardrailResolver
 	freezer              CurrentApplicationVersionFreezer
 	admissions           admissionSubmitter
+	// capacity is optional: attached by WithCapacityGate. A service nobody
+	// attaches it to asks the reservation alone, as before.
+	capacity AdmissionCapacityGate
 	// memories is optional — attached after construction via WithMemories
 	// (#870, memories.go). A service nobody attaches it to injects no
 	// long-term memory, exactly its pre-#870 behavior.
@@ -494,6 +510,19 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	}
 	if err = currentPipelineStartBound(target.VersionDetails); err != nil {
 		return CurrentApplicationStartOutcome{}, unsupportedStartBecause("pipeline exceeds a size bound", err)
+	}
+	// A full capability answers once the application is resolved and its target
+	// checked, so a missing, forbidden or invalid one gets its own answer, and
+	// before the freeze, the attachments and the context are loaded (ADR-0074,
+	// issue 4840). A key that is already admitted, a read that fails and a gate
+	// that is not attached all go on to the reservation, which decides.
+	if service.capacity != nil {
+		projectID := request.ProjectID.String()
+		capacityErr := service.capacity.CheckAdmissionCapacity(ctx, executiondomain.AgentApplicationCapability,
+			projectID+"/"+projectID+"/"+request.ActorUserID.String(), request.QuestionID)
+		if errors.Is(capacityErr, executionapp.ErrAdmissionCapacityExhausted) {
+			return CurrentApplicationStartOutcome{}, capacityErr
+		}
 	}
 	if err = service.captureApplicationSource(ctx, request.ProjectID, request.ActorUserID, &target); err != nil {
 		return CurrentApplicationStartOutcome{}, err

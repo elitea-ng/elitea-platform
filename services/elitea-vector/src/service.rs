@@ -29,6 +29,7 @@ use tonic::{Request, Response, Status, Streaming};
 
 use crate::auth::{Authenticator, Caller, MemoryBinding, MemoryIntent, SHARED_INDEX_WRITE_REFUSED};
 use crate::fanout::fan_out;
+use crate::gate::UpsertGate;
 use crate::layout::{self, BM25_MODEL, BM25_VECTOR, DENSE_VECTOR, Family, Space, key};
 use crate::pb;
 use crate::scope::{self, Scope};
@@ -155,6 +156,7 @@ pub struct VectorService {
     auth: Authenticator,
     store: Arc<Store>,
     limits: Arc<SpaceLimits>,
+    upserts: UpsertGate,
 }
 
 impl VectorService {
@@ -269,7 +271,15 @@ impl VectorService {
             auth,
             store,
             limits: Arc::new(SpaceLimits::default()),
+            upserts: UpsertGate::default(),
         }
+    }
+
+    /// Replaces the bound on upsert batches worked on at once.
+    #[must_use]
+    pub fn with_upsert_gate(mut self, gate: UpsertGate) -> Self {
+        self.upserts = gate;
+        self
     }
 
     /// Replaces the space limits.
@@ -402,9 +412,13 @@ impl pb::vector_service_server::VectorService for VectorService {
             if batch.points.is_empty() {
                 continue;
             }
+            // The turn covers the conversion (each text is copied once for the
+            // BM25 document) and the call to Qdrant, where the batch's memory
+            // is highest.
+            let _turn = self.upserts.enter().await?;
             let points = batch
                 .points
-                .iter()
+                .into_iter()
                 .map(|point| target.point(point))
                 .collect::<Result<Vec<_>, _>>()?;
             upserted += self.upsert_points(&collection, points).await?;
@@ -660,18 +674,22 @@ impl pb::vector_service_server::VectorService for VectorService {
             // The scope again on the fused stage: defence in depth.
             .filter(filter)
             .limit(u64::from(limit))
-            .with_payload(true)
-            // The fused result carries only the fused score, and a
-            // prefetch's own score cannot be read back from a fusion query
-            // (Qdrant 1.19). The dense vector comes back with each point
-            // instead, and its cosine against the query is computed here:
-            // no second round trip. The vector is not returned to the
-            // caller.
-            .with_vectors(with_vectors_selector::SelectorOptions::Include(
+            .with_payload(true);
+        // The fused result carries only the fused score, and a prefetch's
+        // own score cannot be read back from a fusion query (Qdrant 1.19).
+        // The dense vector comes back with each point instead, and its cosine
+        // against the query is computed here: no second round trip. The
+        // vector is not returned to the caller. A caller that has no use for
+        // the dense score (`skip_dense_score`) does not pay for the vectors.
+        let query = if request.skip_dense_score {
+            query
+        } else {
+            query.with_vectors(with_vectors_selector::SelectorOptions::Include(
                 VectorsSelector {
                     names: vec![DENSE_VECTOR.to_owned()],
                 },
-            ));
+            ))
+        };
         let response = crate::metrics::qdrant("query", self.store.client().query(query))
             .await
             .map_err(|error| unavailable("query", &error))?;
@@ -679,6 +697,9 @@ impl pb::vector_service_server::VectorService for VectorService {
             .result
             .into_iter()
             .filter_map(|point| {
+                if request.skip_dense_score {
+                    return Some(scored_point(point));
+                }
                 let Some(dense) = dense_vector(&point) else {
                     // Every point is written with a dense vector; a fused
                     // point without one is not a result the caller can cut
@@ -1446,7 +1467,7 @@ struct UpsertTarget {
 }
 
 impl UpsertTarget {
-    fn point(&self, point: &pb::Point) -> Result<PointStruct, Status> {
+    fn point(&self, mut point: pb::Point) -> Result<PointStruct, Status> {
         check_vector(&point.vector, self.dimension)?;
         for (name, value) in [
             ("document_key", &point.document_key),
@@ -1512,15 +1533,20 @@ impl UpsertTarget {
             key::ACL,
             Value::from(serde_json::Value::from(point.acl.clone())),
         );
-        payload.insert(key::TEXT, point.text.clone());
         payload.insert(key::METADATA, Value::from(metadata));
 
-        let mut vectors = NamedVectors::default()
-            .add_vector(DENSE_VECTOR, Vector::new_dense(point.vector.clone()));
-        if self.bm25 && !point.text.trim().is_empty() {
-            vectors =
-                vectors.add_vector(BM25_VECTOR, Document::new(point.text.clone(), BM25_MODEL));
+        // The text and the vector are the biggest parts of a point: they move
+        // out of the request. The only copy of the text is the BM25
+        // document's (and only for a family that has one).
+        let text = std::mem::take(&mut point.text);
+        let mut vectors = NamedVectors::default().add_vector(
+            DENSE_VECTOR,
+            Vector::new_dense(std::mem::take(&mut point.vector)),
+        );
+        if self.bm25 && !text.trim().is_empty() {
+            vectors = vectors.add_vector(BM25_VECTOR, Document::new(text.clone(), BM25_MODEL));
         }
+        payload.insert(key::TEXT, text);
         // A memory point's identity includes its owner and its toolkit, so
         // two toolkits (or owners) writing one key never share a point.
         let identity = self
@@ -2013,7 +2039,7 @@ mod tests {
             dimension: 2,
         };
         let point = target
-            .point(&pb::Point {
+            .point(pb::Point {
                 document_key: "d".to_owned(),
                 chunk_id: "0".to_owned(),
                 vector: vec![1.0, 0.0],
@@ -2033,13 +2059,57 @@ mod tests {
         assert!(!point.payload.contains_key("toolkit_id"));
         assert!(
             target
-                .point(&pb::Point {
+                .point(pb::Point {
                     document_key: "d".to_owned(),
                     chunk_id: "0".to_owned(),
                     vector: vec![1.0, 0.0, 0.0],
                     ..pb::Point::default()
                 })
                 .is_err()
+        );
+    }
+
+    /// The text of a point is the largest thing in it. The request's own
+    /// string becomes the payload's (a move, no copy); the only copy is the
+    /// BM25 document's. Before, the payload and the document each held a copy
+    /// beside the request's text.
+    #[test]
+    fn the_text_of_a_point_moves_into_the_payload_and_is_not_copied_for_it() {
+        let target = UpsertTarget {
+            project_id: ProjectId::from_test_number(7),
+            binding: None,
+            bm25: true,
+            source: "toolkit_index",
+            namespace_id: "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b".to_owned(),
+            namespace: uuid::Uuid::from_u128(1),
+            generation: None,
+            dimension: 2,
+        };
+        let text = "a chunk of text ".repeat(64);
+        let length = text.len();
+        let request_text = text.as_ptr();
+        let point = target
+            .point(pb::Point {
+                document_key: "d".to_owned(),
+                chunk_id: "0".to_owned(),
+                text,
+                vector: vec![1.0, 0.0],
+                ..pb::Point::default()
+            })
+            .expect("valid");
+        let Some(Kind::StringValue(stored)) = &point
+            .payload
+            .get(key::TEXT)
+            .expect("the payload holds a text")
+            .kind
+        else {
+            panic!("the payload's text is a string");
+        };
+        assert_eq!(stored.len(), length);
+        assert_eq!(
+            stored.as_ptr(),
+            request_text,
+            "the payload's text is the request's own string, not a copy"
         );
     }
 
@@ -2056,7 +2126,7 @@ mod tests {
             dimension: 2,
         };
         let point = |chunk_id: &str, chunk_type: &str| {
-            target.point(&pb::Point {
+            target.point(pb::Point {
                 document_key: "d".to_owned(),
                 chunk_id: chunk_id.to_owned(),
                 chunk_type: chunk_type.to_owned(),

@@ -254,6 +254,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-connection-budget.sh
 
+      # The stream limits of the private runtime listeners (ADR-0074 S1a):
+      # defaults 32/32/16, a bad value or a delivery cap above Output refused.
+      - name: The runtime stream limits render and are validated
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-grpc-stream-limits.sh
+
       # The workload session that expires and the CronJob that is the only
       # thing stopping it (O2b). Both directions, and the assertions turn the
       # worker ON — these guards live inside `if .Values.worker.enabled`, which
@@ -657,6 +663,12 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-nats-security.sh
+
+      # The command streams' limits are settings (ADR-0074 S4a): defaults,
+      # raised values, ranges and the file-store reservation.
+      - name: NATS command stream limits render, and a bad value is refused
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-nats-stream-limits.sh
 
       # The optional sandboxAutopilotWarmup Deployment: nothing renders by
       # default, the enabled renders pass kubeconform (a missing binary is a

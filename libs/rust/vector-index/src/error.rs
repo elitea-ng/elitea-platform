@@ -37,6 +37,31 @@ pub const fn classify(code: Code) -> ErrorClass {
     }
 }
 
+/// The metadata key `elitea-vector` sets on the `RESOURCE_EXHAUSTED` refusal of
+/// an upsert batch that found no free turn within its wait. Only this refusal
+/// is repeated by [`crate::VectorClient::upsert`]: an oversized message, a full
+/// collection limit and Qdrant's own refusals carry no such key.
+pub const BUSY_METADATA_KEY: &str = "x-elitea-vector-busy";
+
+/// The refusal of a batch that waited for a turn in vain: `RESOURCE_EXHAUSTED`
+/// with [`BUSY_METADATA_KEY`], so a client knows the same batch may be sent
+/// again. Writing a point twice changes nothing (see `VectorClient::upsert`).
+#[must_use]
+pub fn busy_status(message: &str) -> tonic::Status {
+    let mut status = tonic::Status::resource_exhausted(message);
+    status.metadata_mut().insert(
+        BUSY_METADATA_KEY,
+        tonic::metadata::MetadataValue::from_static("upsert"),
+    );
+    status
+}
+
+/// Whether `status` is a refusal made by [`busy_status`].
+#[must_use]
+pub fn is_busy(status: &tonic::Status) -> bool {
+    status.code() == Code::ResourceExhausted && status.metadata().contains_key(BUSY_METADATA_KEY)
+}
+
 /// Everything this crate can fail with.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

@@ -20,6 +20,10 @@
 //! | `ELITEA_VECTOR_INTROSPECTION_TIMEOUT_MS` | per-call timeout | `2000` |
 //! | `ELITEA_VECTOR_INTROSPECTION_CACHE_MAX_SECONDS` | longest a verified engine callback token is cached (a worker claim token: 5 s); above 300 it is clamped to 300 and logged | `60` |
 //! | `ELITEA_VECTOR_MAX_CONNECTION_AGE_SECONDS` | age at which the server asks a client connection to close (HTTP/2 GOAWAY), so that the client connects again and kube-proxy can send it to a different replica; the calls in progress on it complete (1 to 86400) | `300` |
+//! | `ELITEA_VECTOR_MAX_MESSAGE_BYTES` | the largest request message the server decodes, which bounds one upsert batch (1 to 67108864); a client splits its batches below 8 MiB | `16777216` (16 MiB) |
+//! | `ELITEA_VECTOR_MAX_PARALLEL_UPSERTS` | upsert batches worked on at once; another batch waits up to 30 s and is then refused with `RESOURCE_EXHAUSTED`, which the Rust clients repeat (1 to 1024) | `8` |
+//!
+//! The number of worker threads of the runtime is tokio's own `TOKIO_WORKER_THREADS` (default: the number of CPUs).
 //!
 //! A Qdrant served over `https://` with a private CA is trusted through
 //! `SSL_CERT_FILE`: the Qdrant client reads the platform trust store only.
@@ -27,6 +31,7 @@
 use std::collections::HashSet;
 
 use crate::auth::{DEFAULT_MAX_TTL_SECONDS, HARD_MAX_TTL_SECONDS};
+use crate::gate::DEFAULT_MAX_PARALLEL_UPSERTS;
 use crate::layout::Space;
 use crate::service::DEFAULT_MAX_DIMENSION;
 use crate::store::DEFAULT_MAX_COLLECTIONS;
@@ -65,7 +70,18 @@ pub struct Config {
     /// The age at which a client connection is closed gracefully
     /// (`ELITEA_VECTOR_MAX_CONNECTION_AGE_SECONDS`).
     pub max_connection_age: Duration,
+    /// The largest request message the server decodes
+    /// (`ELITEA_VECTOR_MAX_MESSAGE_BYTES`).
+    pub max_message_bytes: usize,
+    /// The upsert batches worked on at once
+    /// (`ELITEA_VECTOR_MAX_PARALLEL_UPSERTS`).
+    pub max_parallel_upserts: usize,
 }
+
+/// The default of `ELITEA_VECTOR_MAX_MESSAGE_BYTES`: 16 MiB.
+pub const DEFAULT_MAX_MESSAGE_BYTES: usize = 16 << 20;
+/// The most `ELITEA_VECTOR_MAX_MESSAGE_BYTES` may be: 64 MiB.
+pub const HARD_MAX_MESSAGE_BYTES: usize = 64 << 20;
 
 /// The default of `ELITEA_VECTOR_MAX_CONNECTION_AGE_SECONDS`: 5 minutes.
 pub const DEFAULT_MAX_CONNECTION_AGE: Duration = Duration::from_secs(300);
@@ -87,15 +103,11 @@ impl Config {
                 .map_err(|_| ConfigError(format!("{name} must be host:port")))
         };
         let number = |name: &str, default: u64, max: u64| -> Result<u64, ConfigError> {
-            match get(name) {
-                None => Ok(default),
-                Some(value) => value
-                    .trim()
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|value| (1..=max).contains(value))
-                    .ok_or_else(|| ConfigError(format!("{name} must be 1 to {max}"))),
-            }
+            bounded_number(name, get(name), default, max)
+        };
+
+        let size = |name: &str, default: usize, max: usize| -> Result<usize, ConfigError> {
+            Ok(usize::try_from(number(name, default as u64, max as u64)?).unwrap_or(default))
         };
 
         let tls_cert_file = PathBuf::from(required("ELITEA_VECTOR_TLS_CERT_FILE")?);
@@ -113,17 +125,8 @@ impl Config {
             .map(|value| parse_spaces(&value))
             .transpose()?;
         let qdrant_url = required("ELITEA_VECTOR_QDRANT_URL")?;
-        if !(qdrant_url.starts_with("http://") || qdrant_url.starts_with("https://")) {
-            return Err(ConfigError(
-                "ELITEA_VECTOR_QDRANT_URL must be http:// or https://".to_owned(),
-            ));
-        }
         let introspection_url = required("ELITEA_VECTOR_INTROSPECTION_URL")?;
-        if !introspection_url.starts_with("https://") {
-            return Err(ConfigError(
-                "ELITEA_VECTOR_INTROSPECTION_URL must be https://".to_owned(),
-            ));
-        }
+        check_urls(&qdrant_url, &introspection_url)?;
         Ok(Self {
             grpc_addr: address("ELITEA_VECTOR_GRPC_ADDR", "0.0.0.0:9470")?,
             health_addr: address("ELITEA_VECTOR_HEALTH_ADDR", "0.0.0.0:9471")?,
@@ -143,12 +146,11 @@ impl Config {
             .unwrap_or(1),
             shard_number: u32::try_from(number("ELITEA_VECTOR_COLLECTION_SHARD_NUMBER", 1, 256)?)
                 .unwrap_or(1),
-            max_collections: usize::try_from(number(
+            max_collections: size(
                 "ELITEA_VECTOR_MAX_COLLECTIONS",
-                DEFAULT_MAX_COLLECTIONS as u64,
+                DEFAULT_MAX_COLLECTIONS,
                 100_000,
-            )?)
-            .unwrap_or(DEFAULT_MAX_COLLECTIONS),
+            )?,
             max_dimension: u32::try_from(number(
                 "ELITEA_VECTOR_MAX_DIMENSION",
                 u64::from(DEFAULT_MAX_DIMENSION),
@@ -175,7 +177,50 @@ impl Config {
                 DEFAULT_MAX_CONNECTION_AGE.as_secs(),
                 86_400,
             )?),
+            max_message_bytes: size(
+                "ELITEA_VECTOR_MAX_MESSAGE_BYTES",
+                DEFAULT_MAX_MESSAGE_BYTES,
+                HARD_MAX_MESSAGE_BYTES,
+            )?,
+            max_parallel_upserts: size(
+                "ELITEA_VECTOR_MAX_PARALLEL_UPSERTS",
+                DEFAULT_MAX_PARALLEL_UPSERTS,
+                1024,
+            )?,
         })
+    }
+}
+
+/// The Qdrant URL is plain or TLS HTTP, the introspection URL is TLS.
+fn check_urls(qdrant_url: &str, introspection_url: &str) -> Result<(), ConfigError> {
+    if !(qdrant_url.starts_with("http://") || qdrant_url.starts_with("https://")) {
+        return Err(ConfigError(
+            "ELITEA_VECTOR_QDRANT_URL must be http:// or https://".to_owned(),
+        ));
+    }
+    if !introspection_url.starts_with("https://") {
+        return Err(ConfigError(
+            "ELITEA_VECTOR_INTROSPECTION_URL must be https://".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// A whole number from 1 to `max` read from `value`, or `default` when it is absent.
+fn bounded_number(
+    name: &str,
+    value: Option<String>,
+    default: u64,
+    max: u64,
+) -> Result<u64, ConfigError> {
+    match value {
+        None => Ok(default),
+        Some(value) => value
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|value| (1..=max).contains(value))
+            .ok_or_else(|| ConfigError(format!("{name} must be 1 to {max}"))),
     }
 }
 
@@ -270,6 +315,29 @@ mod tests {
         assert_eq!(config.introspection_timeout, Duration::from_secs(2));
         assert_eq!(config.introspection_cache_max_seconds, 60);
         assert_eq!(config.max_connection_age, Duration::from_secs(300));
+        assert_eq!(config.max_message_bytes, 16 << 20);
+        assert_eq!(config.max_parallel_upserts, 8);
+    }
+
+    #[test]
+    fn the_message_cap_and_the_upsert_limit_are_read_and_bounded() {
+        let mut env = base();
+        env.insert("ELITEA_VECTOR_MAX_MESSAGE_BYTES", "67108864");
+        env.insert("ELITEA_VECTOR_MAX_PARALLEL_UPSERTS", "2");
+        let config = load(&env).expect("valid");
+        assert_eq!(config.max_message_bytes, 64 << 20);
+        assert_eq!(config.max_parallel_upserts, 2);
+        for (name, bad) in [
+            ("ELITEA_VECTOR_MAX_MESSAGE_BYTES", "0"),
+            ("ELITEA_VECTOR_MAX_MESSAGE_BYTES", "67108865"),
+            ("ELITEA_VECTOR_MAX_MESSAGE_BYTES", "16MiB"),
+            ("ELITEA_VECTOR_MAX_PARALLEL_UPSERTS", "0"),
+            ("ELITEA_VECTOR_MAX_PARALLEL_UPSERTS", "1025"),
+        ] {
+            let mut env = base();
+            env.insert(name, bad);
+            assert!(load(&env).is_err(), "{name}={bad}");
+        }
     }
 
     #[test]

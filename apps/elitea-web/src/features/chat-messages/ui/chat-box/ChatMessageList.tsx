@@ -33,12 +33,12 @@ import { useChatSessionStore } from '@/entities/conversation';
 import { useAgentAvatarMotion } from '../../model/agentAvatar.store';
 import { useChatSteeringStore } from '../../model/chatSteering.store';
 import { newestAnswerByParticipant } from './answerAvatars';
+import { canDeleteAiMessage } from './canDeleteAiMessage';
 import { captionedForReader, isOtherAuthor, isOwnMessage } from './messageAuthorship';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import { ScrollableContainer } from '@/shared/ui/ScrollableContainer';
 import type { SimpleBarInstance } from '@/shared/ui/ScrollableContainer';
 
-import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 import { buildTranscriptRuns } from '../../lib/transcriptRuns';
 import { TranscriptProjectProviders } from '../../model/transcriptProjectProviders';
 import { TranscriptWorkbenchShell } from './TranscriptWorkbenchShell';
@@ -66,16 +66,6 @@ export type {
 
 /** How close to the top (px) a scroll position must be to fire `onScrollToTop` — baseline: `ChatMessageList.jsx`'s own `scrollTop <= 20`. */
 const SCROLL_TOP_THRESHOLD = 20;
-
-/** Baseline `ChatMessageWrapper.jsx`'s `canDeleteThisAIMessage` — whether `userId` authored the question this AI answer replies to. */
-function canDeleteAiMessage(
-  chatHistory: readonly ChatMessage[],
-  message: ChatMessage,
-  userId: string | undefined,
-): boolean {
-  const question = chatHistory.find((item) => item.id === message.questionId);
-  return isOwnMessage(userId, question?.userId);
-}
 
 /**
  * `ChatMessageList` — renders the full message list for a conversation.
