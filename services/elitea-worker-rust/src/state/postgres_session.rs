@@ -243,10 +243,10 @@ pub(crate) struct ActiveSeed {
     pub(crate) too_large: bool,
 }
 
-/// Test-only: skip the stored-totals fast path of `ensure_event_capacity`, so
-/// a measurement can time the exact classification alone. The flag belongs to
-/// the thread of the test that set it (a test runs on its own thread), so a
-/// test that turns it off never changes what a test running beside it sees.
+// Test-only: skip the stored-totals fast path of `ensure_event_capacity`, so
+// a measurement can time the exact classification alone. The flag belongs to
+// the thread of the test that set it (a test runs on its own thread), so a
+// test that turns it off never changes what a test running beside it sees.
 #[cfg(test)]
 thread_local! {
     static CAPACITY_FAST_PATH_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
