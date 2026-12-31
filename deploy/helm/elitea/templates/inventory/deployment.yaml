@@ -41,7 +41,7 @@ spec:
     metadata:
       labels:
         {{- include "elitea-inventory.selectorLabels" . | nindent 8 }}
-      {{- with (include "elitea.scaling.scrapeAnnotations" (dict "v" .Values.inventory "port" .Values.inventory.admin.port "path" "/metrics" "pin" .Values.subapps.safeToEvict) | trim) }}
+      {{- with (include "elitea.scaling.scrapeAnnotations" (dict "v" .Values.inventory "port" .Values.inventory.admin.port "path" "/metrics" "pin" .Values.subapps.pinNodes) | trim) }}
       annotations:
         {{- . | nindent 8 }}
       {{- end }}

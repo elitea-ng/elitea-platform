@@ -7588,15 +7588,14 @@ llmGateway:
 # Autopilot caps the grace period of a moved pod at 600 seconds, which a build
 # of a large repository can outlast.
 subapps:
-  # false (the default) leaves the pods as they are. true puts
-  # cluster-autoscaler.kubernetes.io/safe-to-evict: "false" on the DeepWiki and
-  # Inventory pods, so the cluster autoscaler never removes a node to pack
-  # nodes while one of them runs; a node that holds such a pod stays up, which
-  # costs money, and it does not stop a node upgrade or a drain of the node
-  # that an operator or the cloud starts (those still end the build after the
-  # grace period). Note the direction: true means "pin the pods", unlike
-  # worker.safeToEvict, where false pins them.
-  safeToEvict: false
+  # false (the default) leaves the pods as they are. true pins the nodes of the
+  # DeepWiki and Inventory pods: the pods carry
+  # cluster-autoscaler.kubernetes.io/safe-to-evict: "false", so the cluster
+  # autoscaler never removes a node to pack nodes while one of them runs. A node
+  # that holds such a pod stays up, which costs money, and the value does not
+  # stop a node upgrade or a drain of the node that an operator or the cloud
+  # starts (those still end the build after the grace period).
+  pinNodes: false
 
 # ── DeepWiki provider service (ADR-0022) ─────────────────────────────────────
 #

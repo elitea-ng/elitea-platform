@@ -409,7 +409,7 @@ spec:
   elitea.scaling.scrapeAnnotations — the prometheus.io/* pod annotations for
   an annotation-based scrape, when <component>.metrics.scrapeAnnotations, and
   the cluster autoscaler's safe-to-evict "false" when the caller passes
-  "pin" true (subapps.safeToEvict).
+  "pin" true (subapps.pinNodes).
   Takes (dict "v" <values> "port" <number> "path" <path> ["pin" <bool>]).
 */}}
 {{- define "elitea.scaling.scrapeAnnotations" -}}

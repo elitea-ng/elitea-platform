@@ -10,7 +10,7 @@ Every Elitea workload either has an autoscaler or is a singleton for a stated re
 | Component | Autoscaler | Scales on | Needs | Default range |
 |---|---|---|---|---|
 | elitea-main | HPA | CPU (70 %) and memory (80 %) | metrics-server | 2 to 8 |
-| elitea-web | HPA | CPU (70 %) | metrics-server | 2 to 6 |
+| elitea-web | HPA | CPU (70 %) | metrics-server | 2 to 6 (`values-gke.yaml`: 4 to 12) |
 | elitea-vector | HPA | CPU (70 %) | metrics-server | 2 to 6 |
 | LLM gateway | KEDA `prometheus` + CPU | `sum(gateway_llm_sse_active_connections)` in the namespace, 40 streams per replica | KEDA, Prometheus scraping `:8083/metrics` | 2 to 4; the ceiling divides the degraded-mode budget cap (see [The gateway's expected replicas](#the-gateways-expected-replicas)) |
 | | HPA, Pods metric | `gateway_llm_sse_active_connections` per pod, through `custom.metrics.k8s.io` | a custom metrics adapter | |
@@ -349,7 +349,7 @@ The drain and the grace period must cover your **longest** run. The defaults (36
 The other option, to make a build resumable on another replica, needs the request and its git credentials kept in the store, and the work done so far is not reusable: a generation is staged and published in one step, so a cut-off build leaves no partial wiki. A drain long enough to finish is simpler, and loses nothing.
 
 <Warning title="Node scale-down and node upgrades cut the drain short">
-The Kubernetes Cluster Autoscaler gives an evicted pod at most `--max-graceful-termination-sec` (600 s by default) when it removes a node, and a node-pool upgrade has its own limit. A run that is still going at that point is cancelled and recorded as terminal; start it again. GKE Autopilot caps the time a moved pod gets at 600 s, whatever `terminationGracePeriodSeconds` says, so a build that runs longer than that is cut off when its node is removed. To keep the cluster autoscaler from removing the nodes of DeepWiki and Inventory, set `subapps.safeToEvict: true`: both pods then carry the annotation `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, and a node that holds one stays up for as long as the pod runs. The default is `false`, which leaves the pods as they are. The value does not stop a node-pool upgrade, or a drain that someone starts by hand, which still end the build after the grace period.
+The Kubernetes Cluster Autoscaler gives an evicted pod at most `--max-graceful-termination-sec` (600 s by default) when it removes a node, and a node-pool upgrade has its own limit. A run that is still going at that point is cancelled and recorded as terminal; start it again. GKE Autopilot caps the time a moved pod gets at 600 s, whatever `terminationGracePeriodSeconds` says, so a build that runs longer than that is cut off when its node is removed. To keep the cluster autoscaler from removing the nodes of DeepWiki and Inventory, set `subapps.pinNodes: true`: both pods then carry the annotation `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, and a node that holds one stays up for as long as the pod runs. The default is `false`, which leaves the pods as they are. The value does not stop a node-pool upgrade, or a drain that someone starts by hand, which still end the build after the grace period.
 </Warning>
 
 ## The gateway's expected replicas
