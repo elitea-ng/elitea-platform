@@ -213,10 +213,10 @@ func TestACapacityRefusalStopsThePassWithoutAStampAndResumesThere(t *testing.T) 
 		t.Fatalf("refusal pass: %v", err)
 	}
 	if !second.CapacityRefused || second.Dispatched != 0 || h.start.refused != 1 {
-		t.Fatalf("refusal pass %+v, refusals %d: want it to stop at the first refused run", second, h.start.refused)
+		t.Fatalf("refusal pass %+v, refusals %d: want one refused run and no more asks of that kind", second, h.start.refused)
 	}
-	if second.Considered != 1 {
-		t.Fatalf("the pass examined %d schedules after a capacity refusal, want it to stop at the first", second.Considered)
+	if second.Skipped != 6 {
+		t.Fatalf("the pass left %d schedules for the next pass, want all 6 (1 refused, 5 not asked)", second.Skipped)
 	}
 	// The refused run did not stamp last_run: the schedule is due again at once.
 	var stampedAfterRefusal int
@@ -267,8 +267,8 @@ func TestThePassResumesInTheTenantThatWasRefused(t *testing.T) {
 	if err != nil || first.Dispatched != 2 || !first.CapacityRefused {
 		t.Fatalf("first pass %+v err %v, want 2 dispatched and a capacity stop", first, err)
 	}
-	if got := h.cursor(t); got != h.schemas[1] {
-		t.Fatalf("cursor %q, want %q (the last tenant that finished)", got, h.schemas[1])
+	if got := h.cursor(t); got != "" {
+		t.Fatalf("cursor %q, want none: the pass visited every tenant", got)
 	}
 	limited.setLeft(100)
 	second, err := handler.RunDueSchedules(ctx, now)
@@ -382,5 +382,31 @@ func TestTheJobAsksForAJitteredRetryWhenThePlatformIsFull(t *testing.T) {
 	}
 	if delay := named.RetryAfter(); delay < 4*time.Second || delay > 6*time.Second {
 		t.Fatalf("retry delay %s, want 4s..6s", delay)
+	}
+}
+
+// Schedules that are skipped for a reason that stays (the author lost the
+// right to run them) are due at every pass. Once a pass has seen them they have
+// a budget of their own and are examined after the ones that run, from a start
+// that moves, so they cannot use up the pass: with more of them than a pass
+// examines, the healthy schedules still run, within three passes.
+func TestSchedulesSkippedForGoodDoNotUseUpThePass(t *testing.T) {
+	defer pipelinetriggers.SetMaxSchedulesPerTickForTest(5)()
+	h := newFairHarness(t, 1)
+	for i := 0; i < 8; i++ {
+		h.schedule(t, 1, strangerUserID)
+	}
+	for i := 0; i < 6; i++ {
+		h.schedule(t, 1, ownerUserID)
+	}
+	now := passTime()
+	ctx := context.Background()
+	for pass := 1; pass <= 3; pass++ {
+		if _, err := h.handler.RunDueSchedules(ctx, now); err != nil {
+			t.Fatalf("pass %d: %v", pass, err)
+		}
+	}
+	if got := h.stamped(t, 1); got != 6 {
+		t.Fatalf("%d of the 6 healthy schedules ran in three passes; the 8 that are skipped for good used up the pass", got)
 	}
 }

@@ -55,8 +55,9 @@ func rotateAfter(tenants []scheduleTenant, after string) []scheduleTenant {
 //
 //   - Every tenant was visited: no cursor (the next pass starts at the
 //     beginning).
-//   - The platform refused a run for capacity: after the last tenant that was
-//     finished, so the next pass resumes in the tenant that was refused.
+//   - A refusal for capacity does not move the cursor: the pass goes on with
+//     the schedules of another kind (schedulerun.go), and what it refused is
+//     due again at the next pass.
 //   - The budget ran out: after the last tenant that was finished. When the
 //     budget went before ANY tenant was finished, the first tenant alone has
 //     more due schedules than one pass examines, and starting at it again would
@@ -64,8 +65,6 @@ func rotateAfter(tenants []scheduleTenant, after string) []scheduleTenant {
 //     of its due schedules wait for the next round.
 func nextScheduleCursor(finished, stoppedIn string, fullVisits int, result *TickResult) string {
 	switch {
-	case result.CapacityRefused:
-		return finished
 	case !result.Truncated:
 		return ""
 	case fullVisits == 0 && stoppedIn != "":

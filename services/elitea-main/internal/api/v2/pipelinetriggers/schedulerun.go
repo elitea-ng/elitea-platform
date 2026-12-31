@@ -79,15 +79,46 @@ type TickResult struct {
 	Skipped    int
 	Failed     int
 	Truncated  bool
-	// CapacityRefused: the platform answered "no capacity" for a run. The pass
-	// stopped there, stamped nothing for that schedule, and the job asks for a
-	// retry with jitter (ADR-0078, issue 4875).
+	// CapacityRefused: the platform answered "no capacity" for a run. The
+	// schedules of that kind were left for the next pass, nothing was stamped
+	// for them, and the job asks for a retry with jitter (ADR-0078, issue
+	// 4875).
 	CapacityRefused bool
 	// NotStarted is the number of due schedules the pass examined and did not
 	// start (skipped, failed or refused). It is the metric
 	// pipeline_schedule_due_not_started.
 	NotStarted int
+
+	// permanent counts the due schedules whose last answer was a skip that
+	// does not clear by itself (see permanentSkip). They have a budget of
+	// their own, so they cannot use up the one of the schedules that run.
+	permanent int
+	// deferred counts the schedules left for the next pass without asking,
+	// because a run of the same kind was refused for capacity in this pass.
+	deferred int
+	// refusedKinds holds the target kinds the platform refused for capacity.
+	refusedKinds map[string]bool
 }
+
+// permanentSkip reports whether a schedule's last answer was a skip that stays
+// until somebody changes something: the author lost the permission, the
+// version is gone, or the mandate is unusable. Such a schedule is due at every
+// pass and never starts; it must not use up the budget of the others.
+func permanentSkip(lastResult *string) bool {
+	if lastResult == nil {
+		return false
+	}
+	switch *lastResult {
+	case resultSkippedAuth, resultSkippedMissing,
+		resultSkippedMandateRequired, resultSkippedMandateUnusable, resultSkippedMandateScope:
+		return true
+	}
+	return false
+}
+
+// healthyBudgetUsed is the number of examined schedules that count against
+// maxSchedulesPerTick.
+func (r *TickResult) healthyBudgetUsed() int { return r.Considered - r.permanent - r.deferred }
 
 // RunDueSchedules performs one pass.
 func (h *Handler) RunDueSchedules(ctx context.Context, now time.Time) (TickResult, error) {
@@ -115,7 +146,7 @@ func (h *Handler) RunDueSchedules(ctx context.Context, now time.Time) (TickResul
 	fullVisits := 0
 	stoppedIn := ""
 	for _, tenant := range rotateAfter(tenants, after) {
-		if result.Considered >= maxSchedulesPerTick {
+		if result.healthyBudgetUsed() >= maxSchedulesPerTick {
 			result.Truncated = true
 			break
 		}
@@ -197,8 +228,7 @@ SELECT namespace.nspname
 
 // runTenantSchedules examines the due schedules of one tenant. It reports
 // whether it examined all of them: false when the pass ran out of its budget
-// inside this tenant, or when the platform refused a run for capacity (the pass
-// stops there).
+// inside this tenant.
 func (h *Handler) runTenantSchedules(
 	ctx context.Context, tenant scheduleTenant, now time.Time, result *TickResult,
 ) bool {
@@ -210,19 +240,40 @@ func (h *Handler) runTenantSchedules(
 			"project_id", tenant.ProjectID, "err", err)
 		return true
 	}
+	// The schedules that run come first; the ones that have been skipped for a
+	// reason that stays are examined after them, from a start that moves every
+	// minute, so the same first rows never use up the pass and every one of them
+	// is looked at again within a few minutes (they may have been repaired).
+	var healthy, stuck []scheduleRow
 	for _, schedule := range schedules {
-		if result.Considered >= maxSchedulesPerTick {
-			result.Truncated = true
-			return false
-		}
 		if !timeToRun(schedule, now) {
 			continue
 		}
-		result.Considered++
-		h.fireSchedule(ctx, tenant, schedule, now, result)
-		if result.CapacityRefused {
+		if permanentSkip(schedule.LastResult) {
+			stuck = append(stuck, schedule)
+		} else {
+			healthy = append(healthy, schedule)
+		}
+	}
+	if len(stuck) > 1 {
+		start := int(now.Unix()/60) % len(stuck)
+		stuck = append(append([]scheduleRow(nil), stuck[start:]...), stuck[:start]...)
+	}
+	for _, schedule := range healthy {
+		if result.healthyBudgetUsed() >= maxSchedulesPerTick {
+			result.Truncated = true
 			return false
 		}
+		result.Considered++
+		h.fireSchedule(ctx, tenant, schedule, now, result)
+	}
+	for _, schedule := range stuck {
+		if result.permanent >= maxSchedulesPerTick {
+			break
+		}
+		result.Considered++
+		result.permanent++
+		h.fireSchedule(ctx, tenant, schedule, now, result)
 	}
 	return true
 }
@@ -258,6 +309,14 @@ func timeToRun(schedule scheduleRow, now time.Time) bool {
 func (h *Handler) fireSchedule(
 	ctx context.Context, tenant scheduleTenant, schedule scheduleRow, now time.Time, result *TickResult,
 ) {
+	if result.refusedKinds[schedule.TargetKind] {
+		// A run of this kind was refused for capacity in this pass: asking
+		// again would meet the same answer. Nothing is written; the schedule
+		// stays due and the retry of the job takes it.
+		result.deferred++
+		result.Skipped++
+		return
+	}
 	started := time.Now()
 	record := func(outcome, detail, executionID string) {
 		if err := h.recordScheduleOutcome(
@@ -386,15 +445,20 @@ func (h *Handler) fireSchedule(
 		result.Failed++
 		record(resultFailed, "the schedule's `input` is not valid run input", "")
 	case errors.Is(err, executionapp.ErrAdmissionCapacityExhausted):
-		// The platform has no room for a run now (ADR-0078, issue 4875). Every
-		// other schedule would meet the same answer, so the pass stops here and
-		// the job retries with jitter. last_run is NOT stamped (recordSchedule
+		// The platform has no room for a run of this kind now (ADR-0078, issue
+		// 4875). The pass goes on, because a schedule of another kind may still
+		// start; the schedules of this kind are left for the next pass without
+		// asking again (the top of fireSchedule). The job retries with jitter. last_run is NOT stamped (recordSchedule
 		// Outcome moves it only on a dispatch), so the schedule is due again,
 		// once, when capacity returns. The outcome row says why; no audit event,
 		// because the attempt is repeated within seconds and a refusal for
 		// capacity is not a decision about this schedule.
 		result.Skipped++
 		result.CapacityRefused = true
+		if result.refusedKinds == nil {
+			result.refusedKinds = map[string]bool{}
+		}
+		result.refusedKinds[schedule.TargetKind] = true
 		if recordErr := h.recordScheduleOutcome(ctx, tenant.Schema, schedule.ID, resultFailed,
 			"skipped: the platform has no capacity for a new run; it is tried again shortly", "", now); recordErr != nil {
 			h.log().Error("pipelinetriggers: record schedule outcome",
