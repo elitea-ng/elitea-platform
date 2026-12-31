@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
@@ -118,17 +119,17 @@ func TestCredentialChangesWithoutNATS(t *testing.T) {
 	var buf bytes.Buffer
 	hub := &rateLimitMonitor{}
 	resolver := testResolver(t)
-	startCredentialChanges(hub, changeRedialer{}, resolver, false, slog.New(slog.NewTextHandler(&buf, nil)))
+	startCredentialChanges(hub, changeRedialer{}, resolver, nil, false, slog.New(slog.NewTextHandler(&buf, nil)))
 	if len(hub.consumers) != 0 || strings.Count(buf.String(), "CREDENTIAL CHANGE EVENTS OFF") != 1 {
 		t.Fatalf("consumers=%d log=%s", len(hub.consumers), buf.String())
 	}
 	// No resolver (a nil pointer): nothing to drop, so no consumer and no
 	// "subscribed" log.
-	startCredentialChanges(hub, changeRedialer{}, nil, true, quiet())
+	startCredentialChanges(hub, changeRedialer{}, nil, nil, true, quiet())
 	if len(hub.consumers) != 0 {
 		t.Fatalf("consumers = %d with no resolver, want 0", len(hub.consumers))
 	}
-	startCredentialChanges(hub, changeRedialer{}, resolver, true, quiet())
+	startCredentialChanges(hub, changeRedialer{}, resolver, nil, true, quiet())
 	if len(hub.consumers) != 1 {
 		t.Fatalf("consumers = %d, want 1", len(hub.consumers))
 	}
@@ -146,4 +147,57 @@ func testResolver(t *testing.T) *account.RemoteResolver {
 		t.Fatal(err)
 	}
 	return r
+}
+
+// fakeModelList counts the drops of the model list.
+type fakeModelList struct {
+	mu      sync.Mutex
+	flushes int
+}
+
+func (f *fakeModelList) Flush() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.flushes++
+	return 1
+}
+
+func (f *fakeModelList) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.flushes
+}
+
+// A model row, a routing rule and a credential row drop the model list; a
+// vault change does not (issue #4851). A reconnect drops it too, because an
+// event can have been lost while the connection was down.
+func TestCredentialChangesDropTheModelList(t *testing.T) {
+	models := &fakeModelList{}
+	c := credentialChanges{cache: &fakeChangeCache{}, models: models, logger: quiet()}
+	project := objectids.ProjectIDFromTestNumber(7)
+	send := func(change natsconn.CredentialChange) {
+		t.Helper()
+		data, err := natsconn.EncodeCredentialChange(change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.onChange(data)
+	}
+
+	send(natsconn.CredentialChange{OwnerProjectID: project, Models: true})
+	if got := models.count(); got != 1 {
+		t.Fatalf("model list drops after a models event = %d, want 1", got)
+	}
+	send(natsconn.CredentialChange{OwnerProjectID: project, ConfigurationID: objectids.ConfigurationIDFromTestNumber(3).String()})
+	if got := models.count(); got != 2 {
+		t.Fatalf("model list drops after a credential row event = %d, want 2", got)
+	}
+	send(natsconn.CredentialChange{OwnerProjectID: project})
+	if got := models.count(); got != 2 {
+		t.Fatalf("a vault event dropped the model list (%d drops, want 2): no model list depends on a vault", got)
+	}
+	c.flush()
+	if got := models.count(); got != 3 {
+		t.Fatalf("model list drops after a reconnect = %d, want 3", got)
+	}
 }
