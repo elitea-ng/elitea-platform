@@ -9,7 +9,7 @@ require (
 )
 
 require (
-	github.com/jackc/pgx/v5 v5.14.0 // indirect
+	github.com/jackc/pgx/v5 v5.14.1 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 )
 

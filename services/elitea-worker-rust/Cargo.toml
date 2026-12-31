@@ -25,7 +25,7 @@ adk-runner = { version = "=2.3.0", default-features = false, features = ["contex
 adk-rust = { version = "=2.3.0", default-features = false, features = ["agents", "runner", "sessions", "models", "anthropic", "graph", "tools", "mcp-http"] }
 async-nats = { version = "=0.53.0", default-features = false, features = ["jetstream", "kv", "ring", "server_2_10", "server_2_11", "server_2_12"] }
 async-stream = "=0.3.6"
-async-trait = "=0.1.92"
+async-trait = "=0.1.95"
 base64 = "=0.23.1"
 bytes = "=1.12.2"
 chrono = { version = "=0.4.46", default-features = false, features = ["clock", "serde"] }
@@ -155,8 +155,8 @@ serde_yaml_ng = "=0.10.0"
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "mysql", "chrono", "bigdecimal", "json", "uuid"] }
 subtle = "=2.6.1"
 tempfile = "=3.27.0"
-thiserror = "=2.0.24"
-tokio = { version = "=1.55.0", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+thiserror = "=2.0.28"
+tokio = { version = "=1.55.1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["net"] }
 tonic = { version = "=0.14.11", features = ["tls-ring"] }
 tonic-prost = "=0.14.11"
@@ -203,7 +203,7 @@ elitea-platform-rpc = { path = "../../libs/rust/platform-rpc", features = ["test
 # A throwaway runtime CA and workload certificates for the content-listener
 # and sandbox code-owner TLS tests (#1359 U4).
 rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
-tokio = { version = "=1.55.0", features = ["test-util"] }
+tokio = { version = "=1.55.1", features = ["test-util"] }
 # The OTLP trace collector the gRPC exporter's mutual TLS test stands up
 # (src/diagnostics/otlp_tests.rs, ADR-0058 E8.6b3). Already locked through
 # opentelemetry-otlp.
