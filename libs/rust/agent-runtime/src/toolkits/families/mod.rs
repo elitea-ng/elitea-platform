@@ -168,6 +168,9 @@ pub(crate) enum UnsupportedSetting {
     /// tool on the governed allowlist: the run's token reaches only the
     /// provider bridge's index reads, so the toolkit is left out.
     ProviderToolkitNotGoverned,
+    /// A read only toolkit whose selected tools all change something
+    /// (`toolkits::toolkit_access`).
+    AccessReadOnly,
 }
 
 impl UnsupportedSetting {
@@ -187,6 +190,7 @@ impl UnsupportedSetting {
                 | Self::CredentialMissing
                 | Self::CredentialUnavailable
                 | Self::ToolkitSettings
+                | Self::AccessReadOnly
         )
     }
 
@@ -254,6 +258,9 @@ impl UnsupportedSetting {
             }
             Self::ToolkitSettings => {
                 "the toolkit's settings or its credential are not usable: check the credential it uses and its settings, then save the toolkit again"
+            }
+            Self::AccessReadOnly => {
+                "the toolkit's Access is Read only and every tool it selects changes something, so no tool is left: set Access to Read and write, or select a tool that reads, then save the toolkit again"
             }
             Self::ProviderToolkitRefused => {
                 "the platform refused this provider toolkit for this conversation's user: check that they can open the toolkit and use its provider's app in this project"

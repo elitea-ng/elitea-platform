@@ -274,6 +274,11 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if h.refuseMissingAllowedTargets(w, r, save, toolkitType, settings) {
 		return true
 	}
+	// The Access setting of the toolkit types that have it, unconditional like
+	// the memory rules: a value that is neither choice is refused here.
+	if h.refuseUnknownAccess(w, r, save, toolkitType, settings) {
+		return true
+	}
 	// The bucket the file-store toolkits keep their files in and the server
 	// URL of a Remote MCP, which their schemas declare required and nothing
 	// else enforces on save: like the memory rules, unconditional.

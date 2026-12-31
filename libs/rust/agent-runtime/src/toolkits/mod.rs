@@ -62,6 +62,7 @@ pub mod snapshot;
 pub(crate) mod target_scope;
 pub use target_scope::index_target_refusal;
 pub mod tool_binding;
+pub(crate) mod toolkit_access;
 pub mod workspace_pull_request;
 
 #[cfg(test)]

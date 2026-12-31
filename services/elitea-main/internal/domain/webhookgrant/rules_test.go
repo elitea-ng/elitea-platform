@@ -176,6 +176,21 @@ func TestCandidates(t *testing.T) {
 			want:  []want{{"post_message", false, string(GuardrailSensitive), false}},
 		},
 		{
+			label: "a send that always asks stops a run at a tier whose policy does not ask, and can be named",
+			rules: Rules{Policy: approvalpolicy.DefaultPolicy()}, tier: agentlifecycle.TierLow,
+			tools: []Tool{
+				{Toolkit: "mail", Name: "send_mail", Category: toolcategory.ExternalSend, AlwaysAsks: true},
+				send("slack", "post_message", false),
+			},
+			want: []want{{"send_mail", true, "", true}},
+		},
+		{
+			label: "a delete that always asks stops a run and can never be named",
+			rules: Rules{Policy: approvalpolicy.DefaultPolicy()}, tier: agentlifecycle.TierLow,
+			tools: []Tool{{Toolkit: "mail", Name: "delete_message", Category: toolcategory.Delete, AlwaysAsks: true}},
+			want:  []want{{"delete_message", false, string(CategoryNotAllowed), false}},
+		},
+		{
 			label: "tools that can be named come first",
 			rules: highRules, tier: agentlifecycle.TierHigh,
 			tools: []Tool{send("github", "a_send", true), send("slack", "b_send", false)},

@@ -69,6 +69,7 @@ use super::governed::github_wait;
 use super::governed::{GovernedBuild, GovernedError, GovernedOperationClient, is_credential_free};
 use super::policy::ToolAdmissionPolicy;
 use super::snapshot::{AdmittedToolSnapshot, FrozenToolKind, FrozenToolReference};
+use super::toolkit_access::{AccessScope, NothingAllowed, REASON_READ_ONLY};
 
 const MAX_AGENT_TOOLSETS: usize = 1_024;
 
@@ -1250,6 +1251,7 @@ fn report_unserved_selected_tools(
     };
     let unserved = omitted_selection(&catalog, &selected, file_store);
     let mut omitted: Vec<(String, LeftOutReason, &'static str)> = Vec::new();
+    omitted.extend(withheld_by_access(reference, &selected));
     for (name, needs_file_store) in unserved {
         if super::families::index_tools::is_sdk_index_tool_name(&name) {
             if name == "index_data" {
@@ -1303,6 +1305,31 @@ fn report_unserved_selected_tools(
             },
         );
     }
+}
+
+/// The selected tools that the toolkit's own read only access withholds, for
+/// the run's notice ([`AccessScope`]).
+fn withheld_by_access(
+    reference: &FrozenToolReference<'_>,
+    selected: &[Box<str>],
+) -> Vec<(String, LeftOutReason, &'static str)> {
+    let Some(access) = reference
+        .settings()
+        .and_then(|settings| AccessScope::of(reference.tool_type(), settings))
+    else {
+        return Vec::new();
+    };
+    selected
+        .iter()
+        .filter(|name| access.withholds(name.trim()))
+        .map(|name| {
+            (
+                name.to_string(),
+                LeftOutReason::ToolNotServed,
+                REASON_READ_ONLY,
+            )
+        })
+        .collect()
 }
 
 /// Whether, with the index toolset composed, this toolkit has no family
@@ -1421,10 +1448,10 @@ fn index_toolset_for(
     })
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "one dispatch table over the toolkit families; each arm is a call"
-)]
+/// Build the family half of one toolkit. A type with the Access setting
+/// ([`super::toolkit_access`]) is built from the tools its access allows and
+/// comes back behind the guard that judges each call again, on every path: a
+/// chat, a pipeline, a nested agent, a direct run and a governed run.
 async fn materialize(
     reference: &FrozenToolReference<'_>,
     policy: &Arc<ToolAdmissionPolicy>,
@@ -1436,6 +1463,44 @@ async fn materialize(
         return Err(unsupported_toolkit());
     }
     let stored = reference.settings().ok_or_else(invalid_configuration)?;
+    let Some(access) = AccessScope::of(reference.tool_type(), stored) else {
+        return materialize_family(
+            reference,
+            stored,
+            policy,
+            delegated_tokens,
+            artifacts,
+            governed,
+        )
+        .await;
+    };
+    let allowed = access.narrow(stored).map_err(|NothingAllowed| {
+        ToolsetMaterializationError::refused(UnsupportedSetting::AccessReadOnly)
+    })?;
+    let (toolset, authorization) = materialize_family(
+        reference,
+        &allowed,
+        policy,
+        delegated_tokens,
+        artifacts,
+        governed,
+    )
+    .await?;
+    Ok((access.guard(toolset), authorization))
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "one dispatch table over the toolkit families; each arm is a call"
+)]
+async fn materialize_family(
+    reference: &FrozenToolReference<'_>,
+    stored: &serde_json::Map<String, serde_json::Value>,
+    policy: &Arc<ToolAdmissionPolicy>,
+    delegated_tokens: &serde_json::Map<String, serde_json::Value>,
+    artifacts: Option<&ArtifactToolAuthority>,
+    governed: Option<&Arc<GovernedOperationClient>>,
+) -> Result<(Arc<dyn Toolset>, DelegatedAuthorizationCatalog), ToolsetMaterializationError> {
     let pruned = prune_unserved_selection(reference, stored);
     let settings = pruned.as_ref().unwrap_or(stored);
     let name = reference.toolkit_name();
@@ -3517,6 +3582,69 @@ mod materialize_matrix_tests {
                 error.refusal_reason(),
                 Some(UnsupportedSetting::ProviderToolkitNotLent.reason()),
                 "{tool_type}"
+            );
+        }
+    }
+
+    /// A toolkit type with the Access setting: a read only toolkit whose
+    /// selection is change tools only is refused with a sentence that says
+    /// what to do, and each change tool of a mixed selection is named.
+    #[tokio::test]
+    async fn read_only_access_is_applied_before_the_family_and_named_in_the_notice() {
+        use super::{LeftOutReason, REASON_READ_ONLY, UnsupportedSetting, withheld_by_access};
+        let policy = policy();
+        for (settings, refused, withheld) in [
+            (
+                json!({"selected_tools": ["send_mail"]}),
+                true,
+                vec!["send_mail"],
+            ),
+            (
+                json!({"selected_tools": ["list_messages", "send_mail"], "access": "read_only"}),
+                false,
+                vec!["send_mail"],
+            ),
+            (
+                json!({"selected_tools": ["send_mail"], "access": "read_write"}),
+                false,
+                vec![],
+            ),
+        ] {
+            let version = json!({"tools": [{"id": "00000000-0000-0000-0000-000000000042", "type": "outlook", "toolkit_name": "kit", "settings": settings}]});
+            let snapshot =
+                FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                    .expect("snapshot")
+                    .apply_policy(&policy);
+            let reference = snapshot.iter().next().expect("reference");
+            let refusal = materialize(reference, &policy, &serde_json::Map::new(), None, None)
+                .await
+                .err()
+                .and_then(super::ToolsetMaterializationError::refusal_reason);
+            assert_eq!(
+                refusal == Some(UnsupportedSetting::AccessReadOnly.reason()),
+                refused,
+                "{settings}"
+            );
+            let selected: Vec<Box<str>> = settings["selected_tools"]
+                .as_array()
+                .expect("a selection")
+                .iter()
+                .map(|name| name.as_str().expect("a name").into())
+                .collect();
+            let named: Vec<_> = withheld
+                .iter()
+                .map(|name| {
+                    (
+                        (*name).to_owned(),
+                        LeftOutReason::ToolNotServed,
+                        REASON_READ_ONLY,
+                    )
+                })
+                .collect();
+            assert_eq!(
+                withheld_by_access(reference, &selected),
+                named,
+                "{settings}"
             );
         }
     }
