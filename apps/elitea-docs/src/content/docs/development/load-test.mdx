@@ -34,7 +34,16 @@ MOCK_LLM_LOAD=1 python3 deploy/mock-llm/server.py &
 node deploy/mock-llm/capacity-check.mjs --url http://127.0.0.1:8090 --pid $! --streams 1200
 ```
 
-Several replicas take `--url` and `--pid` as comma separated lists, and the streams are dealt out to them in turn. The workflow `ci-mock-llm-capacity.yml` (started by hand) runs 1,200 streams against one process and then against several, and writes both results to the job summary. Measured on a developer machine with Python 3.12, one process used about 90% of a core for 300 streams, so 1,200 streams need about four cores: **a profile that holds 1,200 streams runs five replicas of the mock**. The figure for the runner class of the load test is the one in the job summary of that workflow.
+Several replicas take `--url` and `--pid` as comma separated lists, and the streams are dealt out to them in turn. The workflow `ci-mock-llm-capacity.yml` (started by hand) runs the check against one process and then against several, and writes both results to the job summary.
+
+Measured with 1,200 streams of 50 tokens per second for 10 seconds, on a runner of the self-hosted pool, Python 3.12:
+
+| Mock processes | Streams that ended | Streams open at the same time | Median rate (tokens/s) | Slowest 5% (tokens/s) | Streams at 90% of the rate or more | Busiest process (CPU) | Largest process (memory) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1,200 | 833 | 42.9 | 22.7 | 49% | 331% | 49 MiB |
+| 5 | 1,200 | 1,200 | 48.9 | 48.7 | 100% | 73% | 32 MiB |
+
+One process does **not** hold 1,200 streams at the promised rate: the answers slow down and fewer than 1,200 are open together. **A profile that holds 1,200 streams runs five replicas of the mock**, each taking about a quarter of a core of work per 100 streams with room to spare.
 
 ## `loadgen seed`
 
