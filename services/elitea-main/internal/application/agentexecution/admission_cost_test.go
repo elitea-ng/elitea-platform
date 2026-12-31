@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"math/rand"
 	"strings"
 	"testing"
@@ -214,6 +216,9 @@ func TestStartAtAFullCapabilityAnswersAfterResolutionAndBeforeHeavyState(t *test
 // context) are the part the gate skips; the stubs make them cheap, so the real
 // saving is larger than the figure.
 func BenchmarkStartAtAFullLimit(b *testing.B) {
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	b.Cleanup(func() { slog.SetDefault(previous) })
 	full := &executionapp.AdmissionCapacityError{CapabilityID: "agent.execute.application.v1", MaxOutstanding: 10}
 	for _, mode := range []struct {
 		name string
