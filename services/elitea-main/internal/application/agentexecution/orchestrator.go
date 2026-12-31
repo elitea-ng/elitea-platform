@@ -363,6 +363,24 @@ type OrchestratorCapabilityBackend interface {
 // OrchestratorCapabilityService validates inputs and delegates to the backend.
 type OrchestratorCapabilityService struct {
 	backend OrchestratorCapabilityBackend
+	// discovery is optional (WithDiscovery): a project that switched
+	// Auto-discovery off, or an installation that forbids it, finds nothing and
+	// starts nothing, whatever a running turn asks (ADR-0080).
+	discovery DiscoveryGate
+}
+
+// WithDiscovery attaches the gate of Auto-discovery. Without it the service
+// behaves as before the epic.
+func (s *OrchestratorCapabilityService) WithDiscovery(gate DiscoveryGate) *OrchestratorCapabilityService {
+	if s != nil {
+		s.discovery = gate
+	}
+	return s
+}
+
+// discoveryOff is true for a project whose Auto-discovery is switched off.
+func (s *OrchestratorCapabilityService) discoveryOff(ctx context.Context, projectID objectids.ProjectID) bool {
+	return s.discovery != nil && s.discovery.Off(ctx, projectID)
 }
 
 // NewOrchestratorCapabilityService creates a capability discovery/launch service.
@@ -383,6 +401,9 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	}
 	if !req.ProjectID.Valid() || !req.ActorUserID.Valid() {
 		return SearchCapabilitiesOutcome{}, ErrCapabilityNotFound
+	}
+	if s.discoveryOff(ctx, req.ProjectID) {
+		return SearchCapabilitiesOutcome{}, nil
 	}
 	limit := req.Limit
 	if limit <= 0 || limit > MaxSearchCapabilitiesLimit {
@@ -429,6 +450,9 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 		!validCapabilityKind(req.Kind) || req.Kind == "skill" {
 		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
 	}
+	if s.discoveryOff(ctx, req.ProjectID) {
+		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
+	}
 	out, err := s.backend.DescribeCapability(ctx, req)
 	if err != nil {
 		return DescribeCapabilityOutcome{}, err
@@ -455,6 +479,9 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
 	}
 	if req.Kind != "agent" && req.Kind != "pipeline" {
+		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
+	}
+	if s.discoveryOff(ctx, req.ProjectID) {
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
 	}
 	if strings.TrimSpace(req.ParentExecutionID) == "" {

@@ -100,6 +100,7 @@ import (
 	v2predict "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	v2projectauditexport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectauditexport"
 	v2projectbackups "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectbackups"
+	v2projectchatdiscovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectchatdiscovery"
 	v2projectcloudexecutor "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectcloudexecutor"
 	v2projectinfo "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -127,6 +128,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webedge"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/artifactbootstrap"
+	chatdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/chatdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationactivity"
@@ -6774,6 +6776,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// (internal/api/v2/configurations/project_settings_access.go),
 				// so there is no personal-project exception here.
 				projectCloudExecutor := newProjectCloudExecutorHandler(cfg.Pool)
+				// The project's own Auto-discovery switch (ADR-0080): read by
+				// any member, written by the project admin.
+				projectChatDiscovery := newProjectChatDiscoveryHandler(cfg.Pool)
 				// The project admin's kill switch (ADR-0041 decision 1):
 				// one agent of the project, or the whole project. Resolved
 				// in the project, so the project admin's safety.suspend
@@ -6812,6 +6817,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
 					Put(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Put)
+				r.With(requireProjectContextView).Get(v2projectchatdiscovery.ProjectPath, projectChatDiscovery.Get)
+				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
+					Put(v2projectchatdiscovery.ProjectPath, projectChatDiscovery.Put)
 				r.With(requireProjectContextView).
 					Get("/project_info/prompt_lib/{projectID}/project-info", coreHandler.ProjectInfo)
 				r.With(requireProjectSettingsEdit).
@@ -7865,6 +7873,19 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 		return v2projectcloudexecutor.NewHandler(nil)
 	}
 	return v2projectcloudexecutor.NewHandler(service)
+}
+
+// newProjectChatDiscoveryHandler serves a project's Auto-discovery switch over
+// the project switch repository. Without a database every call answers 503.
+func newProjectChatDiscoveryHandler(pool *pgxpool.Pool) *v2projectchatdiscovery.Handler {
+	if pool == nil {
+		return v2projectchatdiscovery.NewHandler(nil)
+	}
+	repo, err := dbrepos.NewChatDiscoverySwitchRepository(pool)
+	if err != nil {
+		return v2projectchatdiscovery.NewHandler(nil)
+	}
+	return v2projectchatdiscovery.NewHandler(chatdiscoveryapp.NewGate(nil).WithProjects(repo))
 }
 
 // newSecurityContentHandler serves a project's excerpt switch over the

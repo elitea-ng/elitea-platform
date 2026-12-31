@@ -1234,6 +1234,17 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if codeSources != nil {
 			agentStart.WithOriginalSourceDefinitions(codeSources)
 		}
+		// Auto-discovery in chats (ADR-0080): the installation's setting and
+		// its release guard, and the project's own switch. One gate serves the
+		// start of a turn and the capability tools of a running one.
+		chatDiscoverySwitch, discoverySwitchErr := repos.NewChatDiscoverySwitchRepository(dependencies.AdmissionPool)
+		if discoverySwitchErr != nil {
+			return nil, fmt.Errorf("construct chat discovery switch repository: %w", discoverySwitchErr)
+		}
+		discoveryGate := chatdiscoveryapp.NewGate(
+			platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
+				return platformconfig.LoadChatDiscoverySettings(ctx, dependencies.AdmissionPool)
+			}, platformconfig.ChatDiscoverySettingsTTL)).WithProjects(chatDiscoverySwitch)
 		orchestratorCapRepo, orchCapErr := repos.NewOrchestratorCapabilitiesRepository(dependencies.AdmissionPool)
 		if orchCapErr != nil {
 			return nil, fmt.Errorf("construct orchestrator capabilities repository: %w", orchCapErr)
@@ -1246,6 +1257,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if orchCapErr != nil {
 			return nil, fmt.Errorf("construct orchestrator capability service: %w", orchCapErr)
 		}
+		orchestratorCapabilities.WithDiscovery(discoveryGate)
 		var dbCredsErr error
 		dbActionCreds, dbCredsErr = repos.NewDBActionCredentials(
 			dependencies.AdmissionPool,
@@ -1344,12 +1356,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct agent floor repository: %w", floorErr)
 		}
 		agentStart = agentStart.WithFloor(agentFloors)
-		// Auto-discovery in chats (ADR-0080): the installation's setting and
-		// its release guard.
-		agentStart = agentStart.WithDiscovery(chatdiscoveryapp.NewGate(
-			platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ChatDiscoverySettings, error) {
-				return platformconfig.LoadChatDiscoverySettings(ctx, dependencies.AdmissionPool)
-			}, platformconfig.ChatDiscoverySettingsTTL)))
+		agentStart = agentStart.WithDiscovery(discoveryGate)
 		if floorHook, floorErr = agentexecutionapp.NewFloorSettleHook(agentFloors, agentStart,
 			repos.NewRunChainsRepository(dependencies.AdmissionPool), dependencies.Logger); floorErr != nil {
 			return nil, fmt.Errorf("construct floor settle hook: %w", floorErr)

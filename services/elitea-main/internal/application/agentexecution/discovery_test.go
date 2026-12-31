@@ -14,15 +14,20 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
 
-// discoveryGateStub is the installation's setting as the start service reads
-// it.
+// discoveryGateStub is the installation's setting and the project's switch as
+// the start service reads them. `forbidden` is the installation's emergency
+// switch and `projectOff` the project administrator's; either turns
+// Auto-discovery off.
 type discoveryGateStub struct {
-	mode      chatdiscovery.Mode
-	forbidden bool
+	mode       chatdiscovery.Mode
+	forbidden  bool
+	projectOff bool
 }
 
 func (stub discoveryGateStub) DiscoveryMode(context.Context) chatdiscovery.Mode { return stub.mode }
-func (stub discoveryGateStub) Forbidden(context.Context) bool                   { return stub.forbidden }
+func (stub discoveryGateStub) Off(context.Context, objectids.ProjectID) bool {
+	return stub.forbidden || stub.projectOff
+}
 
 func discoveryStartService(t *testing.T, gate DiscoveryGate) (*CurrentApplicationStartService, *currentApplicationAdmissionStub) {
 	t.Helper()
@@ -179,6 +184,103 @@ func TestContinuationsNeverCarryTheOrchestratorThroughTheFloor(t *testing.T) {
 			if !errors.Is(err, ErrAgentTargetRequired) || len(admissions.requests) != 0 {
 				t.Errorf("%s in %s: err=%v admissions=%d, want the start refused for want of a target", name, mode, err, len(admissions.requests))
 			}
+		}
+	}
+}
+
+// The project switch works in every mode, like the installation's: a project
+// that switched Auto-discovery off gets a plain model chat in legacy,
+// governed and governed_toolkits, whatever the request field (a stale client
+// that still sends enabled, or the route's default for a missing field) says.
+func TestProjectSwitchedOffAnswersAPlainChatInEveryMode(t *testing.T) {
+	for _, mode := range chatdiscovery.Modes {
+		for _, projectOff := range []bool{false, true} {
+			service, admissions := discoveryStartService(t, discoveryGateStub{mode: mode, projectOff: projectOff})
+			req := leadAdhocRequest()
+			req.OrchestratorEnabled = true
+			if _, err := service.StartCurrentAdhoc(context.Background(), req); err != nil {
+				t.Fatalf("%s projectOff=%v: %v", mode, projectOff, err)
+			}
+			got := admissions.requests[0].Input.GetOrchestratorConfig()
+			if projectOff && got != nil {
+				t.Errorf("%s: a switched-off project got an orchestrator config", mode)
+			}
+			if !projectOff && !got.GetEnabled() {
+				t.Errorf("%s: a project that switched nothing off lost discovery", mode)
+			}
+		}
+	}
+}
+
+// In a conversation of several agents under the floor policy `orchestrator`, a
+// project that switched Auto-discovery off answers as a plain model chat, the
+// same explicit-disable path a client's own "off" takes.
+func TestProjectSwitchedOffAnswersAPlainChatUnderTheOrchestratorFloor(t *testing.T) {
+	service, admissions := discoveryStartService(t, discoveryGateStub{mode: chatdiscovery.ModeLegacy, projectOff: true})
+	floor := twoAgentFloor()
+	floor.floor.Settings = turntaking.Settings{Policy: turntaking.PolicyOrchestrator}
+	service.WithFloor(floor)
+	if _, err := service.StartCurrentAdhoc(context.Background(), leadAdhocRequest()); err != nil {
+		t.Fatal(err)
+	}
+	if admissions.requests[0].Input.GetOrchestratorConfig() != nil {
+		t.Fatal("the Orchestrator answered in a project that switched it off")
+	}
+}
+
+// countingGate counts the reads of the project switch. A plain model chat
+// asks for no discovery, so it pays no read.
+type countingGate struct{ reads int }
+
+func (g *countingGate) DiscoveryMode(context.Context) chatdiscovery.Mode {
+	return chatdiscovery.ModeLegacy
+}
+func (g *countingGate) Off(context.Context, objectids.ProjectID) bool {
+	g.reads++
+	return true
+}
+
+func TestAPlainModelChatDoesNotReadTheProjectSwitch(t *testing.T) {
+	gate := &countingGate{}
+	service, admissions := discoveryStartService(t, gate)
+	req := leadAdhocRequest()
+	req.OrchestratorExplicitlyDisabled = true
+	if _, err := service.StartCurrentAdhoc(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if gate.reads != 0 || len(admissions.requests) != 1 {
+		t.Fatalf("reads=%d admissions=%d, want a plain chat with no read", gate.reads, len(admissions.requests))
+	}
+}
+
+// What a running turn asks of the capability service after the project
+// switched Auto-discovery off: nothing is found, described or launched.
+func TestSwitchedOffProjectFindsAndLaunchesNothing(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		backend := &orchestratorBackendStub{
+			describeOut: DescribeCapabilityOutcome{ID: objectids.ObjectIDFromTestNumber(5), Kind: "agent", Name: "A", Trust: "untrusted", SpecJSON: []byte(`{}`)},
+			admitOut:    AdmitDelegatedLaunchOutcome{Admitted: true, ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Kind: "agent"},
+		}
+		svc, err := NewOrchestratorCapabilityService(backend)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc.WithDiscovery(discoveryGateStub{mode: chatdiscovery.ModeLegacy, projectOff: off})
+		project, actor := objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)
+		_, describeErr := svc.DescribeCapability(context.Background(), DescribeCapabilityRequest{
+			ProjectID: project, ActorUserID: actor, Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5),
+		})
+		launch, launchErr := svc.AdmitDelegatedLaunch(context.Background(), AdmitDelegatedLaunchRequest{
+			ProjectID: project, ActorUserID: actor, ParentExecutionID: "exec-1", Kind: "agent", ID: objectids.ObjectIDFromTestNumber(5),
+		})
+		if off {
+			if !errors.Is(describeErr, ErrCapabilityNotFound) || !errors.Is(launchErr, ErrCapabilityNotFound) || launch.Admitted || backend.admitCalls != 0 {
+				t.Errorf("switched off: describe=%v launch=%v admitted=%v calls=%d, want nothing found or launched", describeErr, launchErr, launch.Admitted, backend.admitCalls)
+			}
+			continue
+		}
+		if describeErr != nil || launchErr != nil || !launch.Admitted {
+			t.Errorf("switched on: describe=%v launch=%v admitted=%v, want both to work", describeErr, launchErr, launch.Admitted)
 		}
 	}
 }
