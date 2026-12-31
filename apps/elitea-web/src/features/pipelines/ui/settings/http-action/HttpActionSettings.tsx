@@ -95,7 +95,7 @@ function ResponseContractFields({
 
   return (
     <Stack spacing={1.5}>
-      <Typography variant="labelSmall" color="text.secondary">
+      <Typography variant="labelSmall">
         {t('pipelines.httpAction.responseContract', 'Response contract')}
       </Typography>
       <SingleSelect

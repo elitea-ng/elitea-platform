@@ -30,7 +30,7 @@ export interface NodeNameFieldProps {
 const rootSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
+  gap: 0.5,
   width: '100%',
 };
 

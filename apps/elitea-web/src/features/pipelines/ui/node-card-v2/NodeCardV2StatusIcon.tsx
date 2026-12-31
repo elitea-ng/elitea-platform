@@ -29,15 +29,15 @@ const rootSx: SxProps<Theme> = {
 const tooltipLineSx: SxProps<Theme> = { display: 'block' };
 
 const spinnerSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.primary.main,
+  color: theme.vars.palette.role.primaryText,
 });
 
 const errorIconSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.error.main,
+  color: theme.vars.palette.role.danger,
 });
 
 const warningIconSx: SxProps<Theme> = (theme) => ({
-  color: theme.vars.palette.warning.main,
+  color: theme.vars.palette.role.warning,
 });
 
 function normalizeTestIdStatus(status: NonNullable<NodeCardV2Status>): string {

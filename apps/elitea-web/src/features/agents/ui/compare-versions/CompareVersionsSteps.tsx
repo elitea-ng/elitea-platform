@@ -44,7 +44,6 @@ function ComparisonRow(props: {
       {noDiff && (
         <Typography
           variant="bodySmall"
-          color="text.secondary"
           sx={noDiffSx}
         >
           {t('features.agents.compareVersions.noDiff', 'No differences in this section.')}
@@ -54,7 +53,6 @@ function ComparisonRow(props: {
         <Box sx={paneSx}>
           <Typography
             variant="labelSmall"
-            color="text.secondary"
           >
             {leftVersionName}
           </Typography>
@@ -63,7 +61,6 @@ function ComparisonRow(props: {
         <Box sx={paneSx}>
           <Typography
             variant="labelSmall"
-            color="text.secondary"
           >
             {rightVersionName}
           </Typography>
@@ -201,7 +198,6 @@ function DependencyCell(props: { name: string | undefined; entityType: string | 
       <Typography variant="bodyMedium">{name}</Typography>
       <Typography
         variant="bodySmall"
-        color="text.secondary"
       >
         {dependencyKindLabel(entityType)}
       </Typography>
@@ -235,7 +231,6 @@ export function CompareToolsSkillsStep({ leftVersionName, rightVersionName, left
       <Box sx={stepSx}>
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
         >
           {t('features.agents.compareVersions.noTools', 'No tools, agents, pipelines or skills attached')}
         </Typography>
@@ -281,29 +276,30 @@ export function CompareToolsSkillsStep({ leftVersionName, rightVersionName, left
   );
 }
 
-const stepSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.5rem' };
-const rowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const stepSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 3 };
+const rowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
 const noDiffSx: SxProps<Theme> = { fontStyle: 'italic' };
-const columnsSx: SxProps<Theme> = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' };
-const startersSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const columnsSx: SxProps<Theme> = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 };
+const startersSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
 const paneSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  padding: '0.5rem 1rem',
+  gap: 1,
+  py: 1,
+  px: 2,
   minWidth: 0,
   overflowWrap: 'anywhere',
   borderRadius: theme.vars.shape.radiusMd,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 const cardSx: SxProps<Theme> = (theme) => ({
-  padding: '0.5rem',
+  padding: 1,
   borderRadius: theme.vars.shape.radiusSm,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 const uniqueCardSx: SxProps<Theme> = (theme) => ({
-  padding: '0.5rem',
+  padding: 1,
   borderRadius: theme.vars.shape.radiusSm,
-  border: `0.0625rem solid ${theme.vars.palette.warning.main}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.warning}`,
 });
 const emptySlotSx: SxProps<Theme> = { minHeight: '3rem' };

@@ -292,7 +292,7 @@ export function IndexesContainer(props: IndexesContainerProps): ReactNode {
   }, [currentIndex, deleteIndexItemMutation, projectId, toolkitId, onError]);
 
   return (
-    <Box sx={{ display: 'flex', flexGrow: 1, height: '100%', paddingLeft: '1.5rem', paddingRight: '1.5rem' }}>
+    <Box sx={{ display: 'flex', flexGrow: 1, height: '100%', paddingLeft: 3, paddingRight: 3 }}>
       <IndexesList
         handleAddIndex={() => handleSelectIndex({ id: NEW_INDEX_ID, metadata: { collection: 'New Index', state: '' } })}
         indexesList={indexesWithStub}

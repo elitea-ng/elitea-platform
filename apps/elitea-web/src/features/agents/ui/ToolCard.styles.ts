@@ -38,7 +38,7 @@ export const cardContainerSx = (showActions: boolean, showVariables: boolean, is
   backgroundColor: showActions || showVariables ? theme.vars.palette.background.userInputBackground : 'transparent',
   border: `0.0625rem solid ${theme.vars.palette.border.table}`,
   '&:hover': {
-    border: showActions || showVariables ? `0.0625rem solid ${theme.vars.palette.border.table}` : `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    border: showActions || showVariables ? `0.0625rem solid ${theme.vars.palette.border.table}` : `0.0625rem solid ${theme.vars.palette.role.border}`,
   },
   boxSizing: 'border-box',
   ...(isDuplicate && {
@@ -61,7 +61,7 @@ export const cardHeaderSx = (showActions: boolean, showVariables: boolean, hasVa
   padding: '0.5rem 1rem',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '1rem',
+  gap: 2,
   backgroundColor: showActions || showVariables ? 'transparent' : theme.vars.palette.background.userInputBackground,
   '&:hover': {
     backgroundColor: showActions || showVariables ? 'transparent' : theme.vars.palette.background.toolCard.hover,
@@ -88,10 +88,10 @@ export const contentBoxSx = (isAgentOrPipeline: boolean): SxProps<Theme> => ({
   minWidth: 0,
   height: isAgentOrPipeline ? 'auto' : '2.75rem',
   minHeight: '2.75rem',
-  gap: isAgentOrPipeline ? '0.125rem' : '0rem',
+  gap: isAgentOrPipeline ? '0.125rem' : 0,
 });
 
-export const titleRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 };
+export const titleRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 };
 export const toolkitNameSx: SxProps<Theme> = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
 
 export const attachmentButtonSx: SxProps<Theme> = (theme: Theme) => ({
@@ -99,14 +99,14 @@ export const attachmentButtonSx: SxProps<Theme> = (theme: Theme) => ({
   width: '1.25rem',
   height: '1.25rem',
   borderRadius: theme.vars.shape.radiusPill,
-  padding: '0rem',
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  padding: 0,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   '&:disabled': { color: theme.vars.palette.text.metrics },
 });
 
 export const attachIconSx: SxProps<Theme> = { width: '0.75rem', height: '0.75rem' };
 
-export const buttonsContainerSx: SxProps<Theme> = { alignSelf: 'center', marginTop: '0rem', display: 'flex', gap: '0.25rem', alignItems: 'center', flexShrink: 0 };
+export const buttonsContainerSx: SxProps<Theme> = { alignSelf: 'center', marginTop: 0, display: 'flex', gap: 0.5, alignItems: 'center', flexShrink: 0 };
 
 /**
  * `agents-tool-card-action` class name is what `cardHeaderSx`'s
@@ -144,20 +144,20 @@ export const actionIconSx: SxProps<Theme> = { width: '1rem', height: '1rem' };
 export const statusIconBoxSx = (online: boolean): SxProps<Theme> => (theme: Theme) => ({
   display: 'flex',
   alignItems: 'center',
-  marginLeft: '0.25rem',
+  marginLeft: 0.5,
   color: online ? theme.vars.palette.icon.fill.default : theme.vars.palette.icon.fill.attention,
 });
 
 export const variablesToggleSx: SxProps<Theme> = (theme: Theme) => ({
-  marginTop: '0rem',
-  marginBottom: '0rem',
+  marginTop: 0,
+  marginBottom: 0,
   display: 'flex',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
   minWidth: 0,
   cursor: 'pointer',
-  color: theme.vars.palette.text.primary,
-  '&:hover': { color: theme.vars.palette.primary.main },
+  color: theme.vars.palette.role.textMuted,
+  '&:hover': { color: theme.vars.palette.role.primaryText },
 });
 
 export const variablesToggleLabelSx: SxProps<Theme> = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };

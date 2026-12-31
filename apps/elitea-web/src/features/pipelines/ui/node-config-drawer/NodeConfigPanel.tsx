@@ -69,15 +69,16 @@ const rootSx: SxProps<Theme> = (theme) => ({
   height: '100%',
   boxSizing: 'border-box',
   backgroundColor: theme.vars.palette.background.paper,
-  borderLeft: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderLeft: `0.0625rem solid ${theme.vars.palette.role.border}`,
   overflow: 'hidden',
 });
 
 const bodySx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '1rem',
-  padding: '1rem 1.5rem',
+  gap: 2,
+  py: 2,
+  px: 3,
   flex: 1,
   minHeight: 0,
   overflowY: 'auto',

@@ -34,7 +34,7 @@ export interface LabelWithTooltipProps {
 const containerSx: SxProps<Theme> = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
   zIndex: 999,
 };
 

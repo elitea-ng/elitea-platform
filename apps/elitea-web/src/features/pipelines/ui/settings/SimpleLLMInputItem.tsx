@@ -217,7 +217,7 @@ export interface SimpleLLMInputItemProps {
 }
 
 const containerSx: SxProps<Theme> = {};
-const headingRowSx: SxProps<Theme> = { display: 'inline-flex', alignItems: 'center', gap: '0.25rem' };
+const headingRowSx: SxProps<Theme> = { display: 'inline-flex', alignItems: 'center', gap: 0.5 };
 /*
  * Type and Value are two identically-built standard fields (label above, underline below), so
  * they need no vertical nudge: the old `translateY(0.89rem)` on Type (and on a non-string Value)
@@ -227,11 +227,11 @@ const headingRowSx: SxProps<Theme> = { display: 'inline-flex', alignItems: 'cent
  * labels meet instead.
  */
 function fieldRowSx(isMultiline: boolean): SxProps<Theme> {
-  return { display: 'flex', gap: '0.75rem', alignItems: isMultiline ? 'flex-start' : 'flex-end', minHeight: '3.79rem' };
+  return { display: 'flex', gap: 1.5, alignItems: isMultiline ? 'flex-start' : 'flex-end', minHeight: '3.79rem' };
 }
 const typeSelectWrapperSx: SxProps<Theme> = { width: '7.25rem' };
 // `minWidth: 0`: the select's stock 10rem minimum is wider than the 7.25rem Type column, so its underline ran on under the Value field.
-const selectSx: SxProps<Theme> = { marginBottom: '0rem', minWidth: 0 };
+const selectSx: SxProps<Theme> = { marginBottom: 0, minWidth: 0 };
 
 const valueWrapperSx: SxProps<Theme> = { flex: 1 };
 

@@ -18,7 +18,7 @@ export function DraftStreamPreview({ text }: { readonly text: string }): ReactNo
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, paddingY: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <CircularProgress size={18} />
-        <Typography variant="bodyMedium" color="text.secondary">
+        <Typography variant="bodyMedium">
           {t('features.agents.generateAgentModal.generating', 'Generating agent draft...')}
         </Typography>
       </Box>
@@ -28,7 +28,7 @@ export function DraftStreamPreview({ text }: { readonly text: string }): ReactNo
           variant="bodySmall"
           data-testid="agent-draft-stream"
           aria-live="polite"
-          sx={{ margin: 0, maxHeight: '16rem', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'text.secondary' }}
+          sx={{ margin: 0, maxHeight: '16rem', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'role.text' }}
         >
           {shown}
         </Typography>

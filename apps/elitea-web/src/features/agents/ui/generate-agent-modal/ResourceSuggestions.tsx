@@ -50,8 +50,8 @@ export function ResourceSuggestions({
   );
 }
 
-const containerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', paddingTop: '0.5rem' };
+const containerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 1 };
 
-const titleSx: SxProps<Theme> = { color: 'text.primary' };
+const titleSx: SxProps<Theme> = { color: 'role.textMuted' };
 
-const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const listSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };

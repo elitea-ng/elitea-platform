@@ -96,7 +96,7 @@ function ResultContractFields({ mode, result, disabled, onChange }: ResultContra
 
   return (
     <Stack spacing={1.5}>
-      <Typography variant="labelSmall" color="text.secondary">
+      <Typography variant="labelSmall">
         {t('pipelines.dbAction.resultContract', 'Result contract')}
       </Typography>
       <SingleSelect

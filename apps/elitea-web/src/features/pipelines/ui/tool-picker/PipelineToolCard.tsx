@@ -77,7 +77,7 @@ const toolsToggleSx: SxProps<Theme> = (theme: Theme) => ({
   alignSelf: 'flex-start',
   gap: theme.spacing(0.5),
   cursor: 'pointer',
-  color: theme.vars.palette.text.primary,
+  color: theme.vars.palette.role.textMuted,
   outline: 'none',
   '&:hover, &:focus-visible': {
     color: theme.vars.palette.text.createButton,
@@ -111,7 +111,7 @@ const toolsListSx: SxProps<Theme> = (theme: Theme) => ({
   gap: theme.spacing(0.75),
   paddingBlock: theme.spacing(1),
   paddingInline: theme.spacing(2),
-  borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderTop: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 const toolChipSx: SxProps<Theme> = (theme: Theme) => ({
@@ -133,7 +133,7 @@ function buildRootSx(showTools: boolean): SxProps<Theme> {
       ? {}
       : {
           '&:hover': {
-            borderColor: theme.vars.palette.border.lines,
+            borderColor: theme.vars.palette.role.border,
             backgroundColor: theme.vars.palette.background.toolCard.hover,
           },
         }),
@@ -198,7 +198,7 @@ function PipelineToolCardSubtitle({
   }
   if (tool.description) {
     return (
-      <Typography variant="bodySmall" color="text.primary" noWrap>
+      <Typography variant="bodySmall" noWrap>
         {tool.description}
       </Typography>
     );

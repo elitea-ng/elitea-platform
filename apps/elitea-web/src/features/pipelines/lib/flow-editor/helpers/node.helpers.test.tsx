@@ -25,7 +25,7 @@ describe('getNodeColor', () => {
     expect(getNodeColor('some_unrecognised_type', theme)).toBe(theme.vars.palette.nodeColors.custom);
   });
 
-  it('falls back to the neutral text-secondary token when there is no theme at all', () => {
+  it('gives an empty colour when there is no theme at all', () => {
     expect(getNodeColor('tool', undefined)).toBe('');
   });
 });

@@ -394,6 +394,6 @@ const llmModelContainerSx: SxProps<Theme> = {
 };
 
 const toolSelectContainerSx: SxProps<Theme> = {
-  marginTop: '0.5rem',
-  paddingRight: '0.5rem',
+  marginTop: 1,
+  paddingRight: 1,
 };

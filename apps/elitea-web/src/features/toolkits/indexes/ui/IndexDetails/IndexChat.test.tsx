@@ -182,7 +182,7 @@ describe('IndexChat', () => {
       }
     }
     expect(cssText).toMatch(/border-radius:\s*var\(--el-shape-radiusLg/);
-    expect(cssText).toMatch(/border:\s*1px solid var\(--el-palette-border-lines/);
+    expect(cssText).toMatch(/border:\s*1px solid var\(--el-palette-role-border/);
     expect(cssText).toMatch(/background:\s*var\(--el-palette-background-eliteaDefault/);
     expect(cssText).toMatch(/box-sizing:\s*border-box/);
   });

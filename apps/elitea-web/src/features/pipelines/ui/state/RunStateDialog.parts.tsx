@@ -232,7 +232,6 @@ export function StateValueModal({ open, onClose, label, value }: StateValueModal
     >
       <DialogTitle
         variant="headingMedium"
-        color="text.secondary"
         sx={stateValueModalTitleSx}
       >
         <Box sx={stateValueModalTitleRowSx}>
@@ -254,7 +253,7 @@ export function StateValueModal({ open, onClose, label, value }: StateValueModal
 const stateValueModalPaperSx: SxProps<Theme> = (theme: Theme) => ({
   background: theme.vars.palette.background.tabPanel,
   borderRadius: theme.vars.shape.radiusLg,
-  border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `.0625rem solid ${theme.vars.palette.role.border}`,
   boxShadow: theme.vars.palette.boxShadow.default,
   margin: 0,
   maxWidth: '90vw',
@@ -278,7 +277,7 @@ const stateValueModalContentSx: SxProps<Theme> = (theme: Theme) => ({
   width: '80vw',
   maxWidth: '56.25rem',
   height: 'calc(100vh - 13.75rem)',
-  borderTop: `.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderTop: `.0625rem solid ${theme.vars.palette.role.border}`,
   background: theme.vars.palette.background.showContextDialog,
   overflowY: 'auto',
   display: 'flex',

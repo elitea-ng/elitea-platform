@@ -87,7 +87,9 @@ export function AgentVariables({ variables, onChangeVariable }: AgentVariablesPr
 }
 
 const containerSx: SxProps<Theme> = (theme: Theme) => ({
-  padding: '0rem 0.5rem 0.5rem 0.5rem',
+  pt: 0,
+  px: 1,
+  pb: 1,
   // Top corners are deliberately left unset (CSS default 0) — this panel
   // sits directly below `ToolCard`'s squared-off-while-expanded header
   // (`ToolCard.styles.ts`'s `cardHeaderSx`), only the bottom corners round
@@ -95,13 +97,14 @@ const containerSx: SxProps<Theme> = (theme: Theme) => ({
   borderBottomLeftRadius: theme.vars.shape.radiusMd,
   borderBottomRightRadius: theme.vars.shape.radiusMd,
   border: 'none',
-  borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  borderTop: `0.0625rem solid ${theme.vars.palette.role.border}`,
 });
 
 const variablesWrapperSx: SxProps<Theme> = {
-  padding: '0.75rem 1rem',
+  py: 1.5,
+  px: 2,
 };
 
 const variableRowSx: SxProps<Theme> = {
-  marginBottom: '0.5rem',
+  marginBottom: 1,
 };

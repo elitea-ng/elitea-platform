@@ -141,7 +141,6 @@ export function EditInstructionsWithAiModal(props: EditInstructionsWithAiModalPr
         <CircularProgress size={24} />
         <Typography
           variant="bodySmall"
-          color="text.secondary"
         >
           {t('features.agents.aiEdit.generating', 'Generating a draft…')}
         </Typography>
@@ -233,7 +232,7 @@ const loadingSx: SxProps<Theme> = {
   flexDirection: 'column',
   alignItems: 'center',
   justifyContent: 'center',
-  gap: '0.75rem',
+  gap: 1.5,
   minHeight: '12rem',
 };
-const promptSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '30rem' };
+const promptSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: '30rem' };

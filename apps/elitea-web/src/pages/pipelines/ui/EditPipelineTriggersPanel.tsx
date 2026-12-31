@@ -14,7 +14,7 @@ import { usePipelineTriggerSettings } from '../lib/usePipelineTriggerSettings';
 import { EditPipelineScheduleCard } from './EditPipelineScheduleCard';
 import type { VersionId } from '@elitea/client-core/ids';
 
-const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.5rem' };
+const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 3 };
 
 export interface EditPipelineTriggersPanelProps {
   readonly projectId: string | undefined;

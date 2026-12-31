@@ -112,10 +112,10 @@ export interface IndexScheduleModalProps {
 }
 
 const contentWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.75rem' };
-const cronWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '0.5rem' };
-const descriptionContainerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '0.25rem', gap: '0.25rem' };
+const cronWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 1 };
+const descriptionContainerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: 0.5, gap: 0.5 };
 /** `fontSize` is not repeated here (R-T11): `variant="bodySmall"` at the call site already renders at 0.75rem — see `shared/brand/typography.ts`'s `-1` step. */
-const cronDescriptionSx: SxProps<Theme> = { color: 'text.secondary', textAlign: 'center' };
+const cronDescriptionSx: SxProps<Theme> = { color: 'role.text', textAlign: 'center' };
 
 export function IndexScheduleModal(props: IndexScheduleModalProps): ReactNode {
   const {
@@ -178,7 +178,7 @@ export function IndexScheduleModal(props: IndexScheduleModalProps): ReactNode {
                 valid, error text only) for the same reason. */}
             <Typography
               variant="headingSmall"
-              color={cronState.isValid ? 'text.secondary' : 'error'}
+              color={cronState.isValid ? undefined : 'error'}
             >
               {cronState.isValid ? '' : cronState.message}
             </Typography>

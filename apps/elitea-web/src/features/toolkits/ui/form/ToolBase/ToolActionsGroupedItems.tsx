@@ -42,15 +42,15 @@ export interface ToolActionsGroupedItemsProps {
   readonly disabled: boolean | undefined;
 }
 
-const searchSx: SxProps<Theme> = { marginTop: '0.5rem', maxWidth: '22rem' };
-const sectionSx: SxProps<Theme> = { marginTop: '1rem' };
-const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' };
-const chipsSx: SxProps<Theme> = { marginTop: '0.5rem', gap: '1rem', flexWrap: 'wrap' };
+const searchSx: SxProps<Theme> = { marginTop: 1, maxWidth: '22rem' };
+const sectionSx: SxProps<Theme> = { marginTop: 2 };
+const headerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' };
+const chipsSx: SxProps<Theme> = { marginTop: 1, gap: 2, flexWrap: 'wrap' };
 const badgeSx = (theme: Theme) => ({
   padding: '0.125rem 0.5rem',
   borderRadius: theme.vars.shape.radiusPill ?? 9999,
   backgroundColor: theme.vars.palette.background.secondary,
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
 });
 
 function GroupHeader(props: { readonly section: ToolGroupSection; readonly onToggle: () => void; readonly disabled: boolean | undefined }): ReactNode {
@@ -91,7 +91,6 @@ function GroupHeader(props: { readonly section: ToolGroupSection; readonly onTog
       )}
       <Typography
         variant="labelSmall"
-        color="text.secondary"
         data-testid={`tool-group-count-${section.id.replaceAll('_', '-')}`}
       >
         {`${section.selectedCount} / ${section.totalCount}`}
@@ -117,7 +116,6 @@ export function ToolActionsGroupedItems(props: ToolActionsGroupedItemsProps): Re
         // normal state of a search box (ELITEA-2695 step 10).
         <Typography
           variant="bodySmall"
-          color="text.secondary"
           sx={sectionSx}
           data-testid="tool-group-no-matches"
         >

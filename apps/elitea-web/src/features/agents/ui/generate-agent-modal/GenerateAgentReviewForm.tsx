@@ -298,20 +298,20 @@ export function GenerateAgentReviewForm({ draft, onChange, onValidationChange, s
   );
 }
 
-const containerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem' };
-const fieldSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
-const labelSx: SxProps<Theme> = { color: 'text.primary' };
-const sectionLabelSx: SxProps<Theme> = { color: 'text.primary' };
-const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '0.5rem' };
-const startersListSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
+const containerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2 };
+const fieldSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1 };
+const labelSx: SxProps<Theme> = { color: 'role.textMuted' };
+const sectionLabelSx: SxProps<Theme> = { color: 'role.textMuted' };
+const sectionSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5, paddingTop: 1 };
+const startersListSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 1.5 };
 const starterRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'flex-start', gap: '0.625rem' };
 const removeBtnSx: SxProps<Theme> = (theme: Theme) => ({
   backgroundColor: theme.vars.palette.background.userInputBackgroundActive,
   borderRadius: theme.vars.shape.radiusLg,
   padding: '0.375rem',
-  marginTop: '0.25rem',
+  marginTop: 0.5,
 });
 const removeIconSx: SxProps<Theme> = (theme: Theme) => ({ fontSize: theme.typography.headingMedium.fontSize });
 const addStarterRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.625rem' };
 const addStarterWrapperSx: SxProps<Theme> = { display: 'inline-flex' };
-const addedCountSx: SxProps<Theme> = { color: 'text.primary' };
+const addedCountSx: SxProps<Theme> = { color: 'role.textMuted' };

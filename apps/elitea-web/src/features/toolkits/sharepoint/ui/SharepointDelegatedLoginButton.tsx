@@ -125,6 +125,6 @@ export function SharepointDelegatedLoginButton({
 }
 
 const loginTextSx: SxProps<Theme> = {
-  color: 'primary.main',
-  '&:hover': { color: 'primary.dark' },
+  color: 'role.primaryText',
+  '&:hover': { color: 'role.primaryText', textDecoration: 'underline' },
 };

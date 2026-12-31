@@ -48,7 +48,7 @@ export interface NodeCardProps {
 const panelBodySx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.75rem',
+  gap: 1.5,
   width: '100%',
 };
 

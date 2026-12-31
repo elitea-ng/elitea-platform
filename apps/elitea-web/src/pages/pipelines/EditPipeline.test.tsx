@@ -10,6 +10,7 @@ import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.m
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { PageChromeProvider, useShellCrumbs } from '@/shared/ui/page-chrome';
 import { server } from '@/test/setup';
 import { NavBlockerDialog, useNavBlockerStore } from '@/widgets/app-shell';
@@ -232,6 +233,16 @@ describe('EditPipeline', () => {
 
     await waitFor(() => expect(usePipelineYamlStore.getState().yamlCode).toBe(graphYaml));
     expect(usePipelineYamlStore.getState().layoutVersion).toBe('1.0');
+  });
+
+  it('the controls of the toolbar stand one and a half steps of the scale apart (ADR-0062 stage 4)', async () => {
+    server.use(getGetApplicationMockHandler(detail()));
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
+
+    let row: Element | null = await screen.findByRole('button', { name: 'Save As Version' });
+    // The toolbar is the first box above the version bar that wraps its controls.
+    while (row !== null && getComputedStyle(row).flexWrap !== 'wrap') row = row.parentElement;
+    expect(getComputedStyle(row as Element).gap).toBe(spacingStep(1.5));
   });
 
   /*

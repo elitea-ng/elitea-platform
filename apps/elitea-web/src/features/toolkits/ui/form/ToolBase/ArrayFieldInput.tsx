@@ -115,5 +115,5 @@ export function ArrayFieldInput({
 }
 
 function helperTextSx(theme: Theme) {
-  return { marginTop: '0.25rem', color: theme.vars.palette.text.primary };
+  return { marginTop: 0.5, color: theme.vars.palette.role.textMuted };
 }
