@@ -162,6 +162,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/encstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
@@ -745,6 +746,12 @@ type RouterConfig struct {
 	// `workspace_store` cleanup-journal step. Unassigned, a delete leaves that
 	// step pending for a project that holds segment objects.
 	WorkspaceStore projectprovisioning.WorkspaceStorePurger
+	// RunStepsExportSinks and RunStepsExportGrace are the run_steps export the
+	// step retention pass reads (auditexport.Config.RunStepsSinks and
+	// ExpiryGrace). The delete of a project keeps the content of a run that an
+	// enabled sink has not received, the way the retention pass does.
+	RunStepsExportSinks []string
+	RunStepsExportGrace time.Duration
 	// MemoryData pays a memory toolkit's cleanup (the toolkit's namespace in
 	// elitea-vector) and a user's personal-memory cleanup; MemoryDataRecorded
 	// says whether a toolkit delete decided here owes the vector store a
@@ -1045,6 +1052,9 @@ type RouterConfig struct {
 	// hold a secret in plain text, per project (issue 3719). Nil leaves the
 	// posture check saying it did not look.
 	PosturePlaintextCredentials func(context.Context) ([]adminaccess.PlaintextCredentialCount, error)
+	// ObjectEncryptionOn says whether ELITEA_OBJECT_ENCRYPTION is on, for the
+	// access posture (ADR-0063). Nil: the posture does not say.
+	ObjectEncryptionOn func() bool
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -1420,8 +1430,11 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	}
 	if cfg.ObjectStore != nil {
 		// The objects that no bucket row names (#4516).
-		if purger, purgerErr := storage.NewProjectContentPurger(cfg.ObjectStore); purgerErr == nil {
-			options = append(options, projectprovisioning.WithProjectContent(purger))
+		// The purger lists and deletes: it uses the store BELOW the encrypting
+		// layer, so it reads no header, needs no key, and an object with a bad
+		// header does not stop a delete.
+		if purger, purgerErr := storage.NewProjectContentPurger(encstore.Below(cfg.ObjectStore)); purgerErr == nil {
+			options = append(options, projectprovisioning.WithProjectContent(withContentGuards(purger, cfg)))
 		}
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
 		objectsRepo, objectsErr := dbrepos.NewArtifactObjectsRepository(cfg.Pool)
@@ -3716,6 +3729,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					InitialGlobalAdmins:  append([]string(nil), cfg.PostureInitialGlobalAdmins...),
 					BreakGlass:           cfg.PostureBreakGlass,
 					PlaintextCredentials: cfg.PosturePlaintextCredentials,
+					ReservedBucketNames:  encstore.ReservedBucketNames(),
+					ReservedBucketPrefix: encstore.ReservedBucketPrefix,
+				}
+				if cfg.ObjectEncryptionOn != nil {
+					postureSources.ObjectEncryption = cfg.ObjectEncryptionOn
 				}
 				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
 					postureSources.BreakGlass.MailerConfigured = mailer.Configured

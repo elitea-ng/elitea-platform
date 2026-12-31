@@ -476,8 +476,20 @@ func cleanupProjectContent(ctx context.Context, p *Provisioner, projectID object
 	if p.content == nil {
 		return "skipped: no object store is composed on this replica", nil
 	}
-	return "", p.content.PurgeProjectContent(ctx, projectID)
+	err := p.content.PurgeProjectContent(ctx, projectID)
+	var kept interface{ KeptContent() bool }
+	if errors.As(err, &kept) && kept.KeptContent() {
+		// Content of a run that a legal hold covers, or that an export has not
+		// received, stays until the hold is released: a planned wait, not a failure.
+		// The keys of the project are destroyed after it, so they stay too.
+		return "", plannedWait{remaining: contentHeldRecheck, reason: "content is kept by a legal hold or a waiting export"}
+	}
+	return "", err
 }
+
+// contentHeldRecheck is how long the content step waits before it asks again
+// while a hold or an export keeps content.
+const contentHeldRecheck = time.Hour
 
 // withState adapts a create step's remove function to a journal step.
 func withState(remove func(context.Context, *Provisioner, *provisionState) error) func(context.Context, *Provisioner, objectids.ProjectID, *deletionCleanup) (string, error) {

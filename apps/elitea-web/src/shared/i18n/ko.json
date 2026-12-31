@@ -8812,6 +8812,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "아무도 레거시 역할 system을 보유하지 않음",
   "pages.admin.access.posture.check.no_emergency_path": "비상 경로가 있음",
   "pages.admin.access.posture.check.no_notice_channel": "긴급 액세스 알림을 보낼 수 있음",
+  "pages.admin.access.posture.check.object_encryption_off": "비공개 파일이 암호화됨",
+  "pages.admin.access.posture.check.reserved_named_buckets": "예약된 이름의 버킷",
   "pages.admin.access.posture.check.sealed_credential_expired": "수명이 지난 봉인된 자격 증명이 없음",
   "pages.admin.access.posture.check.sealed_credential_expiring": "30일 이내에 만료되는 봉인된 자격 증명이 없음",
   "pages.admin.access.posture.check.sealed_without_network_range": "봉인된 로그인 페이지의 네트워크 범위",

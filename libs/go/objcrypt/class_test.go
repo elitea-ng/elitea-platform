@@ -3,6 +3,7 @@ package objcrypt
 import (
 	"bytes"
 	"errors"
+	"io"
 	"testing"
 )
 
@@ -27,5 +28,36 @@ func TestClassesTenToTwelveAreReserved(t *testing.T) {
 		if class.Reserved() {
 			t.Errorf("class %d is not reserved", class)
 		}
+	}
+}
+
+// Destroy clears the data key: the object opens nothing afterwards, and the key
+// bytes are gone from the struct.
+func TestDestroyClearsTheDataKey(t *testing.T) {
+	key := testKey(t, projectA, 1, 7)
+	stored := seal(t, key, ClassArtifacts, bytes.Repeat([]byte("a"), 100))
+	object, err := open(stored, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataKey := object.dataKey
+	if len(dataKey) == 0 {
+		t.Fatal("the object holds no data key")
+	}
+	object.Destroy()
+	for _, b := range dataKey {
+		if b != 0 {
+			t.Fatal("the data key is not cleared")
+		}
+	}
+	if _, err := object.NewReader(bytes.NewReader(stored[HeaderSize:])); !errors.Is(err, ErrInvalidKey) {
+		t.Fatalf("NewReader after Destroy: %v, want ErrInvalidKey", err)
+	}
+	span, err := SpanOf(int64(len(stored)), 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(object.NewRangeReader(bytes.NewReader(stored[span.Offset:]), span)); !errors.Is(err, ErrInvalidKey) {
+		t.Fatalf("a range read after Destroy: %v, want ErrInvalidKey", err)
 	}
 }

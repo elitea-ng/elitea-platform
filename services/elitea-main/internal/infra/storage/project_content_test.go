@@ -112,6 +112,7 @@ func TestPurgeProjectContentRemovesWhatNoBucketRowNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	purger.WithPictureReferences(namedPictures{})
 	if err := purger.PurgeProjectContent(context.Background(), a); err != nil {
 		t.Fatalf("purge: %v", err)
 	}
@@ -133,6 +134,7 @@ func TestPurgeProjectContentFailureIsReportedAndOtherScopesStillRun(t *testing.T
 	store := newPurgeFakeStore(keys...)
 	store.failDelete = "p/" + a.String() + "/b/icons/o/a.png"
 	purger, _ := NewProjectContentPurger(store)
+	purger.WithPictureReferences(namedPictures{})
 	err := purger.PurgeProjectContent(context.Background(), a)
 	if err == nil || !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("a failed delete must be reported, got %v", err)
@@ -157,5 +159,102 @@ func TestPurgeProjectContentRefusesWithoutAStoreOrProject(t *testing.T) {
 	purger, _ := NewProjectContentPurger(newPurgeFakeStore())
 	if err := purger.PurgeProjectContent(context.Background(), objectids.ProjectID{}); err == nil {
 		t.Fatal("the zero project must be refused")
+	}
+}
+
+// namedPictures is the set of pictures that a row names, keyed bucket/project/file.
+type namedPictures map[string]struct{}
+
+func (n namedPictures) ReferencedPictures(context.Context) (map[string]struct{}, error) {
+	return n, nil
+}
+
+type failingPictures struct{}
+
+func (failingPictures) ReferencedPictures(context.Context) (map[string]struct{}, error) {
+	return nil, errors.New("the database is down")
+}
+
+type keptRuns []string
+
+func (k keptRuns) KeptRunIDs(context.Context, objectids.ProjectID) ([]string, error) { return k, nil }
+
+// A published agent of another project still shows the icon and the agent media of
+// its source project. The delete of the source project must not take them.
+func TestPurgeKeepsAPictureThatARowOutsideTheProjectNames(t *testing.T) {
+	a := objectids.ProjectIDFromTestNumber(1)
+	icon := "p/" + a.String() + "/b/icons/o/named.png"
+	loose := "p/" + a.String() + "/b/icons/o/nobody.png"
+	media := "p/" + a.String() + "/b/agent-media/o/" + strings.Repeat("a", 64) + ".png"
+	avatar := "p/" + a.String() + "/b/avatars/o/me.png"
+	report := "p/" + a.String() + "/b/artifacts/o/report.pdf"
+	store := newPurgeFakeStore(icon, loose, media, avatar, report)
+	purger, _ := NewProjectContentPurger(store)
+	purger.WithPictureReferences(namedPictures{
+		"icons/" + a.String() + "/named.png":                                 {},
+		"agent-media/" + a.String() + "/" + strings.Repeat("a", 64) + ".png": {},
+	})
+	if err := purger.PurgeProjectContent(context.Background(), a); err != nil {
+		t.Fatalf("a kept picture is not a failure: %v", err)
+	}
+	left := store.left(a.String())
+	want := []string{icon, media}
+	sort.Strings(want)
+	if strings.Join(left, ",") != strings.Join(want, ",") {
+		t.Fatalf("left %v, want only the named pictures %v", left, want)
+	}
+	// Repeatable.
+	if err := purger.PurgeProjectContent(context.Background(), a); err != nil {
+		t.Fatalf("repeat: %v", err)
+	}
+}
+
+// When the references cannot be read no picture is deleted, and the purge says so
+// and is retried.
+func TestPurgeDeletesNoPictureWhenTheReferencesCannotBeRead(t *testing.T) {
+	a := objectids.ProjectIDFromTestNumber(1)
+	icon := "p/" + a.String() + "/b/icons/o/x.png"
+	report := "p/" + a.String() + "/b/artifacts/o/report.pdf"
+	for name, pictures := range map[string]PictureReferences{"unreadable": failingPictures{}, "not wired": nil} {
+		store := newPurgeFakeStore(icon, report)
+		purger, _ := NewProjectContentPurger(store)
+		if pictures != nil {
+			purger.WithPictureReferences(pictures)
+		}
+		err := purger.PurgeProjectContent(context.Background(), a)
+		if !errors.Is(err, ErrPicturesNotChecked) {
+			t.Fatalf("%s: err = %v, want ErrPicturesNotChecked", name, err)
+		}
+		if left := store.left(a.String()); len(left) != 1 || left[0] != icon {
+			t.Fatalf("%s: left %v, want only the picture", name, left)
+		}
+	}
+}
+
+// The content of a run that a legal hold covers, or that an export waits for, stays;
+// the purge answers a wait and the rest of the project goes.
+func TestPurgeKeepsTheContentOfHeldRuns(t *testing.T) {
+	a := objectids.ProjectIDFromTestNumber(1)
+	held := "p/platform/b/run-evidence/o/" + a.String() + "/runs/held/s1/in"
+	free := "p/platform/b/run-evidence/o/" + a.String() + "/runs/free/s1/in"
+	report := "p/" + a.String() + "/b/artifacts/o/report.pdf"
+	store := newPurgeFakeStore(held, free, report)
+	purger, _ := NewProjectContentPurger(store)
+	purger.WithPictureReferences(namedPictures{}).WithRunEvidenceKeeper(keptRuns{"held"})
+	err := purger.PurgeProjectContent(context.Background(), a)
+	var wait interface{ KeptContent() bool }
+	if !errors.As(err, &wait) || !wait.KeptContent() {
+		t.Fatalf("err = %v, want the wait for held content", err)
+	}
+	if left := store.left(a.String()); len(left) != 1 || left[0] != held {
+		t.Fatalf("left %v, want only the held run", left)
+	}
+	// The hold ends: the next pass removes the rest and finishes.
+	purger.WithRunEvidenceKeeper(keptRuns{})
+	if err := purger.PurgeProjectContent(context.Background(), a); err != nil {
+		t.Fatalf("after the hold: %v", err)
+	}
+	if left := store.left(a.String()); len(left) != 0 {
+		t.Fatalf("left after the hold: %v", left)
 	}
 }

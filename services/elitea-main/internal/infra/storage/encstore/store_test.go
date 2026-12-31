@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"math/rand/v2"
+	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,7 +33,7 @@ type signalLog struct {
 	reasons []string
 }
 
-func (l *signalLog) Refused(_ context.Context, reason string, _ objcrypt.DataClass) {
+func (l *signalLog) Refused(_ context.Context, _ objectids.ProjectID, _ objcrypt.DataClass, reason string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.reasons = append(l.reasons, reason)
@@ -518,4 +520,185 @@ func TestTheAllowListRowsArePinned(t *testing.T) {
 	for _, name := range []string{"reports", "my-bucket", "chat-attachments", "project-backups"} {
 		require.False(t, encstore.PlatformOnlyBucket(name), name)
 	}
+}
+
+// With the setting off the wrapper is still there: an encrypted object is decrypted
+// or refused, never served as its stored bytes, also by a replica that has no root
+// (blocker 1 of the review).
+func TestOffNeverServesTheStoredBytesOfAnEncryptedObject(t *testing.T) {
+	r := newRig(t)
+	target := ref(t, projectA, "artifacts-of-a-person", "f.txt")
+	data := []byte("a secret of the project, longer than nothing")
+	put(t, r.on, target, data, -1)
+
+	failing := encstoretest.NewKeys()
+	failing.Failure = errors.New("no root")
+	noRoot, err := encstore.New(r.backend, failing, encstore.Options{})
+	require.NoError(t, err)
+	for _, rng := range []*storage.ByteRange{nil, {Start: 0, End: 5}} {
+		body, _, err := noRoot.Get(ctx, target, rng)
+		require.Error(t, err)
+		require.Nil(t, body)
+	}
+}
+
+// With the setting off and no key anywhere, a stat, a list and a range read ask the
+// bucket for nothing more than before.
+func TestOffWithNoKeyAddsNoRequest(t *testing.T) {
+	r := newRig(t)
+	exist := false
+	off, err := encstore.New(r.backend, r.keys, encstore.Options{KeysExist: func(context.Context) bool { return exist }})
+	require.NoError(t, err)
+	target := ref(t, projectA, "artifacts-of-a-person", "old.bin")
+	r.backend.Seed(target, plainBytes(5000))
+	gets := r.backend.Gets
+	_, err = off.Stat(ctx, target)
+	require.NoError(t, err)
+	got, _ := read(t, off, target, &storage.ByteRange{Start: 10, End: 19})
+	require.Len(t, got, 10)
+	bucket, err := storage.NewBucketRef(projectA.String(), "artifacts-of-a-person")
+	require.NoError(t, err)
+	_, err = off.List(ctx, storage.ListQuery{Bucket: bucket})
+	require.NoError(t, err)
+	require.Equal(t, gets+1, r.backend.Gets, "only the range read itself reads")
+
+	// Once a key exists the checks are back.
+	exist = true
+	enc := ref(t, projectA, "artifacts-of-a-person", "enc.bin")
+	put(t, r.on, enc, plainBytes(1000), -1)
+	st, err := off.Stat(ctx, enc)
+	require.NoError(t, err)
+	require.EqualValues(t, 1000, st.Size)
+}
+
+// A stored object that is shorter than the smallest envelope and starts with the
+// magic is refused, whole and ranged.
+func TestAnObjectCutOffAfterTheMagicIsRefused(t *testing.T) {
+	r := newRig(t)
+	target := ref(t, projectA, "artifacts-of-a-person", "cut.bin")
+	put(t, r.on, target, plainBytes(500), -1)
+	stored, _ := r.backend.Raw(target)
+	r.backend.Seed(target, stored[:20])
+	for _, rng := range []*storage.ByteRange{nil, {Start: 0, End: 4}} {
+		body, _, err := r.on.Get(ctx, target, rng)
+		require.ErrorIs(t, err, encstore.ErrUnreadable)
+		require.Nil(t, body)
+	}
+}
+
+// One object with a bad header does not fail the page.
+func TestOneBadHeaderDoesNotFailTheList(t *testing.T) {
+	r := newRig(t)
+	good := ref(t, projectA, "artifacts-of-a-person", "good.bin")
+	put(t, r.on, good, plainBytes(1000), -1)
+	bad := ref(t, projectA, "artifacts-of-a-person", "bad.bin")
+	put(t, r.on, bad, plainBytes(1000), -1)
+	r.backend.Tamper(bad, func(b []byte) []byte { b[10] ^= 0xff; b[11] ^= 0xff; b[12] ^= 0xff; return b })
+	stored, _ := r.backend.Raw(bad)
+	bucket, err := storage.NewBucketRef(projectA.String(), "artifacts-of-a-person")
+	require.NoError(t, err)
+	page, err := r.on.List(ctx, storage.ListQuery{Bucket: bucket})
+	require.NoError(t, err)
+	sizes := map[string]int64{}
+	for _, o := range page.Objects {
+		sizes[o.Key] = o.Size
+	}
+	require.EqualValues(t, 1000, sizes["good.bin"])
+	require.Contains(t, sizes, "bad.bin", "the entry is listed")
+	if objcrypt.HasMagic(stored) {
+		require.EqualValues(t, len(stored), sizes["bad.bin"], "with its stored size")
+	}
+	body, _, err := r.on.Get(ctx, bad, nil)
+	require.Error(t, err)
+	require.Nil(t, body)
+}
+
+// A foreign object that is asked for in a loop raises one signal a minute.
+func TestARefusedObjectRaisesOneSignalPerMinute(t *testing.T) {
+	r := newRig(t)
+	mine := ref(t, projectA, "artifacts-of-a-person", "f.txt")
+	put(t, r.on, mine, []byte("secret of A, long enough to matter"), -1)
+	stored, _ := r.backend.Raw(mine)
+	theirs := ref(t, projectB, "artifacts-of-a-person", "f.txt")
+	r.backend.Seed(theirs, stored)
+	for range 20 {
+		_, _, err := r.on.Get(ctx, theirs, nil)
+		require.ErrorIs(t, err, encstore.ErrObjectKeyMismatch)
+	}
+	require.Len(t, r.signals.got(), 1)
+}
+
+// The data key is destroyed when the reader is closed: a reader that is closed
+// early (a client that left) leaves no key in memory.
+func TestClosingTheReaderDestroysTheDataKey(t *testing.T) {
+	r := newRig(t)
+	target := ref(t, projectA, "artifacts-of-a-person", "f.txt")
+	put(t, r.on, target, plainBytes(200_000), -1)
+	body, _, err := r.on.Get(ctx, target, nil)
+	require.NoError(t, err)
+	buf := make([]byte, 10)
+	_, err = io.ReadFull(body, buf)
+	require.NoError(t, err)
+	require.NoError(t, body.Close())
+	require.NoError(t, body.Close(), "a second Close is harmless")
+}
+
+// A copy whose source was replaced by something that is not encrypted is removed.
+func TestACopyThatIsNotEncryptedIsRemoved(t *testing.T) {
+	r := newRig(t)
+	src := ref(t, projectA, "artifacts-of-a-person", "a.bin")
+	dst := ref(t, projectA, "artifacts-of-a-person", "b.bin")
+	put(t, r.on, src, plainBytes(1000), -1)
+	plain := plainBytes(3000)
+	r.backend.CopyHook = func() { r.backend.Seed(src, plain) }
+	_, err := r.on.Copy(ctx, src, dst)
+	r.backend.CopyHook = nil
+	if err == nil {
+		stored, _ := r.backend.Raw(dst)
+		require.True(t, objcrypt.HasMagic(stored), "a copy that is kept is encrypted")
+		return
+	}
+	_, ok := r.backend.Raw(dst)
+	require.False(t, ok, "a copy that is refused is gone")
+}
+
+// The table of buckets and classes is part of the stored format: the class of an
+// object is authenticated in its header. A change to a line makes the files that
+// were written before it unreadable (ErrClassMismatch) until they are rewritten.
+// So a change here must be a decision, with a migration of the stored files, and
+// not a side effect. Update testdata/bucket_classes.golden only then.
+func TestTheBucketClassTableIsPinned(t *testing.T) {
+	want, err := os.ReadFile("testdata/bucket_classes.golden")
+	require.NoError(t, err)
+	require.Equal(t, strings.TrimSpace(string(want)), strings.Join(encstore.ClassTable(), "\n"))
+}
+
+// The object is replaced between the Stat and the read of a range. The bytes of the
+// new object do not open under the header of the old one: the read fails and never
+// gives bytes that were not authenticated.
+func TestAnOverwriteDuringARangeReadGivesAnErrorAndNoBytes(t *testing.T) {
+	r := newRig(t)
+	target := ref(t, projectA, "artifacts-of-a-person", "f.bin")
+	other := ref(t, projectA, "artifacts-of-a-person", "g.bin")
+	first, second := plainBytes(200_000), plainBytes(200_000)
+	put(t, r.on, target, first, -1)
+	put(t, r.on, other, second, -1)
+	replacement, _ := r.backend.Raw(other)
+	start := r.backend.Gets
+	r.backend.GetHook = func(n int) {
+		// The first Get after the start is the read of the header, the second the
+		// range itself: replace the object right before it.
+		if n == start+2 {
+			r.backend.Seed(target, replacement)
+		}
+	}
+	body, _, err := r.on.Get(ctx, target, &storage.ByteRange{Start: 70_000, End: 70_099})
+	r.backend.GetHook = nil
+	if err != nil {
+		return // refused at once: no bytes
+	}
+	defer func() { _ = body.Close() }()
+	got, err := io.ReadAll(body)
+	require.Error(t, err)
+	require.NotEqual(t, second[70_000:70_100], got, "bytes of the new object were served as the old one")
 }

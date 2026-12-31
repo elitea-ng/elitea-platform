@@ -2,6 +2,8 @@ package encstore
 
 import (
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
@@ -109,6 +111,34 @@ func Rules() (project, platform map[string]Treatment) {
 	return project, platform
 }
 
+// ClassTable lists, one line per name and sorted, the treatment of every project
+// bucket and platform scope and the data class that an encrypted object of it is
+// written with. The class is part of what is authenticated in every stored
+// object: changing a line below changes which files can be read.
+// TestTheBucketClassTableIsPinned compares it with a golden file.
+func ClassTable() []string {
+	var lines []string
+	add := func(scope, name string, r rule) {
+		class := "-"
+		if r.treatment == Encrypt {
+			class = r.class.String() + "=" + strconv.Itoa(int(r.class))
+		}
+		lines = append(lines, scope+" "+name+" "+r.treatment.String()+" "+class)
+	}
+	for name, r := range projectRules {
+		add("project", name, r)
+	}
+	for name, r := range platformRules {
+		add("platform", name, r)
+	}
+	lines = append(lines,
+		"project "+workspaceBucketPrefix+"* deferred -",
+		"project (any other bucket) encrypt "+objcrypt.ClassArtifacts.String()+"="+strconv.Itoa(int(objcrypt.ClassArtifacts)),
+		"platform (any other scope) encrypt "+objcrypt.ClassOther.String()+"="+strconv.Itoa(int(objcrypt.ClassOther)))
+	slices.Sort(lines)
+	return lines
+}
+
 // PlatformOnlyBucket reports a project bucket name that the platform keeps for
 // its own content and that is not encrypted by name: public, cache or deferred.
 // A bucket of a person must not take such a name, because its files would not
@@ -119,6 +149,24 @@ func PlatformOnlyBucket(name string) bool {
 	}
 	r, ok := projectRules[name]
 	return ok && r.treatment != Encrypt
+}
+
+// ReservedBucketPrefix is the prefix of the hidden workspace bucket and of its
+// suffixed forms: a name that starts with it is reserved.
+const ReservedBucketPrefix = workspaceBucketPrefix
+
+// ReservedBucketNames lists the project bucket names that the platform keeps for
+// its own content and that the encryption leaves plain (PlatformOnlyBucket), without
+// the workspace prefix. A bucket of a person under one of them keeps plain files.
+func ReservedBucketNames() []string {
+	var names []string
+	for name, r := range projectRules {
+		if r.treatment != Encrypt {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // decision is what the store does with one object reference.

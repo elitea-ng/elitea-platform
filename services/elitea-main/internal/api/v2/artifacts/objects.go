@@ -1092,7 +1092,15 @@ func (h *Handler) streamObject(w http.ResponseWriter, r *http.Request, ref stora
 	var prefix []byte
 	if rng == nil || rng.Start == 0 {
 		bufReader := bufio.NewReaderSize(body, sniffBytes)
-		prefix, _ = bufReader.Peek(sniffBytes)
+		var peekErr error
+		prefix, peekErr = bufReader.Peek(sniffBytes)
+		// A short object ends with io.EOF and is served. Any other error is the
+		// storage's (a file that does not authenticate, a lost connection): it is
+		// answered here, before one byte of the answer is written, and never as a
+		// 200 with a short body.
+		if peekErr != nil && !errors.Is(peekErr, io.EOF) {
+			return h.classifyStorageError(r.Context(), "read object", peekErr)
+		}
 		reader = bufReader
 	} else {
 		prefix = h.objectSniffPrefix(r.Context(), ref, sniffBytes)

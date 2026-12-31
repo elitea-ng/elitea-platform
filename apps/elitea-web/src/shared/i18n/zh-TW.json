@@ -8805,6 +8805,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "沒有人持有舊版角色系統",
   "pages.admin.access.posture.check.no_emergency_path": "存在緊急路徑",
   "pages.admin.access.posture.check.no_notice_channel": "可傳送緊急提權通知",
+  "pages.admin.access.posture.check.object_encryption_off": "私有檔案已加密",
+  "pages.admin.access.posture.check.reserved_named_buckets": "使用保留名稱的儲存貯體",
   "pages.admin.access.posture.check.sealed_credential_expired": "沒有密封憑證超過其有效期限",
   "pages.admin.access.posture.check.sealed_credential_expiring": "沒有密封憑證將在 30 天內到期",
   "pages.admin.access.posture.check.sealed_without_network_range": "密封登入頁面的網路範圍",

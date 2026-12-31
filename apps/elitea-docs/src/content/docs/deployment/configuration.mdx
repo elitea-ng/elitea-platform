@@ -480,6 +480,12 @@ The names of stored objects hold the GUID of a project, not its number. The [upg
 
 Any other value stops the start. There is no way back to `off` once a project key exists. A release that does not know this setting cannot read the files written while it was `on`, so do not roll back to one. Private files have no presigned address and no upload straight to the bucket while this is `on`: they go through elitea-main. Icons, avatars, agent pictures, branding files and the caches of the platform are not private content and are not encrypted. Metrics are in [Operations](/deployment/operations#encrypted-files-metrics).
 
+**Roll out in two steps.** Every replica of elitea-main that has this feature reads encrypted files, also while the setting is `off`: it decrypts them or refuses them, and never serves the stored bytes. So first upgrade all replicas with the setting `off`, and only then set it to `on` in a second rollout. A replica of a release without this feature cannot read an encrypted file, and it would serve the stored bytes as the file. This is also why there is no way back to such a release once a project key exists. The setting `off` adds no request to a read while the installation has never had a project key; elitea-main asks the database for that once every 30 seconds.
+
+**Names that are reserved.** A bucket that a person creates cannot take a name that the platform keeps for its own content (`icons`, `avatars`, `agent-media`, `skill-files`, `elitea-workspaces` and names that start with it, and a few more), because its files would not be encrypted. This check is made whatever the setting is. A bucket that a person created under such a name earlier keeps its files as they are, in plain text, and still receives new ones in plain text. The security posture page of the console lists them, and elitea-main logs their number at the start (never their names). Move their files to a bucket with another name to have them encrypted.
+
+**What the encryption protects.** It protects the content of the files, not against changes by a person who can write to the bucket: such a person could swap two files of the same project and class, and each would still open as a valid file.
+
 The procedure is in [Prepare the object store for GUIDs](/deployment/operations#prepare-the-object-store-for-guids).
 
 ## DeepWiki and Inventory: disk needs

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"sync"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objcrypt"
@@ -61,6 +63,12 @@ func (s *Store) List(ctx context.Context, q storage.ListQuery) (storage.ListPage
 				switch {
 				case errors.Is(err, storage.ErrNotFound):
 					continue // deleted since the page was made: the entry stays as it was
+				case errors.Is(err, ErrUnreadable) || errors.Is(err, ErrObjectKeyMismatch):
+					// One object with a bad header, or of another project, does not fail
+					// the page: it is listed with its stored size, the refusal is
+					// counted (headerOf did), and reading it is refused.
+					s.logUnreadable(ctx, j.d)
+					continue
 				case err != nil:
 					mu.Lock()
 					failures = append(failures, err)
@@ -90,6 +98,13 @@ func (s *Store) List(ctx context.Context, q storage.ListQuery) (storage.ListPage
 		return storage.ListPage{}, errors.Join(failures...)
 	}
 	return page, nil
+}
+
+// logUnreadable says that a listed object cannot be read, without its name: a
+// name can hold the content of the project.
+func (s *Store) logUnreadable(ctx context.Context, d decision) {
+	slog.WarnContext(ctx, "a listed object is not readable and is shown with its stored size",
+		"class", d.class.String())
 }
 
 // listedRef is the reference of an entry of a list. The project reference of a
@@ -145,10 +160,37 @@ func (s *Store) Copy(ctx context.Context, src, dst storage.ObjectRef) (storage.O
 	if err != nil {
 		return info, err
 	}
+	// The source may have been replaced between the check above and the copy, by
+	// something that is not encrypted. The destination is checked after the copy,
+	// and a copy that is not an encrypted object of this project and class is
+	// removed, never kept.
+	if err := s.checkCopied(ctx, dst, to); err != nil {
+		_ = s.inner.Delete(ctx, dst)
+		return storage.ObjectInfo{}, err
+	}
 	if total, err := objcrypt.PlaintextLength(info.Size); err == nil {
 		info.Size = total
 	}
 	info.DigestSHA256 = nil
 	objectmetrics.Operation(ctx, to.class.String(), "copy", objectmetrics.OutcomeSuccess)
 	return info, nil
+}
+
+// checkCopied reads the start of the destination of a copy. It must be an
+// encrypted object of the project and the class of the destination.
+func (s *Store) checkCopied(ctx context.Context, dst storage.ObjectRef, to decision) error {
+	body, _, err := s.inner.Get(ctx, dst, &storage.ByteRange{Start: 0, End: objcrypt.HeaderSize - 1})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
+	raw := make([]byte, objcrypt.HeaderSize)
+	if _, err := io.ReadFull(body, raw); err != nil || !claimsEncrypted(raw) {
+		return s.refuse(ctx, to, "copy", objectmetrics.ReasonHeader, fmt.Errorf("%w: the copy is not an encrypted object", storage.ErrNotSupported))
+	}
+	header, err := objcrypt.ParseHeader(raw)
+	if err != nil {
+		return s.unreadable(ctx, to, objectmetrics.ReasonHeader, err)
+	}
+	return s.checkEnvelope(ctx, to, header)
 }

@@ -104,6 +104,10 @@ type Store struct {
 	Gets, Puts, Stats, Lists, Presigns, Multiparts int
 	// FailPut makes Put fail after it has read the body.
 	FailPut error
+	// GetHook runs before each Get, with the number that Get will have.
+	GetHook func(n int)
+	// CopyHook runs at the start of Copy, before the source is read.
+	CopyHook func()
 }
 
 // New makes an empty store.
@@ -182,6 +186,9 @@ func (s *Store) Put(_ context.Context, ref storage.ObjectRef, body io.Reader, op
 }
 
 func (s *Store) Get(_ context.Context, ref storage.ObjectRef, rng *storage.ByteRange) (io.ReadCloser, storage.ObjectInfo, error) {
+	if s.GetHook != nil {
+		s.GetHook(s.getCount() + 1) // before the read, outside the lock: it may change an object
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Gets++
@@ -204,6 +211,12 @@ func (s *Store) Get(_ context.Context, ref storage.ObjectRef, rng *storage.ByteR
 	return io.NopCloser(bytes.NewReader(bytes.Clone(data))), storage.ObjectInfo{
 		Key: ref.Key(), Size: int64(len(data)), TotalSize: total, ETag: o.etag, LastModified: o.modified,
 	}, nil
+}
+
+func (s *Store) getCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Gets
 }
 
 func (s *Store) Stat(_ context.Context, ref storage.ObjectRef) (storage.ObjectInfo, error) {
@@ -300,6 +313,9 @@ func (s *Store) Capabilities() storage.Capabilities {
 
 // Copy copies inside the store, as a backend does.
 func (s *Store) Copy(_ context.Context, src, dst storage.ObjectRef) (storage.ObjectInfo, error) {
+	if s.CopyHook != nil {
+		s.CopyHook() // a change of the source between a check and the copy
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	o, ok := s.objects[name(src)]

@@ -67,7 +67,9 @@ type Keys interface {
 
 // Signals receives the security signal of a refused object. It must not block.
 type Signals interface {
-	Refused(ctx context.Context, reason string, class objcrypt.DataClass)
+	// Refused is told the project that the caller is authorised for (not the one the
+	// object names), the class, and the reason. It never gets a key or a name.
+	Refused(ctx context.Context, project objectids.ProjectID, class objcrypt.DataClass, reason string)
 }
 
 // Options configure a Store.
@@ -79,6 +81,16 @@ type Options struct {
 	Signals Signals
 	// HeaderCache is the number of remembered headers; zero is the default.
 	HeaderCache int
+	// KeysExist says whether the installation has any project key. It lets a
+	// store that does not encrypt (the setting is off) skip the read of the start
+	// of an object for a size, a list or a range: with no key, no object is
+	// encrypted, and the reads cost what they cost before. Nil means that keys may
+	// exist, and every such read looks at the start of the object. It must say
+	// true when it cannot tell, and once it says true it keeps saying it
+	// (objectkeys.Census): another replica that is switched on may make the first
+	// key at any time. A whole read looks at the start of the object in the same
+	// request and never needs it.
+	KeysExist func(ctx context.Context) bool
 }
 
 // Store is the encrypting object store. It is safe for concurrent use.
@@ -87,6 +99,7 @@ type Store struct {
 	keys    Keys
 	options Options
 	headers *headerCache
+	signals *signalLimit
 }
 
 var (
@@ -106,11 +119,31 @@ func New(inner storage.ObjectStore, keys Keys, options Options) (*Store, error) 
 	if options.HeaderCache == 0 {
 		options.HeaderCache = DefaultHeaderCache
 	}
-	return &Store{inner: inner, keys: keys, options: options, headers: newHeaderCache(options.HeaderCache)}, nil
+	return &Store{inner: inner, keys: keys, options: options, headers: newHeaderCache(options.HeaderCache), signals: newSignalLimit()}, nil
 }
 
 // Unwrap answers the store below.
 func (s *Store) Unwrap() storage.ObjectStore { return s.inner }
+
+// Below answers the store under every encrypting layer of store. A job that only
+// lists and deletes (the purge of a deleted project) uses it: it needs no key, it
+// must not read the start of every object, and an object with a bad header must
+// not stop it.
+func Below(store storage.ObjectStore) storage.ObjectStore {
+	for {
+		layer, ok := store.(*Store)
+		if !ok {
+			return store
+		}
+		store = layer.inner
+	}
+}
+
+// mayBeEncrypted: an object may be encrypted. False only when the installation
+// has no project key and the caller said so.
+func (s *Store) mayBeEncrypted(ctx context.Context) bool {
+	return s.options.KeysExist == nil || s.options.KeysExist(ctx)
+}
 
 // DefaultEncryptionConfirmed forwards to the store below.
 func (s *Store) DefaultEncryptionConfirmed(ctx context.Context) (bool, error) {
@@ -154,8 +187,11 @@ func (s *Store) refuse(ctx context.Context, d decision, op, reason string, err e
 
 func (s *Store) signal(ctx context.Context, d decision, reason string) {
 	objectmetrics.DecryptFailure(ctx, d.class.String(), reason)
-	if s.options.Signals != nil {
-		s.options.Signals.Refused(ctx, reason, d.class)
+	// The counter counts every refusal. The signal is sent once per project,
+	// class and minute, so one foreign object that is asked for in a loop does not
+	// flood the ledger.
+	if s.options.Signals != nil && s.signals.allow(d.project, d.class, reason, time.Now()) {
+		s.options.Signals.Refused(ctx, d.project, d.class, reason)
 	}
 }
 
@@ -260,6 +296,18 @@ func encryptTo(dst io.Writer, key *objcrypt.ProjectKey, class objcrypt.DataClass
 type readCloser struct {
 	io.Reader
 	io.Closer
+	// after runs once when the reader is closed: it destroys the data key.
+	after func()
+}
+
+// Close closes the stream below and destroys the data key of the object.
+func (r *readCloser) Close() error {
+	err := r.Closer.Close()
+	if r.after != nil {
+		r.after()
+		r.after = nil
+	}
+	return err
 }
 
 // claimsEncrypted reports a prefix that is an encrypted object, not a file that
@@ -305,12 +353,12 @@ func (s *Store) getWhole(ctx context.Context, ref storage.ObjectRef, d decision)
 	if err != nil {
 		return nil, storage.ObjectInfo{}, err
 	}
-	if info.Size < minStored {
-		objectmetrics.PlaintextRead(ctx, d.class.String())
-		return body, info, nil
-	}
+	// The start of the object is read here, in the request that reads it: nothing
+	// is added. An object that is too short to be encrypted and still starts with
+	// the magic of the format is cut off, and is refused, never served.
 	reader := bufio.NewReaderSize(body, objcrypt.HeaderSize)
-	prefix, err := reader.Peek(objcrypt.HeaderSize)
+	peek := int(min(info.Size, int64(objcrypt.HeaderSize)))
+	prefix, err := reader.Peek(peek)
 	if err != nil {
 		_ = body.Close()
 		return nil, storage.ObjectInfo{}, fmt.Errorf("encstore: read the start of an object: %w", err)
@@ -319,33 +367,48 @@ func (s *Store) getWhole(ctx context.Context, ref storage.ObjectRef, d decision)
 		objectmetrics.PlaintextRead(ctx, d.class.String())
 		return &readCloser{Reader: reader, Closer: body}, info, nil
 	}
+	if info.Size < minStored {
+		_ = body.Close()
+		return nil, storage.ObjectInfo{}, s.unreadable(ctx, d, objectmetrics.ReasonHeader, objcrypt.ErrMalformedHeader)
+	}
 	object, err := s.open(ctx, d, prefix)
 	if err != nil {
 		_ = body.Close()
 		return nil, storage.ObjectInfo{}, err
 	}
 	if _, err := reader.Discard(objcrypt.HeaderSize); err != nil {
+		object.Destroy()
 		_ = body.Close()
 		return nil, storage.ObjectInfo{}, fmt.Errorf("encstore: read the start of an object: %w", err)
 	}
 	total, err := objcrypt.PlaintextLength(info.Size)
 	if err != nil {
+		object.Destroy()
 		_ = body.Close()
 		return nil, storage.ObjectInfo{}, s.unreadable(ctx, d, objectmetrics.ReasonTag, err)
 	}
 	plain, err := object.NewReader(reader)
 	if err != nil {
+		object.Destroy()
 		_ = body.Close()
 		return nil, storage.ObjectInfo{}, s.unreadable(ctx, d, objectmetrics.ReasonTag, err)
 	}
 	info.Size, info.TotalSize, info.DigestSHA256 = total, total, nil
-	return &readCloser{Reader: s.watch(ctx, d, plain), Closer: body}, info, nil
+	return &readCloser{Reader: s.watch(ctx, d, plain), Closer: body, after: object.Destroy}, info, nil
 }
 
 func (s *Store) getRange(ctx context.Context, ref storage.ObjectRef, d decision, rng storage.ByteRange) (io.ReadCloser, storage.ObjectInfo, error) {
+	if !s.options.EncryptWrites && !s.mayBeEncrypted(ctx) {
+		// Off, and the installation has no key: nothing is encrypted, and the read
+		// costs what it cost before.
+		return s.inner.Get(ctx, ref, &rng)
+	}
 	stat, err := s.inner.Stat(ctx, ref)
 	if err != nil {
 		return nil, storage.ObjectInfo{}, err
+	}
+	if stat.Size < minStored {
+		return s.shortRange(ctx, ref, d, stat, rng)
 	}
 	header, encrypted, err := s.headerOf(ctx, ref, d, stat)
 	if err != nil {
@@ -361,6 +424,7 @@ func (s *Store) getRange(ctx context.Context, ref storage.ObjectRef, d decision,
 	}
 	total, err := objcrypt.PlaintextLength(stat.Size)
 	if err != nil {
+		object.Destroy()
 		return nil, storage.ObjectInfo{}, s.unreadable(ctx, d, objectmetrics.ReasonTag, err)
 	}
 	start, end := rng.Start, rng.End
@@ -368,20 +432,48 @@ func (s *Store) getRange(ctx context.Context, ref storage.ObjectRef, d decision,
 		end = total - 1
 	}
 	if start < 0 || start > end+1 || (total > 0 && start >= total) {
+		object.Destroy()
 		return nil, storage.ObjectInfo{}, fmt.Errorf("encstore: %w", objcrypt.ErrRange)
 	}
 	length := end - start + 1
 	span, err := objcrypt.SpanOf(stat.Size, start, length)
 	if err != nil {
+		object.Destroy()
 		return nil, storage.ObjectInfo{}, fmt.Errorf("encstore: %w", err)
 	}
+	// The object may be replaced between the Stat above and this read. The bytes
+	// of the new object then do not open under the header of the old one, and the
+	// read fails: it never gives bytes that were not authenticated.
 	body, _, err := s.inner.Get(ctx, ref, &storage.ByteRange{Start: span.Offset, End: span.Offset + span.Length - 1})
 	if err != nil {
+		object.Destroy()
 		return nil, storage.ObjectInfo{}, err
 	}
 	info := stat
 	info.Size, info.TotalSize, info.DigestSHA256 = length, total, nil
-	return &readCloser{Reader: s.watch(ctx, d, object.NewRangeReader(body, span)), Closer: body}, info, nil
+	return &readCloser{Reader: s.watch(ctx, d, object.NewRangeReader(body, span)), Closer: body, after: object.Destroy}, info, nil
+}
+
+// shortRange reads a range of an object that is too short to be encrypted. It
+// starts with the magic of the format only when it was cut off, and then it is
+// refused: no byte of it is served.
+func (s *Store) shortRange(ctx context.Context, ref storage.ObjectRef, d decision, stat storage.ObjectInfo, rng storage.ByteRange) (io.ReadCloser, storage.ObjectInfo, error) {
+	if stat.Size >= 5 {
+		start, _, err := s.inner.Get(ctx, ref, &storage.ByteRange{Start: 0, End: stat.Size - 1})
+		if err != nil {
+			return nil, storage.ObjectInfo{}, err
+		}
+		prefix, err := io.ReadAll(io.LimitReader(start, stat.Size))
+		_ = start.Close()
+		if err != nil {
+			return nil, storage.ObjectInfo{}, fmt.Errorf("encstore: read the start of an object: %w", err)
+		}
+		if claimsEncrypted(prefix) {
+			return nil, storage.ObjectInfo{}, s.unreadable(ctx, d, objectmetrics.ReasonHeader, objcrypt.ErrMalformedHeader)
+		}
+	}
+	objectmetrics.PlaintextRead(ctx, d.class.String())
+	return s.inner.Get(ctx, ref, &rng)
 }
 
 // open checks that the envelope names the project and the class that the
@@ -460,6 +552,28 @@ type cachedHeader struct {
 // project's object is not answered.
 func (s *Store) headerOf(ctx context.Context, ref storage.ObjectRef, d decision, info storage.ObjectInfo) (objcrypt.Header, bool, error) {
 	if info.Size < minStored {
+		// Too short to be encrypted. One that starts with the magic of the format was
+		// cut off; its start is read, and it is refused (getWhole does the same).
+		if info.Size < 5 || !s.mayBeEncrypted(ctx) {
+			return objcrypt.Header{}, false, nil
+		}
+		start, _, err := s.inner.Get(ctx, ref, &storage.ByteRange{Start: 0, End: info.Size - 1})
+		if err != nil {
+			return objcrypt.Header{}, false, err
+		}
+		prefix, err := io.ReadAll(io.LimitReader(start, info.Size))
+		_ = start.Close()
+		if err != nil {
+			return objcrypt.Header{}, false, fmt.Errorf("encstore: read the start of an object: %w", err)
+		}
+		if claimsEncrypted(prefix) {
+			return objcrypt.Header{}, false, s.unreadable(ctx, d, objectmetrics.ReasonHeader, objcrypt.ErrMalformedHeader)
+		}
+		return objcrypt.Header{}, false, nil
+	}
+	if !s.options.EncryptWrites && !s.mayBeEncrypted(ctx) {
+		// Off, and the installation never had a project key: nothing is encrypted,
+		// and no request is added.
 		return objcrypt.Header{}, false, nil
 	}
 	cacheKey := ""
@@ -537,7 +651,9 @@ func (s *Store) DeleteBatch(ctx context.Context, refs []storage.ObjectRef) (stor
 // PresignGet is refused for private content: the address would give the
 // ciphertext, and nobody holds the key but Main.
 func (s *Store) PresignGet(ctx context.Context, ref storage.ObjectRef, ttl time.Duration) (string, error) {
-	if d := classify(ref); d.treatment == Encrypt {
+	// With the setting off and no project key anywhere, nothing is encrypted and the
+	// address gives the file as before.
+	if d := classify(ref); d.treatment == Encrypt && (s.options.EncryptWrites || s.mayBeEncrypted(ctx)) {
 		return "", s.refuse(ctx, d, "presign", "", ErrPresignNotAvailable)
 	}
 	return s.inner.PresignGet(ctx, ref, ttl)

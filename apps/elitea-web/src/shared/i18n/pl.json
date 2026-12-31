@@ -8815,6 +8815,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "Nikt nie ma przestarzałej roli system",
   "pages.admin.access.posture.check.no_emergency_path": "Istnieje ścieżka awaryjna",
   "pages.admin.access.posture.check.no_notice_channel": "Można wysyłać powiadomienia o dostępie awaryjnym",
+  "pages.admin.access.posture.check.object_encryption_off": "Pliki prywatne są szyfrowane",
+  "pages.admin.access.posture.check.reserved_named_buckets": "Zasobniki o zarezerwowanych nazwach",
   "pages.admin.access.posture.check.sealed_credential_expired": "Żadne zapieczętowane poświadczenie nie przekroczyło okresu ważności",
   "pages.admin.access.posture.check.sealed_credential_expiring": "Żadne zapieczętowane poświadczenie nie wygasa w ciągu 30 dni",
   "pages.admin.access.posture.check.sealed_without_network_range": "Zakres sieci strony zapieczętowanego logowania",

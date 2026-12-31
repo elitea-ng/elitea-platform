@@ -1,0 +1,22 @@
+platform (any other scope) encrypt other=65535
+platform branding public -
+platform code-platform-private deferred -
+platform key-shreds public -
+platform run-evidence deferred -
+platform sandbox-dependencies deferred -
+platform upgrade-probe cache -
+project (any other bucket) encrypt artifacts=1
+project agent-media public -
+project avatars public -
+project chat-attachments encrypt attachments=2
+project code-debug encrypt code_debug=4
+project elitea-system cache -
+project elitea-workspaces* deferred -
+project graphs encrypt artifacts=1
+project icons public -
+project index-artifacts deferred -
+project project-backups encrypt project_backups=13
+project reports encrypt artifacts=1
+project skill-files deferred -
+project tasks encrypt artifacts=1
+project wiki-artifacts encrypt artifacts=1

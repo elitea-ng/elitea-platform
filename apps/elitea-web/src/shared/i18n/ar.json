@@ -8812,6 +8812,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "لا أحد يملك دور النظام القديم",
   "pages.admin.access.posture.check.no_emergency_path": "يوجد مسار طوارئ",
   "pages.admin.access.posture.check.no_notice_channel": "يمكن إرسال إشعارات الوصول الطارئ",
+  "pages.admin.access.posture.check.object_encryption_off": "الملفات الخاصة مشفّرة",
+  "pages.admin.access.posture.check.reserved_named_buckets": "حاويات بأسماء محجوزة",
   "pages.admin.access.posture.check.sealed_credential_expired": "لا بيانات اعتماد مختومة تجاوزت مدة صلاحيتها",
   "pages.admin.access.posture.check.sealed_credential_expiring": "لا بيانات اعتماد مختومة تنتهي صلاحيتها خلال 30 يومًا",
   "pages.admin.access.posture.check.sealed_without_network_range": "نطاق الشبكة لصفحة تسجيل الدخول المختوم",

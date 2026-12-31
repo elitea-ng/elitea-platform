@@ -39,6 +39,32 @@ const agentMediaURLPattern = `/api/v2/agent_media/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a
 // agentMediaLike prefilters rows before the regular expression runs.
 const agentMediaLike = `%/api/v2/agent_media/%`
 
+// pictureURLPattern is the shape of the three addresses of a stored picture:
+// group 1 its kind, group 2 the project, group 3 the file. The bucket that holds
+// the file is named by the kind (pictureBuckets).
+const pictureURLPattern = `/(api/v2/agent_media|icons|avatars)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9]{1,8})?)`
+
+// pictureLike prefilters rows before the regular expression runs.
+const pictureLike = `%/%/%-%-%-%-%`
+
+// pictureBuckets maps the kind of a picture address to its bucket.
+var pictureBuckets = map[string]string{"api/v2/agent_media": "agent-media", "icons": "icons", "avatars": "avatars"}
+
+// pictureExtraTenantColumns are the tenant columns that can hold a picture
+// address besides those of an agent pack.
+var pictureExtraTenantColumns = [][2]string{
+	{"skill_versions", "meta"},
+}
+
+// pictureExtraSharedColumns are the shared columns that can: a person's avatar and
+// the marketplace listing and its versions, which carry an agent's icon to every
+// project that installs it.
+var pictureExtraSharedColumns = [][3]string{
+	{"centry", "social_users", "avatar"},
+	{"elitea_marketplace", "listings", "icon"},
+	{"elitea_marketplace", "listing_versions", "definition"},
+}
+
 // agentMediaTenantColumns are the per-tenant columns that can hold a media URL.
 var agentMediaTenantColumns = [][2]string{
 	{"application_versions", "avatar_pack"},
@@ -111,6 +137,56 @@ func (r *AgentMediaReferencesRepository) Referenced(ctx context.Context) (map[st
 	return referenced, nil
 }
 
+// ReferencedPictures answers every stored picture that any row still names, as
+// `{bucket}/{project}/{file}`: the files of the buckets agent-media, icons and
+// avatars. The set is GLOBAL, like Referenced: a published, installed or mirrored
+// agent shows the pictures of its source project. A read that fails fails the
+// whole set, and the caller then deletes no picture (fail closed).
+func (r *AgentMediaReferencesRepository) ReferencedPictures(ctx context.Context) (map[string]struct{}, error) {
+	tenant := append(append([][2]string{}, agentMediaTenantColumns...), pictureExtraTenantColumns...)
+	shared := append(append([][3]string{}, agentMediaSharedColumns...), pictureExtraSharedColumns...)
+	sources, err := r.sourcesOf(ctx, tenant, shared)
+	if err != nil {
+		return nil, err
+	}
+	referenced := map[string]struct{}{}
+	for _, source := range sources {
+		rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+			SELECT DISTINCT match[1] || '|' || match[2] || '|' || match[3]
+			  FROM (SELECT %[2]s::text AS body FROM %[1]s WHERE %[2]s::text LIKE $1) AS source,
+			       regexp_matches(source.body, $2, 'g') AS match`, source.table, source.column),
+			pictureLike, pictureURLPattern)
+		if err != nil {
+			return nil, fmt.Errorf("picture references: read %s.%s: %w", source.table, source.column, err)
+		}
+		keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, fmt.Errorf("picture references: read %s.%s: %w", source.table, source.column, err)
+		}
+		for _, key := range keys {
+			kind, rest, _ := strings.Cut(key, "|")
+			if bucket, ok := pictureBuckets[kind]; ok {
+				referenced[bucket+"/"+strings.ReplaceAll(rest, "|", "/")] = struct{}{}
+			}
+		}
+	}
+	return referenced, nil
+}
+
+// DeletedProjects lists the projects whose delete is recorded in the journal and
+// that have no row any more: the buckets of their pictures that other rows named
+// are swept when nothing names them.
+func (r *AgentMediaReferencesRepository) DeletedProjects(ctx context.Context) ([]objectids.ProjectID, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT d.project_id FROM centry.project_deletions AS d
+		 WHERE NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = d.project_id)
+		 ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("picture references: list deleted projects: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
+}
+
 type agentMediaSource struct {
 	table  string // quoted schema.table
 	column string // quoted column
@@ -118,16 +194,20 @@ type agentMediaSource struct {
 
 // sources lists the (table, column) pairs present in this database.
 func (r *AgentMediaReferencesRepository) sources(ctx context.Context) ([]agentMediaSource, error) {
-	tables := make([]string, 0, len(agentMediaTenantColumns))
-	columns := make([]string, 0, len(agentMediaTenantColumns))
-	for _, pair := range agentMediaTenantColumns {
+	return r.sourcesOf(ctx, agentMediaTenantColumns, agentMediaSharedColumns)
+}
+
+func (r *AgentMediaReferencesRepository) sourcesOf(ctx context.Context, tenantColumns [][2]string, sharedColumnList [][3]string) ([]agentMediaSource, error) {
+	tables := make([]string, 0, len(tenantColumns))
+	columns := make([]string, 0, len(tenantColumns))
+	for _, pair := range tenantColumns {
 		tables = append(tables, pair[0])
 		columns = append(columns, pair[1])
 	}
-	sharedSchemas := make([]string, 0, len(agentMediaSharedColumns))
-	sharedTables := make([]string, 0, len(agentMediaSharedColumns))
-	sharedColumns := make([]string, 0, len(agentMediaSharedColumns))
-	for _, triple := range agentMediaSharedColumns {
+	sharedSchemas := make([]string, 0, len(sharedColumnList))
+	sharedTables := make([]string, 0, len(sharedColumnList))
+	sharedColumns := make([]string, 0, len(sharedColumnList))
+	for _, triple := range sharedColumnList {
 		sharedSchemas = append(sharedSchemas, triple[0])
 		sharedTables = append(sharedTables, triple[1])
 		sharedColumns = append(sharedColumns, triple[2])

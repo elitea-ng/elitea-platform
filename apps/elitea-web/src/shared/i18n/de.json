@@ -8812,6 +8812,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "Niemand hat die Legacy-Rolle „system“",
   "pages.admin.access.posture.check.no_emergency_path": "Ein Notfallpfad existiert",
   "pages.admin.access.posture.check.no_notice_channel": "Break-Glass-Benachrichtigungen können gesendet werden",
+  "pages.admin.access.posture.check.object_encryption_off": "Private Dateien werden verschlüsselt",
+  "pages.admin.access.posture.check.reserved_named_buckets": "Buckets unter reservierten Namen",
   "pages.admin.access.posture.check.sealed_credential_expired": "Keine versiegelten Zugangsdaten sind über ihre Lebensdauer hinaus",
   "pages.admin.access.posture.check.sealed_credential_expiring": "Keine versiegelten Zugangsdaten laufen innerhalb von 30 Tagen ab",
   "pages.admin.access.posture.check.sealed_without_network_range": "Netzwerkbereich der versiegelten Anmeldeseite",

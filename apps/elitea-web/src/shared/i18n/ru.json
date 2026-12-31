@@ -8812,6 +8812,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "Ни у кого нет устаревшей системной роли",
   "pages.admin.access.posture.check.no_emergency_path": "Аварийный путь существует",
   "pages.admin.access.posture.check.no_notice_channel": "Уведомления об аварийном доступе можно отправлять",
+  "pages.admin.access.posture.check.object_encryption_off": "Личные файлы зашифрованы",
+  "pages.admin.access.posture.check.reserved_named_buckets": "Бакеты с зарезервированными именами",
   "pages.admin.access.posture.check.sealed_credential_expired": "Нет запечатанных учётных данных с истёкшим сроком жизни",
   "pages.admin.access.posture.check.sealed_credential_expiring": "Нет запечатанных учётных данных, срок которых истекает в течение 30 дней",
   "pages.admin.access.posture.check.sealed_without_network_range": "Диапазон сети страницы запечатанного входа",

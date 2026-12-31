@@ -8812,6 +8812,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "Nessuno ha il ruolo legacy system",
   "pages.admin.access.posture.check.no_emergency_path": "Esiste un percorso di emergenza",
   "pages.admin.access.posture.check.no_notice_channel": "Le notifiche break-glass possono essere inviate",
+  "pages.admin.access.posture.check.object_encryption_off": "I file privati sono cifrati",
+  "pages.admin.access.posture.check.reserved_named_buckets": "Bucket con nomi riservati",
   "pages.admin.access.posture.check.sealed_credential_expired": "Nessuna credenziale sigillata ha superato la sua durata",
   "pages.admin.access.posture.check.sealed_credential_expiring": "Nessuna credenziale sigillata scade entro 30 giorni",
   "pages.admin.access.posture.check.sealed_without_network_range": "Intervallo di rete della pagina di accesso sigillato",

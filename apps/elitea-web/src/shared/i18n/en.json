@@ -8238,6 +8238,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "Nobody holds the legacy role system",
   "pages.admin.access.posture.check.no_emergency_path": "An emergency path exists",
   "pages.admin.access.posture.check.no_notice_channel": "Break-glass notices can be sent",
+  "pages.admin.access.posture.check.object_encryption_off": "Private files are encrypted",
+  "pages.admin.access.posture.check.reserved_named_buckets": "Buckets under reserved names",
   "pages.admin.access.posture.check.sealed_credential_expired": "No sealed credential is past its lifetime",
   "pages.admin.access.posture.check.sealed_credential_expiring": "No sealed credential expires within 30 days",
   "pages.admin.access.posture.check.sealed_without_network_range": "Network range of the sealed sign-in page",

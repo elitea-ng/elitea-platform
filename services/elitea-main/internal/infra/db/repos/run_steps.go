@@ -1162,6 +1162,23 @@ SELECT h.run_id FROM elitea_runtime.run_step_heads h
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// KeptRunIDs names the runs of the project that a deletion of the project must
+// not remove yet: those that an active legal hold covers, and those that an
+// enabled export sink has not received (wait, as the retention pass reads it).
+// The content of such a run stays until the hold is released or the export has
+// passed it or its grace is over.
+func (s *RunSteps) KeptRunIDs(ctx context.Context, projectID objectids.ProjectID, wait runevidence.ExportWait) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT h.run_id FROM elitea_runtime.run_step_heads h
+ WHERE h.project_id = $1
+   AND (`+runHeldSQL+` OR NOT `+exportReleasedSQL("$2", "$3")+`)`,
+		projectID, nonNilStrings(wait.Sinks), untilArg(wait))
+	if err != nil {
+		return nil, fmt.Errorf("run steps: kept runs: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // ExpireRunContent implements runevidence.RetentionStore.
 func (s *RunSteps) ExpireRunContent(ctx context.Context, runID, policy string) error {
 	if _, err := s.pool.Exec(ctx, `

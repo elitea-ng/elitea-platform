@@ -8812,6 +8812,8 @@
   "pages.admin.access.posture.check.legacy_system_role_held": "Personne ne détient le rôle système hérité",
   "pages.admin.access.posture.check.no_emergency_path": "Une voie d’urgence existe",
   "pages.admin.access.posture.check.no_notice_channel": "Les notifications d’accès d’urgence peuvent être envoyées",
+  "pages.admin.access.posture.check.object_encryption_off": "Les fichiers privés sont chiffrés",
+  "pages.admin.access.posture.check.reserved_named_buckets": "Buckets sous des noms réservés",
   "pages.admin.access.posture.check.sealed_credential_expired": "Aucun identifiant scellé n’a dépassé sa durée de vie",
   "pages.admin.access.posture.check.sealed_credential_expiring": "Aucun identifiant scellé n’expire dans les 30 jours",
   "pages.admin.access.posture.check.sealed_without_network_range": "Plage réseau de la page de connexion scellée",
