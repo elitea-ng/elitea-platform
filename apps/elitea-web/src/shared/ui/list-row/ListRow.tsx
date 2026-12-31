@@ -101,7 +101,7 @@ interface InteractiveListRowProps extends ListRowBaseProps {
 }
 
 interface LinkListRowProps extends ListRowBaseProps {
-  /** The row is a link: it opens in a new tab and its address can be copied. */
+  /** The row is a link: its address can be copied, and a click with Ctrl or Cmd, or a middle click, opens it in a new tab. */
   readonly href: string;
   /**
    * Runs before the browser follows the link, for example to go there without a page load. A click that asks for a

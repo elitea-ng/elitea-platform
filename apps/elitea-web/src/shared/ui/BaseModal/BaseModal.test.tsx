@@ -49,6 +49,25 @@ describe('BaseModal', () => {
     }
   });
 
+  it('draws the focus ring of the scrolling content inside it, where the paper cannot clip it', () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    try {
+      const view = renderWithTheme(<BaseModal open title="Long" content="tall" />);
+      const region = view.getByRole('region', { name: 'Long' });
+      const offsets = Array.from(document.styleSheets)
+        .flatMap((sheet) => Array.from(sheet.cssRules))
+        .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && /^\.[\w-]+:focus-visible$/.test(rule.selectorText))
+        .filter((rule) => region.matches(rule.selectorText.replace(/:focus-visible$/, '')))
+        .map((rule) => rule.style.getPropertyValue('outline-offset'))
+        .filter((offset) => offset !== '');
+      expect(offsets).toContain('-2px');
+    } finally {
+      heights.mockRestore();
+      client.mockRestore();
+    }
+  });
+
   it('gives the tab stop when an open dialog swaps in content that scrolls', async () => {
     const heights = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get');
     const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');

@@ -1,5 +1,7 @@
 import type { Theme } from '@mui/material/styles';
 
+import { focusRingSx } from '@/shared/brand/focusRing';
+
 type ModalSize = 'simple' | 'default' | 'medium' | 'wide' | 'full';
 
 export function modalSize(variant: 'simple' | 'complex', fullscreen: boolean | 'medium' | 'wide'): ModalSize {
@@ -43,6 +45,9 @@ export function contentSx(isSimple: boolean, isFullscreen: boolean, hasActions: 
     // MUI takes the top padding off the content that follows a title, so scrolled content touched the line under it.
     // `&&` has the weight of that rule, and comes after it.
     ...(isSimple ? {} : { '&&': { paddingTop: theme.spacing(scrolls ? 2 : 0.5), paddingBottom: theme.spacing(hasActions ? 1 : 3) } }),
+    // The content that scrolls takes the keyboard focus (`useScrollableRegion`). It is as wide as the paper, which clips a
+    // ring drawn outside it, so the ring sits inside.
+    '&:focus-visible': focusRingSx(theme, { inset: true }),
     flex: isFullscreen ? 1 : '1 1 auto',
     minHeight: 0,
     background: 'transparent',
