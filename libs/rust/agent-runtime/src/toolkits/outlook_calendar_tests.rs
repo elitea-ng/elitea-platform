@@ -233,17 +233,18 @@ fn first_calls() -> Vec<(&'static str, Value, &'static str)> {
         ),
         (
             "update_event",
-            json!({"event_id": "E1", "subject": "s"}),
+            json!({"event_id": "E1", "event_title": "t", "event_start": "2026-09-23", "subject": "s"}),
             "Calendars.ReadWrite",
         ),
         (
             "respond_to_event",
-            json!({"event_id": "E1", "response": "accept"}),
+            json!({"event_id": "E1", "event_title": "t", "event_start": "2026-09-23",
+                "response": "accept"}),
             "Calendars.ReadWrite",
         ),
         (
             "cancel_event",
-            json!({"event_id": "E1"}),
+            json!({"event_id": "E1", "event_title": "t", "event_start": "2026-09-23"}),
             "Calendars.ReadWrite",
         ),
     ]
@@ -281,9 +282,8 @@ async fn a_refused_request_names_the_missing_permission() {
 async fn a_body_that_is_not_json_is_an_error() {
     for (tool, arguments, _) in first_calls() {
         let (answer, _) = call(vec![(200, json!("<html>"))], tool, arguments).await;
-        // These changes are done, whatever the answer looks like.
-        let is_done = matches!(tool, "create_event" | "respond_to_event" | "cancel_event");
-        assert_eq!(answer.is_ok(), is_done, "{tool}");
+        // The event is made, whatever the answer looks like.
+        assert_eq!(answer.is_ok(), tool == "create_event", "{tool}");
     }
 }
 
@@ -307,7 +307,10 @@ async fn a_busy_graph_is_reported() {
 async fn an_id_cannot_leave_its_place_in_the_address() {
     for (tool, arguments) in [
         ("get_event", json!({"event_id": "../messages"})),
-        ("cancel_event", json!({"event_id": "E1/../.."})),
+        (
+            "cancel_event",
+            json!({"event_id": "E1/../..", "event_title": "t", "event_start": "2026-09-23"}),
+        ),
         (
             "search_events",
             json!({"query": "x", "calendar_id": "../messages"}),
@@ -727,7 +730,8 @@ async fn an_update_sends_only_what_changes() {
     let (answer, graph) = call(
         vec![(200, old.clone()), (200, old)],
         "update_event",
-        json!({"event_id": "E1", "start": "2026-09-23T16:00", "end": "2026-09-23T17:00"}),
+        json!({"event_id": "E1", "event_title": "Subject E1",
+            "event_start": "2026-09-23T10:00", "start": "2026-09-23T16:00", "end": "2026-09-23T17:00"}),
     )
     .await;
     assert_eq!(answer.expect("an event")["status"], "updated");
@@ -753,7 +757,8 @@ async fn an_update_of_the_attendees_keeps_the_others() {
     let (answer, graph) = call(
         vec![(200, old.clone()), (200, old.clone())],
         "update_event",
-        json!({"event_id": "E1", "add_attendees": ["c@example.test", "A@example.test"],
+        json!({"event_id": "E1", "event_title": "Subject E1",
+            "event_start": "2026-09-23T10:00", "add_attendees": ["c@example.test", "A@example.test"],
             "remove_attendees": ["B@example.test"]}),
     )
     .await;
@@ -769,7 +774,8 @@ async fn an_update_of_the_attendees_keeps_the_others() {
     let (answer, graph) = call(
         vec![(200, old)],
         "update_event",
-        json!({"event_id": "E1", "remove_attendees": ["z@example.test"]}),
+        json!({"event_id": "E1", "event_title": "Subject E1",
+            "event_start": "2026-09-23T10:00", "remove_attendees": ["z@example.test"]}),
     )
     .await;
     let error = answer.expect_err("not an attendee");
@@ -799,11 +805,18 @@ async fn an_update_that_would_do_harm_or_nothing_is_refused() {
     ] {
         let mut arguments = more;
         arguments["event_id"] = json!("E1");
+        arguments["event_title"] = json!("Subject E1");
+        arguments["event_start"] = json!("2026-09-23T10:00");
         let (answer, graph) = call(replies, "update_event", arguments).await;
         let error = answer.expect_err(sentence);
         assert!(error.message.contains(sentence), "{}", error.message);
         assert!(!graph.calls().contains(&"PATCH /events/E1".to_owned()));
     }
+}
+
+/// The event a change names: it starts at 10:00 in New York.
+fn named() -> (u16, Value) {
+    (200, event("E1", "2026-09-23T14:00", "2026-09-23T15:00"))
 }
 
 #[tokio::test]
@@ -813,52 +826,113 @@ async fn an_invitation_is_answered() {
         ("tentative", "tentativelyAccept"),
         ("decline", "decline"),
     ] {
+        let mut invited = named();
+        invited.1["isOrganizer"] = json!(false);
         let (answer, graph) = call(
-            vec![(202, Value::Null)],
+            vec![invited, (202, Value::Null)],
             "respond_to_event",
-            json!({"event_id": "E1", "response": response, "comment": "See you"}),
+            json!({"event_id": "E1", "event_title": "subject e1", "response": response,
+                "event_start": "2026-09-23T10:00", "comment": "See you"}),
         )
         .await;
         assert_eq!(answer.expect("an answer")["organizer_told"], true);
-        assert_eq!(graph.calls(), [format!("POST /events/E1/{action}")]);
+        assert_eq!(graph.calls()[1], format!("POST /events/E1/{action}"));
         assert_eq!(
-            graph.seen()[0].body,
+            graph.seen()[1].body,
             json!({"sendResponse": true, "comment": "See you\n\nGenerated with Elitea AI"})
         );
     }
     let (answer, graph) = call(
-        vec![(202, Value::Null)],
+        vec![named(), (202, Value::Null)],
         "respond_to_event",
-        json!({"event_id": "E1", "response": "accept", "comment": "x", "send_response": false}),
+        json!({"event_id": "E1", "event_title": "Subject E1", "response": "accept",
+            "event_start": "2026-09-23T16:00:00+02:00", "comment": "x", "send_response": false}),
     )
     .await;
     assert_eq!(answer.expect("an answer")["organizer_told"], false);
-    assert_eq!(graph.seen()[0].body, json!({"sendResponse": false}));
+    assert_eq!(graph.seen()[1].body, json!({"sendResponse": false}));
 }
 
 #[tokio::test]
 async fn an_event_is_cancelled() {
+    let ask = |start: &str| {
+        json!({"event_id": "E1", "event_title": "Subject E1", "event_start": start,
+            "comment": "Not needed"})
+    };
     let (answer, graph) = call(
-        vec![(202, Value::Null)],
+        vec![named(), (202, Value::Null)],
         "cancel_event",
-        json!({"event_id": "E1", "comment": "Not needed"}),
+        ask("2026-09-23T10:00:00-04:00"),
     )
     .await;
     assert_eq!(answer.expect("an answer")["status"], "cancelled");
-    assert_eq!(graph.calls(), ["POST /events/E1/cancel"]);
+    assert_eq!(graph.calls(), ["GET /events/E1", "POST /events/E1/cancel"]);
     assert_eq!(
-        graph.seen()[0].body,
+        graph.seen()[1].body,
         json!({"comment": "Not needed\n\nGenerated with Elitea AI"})
     );
+
+    // Whole days are dates, whatever the zone.
+    let (answer, _) = call(
+        vec![
+            (200, whole_day("E1", "2026-09-23", "2026-09-24")),
+            (202, Value::Null),
+        ],
+        "cancel_event",
+        ask("2026-09-23"),
+    )
+    .await;
+    assert_eq!(answer.expect("an answer")["status"], "cancelled");
 
     let (answer, _) = call(
         vec![graph_error(404, "ErrorItemNotFound")],
         "cancel_event",
-        json!({"event_id": "E1"}),
+        ask("2026-09-23T10:00"),
     )
     .await;
     assert_eq!(
         answer.expect_err("no event").category,
         ErrorCategory::NotFound
     );
+}
+
+/// The person approves what the call names: another title, or the same title
+/// on another day of a series, changes nothing.
+#[tokio::test]
+async fn a_change_of_another_event_than_the_named_one_is_refused() {
+    for tool in ["update_event", "respond_to_event", "cancel_event"] {
+        let named_as = |title: &str, start: &str| {
+            let mut arguments =
+                json!({"event_id": "E1", "event_title": title, "event_start": start});
+            match tool {
+                "update_event" => arguments["subject"] = json!("new"),
+                "respond_to_event" => arguments["response"] = json!("decline"),
+                _ => {}
+            }
+            arguments
+        };
+        let (answer, graph) =
+            call(vec![named()], tool, named_as("Lunch", "2026-09-23T10:00")).await;
+        let error = answer.expect_err(tool);
+        assert!(
+            error.message.contains("\"Subject E1\""),
+            "{}",
+            error.message
+        );
+        assert_eq!(graph.calls(), ["GET /events/E1"], "{tool}");
+
+        for (event, start, shown) in [
+            (named(), "2026-09-30T10:00", "2026-09-23T10:00:00-04:00"),
+            (
+                (200, whole_day("E1", "2026-09-23", "2026-09-24")),
+                "2026-09-22",
+                "2026-09-23.",
+            ),
+        ] {
+            let (answer, graph) = call(vec![event], tool, named_as("Subject E1", start)).await;
+            let error = answer.expect_err(tool);
+            assert!(error.message.contains(shown), "{}", error.message);
+            assert_eq!(graph.calls(), ["GET /events/E1"], "{tool}");
+        }
+    }
 }

@@ -17,10 +17,20 @@
         "event_id": {
           "description": "ID of the event, as another tool returned it. The ID of one occurrence of a repeating event names that occurrence only",
           "type": "string"
+        },
+        "event_start": {
+          "description": "Start of the event with event_id, as the other tools returned it. It is shown to the person who approves the call and must match the event. Example: '2026-09-23T10:00:00-04:00', or '2026-09-23' for an event of whole days",
+          "type": "string"
+        },
+        "event_title": {
+          "description": "Title of the event with event_id, as the other tools returned it. It is shown to the person who approves the call and must match the event. For an event without a title: '(no subject)'",
+          "type": "string"
         }
       },
       "required": [
-        "event_id"
+        "event_id",
+        "event_title",
+        "event_start"
       ],
       "title": "CancelEvent",
       "type": "object"
@@ -363,6 +373,14 @@
           "description": "ID of the event, as another tool returned it. The ID of one occurrence of a repeating event names that occurrence only",
           "type": "string"
         },
+        "event_start": {
+          "description": "Start of the event with event_id, as the other tools returned it. It is shown to the person who approves the call and must match the event. Example: '2026-09-23T10:00:00-04:00', or '2026-09-23' for an event of whole days",
+          "type": "string"
+        },
+        "event_title": {
+          "description": "Title of the event with event_id, as the other tools returned it. It is shown to the person who approves the call and must match the event. For an event without a title: '(no subject)'",
+          "type": "string"
+        },
         "response": {
           "description": "The answer to the invitation",
           "enum": [
@@ -380,6 +398,8 @@
       },
       "required": [
         "event_id",
+        "event_title",
+        "event_start",
         "response"
       ],
       "title": "RespondToEvent",
@@ -498,6 +518,14 @@
           "description": "ID of the event, as another tool returned it. The ID of one occurrence of a repeating event names that occurrence only",
           "type": "string"
         },
+        "event_start": {
+          "description": "Start that the event with event_id has now, as the other tools returned it; a new start goes in start. It is shown to the person who approves the call and must match the event. Example: '2026-09-23T10:00:00-04:00', or '2026-09-23' for an event of whole days",
+          "type": "string"
+        },
+        "event_title": {
+          "description": "Title of the event with event_id, as the other tools returned it. It is shown to the person who approves the call and must match the event. For an event without a title: '(no subject)'",
+          "type": "string"
+        },
         "html": {
           "default": false,
           "description": "The text is HTML",
@@ -568,7 +596,9 @@
         }
       },
       "required": [
-        "event_id"
+        "event_id",
+        "event_title",
+        "event_start"
       ],
       "title": "UpdateEvent",
       "type": "object"

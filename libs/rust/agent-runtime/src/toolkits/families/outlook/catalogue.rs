@@ -4,9 +4,11 @@
 //!
 //! `catalogue.json` is the SDK's settings schema and the argument schema of
 //! its twelve tools, as pydantic emits them; Main compares it with the
-//! captured upstream fixture (`testdata/sdk-fixtures/outlook.json`). The one
-//! addition is the `access` setting, which comes from the shared contract
-//! (`toolkits::toolkit_access`). The tools read their arguments with the same
+//! captured upstream fixture (`testdata/sdk-fixtures/outlook.json`). The
+//! platform adds the `access` setting, which comes from the shared contract
+//! (`toolkits::toolkit_access`), and the arguments that name a message to the
+//! person who approves a change (`microsoft_delegated::named`): `subject` for
+//! a reply, a move and a delete, and `to` for a reply. The tools read their arguments with the same
 //! schemas, so the catalogue and the worker cannot disagree.
 
 use std::sync::OnceLock;

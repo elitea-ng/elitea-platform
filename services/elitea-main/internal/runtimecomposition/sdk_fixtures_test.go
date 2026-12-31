@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,8 @@ func sdkFixtureFiles(t *testing.T) []string {
 }
 
 // A native toolkit type serves exactly what the SDK declares for it: same
-// tool names, same argument schemas, same settings fields.
+// tool names, same argument schemas, same settings fields. The additions of
+// this platform are named below.
 func TestNativeToolkitTypesMatchTheirCapturedUpstreamFixtures(t *testing.T) {
 	served := rustOnlyNewTypes(t)
 	for _, file := range sdkFixtureFiles(t) {
@@ -66,6 +68,7 @@ func TestNativeToolkitTypesMatchTheirCapturedUpstreamFixtures(t *testing.T) {
 			continue
 		}
 		withoutPlatformAccess(t, fixture.Type, entry.Settings)
+		withoutPlatformArguments(t, fixture.Type, entry.ArgsSchemas)
 		if diffs := fixture.DiffToolkit(entry.Settings, entry.ArgsSchemas); len(diffs) != 0 {
 			t.Errorf("%s drifted from %s@%s:\n%s", fixture.Type, fixture.Upstream.Repo,
 				fixture.Upstream.Commit[:8], strings.Join(diffs, "\n"))
@@ -86,6 +89,41 @@ func withoutPlatformAccess(t *testing.T, toolkitType string, settings map[string
 		t.Errorf("%s has access rules and does not serve the access setting", toolkitType)
 	}
 	delete(properties, "access")
+}
+
+// platformArguments are the required arguments that this platform adds to the
+// SDK's tools, by toolkit type and tool. A person approves these calls, and
+// the question shows the arguments: an id says nothing, so the call also names
+// the mail and the people. The worker compares the names with the real mail
+// before it changes anything.
+var platformArguments = map[string]map[string][]string{
+	"outlook": {
+		"reply_to_message": {"subject", "to"},
+		"move_message":     {"subject"},
+		"delete_message":   {"subject"},
+	},
+}
+
+// withoutPlatformArguments removes the platformArguments of a type. Each of
+// them must be served and required.
+func withoutPlatformArguments(t *testing.T, toolkitType string, schemas map[string]map[string]any) {
+	t.Helper()
+	for tool, names := range platformArguments[toolkitType] {
+		properties, _ := schemas[tool]["properties"].(map[string]any)
+		required, _ := schemas[tool]["required"].([]any)
+		for _, name := range names {
+			at := slices.Index(required, any(name))
+			if _, served := properties[name]; !served || at < 0 {
+				t.Errorf("%s.%s does not require the platform argument %s", toolkitType, tool, name)
+				continue
+			}
+			delete(properties, name)
+			required = slices.Delete(required, at, at+1)
+		}
+		if schemas[tool] != nil {
+			schemas[tool]["required"] = required
+		}
+	}
 }
 
 // The first worked example: the tavily toolkit type is in the served catalogue
