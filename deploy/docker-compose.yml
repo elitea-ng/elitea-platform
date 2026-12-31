@@ -344,6 +344,11 @@ services:
       # How long ago a person may have signed in for an action that needs a
       # recent authentication (ADR-0059 R1.10). Default 15m.
       ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: "${ELITEA_SESSION_REAUTHENTICATION_MAX_AGE:-15m}"
+      # The per-client limit of OpenID Connect and SAML sign-in starts and
+      # answers per minute (30 to 6000); empty keeps the default, 120. A
+      # company behind one address that signs many people in at once raises it
+      # (docs: deployment/scaling, "Many people signing in at once").
+      ELITEA_SSO_ATTEMPTS_PER_MINUTE: "${ELITEA_SSO_ATTEMPTS_PER_MINUTE:-}"
       # The pre-0117 signed cookie is refused by default (issue 2962). Set to
       # "false" to accept it for one more release.
       ELITEA_SESSION_REJECT_LEGACY_COOKIES: "${ELITEA_SESSION_REJECT_LEGACY_COOKIES-}"

@@ -2128,7 +2128,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// the project keys goes, so the delete of a project destroys its key as its
 	// last step, and a column for the record of the destroyed key outside the
 	// database (ADR-0063, issue 4522). No permission. 461 and 462 are free.
-	require.EqualValues(t, 463, Head(shared))
+	//
+	// 470: shared/0470_tenant_clone_recipe.sql, the recipe that a new project is
+	// copied from, so its creation does not read the whole catalog (issue 5011).
+	require.EqualValues(t, 470, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

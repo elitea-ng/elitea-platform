@@ -84,7 +84,12 @@ func (a *signInAttempts) admit(w http.ResponseWriter, r *http.Request, stage bro
 	}
 	if errors.Is(err, browserapp.ErrAttemptLimited) {
 		setSignInRetryAfter(w, retryAfter)
-		httperr.Write(w, r, slog.Default(), http.StatusTooManyRequests, faults.New(faults.AuthTooManyAttempts, err, slog.String("stage", string(stage))))
+		// A browser gets the page that waits and tries again (#5012), an API
+		// client the JSON answer. The refusal is counted for both.
+		recordSignInRefusal(r.Context(), browserapp.PlaneOf(stage), stage)
+		if !writeSignInBusyPage(w, r, stage, retryAfter) {
+			httperr.Write(w, r, slog.Default(), http.StatusTooManyRequests, faults.New(faults.AuthTooManyAttempts, err, slog.String("stage", string(stage))))
+		}
 		// One access.authn_throttled with the key the attempt was counted
 		// under, after the answer (ADR-0058 E2.1).
 		browserapp.RecordSignInThrottled(r, browserapp.PlaneOf(stage), stage, clientKey)

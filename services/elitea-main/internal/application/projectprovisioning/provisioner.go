@@ -416,10 +416,14 @@ func (p *Provisioner) Provision(ctx context.Context, request Request) (Result, e
 
 	state := &provisionState{request: request}
 	result := Result{}
+	started := time.Now()
+	stepTimes := make([]any, 0, len(createSteps()))
 
 	for _, step := range createSteps() {
 		status := StepStatus{Step: step.name, Initialized: true}
+		stepStarted := time.Now()
 		err := step.create(ctx, p, state)
+		stepTimes = append(stepTimes, slog.Int64(step.name, time.Since(stepStarted).Milliseconds()))
 		if err != nil {
 			status.setFailed(safeStepMessage(step.name))
 			result.Steps = append(result.Steps, status)
@@ -451,6 +455,12 @@ func (p *Provisioner) Provision(ctx context.Context, request Request) (Result, e
 	}
 
 	result.ProjectID = state.projectID
+	// One line per created project, with the time of each step, so that an
+	// operator who sees slow first sign-ins can tell which step takes it.
+	p.logger.InfoContext(ctx, "project provisioned",
+		"project_id", state.projectID,
+		"elapsed_ms", time.Since(started).Milliseconds(),
+		slog.Group("step_ms", stepTimes...))
 	return result, nil
 }
 
