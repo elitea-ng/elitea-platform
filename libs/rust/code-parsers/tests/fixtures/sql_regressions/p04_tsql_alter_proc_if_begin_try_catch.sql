@@ -1,0 +1,21 @@
+ALTER PROCEDURE dbo.Refresh AS
+BEGIN
+    SELECT 1;
+    SELECT 2;
+END
+GO
+IF OBJECT_ID('dbo.Alpha') IS NULL
+BEGIN
+    CREATE TABLE dbo.Alpha (Id int);
+    CREATE TABLE dbo.Beta (Id int);
+END
+GO
+BEGIN TRY
+    SELECT 1;
+    SELECT 2;
+END TRY
+BEGIN CATCH
+    SELECT 3;
+END CATCH
+GO
+CREATE TABLE dbo.Gamma (Id int);

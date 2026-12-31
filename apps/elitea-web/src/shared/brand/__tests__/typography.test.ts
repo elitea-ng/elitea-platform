@@ -131,6 +131,16 @@ describe.each(PACKS)('pack $label', ({ baseSize, scale, ladder }) => {
     const k = labelShrinkScale(built as never);
     expect(Math.round(px(built['labelMedium']?.['fontSize']) * k)).toBe(ladder[0]);
   });
+
+  // A pack with another rung −1 makes no such promise: 18px * 1.5 is 27px.
+  it.runIf(ladder[0] === 12)('(h) gives every 12px variant a line of a whole even number of pixels, so its letters stand in the middle of a shape', () => {
+    const small = CUSTOM.filter((name) => px(built[name]?.['fontSize']) === 12);
+    expect([...small].sort()).toEqual(['bodySmall', 'labelSmall', 'subtitle']);
+    for (const name of small) {
+      const line = px(built[name]?.['fontSize']) * (built[name]?.['lineHeight'] as number);
+      expect(line % 2, `${name}: ${String(line)}px`).toBe(0);
+    }
+  });
 });
 
 describe('default-pack variants', () => {
@@ -142,9 +152,9 @@ describe('default-pack variants', () => {
     labelStrong: { fontWeight: 600, size: '0.875rem', leading: 1.4 },
     labelMedium: { fontWeight: 500, size: '0.875rem', leading: 1.43 },
     bodyMedium: { fontWeight: 400, size: '0.875rem', leading: 1.43 },
-    labelSmall: { fontWeight: 500, size: '0.75rem', leading: 1.4 },
+    labelSmall: { fontWeight: 500, size: '0.75rem', leading: 1.5 },
     bodySmall: { fontWeight: 400, size: '0.75rem', leading: 1.5 },
-    subtitle: { fontWeight: 500, size: '0.75rem', leading: 1.4 },
+    subtitle: { fontWeight: 500, size: '0.75rem', leading: 1.5 },
   } as const;
 
   it.each(Object.entries(SPEC))('%s matches the spec', (name, expected) => {

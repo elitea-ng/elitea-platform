@@ -184,6 +184,13 @@ services/elitea-main/api/openapi/client-contract/v2.lock.json
 # above: `*` crosses `/`, and both folders hold only avatar slot files.
 blueprints/teams/*/avatars/*.webp
 blueprints/agents/avatars/*.webp
+# Vendored SQL tree-sitter grammars (libs/rust/vendor/README.md): sparse C parse
+# tables compacted at DENSE_STATE_LIMIT=256 (0 AST diffs across all SQL fixtures)
+# and gzipped to avoid checking 96 MiB of generated C arrays into Git; decompressed
+# at build time into OUT_DIR by each crate's build.rs after exact byte-length verification.
+libs/rust/vendor/tree-sitter-tsql/src/parser.c.gz
+libs/rust/vendor/tree-sitter-postgres/postgres/src/parser.c.gz
+
 # The translations of the web app: one text file per language. A language whose
 # script takes two bytes per letter is over the size ceiling.
 apps/elitea-web/src/shared/i18n/*.json

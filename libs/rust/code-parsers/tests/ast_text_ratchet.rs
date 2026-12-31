@@ -226,14 +226,50 @@ fn is_rust_item_kind(kind: &str) -> bool {
     )
 }
 
-fn scan_ast_node(
+const FORBIDDEN_SQL_AST_TEXT_HELPERS: &[&str] = &[
+    "find_token_icase",
+    "find_word_icase",
+    "has_if_exists_tokens",
+    "bytes_starts_with_icase",
+    "find_child_recursive",
+    "has_kw_in_subtree",
+];
+
+fn is_bare_ident_unwrap_or_arg(call: Node<'_>, src: &str) -> bool {
+    let Some(args) = call.child_by_field_name("arguments") else {
+        return false;
+    };
+    let mut cur = args.walk();
+    let Some(first_arg) = args.named_children(&mut cur).next() else {
+        return false;
+    };
+    first_arg.kind() == "identifier"
+        && slice_node(src, first_arg)
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase())
+}
+
+fn check_forbidden_sql_ast_helper(
     node: Node<'_>,
     src: &str,
     rel_file: &str,
-    enclosing_fn: Option<&str>,
-    groups: &mut BTreeMap<GroupKey, HitGroup>,
+    forbidden_hits: &mut Vec<String>,
 ) {
-    let matched_pattern = if node.kind() == "index_expression" && is_range_index_expr(node) {
+    if matches!(rel_file, "sql_ast/tsql.rs" | "sql_ast/postgres.rs") && node.kind() == "identifier"
+    {
+        let ident = slice_node(src, node);
+        if FORBIDDEN_SQL_AST_TEXT_HELPERS.contains(&ident) {
+            forbidden_hits.push(format!(
+                "FORBIDDEN_SQL_AST_TEXT_HELPER\t{rel_file}:{}:{ident}",
+                node.start_position().row + 1
+            ));
+        }
+    }
+}
+
+fn match_audited_pattern(node: Node<'_>, src: &str, rel_file: &str) -> Option<String> {
+    if node.kind() == "index_expression" && is_range_index_expr(node) {
         Some("range_slice".to_owned())
     } else if node.kind() == "call_expression"
         && let Some(func) = node.child_by_field_name("function")
@@ -245,6 +281,15 @@ fn scan_ast_node(
                 .and_then(|m| {
                     if is_range_get_call(node, m) {
                         Some("range_slice".to_owned())
+                    } else if matches!(rel_file, "sql_ast/tsql.rs" | "sql_ast/postgres.rs")
+                        && m == "named_child"
+                    {
+                        Some("ast_named_child".to_owned())
+                    } else if matches!(rel_file, "sql_ast/tsql.rs" | "sql_ast/postgres.rs")
+                        && m == "unwrap_or"
+                        && is_bare_ident_unwrap_or_arg(node, src)
+                    {
+                        Some("ast_node_unwrap_or".to_owned())
                     } else if is_audited_method(m)
                         && !is_iterator_find_call(node, m, src)
                         && (m != "contains"
@@ -277,8 +322,19 @@ fn scan_ast_node(
         ufcs_audited_pattern(node, src)
     } else {
         None
-    };
-    if let Some(pattern) = matched_pattern {
+    }
+}
+
+fn scan_ast_node(
+    node: Node<'_>,
+    src: &str,
+    rel_file: &str,
+    enclosing_fn: Option<&str>,
+    groups: &mut BTreeMap<GroupKey, HitGroup>,
+    forbidden_hits: &mut Vec<String>,
+) {
+    check_forbidden_sql_ast_helper(node, src, rel_file, forbidden_hits);
+    if let Some(pattern) = match_audited_pattern(node, src, rel_file) {
         let line = node.start_position().row + 1;
         let raw_sample = slice_node(src, node).replace('\n', " ");
         let sample: String = raw_sample.chars().take(100).collect();
@@ -324,7 +380,7 @@ fn scan_ast_node(
         } else if child.is_named() {
             skip_next_item = false;
         }
-        scan_ast_node(child, src, rel_file, next_fn, groups);
+        scan_ast_node(child, src, rel_file, next_fn, groups, forbidden_hits);
     }
 }
 
@@ -581,7 +637,14 @@ fn ast_text_ratchet() {
             }
         }
         let tree = parser.parse(&src, None).expect("parse rust file");
-        scan_ast_node(tree.root_node(), &src, &rel_file, None, &mut observed);
+        scan_ast_node(
+            tree.root_node(),
+            &src,
+            &rel_file,
+            None,
+            &mut observed,
+            &mut errors,
+        );
     }
 
     let mut by_key: BTreeMap<GroupKey, &AllowEntry> = BTreeMap::new();
@@ -626,6 +689,15 @@ fn ast_text_ratchet() {
             ));
         }
         if entry.class == "B-tracked" {
+            if matches!(
+                entry.file.as_str(),
+                "sql_ast/tsql.rs" | "sql_ast/postgres.rs"
+            ) {
+                errors.push(format!(
+                    "FORBIDDEN_SQL_AST_B_TRACKED\t{}\t{}\t{}",
+                    entry.file, entry.fn_name, entry.pattern
+                ));
+            }
             let valid_issue = entry.issue.as_deref().is_some_and(|s| {
                 let t = s.trim();
                 t.strip_prefix('#')
