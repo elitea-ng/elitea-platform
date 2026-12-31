@@ -76,7 +76,7 @@ export function createChat({ address, model, key, temperature = 0.6, extraBody =
       try {
         response = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
       } catch (error) {
-        if (attempt >= tries) throw new Error(`the model request failed (${error.name === 'TimeoutError' ? 'timeout' : error.message})`);
+        if (attempt >= tries) throw new Error(`the model request failed (${error.name === 'TimeoutError' ? 'timeout' : (error.cause?.code ?? error.cause?.message ?? error.message)})`);
         await sleep(retryMs * attempt);
         continue;
       }
@@ -93,4 +93,9 @@ export function createChat({ address, model, key, temperature = 0.6, extraBody =
       return { message: choice.message, finish: choice.finish_reason ?? null, usage: json.usage ?? null, ms: performance.now() - started };
     }
   };
+}
+
+/** One small request before a run, so that a wrong address or key stops it at once and not after every job has failed. */
+export async function probe(chat) {
+  await chat({ messages: [{ role: 'user', content: 'Answer with OK.' }], maxTokens: 16 });
 }

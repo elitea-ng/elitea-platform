@@ -24,7 +24,7 @@ import { CASES } from './lib/cases.mjs';
 import { createDeployClient, createLedger, removeLedger } from './lib/deploy.mjs';
 import { indexCases, searchCases } from './lib/golden.mjs';
 import { MARKS, MODEL_CLASSES } from './lib/marks.mjs';
-import { createChat } from './lib/model.mjs';
+import { createChat, probe } from './lib/model.mjs';
 import { DEFAULT_REPEATS, DEFAULT_SIZES, buildJobs, costOf } from './lib/plan.mjs';
 import { measureRecall } from './lib/recall.mjs';
 import { GOLDEN_DIR, toolkitsLaunchable } from './lib/render.mjs';
@@ -183,6 +183,11 @@ async function offline(values) {
   const modelClass = modelClassOf(values);
   const p = plan(values);
   const chat = chatFromEnv(values);
+  try {
+    await probe(chat);
+  } catch (error) {
+    fail(`the model endpoint does not answer, nothing was run: ${error.message}`);
+  }
   const out = resolve(values.out);
   const meta = { mode: 'offline', modelClass, discoveryMode: p.discoveryMode, kinds: p.kinds, sizes: p.sizes, repeats: p.repeats, seed: p.seed, caseIds: p.selected.map((c) => c.id), startedAt: new Date().toISOString() };
   const store = openRun(out, meta);
@@ -196,6 +201,11 @@ async function offline(values) {
   });
   await runOffline({ chat, jobs: todo, kinds: p.kinds, seed: p.seed, store, parallel: p.parallel, signal: abort.signal, log: (line) => console.error(line) });
   if (abort.signal.aborted) process.exit(130);
+  const failed = readJobs(out).filter((job) => job.error !== undefined).length;
+  if (failed > 0) {
+    console.error(`${failed} of ${p.jobs.length} jobs ended with an error and are not in the figures; run again with --retry-errors`);
+    process.exitCode = 1;
+  }
   const figures = {};
   let tokens = null;
   if (!values['no-tokens']) {

@@ -17,7 +17,7 @@ import { ApiError, applicationBody, createDeployClient, createLedger, createWorl
 import { indexCases, searchCases } from './lib/golden.mjs';
 import { runLiveJob } from './lib/live.mjs';
 import { MARKS, markOf, threshold, verdict } from './lib/marks.mjs';
-import { chatBase, createChat, parseArguments, stripReasoning, textOf, toolCallsOf } from './lib/model.mjs';
+import { chatBase, createChat, parseArguments, probe, stripReasoning, textOf, toolCallsOf } from './lib/model.mjs';
 import { buildJobs, catalogueFor, costOf, jobKey, jobSeed } from './lib/plan.mjs';
 import { measureRecall, queriesOf, targets } from './lib/recall.mjs';
 import { GOLDEN_DIR, buildIndex, composeInstructions, escapeXml, formatSpec, renderStage1, renderTurn, surface, toolDefinitions, toolkitsLaunchable } from './lib/render.mjs';
@@ -965,7 +965,7 @@ test('an offline run against a local endpoint writes the jobs, the result and th
     const again = await runAsync(args, env);
     assert.equal(again.status, 0, again.stderr);
     assert.match(again.stderr, /8 of 8 jobs are on disk; 0 to run/);
-    assert.equal(requests.length - before, 6, 'only the token figures ask again');
+    assert.equal(requests.length - before, 7, 'only the first check and the token figures ask again');
   } finally {
     server.close();
   }
@@ -993,4 +993,15 @@ test('score --gate exits non-zero when a pass mark is missed and zero when it is
   assert.equal(strict.status, 3);
   assert.match(strict.stderr, /was not measured/);
   assert.ok(catalogue);
+});
+
+test('an endpoint that cannot be reached stops the run before the first job, with the cause', async () => {
+  let calls = 0;
+  const refused = async () => {
+    calls++;
+    throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'EHOSTUNREACH' } });
+  };
+  const chat = createChat({ address: 'http://models.example:9', model: 'm', fetchImpl: refused, retryMs: 1, tries: 2 });
+  await assert.rejects(probe(chat), /EHOSTUNREACH/);
+  assert.equal(calls, 2);
 });
