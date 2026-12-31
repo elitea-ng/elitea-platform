@@ -43,7 +43,7 @@ Measured with 1,200 streams of 50 tokens per second for 10 seconds, on a runner 
 | 1 | 1,200 | 833 | 42.9 | 22.7 | 49% | 331% | 49 MiB |
 | 5 | 1,200 | 1,200 | 48.9 | 48.7 | 100% | 73% | 32 MiB |
 
-One process does **not** hold 1,200 streams at the promised rate: the answers slow down and fewer than 1,200 are open together. **A profile that holds 1,200 streams runs five replicas of the mock**, each taking about a quarter of a core of work per 100 streams with room to spare.
+One process does **not** hold 1,200 streams at the promised rate: the answers slow down and fewer than 1,200 are open together. **A profile that holds 1,200 streams runs five replicas of the mock**, each at about 0.3 of a core per 100 streams it serves.
 
 ## `loadgen seed`
 
