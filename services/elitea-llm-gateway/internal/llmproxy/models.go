@@ -334,7 +334,25 @@ type ModelResolver struct {
 
 	mu    sync.RWMutex
 	cache map[string]modelsCacheEntry
+	// gen moves at every Flush. A refresh stores its result only when gen is the
+	// value it started with: a refresh that began before a change event must
+	// not write the old list back with a fresh TTL (issue 4851).
+	gen uint64
+	// loading holds the refresh in flight for each project, so a miss makes
+	// one query and every other request waits for it.
+	loading map[string]*modelsLoad
 }
+
+// modelsLoad is one refresh in flight.
+type modelsLoad struct {
+	done   chan struct{}
+	models []modelObject
+	err    error
+}
+
+// modelsLoadTimeout bounds a shared refresh. It runs on its own context, so a
+// caller that gives up does not fail the callers waiting for the same result.
+const modelsLoadTimeout = 10 * time.Second
 
 type modelsCacheEntry struct {
 	models  []modelObject
@@ -386,6 +404,7 @@ func NewModelResolver(cfg ModelResolverConfig) *ModelResolver {
 		publicProjectID: cfg.PublicProjectID,
 		logger:          logger,
 		cache:           make(map[string]modelsCacheEntry),
+		loading:         make(map[string]*modelsLoad),
 	}
 }
 
@@ -532,10 +551,14 @@ func (m *ModelResolver) list(ctx context.Context, projectID string) (models []mo
 		return ent.models, true
 	}
 
-	models, err := m.query(ctx, projectID)
+	models, err := m.load(ctx, projectID)
 	if err != nil {
 		// Serve a stale cached list on a transient failure rather than emptying
-		// the project's model surface. Nothing cached ⇒ empty set.
+		// the project's model surface. A list that a change event marked stale
+		// is still here for this. Nothing cached ⇒ empty set.
+		m.mu.RLock()
+		ent, cached = m.cache[projectID]
+		m.mu.RUnlock()
 		if cached {
 			m.logger.WarnContext(ctx, "models: query failed; serving stale cached list",
 				"project_id", projectID, "err", err, "stale_count", len(ent.models))
@@ -545,25 +568,58 @@ func (m *ModelResolver) list(ctx context.Context, projectID string) (models []mo
 			"project_id", projectID, "err", err)
 		return []modelObject{}, false
 	}
-
-	m.mu.Lock()
-	m.cache[projectID] = modelsCacheEntry{models: models, expires: m.now().Add(m.ttl)}
-	m.mu.Unlock()
 	return models, true
 }
 
-// Flush drops every cached model list and returns how many it dropped. The
-// next List of a project reads its rows again. elitea-main's change events call
-// it (issue #4851); the cache TTL stays the bound when an event is lost.
+// load refreshes one project's list. Concurrent misses for a project share one
+// query. The result is stored only if no Flush ran while it was read.
+func (m *ModelResolver) load(ctx context.Context, projectID string) ([]modelObject, error) {
+	m.mu.Lock()
+	if call, ok := m.loading[projectID]; ok {
+		m.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.models, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &modelsLoad{done: make(chan struct{})}
+	m.loading[projectID] = call
+	startGen := m.gen
+	m.mu.Unlock()
+
+	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modelsLoadTimeout)
+	defer cancel()
+	call.models, call.err = m.query(qctx, projectID)
+
+	m.mu.Lock()
+	delete(m.loading, projectID)
+	if call.err == nil && m.gen == startGen {
+		m.cache[projectID] = modelsCacheEntry{models: call.models, expires: m.now().Add(m.ttl)}
+	}
+	m.mu.Unlock()
+	close(call.done)
+	return call.models, call.err
+}
+
+// Flush marks every cached model list stale and returns how many it marked. The
+// next List of a project reads its rows again; if that read fails, the stale
+// list is served rather than no list. A refresh that began before the flush
+// does not store its result. elitea-main's change events call it (issue #4851);
+// the cache TTL stays the bound when an event is lost.
 func (m *ModelResolver) Flush() int {
 	if m == nil {
 		return 0
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n := len(m.cache)
-	m.cache = make(map[string]modelsCacheEntry)
-	return n
+	m.gen++
+	for key, ent := range m.cache {
+		ent.expires = time.Time{}
+		m.cache[key] = ent
+	}
+	return len(m.cache)
 }
 
 // Get returns the single synthesised model with the given id for projectID and

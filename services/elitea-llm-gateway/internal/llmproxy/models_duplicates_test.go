@@ -10,8 +10,10 @@ package llmproxy
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,5 +114,99 @@ func TestFlushShowsAnEditAtOnceAndTheTTLBoundsItOtherwise(t *testing.T) {
 	*clock = clock.Add(DefaultModelsCacheTTL + time.Second)
 	if got := modelIDs(r.List(ctx, modelCaller)); got[0] != "later" {
 		t.Fatalf("list after the TTL = %v, want the edit", got)
+	}
+}
+
+// gatedModelDB holds each query until release is closed, and counts them.
+type gatedModelDB struct {
+	inner   *fakeModelDB
+	started chan struct{}
+	release chan struct{}
+	mu      sync.Mutex
+	queries int
+}
+
+func (g *gatedModelDB) Query(ctx context.Context, sql string, args ...any) (modelRows, error) {
+	g.mu.Lock()
+	g.queries++
+	first := g.queries == 1
+	g.mu.Unlock()
+	if first {
+		close(g.started)
+		<-g.release
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.inner.Query(ctx, sql, args...)
+}
+
+// A refresh that began before a change event must not write the old list back
+// with a fresh TTL: the next call reads the new rows (issue 4851).
+func TestARefreshThatBeganBeforeAFlushDoesNotStoreItsResult(t *testing.T) {
+	inner := &fakeModelDB{rows: []fakeModelRow{{title: "old", id: "r1"}}}
+	gated := &gatedModelDB{inner: inner, started: make(chan struct{}), release: make(chan struct{})}
+	var buf bytes.Buffer
+	r, _ := newLoggedResolver(gated, &buf, "")
+
+	done := make(chan []string)
+	go func() { done <- modelIDs(r.List(context.Background(), modelCaller)) }()
+	<-gated.started
+	gated.mu.Lock()
+	inner.rows = []fakeModelRow{{title: "new", id: "r1"}}
+	gated.mu.Unlock()
+	r.Flush() // the change event arrives while the refresh is reading
+	close(gated.release)
+	<-done
+
+	if got := modelIDs(r.List(context.Background(), modelCaller)); len(got) != 1 || got[0] != "new" {
+		t.Fatalf("list = %v: the refresh that began before the flush stored the old list", got)
+	}
+}
+
+// All requests that miss at once make one query.
+func TestRequestsThatMissTogetherMakeOneQuery(t *testing.T) {
+	inner := &fakeModelDB{rows: []fakeModelRow{{title: "m", id: "r1"}}}
+	gated := &gatedModelDB{inner: inner, started: make(chan struct{}), release: make(chan struct{})}
+	var buf bytes.Buffer
+	r, _ := newLoggedResolver(gated, &buf, "")
+
+	const callers = 20
+	var wg sync.WaitGroup
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if got := modelIDs(r.List(context.Background(), modelCaller)); len(got) != 1 {
+				t.Errorf("list = %v", got)
+			}
+		}()
+	}
+	<-gated.started
+	time.Sleep(50 * time.Millisecond) // let the others reach the wait
+	close(gated.release)
+	wg.Wait()
+	// The model read and the credential read are two statements of one refresh.
+	gated.mu.Lock()
+	defer gated.mu.Unlock()
+	if gated.queries > 2 {
+		t.Fatalf("%d statements for %d callers, want the 2 of one refresh", gated.queries, callers)
+	}
+}
+
+// A database error after a flush serves the stale list: the change event must
+// not turn a blip into a refused inference.
+func TestAFailedRefreshAfterAFlushServesTheStaleList(t *testing.T) {
+	db := &fakeModelDB{rows: []fakeModelRow{{title: "kept", id: "r1"}}}
+	var buf bytes.Buffer
+	r, _ := newLoggedResolver(db, &buf, "")
+	ctx := context.Background()
+	if got := modelIDs(r.List(ctx, modelCaller)); len(got) != 1 {
+		t.Fatalf("first list = %v", got)
+	}
+	r.Flush()
+	db.err = errors.New("database down")
+	list, known := r.list(ctx, modelCaller)
+	if !known || len(list) != 1 || list[0].ID != "kept" {
+		t.Fatalf("list after a flush and a database error = %v known=%v, want the stale list", list, known)
 	}
 }

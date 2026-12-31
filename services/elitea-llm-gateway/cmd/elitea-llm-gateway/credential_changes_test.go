@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -64,7 +65,7 @@ func (r changeRedialer) RedialNATS(context.Context) (server.NATSClient, error) {
 // reconnect (issue #3515).
 func TestCredentialChangesSubscribeApplyAndFlush(t *testing.T) {
 	cache := &fakeChangeCache{}
-	c := credentialChanges{cache: cache, logger: quiet()}
+	c := &credentialChanges{cache: cache, logger: quiet()}
 
 	// NATS down: retried.
 	if c.consumer(changeRedialer{err: errors.New("connection refused")})(context.Background()) {
@@ -106,7 +107,7 @@ func TestCredentialChangesSubscribeApplyAndFlush(t *testing.T) {
 // A refused payload is logged by class, never by content.
 func TestCredentialChangesNeverLogThePayload(t *testing.T) {
 	var buf bytes.Buffer
-	c := credentialChanges{cache: &fakeChangeCache{}, logger: slog.New(slog.NewTextHandler(&buf, nil))}
+	c := &credentialChanges{cache: &fakeChangeCache{}, logger: slog.New(slog.NewTextHandler(&buf, nil))}
 	c.onChange([]byte(`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","secret":"sk-leak"}`))
 	if strings.Contains(buf.String(), "sk-leak") || !strings.Contains(buf.String(), "error_class=malformed") {
 		t.Fatalf("log = %s", buf.String())
@@ -133,7 +134,7 @@ func TestCredentialChangesWithoutNATS(t *testing.T) {
 	if len(hub.consumers) != 1 {
 		t.Fatalf("consumers = %d, want 1", len(hub.consumers))
 	}
-	c := credentialChanges{cache: &fakeChangeCache{}, logger: quiet()}
+	c := &credentialChanges{cache: &fakeChangeCache{}, logger: quiet()}
 	if !c.consumer(changeRedialer{err: server.ErrNATSNotConfigured})(context.Background()) {
 		t.Fatal("an unconfigured NATS did not end the consumer")
 	}
@@ -173,7 +174,7 @@ func (f *fakeModelList) count() int {
 // event can have been lost while the connection was down.
 func TestCredentialChangesDropTheModelList(t *testing.T) {
 	models := &fakeModelList{}
-	c := credentialChanges{cache: &fakeChangeCache{}, models: models, logger: quiet()}
+	c := &credentialChanges{cache: &fakeChangeCache{}, models: models, logger: quiet()}
 	project := objectids.ProjectIDFromTestNumber(7)
 	send := func(change natsconn.CredentialChange) {
 		t.Helper()
@@ -199,5 +200,24 @@ func TestCredentialChangesDropTheModelList(t *testing.T) {
 	c.flush()
 	if got := models.count(); got != 3 {
 		t.Fatalf("model list drops after a reconnect = %d, want 3", got)
+	}
+}
+
+// A flapping connection flushes the model lists at most once in the interval
+// (issue 4851); an event is never throttled.
+func TestReconnectFlushOfTheModelListsIsThrottled(t *testing.T) {
+	models := &fakeModelList{}
+	clock := time.Unix(1000, 0)
+	c := &credentialChanges{cache: &fakeChangeCache{}, models: models, logger: quiet(), now: func() time.Time { return clock }}
+	for i := 0; i < 5; i++ {
+		c.flush()
+	}
+	if got := models.count(); got != 1 {
+		t.Fatalf("5 reconnects within the interval flushed the lists %d times, want 1", got)
+	}
+	clock = clock.Add(reconnectFlushInterval + time.Second)
+	c.flush()
+	if got := models.count(); got != 2 {
+		t.Fatalf("a reconnect after the interval did not flush: %d", got)
 	}
 }
