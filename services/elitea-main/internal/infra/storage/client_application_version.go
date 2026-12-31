@@ -166,8 +166,11 @@ func (service *ClientApplicationVersionService) Resolve(
 	if !projectID.Valid() || !actorID.Valid() {
 		return ClientApplicationVersion{}, ErrContentNotFound
 	}
+	// A desktop reaches a cloud toolkit only through the ones saved in the
+	// version (AuthorizeRemoteTool), so the Web search module, which is made
+	// up when a cloud run starts, is not part of what it reads.
 	record, frozen, err := freezeSavedApplicationVersion(
-		ctx, service.versions, service.freezer, projectID, actorID, applicationID, versionID, "", false,
+		agentexecutionapp.WithoutWebSearchModule(ctx), service.versions, service.freezer, projectID, actorID, applicationID, versionID, "", false,
 	)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {

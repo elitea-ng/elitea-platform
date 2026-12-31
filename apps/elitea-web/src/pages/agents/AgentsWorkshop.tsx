@@ -22,6 +22,7 @@ import { BlueprintGalleryButton } from '@/widgets/blueprint-gallery';
 import { usePermissionSet } from '@/widgets/sidebar';
 
 import { toApplicationRow } from './lib/applicationRows';
+import { useForkSourceLinks } from './lib/useForkSourceLinks';
 import { ImportCredentialPickerHost } from './lib/ImportCredentialPickerHost';
 import { AGENTS_MODE, TEAMS_MODE, useLegacyTabRedirect } from './lib/useLegacyTabRedirect';
 import { useProbationUndo } from './lib/useProbationUndo';
@@ -279,6 +280,7 @@ function AgentsListMode({ base, projectId, permissions }: AgentsListModeProps): 
   const facets = useMemo(() => workshopList.facets(list.wire?.facets), [list.wire]);
   const copy = emptyCopy(list.filtered);
   const open = (id: string): void => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId: id } });
+  const forkedFromOf = useForkSourceLinks(projectId, 'agents');
   const chat = useStartAgentChat(projectId);
   const { start: startChat, ready: chatReady, startingId } = chat;
   const rich = useMemo<RichCardOptions>(
@@ -345,7 +347,7 @@ function AgentsListMode({ base, projectId, permissions }: AgentsListModeProps): 
             permissions={permissions}
           >
             <ApplicationListPanel
-              rows={ordered.rows.map((application) => toApplicationRow(application, open, workshopList.rowBadge(application, list.rows), undoAction(undoHireFor(application))))}
+              rows={ordered.rows.map((application) => toApplicationRow(application, forkedFromOf, workshopList.rowBadge(application, list.rows), undoAction(undoHireFor(application))))}
               isLoading={list.isLoading}
               isError={list.isError}
               errorMessage={t('pages.agents.privateList.error', 'Failed to load applications.')}

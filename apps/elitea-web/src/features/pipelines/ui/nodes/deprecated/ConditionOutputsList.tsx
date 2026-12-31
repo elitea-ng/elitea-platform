@@ -38,11 +38,12 @@ const outputsBorderContainerSx = (theme: Theme): SxProps<Theme> => ({
   width: '100%',
   height: 'auto',
   borderRadius: theme.vars.shape.radiusMd,
-  border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `.0625rem solid ${theme.vars.palette.role.border}`,
   display: 'flex',
   alignItems: 'center',
-  padding: '.75rem 1rem',
-  gap: '.5rem',
+  py: 1.5,
+  px: 2,
+  gap: 1,
   boxSizing: 'border-box',
   flexWrap: 'wrap',
 });
@@ -70,12 +71,13 @@ function resolveBorderStatusColor(theme: Theme, borderColor: DecisionOutputBorde
 
 /** Approximated to `radiusLg` (16px) — the baseline's `1.25rem` (20px) fully-rounded pill has no exact token match (R-T10: 4/8/16px), same disclosed approximation `DecisionNodeShared.tsx`'s own `styledChip` already applies for the identical baseline shape. */
 const outputChipSx = (theme: Theme, borderColor: string): SxProps<Theme> => ({
-  padding: '0rem .5rem',
+  py: 0,
+  px: 1,
   height: '1.5rem',
   borderRadius: theme.vars.shape.radiusLg,
-  marginBottom: '0rem',
-  marginRight: '0rem',
-  gap: '.25rem',
+  marginBottom: 0,
+  marginRight: 0,
+  gap: 0.5,
   border: `.0625rem solid ${borderColor}`,
 });
 

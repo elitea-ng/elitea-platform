@@ -14,6 +14,12 @@ import (
 type Querier interface {
 	AcquireAuthProviderAdvisoryLock(ctx context.Context, providerRef string) error
 	AdvanceScheduledJobCursor(ctx context.Context, arg AdvanceScheduledJobCursorParams) (int64, error)
+	// What the start path asks before it loads any state (ADR-0074, issue 4840):
+	// whether this key is already admitted (a retry is never refused), the policy's
+	// persisted ceiling (NULL when the capability has none yet), and how many
+	// slots are taken, each count read up to the ceiling only. It reads, never
+	// locks, and the reservation trigger stays the one decision that counts.
+	AgentAdmissionRoom(ctx context.Context, arg AgentAdmissionRoomParams) (AgentAdmissionRoomRow, error)
 	AllocateIndexGeneration(ctx context.Context, arg AllocateIndexGenerationParams) (int64, error)
 	AssignExistingProjectRoles(ctx context.Context, arg AssignExistingProjectRolesParams) (int64, error)
 	AuthorizeRuntimeValidationProject(ctx context.Context, arg AuthorizeRuntimeValidationProjectParams) (bool, error)
@@ -26,6 +32,11 @@ type Querier interface {
 	// owner's access to project_user_<userID>.
 	CanManageCurrentTracingConfiguration(ctx context.Context, arg CanManageCurrentTracingConfigurationParams) (bool, error)
 	CancelCurrentAgentExecution(ctx context.Context, arg CancelCurrentAgentExecutionParams) (CancelCurrentAgentExecutionRow, error)
+	// Leases one outbox row to the caller for lease_millis (shared 0453): the
+	// publisher takes it right before it publishes that command, so the lease
+	// covers one publish and not a batch. 1 row: the caller holds it; 0: another
+	// replica does. A hint for spreading work, never an authority.
+	ClaimAgentExecutionOutbox(ctx context.Context, arg ClaimAgentExecutionOutboxParams) (int64, error)
 	// The same single-use stamp as MarkArtifactTransferGrantConsumed, taken
 	// BEFORE a single-shot commit touches the grant's final key, and returning
 	// the stamp so a failed commit can hand the grant back

@@ -167,7 +167,7 @@ export const PrinterNode = memo(function PrinterNode({ id, data, selected, llmSe
           enableAIAssistant
           modelConfig={pipelineLLMConfig as never}
         />
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: '0.25rem', width: '100%' }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, width: '100%' }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <AIAssistantInput
               disabled={Boolean(isRunningPipeline || disabled)}

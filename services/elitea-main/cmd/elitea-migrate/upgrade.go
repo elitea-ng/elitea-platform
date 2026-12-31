@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
@@ -24,6 +25,7 @@ const (
 const upgradeUsage = `usage: elitea-migrate upgrade [command]
 
   (none)          convert the deployment to GUIDs, or finish what an instance that died left
+  start <wave>    bring up the servers of one wave of the sync (0, then 1) once they carry the new version
   open            the post step: open the platform on the converted database
   return          put a run that is stuck before the swap back to the old state
   watchdog        what a CronJob runs every five minutes: return a run that nobody holds
@@ -41,12 +43,21 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	command := "upgrade"
 	if len(args) > 0 {
 		switch args[0] {
-		case "open", "return", "watchdog", "cleanup", "mapping-export":
+		case "open", "return", "watchdog", "cleanup", "mapping-export", "start":
 			command, args = args[0], args[1:]
 		case "-h", "-help", "--help", "help":
 			_, _ = fmt.Fprint(stderr, upgradeUsage)
 			return upgrade.ExitOK
 		}
+	}
+	wave := 0
+	if command == "start" {
+		n, ok := parseWave(args)
+		if !ok {
+			_, _ = fmt.Fprintf(stderr, "start takes one argument, the number of the wave (0, 1, ...)\n%s", upgradeUsage)
+			return upgrade.ExitUsage
+		}
+		wave, args = n, nil
 	}
 	if len(args) > 0 {
 		_, _ = fmt.Fprintf(stderr, "unexpected argument %q: the upgrade takes its settings from the environment\n%s", args[0], upgradeUsage)
@@ -57,7 +68,7 @@ func runUpgrade(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	err := executeUpgrade(ctx, command, logger, stdout)
+	err := runUpgradeWith(ctx, command, logger, stdout, os.LookupEnv, wave)
 	if err != nil {
 		// The error text of a part never holds a DSN (the rule of every part), and
 		// the log handler adds the typed-fault fields.
@@ -78,11 +89,18 @@ func logWriter(command string, stdout, stderr io.Writer) io.Writer {
 // newUpgradeStore makes the state store. Tests replace it.
 var newUpgradeStore = func(adminDSN, state string) upgrade.StateStore { return upgrade.NewPgStoreIn(adminDSN, state) }
 
-func executeUpgrade(ctx context.Context, command string, logger *slog.Logger, stdout io.Writer) error {
-	return runUpgradeWith(ctx, command, logger, stdout, os.LookupEnv)
+// parseWave reads the one argument of "start": a whole number, 0 or more.
+func parseWave(args []string) (int, bool) {
+	if len(args) != 1 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(args[0])
+	return n, err == nil && n >= 0
 }
 
-func runUpgradeWith(ctx context.Context, command string, logger *slog.Logger, stdout io.Writer, lookup func(string) (string, bool)) error {
+// runUpgradeWith runs one command. The wave is the number of "start" and is
+// ignored by the others.
+func runUpgradeWith(ctx context.Context, command string, logger *slog.Logger, stdout io.Writer, lookup func(string) (string, bool), wave ...int) error {
 	bounds, err := upgrade.BoundsFromEnv(lookup)
 	if err != nil {
 		return err
@@ -116,6 +134,12 @@ func runUpgradeWith(ctx context.Context, command string, logger *slog.Logger, st
 		return err
 	}
 	switch command {
+	case "start":
+		n := 0
+		if len(wave) > 0 {
+			n = wave[0]
+		}
+		return orch.Start(ctx, n)
 	case "open":
 		return orch.Open(ctx)
 	case "return":

@@ -91,6 +91,30 @@ export const SAMPLE_MESSAGES: ChatMessage[] = [
   }),
 ];
 
+/** An answer with every kind of text, for the preview of an answer being written. */
+export const SAMPLE_WRITING = `The Android build runs on **the same pipeline** as iOS, so one release ships both. Edge-to-edge drawing and predictive back are switched on, and the \`targetSdk\` is current.
+
+## What is left
+
+- **Store page**: the new pictures need a review by the design team
+- Test on a small phone with large text, see [the checklist](https://docs.acme.example/checklist)
+- *Optional*: a tablet layout
+
+1. Merge the branch
+2. Run the release job
+
+\`\`\`bash
+npm run build:android -- --release
+npm run upload
+\`\`\`
+
+| Step | Owner |
+|---|---|
+| Build | Anna |
+| Review | Mark |
+
+Once the review is done, the release can go out the same day.`;
+
 export function sampleLive(kind: 'thinking' | 'streaming'): LiveTurn {
   return {
     questionId: 'q-live',

@@ -59,7 +59,7 @@ use super::application_tools::{
 use super::events::ApplicationToolPresentationCatalog;
 use super::pipeline::saved_child_scope_provider::{
     OrchestratorLaunchScopeParams, RegisteredSavedChildScopeProvider, SavedChildHttpOwner,
-    SavedChildPurpose, orchestrator_launch_child_thread,
+    SavedChildPurpose, orchestrator_launch_durable_thread,
 };
 use super::runtime::NativeAgentAssemblyError;
 use crate::protocol::elitea::runtime::v1::{OrchestratorConfigV1, RootBudgetEnvelopeV1};
@@ -283,11 +283,11 @@ impl RootBudgetTracker {
         Ok(())
     }
 
-    pub(crate) fn try_reserve_spawn(
+    pub(crate) fn check_replay_eligibility(
         &self,
         next_depth: u32,
         now_unix_ms: i64,
-    ) -> Result<u32, BudgetExhaustedError> {
+    ) -> Result<(), BudgetExhaustedError> {
         self.check_deadline(now_unix_ms)?;
         if next_depth > self.max_delegation_depth {
             tracing::warn!(
@@ -311,6 +311,15 @@ impl RootBudgetTracker {
                 reason: "root token budget exhausted".to_owned(),
             });
         }
+        Ok(())
+    }
+
+    pub(crate) fn try_reserve_spawn(
+        &self,
+        next_depth: u32,
+        now_unix_ms: i64,
+    ) -> Result<u32, BudgetExhaustedError> {
+        self.check_replay_eligibility(next_depth, now_unix_ms)?;
         let mut current = self.spawned_children.load(Ordering::Acquire);
         loop {
             if current >= self.max_child_spawns {
@@ -516,6 +525,7 @@ pub(crate) struct DelegatedLaunchReceipt {
     pub(crate) digest_sha256: String,
     pub(crate) definition_sha256: String,
     pub(crate) admitted_depth: u32,
+    pub(crate) durable_thread_supported: bool,
 }
 
 impl DelegatedLaunchReceipt {
@@ -536,6 +546,7 @@ impl DelegatedLaunchReceipt {
             digest_sha256: resp.launch_digest_sha256.clone(),
             definition_sha256: resp.definition_sha256.clone(),
             admitted_depth: resp.admitted_depth,
+            durable_thread_supported: resp.durable_thread_supported,
         })
     }
 
@@ -1118,27 +1129,45 @@ async fn execute_launch_tool(
     raw_arguments: Value,
 ) -> adk_rust::Result<Value> {
     let next_depth = runtime.delegation_scope.depth().saturating_add(1);
-    if let Err(budget_err) = runtime
-        .budget
-        .try_reserve_spawn(next_depth, current_unix_millis())
-    {
+    let is_resume_replay = match (&tool_context, runtime.resume.as_ref()) {
+        (Some(ctx), Some(coordinator)) => {
+            coordinator
+                .has_resume(ctx.invocation_id(), ctx.function_call_id())
+                .await
+        }
+        _ => false,
+    };
+    let budget_check = if is_resume_replay {
+        runtime
+            .budget
+            .check_replay_eligibility(next_depth, current_unix_millis())
+    } else {
+        runtime
+            .budget
+            .try_reserve_spawn(next_depth, current_unix_millis())
+            .map(|_| ())
+    };
+    if let Err(budget_err) = budget_check {
         return Ok(json!({
             "admitted": false,
             "refusal_code": budget_err.code,
             "refusal_message": budget_err.reason,
         }));
     }
+    let reserved_spawn = !is_resume_replay;
 
     let (admit_req, call_lineage) =
         match resolve_launch_request(runtime, tool_context.as_ref(), &args, &raw_arguments).await {
             Ok(pair) => pair,
             Err(refusal) => {
-                runtime.budget.refund_spawn();
+                if reserved_spawn {
+                    runtime.budget.refund_spawn();
+                }
                 return Ok(refusal);
             }
         };
     let (admission, launch_receipt, launch_delegation_scope) =
-        match admit_and_verify_launch(runtime, &args, admit_req).await {
+        match admit_and_verify_launch(runtime, &args, admit_req, reserved_spawn).await {
             Ok(VerifiedLaunch::Admitted {
                 admission,
                 launch_receipt,
@@ -1187,11 +1216,17 @@ async fn admit_and_verify_launch(
     runtime: &OrchestratorRuntime,
     args: &LaunchToolArgs,
     admit_req: AdmitDelegatedLaunchRequest,
+    reserved_spawn: bool,
 ) -> adk_rust::Result<VerifiedLaunch> {
+    let refund = || {
+        if reserved_spawn {
+            runtime.budget.refund_spawn();
+        }
+    };
     let bearer = match runtime.bearer() {
         Ok(bearer) => bearer,
         Err(err) => {
-            runtime.budget.refund_spawn();
+            refund();
             return Err(err);
         }
     };
@@ -1202,13 +1237,13 @@ async fn admit_and_verify_launch(
     {
         Ok(admission) => admission,
         Err(err) => {
-            runtime.budget.refund_spawn();
+            refund();
             return Err(tool_call_adk_error(err));
         }
     };
 
     if !admission.admitted {
-        runtime.budget.refund_spawn();
+        refund();
         tracing::warn!(
             event = "orchestrator_stage3_refused",
             project_id = %runtime.project_id,
@@ -1223,7 +1258,7 @@ async fn admit_and_verify_launch(
         )));
     }
     if !admission_matches_request(&admission, &args.kind, args.id, args.version_id) {
-        runtime.budget.refund_spawn();
+        refund();
         tracing::warn!(
             event = "orchestrator_stage3_identity_mismatch",
             project_id = %runtime.project_id,
@@ -1427,7 +1462,7 @@ async fn run_admitted_capability(
     )
 }
 
-fn finalize_launch_outcome(
+pub(super) fn finalize_launch_outcome(
     runtime: &OrchestratorRuntime,
     application_id: ApplicationId,
     version_id: ApplicationVersionId,
@@ -1436,6 +1471,19 @@ fn finalize_launch_outcome(
     outcome: Result<OrchestratorLaunchOutcome, String>,
 ) -> adk_rust::Result<Value> {
     let outcome = outcome.map_err(|msg| {
+        for code in [
+            super::graph::fanout_control::WRITER_NOT_CURRENT_CODE,
+            super::dispatch_journal::DISPATCH_UNRECORDED_CODE,
+        ] {
+            if msg == code || msg.starts_with(&format!("{code}:")) {
+                return AdkError::new(
+                    adk_rust::ErrorComponent::Tool,
+                    adk_rust::ErrorCategory::Internal,
+                    code,
+                    msg,
+                );
+            }
+        }
         if admission_name.is_empty() {
             AdkError::tool(format!("launch_capability failed: {msg}"))
         } else {
@@ -1809,6 +1857,37 @@ pub(super) struct LaunchMaterializationDeps {
     pub(super) resume: Option<ApplicationResumeCoordinator>,
     pub(super) presentations: Option<ApplicationToolPresentationCatalog>,
     pub(super) steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+    pub(super) root_tool_pipelines: Option<super::application_tools::RootToolPipelineBinding>,
+}
+
+pub(super) fn should_refuse_fanout_without_durable_threads(
+    durable_thread_supported: bool,
+    has_fanout: bool,
+) -> bool {
+    !durable_thread_supported && has_fanout
+}
+
+pub(super) fn child_steering_and_root_pipelines(
+    steering_lease: Option<&Arc<dyn crate::state::StateWriterLease>>,
+    root_tool_pipelines: Option<&super::application_tools::RootToolPipelineBinding>,
+    orchestrator_launch: Option<&OrchestratorLaunchChildConfig>,
+    forward_root_tool_pipelines: bool,
+) -> (
+    Option<Arc<dyn crate::state::StateWriterLease>>,
+    Option<super::application_tools::RootToolPipelineBinding>,
+) {
+    let child_steering_lease =
+        if orchestrator_launch.is_some_and(|cfg| cfg.pipeline_binding.is_some()) {
+            None
+        } else {
+            steering_lease.cloned()
+        };
+    let forwarded_root_pipelines = if forward_root_tool_pipelines {
+        root_tool_pipelines.cloned()
+    } else {
+        None
+    };
+    (child_steering_lease, forwarded_root_pipelines)
 }
 
 impl LaunchMaterializationDeps {
@@ -1817,15 +1896,14 @@ impl LaunchMaterializationDeps {
         delegation_scope: DelegationScope,
         event_sender: Option<ApplicationEventSender>,
         orchestrator_launch: Option<OrchestratorLaunchChildConfig>,
+        forward_root_tool_pipelines: bool,
     ) -> ApplicationToolDependencies<'_> {
-        let child_steering_lease = if orchestrator_launch
-            .as_ref()
-            .is_some_and(|cfg| cfg.pipeline_binding.is_some())
-        {
-            None
-        } else {
-            self.steering_lease.clone()
-        };
+        let (child_steering_lease, forwarded_root_pipelines) = child_steering_and_root_pipelines(
+            self.steering_lease.as_ref(),
+            self.root_tool_pipelines.as_ref(),
+            orchestrator_launch.as_ref(),
+            forward_root_tool_pipelines,
+        );
         ApplicationToolDependencies::new(
             Arc::clone(&self.model_facade),
             Arc::clone(&self.policy),
@@ -1854,6 +1932,7 @@ impl LaunchMaterializationDeps {
         .with_event_sender(event_sender)
         .with_resume(self.resume.clone())
         .with_steering_lease(child_steering_lease)
+        .with_root_tool_pipelines(forwarded_root_pipelines)
         .with_orchestrator_launch(orchestrator_launch)
     }
 }
@@ -1954,22 +2033,22 @@ fn build_child_tool_arguments(tool: &dyn Tool, task: &str, inputs: &Value) -> Va
 }
 
 #[derive(Clone, Debug)]
-struct ObservedChildPause {
-    interrupt_kind: String,
-    prompt: String,
-    interrupt_id: String,
+pub(super) struct ObservedChildPause {
+    pub(super) interrupt_kind: String,
+    pub(super) prompt: String,
+    pub(super) interrupt_id: String,
 }
 
 #[derive(Default)]
-struct DrainedChildTelemetry {
+pub(super) struct DrainedChildTelemetry {
     tokens_used: u64,
     cost_micros: u64,
-    paused: Option<ObservedChildPause>,
-    fatal: Option<&'static str>,
+    pub(super) paused: Option<ObservedChildPause>,
+    pub(super) fatal: Option<&'static str>,
 }
 
 impl DrainedChildTelemetry {
-    fn observe_event(&mut self, event: &Event) {
+    pub(super) fn observe_event(&mut self, event: &Event) {
         if let Some(usage) = event.llm_response.usage_metadata.as_ref() {
             let prompt = u64::try_from(usage.prompt_token_count).unwrap_or(0);
             let candidates = u64::try_from(usage.candidates_token_count).unwrap_or(0);
@@ -1987,6 +2066,12 @@ impl DrainedChildTelemetry {
             .and_then(|raw| raw.parse::<u64>().ok())
         {
             self.cost_micros = self.cost_micros.saturating_add(cost);
+        }
+        if event
+            .provider_metadata
+            .contains_key(super::events::FANOUT_MEMBER_PAUSE_KEY)
+        {
+            return;
         }
         if event.llm_response.interrupted
             || event.actions.tool_confirmation.is_some()
@@ -2044,36 +2129,47 @@ impl DrainedChildTelemetry {
     }
 }
 
-fn outcome_from_tool_result(
+fn is_fatal_launch_code(code: &str) -> bool {
+    code == super::graph::fanout_control::WRITER_NOT_CURRENT_CODE
+        || code == super::dispatch_journal::DISPATCH_UNRECORDED_CODE
+}
+
+pub(super) fn outcome_from_tool_result(
     result: adk_rust::Result<Value>,
     telemetry: DrainedChildTelemetry,
     parent_agent_path: Vec<String>,
-) -> OrchestratorLaunchOutcome {
+) -> Result<OrchestratorLaunchOutcome, String> {
+    if let Some(fatal_code) = telemetry.fatal.filter(|code| is_fatal_launch_code(code)) {
+        return Err(fatal_code.to_owned());
+    }
     match result {
         Err(error) => {
+            if is_fatal_launch_code(error.code) {
+                return Err(format!("{}: {}", error.code, error));
+            }
             if let Some(paused) = telemetry.paused {
-                return OrchestratorLaunchOutcome::Paused {
+                return Ok(OrchestratorLaunchOutcome::Paused {
                     interrupt_kind: paused.interrupt_kind,
                     prompt: paused.prompt,
                     interrupt_id: paused.interrupt_id,
                     parent_agent_path,
                     pause_payload: Value::Null,
-                };
+                });
             }
             let code = telemetry
                 .fatal
                 .map_or_else(|| error.code.to_owned(), ToOwned::to_owned);
-            OrchestratorLaunchOutcome::Failed {
+            Ok(OrchestratorLaunchOutcome::Failed {
                 code,
                 message: error.to_string(),
                 parent_agent_path,
-            }
+            })
         }
         Ok(value) => {
             if let Some(ids) = nested_application_interrupt_ids(&value) {
                 let first_id = ids.into_iter().next().unwrap_or_default();
                 let paused = telemetry.paused;
-                return OrchestratorLaunchOutcome::Paused {
+                return Ok(OrchestratorLaunchOutcome::Paused {
                     interrupt_kind: paused
                         .as_ref()
                         .map_or_else(|| "human_input".to_owned(), |p| p.interrupt_kind.clone()),
@@ -2088,16 +2184,7 @@ fn outcome_from_tool_result(
                     },
                     parent_agent_path,
                     pause_payload: value,
-                };
-            }
-            if let Some(paused) = telemetry.paused {
-                return OrchestratorLaunchOutcome::Paused {
-                    interrupt_kind: paused.interrupt_kind,
-                    prompt: paused.prompt,
-                    interrupt_id: paused.interrupt_id,
-                    parent_agent_path,
-                    pause_payload: value,
-                };
+                });
             }
             if let Some(failure) = value.get("failure").and_then(Value::as_object) {
                 let code = failure
@@ -2111,32 +2198,32 @@ fn outcome_from_tool_result(
                     .or_else(|| value.get("error").and_then(Value::as_str))
                     .unwrap_or("Delegated capability execution failed")
                     .to_owned();
-                return OrchestratorLaunchOutcome::Failed {
+                return Ok(OrchestratorLaunchOutcome::Failed {
                     code,
                     message,
                     parent_agent_path,
-                };
+                });
             }
             if let Some(err_str) = value.get("error").and_then(Value::as_str) {
-                return OrchestratorLaunchOutcome::Failed {
+                return Ok(OrchestratorLaunchOutcome::Failed {
                     code: telemetry
                         .fatal
                         .unwrap_or("child_execution_failed")
                         .to_owned(),
                     message: err_str.to_owned(),
                     parent_agent_path,
-                };
+                });
             }
             let output = value
                 .get("response")
                 .and_then(Value::as_str)
                 .map_or_else(|| value.to_string(), ToOwned::to_owned);
-            OrchestratorLaunchOutcome::Completed {
+            Ok(OrchestratorLaunchOutcome::Completed {
                 output,
                 tokens_used: telemetry.tokens_used,
                 cost_micros: telemetry.cost_micros,
                 parent_agent_path,
-            }
+            })
         }
     }
 }
@@ -2169,22 +2256,59 @@ fn unavailable_capability_outcome(
     }
 }
 
-fn build_agent_orchestrator_scope(
+pub(super) fn build_agent_orchestrator_scope(
     deps: &LaunchMaterializationDeps,
     launch: &AdmittedCapabilityLaunch,
     tool_ctx: &dyn ToolContext,
     purposes: Vec<SavedChildPurpose>,
 ) -> Result<Option<OrchestratorLaunchScope>, String> {
+    let use_durable = launch.launch_receipt.durable_thread_supported;
+    let enclosing_depth = usize::try_from(launch.launch_receipt.admitted_depth)
+        .unwrap_or(1)
+        .max(1);
+    let launch_branch_depth = super::application_tools::application_branch_depth(tool_ctx.branch())
+        .unwrap_or(0)
+        .saturating_add(1);
+    let (batch_event_id, ordinal, call_id, _tool_name, arguments_sha256) =
+        launch.call_lineage.identity_fields();
+    let ordinal_u32 =
+        u32::try_from(ordinal).map_err(|_| "launch call ordinal out of range".to_owned())?;
+    let app_id = launch.application_id.to_string();
+    let ver_id = launch.version_id.to_string();
+    let agent_thread = if use_durable {
+        orchestrator_launch_durable_thread(
+            &deps.conversation_thread_id,
+            batch_event_id,
+            ordinal_u32,
+            call_id,
+            arguments_sha256,
+            &app_id,
+            &ver_id,
+        )
+        .map_err(|_| "derive orchestrator launch durable thread failed".to_owned())?
+    } else {
+        super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+            &deps.conversation_thread_id,
+            &launch.launch_receipt.launch_id,
+            &launch.launch_receipt.digest_sha256,
+        )
+        .map_err(|_| "derive orchestrator launch legacy thread failed".to_owned())?
+    };
+    if use_durable && let Some(root_tp) = deps.root_tool_pipelines.as_ref() {
+        root_tp
+            .admission
+            .admit_orchestrator_agent(&agent_thread)
+            .map_err(|_| "admit orchestrator agent thread failed".to_owned())?;
+    }
     let Some(registrar) = deps.saved_child_registrar.clone() else {
-        return Ok(None);
+        return Ok(Some(OrchestratorLaunchScope {
+            parent_scope: None,
+            agent_thread,
+            enclosing_depth,
+            launch_branch_depth,
+        }));
     };
     let definition_sha256 = launch.launch_receipt.definition_sha256_bytes()?;
-    let agent_thread = orchestrator_launch_child_thread(
-        &deps.conversation_thread_id,
-        &launch.launch_receipt.launch_id,
-        &launch.launch_receipt.digest_sha256,
-    )
-    .map_err(|_| "derive orchestrator launch child thread failed".to_owned())?;
     let mut owner = SavedChildHttpOwner::new(
         launch.application_id,
         launch.version_id,
@@ -2206,10 +2330,6 @@ fn build_agent_orchestrator_scope(
     } else {
         purposes
     };
-    let (batch_event_id, ordinal, call_id, _tool_name, arguments_sha256) =
-        launch.call_lineage.identity_fields();
-    let ordinal_u32 =
-        u32::try_from(ordinal).map_err(|_| "launch call ordinal out of range".to_owned())?;
     let provider = RegisteredSavedChildScopeProvider::for_orchestrator_launch(
         registrar,
         None,
@@ -2222,14 +2342,17 @@ fn build_agent_orchestrator_scope(
             ordinal: ordinal_u32,
             original_call_id: call_id,
             arguments_sha256,
+            use_durable_thread: use_durable,
         },
         &owner,
         requested,
     )
     .map_err(|_| "build orchestrator launch scope provider failed".to_owned())?;
     Ok(Some(OrchestratorLaunchScope {
-        parent_scope: Arc::new(provider),
+        parent_scope: Some(Arc::new(provider)),
         agent_thread,
+        enclosing_depth,
+        launch_branch_depth,
     }))
 }
 
@@ -2266,6 +2389,16 @@ async fn execute_materialized_runtime(
         return Ok(OrchestratorLaunchOutcome::Failed {
             code: refused.refusal.code().to_owned(),
             message: refused.refusal.message(),
+            parent_agent_path: launch.parent_agent_path,
+        });
+    }
+    if should_refuse_fanout_without_durable_threads(
+        launch.launch_receipt.durable_thread_supported,
+        entry.has_fanout(),
+    ) {
+        return Ok(OrchestratorLaunchOutcome::Failed {
+            code: "unsupported_capability".to_owned(),
+            message: "nested fan-out requires main durable thread support".to_owned(),
             parent_agent_path: launch.parent_agent_path,
         });
     }
@@ -2325,11 +2458,7 @@ async fn execute_materialized_runtime(
         res
     };
 
-    Ok(outcome_from_tool_result(
-        exec_res,
-        telemetry,
-        launch.parent_agent_path,
-    ))
+    outcome_from_tool_result(exec_res, telemetry, launch.parent_agent_path)
 }
 
 #[async_trait]
@@ -2363,17 +2492,45 @@ impl LaunchCapabilityRunner for RuntimeLaunchCapabilityRunner {
             })?;
         let pipeline_binding = if launch.kind == "pipeline" {
             let definition_sha256 = launch.launch_receipt.definition_sha256_bytes()?;
-            let child_thread_id = orchestrator_launch_child_thread(
-                &self.deps.conversation_thread_id,
-                &launch.launch_receipt.launch_id,
-                &launch.launch_receipt.digest_sha256,
-            )
-            .map_err(|_| "derive orchestrator launch child thread failed".to_owned())?;
+            let (batch_event_id, ordinal, call_id, _tool_name, arguments_sha256) =
+                launch.call_lineage.identity_fields();
+            let ordinal_u32 = u32::try_from(ordinal)
+                .map_err(|_| "launch call ordinal out of range".to_owned())?;
+            let app_id = launch.application_id.to_string();
+            let ver_id = launch.version_id.to_string();
+            let use_durable = launch.launch_receipt.durable_thread_supported;
+            let (child_thread_id, opt_app_id, opt_ver_id) = if use_durable {
+                let child_thread_id = orchestrator_launch_durable_thread(
+                    &self.deps.conversation_thread_id,
+                    batch_event_id,
+                    ordinal_u32,
+                    call_id,
+                    arguments_sha256,
+                    &app_id,
+                    &ver_id,
+                )
+                .map_err(|_| "derive orchestrator launch durable thread failed".to_owned())?;
+                (child_thread_id, Some(app_id), Some(ver_id))
+            } else {
+                let child_thread_id =
+                    super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+                        &self.deps.conversation_thread_id,
+                        &launch.launch_receipt.launch_id,
+                        &launch.launch_receipt.digest_sha256,
+                    )
+                    .map_err(|_| "derive orchestrator launch legacy thread failed".to_owned())?;
+                (child_thread_id, None, None)
+            };
             Some(OrchestratorPipelineLaunchBinding {
                 launch_id: launch.launch_receipt.launch_id.clone(),
                 launch_digest_sha256: launch.launch_receipt.digest_sha256.clone(),
                 definition_sha256,
                 child_thread_id,
+                application_id: opt_app_id,
+                version_id: opt_ver_id,
+                admitted_depth: usize::try_from(launch.launch_receipt.admitted_depth)
+                    .unwrap_or(1)
+                    .max(1),
             })
         } else {
             None
@@ -2386,6 +2543,7 @@ impl LaunchCapabilityRunner for RuntimeLaunchCapabilityRunner {
                 tool_name: LAUNCH_CAPABILITY_TOOL_NAME.to_owned(),
                 pipeline_binding,
             }),
+            launch.launch_receipt.durable_thread_supported,
         );
 
         let (materialized, skipped) = materialize_application_runtime(
@@ -2436,12 +2594,47 @@ fn resume_invalid() -> NativeAgentAssemblyError {
     )
 }
 
+fn derive_resume_launch_thread(
+    conversation_thread_id: &str,
+    lineage: &PipelineToolCallLineage,
+    receipt: &DelegatedLaunchReceipt,
+    app_id: String,
+    ver_id: String,
+) -> Result<(String, Option<String>, Option<String>), NativeAgentAssemblyError> {
+    let (batch_event_id, ordinal, lineage_call_id, _tool_name, args_sha256) =
+        lineage.identity_fields();
+    let ordinal_u32 = u32::try_from(ordinal).map_err(|_| resume_invalid())?;
+    if receipt.durable_thread_supported {
+        let durable_thread = orchestrator_launch_durable_thread(
+            conversation_thread_id,
+            batch_event_id,
+            ordinal_u32,
+            lineage_call_id,
+            args_sha256,
+            &app_id,
+            &ver_id,
+        )
+        .map_err(|_| resume_invalid())?;
+        Ok((durable_thread, Some(app_id), Some(ver_id)))
+    } else {
+        let legacy_thread =
+            super::pipeline::saved_child_scope_provider::orchestrator_launch_child_thread(
+                conversation_thread_id,
+                &receipt.launch_id,
+                &receipt.digest_sha256,
+            )
+            .map_err(|_| resume_invalid())?;
+        Ok((legacy_thread, None, None))
+    }
+}
+
 struct PreparedResumeLaunch<'a> {
     admission: AdmitDelegatedLaunchResponse,
     receipt: DelegatedLaunchReceipt,
     application_id: ApplicationId,
     version_id: ApplicationVersionId,
     call_id: &'a str,
+    lineage: PipelineToolCallLineage,
     parent_scope: DelegationScope,
 }
 
@@ -2521,6 +2714,7 @@ impl RuntimeLaunchResumePreparer {
                 application_id,
                 version_id,
                 call_id,
+                lineage,
                 parent_scope: checked.caller_scope,
             },
             presentations,
@@ -2539,6 +2733,7 @@ impl RuntimeLaunchResumePreparer {
             application_id,
             version_id,
             call_id,
+            lineage,
             parent_scope,
         } = launch;
         let version_details = build_synthetic_capability_version_details(
@@ -2559,23 +2754,36 @@ impl RuntimeLaunchResumePreparer {
             .deps
             .fallback_profile
             .with_launch_llm_settings(effective_llm.as_ref())?;
+        let app_id = application_id.to_string();
+        let ver_id = version_id.to_string();
+        let use_durable = receipt.durable_thread_supported;
+        let (child_thread, opt_app_id, opt_ver_id) = derive_resume_launch_thread(
+            &self.deps.conversation_thread_id,
+            &lineage,
+            &receipt,
+            app_id,
+            ver_id,
+        )?;
         let pipeline_binding = if admission.kind == "pipeline" {
             let definition_sha256 = receipt
                 .definition_sha256_bytes()
                 .map_err(|_| resume_invalid())?;
-            let child_thread_id = orchestrator_launch_child_thread(
-                &self.deps.conversation_thread_id,
-                &receipt.launch_id,
-                &receipt.digest_sha256,
-            )
-            .map_err(|_| resume_invalid())?;
             Some(OrchestratorPipelineLaunchBinding {
                 launch_id: receipt.launch_id,
                 launch_digest_sha256: receipt.digest_sha256,
                 definition_sha256,
-                child_thread_id,
+                child_thread_id: child_thread,
+                application_id: opt_app_id,
+                version_id: opt_ver_id,
+                admitted_depth: usize::try_from(receipt.admitted_depth).unwrap_or(1).max(1),
             })
         } else {
+            if use_durable && let Some(root_tp) = self.deps.root_tool_pipelines.as_ref() {
+                root_tp
+                    .admission
+                    .admit_orchestrator_agent(&child_thread)
+                    .map_err(|_| resume_invalid())?;
+            }
             None
         };
         let deps = self.deps.build_dependencies(
@@ -2585,6 +2793,7 @@ impl RuntimeLaunchResumePreparer {
                 tool_name: LAUNCH_CAPABILITY_TOOL_NAME.to_owned(),
                 pipeline_binding,
             }),
+            use_durable,
         );
         let (materialized, _) = materialize_application_runtime(
             &snapshot,
@@ -2599,6 +2808,9 @@ impl RuntimeLaunchResumePreparer {
         let Some(entry) = materialized.and_then(|rt| rt.tools.into_iter().next()) else {
             return Err(resume_invalid());
         };
+        if !use_durable && entry.has_fanout() {
+            return Err(resume_invalid());
+        }
         entry
             .register_dynamic_presentation(presentations, call_id)
             .map_err(|_| resume_invalid())

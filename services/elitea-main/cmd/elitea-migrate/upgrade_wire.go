@@ -71,6 +71,7 @@ var factories upgradeFactories
 // Parts that each command uses. A command makes only these.
 var upgradePartsOf = map[string][]string{
 	"upgrade":        {"mode", "surveyor", "fence", "db", "drain", "converter", "stored", "settings", "check", "opener"},
+	"start":          {"opener"},
 	"open":           {"opener", "drain"},
 	"return":         {"fence", "db", "drain"},
 	"watchdog":       {"fence", "db", "drain"},

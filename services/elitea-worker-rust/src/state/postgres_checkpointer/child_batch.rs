@@ -26,7 +26,7 @@ pub(crate) const MAX_BATCHED_READS: usize = MAX_FANOUT_CHILDREN;
 
 impl PostgresCheckpointer {
     #[cfg(test)]
-    pub(in crate::state) fn child_authority_for_test(
+    pub(crate) fn child_authority_for_test(
         &self,
         thread_id: String,
     ) -> Result<CheckpointWriterAuthority, PostgresCheckpointError> {
@@ -44,7 +44,7 @@ impl PostgresCheckpointer {
     }
 
     #[cfg(test)]
-    pub(in crate::state) async fn activate_children_with_origin_for_test(
+    pub(crate) async fn activate_children_with_origin_for_test(
         &self,
         authorities: Vec<CheckpointWriterAuthority>,
         budget_origin_execution_id: Option<&str>,
@@ -379,18 +379,27 @@ FOR SHARE OF writer
         }
         let rows = sqlx::query(
             r"
-SELECT DISTINCT ON (thread_id)
-       checkpoint_id, thread_id, state, step, pending_nodes, metadata,
-       created_at, created_at_rfc3339, cleared_interrupt, attempts, child_ledger, payload_bytes
-FROM elitea_runtime.agent_graph_checkpoints
-WHERE tenant_id = $1
-  AND resource_project_id = $2
-  AND projection_project_id = $3
-  AND capability_id = $4
-  AND checkpoint_family = $5
-  AND definition_digest = $6
-  AND thread_id = ANY($7::text[])
-ORDER BY thread_id, save_ordinal DESC
+-- One newest row per thread, read through the unique index backwards: no
+-- sort of the wide rows (ADR-0074 #4838 drops the descending duplicate index).
+SELECT c.checkpoint_id, c.thread_id, c.state, c.step, c.pending_nodes, c.metadata,
+       c.created_at, c.created_at_rfc3339, c.cleared_interrupt, c.attempts,
+       c.child_ledger, c.payload_bytes
+FROM unnest($7::text[]) AS wanted(thread_id)
+CROSS JOIN LATERAL (
+    SELECT checkpoint_id, thread_id, state, step, pending_nodes, metadata,
+           created_at, created_at_rfc3339, cleared_interrupt, attempts,
+           child_ledger, payload_bytes
+    FROM elitea_runtime.agent_graph_checkpoints
+    WHERE tenant_id = $1
+      AND resource_project_id = $2
+      AND projection_project_id = $3
+      AND capability_id = $4
+      AND checkpoint_family = $5
+      AND definition_digest = $6
+      AND thread_id = wanted.thread_id
+    ORDER BY save_ordinal DESC
+    LIMIT 1
+) AS c
             ",
         )
         .bind(&parent.tenant_id)

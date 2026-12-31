@@ -78,14 +78,14 @@ function iconButtonSx(isActive: boolean): SxProps<Theme> {
     width: '2rem',
     backgroundColor: theme.vars.palette.background.userInputBackground,
     border: isActive
-      ? `.0625rem solid ${theme.vars.palette.primary.pressed}`
+      ? `.0625rem solid ${theme.vars.palette.role.primaryPressed}`
       : '.0625rem solid transparent',
     '&:hover:not(:disabled)': {
-      borderColor: isActive ? theme.vars.palette.primary.pressed : theme.vars.palette.border.lines,
+      borderColor: isActive ? theme.vars.palette.role.primaryPressed : theme.vars.palette.role.border,
       backgroundColor: theme.vars.palette.background.userInputBackground,
     },
     '&:focus, &:focus-visible': {
-      borderColor: theme.vars.palette.primary.pressed,
+      borderColor: theme.vars.palette.role.primaryPressed,
       outline: 'none',
       backgroundColor: theme.vars.palette.background.userInputBackground,
     },

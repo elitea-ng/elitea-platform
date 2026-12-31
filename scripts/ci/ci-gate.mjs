@@ -61,7 +61,12 @@ export function e2eReachesNoLane(needs) {
 //
 //   pass       every job of it that did not pass was never acquired, and its
 //              second attempt ran and passed: the job counts as passed.
-//   no-runner  a job got no runner on its last try. Nothing failed and nothing
+//   not-run    GitHub had no macOS or Windows machine for a job on its last try,
+//              and nothing else of the workflow failed. The job counts as
+//              passed, with a warning that names it: GitHub's capacity does not
+//              hold a pull request. The nightly run on main tests what was not
+//              run here. A macOS or Windows job that ran and failed is `fail`.
+//   no-runner  any other job got no runner on its last try. Nothing failed and nothing
 //              ran: no verdict. The gate ends grey (ci-gate-superseded.mjs's
 //              force-cancel of its own run), never green and never red.
 //   fail       anything else, including a job that ran and failed.
@@ -75,16 +80,17 @@ export function didNotPass(result) {
 
 /**
  * @param {{stage: "fast"|"final", needs: Record<string,{result:string}>, run: Record<string,boolean>, draft: boolean, tiers: {jobs: Record<string,{tier:string}>}, attempts?: Record<string,{verdict:string, why:string[]}>}} input
- * @returns {{ok: boolean, problems: string[], noRunner: string[], notices: string[]}}
+ * @returns {{ok: boolean, problems: string[], noRunner: string[], notRun: string[], notices: string[]}}
  */
 export function evaluate({ stage, needs, run, draft, tiers, attempts = {} }) {
   const problems = [];
   const noRunner = [];
+  const notRun = [];
   const notices = [];
   const changes = needs.changes?.result;
   if (changes !== "success") {
     problems.push(`changes: ${changes ?? "missing"} — the path filter did not produce a verdict`);
-    return { ok: false, problems, noRunner, notices };
+    return { ok: false, problems, noRunner, notRun, notices };
   }
   for (const [id, job] of Object.entries(tiers.jobs)) {
     if (stage === "fast" && job.tier !== "fast") continue;
@@ -95,6 +101,7 @@ export function evaluate({ stage, needs, run, draft, tiers, attempts = {} }) {
       const a = attempts[id];
       const why = a?.why?.length ? ` (${a.why.join("; ")})` : "";
       if (a?.verdict === "pass") notices.push(`${id}: ${result}, but nothing failed${why}`);
+      else if (a?.verdict === "not-run") notRun.push(`${id}: not tested on macOS or Windows${why}`);
       else if (a?.verdict === "no-runner") noRunner.push(`${id}: ${result}${why}`);
       else problems.push(`${id}: ${result}${why}`);
     } else if (run[id] === true && result !== "success") {
@@ -106,11 +113,11 @@ export function evaluate({ stage, needs, run, draft, tiers, attempts = {} }) {
     }
   }
   if (stage === "fast") {
-    return { ok: problems.length === 0 && noRunner.length === 0, problems, noRunner, notices };
+    return { ok: problems.length === 0 && noRunner.length === 0, problems, noRunner, notRun, notices };
   }
   if (needs["fast-gate"]?.result !== "success") problems.push(`fast-gate: ${needs["fast-gate"]?.result ?? "missing"}`);
   if (draft) problems.unshift("draft: the pull request is a draft, so the heavy tier has not run — mark it ready for review (gh pr ready) once the fast tier is green");
-  return { ok: problems.length === 0 && noRunner.length === 0, problems, noRunner, notices };
+  return { ok: problems.length === 0 && noRunner.length === 0, problems, noRunner, notRun, notices };
 }
 
 export async function main(env = process.env, log = console.log, err = console.error, { argv = process.argv, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
@@ -133,9 +140,10 @@ export async function main(env = process.env, log = console.log, err = console.e
       log(`::warning::could not read this run's jobs (${e.message}); a job that did not pass fails the gate`);
     }
   }
-  const { ok, problems, noRunner, notices } = evaluate({ stage, needs, run, draft: env.DRAFT === "true", tiers, attempts });
+  const { ok, problems, noRunner, notRun, notices } = evaluate({ stage, needs, run, draft: env.DRAFT === "true", tiers, attempts });
   for (const [id, n] of Object.entries(needs)) log(`${String(n.result).padEnd(10)} ${id}`);
   for (const n of notices) log(`::notice::${n}`);
+  for (const n of notRun) log(`::warning::${n}. GitHub had no machine; the nightly run on main tests it.`);
   const label = stage === "fast" ? "fast tier" : "ci-gate";
   if (problems.length) {
     for (const p of problems) err(`::error::${label}: ${p}`);

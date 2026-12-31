@@ -110,6 +110,7 @@ impl FakeChildren {
                         RestoredChild::Paused {
                             checkpoint_id,
                             cards: self.open(child),
+                            delegated_nested_fanout: false,
                         }
                     }
                     _ => RestoredChild::Pending,
@@ -253,6 +254,7 @@ impl FanoutChildren for FakeChildren {
                                         })
                                         .collect(),
                                     checkpoint_id,
+                                    delegated_nested_fanout: false,
                                 }
                             }
                             _ => unreachable!(),
@@ -1449,6 +1451,7 @@ impl MultiCardChildren {
         let restored = vec![RestoredChild::Paused {
             checkpoint_id: format!("cp-{prefix}"),
             cards: cards.clone(),
+            delegated_nested_fanout: false,
         }];
         Arc::new(Self {
             cards,
@@ -1760,4 +1763,217 @@ async fn runner_registered_early_keeps_its_decision_from_a_stale_ack() {
         vec!["ik-first-0".to_owned(), "ik-late-0".to_owned()]
     );
     assert!(ledger.stale_acks.lock().expect("stale").is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn deadline_exceeded_with_hanging_child_sets_drain_timed_out() {
+    let stop = Arc::new(FanoutStop::default());
+    let children = FakeChildren::new(vec![vec![Step::Hang]], &stop);
+    let err = FanoutRunner::new(
+        children,
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        ChildPermits::default(),
+        Arc::clone(&stop),
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: Some(Instant::now() + Duration::from_secs(1)),
+        },
+    )
+    .expect("runner")
+    .run()
+    .await
+    .expect_err("deadline exceeded");
+    assert_eq!(err, FanoutRunError::DeadlineExceeded);
+    assert!(stop.drain_timed_out());
+}
+
+struct DrainCheckChildren {
+    members: Vec<(String, String)>,
+    sibling_entered: Arc<tokio::sync::Notify>,
+    sibling_drained: Arc<AtomicBool>,
+    stop: Arc<FanoutStop>,
+}
+
+#[async_trait]
+impl FanoutChildren for DrainCheckChildren {
+    fn members(&self) -> &[(String, String)] {
+        &self.members
+    }
+
+    async fn restore(&self) -> Result<Vec<RestoredChild>, FanoutRunError> {
+        Ok(vec![RestoredChild::Pending; self.members.len()])
+    }
+
+    async fn latest(&self, _child: usize) -> Result<ChildCheckpointView, FanoutRunError> {
+        Ok(ChildCheckpointView::Running {
+            checkpoint_id: None,
+        })
+    }
+
+    fn run(&self, child: usize, _decisions: Vec<FetchedDecision>) -> BoxFuture<'static, ChildRun> {
+        let entered = Arc::clone(&self.sibling_entered);
+        let drained = Arc::clone(&self.sibling_drained);
+        let stop = Arc::clone(&self.stop);
+        Box::pin(async move {
+            if child == 0 {
+                entered.notified().await;
+                return ChildRun::Paused {
+                    checkpoint_id: "cp-empty".to_owned(),
+                    cards: Vec::new(),
+                    delegated_nested_fanout: false,
+                };
+            }
+            entered.notify_one();
+            stop.fired().await;
+            tokio::task::yield_now().await;
+            drained.store(true, Ordering::Release);
+            ChildRun::Cancelled
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn settle_error_drains_running_siblings_cleanly_before_returning() {
+    let stop = Arc::new(FanoutStop::default());
+    let sibling_drained = Arc::new(AtomicBool::new(false));
+    let children = Arc::new(DrainCheckChildren {
+        members: vec![
+            ("b0".to_owned(), "n0".to_owned()),
+            ("b1".to_owned(), "n1".to_owned()),
+        ],
+        sibling_entered: Arc::new(tokio::sync::Notify::new()),
+        sibling_drained: Arc::clone(&sibling_drained),
+        stop: Arc::clone(&stop),
+    });
+    let err = FanoutRunner::new(
+        children,
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        ChildPermits::default(),
+        Arc::clone(&stop),
+        FanoutRunnerConfig {
+            max_concurrency: 2,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("runner")
+    .run()
+    .await
+    .expect_err("empty paused cards is CorruptChild");
+    assert_eq!(err, FanoutRunError::CorruptChild);
+    assert!(sibling_drained.load(Ordering::Acquire));
+    assert!(!stop.drain_timed_out());
+}
+
+struct DelegatedChildren {
+    members: Vec<(String, String)>,
+    cards: Vec<CardIdentity>,
+    runs: Arc<AtomicUsize>,
+    latest_calls: Arc<AtomicUsize>,
+    received_non_empty: Arc<AtomicBool>,
+}
+
+#[async_trait]
+impl FanoutChildren for DelegatedChildren {
+    fn members(&self) -> &[(String, String)] {
+        &self.members
+    }
+
+    async fn restore(&self) -> Result<Vec<RestoredChild>, FanoutRunError> {
+        Ok(vec![RestoredChild::Paused {
+            checkpoint_id: "outer-cp".to_owned(),
+            cards: self.cards.clone(),
+            delegated_nested_fanout: true,
+        }])
+    }
+
+    async fn latest(&self, _child: usize) -> Result<ChildCheckpointView, FanoutRunError> {
+        self.latest_calls.fetch_add(1, Ordering::SeqCst);
+        Ok(ChildCheckpointView::Running {
+            checkpoint_id: Some("outer-cp".to_owned()),
+        })
+    }
+
+    fn run(&self, _child: usize, decisions: Vec<FetchedDecision>) -> BoxFuture<'static, ChildRun> {
+        let runs = Arc::clone(&self.runs);
+        let received = Arc::clone(&self.received_non_empty);
+        Box::pin(async move {
+            runs.fetch_add(1, Ordering::SeqCst);
+            if !decisions.is_empty() {
+                received.store(true, Ordering::Release);
+            }
+            ChildRun::Settled {
+                terminal: ChildTerminal::Succeeded(Map::new()),
+                checkpoint_id: "outer-done".to_owned(),
+            }
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn delegated_nested_fanout_wakes_on_one_card_without_outer_card_frames_or_acks() {
+    let ledger = SharedLedger::with_keys(&["ik-inner-1"]);
+    let hub = Arc::new(DecisionHub::new(ledger.clone()));
+    let cards = vec![
+        CardIdentity {
+            interrupt_key: "ik-inner-1".to_owned(),
+            interrupt_id: "id-1".to_owned(),
+            child_paused_checkpoint_id: "inner-cp-1".to_owned(),
+        },
+        CardIdentity {
+            interrupt_key: "ik-inner-2".to_owned(),
+            interrupt_id: "id-2".to_owned(),
+            child_paused_checkpoint_id: "inner-cp-2".to_owned(),
+        },
+    ];
+    let runs = Arc::new(AtomicUsize::new(0));
+    let latest_calls = Arc::new(AtomicUsize::new(0));
+    let received_non_empty = Arc::new(AtomicBool::new(false));
+    let recorded_cards = Arc::new(RecordedCards::default());
+    let children = Arc::new(DelegatedChildren {
+        members: vec![("b0".to_owned(), "nested".to_owned())],
+        cards,
+        runs: Arc::clone(&runs),
+        latest_calls: Arc::clone(&latest_calls),
+        received_non_empty: Arc::clone(&received_non_empty),
+    });
+
+    let outcome = FanoutRunner::new(
+        children,
+        Arc::new(NoDecisions),
+        recorded_cards.clone(),
+        ChildPermits::default(),
+        Arc::new(FanoutStop::default()),
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("runner")
+    .with_decision_hub(&hub)
+    .expect("hub")
+    .run()
+    .await
+    .expect("wakes on single card and settles");
+
+    assert!(matches!(outcome, RunnerOutcome::Settled(settled) if settled.len() == 1));
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    assert_eq!(latest_calls.load(Ordering::SeqCst), 0);
+    assert!(!received_non_empty.load(Ordering::Acquire));
+    assert_eq!(
+        *recorded_cards.0.lock().expect("cards"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        *ledger.applied_acks.lock().expect("applied"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        *ledger.stale_acks.lock().expect("stale"),
+        Vec::<String>::new()
+    );
 }

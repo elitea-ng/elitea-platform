@@ -733,14 +733,56 @@ pub struct RuntimeLimits {
     pub output_max_queued_frames: usize,
     pub output_max_queued_bytes: usize,
     pub output_max_sessions: usize,
+    /// The concurrent Output streams Main's output listener serves on one
+    /// connection (`ELITEA_RUNTIME_GRPC_OUTPUT_MAX_STREAMS`), 1..=256. Optional,
+    /// default [`DEFAULT_OUTPUT_MAX_STREAMS`]. Each running delivery holds one
+    /// Output stream, so `delivery_max_concurrency` may not exceed it: the
+    /// worker refuses to start otherwise. The security signals use a second
+    /// connection with a budget of their own and take none of these.
+    #[serde(default = "default_output_max_streams")]
+    pub output_max_streams: usize,
     pub output_ack_timeout_millis: u64,
     pub output_stream_deadline_millis: u64,
+    /// How long the text deltas of a model turn are gathered into one output
+    /// frame, 10..=1000 milliseconds, or 0 for one frame per delta. Optional,
+    /// default [`DEFAULT_OUTPUT_DELTA_FLUSH_MILLIS`]. Written to the document
+    /// only when it is not the default, so a worker of an earlier version
+    /// (which rejects an unknown key) can still read the same document during
+    /// a rolling update.
+    #[serde(default = "default_output_delta_flush_millis")]
+    pub output_delta_flush_millis: u64,
+    /// The text a gathered frame holds at most before it is sent,
+    /// 512..=16384 bytes. Optional, default [`DEFAULT_OUTPUT_DELTA_FLUSH_BYTES`].
+    /// Same rule for the document as above.
+    #[serde(default = "default_output_delta_flush_bytes")]
+    pub output_delta_flush_bytes: usize,
     pub lease_poll_interval_millis: u64,
     pub shutdown_timeout_millis: u64,
 }
 
 fn default_model_timeout_millis() -> u64 {
     120_000
+}
+
+/// The window in which the text deltas of a turn are gathered into one frame.
+pub const DEFAULT_OUTPUT_DELTA_FLUSH_MILLIS: u64 = 100;
+
+/// The text one gathered frame holds at most.
+pub const DEFAULT_OUTPUT_DELTA_FLUSH_BYTES: usize = 4096;
+
+const fn default_output_delta_flush_millis() -> u64 {
+    DEFAULT_OUTPUT_DELTA_FLUSH_MILLIS
+}
+
+const fn default_output_delta_flush_bytes() -> usize {
+    DEFAULT_OUTPUT_DELTA_FLUSH_BYTES
+}
+
+/// Main's default Output stream limit per connection.
+pub const DEFAULT_OUTPUT_MAX_STREAMS: usize = 32;
+
+const fn default_output_max_streams() -> usize {
+    DEFAULT_OUTPUT_MAX_STREAMS
 }
 
 /// The `agentstate` pool size when the configuration does not set one.
@@ -779,8 +821,13 @@ impl RuntimeLimits {
             && (RUNTIME_OUTPUT_FRAME_BYTES..=64 * 1024 * 1024)
                 .contains(&self.output_max_queued_bytes)
             && (1..=8).contains(&self.output_max_sessions)
+            && (1..=256).contains(&self.output_max_streams)
+            && self.delivery_max_concurrency <= self.output_max_streams
             && (1..=300_000).contains(&self.output_ack_timeout_millis)
             && (1..=3_600_000).contains(&self.output_stream_deadline_millis)
+            && (self.output_delta_flush_millis == 0
+                || (10..=1_000).contains(&self.output_delta_flush_millis))
+            && (512..=16_384).contains(&self.output_delta_flush_bytes)
             && (1..=MAX_LEASE_POLL_INTERVAL_MILLIS).contains(&self.lease_poll_interval_millis)
             && (1..=300_000).contains(&self.shutdown_timeout_millis);
         if !valid {
@@ -1233,6 +1280,83 @@ mod tests {
         value["agentstate_max_connections"] = json!(null);
         let limits: super::RuntimeLimits = serde_json::from_value(value).unwrap();
         assert_eq!(limits.agentstate_max_connections, None);
+    }
+
+    #[test]
+    fn delta_batching_defaults_when_old_configurations_omit_it_and_is_bounded() {
+        let mut value = config(Path::new("/runtime"))["limits"].clone();
+        assert!(value.get("output_delta_flush_millis").is_none());
+        assert!(value.get("output_delta_flush_bytes").is_none());
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_ok());
+        assert_eq!(limits.output_delta_flush_millis, 100);
+        assert_eq!(limits.output_delta_flush_bytes, 4096);
+
+        for (field, valid, invalid) in [
+            (
+                "output_delta_flush_millis",
+                vec![0, 10, 1_000],
+                vec![1, 9, 1_001],
+            ),
+            (
+                "output_delta_flush_bytes",
+                vec![512, 16_384],
+                vec![0, 511, 16_385],
+            ),
+        ] {
+            let mut probe = value.clone();
+            for good in valid {
+                probe[field] = json!(good);
+                let limits: super::RuntimeLimits = serde_json::from_value(probe.clone()).unwrap();
+                assert!(limits.validate().is_ok(), "{field}={good}");
+            }
+            for bad in invalid {
+                probe[field] = json!(bad);
+                let limits: super::RuntimeLimits = serde_json::from_value(probe.clone()).unwrap();
+                assert!(limits.validate().is_err(), "{field}={bad}");
+            }
+        }
+        value["output_delta_flush_millis"] = json!(250);
+        value["output_delta_flush_bytes"] = json!(8192);
+        let limits: super::RuntimeLimits = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            (
+                limits.output_delta_flush_millis,
+                limits.output_delta_flush_bytes
+            ),
+            (250, 8192)
+        );
+    }
+
+    #[test]
+    fn output_stream_limit_defaults_and_bounds_the_delivery_cap() {
+        let mut value = config(Path::new("/runtime"))["limits"].clone();
+        assert!(value.get("output_max_streams").is_none());
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_ok());
+        assert_eq!(limits.output_max_streams, super::DEFAULT_OUTPUT_MAX_STREAMS);
+
+        // A delivery cap of 32 fits the default of 32: one stream per delivery.
+        value["delivery_max_concurrency"] = json!(32);
+        value["delivery_queue_capacity"] = json!(64);
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_ok());
+
+        // One more than the limit is refused at start.
+        value["delivery_max_concurrency"] = json!(33);
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_err(), "33 deliveries on 32 streams");
+
+        // Raising the limit with Main's setting makes room.
+        value["output_max_streams"] = json!(64);
+        let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+        assert!(limits.validate().is_ok());
+
+        for bad in [0, 257] {
+            value["output_max_streams"] = json!(bad);
+            let limits: super::RuntimeLimits = serde_json::from_value(value.clone()).unwrap();
+            assert!(limits.validate().is_err(), "output_max_streams={bad}");
+        }
     }
 
     fn config(root: &Path) -> Value {

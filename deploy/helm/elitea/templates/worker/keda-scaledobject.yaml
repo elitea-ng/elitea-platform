@@ -105,6 +105,8 @@ spec:
           # Kubernetes default of 300s, and the cooldown above governs only the
           # scale-to-zero transition.
           stabilizationWindowSeconds: {{ $a.cooldownSeconds }}
+          # How many pods go in one period (worker.autoscaling.scaleDown*).
+          {{- include "elitea-worker.scaleDownPolicies" $a | nindent 10 }}
   triggers:
     # The worker's own durable consumer on the command bus
     # (docs/runtime-command-bus.md). The scaler reads /jsz (and, on a

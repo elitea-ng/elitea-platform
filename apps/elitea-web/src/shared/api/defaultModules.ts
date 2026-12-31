@@ -28,12 +28,17 @@ import { unwrapBody } from './unwrap';
 
 /**
  * The modules the section lists, in v1's order (`DefaultModulesSettings.jsx`'s
- * `MODULE_ORDER`), with the ones this platform has no module for left out
- * (Web Search). `internal_mcp` is v1's Elitea Builder, called Agent &
- * Pipeline Builder here.
+ * `MODULE_ORDER`). `internal_mcp` is v1's Elitea Builder, called Agent &
+ * Pipeline Builder here. `web_search` is the Web search module (Main turns it
+ * into a `web` toolkit when a run starts): it keeps v1's keys
+ * `default_web_search_enabled` and `default_agent_web_search_enabled`, so a
+ * `true` a person stored there takes effect for their new chats and agents as
+ * soon as a search provider is connected, with no click (`seedableDefaultModules`
+ * drops it while none is). Everyone else stays off: absent is off.
  */
 export const DEFAULT_MODULE_ORDER: readonly string[] = [
   'image_generation',
+  'web_search',
   'data_analysis',
   'internal_mcp',
   'ask_user',

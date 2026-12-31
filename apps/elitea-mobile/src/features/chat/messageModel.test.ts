@@ -1,5 +1,5 @@
 import { CAP_ASK_ADMIN, blockedNoticeLines } from '@/features/chat/blockedNotice';
-import { agentParticipant, agentsCanJoin, chatTarget, conversationWebUrl, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
+import { agentParticipant, chatTarget, conversationWebUrl, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
 import { gid } from '@/test/ids';
 
 const participants = [
@@ -98,7 +98,8 @@ describe('chatTarget', () => {
       ok: true,
       kind: 'model',
       participantId: gid(4),
-      name: 'EliteA',
+      // The product's name, not the one the server stores for every model chat.
+      name: 'Elitea',
       model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) },
     });
     expect(chatTarget({ participants: [user, dummy({ model_name: 'gpt' })] })).toMatchObject({
@@ -157,8 +158,8 @@ describe('chatTarget', () => {
     }
   });
 
-  it('toolkits next to an agent stay read-only, with the reason', () => {
-    expect(chatTarget({ participants: [user, agent(2, 'Research'), toolkit] })).toEqual({ ok: false, reason: 'toolkit_agent' });
+  it('toolkits next to an agent are fine: the agent gets them too', () => {
+    expect(chatTarget({ participants: [user, agent(2, 'Research'), toolkit] })).toMatchObject({ ok: true, kind: 'agent', name: 'Research' });
   });
 
   it('toolkits in a model chat are fine: the model gets them as tools', () => {
@@ -281,6 +282,19 @@ describe('failed answers', () => {
     expect(project.error).toMatch(/^This project's shared budget is used up/);
   });
 
+  it('show a stored provider quota refusal as the provider sentence, and an old budget answer unchanged (#4904)', () => {
+    const [provider] = toChatMessages({
+      participants,
+      message_groups: [{ ...failed, meta: { is_error: true, error_code: 'MODEL_PROVIDER_QUOTA_REFUSED', error: 'raw' } }],
+    });
+    expect(provider.error).toBe('The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.');
+    const [old] = toChatMessages({
+      participants,
+      message_groups: [{ ...failed, meta: { is_error: true, error_code: 'MODEL_BUDGET_EXHAUSTED', error: 'raw' } }],
+    });
+    expect(old.error).toMatch(/^The model budget is used up/);
+  });
+
   it('show a stored CAP_REACHED answer as the cap stop notice with the cap name (ADR-0058 E6.6)', () => {
     const [capped] = toChatMessages({
       participants,
@@ -318,7 +332,6 @@ describe('a deleted toolkit (issue 4081)', () => {
   it('does not lock a chat with an agent, and is named', () => {
     const detail = { participants: [user, agent, deleted] };
     expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'agent', participantId: gid(6) });
-    expect(agentsCanJoin(detail)).toBe(true);
     expect(deletedToolkitsNotice(detail)).toBe('Deleted from the project: Jira. Agents answer without the deleted toolkits.');
   });
 
@@ -336,28 +349,6 @@ describe('conversationWebUrl (issue 4458)', () => {
   it('falls back to the id, and gives nothing before the chat is read', () => {
     expect(conversationWebUrl('https://elitea.example', gid(3), { id: gid(7) })).toBe(`https://elitea.example/app/${gid(3)}/chat/${gid(7)}`);
     expect(conversationWebUrl('https://elitea.example', gid(3), undefined)).toBeNull();
-  });
-});
-
-describe('agentsCanJoin', () => {
-  const user = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) } };
-  const dummy = { id: gid(4), entity_name: 'dummy', entity_meta: {}, entity_settings: {}, meta: {} };
-  const toolkit = { id: gid(5), entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira' } };
-
-  it('a model chat without toolkits can take an agent', () => {
-    expect(agentsCanJoin({ participants: [user, dummy] })).toBe(true);
-  });
-
-  it('a model chat with a toolkit cannot: adding one would lock the conversation (toolkit next to agent)', () => {
-    const detail = { participants: [user, dummy, toolkit] };
-    expect(agentsCanJoin(detail)).toBe(false);
-    // What adding the agent would have led to:
-    const withAgent = { participants: [...detail.participants, { id: gid(6), entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } }] };
-    expect(chatTarget(withAgent)).toEqual({ ok: false, reason: 'toolkit_agent' });
-  });
-
-  it('no conversation read yet: no', () => {
-    expect(agentsCanJoin(undefined)).toBe(false);
   });
 });
 

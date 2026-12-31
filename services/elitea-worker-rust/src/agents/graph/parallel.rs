@@ -20,10 +20,14 @@ use adk_rust::graph::{
 use async_trait::async_trait;
 use elitea_agent_runtime::graph::fanout::admission::ChildPermits;
 use elitea_agent_runtime::graph::fanout::apply::{CardIdentity, ChildCheckpointView};
-use elitea_agent_runtime::graph::fanout::decision_hub::{DecisionHub, RunnerDecisionHandle};
+use elitea_agent_runtime::graph::fanout::decision_hub::{
+    DecisionHub, NestedRestoreGuard, RunnerDecisionHandle,
+};
 use elitea_agent_runtime::graph::fanout::identity::{InterruptKeyInput, interrupt_key};
 use elitea_agent_runtime::graph::fanout::plan::{self, ChildFailure, ChildTerminal, JoinOutcome};
-use elitea_agent_runtime::graph::fanout::run_budget::{CodeFanoutDemandGuard, RunFanoutBudget};
+use elitea_agent_runtime::graph::fanout::run_budget::{
+    CodeFanoutDemandGuard, ParkedOccurrenceKey, RunFanoutBudget,
+};
 use elitea_agent_runtime::graph::fanout::runner::{
     ChildRun, DecisionSource, FanoutChildren, FanoutEvents, FanoutRunError, FanoutRunner,
     FanoutRunnerConfig, FanoutStop, FetchedDecision, NoDecisions, NoEvents, RestoredChild,
@@ -46,7 +50,7 @@ use tracing::Instrument as _;
 
 #[path = "parallel_checkpoint.rs"]
 mod checkpoint;
-pub(crate) use checkpoint::OCCURRENCE_KEY;
+pub(crate) use checkpoint::{DeferredBranchLeases, OCCURRENCE_KEY};
 
 /// FU-249: whether `checkpoint` is a frontier parked inside a fixed Parallel
 /// occurrence: one pending node and the frozen occurrence in its metadata.
@@ -194,6 +198,9 @@ pub(crate) struct ParallelChildCheckpoint {
     pub(crate) thread_id: String,
     pub(crate) checkpointer: Arc<dyn Checkpointer>,
     pub(crate) admitted_threads: BTreeSet<String>,
+    /// Unwrapped branch authority preserving `ParallelCheckpointAuthority` for
+    /// nested fan-outs inside this branch.
+    pub(crate) parallel_authority: Option<Arc<dyn ParallelCheckpointAuthority>>,
     /// The branch family's own fenced node journals, for the effectful direct
     /// nodes of the saved pipelines its Agent member runs (FU-248).
     pub(crate) node_recovery: Option<Arc<dyn super::node_recovery_runtime::NodeRecoveryFactory>>,
@@ -204,6 +211,11 @@ pub(crate) struct ParallelChildCheckpoint {
 
 #[async_trait]
 pub(crate) trait ParallelChildCheckpointerFactory: Send + Sync {
+    /// Shared run-wide fan-out budget attached to this factory, if any.
+    fn child_run_fanout_budget(&self) -> Option<Arc<RunFanoutBudget>> {
+        None
+    }
+
     /// The current claim's identity, used only when an occurrence first freezes.
     fn child_origin(
         &self,
@@ -378,6 +390,18 @@ pub(crate) trait ParallelCheckpointAppender: Checkpointer {
         }
         self.append_after(latest.as_ref(), candidate).await
     }
+
+    /// Settle durable budget writer rows for an occurrence that stopped or
+    /// failed before joining, keeping writer rows intact as the stale-writer
+    /// fence. Default is a no-op for in-memory test stores.
+    async fn settle_stopped_occurrence(
+        &self,
+        _parent_thread_id: &str,
+        _origin: &ParallelChildOrigin,
+        _child_threads: &[String],
+    ) -> Result<(), GraphError> {
+        Ok(())
+    }
 }
 
 /// One admitted authority supplies both parent append and branch capabilities.
@@ -532,6 +556,10 @@ pub(crate) struct PreparedParallelBranch {
     admitted_threads: BTreeSet<String>,
     node_recovery: Option<Arc<dyn super::node_recovery_runtime::NodeRecoveryFactory>>,
     tool_pipelines: Option<Arc<dyn super::tool_pipeline_threads::ToolPipelineAdmission>>,
+    parallel_authority: Option<Arc<dyn ParallelCheckpointAuthority>>,
+    /// True when the branch had a saved checkpoint with no terminal/paused
+    /// replay (mid-run crash restore).
+    restored_mid_run: bool,
     /// The frozen occurrence's child count (W3-2).
     family_size: usize,
     /// What the branch's own checkpoint already proves; `None` must run.
@@ -550,6 +578,8 @@ impl PreparedParallelBranch {
             admitted_threads: self.admitted_threads.clone(),
             node_recovery: self.node_recovery.clone(),
             tool_pipelines: self.tool_pipelines.clone(),
+            parallel_authority: self.parallel_authority.clone(),
+            restored_mid_run: false,
             family_size: self.family_size,
             replay: None,
         }
@@ -634,6 +664,22 @@ pub(crate) trait ParallelBranchRuntime: Send + Sync {
     fn delegated_credential(&self, _server_url: &str) -> bool {
         false
     }
+
+    /// Hold branch in-memory leases until the join checkpoint commits. Test
+    /// runtimes without an occurrence checkpointer release immediately.
+    fn defer_join_leases(&self, _activation: &ParallelActivation, leases: DeferredBranchLeases) {
+        leases.commit_and_release();
+    }
+
+    /// Settle durable writer rows for an occurrence that stopped or failed
+    /// before joining.
+    async fn settle_stopped(
+        &self,
+        _activation: &ParallelActivation,
+        _extra_descendant_roots: &[String],
+    ) -> Result<(), GraphError> {
+        Ok(())
+    }
 }
 
 /// ADK-native branch runner with one terminal checkpoint lineage per branch.
@@ -686,6 +732,138 @@ impl AdkParallelBranchRuntime {
     #[cfg(test)]
     pub(super) fn parent_checkpointer(&self) -> Arc<dyn Checkpointer> {
         self.parent.clone()
+    }
+
+    #[cfg(test)]
+    pub(super) async fn invoke_branch_for_test(
+        &self,
+        activation: &ParallelActivation,
+        branch: ParallelBranchDefinition,
+        store: Arc<dyn Checkpointer>,
+        thread_id: String,
+    ) -> ParallelBranchOutcome {
+        let admitted_threads = BTreeSet::from([thread_id.clone()]);
+        self.invoke_branch_with_threads_for_test(
+            activation,
+            branch,
+            store,
+            thread_id,
+            admitted_threads,
+        )
+        .await
+    }
+
+    #[cfg(test)]
+    pub(super) async fn invoke_branch_with_threads_for_test(
+        &self,
+        activation: &ParallelActivation,
+        branch: ParallelBranchDefinition,
+        store: Arc<dyn Checkpointer>,
+        thread_id: String,
+        admitted_threads: BTreeSet<String>,
+    ) -> ParallelBranchOutcome {
+        let prepared = PreparedParallelBranch {
+            branch,
+            ordinal: 0,
+            input: State::new(),
+            store,
+            admitted_threads,
+            thread_id,
+            node_recovery: None,
+            tool_pipelines: None,
+            parallel_authority: None,
+            restored_mid_run: false,
+            family_size: 1,
+            replay: None,
+        };
+        let context = NodeContext::new(
+            State::new(),
+            ExecutionConfig::new(&activation.root_thread_id),
+            1,
+        );
+        self.invoke(activation, prepared, &context).await
+    }
+
+    #[cfg(test)]
+    pub(super) async fn restore_mismatched_branch_for_test(
+        &self,
+        activation: &ParallelActivation,
+        branches: &[ParallelBranchDefinition],
+        expected_thread: &str,
+        origin: &ParallelChildOrigin,
+    ) -> Result<(), GraphError> {
+        let inputs: Vec<FrozenBranchInput> = branches
+            .iter()
+            .enumerate()
+            .map(|(ordinal, branch)| FrozenBranchInput {
+                branch_id: branch.id().to_owned(),
+                node: branch.node().to_owned(),
+                ordinal,
+                owned_definition_digest: [0x22; 32],
+                input: State::new(),
+                input_digest: [0x11; 32],
+            })
+            .collect();
+        let expected_threads: Vec<String> = branches
+            .iter()
+            .enumerate()
+            .map(|(ordinal, _)| {
+                if ordinal == 0 {
+                    expected_thread.to_owned()
+                } else {
+                    format!("p1:b-{ordinal}")
+                }
+            })
+            .collect();
+        self.parent
+            .open_visit_for_test(activation, 0, origin.clone(), expected_threads.clone())?;
+        self.restore_branches(activation, branches, &inputs, origin, &expected_threads)
+            .await
+            .map(|_| ())
+    }
+
+    #[cfg(test)]
+    pub(super) fn drop_active_guard_for_test(
+        self: &Arc<Self>,
+        budget: Arc<RunFanoutBudget>,
+        activation: &ParallelActivation,
+        branch: ParallelBranchDefinition,
+        thread_id: String,
+    ) {
+        let prepared = vec![PreparedParallelBranch {
+            branch,
+            ordinal: 0,
+            input: State::new(),
+            store: Arc::new(adk_rust::graph::MemoryCheckpointer::new()),
+            admitted_threads: BTreeSet::from([thread_id.clone()]),
+            thread_id,
+            node_recovery: None,
+            tool_pipelines: None,
+            parallel_authority: None,
+            restored_mid_run: false,
+            family_size: 1,
+            replay: None,
+        }];
+        let children = Arc::new(
+            ParallelChildren::new(
+                Arc::clone(self) as Arc<dyn ParallelBranchRuntime>,
+                FanoutKind::Parallel,
+                activation.clone(),
+                Arc::new(NodeContext::new(
+                    State::new(),
+                    ExecutionConfig::new(&activation.root_thread_id),
+                    1,
+                )),
+                prepared,
+                None,
+            )
+            .expect("parallel children"),
+        );
+        let guard = ActiveChildrenBudgetGuard {
+            run_budget: Some(budget),
+            children: Some(children),
+        };
+        drop(guard);
     }
 
     #[cfg(test)]
@@ -839,6 +1017,20 @@ impl ParallelBranchRuntime for AdkParallelBranchRuntime {
 
     fn delegated_credential(&self, server_url: &str) -> bool {
         self.graphs.delegated_credential(server_url)
+    }
+
+    fn defer_join_leases(&self, activation: &ParallelActivation, leases: DeferredBranchLeases) {
+        self.parent.defer_join_leases(activation.clone(), leases);
+    }
+
+    async fn settle_stopped(
+        &self,
+        activation: &ParallelActivation,
+        extra_descendant_roots: &[String],
+    ) -> Result<(), GraphError> {
+        self.parent
+            .settle_stopped(activation, extra_descendant_roots)
+            .await
     }
 }
 
@@ -995,6 +1187,70 @@ impl AdkParallelBranchRuntime {
             .checkpoints
             .prepare_children(activation, &requests, origin)
             .await?;
+        let mut fallback_threads: Vec<String> = children
+            .iter()
+            .flat_map(|prepared| prepared.child.admitted_threads.iter().cloned())
+            .collect();
+        let retained_leases: Vec<Arc<dyn Checkpointer>> = children
+            .iter()
+            .map(|prepared| Arc::clone(&prepared.child.checkpointer))
+            .collect();
+        let retained_tool_pipelines: Vec<
+            Arc<dyn super::tool_pipeline_threads::ToolPipelineAdmission>,
+        > = children
+            .iter()
+            .filter_map(|prepared| prepared.child.tool_pipelines.clone())
+            .collect();
+        let restored = self
+            .validate_and_restore_prepared(inputs, branches, child_threads, children)
+            .await;
+        match restored {
+            Ok(prepared) => Ok(prepared),
+            Err(error) => {
+                for admission in &retained_tool_pipelines {
+                    fallback_threads.extend(admission.tool_threads().live_thread_ids());
+                }
+                let retain_fail_closed = || {
+                    if let Some(budget) = self.checkpoints.child_run_fanout_budget() {
+                        let _ = budget
+                            .retain_parked_threads(fallback_threads.iter().map(String::as_str));
+                    }
+                };
+                if is_lease_lost(&error) {
+                    retain_fail_closed();
+                    drop(retained_tool_pipelines);
+                    drop(retained_leases);
+                    return Err(error);
+                }
+                if let Err(settle_error) = self.parent.settle_stopped(activation, &[]).await {
+                    retain_fail_closed();
+                    tracing::warn!(
+                        target: "elitea.graph.parallel",
+                        node_id = %activation.node_id,
+                        settle_code = graph_error_code(&settle_error),
+                        "failed to settle stopped occurrence during restore; retaining threads fail-closed"
+                    );
+                    drop(retained_tool_pipelines);
+                    drop(retained_leases);
+                    if is_lease_lost(&settle_error) {
+                        return Err(settle_error);
+                    }
+                    return Err(error);
+                }
+                drop(retained_tool_pipelines);
+                drop(retained_leases);
+                Err(error)
+            }
+        }
+    }
+
+    async fn validate_and_restore_prepared(
+        &self,
+        inputs: &[FrozenBranchInput],
+        branches: Vec<ParallelBranchDefinition>,
+        child_threads: &[String],
+        children: Vec<PreparedChildCheckpoint>,
+    ) -> Result<Vec<PreparedParallelBranch>, GraphError> {
         if children.len() != inputs.len() {
             return Err(parallel_error(
                 "graph.parallel.invalid_child_scope",
@@ -1030,6 +1286,7 @@ impl AdkParallelBranchRuntime {
                     "the exact branch checkpoint family is invalid",
                 ));
             }
+            let had_latest = latest.is_some();
             let replay = match latest {
                 Some(saved) => {
                     restored_replay(self, &branch, &child.thread_id, &child.checkpointer, saved)
@@ -1037,6 +1294,7 @@ impl AdkParallelBranchRuntime {
                 }
                 None => None,
             };
+            let restored_mid_run = had_latest && replay.is_none();
             prepared.push(PreparedParallelBranch {
                 branch,
                 ordinal: input.ordinal,
@@ -1046,6 +1304,8 @@ impl AdkParallelBranchRuntime {
                 admitted_threads: child.admitted_threads,
                 node_recovery: child.node_recovery,
                 tool_pipelines: child.tool_pipelines,
+                parallel_authority: child.parallel_authority,
+                restored_mid_run,
                 family_size: inputs.len(),
                 replay,
             });
@@ -1076,6 +1336,7 @@ impl AdkParallelBranchRuntime {
             )
             .with_node_recovery(branch.node_recovery.clone())
             .with_tool_pipelines(branch.tool_pipelines.clone())
+            .with_parallel_authority(branch.parallel_authority.clone())
             .with_family_size(branch.family_size)
             .with_static_after_checkpoints(
                 branch
@@ -1380,6 +1641,40 @@ fn card_identities(
         .collect())
 }
 
+/// Active occurrence state owned across `drive`, `land`, `park`, or settle.
+struct OutcomeAttempt {
+    activation: ParallelActivation,
+    parked_key: ParkedOccurrenceKey,
+    children: Arc<ParallelChildren>,
+    active_guard: ActiveChildrenBudgetGuard,
+    clean_drain: bool,
+}
+
+/// Keeps in-flight child threads pinned fail-closed in `RunFanoutBudget` if
+/// `execute_outcome_inner` is dropped externally before settling, landing, or
+/// parking completes.
+struct ActiveChildrenBudgetGuard {
+    run_budget: Option<Arc<RunFanoutBudget>>,
+    children: Option<Arc<ParallelChildren>>,
+}
+
+impl ActiveChildrenBudgetGuard {
+    fn disarm(&mut self) {
+        self.children = None;
+    }
+}
+
+impl Drop for ActiveChildrenBudgetGuard {
+    fn drop(&mut self) {
+        if let (Some(budget), Some(children)) = (&self.run_budget, self.children.take()) {
+            let live = children.live_budget_threads();
+            if !live.is_empty() {
+                let _ = budget.retain_parked_threads(live.iter().map(String::as_str));
+            }
+        }
+    }
+}
+
 /// The planner's children as [`FanoutRunner`] sees them. Every future it
 /// returns owns its inputs (`'static`).
 struct ParallelChildren {
@@ -1399,6 +1694,9 @@ struct ParallelChildren {
     fault: Arc<std::sync::Mutex<Option<GraphError>>>,
     /// Card frame parts of every proven pause (only when frames are sent).
     board: Option<Arc<CardBoard>>,
+    /// Keeps `DecisionHub::any_initializing()` true until unjoined nested
+    /// fan-out branches register their runners (SEC-09).
+    nested_restore_guards: std::sync::Mutex<Vec<NestedRestoreGuard>>,
 }
 
 /// The frame parts of each card a child's proven pause opened, by interrupt
@@ -1457,9 +1755,11 @@ impl ParallelChildren {
                         ChildRun::Paused {
                             checkpoint_id,
                             cards,
+                            delegated_nested_fanout,
                         } => RestoredChild::Paused {
                             checkpoint_id,
                             cards,
+                            delegated_nested_fanout,
                         },
                         ChildRun::LeaseLost | ChildRun::Cancelled => {
                             return Err(parallel_error(
@@ -1483,7 +1783,40 @@ impl ParallelChildren {
             restored: std::sync::Mutex::new(Some(restored)),
             fault: Arc::new(std::sync::Mutex::new(None)),
             board,
+            nested_restore_guards: std::sync::Mutex::new(Vec::new()),
         })
+    }
+
+    fn set_nested_restore_guards(&self, guards: Vec<NestedRestoreGuard>) {
+        if let Ok(mut slot) = self.nested_restore_guards.lock() {
+            *slot = guards;
+        }
+    }
+
+    fn child_roots(&self) -> Vec<String> {
+        self.branches
+            .iter()
+            .map(|branch| branch.thread_id.clone())
+            .collect()
+    }
+
+    fn deferred_leases(
+        &self,
+        run_budget: Option<Arc<RunFanoutBudget>>,
+        parked_key: Option<ParkedOccurrenceKey>,
+    ) -> DeferredBranchLeases {
+        let stores = self
+            .branches
+            .iter()
+            .map(|branch| Arc::clone(&branch.store))
+            .collect();
+        let tool_pipelines = self
+            .branches
+            .iter()
+            .filter_map(|branch| branch.tool_pipelines.clone())
+            .collect();
+        let live_threads = self.live_budget_threads();
+        DeferredBranchLeases::new(stores, tool_pipelines, run_budget, parked_key, live_threads)
     }
 
     fn take_fault(&self) -> Option<GraphError> {
@@ -1544,9 +1877,14 @@ impl ParallelChildren {
                     checkpoint_id: Some(checkpoint_id),
                 },
                 Some(ParallelBranchOutcome::Paused { pause, cards }) => {
+                    let interrupt_ids = super::parallel_cards::nested_fanout_cards(&pause)
+                        .map_or_else(
+                            || cards.into_iter().map(|card| card.interrupt_id).collect(),
+                            |nested| nested.into_iter().map(|card| card.interrupt_id).collect(),
+                        );
                     ChildCheckpointView::Paused {
                         checkpoint_id: pause.checkpoint_id,
-                        interrupt_ids: cards.into_iter().map(|card| card.interrupt_id).collect(),
+                        interrupt_ids,
                     }
                 }
                 Some(_) => ChildCheckpointView::Terminal { checkpoint_id },
@@ -1585,6 +1923,9 @@ impl ParallelChildren {
                     interrupt,
                     checkpointer: Arc::clone(&branch.store),
                 };
+                if super::parallel_cards::is_nested_fanout_pause(&pause) {
+                    continue;
+                }
                 let cards = self.runtime.pause_cards(&branch.branch, &pause)?;
                 let keys = card_identities(
                     &self.activation,
@@ -1600,6 +1941,17 @@ impl ParallelChildren {
         }
         Ok(None)
     }
+}
+
+fn prepared_live_budget_threads(prepared: &[PreparedParallelBranch]) -> Vec<String> {
+    let mut threads = Vec::new();
+    for branch in prepared {
+        threads.extend(branch.admitted_threads.iter().cloned());
+        if let Some(admission) = &branch.tool_pipelines {
+            threads.extend(admission.tool_threads().live_thread_ids());
+        }
+    }
+    threads
 }
 
 fn record_fault(slot: &std::sync::Mutex<Option<GraphError>>, error: GraphError) {
@@ -1730,15 +2082,11 @@ impl FanoutChildren for ParallelChildren {
 
 /// One child run: replay what its own checkpoint proves, continue it, or
 /// resume it with exactly its decisions.
-async fn run_child(
+async fn load_child_restored(
     runtime: &dyn ParallelBranchRuntime,
-    activation: &ParallelActivation,
-    context: &NodeContext,
     branch: &PreparedParallelBranch,
-    decisions: Vec<FetchedDecision>,
-    span: &tracing::Span,
-    board: Option<&CardBoard>,
-) -> Result<ChildRun, GraphError> {
+    resuming: bool,
+) -> Result<(String, Option<ParallelBranchOutcome>), GraphError> {
     let mut store = Arc::clone(&branch.store);
     let latest = match branch.store.load(&branch.thread_id).await? {
         Some(saved) => Some(
@@ -1774,15 +2122,51 @@ async fn run_child(
             &branch.thread_id,
             &store,
             saved,
-            decisions.is_empty(),
+            resuming,
         )?,
         None => None,
     };
+    Ok((latest_id, restored))
+}
+
+async fn run_child(
+    runtime: &dyn ParallelBranchRuntime,
+    activation: &ParallelActivation,
+    context: &NodeContext,
+    branch: &PreparedParallelBranch,
+    decisions: Vec<FetchedDecision>,
+    span: &tracing::Span,
+    board: Option<&CardBoard>,
+) -> Result<ChildRun, GraphError> {
+    let (latest_id, restored) = load_child_restored(runtime, branch, decisions.is_empty()).await?;
     if decisions.is_empty() {
         if let Some(replay) = restored {
-            // Settled or paused already: never run completed work again.
-            fanout_trace::child_admitted(span, ChildStart::Restored);
-            return to_child_run(activation, branch, replay, &latest_id, board);
+            // A delegated nested fan-out branch wakes with empty decisions so
+            // its inner runner re-enters and reads decided cards from the hub.
+            let is_nested = matches!(
+                &replay,
+                ParallelBranchOutcome::Paused { pause, .. }
+                    if super::parallel_cards::is_nested_fanout_pause(pause)
+            );
+            if !is_nested {
+                // Settled or paused already: never run completed work again.
+                fanout_trace::child_admitted(span, ChildStart::Restored);
+                return to_child_run(activation, branch, replay, &latest_id, board);
+            }
+            if let ParallelBranchOutcome::Paused { pause, .. } = replay {
+                let controls = runtime.resume_input(&branch.branch, &pause, &[]).await?;
+                if controls.keys().any(|key| !is_resume_key(key)) {
+                    return Err(parallel_error(
+                        "graph.parallel.invalid_resume",
+                        "a branch continuation contains a business update",
+                    ));
+                }
+                fanout_trace::child_admitted(span, ChildStart::Resumed);
+                let mut resumed = branch.fresh();
+                resumed.input.extend(controls);
+                let outcome = runtime.invoke(activation, resumed, context).await;
+                return to_child_run(activation, branch, outcome, &pause.checkpoint_id, board);
+            }
         }
         fanout_trace::child_admitted(span, ChildStart::Fresh);
         let outcome = runtime.invoke(activation, branch.fresh(), context).await;
@@ -1883,6 +2267,13 @@ fn to_child_run(
             checkpoint_id: checkpoint_id.unwrap_or_else(|| fallback.to_owned()),
         },
         ParallelBranchOutcome::Paused { pause, cards } => {
+            if let Some(nested_cards) = super::parallel_cards::nested_fanout_cards(&pause) {
+                return Ok(ChildRun::Paused {
+                    cards: nested_cards,
+                    checkpoint_id: pause.checkpoint_id,
+                    delegated_nested_fanout: true,
+                });
+            }
             let cards = card_identities(
                 activation,
                 branch.ordinal,
@@ -1896,6 +2287,7 @@ fn to_child_run(
             ChildRun::Paused {
                 cards,
                 checkpoint_id: pause.checkpoint_id,
+                delegated_nested_fanout: false,
             }
         }
         ParallelBranchOutcome::Cancelled => ChildRun::Cancelled,
@@ -2136,6 +2528,7 @@ impl DurableParallelNode {
             ),
             None => None,
         };
+        let mut activation = ParallelActivation::from_context(&self.source, context)?;
         // Register with the run's decision hub before the children are
         // prepared: preparing awaits the database, and a sibling fan-out of
         // the same step that is already fetching must see this runner (still
@@ -2143,24 +2536,129 @@ impl DurableParallelNode {
         let decision_handle = self
             .decision_hub
             .as_ref()
-            .map(DecisionHub::register_runner)
+            .map(|hub| hub.register_runner_for_thread(Some(&activation.root_thread_id)))
             .transpose()
             .map_err(|_| runner_error(FanoutRunError::InvalidConfiguration, None))?;
-        let mut activation = ParallelActivation::from_context(&self.source, context)?;
         let (prepared, _code_demand) = self.prepare_reporting(&mut activation, context).await?;
-        self.check_running(context)?;
+        let live_threads = prepared_live_budget_threads(&prepared);
+        let child_roots: Vec<String> = prepared
+            .iter()
+            .map(|branch| branch.thread_id.clone())
+            .collect();
+        let parked_key = ParkedOccurrenceKey {
+            owner_thread: activation.root_thread_id.clone(),
+            node_id: activation.node_id.clone(),
+            step: activation.step,
+        };
+        let nested_guards = match self
+            .acquire_nested_restore_guards(decision_handle.as_ref(), &prepared)
+            .await
+        {
+            Ok(guards) => guards,
+            Err(error) => {
+                return Err(self
+                    .settle_failed_occurrence(
+                        &activation,
+                        &parked_key,
+                        &live_threads,
+                        &child_roots,
+                        true,
+                        error,
+                    )
+                    .await);
+            }
+        };
         let stop = Arc::new(FanoutStop::default());
         let cancel_signal = Arc::new(AtomicBool::new(false));
-        let (children, runner) = self.build_runner(
-            activation,
-            prepared,
-            context,
-            &stop,
-            &cancel_signal,
-            decision_handle,
-        )?;
+        let built = self.check_running(context).and_then(|()| {
+            self.build_runner(
+                activation.clone(),
+                prepared,
+                context,
+                &stop,
+                &cancel_signal,
+                decision_handle,
+            )
+        });
+        let (children, runner) = match built {
+            Ok(built) => built,
+            Err(error) => {
+                drop(nested_guards);
+                return Err(self
+                    .settle_failed_occurrence(
+                        &activation,
+                        &parked_key,
+                        &live_threads,
+                        &child_roots,
+                        true,
+                        error,
+                    )
+                    .await);
+            }
+        };
+        children.set_nested_restore_guards(nested_guards);
+        let mut attempt = self.outcome_attempt(activation, parked_key, children);
         let outcome = self.drive(runner, &stop, &cancel_signal).await;
-        let outcome = outcome.map_err(|error| runner_error(error, children.take_fault()))?;
+        attempt.clean_drain = !stop.drain_timed_out();
+        self.finish_outcome(attempt, context, outcome).await
+    }
+
+    fn outcome_attempt(
+        &self,
+        activation: ParallelActivation,
+        parked_key: ParkedOccurrenceKey,
+        children: Arc<ParallelChildren>,
+    ) -> OutcomeAttempt {
+        let active_guard = ActiveChildrenBudgetGuard {
+            run_budget: self.run_budget.clone(),
+            children: Some(Arc::clone(&children)),
+        };
+        OutcomeAttempt {
+            activation,
+            parked_key,
+            children,
+            active_guard,
+            clean_drain: true,
+        }
+    }
+
+    async fn settle_children_failure(
+        &self,
+        attempt: OutcomeAttempt,
+        error: GraphError,
+    ) -> GraphError {
+        let OutcomeAttempt {
+            activation,
+            parked_key,
+            children,
+            mut active_guard,
+            clean_drain,
+        } = attempt;
+        let live = children.live_budget_threads();
+        let roots = children.child_roots();
+        let settled_err = self
+            .settle_failed_occurrence(&activation, &parked_key, &live, &roots, clean_drain, error)
+            .await;
+        active_guard.disarm();
+        drop(children);
+        settled_err
+    }
+
+    async fn finish_outcome(
+        &self,
+        mut attempt: OutcomeAttempt,
+        context: &NodeContext,
+        outcome: Result<RunnerOutcome, FanoutRunError>,
+    ) -> Result<ParallelNodeOutcome, GraphError> {
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                attempt.clean_drain =
+                    attempt.clean_drain && !matches!(error, FanoutRunError::CancelCleanupExceeded);
+                let graph_error = runner_error(error, attempt.children.take_fault());
+                return Err(self.settle_children_failure(attempt, graph_error).await);
+            }
+        };
         // A stop that raced the last child still wins over its result.
         if is_cancelled(context)
             || self
@@ -2168,39 +2666,185 @@ impl DurableParallelNode {
                 .as_deref()
                 .is_some_and(FanoutCancellation::is_cancelled)
         {
-            return Err(cancelled_error());
+            return Err(self
+                .settle_children_failure(attempt, cancelled_error())
+                .await);
         }
         match outcome {
-            RunnerOutcome::Settled(settled) => {
-                // Release live thread leases for the settled fan-out before landing.
-                drop(children);
-                self.land(settled, context).await
-            }
+            RunnerOutcome::Settled(settled) => match self.land(settled, context).await {
+                Ok(outcome) => {
+                    let leases = attempt
+                        .children
+                        .deferred_leases(self.run_budget.clone(), Some(attempt.parked_key.clone()));
+                    self.runtime.defer_join_leases(&attempt.activation, leases);
+                    attempt.active_guard.disarm();
+                    drop(attempt);
+                    Ok(outcome)
+                }
+                Err(error) => Err(self.settle_children_failure(attempt, error).await),
+            },
             RunnerOutcome::Parked {
                 open,
                 decision_revision_seen,
             } => {
-                if let Some(budget) = &self.run_budget {
-                    let live = children.live_budget_threads();
-                    budget.retain_parked_threads(live.iter().map(String::as_str));
+                self.park_outcome(attempt, &open, decision_revision_seen)
+                    .await
+            }
+        }
+    }
+
+    async fn park_outcome(
+        &self,
+        mut attempt: OutcomeAttempt,
+        open: &[CardIdentity],
+        decision_revision_seen: u64,
+    ) -> Result<ParallelNodeOutcome, GraphError> {
+        if let Some(budget) = &self.run_budget {
+            let live = attempt.children.live_budget_threads();
+            let roots = attempt.children.child_roots();
+            if budget
+                .retain_parked_occurrence(attempt.parked_key.clone(), roots, live)
+                .is_err()
+            {
+                let error = parallel_error(
+                    "graph.fanout.child_thread_limit",
+                    "the run's child thread limit is exceeded while parking",
+                );
+                return Err(self.settle_children_failure(attempt, error).await);
+            }
+        }
+        attempt.active_guard.disarm();
+        drop(attempt);
+        Ok(ParallelNodeOutcome::Paused(
+            NodeOutput::interrupt_with_data(
+                "Parallel branches paused.",
+                json!({
+                    "schema": FANOUT_PARKED_SCHEMA,
+                    "decision_revision_seen": decision_revision_seen,
+                    "pending": open
+                        .iter()
+                        .map(|card| json!({
+                            "interrupt_key": card.interrupt_key,
+                            "interrupt_id": card.interrupt_id,
+                        }))
+                        .collect::<Vec<_>>(),
+                }),
+            ),
+        ))
+    }
+
+    async fn acquire_nested_restore_guards(
+        &self,
+        decision_handle: Option<&RunnerDecisionHandle>,
+        prepared: &[PreparedParallelBranch],
+    ) -> Result<Vec<NestedRestoreGuard>, GraphError> {
+        let Some(handle) = decision_handle else {
+            return Ok(Vec::new());
+        };
+        let hub = handle.hub();
+        let mut guards = Vec::new();
+        let mut reserved = BTreeSet::new();
+        for branch in prepared {
+            if !branch.restored_mid_run {
+                continue;
+            }
+            for thread in &branch.admitted_threads {
+                if thread == &branch.thread_id || reserved.contains(thread) {
+                    continue;
                 }
-                drop(children);
-                Ok(ParallelNodeOutcome::Paused(
-                    NodeOutput::interrupt_with_data(
-                        "Parallel branches paused.",
-                        json!({
-                            "schema": FANOUT_PARKED_SCHEMA,
-                            "decision_revision_seen": decision_revision_seen,
-                            "pending": open
-                                .iter()
-                                .map(|card| json!({
-                                    "interrupt_key": card.interrupt_key,
-                                    "interrupt_id": card.interrupt_id,
-                                }))
-                                .collect::<Vec<_>>(),
-                        }),
-                    ),
-                ))
+                if let Some(checkpoint) = branch.store.load(thread).await?
+                    && holds_parallel_occurrence(&checkpoint)
+                {
+                    reserved.insert(thread.clone());
+                    guards.push(
+                        hub.reserve_nested_restore(thread.clone()).map_err(|_| {
+                            runner_error(FanoutRunError::InvalidConfiguration, None)
+                        })?,
+                    );
+                }
+            }
+            if let Some(admission) = &branch.tool_pipelines {
+                let dynamic_threads = admission
+                    .persisted_tool_pipeline_fanout_threads(&branch.admitted_threads)
+                    .await?;
+                for thread in dynamic_threads {
+                    if thread == branch.thread_id || !reserved.insert(thread.clone()) {
+                        continue;
+                    }
+                    guards.push(
+                        hub.reserve_nested_restore(thread).map_err(|_| {
+                            runner_error(FanoutRunError::InvalidConfiguration, None)
+                        })?,
+                    );
+                }
+            }
+        }
+        Ok(guards)
+    }
+
+    #[cfg(test)]
+    pub(super) async fn settle_failed_occurrence_for_test(
+        &self,
+        activation: &ParallelActivation,
+        parked_key: &ParkedOccurrenceKey,
+        live_threads: &[String],
+        child_roots: &[String],
+        clean_drain: bool,
+        original_error: GraphError,
+    ) -> GraphError {
+        self.settle_failed_occurrence(
+            activation,
+            parked_key,
+            live_threads,
+            child_roots,
+            clean_drain,
+            original_error,
+        )
+        .await
+    }
+
+    async fn settle_failed_occurrence(
+        &self,
+        activation: &ParallelActivation,
+        parked_key: &ParkedOccurrenceKey,
+        live_threads: &[String],
+        child_roots: &[String],
+        clean_drain: bool,
+        original_error: GraphError,
+    ) -> GraphError {
+        if is_lease_lost(&original_error) || !clean_drain {
+            if let Some(budget) = &self.run_budget {
+                let _ = budget.retain_parked_threads(live_threads.iter().map(String::as_str));
+            }
+            return original_error;
+        }
+        let (parked_keys, extra_roots) = self.run_budget.as_ref().map_or_else(
+            || (Vec::new(), Vec::new()),
+            |budget| budget.descendant_parked_occurrences(child_roots),
+        );
+        match self.runtime.settle_stopped(activation, &extra_roots).await {
+            Ok(()) => {
+                if let Some(budget) = &self.run_budget {
+                    let _ = budget.unretain_parked_occurrence(parked_key);
+                    let _ = budget.unretain_parked_occurrences(&parked_keys);
+                }
+                original_error
+            }
+            Err(settle_error) => {
+                if let Some(budget) = &self.run_budget {
+                    let _ = budget.retain_parked_threads(live_threads.iter().map(String::as_str));
+                }
+                tracing::warn!(
+                    target: "elitea.graph.parallel",
+                    node_id = %activation.node_id,
+                    settle_code = graph_error_code(&settle_error),
+                    "failed to settle stopped fan-out occurrence; retaining threads fail-closed"
+                );
+                if is_lease_lost(&settle_error) {
+                    settle_error
+                } else {
+                    original_error
+                }
             }
         }
     }
@@ -2584,9 +3228,7 @@ fn deadline_error() -> GraphError {
 }
 
 fn lease_lost_error() -> GraphError {
-    GraphError::CheckpointError(
-        "checkpoint.writer_not_current: the fan-out child writer is no longer current".to_owned(),
-    )
+    super::fanout_control::lease_lost_error()
 }
 
 fn stale_decision() -> GraphError {

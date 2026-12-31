@@ -135,14 +135,32 @@ SELECT want.scope, want.tbl, want.col, format_type(a.atttypid, a.atttypmod), cou
 		}
 		t.Columns = append(t.Columns, c)
 	}
-	var texts []string
+	var shared, project []*Table
 	for _, t := range byTable {
-		if t.Scope != ScopeProject {
-			texts = append(texts, verifyTable(ctx, tx, t, t.Schema)...)
-			continue
+		if t.Scope == ScopeProject {
+			project = append(project, t)
+		} else {
+			shared = append(shared, t)
 		}
-		for _, schema := range samples {
-			texts = append(texts, verifyTable(ctx, tx, t, schema)...)
+	}
+	texts, err := verifySharedTables(ctx, tx, shared)
+	if err != nil {
+		return nil, err
+	}
+	// A project is a transaction of its own: one transaction over about 1,000
+	// projects keeps more locks than max_locks_per_transaction gives.
+	for _, schema := range samples {
+		if err := readTx(ctx, pool, func(tx pgx.Tx) error {
+			catalog, err := readCatalog(ctx, tx, schema, project)
+			if err != nil {
+				return err
+			}
+			for _, t := range project {
+				texts = append(texts, verifyTable(ctx, tx, t, schema, catalog)...)
+			}
+			return nil
+		}); err != nil {
+			return nil, err
 		}
 	}
 	sort.Strings(texts)

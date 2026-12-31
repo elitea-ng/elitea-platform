@@ -83,6 +83,47 @@ INSERT INTO elitea_runtime.agent_admission_reservations (
 ON CONFLICT (capability_id, idempotency_scope, idempotency_key) DO NOTHING
 RETURNING execution_id;
 
+-- name: AgentAdmissionRoom :one
+-- What the start path asks before it loads any state (ADR-0074, issue 4840):
+-- whether this key is already admitted (a retry is never refused), the policy's
+-- persisted ceiling (NULL when the capability has none yet), and how many
+-- slots are taken, each count read up to the ceiling only. It reads, never
+-- locks, and the reservation trigger stays the one decision that counts.
+SELECT
+    (
+        EXISTS (
+            SELECT 1 FROM elitea_runtime.execution_jobs AS j
+            WHERE j.idempotency_scope = sqlc.arg(idempotency_scope)::text
+              AND j.idempotency_key = sqlc.arg(idempotency_key)::text
+        )
+        OR EXISTS (
+            SELECT 1 FROM elitea_runtime.agent_admission_reservations AS r
+            WHERE r.capability_id = sqlc.arg(capability_id)::text
+              AND r.idempotency_scope = sqlc.arg(idempotency_scope)::text
+              AND r.idempotency_key = sqlc.arg(idempotency_key)::text
+        )
+    )::boolean AS already_admitted,
+    p.max_outstanding::bigint AS max_outstanding,
+    (
+        (
+            SELECT count(*) FROM (
+                SELECT 1 FROM elitea_runtime.execution_jobs AS a
+                WHERE a.capability_id = sqlc.arg(capability_id)::text
+                  AND a.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')
+                LIMIT p.max_outstanding
+            ) AS active_jobs
+        ) + (
+            SELECT count(*) FROM (
+                SELECT 1 FROM elitea_runtime.agent_admission_reservations AS u
+                WHERE u.capability_id = sqlc.arg(capability_id)::text
+                  AND u.materialized_at IS NULL
+                LIMIT p.max_outstanding
+            ) AS open_reservations
+        )
+    )::bigint AS slots_taken
+FROM elitea_runtime.execution_admission_policies AS p
+WHERE p.capability_id = sqlc.arg(capability_id)::text;
+
 -- name: MarkAgentAdmissionMaterialized :execrows
 UPDATE elitea_runtime.agent_admission_reservations
 SET materialized_at = clock_timestamp()
@@ -394,6 +435,7 @@ FROM (
         WHERE o.stream_name = sqlc.arg(stream_name)::text
           AND o.published_at IS NULL
           AND o.retired_at IS NULL
+          AND (o.claimed_until IS NULL OR o.claimed_until <= statement_timestamp())
           AND o.authority_granted_at IS NULL
           AND o.deadline > statement_timestamp()
           AND j.state = 'PENDING'
@@ -418,6 +460,7 @@ FROM (
         WHERE o.stream_name = sqlc.arg(stream_name)::text
           AND o.published_at IS NOT NULL
           AND o.retired_at IS NULL
+          AND (o.claimed_until IS NULL OR o.claimed_until <= statement_timestamp())
           AND o.authority_granted_at IS NULL
           AND o.deadline > statement_timestamp()
           AND COALESCE(o.last_visibility_at, o.published_at)
@@ -436,6 +479,17 @@ FROM (
 ) AS candidate
 ORDER BY candidate.visibility_order, candidate.outbox_id
 LIMIT sqlc.arg(batch_limit)::integer;
+
+-- name: ClaimAgentExecutionOutbox :execrows
+-- Leases one outbox row to the caller for lease_millis (shared 0453): the
+-- publisher takes it right before it publishes that command, so the lease
+-- covers one publish and not a batch. 1 row: the caller holds it; 0: another
+-- replica does. A hint for spreading work, never an authority.
+UPDATE elitea_runtime.command_outbox
+SET claimed_until = statement_timestamp()
+    + (sqlc.arg(lease_millis)::bigint * interval '1 millisecond')
+WHERE outbox_id = sqlc.arg(outbox_id)::text
+  AND (claimed_until IS NULL OR claimed_until <= statement_timestamp());
 
 -- name: LockCancelledNoAuthorityAgentExecutions :many
 SELECT o.outbox_id,

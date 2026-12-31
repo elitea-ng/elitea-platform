@@ -59,11 +59,6 @@ export interface EditPipelineActionsProps {
   readonly tab: string | undefined;
 }
 
-/** The open version's Editor notes; a function of its own to keep the component under its complexity budget. */
-function notesOf(version: ApplicationVersionDetail | undefined): string | undefined {
-  return version?.notes;
-}
-
 /** Edit with AI is offered once the permission list has answered and the pipeline is not read-only for this person. */
 function mayEdit(access: { readonly settled: boolean; readonly isReadOnly: boolean }): boolean {
   return access.settled && !access.isReadOnly;
@@ -176,7 +171,6 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
         tab={tab}
         activeVersionId={activeVersion?.id}
         activeVersionStatus={activeVersion?.status}
-        activeVersionNotes={notesOf(activeVersion)}
         entityActions={menuActions({
           onExport: () => {
             setError(undefined);
@@ -207,4 +201,4 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
   );
 }
 
-const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const wrapperSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };

@@ -1,8 +1,10 @@
 package configurations_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -202,4 +204,61 @@ func newCurrentModelCatalogRoute(
 		t.Fatal(err)
 	}
 	return route
+}
+
+// A caller that leaves while the catalogue is read is not a failure: 499, no
+// body, DEBUG. A real failure (a database error, the request's own deadline)
+// stays a 500 at ERROR, and so does a cancellation that is not the request's.
+func TestCurrentModelCatalogRouteAnswersAbandonedReadsWith499(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentModelCatalogPermission}}, nil
+	})
+	const path = "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007"
+	serve := func(t *testing.T, readErr error, cancelRequest bool) *httptest.ResponseRecorder {
+		t.Helper()
+		logs.Reset()
+		reader := &currentModelCatalogReaderStub{
+			get: func(context.Context, configurationapp.CurrentModelCatalogQuery) (configurationapp.CurrentModelCatalogResponse, error) {
+				return configurationapp.CurrentModelCatalogResponse{}, readErr
+			},
+		}
+		request := currentReadRequest(http.MethodGet, path, "10.0.0.8:43120")
+		if cancelRequest {
+			ctx, cancel := context.WithCancel(request.Context())
+			cancel()
+			request = request.WithContext(ctx)
+		}
+		response := httptest.NewRecorder()
+		newCurrentModelCatalogRoute(t, reader, permissions).ServeHTTP(response, request)
+		return response
+	}
+
+	gone := serve(t, context.Canceled, true)
+	if gone.Code != 499 || gone.Body.Len() != 0 {
+		t.Fatalf("an abandoned read: status=%d body=%q, want 499 and no body", gone.Code, gone.Body.String())
+	}
+	if strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "level=DEBUG") {
+		t.Fatalf("an abandoned read must log at debug only: %s", logs.String())
+	}
+
+	failed := serve(t, errors.New("connection reset by peer"), false)
+	if failed.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("a database error: status=%d log=%s, want 500 at ERROR", failed.Code, logs.String())
+	}
+	// context.Canceled from somewhere else while the request is alive is not
+	// a caller leaving.
+	internal := serve(t, context.Canceled, false)
+	if internal.Code != http.StatusInternalServerError {
+		t.Fatalf("a cancellation inside the service while the caller waits: status=%d, want 500", internal.Code)
+	}
+	// The request's own deadline is a failure, not a departure.
+	deadline := serve(t, context.DeadlineExceeded, false)
+	if deadline.Code != http.StatusInternalServerError {
+		t.Fatalf("a deadline: status=%d, want 500", deadline.Code)
+	}
 }

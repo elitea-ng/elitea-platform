@@ -97,7 +97,7 @@ const MAX_ADK_EVENT_ID_BYTES: usize = 512;
 const MAX_DESCENDANT_THREAD_BYTES: usize = 1024;
 const MAX_ADK_PARTS_PER_EVENT: usize = 256;
 const MAX_CONTEXT_TEXT_BYTES: usize = 2_048;
-const MAX_COMPLETED_CONTENT_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_COMPLETED_CONTENT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_TOOL_EVENT_VALUE_BYTES: usize = 40 * 1_024;
 const PIPELINE_HITL_DIGEST_DOMAIN: &[u8] = b"elitea.pipeline-hitl-interrupt.v1\0";
 const PIPELINE_TOOL_HITL_DIGEST_DOMAIN: &[u8] = b"elitea.pipeline-tool-hitl-interrupt.v1\0";
@@ -583,6 +583,9 @@ pub(crate) struct ApplicationToolGuardCatalogs {
     /// ADR-0045 Amendment 1: this agent's toolkits offer `wait_for_ci`, so
     /// it can pause the run on an external condition.
     waits_for_ci: bool,
+    /// Track D2b: this saved pipeline (or a descendant) contains a
+    /// `Parallel`/`Map` fan-out node.
+    has_fanout: bool,
 }
 
 impl ApplicationToolGuardCatalogs {
@@ -595,6 +598,7 @@ impl ApplicationToolGuardCatalogs {
             && self.delegation == other.delegation
             && self.tool_pipeline_refusal == other.tool_pipeline_refusal
             && self.waits_for_ci == other.waits_for_ci
+            && self.has_fanout == other.has_fanout
     }
 
     pub(crate) const fn new(
@@ -609,7 +613,15 @@ impl ApplicationToolGuardCatalogs {
             delegation: None,
             tool_pipeline_refusal: None,
             waits_for_ci: false,
+            has_fanout: false,
         }
+    }
+
+    /// Track D2b: record whether this tool or its closure runs `Parallel`/`Map`.
+    #[must_use]
+    pub(crate) const fn with_fanout(mut self, has_fanout: bool) -> Self {
+        self.has_fanout = has_fanout;
+        self
     }
 
     /// The same guards, with whether the agent's toolkits offer
@@ -1022,6 +1034,15 @@ impl ApplicationToolPresentationCatalog {
                 || presentation.child_tools.has_pausing_descendant()
         })
     }
+
+    /// Whether any static attached application or descendant holds a
+    /// `Parallel`/`Map` fan-out node (Track D2b).
+    #[must_use]
+    pub(crate) fn has_fanout_descendant(&self) -> bool {
+        self.by_tool_name.values().any(|presentation| {
+            presentation.guards.has_fanout || presentation.child_tools.has_fanout_descendant()
+        })
+    }
 }
 
 /// Pipeline-only projection identity kept separate from the public chat thread.
@@ -1321,6 +1342,19 @@ struct OrdinaryModelEvent {
     timestamp: String,
 }
 
+/// What `finish_model_event` needs from `project_model_event`.
+struct ModelTurnTail<'a> {
+    event: &'a Event,
+    timestamp: String,
+    timestamp_start: String,
+    output_limited: bool,
+    closes_turn: bool,
+    starts_turn: bool,
+    streamed_parts: usize,
+    content_delta: String,
+    thinking_delta: String,
+}
+
 enum ProjectionState {
     Created,
     Started,
@@ -1371,6 +1405,9 @@ pub(crate) struct AgentEventProjector {
     /// stopped at its step limit under an unattended grant is
     /// `RunEnd::StepLimit` (`close_for_step_limit`).
     run_end: RunEnd,
+    /// #4929: the run's last permitted step was an answer without tools. The
+    /// final `full_message` then carries `step_limit_answered: true`.
+    step_limit_answered: bool,
     /// ADR-0050 decision 9b2: an idle compaction emits no `agent_start` and
     /// completes with an empty result.
     idle_compaction: bool,
@@ -1454,8 +1491,7 @@ impl ContinuationOverlap {
         aggregate: bool,
         closes_turn: bool,
     ) -> Result<String, AgentEventProjectionError> {
-        let (raw_content, _) = merge_stream_value(&self.raw_content, current, aggregate)?;
-        self.raw_content = raw_content;
+        merge_stream_value(&mut self.raw_content, current, aggregate)?;
         if self.removed_prefix_bytes.is_none() {
             if !closes_turn && self.raw_content.chars().count() <= MAX_CONTINUATION_OVERLAP_CHARS {
                 return Ok(String::new());
@@ -1554,6 +1590,7 @@ impl AgentEventProjector {
             run_steps: None,
             grounding: None,
             run_end: RunEnd::Ordinary,
+            step_limit_answered: false,
             idle_compaction: false,
             tool_notices: None,
         })
@@ -1650,9 +1687,30 @@ impl AgentEventProjector {
     ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
         validate_event_id(&event.id)?;
         validate_invocation_id(&event.invocation_id)?;
-        // A fan-out frame the Parallel node built: emitted as is, in order.
-        if let Some((frame_type, metadata)) = super::graph::fanout_frames::stamped_frame(event)
-            .map_err(|_| AgentEventProjectionError::invalid_state())?
+        // #4929: the loop marks a run whose last step was an answer given
+        // without tools. The marker has no content of its own.
+        if event
+            .provider_metadata
+            .contains_key(adk_rust::agent::STEP_LIMIT_ANSWER_KEY)
+        {
+            self.step_limit_answered = true;
+            return Ok(ProjectedAgentEventBatch::new());
+        }
+        let has_descendant_container = event
+            .provider_metadata
+            .contains_key(DESCENDANT_CONTAINER_INVOCATION_KEY);
+        let has_descendant_call = event
+            .provider_metadata
+            .contains_key(DESCENDANT_PARENT_CALL_KEY);
+        let has_descendant_checkpoint = event
+            .provider_metadata
+            .contains_key(DESCENDANT_CHECKPOINT_THREAD_KEY);
+        // Only consume `FANOUT_FRAME_METADATA_KEY` at the projector that owns
+        // this fan-out; frames routed from a descendant `/pt1:` tool pipeline
+        // must reach that descendant projector first so outer tiers overlay.
+        if !(has_descendant_container || has_descendant_call)
+            && let Some((frame_type, metadata)) = super::graph::fanout_frames::stamped_frame(event)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?
         {
             // PM-5: a member that paused or ended closes its inline stream; a
             // resumed inline branch streams through a fresh projector.
@@ -1680,7 +1738,13 @@ impl AgentEventProjector {
             }
             return Ok(batch);
         }
-        if let Some(tier) = inline_member_tier(event)? {
+        // Only consume `FANOUT_INLINE_MEMBER_KEY` at the projector that owns
+        // this fan-out; events routed from a descendant `/pt1:` tool pipeline
+        // must reach that descendant projector first so its outer tiers overlay
+        // cleanly.
+        if !(has_descendant_container || has_descendant_call)
+            && let Some(tier) = inline_member_tier(event)?
+        {
             return self.project_inline_member(event, &tier);
         }
         if let Some(projected) = super::pipeline::scoped_applications::project_root_scope_event(
@@ -1706,15 +1770,6 @@ impl AgentEventProjector {
             }
             return Ok(batch);
         }
-        let has_descendant_container = event
-            .provider_metadata
-            .contains_key(DESCENDANT_CONTAINER_INVOCATION_KEY);
-        let has_descendant_call = event
-            .provider_metadata
-            .contains_key(DESCENDANT_PARENT_CALL_KEY);
-        let has_descendant_checkpoint = event
-            .provider_metadata
-            .contains_key(DESCENDANT_CHECKPOINT_THREAD_KEY);
         if !(has_descendant_container || has_descendant_call)
             && let Some(child_interrupt) = nested_pipeline_interrupt_child_event(
                 event,
@@ -1873,6 +1928,14 @@ impl AgentEventProjector {
             } else {
                 self.project_sensitive_confirmation(event)?
             };
+            self.bind_invocation_id(event);
+            return Ok(batch);
+        }
+        if event
+            .provider_metadata
+            .contains_key(super::application_tools::ROOT_FANOUT_PARK_METADATA_KEY)
+        {
+            let batch = self.project_root_fanout_parked(event)?;
             self.bind_invocation_id(event);
             return Ok(batch);
         }
@@ -2405,32 +2468,7 @@ impl AgentEventProjector {
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        let valid = parked.as_object().is_some_and(|object| {
-            object.len() == 3
-                && object
-                    .get("decision_revision_seen")
-                    .is_some_and(Value::is_u64)
-                && object
-                    .get("pending")
-                    .and_then(Value::as_array)
-                    .is_some_and(|pending| {
-                        (1..=elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS)
-                            .contains(&pending.len())
-                            && pending.iter().all(|entry| {
-                                entry.as_object().is_some_and(|entry| {
-                                    entry.len() == 2
-                                        && entry
-                                            .get("interrupt_key")
-                                            .and_then(Value::as_str)
-                                            .is_some_and(|key| key.len() == 64)
-                                        && entry
-                                            .get("interrupt_id")
-                                            .and_then(Value::as_str)
-                                            .is_some_and(|id| !id.is_empty() && id.len() <= 512)
-                                })
-                            })
-                    })
-        });
+        let valid = valid_fanout_parked_v1(parked);
         if !valid {
             return Err(AgentEventProjectionError::invalid_state());
         }
@@ -2438,6 +2476,92 @@ impl AgentEventProjector {
             "thread_id": self.context.thread_id,
             "chat_project_id": self.context.chat_project_id,
             "fanout_parked_v1": parked,
+        });
+        let mut batch = ProjectedAgentEventBatch::new();
+        batch.push(self.event(
+            "agent_hitl_interrupt",
+            &Value::String("Parallel branches paused.".to_owned()),
+            None,
+            &metadata,
+            event.timestamp,
+        )?)?;
+        self.state = ProjectionState::Paused;
+        Ok(batch)
+    }
+
+    /// Track D2b: project a root-level Ordinary/Orchestrator `fanout_parked_v1`
+    /// receipt into ONE root `agent_hitl_interrupt` carrying only
+    /// `{thread_id, chat_project_id, fanout_parked_v1}` (no `hitl_interrupts`
+    /// and no `parent_agent_path`).
+    fn project_root_fanout_parked(
+        &mut self,
+        event: &Event,
+    ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        if (!event.branch.is_empty() && event.branch != APPLICATION_BRANCH_ROOT)
+            || event.llm_response.content.is_some()
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let raw = event
+            .provider_metadata
+            .get(super::application_tools::ROOT_FANOUT_PARK_METADATA_KEY)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let receipt: super::application_tools::RootFanoutParkReceipt =
+            serde_json::from_str(raw).map_err(|_| AgentEventProjectionError::invalid_state())?;
+        if receipt.schema != super::application_tools::ROOT_FANOUT_PARK_METADATA_KEY
+            || receipt.parked_generation == 0
+            || receipt.parked_execution_id.len() != 32
+            || !receipt
+                .parked_execution_id
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            || receipt.routes.is_empty()
+            || receipt.routes.len()
+                > elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let mut parked_call_ids = BTreeSet::new();
+        let mut route_interrupt_ids = BTreeSet::new();
+        for route in &receipt.routes {
+            if !route_interrupt_ids.insert(route.interrupt_id.as_str()) {
+                return Err(AgentEventProjectionError::invalid_state());
+            }
+            parked_call_ids.insert(route.application_call_id.as_str());
+        }
+        if !matches!(
+            self.state,
+            ProjectionState::Active(_) | ProjectionState::Complete(_) | ProjectionState::Started
+        ) || parked_call_ids.is_empty()
+            || !parked_call_ids.iter().all(|id| {
+                self.active_tools.get(*id).is_some_and(|active| {
+                    self.application_tools.contains_runtime_tool(&active.name)
+                })
+            })
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        if !valid_fanout_parked_v1(&receipt.fanout_parked_v1) {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let pending = receipt
+            .fanout_parked_v1
+            .get("pending")
+            .and_then(Value::as_array)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let pending_interrupt_ids: BTreeSet<&str> = pending
+            .iter()
+            .filter_map(|entry| entry.get("interrupt_id").and_then(Value::as_str))
+            .collect();
+        if pending.len() != route_interrupt_ids.len()
+            || pending_interrupt_ids != route_interrupt_ids
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let metadata = json!({
+            "thread_id": self.context.thread_id,
+            "chat_project_id": self.context.chat_project_id,
+            "fanout_parked_v1": receipt.fanout_parked_v1,
         });
         let mut batch = ProjectedAgentEventBatch::new();
         batch.push(self.event(
@@ -3520,20 +3644,15 @@ impl AgentEventProjector {
         if starts_turn && !self.active_tools.is_empty() && !member_start {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        let (event_id, timestamp_start, previous_content, previous_thinking) = match &self.state {
+        let timestamp_start = match &self.state {
             ProjectionState::Started | ProjectionState::Complete(_) => {
-                (event.id.as_str(), run_steps::turn_sent_at(event), "", "")
+                run_steps::turn_sent_at(event)
             }
             ProjectionState::Active(turn) => {
                 if turn.event_id != event.id {
                     return Err(AgentEventProjectionError::unsupported());
                 }
-                (
-                    turn.event_id.as_str(),
-                    turn.timestamp_start.clone(),
-                    turn.content.as_str(),
-                    turn.thinking.as_str(),
-                )
+                turn.timestamp_start.clone()
             }
             ProjectionState::Created
             | ProjectionState::PrinterComplete
@@ -3563,11 +3682,68 @@ impl AgentEventProjector {
         } else {
             model_content
         };
-        let (next_content, content_delta) =
-            merge_stream_value(previous_content, model_content, aggregate)?;
-        let (next_thinking, thinking_delta) =
-            merge_stream_value(previous_thinking, model_thinking, aggregate)?;
+        let (mut next_content, mut next_thinking) = self.take_turn_text();
+        // The text so far is a prefix of the text after the merge, in every
+        // branch of it: cutting back to these lengths undoes the merge.
+        let (content_before, thinking_before) = (next_content.len(), next_thinking.len());
+        let (content_delta, thinking_delta) = match merge_turn_text(
+            &mut next_content,
+            &mut next_thinking,
+            (model_content, model_thinking),
+            aggregate,
+        ) {
+            Ok(deltas) => deltas,
+            Err(error) => {
+                self.restore_turn_text(next_content, next_thinking);
+                return Err(error);
+            }
+        };
 
+        let tail = ModelTurnTail {
+            event,
+            timestamp,
+            timestamp_start,
+            output_limited,
+            closes_turn: model_event.closes_turn,
+            starts_turn,
+            streamed_parts,
+            content_delta,
+            thinking_delta,
+        };
+        self.finish_model_event(tail, &mut next_content, &mut next_thinking)
+            .inspect_err(|_| {
+                // The event was not projected: the turn keeps the text it had
+                // before it, which `preserve_incomplete_output` may still emit.
+                next_content.truncate(content_before);
+                next_thinking.truncate(thinking_before);
+                self.restore_turn_text(
+                    std::mem::take(&mut next_content),
+                    std::mem::take(&mut next_thinking),
+                );
+            })
+    }
+
+    /// The events of one model event once its text is merged: the turn start,
+    /// the text chunks and, when the turn closes, its step. The text is left
+    /// in `content` and `thinking` on an error and moved into the state when
+    /// the turn stays open.
+    fn finish_model_event(
+        &mut self,
+        tail: ModelTurnTail<'_>,
+        content: &mut String,
+        thinking: &mut String,
+    ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        let ModelTurnTail {
+            event,
+            timestamp,
+            timestamp_start,
+            output_limited,
+            closes_turn,
+            starts_turn,
+            streamed_parts,
+            content_delta,
+            thinking_delta,
+        } = tail;
         let mut batch = ProjectedAgentEventBatch::new();
         if starts_turn {
             batch.push(self.model_start_event(event, &timestamp_start)?)?;
@@ -3575,13 +3751,13 @@ impl AgentEventProjector {
 
         self.push_model_chunks(&mut batch, event, content_delta, thinking_delta)?;
 
-        if model_event.closes_turn {
+        if closes_turn {
             let (response_tool_name, response_tool_metadata) = model_step_presentation(event)?;
             let step = json!({
-                "tool_run_id": event_id,
+                "tool_run_id": event.id,
                 "type": "ChatGeneration",
-                "text": next_content,
-                "thinking": next_thinking,
+                "text": content,
+                "thinking": thinking,
                 "timestamp_start": timestamp_start,
                 "timestamp_finish": timestamp,
                 "message": {"response_metadata": {
@@ -3595,7 +3771,7 @@ impl AgentEventProjector {
                 event,
                 timestamp_start: &timestamp_start,
                 timestamp_finish: &timestamp,
-                content: &next_content,
+                content,
                 output_limited,
             });
             self.state = ProjectionState::Complete(CompletedModelTurn { output_limited });
@@ -3604,7 +3780,7 @@ impl AgentEventProjector {
             // OUTPUT_CONTINUATION_EXHAUSTED, which tells the user to raise
             // the output limit (live 4.45.1, the Continue that never ends).
             let exhausted =
-                output_limited && next_content.is_empty() && self.is_reasoning_only_continuation();
+                output_limited && content.is_empty() && self.is_reasoning_only_continuation();
             if !exhausted
                 && let Some(confirmation) = self.output_limit_confirmation(event, output_limited)?
             {
@@ -3614,12 +3790,34 @@ impl AgentEventProjector {
             self.state = ProjectionState::Active(ActiveModelTurn {
                 event_id: event.id.clone(),
                 timestamp_start,
-                content: next_content,
-                thinking: next_thinking,
+                content: std::mem::take(content),
+                thinking: std::mem::take(thinking),
                 streamed_parts,
             });
         }
         Ok(batch)
+    }
+
+    /// Move the active turn's text out of the state so a delta is appended to
+    /// it in place; a turn that starts here has none. The state keeps the turn
+    /// (empty text) until [`Self::restore_turn_text`] or the caller's own
+    /// state assignment puts the text back.
+    fn take_turn_text(&mut self) -> (String, String) {
+        match &mut self.state {
+            ProjectionState::Active(turn) => (
+                std::mem::take(&mut turn.content),
+                std::mem::take(&mut turn.thinking),
+            ),
+            _ => (String::new(), String::new()),
+        }
+    }
+
+    /// Put text taken by [`Self::take_turn_text`] back after a failed merge.
+    fn restore_turn_text(&mut self, content: String, thinking: String) {
+        if let ProjectionState::Active(turn) = &mut self.state {
+            turn.content = content;
+            turn.thinking = thinking;
+        }
     }
 
     /// Drop a terminal event that only restates the streamed turn (#1082).
@@ -3862,7 +4060,7 @@ impl AgentEventProjector {
                 .values()
                 .all(|active| active.fanout_member)
             && self.active_tools.len() + calls.len()
-                <= elitea_agent_runtime::graph::fanout_budget::MAX_PARALLEL_BRANCHES
+                <= elitea_agent_runtime::graph::fanout_budget::MAX_CHILD_THREADS
             && calls.iter().all(|call| {
                 call.call_id
                     .is_none_or(|id| !self.active_tools.contains_key(id))
@@ -4620,6 +4818,12 @@ impl AgentEventProjector {
         Ok(batch)
     }
 
+    /// Whether the run's last step was an answer without tools (#4929).
+    #[cfg(test)]
+    pub(crate) const fn step_limit_answered_for_test(&self) -> bool {
+        self.step_limit_answered
+    }
+
     /// Close a run that stopped at its step limit under an unattended grant
     /// (ADR-0045 decision 4), as `close_for_wrap_up` does. The final
     /// `full_message` then carries `step_limit_reached: true`, and it may
@@ -4790,6 +4994,14 @@ impl AgentEventProjector {
         {
             object.insert(
                 super::unattended::STEP_LIMIT_REACHED_METADATA_KEY.to_owned(),
+                Value::Bool(true),
+            );
+        }
+        if self.step_limit_answered
+            && let Some(object) = full_message_metadata.as_object_mut()
+        {
+            object.insert(
+                elitea_agent_runtime::step_limit::STEP_LIMIT_ANSWERED.to_owned(),
                 Value::Bool(true),
             );
         }
@@ -7541,6 +7753,39 @@ fn replace_pending_interrupt_identity(
     Ok((previous_interrupt_id, previous_call_digest))
 }
 
+pub(super) fn valid_fanout_parked_v1(parked: &Value) -> bool {
+    parked.as_object().is_some_and(|object| {
+        object.len() == 3
+            && object
+                .get("schema")
+                .and_then(Value::as_str)
+                .is_some_and(|schema| schema == super::graph::FANOUT_PARKED_SCHEMA)
+            && object
+                .get("decision_revision_seen")
+                .is_some_and(Value::is_u64)
+            && object
+                .get("pending")
+                .and_then(Value::as_array)
+                .is_some_and(|pending| {
+                    (1..=elitea_agent_runtime::graph::fanout_budget::MAX_OPEN_INTERRUPTS)
+                        .contains(&pending.len())
+                        && pending.iter().all(|entry| {
+                            entry.as_object().is_some_and(|entry| {
+                                entry.len() == 2
+                                    && entry
+                                        .get("interrupt_key")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|key| key.len() == 64)
+                                    && entry
+                                        .get("interrupt_id")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|id| !id.is_empty() && id.len() <= 512)
+                            })
+                        })
+                })
+    })
+}
+
 pub(super) fn overlay_batch_hierarchy(
     batch: ProjectedAgentEventBatch,
     prefix: &[AgentPathTier],
@@ -7652,7 +7897,14 @@ fn overlay_hierarchy_value(
         return Ok(());
     };
     overlay_hierarchy_object(object, prefix)?;
-    for key in ["metadata", "tool_meta", "hitl_interrupt", "message"] {
+    for key in [
+        "metadata",
+        "tool_meta",
+        "hitl_interrupt",
+        "message",
+        "interrupt_card_v1",
+        "fanout_member_status_v1",
+    ] {
         if let Some(child) = object.get_mut(key) {
             overlay_hierarchy_value(child, prefix, depth + 1)?;
         }
@@ -8237,40 +8489,63 @@ fn validate_invocation_id(value: &str) -> Result<(), AgentEventProjectionError> 
     validate_event_id(value)
 }
 
-/// Fold one model event into the turn so far, returning the new turn text and
-/// the delta to stream.
+/// Fold one model event into the turn text so far, in place, and return the
+/// delta to stream.
 ///
 /// A partial event is a provider delta and always appends: a delta that
 /// happens to start with the text so far (`"a"`, `"a"`, `"ab"`) is new text,
 /// not a restatement, and treating it as one dropped leading characters
 /// (#6675). Only an aggregate (non-partial) event may restate the turn, and
 /// then only the part beyond the text already streamed is new.
-fn merge_stream_value(
-    previous: &str,
+///
+/// The text so far is appended to, never copied: a turn of T bytes in small
+/// deltas costs O(T) here, not O(T squared). On an error the text is as it
+/// was. In every branch the old text is a prefix of the new one, which is what
+/// lets [`merge_turn_text`] undo the first of two merges.
+pub(crate) fn merge_stream_value(
+    accumulated: &mut String,
     current: String,
     aggregate: bool,
-) -> Result<(String, String), AgentEventProjectionError> {
+) -> Result<String, AgentEventProjectionError> {
     if !aggregate {
-        let mut accumulated = previous.to_owned();
-        extend_bounded(&mut accumulated, &current)?;
-        return Ok((accumulated, current));
+        extend_bounded(accumulated, &current)?;
+        return Ok(current);
     }
-    if previous.is_empty() {
+    if accumulated.is_empty() {
         if current.len() > MAX_COMPLETED_CONTENT_BYTES {
             return Err(AgentEventProjectionError {
                 code: AgentEventProjectionErrorCode::ResourceExhausted,
                 protocol: None,
             });
         }
-        let delta = current.clone();
-        Ok((current, delta))
-    } else if let Some(delta) = current.strip_prefix(previous) {
+        accumulated.push_str(&current);
+        Ok(current)
+    } else if let Some(delta) = current.strip_prefix(accumulated.as_str()) {
         let delta = delta.to_owned();
-        Ok((current, delta))
+        *accumulated = current;
+        Ok(delta)
     } else {
-        let mut accumulated = previous.to_owned();
-        extend_bounded(&mut accumulated, &current)?;
-        Ok((accumulated, current))
+        extend_bounded(accumulated, &current)?;
+        Ok(current)
+    }
+}
+
+/// Merge a turn's content and thinking. All or nothing: when the thinking
+/// does not fit, the content is cut back to its length before the call.
+fn merge_turn_text(
+    content: &mut String,
+    thinking: &mut String,
+    (model_content, model_thinking): (String, String),
+    aggregate: bool,
+) -> Result<(String, String), AgentEventProjectionError> {
+    let content_before = content.len();
+    let content_delta = merge_stream_value(content, model_content, aggregate)?;
+    match merge_stream_value(thinking, model_thinking, aggregate) {
+        Ok(thinking_delta) => Ok((content_delta, thinking_delta)),
+        Err(error) => {
+            content.truncate(content_before);
+            Err(error)
+        }
     }
 }
 
@@ -9113,6 +9388,10 @@ mod code_debug;
 
 #[path = "events_run_steps.rs"]
 mod run_steps;
+
+#[cfg(test)]
+#[path = "events_scaling_tests.rs"]
+mod scaling_tests;
 
 #[path = "events_subagent_lane.rs"]
 mod subagent_lane_frames;

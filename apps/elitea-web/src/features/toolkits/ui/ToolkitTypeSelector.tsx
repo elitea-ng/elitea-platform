@@ -214,7 +214,6 @@ function McpNoLocalServersMessage(): ReactNode {
   return (
     <Typography
       variant="bodyMedium"
-      color="text.primary"
     >
       {t('toolkits.toolkitTypeSelector.mcpEmptyStatePrefix', 'Still no local MCP available. Follow creation guides in our ')}
       <Link

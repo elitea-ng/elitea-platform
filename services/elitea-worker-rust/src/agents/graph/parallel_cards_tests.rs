@@ -173,6 +173,7 @@ impl ParallelChildCheckpointerFactory for Shared {
             admitted_threads: BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer: self.0.clone(),
+            parallel_authority: None,
             node_recovery: None,
             tool_pipelines: None,
         })
@@ -258,8 +259,9 @@ impl Fixture {
                 (branch.id().to_owned(), OwnedBranch::Agent(node))
             })
             .collect();
+        let store = Arc::new(Store::default());
         Self {
-            store: Arc::new(Store::default()),
+            store: Arc::clone(&store),
             branches: Arc::new(CompilerParallelBranches {
                 delegated_servers: Arc::new(servers.iter().map(|&url| url.to_owned()).collect()),
                 owned,
@@ -271,6 +273,7 @@ impl Fixture {
                 llm: None,
                 code: None,
                 code_recovery: false,
+                below_root: false,
                 saved_code: std::collections::BTreeMap::new(),
                 http_action: None,
                 db_action: None,
@@ -283,6 +286,12 @@ impl Fixture {
                 execution_id: None,
                 execution_deadline: None,
                 run_budget: Arc::default(),
+                binding: ParallelCompilerBinding::for_tests(
+                    Arc::new(super::tests::TestAuthority::default()),
+                    tokio::time::Instant::now() + std::time::Duration::from_secs(10),
+                    None,
+                ),
+                composition_definitions: None,
                 events: None,
                 root_session: None,
             }),
@@ -1645,5 +1654,93 @@ fn pure_wrapper_pipeline_does_not_request_nested_http_scope() {
             .for_saved_http_member(&execution, &registrar, &root_identity, None)
             .is_some(),
         "capable pipeline must rebind its exact declared scope"
+    );
+}
+
+#[test]
+fn nested_fanout_tool_routes_validates_schema_fields_and_uniqueness() {
+    use crate::agents::graph::parallel_cards::nested_fanout_tool_routes;
+
+    let make_pause = |data: serde_json::Value| ParallelBranchPause {
+        thread_id: "m1:branch".to_owned(),
+        checkpoint_id: "cp-1".to_owned(),
+        checkpointer: Arc::new(adk_rust::graph::MemoryCheckpointer::new()),
+        interrupt: adk_rust::graph::interrupt::Interrupt::Dynamic {
+            message: "pause".to_owned(),
+            data: Some(data),
+        },
+    };
+    let card = |interrupt_id: &str, schema: &str| {
+        json!({
+            "schema": schema,
+            "interrupt_key": format!("k-{interrupt_id}"),
+            "interrupt_id": interrupt_id,
+            "container_invocation_id": "inv-agent",
+            "parent_call_id": "call-pt1",
+            "branch": "application_root.application_1.application_2",
+            "thread_id": "p1:branch/pt1:abc",
+        })
+    };
+    let valid = make_pause(json!({
+        "schema_revision": crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA,
+        "application_call_id": "call-agent",
+        "fanout_cards": [card("int-1", crate::agents::graph::FANOUT_PARKED_SCHEMA)],
+    }));
+    let (app_call_id, routes) = nested_fanout_tool_routes(&valid).unwrap();
+    assert_eq!(app_call_id, "call-agent");
+    assert_eq!(routes.len(), 1);
+    assert_eq!(routes[0].parent_call_id, "call-pt1");
+    assert_eq!(routes[0].interrupt_id, "int-1");
+
+    let wrong_schema = make_pause(json!({
+        "schema_revision": crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA,
+        "application_call_id": "call-agent",
+        "fanout_cards": [card("int-1", "other.schema.v1")],
+    }));
+    assert!(
+        nested_fanout_tool_routes(&wrong_schema)
+            .unwrap_err()
+            .to_string()
+            .contains("graph.parallel.pause_unproved")
+    );
+
+    let duplicate = make_pause(json!({
+        "schema_revision": crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA,
+        "application_call_id": "call-agent",
+        "fanout_cards": [
+            card("int-1", crate::agents::graph::FANOUT_PARKED_SCHEMA),
+            card("int-1", crate::agents::graph::FANOUT_PARKED_SCHEMA),
+        ],
+    }));
+    assert!(
+        nested_fanout_tool_routes(&duplicate)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate interrupt ids")
+    );
+
+    let mut bad_route = card("int-1", crate::agents::graph::FANOUT_PARKED_SCHEMA);
+    bad_route["thread_id"] = json!("bad\nthread");
+    let control_char = make_pause(json!({
+        "schema_revision": crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA,
+        "application_call_id": "call-agent",
+        "fanout_cards": [bad_route],
+    }));
+    assert!(
+        nested_fanout_tool_routes(&control_char)
+            .unwrap_err()
+            .to_string()
+            .contains("route field is missing or invalid")
+    );
+
+    let missing_call = make_pause(json!({
+        "schema_revision": crate::agents::graph::PIPELINE_APPLICATION_HITL_SCHEMA,
+        "fanout_cards": [card("int-1", crate::agents::graph::FANOUT_PARKED_SCHEMA)],
+    }));
+    assert!(
+        nested_fanout_tool_routes(&missing_call)
+            .unwrap_err()
+            .to_string()
+            .contains("route field is missing or invalid")
     );
 }

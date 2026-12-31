@@ -277,16 +277,16 @@ const disabledAuthHeaderSx = {
   display: 'flex',
   flexDirection: 'column' as const,
   alignItems: 'flex-start',
-  paddingTop: '0.5rem',
-  paddingLeft: '0.75rem',
-  marginBottom: '1rem',
+  paddingTop: 1,
+  paddingLeft: 1.5,
+  marginBottom: 2,
 };
 
 const headerSx = {
   display: 'flex',
   flexDirection: 'column' as const,
   alignItems: 'flex-start',
-  paddingTop: '0.5rem',
-  paddingLeft: '0.75rem',
+  paddingTop: 1,
+  paddingLeft: 1.5,
   minHeight: '4rem',
 };

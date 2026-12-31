@@ -27,6 +27,8 @@
 #                gateway or ingress controller) and networkPolicies.probeFrom.
 #                No provider pod: DeepWiki and Inventory reach elitea-main only
 #                on the platform listener (#1359 U5).
+#   admin        networkPolicies.probeFrom only, on main.admin.port: the probes'
+#                listener (/healthz, /readyz, /startupz, a fixed body).
 #   runtime      the worker pods only, on the control / output / content
 #                listeners, when the runtime plane is composed.
 #   platform     the worker pods, DeepWiki and Inventory, on the platform
@@ -75,6 +77,15 @@ spec:
         {{- with $np.probeFrom }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
+    {{- end }}
+    {{- if $np.probeFrom }}
+    # The admin listener (ELITEA_ADMIN_ADDR): /healthz, /readyz and /startupz
+    # with a fixed body, for the kubelet's readiness and startup probes.
+    - ports:
+        - port: {{ .Values.main.admin.port }}
+          protocol: TCP
+      from:
+        {{- toYaml $np.probeFrom | nindent 8 }}
     {{- end }}
     {{- if $runtimePeers }}
     - ports:

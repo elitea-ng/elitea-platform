@@ -30,7 +30,7 @@ const needs = (over = {}) => ({
 const run = { a: true, b: true, h: true, g: false };
 
 test("everything that should run passed: the verdict is green, a path-filtered skip counts", () => {
-  assert.deepEqual(evaluate({ stage: "final", needs: needs(), run, draft: false, tiers }), { ok: true, problems: [], noRunner: [], notices: [] });
+  assert.deepEqual(evaluate({ stage: "final", needs: needs(), run, draft: false, tiers }), { ok: true, problems: [], noRunner: [], notRun: [], notices: [] });
 });
 
 test("a draft fails ci-gate with the word draft, and names no heavy job as missing", () => {
@@ -89,6 +89,13 @@ test("a job that did not pass is decided by the API's verdict: pass passes, no-r
   assert.equal(grey.ok, false);
   assert.deepEqual(grey.problems, []);
   assert.match(grey.noRunner[0], /^h: abandoned \(x: never acquired/);
+  // No macOS or Windows machine: the gate passes, and says what was not tested.
+  const notRun = evaluate({ stage: "final", needs: n, run, draft: false, tiers, attempts: { h: { verdict: "not-run", why: ["x: never acquired by a runner either"] } } });
+  assert.equal(notRun.ok, true);
+  assert.deepEqual(notRun.notRun, ["h: not tested on macOS or Windows (x: never acquired by a runner either)"]);
+  const notRunAndFailed = evaluate({ stage: "final", needs: needs({ h: { result: "abandoned" }, a: { result: "failure" } }), run, draft: false, tiers, attempts: { h: { verdict: "not-run", why: [] } } });
+  assert.equal(notRunAndFailed.ok, false);
+  assert.deepEqual(notRunAndFailed.problems, ["a: failure"]);
   const fail = evaluate({ stage: "final", needs: n, run, draft: false, tiers, attempts: { h: { verdict: "fail", why: ["x: failure"] } } });
   assert.deepEqual(fail.problems, ["h: abandoned (x: failure)"]);
   // Capacity in one workflow never hides a failure in another.
@@ -107,9 +114,9 @@ const gateEnv = (over = {}) => ({
   GITHUB_RUN_ID: "49859250761",
   ...over,
 });
-const desktopJobs = (second) => [
-  { id: 11, name: "ci-desktop / Host (fmt, clippy, tests) + desktop web build", status: "completed", conclusion: "cancelled", runner_name: "", steps: [] },
-  { id: 12, name: "ci-desktop / Host (fmt, clippy, tests) + desktop web build — second attempt (the first got no runner)", status: "completed", ...second },
+const desktopJobs = (second, labels = ["macos-latest"]) => [
+  { id: 11, name: "ci-desktop / Host (fmt, clippy, tests) + desktop web build", status: "completed", conclusion: "cancelled", runner_name: "", steps: [], labels },
+  { id: 12, name: "ci-desktop / Host (fmt, clippy, tests) + desktop web build — second attempt (the first got no runner)", status: "completed", labels, ...second },
 ];
 const NOT_ACQUIRED_NOTE = [{ annotation_level: "failure", message: "The job was not acquired by Runner of type hosted even after multiple attempts" }];
 const fakeGitHub = (jobs, calls) => async (url, init) => {
@@ -136,9 +143,17 @@ test("main: never acquired, second attempt passed — the gate passes with a not
     assert.ok(!calls.some((c) => c.includes("force-cancel")));
     assert.ok(logs.some((l) => /::notice::ci-desktop: abandoned, but nothing failed/.test(l)));
 
-    // Never acquired twice: the gate cancels its own run (grey), and fails only if the cancel never lands.
+    // Never acquired twice on macOS: the gate passes, warns, and cancels nothing.
+    const never = { conclusion: "cancelled", runner_name: "", steps: [] };
+    const callsMac = [];
+    const logsMac = [];
+    assert.equal(await main(env, (l) => logsMac.push(l), quiet, { argv: ["node", "x", "final"], fetchImpl: fakeGitHub(desktopJobs(never), callsMac), wait: async () => {} }), 0);
+    assert.ok(!callsMac.some((c) => c.includes("force-cancel")));
+    assert.ok(logsMac.some((l) => /::warning::ci-desktop: not tested on macOS or Windows/.test(l)), logsMac.join("\n"));
+
+    // Never acquired twice on Linux: the gate cancels its own run (grey), and fails only if the cancel never lands.
     const calls2 = [];
-    const code2 = await main(env, quiet, quiet, { argv: ["node", "x", "final"], fetchImpl: fakeGitHub(desktopJobs({ conclusion: "cancelled", runner_name: "", steps: [] }), calls2), wait: async () => {} });
+    const code2 = await main(env, quiet, quiet, { argv: ["node", "x", "final"], fetchImpl: fakeGitHub(desktopJobs(never, ["ubuntu-latest"]), calls2), wait: async () => {} });
     assert.ok(calls2.some((c) => c === "POST https://api.github.com/repos/o/r/actions/runs/49859250761/force-cancel"), calls2.join("\n"));
     assert.equal(code2, 1);
 
@@ -276,7 +291,7 @@ test("ready_for_review reuses a green fast tier of the same head, and ci-gate ac
   const reused = withFastReused({ a: true, b: true, h: true, g: false }, tiers);
   assert.deepEqual(reused, { a: false, b: false, h: true, g: false });
   const n = needs({ a: { result: "skipped" }, b: { result: "skipped" } });
-  assert.deepEqual(evaluate({ stage: "final", needs: n, run: reused, draft: false, tiers }), { ok: true, problems: [], noRunner: [], notices: [] });
+  assert.deepEqual(evaluate({ stage: "final", needs: n, run: reused, draft: false, tiers }), { ok: true, problems: [], noRunner: [], notRun: [], notices: [] });
 });
 
 test("ci-web-e2e skipped because the lane filter reached no lane is a verdict, not an absence", () => {
@@ -285,7 +300,7 @@ test("ci-web-e2e skipped because the lane filter reached no lane is a verdict, n
   const none = { "reaches-stack": "false", "reaches-model": "false", "reaches-handoff": "false", "reaches-sandbox": "false" };
   const base = (build, e2e = { result: "skipped" }) => ({ changes: { result: "success" }, "fast-gate": { result: "success" }, "ci-build-once": build, "ci-web-e2e": e2e });
   // A chart-only pull request: build-once ran and reached no lane.
-  assert.deepEqual(evaluate({ stage: "final", needs: base({ result: "success", outputs: none }), run: r, draft: false, tiers: t }), { ok: true, problems: [], noRunner: [], notices: [] });
+  assert.deepEqual(evaluate({ stage: "final", needs: base({ result: "success", outputs: none }), run: r, draft: false, tiers: t }), { ok: true, problems: [], noRunner: [], notRun: [], notices: [] });
   // Any lane reached, an output missing, or build-once not a success: still missing.
   for (const build of [
     { result: "success", outputs: { ...none, "reaches-stack": "true" } },

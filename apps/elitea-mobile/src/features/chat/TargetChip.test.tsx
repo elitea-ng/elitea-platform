@@ -18,12 +18,12 @@ describe('TargetChip', () => {
 });
 
 describe('isRemovable', () => {
-  it('lets mobile remove people (not me) and agents, never toolkits or models', () => {
+  it('lets mobile remove people (not me), agents and toolkits, never models', () => {
     expect(isRemovable({ id: gid(1), entity_name: 'user', entity_meta: { id: gid(9) } }, gid(9))).toBe(false);
     expect(isRemovable({ id: gid(4), entity_name: 'user', entity_meta: { id: gid(42) } }, gid(9))).toBe(true);
     expect(isRemovable({ id: gid(2), entity_name: 'application' }, gid(9))).toBe(true);
     expect(isRemovable({ id: gid(3), entity_name: 'pipeline' }, gid(9))).toBe(true);
-    expect(isRemovable({ id: gid(8), entity_name: 'toolkit' }, gid(9))).toBe(false);
+    expect(isRemovable({ id: gid(8), entity_name: 'toolkit' }, gid(9))).toBe(true);
     expect(isRemovable({ id: gid(7), entity_name: 'dummy' }, gid(9))).toBe(false);
   });
 });

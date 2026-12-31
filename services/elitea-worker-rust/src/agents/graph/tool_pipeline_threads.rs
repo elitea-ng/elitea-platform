@@ -46,6 +46,8 @@ pub(crate) const DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY: &str =
 /// Maximum inductive `/pt1:` nesting depth, aligned with `MAX_PIPELINE_COMPOSITION_DEPTH`.
 pub(crate) const MAX_TOOL_PIPELINE_DEPTH: usize =
     crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH;
+/// Maximum admitted `/orch-v1:` agent threads held on a single root registry.
+const MAX_ORCH_AGENT_THREADS: usize = 64;
 const THREAD_DOMAIN: &[u8] = b"elitea.pipeline.tool-thread.v1\0";
 pub(crate) const THREAD_SEGMENT: &str = "/pt1:";
 /// FU-291 review B: the member's ledger of its admitted nested threads,
@@ -233,6 +235,10 @@ pub(crate) struct AdmittedToolPipeline {
     pub(crate) thread_id: String,
     pub(crate) agent_thread: String,
     pub(crate) writer: Arc<dyn ToolPipelineWriter>,
+    /// Fan-out checkpoint authority backed by the same admitted family and
+    /// run budget, so `/pt1:` tool pipelines can run nested `Parallel`/`Map`.
+    pub(crate) parallel_authority:
+        Option<Arc<dyn crate::agents::graph::ParallelCheckpointAuthority>>,
     /// FU-338: Main's frozen definition digest of the saved pipeline, stamped
     /// in the member's ledger at this thread's first admission, before its
     /// writer existed; `None` when that admission had none.
@@ -269,6 +275,112 @@ impl AdmittedToolPipeline {
     }
 }
 
+/// Maximum dynamic fan-out thread entries retained in one member's registry
+/// at the same time. With a run budget attached, an entry whose thread is no
+/// longer live in the run (its visit finished) is dropped before the next
+/// admission, so a loop around a Map is bounded by the visit, not by the
+/// number of rounds; the run's step limit bounds the rounds themselves.
+const MAX_DYNAMIC_FANOUT_CHILDREN: usize = 1024;
+
+fn valid_dynamic_parent_thread(parent_thread: &str) -> bool {
+    !parent_thread.is_empty()
+        && parent_thread.len() <= MAX_TOOL_PIPELINE_THREAD_BYTES
+        && !parent_thread.chars().any(char::is_control)
+        && !parent_thread
+            .split('/')
+            .any(|part| part.is_empty() || matches!(part, "." | ".."))
+}
+
+fn valid_pt1_token(token: &str) -> bool {
+    token.len() == 43
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+/// Whether `segment` is strictly `orch-v1:<64 lowercase hex>`.
+pub(crate) fn is_valid_orch_v1_segment(segment: &str) -> bool {
+    segment.strip_prefix("orch-v1:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// Whether `thread` is strictly `<root>/orch-v1:<64 lowercase hex>`.
+pub(crate) fn is_root_orch_v1_thread(root: &str, thread: &str) -> bool {
+    thread
+        .strip_prefix(root)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(is_valid_orch_v1_segment)
+}
+
+fn valid_nested_tool_pipeline_child(agent_thread: &str, pt_root: &str, child: &str) -> bool {
+    if child.is_empty()
+        || child.len() > MAX_TOOL_PIPELINE_THREAD_BYTES
+        || child.chars().any(char::is_control)
+        || child.split('/').count().saturating_sub(1) > MAX_TOOL_PIPELINE_DEPTH
+    {
+        return false;
+    }
+    let Some(root_rest) = pt_root
+        .strip_prefix(agent_thread)
+        .and_then(|rest| rest.strip_prefix(THREAD_SEGMENT))
+    else {
+        return false;
+    };
+    if !valid_pt1_token(root_rest) {
+        return false;
+    }
+    if child == pt_root {
+        return true;
+    }
+    child
+        .strip_prefix(pt_root)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(valid_descendant_rel_path)
+}
+
+/// Whether `thread` is a bounded, traversal-free dynamic `p1:`/`m1:` fan-out
+/// thread identifier (syntax check only; never sufficient for authorization).
+pub(crate) fn is_dynamic_fanout_thread(thread: &str) -> bool {
+    if thread.is_empty()
+        || thread.len() > MAX_TOOL_PIPELINE_THREAD_BYTES
+        || thread.chars().any(char::is_control)
+    {
+        return false;
+    }
+    let Some(rest) = thread
+        .strip_prefix("p1:")
+        .or_else(|| thread.strip_prefix("m1:"))
+    else {
+        return false;
+    };
+    let (token, suffix) = rest
+        .split_once('/')
+        .map_or((rest, None), |(token, rel)| (token, Some(rel)));
+    if !valid_pt1_token(token) {
+        return false;
+    }
+    match suffix {
+        None => true,
+        Some(rel) => {
+            !rel.is_empty()
+                && rel.split('/').count() <= MAX_TOOL_PIPELINE_DEPTH
+                && rel.split('/').all(|part| {
+                    !part.is_empty()
+                        && !matches!(part, "." | "..")
+                        && part.len() <= 128
+                        && part.bytes().all(|byte| {
+                            byte.is_ascii_alphanumeric()
+                                || matches!(byte, b'_' | b'-' | b'.' | b':')
+                        })
+                })
+        }
+    }
+}
+
 /// The append-only, bounded set of one member's admitted nested threads.
 pub(crate) struct ToolPipelineThreads {
     /// The member family's own threads at assembly: the 129 total includes them.
@@ -276,6 +388,12 @@ pub(crate) struct ToolPipelineThreads {
     /// Optional shared run-wide thread ledger across all families in the run.
     run_budget: Option<Arc<RunFanoutBudget>>,
     entries: RwLock<BTreeMap<String, AdmittedToolPipeline>>,
+    /// Exact admitted `<root>/orch-v1:<64hex>` Saved Agent threads (Topology C),
+    /// populated only after Go Main admits the delegated launch receipt.
+    admitted_orch_agents: RwLock<BTreeSet<String>>,
+    /// Exact admitted dynamic `p1:`/`m1:` child threads keyed by their proved
+    /// parent thread (populated by `ApplicationCheckpointers` on admission).
+    dynamic_fanout_children: RwLock<BTreeMap<String, BTreeSet<String>>>,
     /// Live RAII thread leases held until this member family settles and drops.
     budget_leases: std::sync::Mutex<BTreeMap<String, ThreadReservationGuard>>,
     /// Admission is serialized per member: one activation per new thread.
@@ -289,6 +407,8 @@ impl ToolPipelineThreads {
             static_threads,
             run_budget: None,
             entries: RwLock::default(),
+            admitted_orch_agents: RwLock::default(),
+            dynamic_fanout_children: RwLock::default(),
             budget_leases: std::sync::Mutex::default(),
             admission: tokio::sync::Mutex::new(()),
         }
@@ -301,9 +421,203 @@ impl ToolPipelineThreads {
             static_threads,
             run_budget: Some(run_budget),
             entries: RwLock::default(),
+            admitted_orch_agents: RwLock::default(),
+            dynamic_fanout_children: RwLock::default(),
             budget_leases: std::sync::Mutex::default(),
             admission: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Record an exact `<root>/orch-v1:<64hex>` Saved Agent thread admitted by
+    /// Go Main's delegated launch receipt so Topology C `/pt1:` tools can run under it.
+    pub(crate) fn register_orch_agent(
+        &self,
+        root: &str,
+        agent_thread: &str,
+    ) -> Result<(), GraphError> {
+        if !is_root_orch_v1_thread(root, agent_thread) {
+            return Err(scope_error("the orchestrator agent thread is invalid"));
+        }
+        let mut set = self
+            .admitted_orch_agents
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !set.contains(agent_thread) && set.len() >= MAX_ORCH_AGENT_THREADS {
+            return Err(total_limit_error());
+        }
+        set.insert(agent_thread.to_owned());
+        Ok(())
+    }
+
+    /// Whether `agent_thread` is an exact previously admitted `<root>/orch-v1:<64hex>` agent.
+    pub(crate) fn is_admitted_orch_agent(&self, agent_thread: &str) -> bool {
+        self.admitted_orch_agents
+            .read()
+            .is_ok_and(|set| set.contains(agent_thread))
+    }
+
+    fn insert_bounded_dynamic_children(
+        &self,
+        parent_thread: &str,
+        valid_children: Vec<String>,
+    ) -> Result<(), GraphError> {
+        if valid_children.is_empty() {
+            return Ok(());
+        }
+        let mut map = self
+            .dynamic_fanout_children
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(budget) = &self.run_budget {
+            // Map children of an earlier visit hold no lease any more and can
+            // send no further event; a child still live (running or parked)
+            // keeps its entry, so a resumed visit counts what it counted.
+            // Only `m1:` threads are judged: they are leased before they are
+            // registered, while the other edges (a `p1:` branch, a nested
+            // tool pipeline) are not all in the ledger.
+            let live = |thread: &str| {
+                !thread.starts_with("m1:")
+                    || budget.contains_thread(thread)
+                    || thread
+                        .split_once('/')
+                        .is_some_and(|(base, _)| budget.contains_thread(base))
+            };
+            map.retain(|parent, set| {
+                set.retain(|child| live(child));
+                live(parent) && !set.is_empty()
+            });
+        }
+        let current_total: usize = map.values().map(BTreeSet::len).sum();
+        let new_count = valid_children
+            .iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter(|child| {
+                !map.get(parent_thread)
+                    .is_some_and(|set| set.contains(child.as_str()))
+            })
+            .count();
+        if current_total.saturating_add(new_count) > MAX_DYNAMIC_FANOUT_CHILDREN {
+            return Err(total_limit_error());
+        }
+        let entry = map.entry(parent_thread.to_owned()).or_default();
+        for child in valid_children {
+            entry.insert(child);
+        }
+        Ok(())
+    }
+
+    /// Register exact admitted dynamic `p1:`/`m1:` fan-out threads under their
+    /// proved `parent_thread` so event projection verifies exact ownership.
+    pub(crate) fn register_dynamic_fanout_children(
+        &self,
+        parent_thread: &str,
+        children: &[String],
+    ) -> Result<(), GraphError> {
+        if !valid_dynamic_parent_thread(parent_thread) {
+            return Err(scope_error("the dynamic fan-out parent thread is invalid"));
+        }
+        let valid_children: Vec<String> = children
+            .iter()
+            .filter(|child| is_dynamic_fanout_thread(child))
+            .cloned()
+            .collect();
+        self.insert_bounded_dynamic_children(parent_thread, valid_children)
+    }
+
+    /// Register an exact admitted `<agent_thread>/pt1:<hash>` family (root plus
+    /// admitted `<pt1>/<rel>` descendants) under `agent_thread` on an ancestor
+    /// registry so multi-level dynamic fan-out BFS remains connected.
+    pub(crate) fn register_nested_tool_pipeline_children(
+        &self,
+        agent_thread: &str,
+        family_ids: &[String],
+    ) -> Result<(), GraphError> {
+        if !valid_dynamic_parent_thread(agent_thread) {
+            return Err(scope_error("the dynamic fan-out parent thread is invalid"));
+        }
+        let Some(pt_root) = family_ids.first() else {
+            return Err(scope_error("the nested tool pipeline family is empty"));
+        };
+        if pt_root.len() > MAX_TOOL_PIPELINE_THREAD_BYTES
+            || !family_ids
+                .iter()
+                .all(|child| valid_nested_tool_pipeline_child(agent_thread, pt_root, child))
+        {
+            return Err(scope_error("the nested tool pipeline thread is invalid"));
+        }
+        self.insert_bounded_dynamic_children(agent_thread, family_ids.to_vec())?;
+        if family_ids.len() > 1 {
+            self.insert_bounded_dynamic_children(pt_root, family_ids[1..].to_vec())?;
+        }
+        Ok(())
+    }
+
+    /// Whether `child` is an exact edge registered directly under `parent_thread`.
+    pub(crate) fn has_exact_dynamic_child(&self, parent_thread: &str, child: &str) -> bool {
+        self.dynamic_fanout_children.read().is_ok_and(|map| {
+            map.get(parent_thread)
+                .is_some_and(|set| set.contains(child))
+        })
+    }
+
+    /// Whether `thread` is an exact dynamic `p1:`/`m1:` descendant reachable
+    /// from any root in `roots` via registered exact edges (bounded by
+    /// `MAX_TOOL_PIPELINE_DEPTH`).
+    pub(crate) fn allows_dynamic_fanout_descendant_from(
+        &self,
+        roots: impl IntoIterator<Item = String>,
+        thread: &str,
+    ) -> bool {
+        if !is_dynamic_fanout_thread(thread) {
+            return false;
+        }
+        let map = self
+            .dynamic_fanout_children
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if map.is_empty() {
+            return false;
+        }
+        let mut visited = BTreeSet::new();
+        let mut frontier = std::collections::VecDeque::new();
+        for root in roots {
+            if visited.insert(root.clone()) {
+                frontier.push_back((root, 0_usize));
+            }
+        }
+        while let Some((parent, depth)) = frontier.pop_front() {
+            let Some(children) = map.get(&parent) else {
+                continue;
+            };
+            if children.contains(thread) {
+                return true;
+            }
+            if depth + 1 >= MAX_TOOL_PIPELINE_DEPTH {
+                continue;
+            }
+            for child in children {
+                if visited.len() >= MAX_DYNAMIC_FANOUT_CHILDREN {
+                    return false;
+                }
+                if visited.insert(child.clone()) {
+                    frontier.push_back((child.clone(), depth + 1));
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether `thread` is an exact dynamic `p1:`/`m1:` descendant registered
+    /// under `admitted` (or inductively beneath one of its registered dynamic
+    /// children, bounded by `MAX_TOOL_PIPELINE_DEPTH`).
+    #[cfg(test)]
+    pub(crate) fn allows_dynamic_fanout_descendant(
+        &self,
+        admitted: &AdmittedToolPipeline,
+        thread: &str,
+    ) -> bool {
+        self.allows_dynamic_fanout_descendant_from(admitted.family_threads(), thread)
     }
 
     /// Reserve `thread_id` in the attached run-wide ledger, if any, returning
@@ -466,6 +780,36 @@ pub(crate) trait ToolPipelineAdmission: Send + Sync {
         definition_sha256: Option<[u8; 32]>,
         descendant_paths: &[String],
     ) -> Result<AdmittedToolPipeline, GraphError>;
+
+    /// Read-only discovery of dynamic `/pt1:` and `<pt1>/<descendant>` threads
+    /// referenced by persisted `/pt1=ledger` rows that currently hold a parked
+    /// parallel occurrence. Used during mid-run crash restore to reserve nested
+    /// restore guards before the outer runner marks itself ready.
+    async fn persisted_tool_pipeline_fanout_threads(
+        &self,
+        _member_threads: &BTreeSet<String>,
+    ) -> Result<Vec<String>, GraphError> {
+        Ok(Vec::new())
+    }
+
+    /// Admit a root-owned `/orch-v1:<64hex>` pipeline family (Topology B).
+    /// Only enabled on Ordinary/Orchestrator root admissions; never on fan-out members.
+    async fn admit_orchestrator_pipeline(
+        &self,
+        _child_thread_id: &str,
+        _definition_sha256: Option<[u8; 32]>,
+        _descendant_paths: &[String],
+    ) -> Result<AdmittedToolPipeline, GraphError> {
+        Err(scope_error(
+            "orchestrator pipeline admission is not enabled",
+        ))
+    }
+
+    /// Register a root-owned `/orch-v1:<64hex>` Saved Agent thread (Topology C)
+    /// after Main admits its delegated launch receipt.
+    fn admit_orchestrator_agent(&self, _agent_thread: &str) -> Result<(), GraphError> {
+        Err(scope_error("orchestrator agent admission is not enabled"))
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -558,6 +902,39 @@ fn agent_in_exact_descendants(pt_root: &str, descendants: &BTreeSet<String>, age
         .is_some_and(|rel| descendants.contains(rel))
 }
 
+fn family_roots(pt_root: &str, descendants: &BTreeSet<String>) -> Vec<String> {
+    let mut roots = Vec::with_capacity(1 + descendants.len());
+    roots.push(pt_root.to_owned());
+    for rel in descendants {
+        roots.push(format!("{pt_root}/{rel}"));
+    }
+    roots
+}
+
+fn allows_descendant_agent_with_registry(
+    pt_root: &str,
+    descendants: &BTreeSet<String>,
+    agent: &str,
+    registry: Option<&ToolPipelineThreads>,
+) -> bool {
+    agent_in_exact_descendants(pt_root, descendants, agent)
+        || registry.is_some_and(|reg| {
+            reg.allows_dynamic_fanout_descendant_from(family_roots(pt_root, descendants), agent)
+        })
+}
+
+fn allows_family_thread_with_registry(
+    pt_root: &str,
+    descendants: &BTreeSet<String>,
+    target: &str,
+    registry: Option<&ToolPipelineThreads>,
+) -> bool {
+    thread_in_exact_family(pt_root, descendants, target)
+        || registry.is_some_and(|reg| {
+            reg.allows_dynamic_fanout_descendant_from(family_roots(pt_root, descendants), target)
+        })
+}
+
 /// The receipt that proves a durable call's nested thread, serialized once
 /// per call and stamped on each of its events (review 6).
 #[cfg(test)]
@@ -595,9 +972,18 @@ pub(crate) fn durable_tool_receipt_with_descendants(
 /// Stamp `outer_receipt` on `event`, chaining any existing inner durable
 /// receipt(s) into `DURABLE_TOOL_THREAD_CHAIN_METADATA_KEY` instead of
 /// overwriting them (outer -> inner order).
+#[cfg(test)]
 pub(crate) fn stamp_or_chain_durable_tool_receipt(
     event: &mut Event,
     outer_receipt: &str,
+) -> Result<(), GraphError> {
+    stamp_or_chain_durable_tool_receipt_with_registry(event, outer_receipt, None)
+}
+
+pub(crate) fn stamp_or_chain_durable_tool_receipt_with_registry(
+    event: &mut Event,
+    outer_receipt: &str,
+    registry: Option<&ToolPipelineThreads>,
 ) -> Result<(), GraphError> {
     let (outer_thread, outer_parsed, outer_descendants) = parse_single_receipt(outer_receipt)?;
     let Some(existing_raw) = event
@@ -638,7 +1024,12 @@ pub(crate) fn stamp_or_chain_durable_tool_receipt(
             "the nested thread receipt chain exceeds its bound",
         ));
     }
-    if !agent_in_exact_descendants(&outer_thread, &outer_descendants, &prev.agent_thread) {
+    if !allows_descendant_agent_with_registry(
+        &outer_thread,
+        &outer_descendants,
+        &prev.agent_thread,
+        registry,
+    ) {
         return Err(scope_error("the nested thread receipt chain is invalid"));
     }
     let mut chained = Vec::with_capacity(inner_chain.len() + 1);
@@ -665,7 +1056,7 @@ pub(crate) fn stamp_or_chain_durable_tool_receipt(
         encoded_chain,
     );
     // Re-verify the full chain invariant before the event leaves this boundary.
-    proved_receipt_chain(event)?;
+    proved_receipt_chain_with_registry(event, registry)?;
     Ok(())
 }
 
@@ -698,6 +1089,13 @@ pub(crate) fn stamp_durable_tool_thread_with_descendants(
 /// past depth 6, or inconsistent with `DESCENDANT_CHECKPOINT_THREAD_KEY`.
 fn proved_receipt_chain(
     event: &Event,
+) -> Result<Option<(Vec<ProvedToolThreadHop>, DurableToolThreadReceipt)>, GraphError> {
+    proved_receipt_chain_with_registry(event, None)
+}
+
+fn proved_receipt_chain_with_registry(
+    event: &Event,
+    registry: Option<&ToolPipelineThreads>,
 ) -> Result<Option<(Vec<ProvedToolThreadHop>, DurableToolThreadReceipt)>, GraphError> {
     let Some(raw) = event
         .provider_metadata
@@ -741,7 +1139,12 @@ fn proved_receipt_chain(
     });
     for inner in inner_receipts {
         let (thread, receipt, descendants) = validate_receipt_value(inner)?;
-        if !agent_in_exact_descendants(&prev_thread, &prev_descendants, &receipt.agent_thread) {
+        if !allows_descendant_agent_with_registry(
+            &prev_thread,
+            &prev_descendants,
+            &receipt.agent_thread,
+            registry,
+        ) {
             return Err(scope_error("the nested thread does not match its receipt"));
         }
         hops.push(ProvedToolThreadHop {
@@ -754,7 +1157,7 @@ fn proved_receipt_chain(
     if let Some(named) = event
         .provider_metadata
         .get(DESCENDANT_CHECKPOINT_THREAD_KEY)
-        && !thread_in_exact_family(&prev_thread, &prev_descendants, named)
+        && !allows_family_thread_with_registry(&prev_thread, &prev_descendants, named, registry)
     {
         return Err(scope_error("the nested thread does not match its receipt"));
     }
@@ -767,6 +1170,15 @@ pub(crate) fn proved_durable_tool_thread_chain(
     event: &Event,
 ) -> Result<Option<Vec<ProvedToolThreadHop>>, GraphError> {
     Ok(proved_receipt_chain(event)?.map(|(hops, _)| hops))
+}
+
+/// Registry-aware variant of [`proved_durable_tool_thread_chain`] that accepts
+/// exact dynamic `p1:`/`m1:` fan-out edges recorded in `registry`.
+pub(crate) fn proved_durable_tool_thread_chain_with_registry(
+    event: &Event,
+    registry: &ToolPipelineThreads,
+) -> Result<Option<Vec<ProvedToolThreadHop>>, GraphError> {
+    Ok(proved_receipt_chain_with_registry(event, Some(registry))?.map(|(hops, _)| hops))
 }
 
 /// The outermost nested thread `event` names, re-derived from its receipt, and

@@ -67,14 +67,34 @@ service-to-service call, so it is plain HTTP to the web Service, the same
 Service a browser-facing route once named directly.
 */}}
 {{/*
-elitea-main.healthcheckExec — the exec probe that reads one probe path over
-loopback inside the container: `<main.probes.execCommand> -healthcheck <path>`.
-The one place the binary path and the flag are spelled. Takes (list $ path).
+elitea-main.goMemLimit — the GOMEMLIMIT value in bytes: main.goMemLimitPercent
+percent of main.resources.limits.memory. Empty while the percent is 0 (the
+default), so the Go runtime keeps its own behaviour and the pod's env is
+unchanged. Go sets no soft limit by itself, so a pod that nears its limit
+meets the kernel's OOM killer before the collector works harder; a soft limit
+below the hard one makes it work harder first. Only Gi and Mi limits are read
+(the same rule as the DeepWiki worker's cap), and a percent above 0 needs one.
 */}}
-{{- define "elitea-main.healthcheckExec" -}}
-{{- $root := index . 0 -}}
-exec:
-  command: [{{ $root.Values.main.probes.execCommand | default "/elitea-main" | quote }}, "-healthcheck", {{ index . 1 | quote }}]
+{{- define "elitea-main.goMemLimit" -}}
+{{- $pct := (.Values.main.goMemLimitPercent | default 0) | int -}}
+{{- if lt $pct 0 -}}
+{{- fail (printf "main.goMemLimitPercent is %d; use 0 (off) or a percent from 1 to 100." $pct) -}}
+{{- end -}}
+{{- if gt $pct 100 -}}
+{{- fail (printf "main.goMemLimitPercent is %d; use 0 (off) or a percent from 1 to 100." $pct) -}}
+{{- end -}}
+{{- if gt $pct 0 -}}
+{{- $limit := (((.Values.main.resources | default dict).limits | default dict).memory | default "") | toString -}}
+{{- $bytes := 0 -}}
+{{- if regexMatch "^[0-9]+Gi$" $limit -}}
+{{- $bytes = mul (trimSuffix "Gi" $limit | atoi) 1073741824 -}}
+{{- else if regexMatch "^[0-9]+Mi$" $limit -}}
+{{- $bytes = mul (trimSuffix "Mi" $limit | atoi) 1048576 -}}
+{{- else -}}
+{{- fail (printf "main.goMemLimitPercent is %d, so main.resources.limits.memory must be a whole number of Gi or Mi to derive GOMEMLIMIT from, got %q" $pct $limit) -}}
+{{- end -}}
+{{- div (mul (int64 $bytes) (int64 $pct)) 100 -}}
+{{- end -}}
 {{- end }}
 
 {{- define "elitea-main.webUpstream" -}}
@@ -134,7 +154,8 @@ which wins on a clash.
 {{/*
 elitea-main.ingressAnnotations — the Ingress's annotations as a YAML map:
 the GKE class, the FrontendConfig binding and the cert-manager issuer, then
-main.ingress.annotations, which wins on a clash.
+main.ingress.annotations, which wins on a clash, and main.ingress.streamAnnotations
+(long responses, #4856), which loses to every other source.
 
 GKE's ingress controller is selected by the kubernetes.io/ingress.class
 ANNOTATION. GKE ships no IngressClass object named gce or gce-internal, so an
@@ -160,7 +181,7 @@ drops it from spec); gke.enabled with no class at all means gce.
 {{- if .issuerKind }}{{ $_ := set $out "cert-manager.io/issuer-kind" .issuerKind }}{{ end -}}
 {{- if .issuerGroup }}{{ $_ := set $out "cert-manager.io/issuer-group" .issuerGroup }}{{ end -}}
 {{- end -}}
-{{- $out = merge (deepCopy ($i.annotations | default dict)) $out -}}
+{{- $out = merge (deepCopy ($i.annotations | default dict)) $out (deepCopy ($i.streamAnnotations | default dict)) -}}
 {{- if $out }}{{ toYaml $out }}{{ end -}}
 {{- end }}
 
@@ -1623,6 +1644,37 @@ too, whatever the value:
 {{- fail (printf "runtime.sse.maxStreamsPerProject (%d) exceeds runtime.sse.maxStreams (%d). internal/runtimecomposition/config.go refuses it at boot: \"ELITEA_RUNTIME_SSE_MAX_STREAMS_PER_PROJECT must not exceed ELITEA_RUNTIME_SSE_MAX_STREAMS\"." $sseProject $sseGlobal) -}}
 {{- end -}}
 
+{{/* The concurrent-stream limits of the three private runtime listeners
+     (1..256, the transport's maximum). One worker holds one connection per
+     listener and streams one run per Output stream, so its delivery cap must
+     fit the Output limit; the worker refuses a larger cap at start as well. */}}
+{{- $grpc := $runtime.grpc | default dict -}}
+{{- $grpcOutput := int (include "elitea.integer" (dict "field" "main.runtime.grpc.outputMaxStreams" "value" (ternary (get $grpc "outputMaxStreams") 32 (hasKey $grpc "outputMaxStreams")) "min" 1 "max" 256)) -}}
+{{- $grpcControl := int (include "elitea.integer" (dict "field" "main.runtime.grpc.controlMaxStreams" "value" (ternary (get $grpc "controlMaxStreams") 32 (hasKey $grpc "controlMaxStreams")) "min" 1 "max" 256)) -}}
+{{- $grpcContent := int (include "elitea.integer" (dict "field" "main.runtime.grpc.contentMaxStreams" "value" (ternary (get $grpc "contentMaxStreams") 16 (hasKey $grpc "contentMaxStreams")) "min" 1 "max" 256)) -}}
+{{- if .Values.worker.enabled -}}
+{{- $workerDelivery := int (dig "runtime" "limits" "delivery_max_concurrency" 32 .Values.worker) -}}
+{{- if gt $workerDelivery $grpcOutput -}}
+{{- fail (printf "worker.runtime.limits.delivery_max_concurrency (%d) is above main.runtime.grpc.outputMaxStreams (%d). One worker streams one run per Output stream over one connection, so a larger delivery cap leaves runs waiting for a stream. Raise main.runtime.grpc.outputMaxStreams (at most 256) or lower the delivery cap." $workerDelivery $grpcOutput) -}}
+{{- end -}}
+{{- end -}}
+{{- /* Memory bound: every stream may hold one largest request frame (64 KiB),
+     so the three limits together must stay within a quarter of Main's memory
+     request. Checked only when the request is a whole number of Gi, Mi or Ki. */ -}}
+{{- $mainRequest := (((.Values.main.resources | default dict).requests | default dict).memory | default "") | toString -}}
+{{- $mainBytes := 0 -}}
+{{- if regexMatch "^[0-9]+Gi$" $mainRequest -}}
+{{- $mainBytes = mul (trimSuffix "Gi" $mainRequest | atoi) 1073741824 -}}
+{{- else if regexMatch "^[0-9]+Mi$" $mainRequest -}}
+{{- $mainBytes = mul (trimSuffix "Mi" $mainRequest | atoi) 1048576 -}}
+{{- else if regexMatch "^[0-9]+Ki$" $mainRequest -}}
+{{- $mainBytes = mul (trimSuffix "Ki" $mainRequest | atoi) 1024 -}}
+{{- end -}}
+{{- $grpcFrameBytes := mul (add $grpcOutput $grpcControl $grpcContent) 65536 -}}
+{{- if and (gt (int64 $mainBytes) 0) (gt (int64 $grpcFrameBytes) (div (int64 $mainBytes) 4)) -}}
+{{- fail (printf "main.runtime.grpc stream limits (output %d + control %d + content %d streams, each up to one 64 KiB frame = %d bytes) exceed a quarter of main.resources.requests.memory (%s). Raise the memory request or lower the limits." $grpcOutput $grpcControl $grpcContent (int64 $grpcFrameBytes) $mainRequest) -}}
+{{- end -}}
+
 {{/* The runtime plane's NATS connection (ELITEA_RUNTIME_NATS_URL), as the
      elitea-main-runtime identity. Empty means the `natsClient` block;
      templates/natsClient.yaml issues the certificate and refuses a URL that
@@ -1837,6 +1889,10 @@ ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED: {{ ((get $runtime "toolkitDiscovery" |
 ELITEA_RUNTIME_SSE_MAX_STREAMS: {{ $sse.maxStreams | default 16 | toString | quote }}
 ELITEA_RUNTIME_SSE_MAX_STREAMS_PER_PRINCIPAL: {{ $sse.maxStreamsPerPrincipal | default 4 | toString | quote }}
 ELITEA_RUNTIME_SSE_MAX_STREAMS_PER_PROJECT: {{ $sse.maxStreamsPerProject | default 8 | toString | quote }}
+{{- $grpc := $runtime.grpc | default dict }}
+ELITEA_RUNTIME_GRPC_OUTPUT_MAX_STREAMS: {{ include "elitea.integer" (dict "field" "main.runtime.grpc.outputMaxStreams" "value" (ternary (get $grpc "outputMaxStreams") 32 (hasKey $grpc "outputMaxStreams")) "min" 1 "max" 256) | quote }}
+ELITEA_RUNTIME_GRPC_CONTROL_MAX_STREAMS: {{ include "elitea.integer" (dict "field" "main.runtime.grpc.controlMaxStreams" "value" (ternary (get $grpc "controlMaxStreams") 32 (hasKey $grpc "controlMaxStreams")) "min" 1 "max" 256) | quote }}
+ELITEA_RUNTIME_GRPC_CONTENT_MAX_STREAMS: {{ include "elitea.integer" (dict "field" "main.runtime.grpc.contentMaxStreams" "value" (ternary (get $grpc "contentMaxStreams") 16 (hasKey $grpc "contentMaxStreams")) "min" 1 "max" 256) | quote }}
 {{- if $agent.enabled }}
 ELITEA_RUNTIME_AGENT_EXECUTION_DISPATCH_ENABLED: "true"
 ELITEA_RUNTIME_AGENT_EXECUTION_COMMAND_STREAM: {{ $agent.commandStream | quote }}

@@ -352,6 +352,7 @@ impl ParallelChildCheckpointerFactory for ToolkitFanoutAuthority {
             admitted_threads: BTreeSet::from([thread_id.clone()]),
             thread_id,
             checkpointer: store,
+            parallel_authority: None,
             node_recovery,
             tool_pipelines: None,
         })

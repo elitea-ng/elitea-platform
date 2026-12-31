@@ -1,7 +1,12 @@
+import type { ComponentProps } from 'react';
+
+import Autocomplete from '@mui/material/Autocomplete';
+import MuiInputBase from '@mui/material/InputBase';
+import TextField from '@mui/material/TextField';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithTheme } from '../lib/testTheme';
+import { markupOf, renderWithTheme } from '../lib/testTheme';
 import { InputBase } from '.';
 
 describe('InputBase', () => {
@@ -287,5 +292,99 @@ describe('InputBase', () => {
     const field = getByLabelText('Instructions');
     expect(field).toHaveAttribute('aria-labelledby');
     expect(field).toHaveAttribute('maxlength', '40');
+  });
+});
+
+/** The promise of the two shapes: a screen that moves onto them from MUI keeps its field as it is. */
+describe('InputBase, the shapes that draw the MUI field', () => {
+  const noop = () => {};
+  type Extra = Omit<ComponentProps<typeof TextField>, 'variant' | 'multiline' | 'minRows' | 'maxRows' | 'select' | 'children' | 'onCopy'>;
+  const cases: Record<string, Extra> = {
+    plain: {},
+    empty: { value: '' },
+    'small, full width': { size: 'small', fullWidth: true },
+    'with a helper text': { helperText: 'Project members see this name' },
+    error: { error: true, helperText: 'Taken' },
+    required: { required: true },
+    disabled: { disabled: true },
+    'dense margin': { margin: 'dense' },
+    'a number with limits and a test id': { type: 'number', slotProps: { htmlInput: { min: 1, max: 9, 'data-testid': 'n' } } },
+    'the label up': { value: '', placeholder: 'Analyst', slotProps: { inputLabel: { shrink: true } } },
+    'its own width': { sx: { maxWidth: '16rem' } },
+  };
+
+  it.each(Object.entries(cases))('framed is the TextField: %s', (_, extra) => {
+    expect(markupOf(<InputBase shape="framed" label="Name" value="Analyst" onChange={noop} {...extra} />)).toBe(
+      markupOf(<TextField label="Name" value="Analyst" onChange={noop} {...extra} />),
+    );
+  });
+
+  it.each([
+    ['no rows given', {}],
+    ['three rows at least', { minRows: 3 }],
+    ['two to five rows', { minRows: 2, maxRows: 5 }],
+  ])('framed with expand is the multiline TextField: %s', (_, expand) => {
+    expect(markupOf(<InputBase shape="framed" label="Text" value="One" onChange={noop} expand={expand} />)).toBe(
+      markupOf(<TextField label="Text" value="One" onChange={noop} multiline {...expand} />),
+    );
+  });
+
+  it('bare is the MUI InputBase, with its attributes in slotProps.htmlInput', () => {
+    const own = { value: 'Thread', onChange: noop, error: true, fullWidth: true, placeholder: 'Name', sx: { flex: 1 } };
+    const input = { 'aria-label': 'Thread name', 'data-testid': 'rename', maxLength: 64 };
+    expect(markupOf(<InputBase shape="bare" {...own} slotProps={{ htmlInput: input }} />)).toBe(
+      markupOf(<MuiInputBase {...own} inputProps={input} />),
+    );
+  });
+
+  it('bare takes its accessible name from the label and draws none', () => {
+    const { getByRole, queryByText } = renderWithTheme(
+      <InputBase shape="bare" label="Thread name" value="" onChange={noop} />,
+    );
+    expect(getByRole('textbox', { name: 'Thread name' })).toBeInTheDocument();
+    expect(queryByText('Thread name')).toBeNull();
+  });
+
+  it('hands the input to inputRef in both shapes', () => {
+    const framed = vi.fn();
+    const bare = vi.fn();
+    renderWithTheme(
+      <>
+        <InputBase shape="framed" label="Name" value="" onChange={noop} inputRef={framed} />
+        <InputBase shape="bare" label="Thread" value="" onChange={noop} inputRef={bare} />
+      </>,
+    );
+    expect(framed).toHaveBeenCalledWith(expect.any(HTMLInputElement));
+    expect(bare).toHaveBeenCalledWith(expect.any(HTMLInputElement));
+  });
+
+  it('works in renderInput of an Autocomplete: the same field, and typing finds an option', async () => {
+    const own = { options: ['Analyst', 'Editor'], openOnFocus: true };
+    expect(markupOf(<Autocomplete {...own} renderInput={(params) => <InputBase shape="framed" {...params} label="Agent" />} />)).toBe(
+      markupOf(<Autocomplete {...own} renderInput={(params) => <TextField {...params} label="Agent" />} />),
+    );
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { getByRole } = renderWithTheme(
+      <Autocomplete
+        {...own}
+        onChange={(_, value) => void onChange(value)}
+        renderInput={(params) => <InputBase shape="framed" {...params} label="Agent" />}
+      />,
+    );
+    await user.type(getByRole('combobox', { name: 'Agent' }), 'edi');
+    await user.click(getByRole('option', { name: 'Editor' }));
+    expect(onChange).toHaveBeenCalledWith('Editor');
+    expect(getByRole('combobox', { name: 'Agent' })).toHaveValue('Editor');
+  });
+
+  it('refuses the props that a shape does not draw', () => {
+    // @ts-expect-error the toolbar belongs to the field with no shape
+    const toolbar = <InputBase shape="framed" label="Name" actions={{ enabled: true }} />;
+    // @ts-expect-error the framed shape has its label in the border already
+    const outlined = <InputBase shape="framed" label="Name" outlined />;
+    // @ts-expect-error a bare field draws no helper text
+    const helper = <InputBase shape="bare" label="Name" helperText="Taken" />;
+    expect([toolbar, outlined, helper]).toHaveLength(3);
   });
 });

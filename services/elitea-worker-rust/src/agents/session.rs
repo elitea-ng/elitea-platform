@@ -220,7 +220,7 @@ fn current_message_id(request: &AgentExecutionRequest, writes_question: bool) ->
 /// Whether this turn asks a question of its own: not an output continuation
 /// and not a resume of any kind, which run on an earlier question. A
 /// regeneration asks its question again.
-fn writes_own_question(
+pub(super) fn writes_own_question(
     request: &AgentExecutionRequest,
     output_continuation: bool,
     pipeline_resume: Option<(bool, bool)>,
@@ -228,6 +228,9 @@ fn writes_own_question(
     let payload = &request.payload;
     !(payload.should_continue
         || payload.hitl_resume
+        || payload
+            .meta
+            .contains_key(super::graph::fanout_wake::FANOUT_WAKE_META_KEY)
         || output_continuation
         || pipeline_resume.is_some_and(|(should_continue, hitl)| should_continue || hitl))
 }
@@ -309,6 +312,11 @@ impl ApplicationRuntimeProjection {
             events: None,
             resume: None,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn has_fanout_descendant(&self) -> bool {
+        self.presentations.has_fanout_descendant()
     }
 
     #[cfg(test)]
@@ -393,6 +401,23 @@ impl ApplicationRuntimeProjection {
         .await
     }
 
+    pub(crate) async fn install_scope_member_fanout_wake(
+        &self,
+        events: &[Event],
+        application_call_id: &str,
+        routes: &[super::application_tools::NestedFanoutToolRoute],
+    ) -> Result<(), NativeAgentAssemblyError> {
+        let coordinator = self.resume.as_ref().ok_or_else(invalid_configuration)?;
+        super::application_tools::install_nested_fanout_member_wake(
+            events,
+            application_call_id,
+            routes,
+            &self.presentations,
+            coordinator,
+        )
+        .await
+    }
+
     pub(crate) fn insert_pipeline_presentation(
         &mut self,
         tool_name: String,
@@ -470,6 +495,10 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// What the agent's `read_tools` and `call_tool` share with its model
     /// (ADR-0073): the plan of its latest request.
     tool_surface: Option<Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
+    /// Root-only durable `/pt1:` / `/orch-v1:` admission + fan-out binding (Track D2b).
+    root_tool_pipelines: Option<super::application_tools::RootToolPipelineBinding>,
+    /// Shared fan-out cancellation latch for the run's Stop signal (Track D2b).
+    fanout_stop: Option<Arc<super::graph::fanout_control::FanoutCancellation>>,
 }
 
 impl OrdinaryRuntimeBindings {
@@ -501,7 +530,27 @@ impl OrdinaryRuntimeBindings {
             subagent_pause_rx: None,
             external_waits: None,
             tool_surface: None,
+            root_tool_pipelines: None,
+            fanout_stop: None,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn with_root_tool_pipelines(
+        mut self,
+        binding: Option<super::application_tools::RootToolPipelineBinding>,
+    ) -> Self {
+        self.root_tool_pipelines = binding;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_fanout_stop(
+        mut self,
+        stop: Option<Arc<super::graph::fanout_control::FanoutCancellation>>,
+    ) -> Self {
+        self.fanout_stop = stop;
+        self
     }
 
     /// The run's wait state, when its toolkits offer `wait_for_ci`.
@@ -927,10 +976,16 @@ fn application_event_agent(
     events: ApplicationEventReceiver,
     applications: ApplicationToolPresentationCatalog,
     lineage: Option<ApplicationResumeCoordinator>,
+    parked_identity: Option<(String, u64)>,
+    restore_guards: Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
 ) -> Arc<dyn Agent> {
-    Arc::new(
-        ApplicationEventStreamingAgent::new(agent, events, applications).with_call_lineage(lineage),
-    )
+    let mut streaming = ApplicationEventStreamingAgent::new(agent, events, applications)
+        .with_call_lineage(lineage)
+        .with_restore_guards(restore_guards);
+    if let Some((execution_id, generation)) = parked_identity {
+        streaming = streaming.with_execution_identity(execution_id, generation);
+    }
+    Arc::new(streaming)
 }
 
 pub(crate) fn delegated_authorization_agent(
@@ -2105,7 +2160,6 @@ impl OrdinaryNativeAgentPlan {
         &self.resource_project_id
     }
 
-    #[cfg(test)]
     pub(super) fn user_id(&self) -> &str {
         self.user_id.as_ref()
     }
@@ -2138,12 +2192,22 @@ impl OrdinaryNativeAgentPlan {
 /// The `PostgreSQL` variant is constructible only inside the worker crate and
 /// still requires the one-use claim-bound session grant at invocation time.
 /// Selecting a backend never grants output, settlement, or tool authority.
+pub(crate) struct RootFanoutResources {
+    pub(crate) root_admission: Arc<crate::state::ApplicationCheckpointers>,
+    pub(crate) decisions:
+        Option<Arc<dyn elitea_agent_runtime::graph::fanout::runner::DecisionSource>>,
+}
+
 pub(crate) enum NativeSessionBackend {
     InvocationLocal,
     Postgres {
         pool: PgPool,
         limits: SessionLimits,
         checkpoint_limits: CheckpointLimits,
+        fanout_decisions: Option<Arc<crate::transport::InputContentClient>>,
+        #[cfg(test)]
+        test_fanout_decisions:
+            Option<Arc<dyn elitea_agent_runtime::graph::fanout::runner::DecisionSource>>,
     },
     #[cfg(test)]
     Injected(Arc<dyn SessionService>),
@@ -2161,7 +2225,40 @@ impl NativeSessionBackend {
             pool,
             limits,
             checkpoint_limits: CheckpointLimits::default(),
+            fanout_decisions: None,
+            #[cfg(test)]
+            test_fanout_decisions: None,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn with_fanout_decisions(
+        mut self,
+        client: Arc<crate::transport::InputContentClient>,
+    ) -> Self {
+        if let Self::Postgres {
+            fanout_decisions, ..
+        } = &mut self
+        {
+            *fanout_decisions = Some(client);
+        }
+        self
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_fanout_decisions_for_tests(
+        mut self,
+        source: Arc<dyn elitea_agent_runtime::graph::fanout::runner::DecisionSource>,
+    ) -> Self {
+        if let Self::Postgres {
+            test_fanout_decisions,
+            ..
+        } = &mut self
+        {
+            *test_fanout_decisions = Some(source);
+        }
+        self
     }
 
     #[must_use]
@@ -2279,6 +2376,27 @@ impl NativeSessionBackend {
         ),
         NativeAgentAssemblyError,
     > {
+        let (sessions, scopes, pg, _) = self
+            .open_with_model_scopes_and_fanout(authority, state_writer_lease, plan, false)
+            .await?;
+        Ok((sessions, scopes, pg))
+    }
+
+    pub(super) async fn open_with_model_scopes_and_fanout(
+        &self,
+        authority: ClaimBoundSessionAuthority,
+        state_writer_lease: Arc<dyn StateWriterLease>,
+        plan: &OrdinaryNativeAgentPlan,
+        activate_root_fanout: bool,
+    ) -> Result<
+        (
+            Arc<dyn SessionService>,
+            super::model_scope::ModelScopeSessions,
+            Option<Arc<PostgresSessionService>>,
+            Option<RootFanoutResources>,
+        ),
+        NativeAgentAssemblyError,
+    > {
         let claim = authority.into_writer_binding();
         if claim.tenant_id != plan.tenant_id
             || claim.resource_project_id != plan.resource_project_id
@@ -2295,60 +2413,57 @@ impl NativeSessionBackend {
                 let scopes = plan.model_scope_sessions(
                     super::model_scope::ModelScopeBackend::Local(service.clone()),
                 );
-                Ok((service, scopes, None))
+                Ok((service, scopes, None, None))
             }
-            Self::Postgres { pool, limits, .. } => {
-                let resource_project_id = claim
-                    .resource_project_id
-                    .parse::<ProjectId>()
-                    .ok()
-                    .filter(|value| value.is_valid())
-                    .ok_or_else(invalid_configuration)?;
-                let projection_project_id = claim
-                    .projection_project_id
-                    .parse::<ProjectId>()
-                    .ok()
-                    .filter(|value| value.is_valid())
-                    .ok_or_else(invalid_configuration)?;
-                let fence_token: [u8; 32] = claim
-                    .fence_token
-                    .as_slice()
-                    .try_into()
-                    .map_err(|_| invalid_configuration())?;
-                let writer = SessionWriterAuthority::new(
-                    claim.tenant_id,
-                    resource_project_id,
-                    projection_project_id,
-                    plan.capability_id,
-                    plan.definition_digest,
-                    plan.thread_id.clone(),
-                    APP_NAME.to_owned(),
-                    plan.user_id.to_string(),
-                    plan.session_id.to_string(),
-                    claim.execution_id,
-                    claim.generation,
-                    claim.claim_id,
-                    claim.claim_attempt,
-                    claim.lease_epoch,
-                    claim.claim_started_at_unix_micros,
-                    claim.workload_session_id,
-                    claim.producer_id,
-                    fence_token,
-                )
-                .map_err(|error| session_activation_error(&error))?;
+            Self::Postgres {
+                pool,
+                limits,
+                checkpoint_limits,
+                fanout_decisions,
+                #[cfg(test)]
+                test_fanout_decisions,
+            } => {
+                let (writer, fence_token) = build_session_writer_authority(&claim, plan)?;
+                let decisions = {
+                    let from_claim =
+                        claim_decision_source(fanout_decisions.as_ref(), &claim, &fence_token).map(
+                            |client| {
+                                client
+                            as Arc<dyn elitea_agent_runtime::graph::fanout::runner::DecisionSource>
+                            },
+                        );
+                    #[cfg(test)]
+                    let from_claim = test_fanout_decisions.clone().or(from_claim);
+                    from_claim
+                };
                 let service = PostgresSessionService::activate(
                     pool.clone(),
                     writer,
                     *limits,
-                    state_writer_lease,
+                    Arc::clone(&state_writer_lease),
                 )
                 .await
                 .map_err(|error| session_activation_error(&error))?;
+                let root_fanout = if activate_root_fanout {
+                    Some(
+                        activate_root_fanout_resources(
+                            pool,
+                            claim,
+                            plan,
+                            *checkpoint_limits,
+                            state_writer_lease,
+                            decisions,
+                        )
+                        .await?,
+                    )
+                } else {
+                    None
+                };
                 let service = Arc::new(service);
                 let scopes = plan.model_scope_sessions(
                     super::model_scope::ModelScopeBackend::Postgres(service.clone()),
                 );
-                Ok((service.clone(), scopes, Some(service)))
+                Ok((service.clone(), scopes, Some(service), root_fanout))
             }
             #[cfg(test)]
             Self::Injected(service) => {
@@ -2356,10 +2471,118 @@ impl NativeSessionBackend {
                 let scopes = plan.model_scope_sessions(
                     super::model_scope::ModelScopeBackend::Local(service.clone()),
                 );
-                Ok((Arc::clone(service), scopes, None))
+                Ok((Arc::clone(service), scopes, None, None))
             }
         }
     }
+}
+
+fn build_session_writer_authority(
+    claim: &crate::protocol::control::SessionWriterClaimBinding,
+    plan: &OrdinaryNativeAgentPlan,
+) -> Result<(SessionWriterAuthority, [u8; 32]), NativeAgentAssemblyError> {
+    let resource_project_id = claim
+        .resource_project_id
+        .parse::<ProjectId>()
+        .ok()
+        .filter(|value| value.is_valid())
+        .ok_or_else(invalid_configuration)?;
+    let projection_project_id = claim
+        .projection_project_id
+        .parse::<ProjectId>()
+        .ok()
+        .filter(|value| value.is_valid())
+        .ok_or_else(invalid_configuration)?;
+    let fence_token: [u8; 32] = claim
+        .fence_token
+        .as_slice()
+        .try_into()
+        .map_err(|_| invalid_configuration())?;
+    let writer = SessionWriterAuthority::new(
+        claim.tenant_id.clone(),
+        resource_project_id,
+        projection_project_id,
+        plan.capability_id,
+        plan.definition_digest,
+        plan.thread_id.clone(),
+        APP_NAME.to_owned(),
+        plan.user_id.to_string(),
+        plan.session_id.to_string(),
+        claim.execution_id.clone(),
+        claim.generation,
+        claim.claim_id.clone(),
+        claim.claim_attempt,
+        claim.lease_epoch,
+        claim.claim_started_at_unix_micros,
+        claim.workload_session_id.clone(),
+        claim.producer_id.clone(),
+        fence_token,
+    )
+    .map_err(|error| session_activation_error(&error))?;
+    Ok((writer, fence_token))
+}
+
+async fn activate_root_fanout_resources(
+    pool: &PgPool,
+    claim: crate::protocol::control::SessionWriterClaimBinding,
+    plan: &OrdinaryNativeAgentPlan,
+    checkpoint_limits: CheckpointLimits,
+    state_writer_lease: Arc<dyn StateWriterLease>,
+    decisions: Option<Arc<dyn elitea_agent_runtime::graph::fanout::runner::DecisionSource>>,
+) -> Result<RootFanoutResources, NativeAgentAssemblyError> {
+    let resource_project_id = claim
+        .resource_project_id
+        .parse::<ProjectId>()
+        .ok()
+        .filter(|value| value.is_valid())
+        .ok_or_else(invalid_configuration)?;
+    let projection_project_id = claim
+        .projection_project_id
+        .parse::<ProjectId>()
+        .ok()
+        .filter(|value| value.is_valid())
+        .ok_or_else(invalid_configuration)?;
+    let fence_token: [u8; 32] = claim
+        .fence_token
+        .as_slice()
+        .try_into()
+        .map_err(|_| invalid_configuration())?;
+    let cp_writer = CheckpointWriterAuthority::new(
+        claim.tenant_id,
+        resource_project_id,
+        projection_project_id,
+        plan.capability_id,
+        plan.definition_digest,
+        plan.thread_id.clone(),
+        claim.execution_id,
+        claim.generation,
+        claim.claim_id,
+        claim.claim_attempt,
+        claim.lease_epoch,
+        claim.claim_started_at_unix_micros,
+        claim.workload_session_id,
+        claim.producer_id,
+        fence_token,
+    )
+    .map_err(|error| checkpoint_activation_error(&error))?;
+    let cp = PostgresCheckpointer::activate(
+        pool.clone(),
+        cp_writer,
+        checkpoint_limits,
+        state_writer_lease,
+    )
+    .await
+    .map_err(|error| checkpoint_activation_error(&error))?;
+    let root_admission = Arc::new(
+        cp.with_application_paths(&[])
+            .await
+            .map_err(|error| checkpoint_activation_error(&error))?
+            .with_root_admission(),
+    );
+    Ok(RootFanoutResources {
+        root_admission,
+        decisions,
+    })
 }
 
 /// One storage profile that activates graph conversation and frontier state.
@@ -4019,6 +4242,18 @@ fn pipeline_turn(
     Ok((authority, node_runtimes.with_parallel(binding), Some(stop)))
 }
 
+pub(super) fn root_session_source(
+    sessions: Arc<dyn SessionService>,
+    user_id: String,
+    session_id: String,
+) -> Arc<dyn super::graph::compiler::RootSessionSource> {
+    Arc::new(PipelineRootSession {
+        sessions,
+        user_id,
+        session_id,
+    })
+}
+
 /// The run's root session, read when a saved Agent member's own pause is
 /// decided (FU-246).
 struct PipelineRootSession {
@@ -4209,6 +4444,8 @@ pub(super) async fn assemble_pipeline_native(
             events,
             application_tools.clone(),
             application_resume.clone(),
+            None,
+            Vec::new(),
         )
     });
     // A failed dispatch record ends the run even when no model step follows it.
@@ -4824,7 +5061,7 @@ where
         regenerate,
         instruction_plan: _,
         deadline_unix_millis: _,
-        dispatch_abort: _,
+        dispatch_abort,
         paused_writer: _,
         step_limit_stop,
     } = plan;
@@ -4980,7 +5217,7 @@ where
         .map_err(|_| invalid_configuration())?;
     let checkpoint = super::model_checkpoint::ModelCheckpointWriter::new(
         sessions.clone(),
-        execution_id,
+        execution_id.clone(),
         generation,
         definition_digest,
     )
@@ -5006,15 +5243,24 @@ where
         // model request and removes this empty ADK Runner input from later calls.
         user_content = Content::new("user");
     }
+    let fanout_stop = runtime.fanout_stop.clone();
+    let parked_identity = Some((execution_id.clone(), generation));
+    let answer_at_step_limit = step_limit_stop.is_none();
     let (agent, mut projector) = build_runtime_agent(
-        model.provider_model(),
+        dispatch_abort.guard(model.provider_model()),
         generation_config,
         max_iterations,
         projection,
         runtime,
-        parallel,
-        Some(checkpoint),
+        RuntimeAgentOptions {
+            parallel,
+            checkpoint: Some(checkpoint),
+            parked_identity,
+            restore_guards: Vec::new(),
+            answer_at_step_limit,
+        },
     )?;
+    let agent = dispatch_abort.guard_agent(agent);
     if recovering {
         projector.mark_checkpoint_recovery();
     }
@@ -5046,6 +5292,10 @@ where
         )
     } else {
         NativeAgentInvocation::new(runner, user_id, session_id, user_content)
+    };
+    let invocation = match fanout_stop {
+        Some(latch) => invocation.with_fanout_stop(latch),
+        None => invocation,
     };
     Ok((
         AssembledNativeAgentInvocation::new(
@@ -5228,25 +5478,119 @@ fn give_back_free_reads(
     }
 }
 
+struct RuntimeAgentOptions {
+    parallel: bool,
+    checkpoint: Option<super::model_checkpoint::ModelCheckpointWriter>,
+    parked_identity: Option<(String, u64)>,
+    restore_guards: Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+    /// #4929: the last permitted step is an answer without tools. Off for a
+    /// run whose unattended grant continues at the step limit.
+    answer_at_step_limit: bool,
+}
+
+struct RuntimeAgentLayers {
+    instruction_plan: super::instruction_authority::InstructionPlan,
+    external_waits: Option<Arc<elitea_agent_runtime::toolkits::ExternalWaitState>>,
+    delegated_authorization: DelegatedAuthorizationCatalog,
+    egress: Arc<elitea_agent_runtime::egress::RunEgress>,
+    internal_tools: InternalToolCatalog,
+    application_events: Option<ApplicationEventReceiver>,
+    application_tools: ApplicationToolPresentationCatalog,
+    application_resume: Option<ApplicationResumeCoordinator>,
+    parked_identity: Option<(String, u64)>,
+    restore_guards: Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+    subagent_pause_rx: Option<Arc<super::subagents::SubAgentPauseReceiver>>,
+}
+
+fn wrap_runtime_agent_layers(agent: Arc<dyn Agent>, layers: RuntimeAgentLayers) -> Arc<dyn Agent> {
+    let agent = layers.instruction_plan.wrap(agent);
+    // An admitted `wait_for_ci` ends the run paused, after the turn's other
+    // calls (ADR-0045 Amendment 1).
+    let agent = super::external_wait::external_wait_pause_agent(agent, layers.external_waits);
+    let agent = delegated_authorization_agent(agent, layers.delegated_authorization, layers.egress);
+    let agent = clarifying_question_agent(agent, layers.internal_tools);
+    let agent = layers.application_events.map_or(agent.clone(), |events| {
+        application_event_agent(
+            agent,
+            events,
+            layers.application_tools,
+            layers.application_resume,
+            layers.parked_identity,
+            layers.restore_guards,
+        )
+    });
+    layers.subagent_pause_rx.map_or(agent.clone(), |rx| {
+        Arc::new(SubAgentPauseStreamingAgent { inner: agent, rx }) as Arc<dyn Agent>
+    })
+}
+
+fn prepare_runtime_builder(
+    model: &Arc<dyn Llm>,
+    generation_config: GenerateContentConfig,
+    max_iterations: u32,
+    instruction_plan: &super::instruction_authority::InstructionPlan,
+    tool_surface: Option<&Arc<elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl>>,
+    checkpoint: Option<super::model_checkpoint::ModelCheckpointWriter>,
+    answer_at_step_limit: bool,
+) -> (
+    adk_rust::agent::LlmAgentBuilder,
+    Option<super::graph::PipelineNodeEventReceiver>,
+) {
+    let model = checkpoint.as_ref().map_or_else(
+        || Arc::clone(model),
+        |c| c.delegation_model(Arc::clone(model)),
+    );
+    let mut builder =
+        instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
+    builder = give_back_free_reads(builder, tool_surface);
+    if answer_at_step_limit {
+        builder =
+            builder.answer_at_step_limit(elitea_agent_runtime::step_limit::ANSWER_INSTRUCTION);
+    }
+    let context_events = if let Some(checkpoint) = checkpoint {
+        // Persist the prepared request, including authoritative instructions.
+        // Recovery substitutes that exact request after fresh tool binding.
+        let (events, receiver) = super::graph::pipeline_node_event_channel();
+        builder = checkpoint.with_context_events(events).bind(builder);
+        Some(receiver)
+    } else {
+        None
+    };
+    (builder, context_events)
+}
+
+/// The user-visible half of what the turn could not serve (see the caller).
+fn with_skipped_capabilities(
+    projection: AgentEventProjectionContext,
+    runtime: &OrdinaryRuntimeBindings,
+) -> AgentEventProjectionContext {
+    projection.with_skipped_capabilities(super::skipped_capabilities::skipped_capabilities(
+        &runtime.left_out_toolkits,
+        runtime.internal_tools,
+        &runtime.skipped_application_children,
+    ))
+}
+
 fn build_runtime_agent(
     model: Arc<dyn Llm>,
     generation_config: GenerateContentConfig,
     max_iterations: u32,
     projection: AgentEventProjectionContext,
     runtime: OrdinaryRuntimeBindings,
-    parallel: bool,
-    checkpoint: Option<super::model_checkpoint::ModelCheckpointWriter>,
+    options: RuntimeAgentOptions,
 ) -> Result<(Arc<dyn Agent>, AgentEventProjector), NativeAgentAssemblyError> {
+    let RuntimeAgentOptions {
+        parallel,
+        checkpoint,
+        parked_identity,
+        restore_guards,
+        answer_at_step_limit,
+    } = options;
     // The user-visible half of what the turn could not serve, on the turn's own
     // node events. Done HERE, where every path (a fresh turn, a checkpoint
     // recovery and a human-in-the-loop or authorization RESUME) builds its
     // agent, so a resumed turn's final message carries the list too.
-    let projection =
-        projection.with_skipped_capabilities(super::skipped_capabilities::skipped_capabilities(
-            &runtime.left_out_toolkits,
-            runtime.internal_tools,
-            &runtime.skipped_application_children,
-        ));
+    let projection = with_skipped_capabilities(projection, &runtime);
     let OrdinaryRuntimeBindings {
         toolsets,
         sensitive_tools,
@@ -5272,6 +5616,8 @@ fn build_runtime_agent(
         external_waits,
         // Also held by the model facade; the loop gives back free reads.
         tool_surface,
+        root_tool_pipelines: _,
+        fanout_stop: _,
     } = runtime;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
         model,
@@ -5282,21 +5628,15 @@ fn build_runtime_agent(
     let checkpoint = checkpoint.map(|checkpoint| {
         checkpoint.with_application_tools(application_runtime.presentations.agent_tool_names())
     });
-    let model = checkpoint
-        .as_ref()
-        .map_or_else(|| model.clone(), |c| c.delegation_model(model.clone()));
-    let mut builder =
-        instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
-    builder = give_back_free_reads(builder, tool_surface.as_ref());
-    let context_events = if let Some(checkpoint) = checkpoint {
-        // Persist the prepared request, including authoritative instructions.
-        // Recovery substitutes that exact request after fresh tool binding.
-        let (events, receiver) = super::graph::pipeline_node_event_channel();
-        builder = checkpoint.with_context_events(events).bind(builder);
-        Some(receiver)
-    } else {
-        None
-    };
+    let (mut builder, context_events) = prepare_runtime_builder(
+        &model,
+        generation_config,
+        max_iterations,
+        &instruction_plan,
+        tool_surface.as_ref(),
+        checkpoint,
+        answer_at_step_limit,
+    );
     if parallel {
         builder = builder.tool_execution_strategy(ToolExecutionStrategy::Parallel);
     }
@@ -5319,23 +5659,42 @@ fn build_runtime_agent(
     let agent: Arc<dyn Agent> = context_events.map_or(agent.clone(), |events| {
         Arc::new(PipelineNodeEventStreamingAgent::new(agent, events))
     });
-    let agent = instruction_plan.wrap(agent);
-    // An admitted `wait_for_ci` ends the run paused, after the turn's other
-    // calls (ADR-0045 Amendment 1).
-    let agent = super::external_wait::external_wait_pause_agent(agent, external_waits);
-    let agent = delegated_authorization_agent(agent, delegated_authorization.clone(), egress);
-    let agent = clarifying_question_agent(agent, internal_tools);
-    let agent = application_events.map_or(agent.clone(), |events| {
-        application_event_agent(
-            agent,
-            events,
-            application_tools.clone(),
-            application_resume.clone(),
-        )
-    });
-    let agent = subagent_pause_rx.map_or(agent.clone(), |rx| {
-        Arc::new(SubAgentPauseStreamingAgent { inner: agent, rx }) as Arc<dyn Agent>
-    });
+    let agent = wrap_runtime_agent_layers(
+        agent,
+        RuntimeAgentLayers {
+            instruction_plan,
+            external_waits,
+            delegated_authorization: delegated_authorization.clone(),
+            egress,
+            internal_tools,
+            application_events,
+            application_tools: application_tools.clone(),
+            application_resume,
+            parked_identity,
+            restore_guards,
+            subagent_pause_rx,
+        },
+    );
+    build_runtime_projector(
+        agent,
+        projection,
+        sensitive_tools,
+        delegated_authorization,
+        application_tools,
+        toolkit_attribution,
+        tool_notices,
+    )
+}
+
+fn build_runtime_projector(
+    agent: Arc<dyn Agent>,
+    projection: AgentEventProjectionContext,
+    sensitive_tools: SensitiveToolCatalog,
+    delegated_authorization: DelegatedAuthorizationCatalog,
+    application_tools: ApplicationToolPresentationCatalog,
+    toolkit_attribution: ToolkitAttributionCatalog,
+    tool_notices: Arc<elitea_agent_runtime::tool_notice::ToolNotices>,
+) -> Result<(Arc<dyn Agent>, AgentEventProjector), NativeAgentAssemblyError> {
     let projector = AgentEventProjector::with_runtime_catalogs(
         projection,
         sensitive_tools,
@@ -5432,9 +5791,32 @@ where
     .await
 }
 
+/// Resume a root Ordinary/Orchestrator execution whose nested pipeline parked
+/// on `FANOUT_PARKED_SCHEMA` cards (Track D2b).
+pub(crate) async fn assemble_fanout_wake_resume_with_sessions_and_applications<M>(
+    model: M,
+    plan: OrdinaryNativeAgentPlan,
+    runtime: OrdinaryRuntimeBindings,
+    wake: super::graph::fanout_wake::FanoutWake,
+    sessions: Arc<dyn SessionService>,
+) -> Result<AssembledNativeAgentInvocation<OrdinaryAgentCompletion<M>>, NativeAgentAssemblyError>
+where
+    M: BoundOrdinaryAgentModel,
+{
+    assemble_direct_resume_with_sessions_and_applications(
+        model,
+        plan,
+        runtime,
+        DirectResumeStart::FanoutWake(wake),
+        sessions,
+    )
+    .await
+}
+
 enum DirectResumeStart {
     Sensitive(DirectHitlDecisionSet),
     DelegatedAuthorization(DirectDelegatedAuthorizationContinuation),
+    FanoutWake(super::graph::fanout_wake::FanoutWake),
 }
 
 struct PreparedDirectResume {
@@ -5442,6 +5824,32 @@ struct PreparedDirectResume {
     run_input: DirectHitlRunInput,
     runtime: OrdinaryRuntimeBindings,
     parallel_applications: bool,
+    restore_guards: Vec<elitea_agent_runtime::graph::fanout::decision_hub::NestedRestoreGuard>,
+}
+
+fn root_fanout_restore_seeds(
+    root_thread: &str,
+    routes: &[super::application_tools::RootFanoutToolRoute],
+) -> std::collections::BTreeSet<String> {
+    let mut seeds = std::collections::BTreeSet::from([root_thread.to_owned()]);
+    for route in routes {
+        if super::graph::tool_pipeline_threads::is_root_orch_v1_thread(
+            root_thread,
+            &route.thread_id,
+        ) {
+            seeds.insert(route.thread_id.clone());
+        } else if let Some(rest) = route
+            .thread_id
+            .strip_prefix(root_thread)
+            .and_then(|rest| rest.strip_prefix('/'))
+            && let Some((orch_seg, _)) =
+                rest.split_once(super::graph::tool_pipeline_threads::THREAD_SEGMENT)
+            && super::graph::tool_pipeline_threads::is_valid_orch_v1_segment(orch_seg)
+        {
+            seeds.insert(format!("{root_thread}/{orch_seg}"));
+        }
+    }
+    seeds
 }
 
 #[allow(clippy::too_many_lines)] // Keep claim, checkpoint, continuation proof, and Runner assembly visibly ordered.
@@ -5451,6 +5859,7 @@ async fn prepare_direct_resume(
     runtime: OrdinaryRuntimeBindings,
     start: DirectResumeStart,
     journal: &super::dispatch_journal::DispatchJournal,
+    root_thread: &str,
 ) -> Result<PreparedDirectResume, NativeAgentAssemblyError> {
     let OrdinaryRuntimeBindings {
         toolsets,
@@ -5477,249 +5886,332 @@ async fn prepare_direct_resume(
         external_waits,
         // The model facade holds it (ordinary.rs).
         tool_surface: _,
+        root_tool_pipelines,
+        fanout_stop,
     } = runtime;
     let events = stored.events().all();
-    let resolved = match start {
-        DirectResumeStart::Sensitive(decisions) => decisions
-            .resolve(stored)
-            .map_err(|error| direct_hitl_error(&error))?,
-        DirectResumeStart::DelegatedAuthorization(continuation) => {
-            ResolvedDirectHitlStart::Direct(Box::new(
-                continuation
-                    .resolve(stored)
-                    .map_err(|error| direct_hitl_error(&error))?,
-            ))
-        }
-    };
     let ApplicationRuntimeProjection {
         presentations: application_tools,
         events: application_events,
         resume,
     } = application_runtime;
-    let (model, run_input, toolsets, parallel_applications) = match resolved {
-        ResolvedDirectHitlStart::Direct(decision) => {
-            // Another execution's dispatch record for this card: it already
-            // continued it, so this submission is stale (not "may have started").
-            let owned = super::dispatch_journal::decision_records_owned_by(
-                &events,
-                journal.owner(),
-                decision.invocation_id(),
-                decision.interrupt_id(),
-            )
-            .map_err(|_| {
-                direct_hitl_error(&DirectHitlError::new(DirectHitlErrorCode::CorruptSession))
-            })?;
-            if !owned {
-                return Err(direct_hitl_error(&DirectHitlError::new(
-                    DirectHitlErrorCode::StaleDecision,
-                )));
+    let mut restore_guards = Vec::new();
+    let (model, run_input, toolsets, parallel_applications) = match start {
+        DirectResumeStart::FanoutWake(wake) => {
+            let receipt = super::application_tools::find_root_fanout_park_receipt(&events)?
+                .ok_or_else(fanout_wake_without_park)?;
+            if !wake.is_parked_writer(Some(&serde_json::json!([
+                receipt.parked_execution_id,
+                receipt.parked_generation
+            ]))) {
+                return Err(fanout_wake_without_park());
             }
-            decision.restore_authorization_scope(&mut delegated_authorization);
-            let replay = if decision.is_delegated_authorization() {
-                (*decision)
-                    .into_delegated_authorization_replay(&mut delegated_authorization)
-                    .map_err(|error| direct_hitl_error(&error))?
-            } else if decision.is_clarifying_question() {
-                (*decision)
-                    .into_clarifying_question_replay()
-                    .map_err(|error| direct_hitl_error(&error))?
-            } else if decision.is_external_condition() {
-                (*decision)
-                    .into_external_condition_replay()
-                    .map_err(|error| direct_hitl_error(&error))?
-            } else {
-                (*decision)
-                    .into_direct_replay(&sensitive_tools)
-                    .map_err(|error| direct_hitl_error(&error))?
-            };
-            // An approved sensitive-tool replay journals each call that may not
-            // simply run again before its effect (one root append; the Runner
-            // persists the outcome). Read-only calls re-run and cost none; a
-            // clarifying or authorization continuation journals nothing, and no
-            // tool of either starts after the invocation's stop.
-            let (replay_model, run_input, toolsets) = replay
-                .bind(model)
-                .into_parts(
-                    toolsets,
-                    Some(journal),
-                    super::dispatch_journal::JournalOutcomes::ByRunner,
-                    &sensitive_tools,
-                )
-                .map_err(|error| direct_hitl_error(&error))?;
-            (replay_model, run_input, toolsets, false)
-        }
-        ResolvedDirectHitlStart::StaticTools(decisions) => {
+            let (live_events, _park_index) = super::application_tools::live_fanout_wake_events(
+                &events,
+                &receipt,
+                journal.owner(),
+            )?;
             if application_tools.allows_dynamic_calls()
                 && let Some(preparer) = launch_resume_preparer.as_ref()
             {
-                let calls = collect_root_launch_capability_calls(&events)?;
+                let calls = collect_root_launch_capability_calls(live_events)?;
                 if !calls.is_empty() {
                     preparer
-                        .prepare_resume_calls(&events, &calls, &application_tools)
+                        .prepare_resume_calls(live_events, &calls, &application_tools)
                         .await?;
                 }
             }
             let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
-            let prepared = super::application_tools::prepare_static_application_resume(
+            let prepared = super::application_tools::prepare_nested_fanout_wake_resume(
                 &events,
-                decisions,
+                &receipt,
                 &application_tools,
-                coordinator,
-                model,
-                journal,
-                ROOT_AGENT_NAME,
+                super::application_tools::RootApplicationResumeTarget {
+                    coordinator,
+                    delegate: model,
+                    journal,
+                    parent_agent: ROOT_AGENT_NAME,
+                    sensitive_tools: &sensitive_tools,
+                },
             )
             .await?;
-            let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
-            (
-                replay_model,
-                DirectHitlRunInput::from_parts(user_content, run_config),
-                toolsets,
-                parallel,
-            )
-        }
-        ResolvedDirectHitlStart::Nested(decisions) => {
-            if application_tools.allows_dynamic_calls()
-                && let Some(preparer) = launch_resume_preparer.as_ref()
+            if let Some(root_tp) = root_tool_pipelines.as_ref()
+                && let Some(binding) = root_tp.parallel_binding.as_ref()
             {
-                let calls = collect_root_launch_capability_calls(&events)?;
-                if !calls.is_empty() {
-                    preparer
-                        .prepare_resume_calls(&events, &calls, &application_tools)
-                        .await?;
-                }
-            }
-            let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
-            let prepared = prepare_nested_application_resume(
-                &events,
-                decisions,
-                &application_tools,
-                coordinator,
-                model,
-                journal,
-                ROOT_AGENT_NAME,
-            )
-            .await?;
-            // C0 (#4112): a mixed root resumes one call at a time, as its
-            // first turn ran, so its held calls run after the child.
-            let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
-            (
-                replay_model,
-                DirectHitlRunInput::from_parts(user_content, run_config),
-                toolsets,
-                parallel,
-            )
-        }
-        ResolvedDirectHitlStart::SubAgent(sub) => {
-            let owned = super::dispatch_journal::decision_records_owned_by(
-                &events,
-                journal.owner(),
-                &sub.parent_invocation_id,
-                sub.decision.interrupt_id(),
-            )
-            .map_err(|_| {
-                direct_hitl_error(&DirectHitlError::new(DirectHitlErrorCode::CorruptSession))
-            })?;
-            if !owned {
-                return Err(direct_hitl_error(&DirectHitlError::new(
-                    DirectHitlErrorCode::StaleDecision,
-                )));
-            }
-            let host = subagent_host.as_ref().ok_or_else(invalid_configuration)?;
-            let interrupt_id = sub.decision.interrupt_id().to_owned();
-            let child_replay = if sub.decision.is_clarifying_question() {
-                sub.decision.into_clarifying_question_replay()
-            } else {
-                sub.decision.into_direct_replay(&sensitive_tools)
-            }
-            .map_err(|error| direct_hitl_error(&error))?;
-            let child_surface =
-                elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl::pending(
-                    elitea_agent_runtime::tool_deferral::DeferralSettings::default(),
-                );
-            let (child_model, child_config) = host
-                .bind_child_model_for_resume(
-                    sub.retained.model_name.as_deref(),
-                    &sub.retained.system_instruction,
-                    &child_surface,
-                )
-                .map_err(|_| invalid_configuration())?;
-            let (child_replay_model, child_run_input, mut child_replay_toolsets) = child_replay
-                .bind(child_model)
-                .into_parts(
-                    toolsets.clone(),
-                    None,
-                    super::dispatch_journal::JournalOutcomes::ByRunner,
-                    &sensitive_tools,
-                )
-                .map_err(|error| direct_hitl_error(&error))?;
-            // The child has its own `read_tools` and `call_tool`, not the
-            // parent's (ADR-0073).
-            child_replay_toolsets.retain(|toolset| {
-                toolset.name() != elitea_agent_runtime::tool_deferral::TOOLSET_NAME
-            });
-            let mut child_replay_toolsets: Vec<_> = child_replay_toolsets
-                .into_iter()
-                .map(|toolset| child_surface.record_groups(toolset))
-                .collect();
-            child_replay_toolsets.push(child_surface.toolset());
-            let wait_response = match host
-                .resume_paused(
-                    &sub.retained,
-                    child_replay_model,
-                    child_run_input,
-                    child_replay_toolsets,
-                    child_config,
-                    &child_surface,
-                )
-                .await
-                .map_err(|_| invalid_configuration())?
-            {
-                super::subagents::ResumedSubagentOutcome::Settled { wait_response } => {
-                    wait_response
-                }
-                super::subagents::ResumedSubagentOutcome::PausedAgain {
-                    notice,
-                    wait_response,
-                } => {
-                    if let Some(tx) = &host.pause_tx {
-                        tx.send(*notice);
+                let seeds = root_fanout_restore_seeds(root_thread, &receipt.routes);
+                let threads = root_tp
+                    .admission
+                    .persisted_tool_pipeline_fanout_threads(&seeds)
+                    .await
+                    .map_err(|_| dependency_unavailable())?;
+                for thread in threads {
+                    if let Some(guard) = binding
+                        .reserve_nested_restore(thread)
+                        .map_err(|_| invalid_configuration())?
+                    {
+                        restore_guards.push(guard);
                     }
-                    wait_response
                 }
+            }
+            let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
+            (
+                replay_model,
+                DirectHitlRunInput::from_parts(user_content, run_config),
+                toolsets,
+                parallel,
+            )
+        }
+        other => {
+            let resolved = match other {
+                DirectResumeStart::Sensitive(decisions) => decisions
+                    .resolve(stored)
+                    .map_err(|error| direct_hitl_error(&error))?,
+                DirectResumeStart::DelegatedAuthorization(continuation) => {
+                    ResolvedDirectHitlStart::Direct(Box::new(
+                        continuation
+                            .resolve(stored)
+                            .map_err(|error| direct_hitl_error(&error))?,
+                    ))
+                }
+                DirectResumeStart::FanoutWake(_) => return Err(invalid_configuration()),
             };
-            let wait_response_slot = Arc::new(Mutex::new(Some(wait_response)));
-            let toolsets = toolsets
-                .into_iter()
-                .map(|toolset| {
-                    if toolset.name() == elitea_agent_runtime::subagents::TOOLSET_NAME {
-                        Arc::new(SubAgentWaitReplayToolset {
-                            inner: toolset,
-                            wait_call_id: sub.retained.parent_wait_call_id.clone(),
-                            wait_response: Arc::clone(&wait_response_slot),
-                        }) as Arc<dyn Toolset>
+            match resolved {
+                ResolvedDirectHitlStart::Direct(decision) => {
+                    // Another execution's dispatch record for this card: it already
+                    // continued it, so this submission is stale (not "may have started").
+                    let owned = super::dispatch_journal::decision_records_owned_by(
+                        &events,
+                        journal.owner(),
+                        decision.invocation_id(),
+                        decision.interrupt_id(),
+                    )
+                    .map_err(|_| {
+                        direct_hitl_error(&DirectHitlError::new(
+                            DirectHitlErrorCode::CorruptSession,
+                        ))
+                    })?;
+                    if !owned {
+                        return Err(direct_hitl_error(&DirectHitlError::new(
+                            DirectHitlErrorCode::StaleDecision,
+                        )));
+                    }
+                    decision.restore_authorization_scope(&mut delegated_authorization);
+                    let replay = if decision.is_delegated_authorization() {
+                        (*decision)
+                            .into_delegated_authorization_replay(&mut delegated_authorization)
+                            .map_err(|error| direct_hitl_error(&error))?
+                    } else if decision.is_clarifying_question() {
+                        (*decision)
+                            .into_clarifying_question_replay()
+                            .map_err(|error| direct_hitl_error(&error))?
+                    } else if decision.is_external_condition() {
+                        (*decision)
+                            .into_external_condition_replay()
+                            .map_err(|error| direct_hitl_error(&error))?
                     } else {
-                        toolset
+                        (*decision)
+                            .into_direct_replay(&sensitive_tools)
+                            .map_err(|error| direct_hitl_error(&error))?
+                    };
+                    // An approved sensitive-tool replay journals each call that may not
+                    // simply run again before its effect (one root append; the Runner
+                    // persists the outcome). Read-only calls re-run and cost none; a
+                    // clarifying or authorization continuation journals nothing, and no
+                    // tool of either starts after the invocation's stop.
+                    let (replay_model, run_input, toolsets) = replay
+                        .bind(model)
+                        .into_parts(
+                            toolsets,
+                            Some(journal),
+                            super::dispatch_journal::JournalOutcomes::ByRunner,
+                            &sensitive_tools,
+                        )
+                        .map_err(|error| direct_hitl_error(&error))?;
+                    (replay_model, run_input, toolsets, false)
+                }
+                ResolvedDirectHitlStart::StaticTools(decisions) => {
+                    if application_tools.allows_dynamic_calls()
+                        && let Some(preparer) = launch_resume_preparer.as_ref()
+                    {
+                        let calls = collect_root_launch_capability_calls(&events)?;
+                        if !calls.is_empty() {
+                            preparer
+                                .prepare_resume_calls(&events, &calls, &application_tools)
+                                .await?;
+                        }
                     }
-                })
-                .collect();
-            let replay_model: Arc<dyn Llm> = Arc::new(SubAgentWaitReplayModel {
-                delegate: model,
-                pending: std::sync::atomic::AtomicBool::new(true),
-                wait_call_id: sub.retained.parent_wait_call_id.clone(),
-                wait_args: sub.retained.parent_wait_args,
-            });
-            let user_content = Content::new("user").with_text(format!(
-                "{}{} ]",
-                super::direct_hitl::REPLAY_MARKER_PREFIX,
-                interrupt_id
-            ));
-            (
-                replay_model,
-                DirectHitlRunInput::from_parts(user_content, RunConfig::default()),
-                toolsets,
-                false,
-            )
+                    let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
+                    let prepared = super::application_tools::prepare_static_application_resume(
+                        &events,
+                        decisions,
+                        &application_tools,
+                        super::application_tools::RootApplicationResumeTarget {
+                            coordinator,
+                            delegate: model,
+                            journal,
+                            parent_agent: ROOT_AGENT_NAME,
+                            sensitive_tools: &sensitive_tools,
+                        },
+                    )
+                    .await?;
+                    let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
+                    (
+                        replay_model,
+                        DirectHitlRunInput::from_parts(user_content, run_config),
+                        toolsets,
+                        parallel,
+                    )
+                }
+                ResolvedDirectHitlStart::Nested(decisions) => {
+                    if application_tools.allows_dynamic_calls()
+                        && let Some(preparer) = launch_resume_preparer.as_ref()
+                    {
+                        let calls = collect_root_launch_capability_calls(&events)?;
+                        if !calls.is_empty() {
+                            preparer
+                                .prepare_resume_calls(&events, &calls, &application_tools)
+                                .await?;
+                        }
+                    }
+                    let coordinator = resume.as_ref().ok_or_else(invalid_configuration)?;
+                    let prepared = prepare_nested_application_resume(
+                        &events,
+                        decisions,
+                        &application_tools,
+                        super::application_tools::RootApplicationResumeTarget {
+                            coordinator,
+                            delegate: model,
+                            journal,
+                            parent_agent: ROOT_AGENT_NAME,
+                            sensitive_tools: &sensitive_tools,
+                        },
+                    )
+                    .await?;
+                    // C0 (#4112): a mixed root resumes one call at a time, as its
+                    // first turn ran, so its held calls run after the child.
+                    let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
+                    (
+                        replay_model,
+                        DirectHitlRunInput::from_parts(user_content, run_config),
+                        toolsets,
+                        parallel,
+                    )
+                }
+                ResolvedDirectHitlStart::SubAgent(sub) => {
+                    let owned = super::dispatch_journal::decision_records_owned_by(
+                        &events,
+                        journal.owner(),
+                        &sub.parent_invocation_id,
+                        sub.decision.interrupt_id(),
+                    )
+                    .map_err(|_| {
+                        direct_hitl_error(&DirectHitlError::new(
+                            DirectHitlErrorCode::CorruptSession,
+                        ))
+                    })?;
+                    if !owned {
+                        return Err(direct_hitl_error(&DirectHitlError::new(
+                            DirectHitlErrorCode::StaleDecision,
+                        )));
+                    }
+                    let host = subagent_host.as_ref().ok_or_else(invalid_configuration)?;
+                    let interrupt_id = sub.decision.interrupt_id().to_owned();
+                    let child_replay = if sub.decision.is_clarifying_question() {
+                        sub.decision.into_clarifying_question_replay()
+                    } else {
+                        sub.decision.into_direct_replay(&sensitive_tools)
+                    }
+                    .map_err(|error| direct_hitl_error(&error))?;
+                    let child_surface =
+                        elitea_agent_runtime::tool_deferral_tools::ToolSurfaceControl::pending(
+                            elitea_agent_runtime::tool_deferral::DeferralSettings::default(),
+                        );
+                    let (child_model, child_config) = host
+                        .bind_child_model_for_resume(
+                            sub.retained.model_name.as_deref(),
+                            &sub.retained.system_instruction,
+                            &child_surface,
+                        )
+                        .map_err(|_| invalid_configuration())?;
+                    let (child_replay_model, child_run_input, mut child_replay_toolsets) =
+                        child_replay
+                            .bind(child_model)
+                            .into_parts(
+                                toolsets.clone(),
+                                None,
+                                super::dispatch_journal::JournalOutcomes::ByRunner,
+                                &sensitive_tools,
+                            )
+                            .map_err(|error| direct_hitl_error(&error))?;
+                    // The child has its own `read_tools` and `call_tool`, not the
+                    // parent's (ADR-0073).
+                    child_replay_toolsets.retain(|toolset| {
+                        toolset.name() != elitea_agent_runtime::tool_deferral::TOOLSET_NAME
+                    });
+                    let mut child_replay_toolsets: Vec<_> = child_replay_toolsets
+                        .into_iter()
+                        .map(|toolset| child_surface.record_groups(toolset))
+                        .collect();
+                    child_replay_toolsets.push(child_surface.toolset());
+                    let wait_response = match host
+                        .resume_paused(
+                            &sub.retained,
+                            child_replay_model,
+                            child_run_input,
+                            child_replay_toolsets,
+                            child_config,
+                            &child_surface,
+                        )
+                        .await
+                        .map_err(|_| invalid_configuration())?
+                    {
+                        super::subagents::ResumedSubagentOutcome::Settled { wait_response } => {
+                            wait_response
+                        }
+                        super::subagents::ResumedSubagentOutcome::PausedAgain {
+                            notice,
+                            wait_response,
+                        } => {
+                            if let Some(tx) = &host.pause_tx {
+                                tx.send(*notice);
+                            }
+                            wait_response
+                        }
+                    };
+                    let wait_response_slot = Arc::new(Mutex::new(Some(wait_response)));
+                    let toolsets = toolsets
+                        .into_iter()
+                        .map(|toolset| {
+                            if toolset.name() == elitea_agent_runtime::subagents::TOOLSET_NAME {
+                                Arc::new(SubAgentWaitReplayToolset {
+                                    inner: toolset,
+                                    wait_call_id: sub.retained.parent_wait_call_id.clone(),
+                                    wait_response: Arc::clone(&wait_response_slot),
+                                }) as Arc<dyn Toolset>
+                            } else {
+                                toolset
+                            }
+                        })
+                        .collect();
+                    let replay_model: Arc<dyn Llm> = Arc::new(SubAgentWaitReplayModel {
+                        delegate: model,
+                        pending: std::sync::atomic::AtomicBool::new(true),
+                        wait_call_id: sub.retained.parent_wait_call_id.clone(),
+                        wait_args: sub.retained.parent_wait_args,
+                    });
+                    let user_content = Content::new("user").with_text(format!(
+                        "{}{} ]",
+                        super::direct_hitl::REPLAY_MARKER_PREFIX,
+                        interrupt_id
+                    ));
+                    (
+                        replay_model,
+                        DirectHitlRunInput::from_parts(user_content, RunConfig::default()),
+                        toolsets,
+                        false,
+                    )
+                }
+            }
         }
     };
     Ok(PreparedDirectResume {
@@ -5744,8 +6236,11 @@ async fn prepare_direct_resume(
         .with_orchestrator_preamble(orchestrator_preamble)
         .with_launch_resume_preparer(launch_resume_preparer)
         .with_existing_subagent_runtime(subagent_host, subagent_pause_rx)
-        .with_external_waits(external_waits),
+        .with_external_waits(external_waits)
+        .with_root_tool_pipelines(root_tool_pipelines)
+        .with_fanout_stop(fanout_stop),
         parallel_applications,
+        restore_guards,
     })
 }
 
@@ -5786,8 +6281,8 @@ where
         tenant_id: _,
         resource_project_id: _,
         projection_project_id: _,
-        execution_id: _,
-        generation: _,
+        execution_id,
+        generation,
         regenerate: _,
         instruction_plan: _,
         deadline_unix_millis: _,
@@ -5815,8 +6310,11 @@ where
         runtime,
         start,
         &journal,
+        &thread_id,
     ))
     .await?;
+    let fanout_stop = prepared.runtime.fanout_stop.clone();
+    let parked_identity = Some((execution_id, generation));
     // Every model step and the root run stop after a failed dispatch record.
     let (agent, mut projector) = build_runtime_agent(
         journal.abort().guard(prepared.model),
@@ -5824,29 +6322,31 @@ where
         max_iterations,
         projection,
         prepared.runtime,
-        prepared.parallel_applications,
-        None,
+        RuntimeAgentOptions {
+            parallel: prepared.parallel_applications,
+            checkpoint: None,
+            parked_identity,
+            restore_guards: prepared.restore_guards,
+            answer_at_step_limit: step_limit_stop.is_none(),
+        },
     )?;
     projector.attach_grounding(model.grounding_sources());
     let agent = journal.abort().guard_agent(agent);
-    let runner_sessions = Arc::new(
-        RunnerSessionService::new(sessions, model.durable_completion())
-            .with_history_scope(definition_digest, ROOT_AGENT_NAME)
-            .with_event_source(event_source),
-    );
-    let mut runner_builder = adk_rust::runner::Runner::builder()
-        .app_name(APP_NAME)
-        .agent(agent)
-        .session_service(runner_sessions.clone());
-    if let Some(compaction) = context_compaction {
-        runner_builder = runner_builder.context_compaction(compaction);
-    }
-    let runner = runner_builder
-        .build()
-        .map_err(|_| invalid_configuration())?;
-    let runner = runner_sessions.refreshing(runner, root_identity);
+    let invocation = build_direct_resume_invocation(DirectResumeRunnerSpec {
+        agent,
+        sessions,
+        durable_completion: model.durable_completion(),
+        definition_digest,
+        event_source,
+        context_compaction,
+        root_identity,
+        user_id,
+        session_id,
+        run_input: prepared.run_input,
+        fanout_stop,
+    })?;
     Ok(AssembledNativeAgentInvocation::new(
-        NativeAgentInvocation::new_direct_hitl(runner, user_id, session_id, prepared.run_input),
+        invocation,
         projector,
         OrdinaryAgentCompletion {
             model,
@@ -5857,6 +6357,51 @@ where
             idle_compaction: false,
         },
     ))
+}
+
+struct DirectResumeRunnerSpec {
+    agent: Arc<dyn Agent>,
+    sessions: Arc<dyn SessionService>,
+    durable_completion: Option<Arc<dyn DurableModelCompletion>>,
+    definition_digest: [u8; 32],
+    event_source: Option<Arc<PostgresSessionService>>,
+    context_compaction: Option<adk_runner::compaction::CompactionConfig>,
+    root_identity: AdkIdentity,
+    user_id: UserId,
+    session_id: SessionId,
+    run_input: DirectHitlRunInput,
+    fanout_stop: Option<Arc<super::graph::fanout_control::FanoutCancellation>>,
+}
+
+fn build_direct_resume_invocation(
+    spec: DirectResumeRunnerSpec,
+) -> Result<NativeAgentInvocation, NativeAgentAssemblyError> {
+    let runner_sessions = Arc::new(
+        RunnerSessionService::new(spec.sessions, spec.durable_completion)
+            .with_history_scope(spec.definition_digest, ROOT_AGENT_NAME)
+            .with_event_source(spec.event_source),
+    );
+    let mut runner_builder = adk_rust::runner::Runner::builder()
+        .app_name(APP_NAME)
+        .agent(spec.agent)
+        .session_service(runner_sessions.clone());
+    if let Some(compaction) = spec.context_compaction {
+        runner_builder = runner_builder.context_compaction(compaction);
+    }
+    let runner = runner_builder
+        .build()
+        .map_err(|_| invalid_configuration())?;
+    let runner = runner_sessions.refreshing(runner, spec.root_identity);
+    let invocation = NativeAgentInvocation::new_direct_hitl(
+        runner,
+        spec.user_id,
+        spec.session_id,
+        spec.run_input,
+    );
+    Ok(match spec.fanout_stop {
+        Some(latch) => invocation.with_fanout_stop(latch),
+        None => invocation,
+    })
 }
 
 pub(super) fn collect_root_launch_capability_calls(
@@ -7898,5 +8443,245 @@ impl adk_rust::agent::ToolCallConfirmation for ComposedToolCallConfirmation {
     async fn requires_confirmation(&self, tool_name: &str, args: &Value) -> bool {
         self.primary.requires_confirmation(tool_name, args).await
             || self.next.requires_confirmation(tool_name, args).await
+    }
+}
+
+#[cfg(test)]
+mod wake_and_abort_tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use adk_rust::{
+        Content, Event, FinishReason, Llm, LlmRequest, LlmResponse, LlmResponseStream, Part,
+    };
+    use async_trait::async_trait;
+    use serde_json::json;
+
+    use super::super::application_tools::{
+        ROOT_FANOUT_PARK_METADATA_KEY, RootFanoutParkReceipt, RootFanoutToolRoute,
+        live_fanout_wake_events, test_replay_batch_event,
+    };
+    use super::super::assembly::OrdinaryNoToolProfile;
+    use super::super::assembly_tests::ordinary_request;
+    use super::super::dispatch_journal::{DispatchOwner, test_completed_record};
+    use super::super::events::{
+        APPLICATION_BRANCH_ROOT, DESCENDANT_CONTAINER_INVOCATION_KEY, DESCENDANT_PARENT_CALL_KEY,
+    };
+    use super::super::request::AgentExecutionKind;
+    use super::super::sensitive_tools::SensitiveToolCatalog;
+    use super::{
+        AuthorizedNativeCommandBinding, BoundOrdinaryAgentModel, OrdinaryNativeAgentPlan,
+        assemble_ordinary_native_with_sessions, code_admission_deadline_at,
+        collect_root_launch_capability_calls,
+    };
+
+    struct CountingLlm(Arc<AtomicUsize>);
+    #[async_trait]
+    impl Llm for CountingLlm {
+        fn name(&self) -> &'static str {
+            "counting"
+        }
+        async fn generate_content(
+            &self,
+            _req: LlmRequest,
+            _stream: bool,
+        ) -> adk_rust::Result<LlmResponseStream> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            let resp = LlmResponse {
+                content: Some(Content::new("model").with_text("unexpected")),
+                finish_reason: Some(FinishReason::Stop),
+                ..LlmResponse::default()
+            };
+            Ok(Box::pin(adk_rust::futures::stream::iter([Ok(resp)])))
+        }
+    }
+
+    struct CountingBoundModel(Arc<dyn Llm>);
+    impl BoundOrdinaryAgentModel for CountingBoundModel {
+        fn adk_model(&self) -> Arc<dyn Llm> {
+            Arc::clone(&self.0)
+        }
+        fn take_completed_text(
+            self,
+        ) -> Result<String, super::super::runtime::NativeAgentAssemblyError> {
+            Ok(String::new())
+        }
+    }
+
+    fn dead_suffix_launch_fixture(
+        owner_e2: &DispatchOwner,
+        args: &serde_json::Value,
+    ) -> (Vec<Event>, RootFanoutParkReceipt) {
+        let pt1_branch = format!("{APPLICATION_BRANCH_ROOT}.application_1.application_2");
+        let mut root_call = Event::with_id("root-batch-1", "inv-root");
+        root_call.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        root_call.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![
+                Part::FunctionCall {
+                    name: super::super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME.to_owned(),
+                    args: args.clone(),
+                    id: Some("call-1".to_owned()),
+                    thought_signature: None,
+                },
+                Part::FunctionCall {
+                    name: "regular_tool".to_owned(),
+                    args: json!({"q": "x"}),
+                    id: Some("call-2".to_owned()),
+                    thought_signature: None,
+                },
+            ],
+        });
+        let mut child_ev = Event::with_id("child-ev-1", "inv-child");
+        child_ev.branch = format!("{APPLICATION_BRANCH_ROOT}.application_1");
+        child_ev.provider_metadata.insert(
+            DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+            "inv-root".to_owned(),
+        );
+        child_ev
+            .provider_metadata
+            .insert(DESCENDANT_PARENT_CALL_KEY.to_owned(), "call-1".to_owned());
+        let receipt = RootFanoutParkReceipt {
+            schema: ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+            parked_execution_id: "a".repeat(32),
+            parked_generation: 1,
+            routes: vec![RootFanoutToolRoute {
+                application_call_id: "call-1".to_owned(),
+                container_invocation_id: "inv-child".to_owned(),
+                parent_call_id: "call-pt1".to_owned(),
+                branch: pt1_branch,
+                thread_id: "conv/orch-v1:1/pt1:2".to_owned(),
+                interrupt_id: "int-1".to_owned(),
+            }],
+            fanout_parked_v1: json!({
+                "schema": super::super::graph::FANOUT_PARKED_SCHEMA,
+                "decision_revision_seen": 1,
+                "pending": [{"interrupt_key": "k".repeat(64), "interrupt_id": "int-1"}],
+            }),
+        };
+        let mut park_ev = Event::with_id("park-1", "inv-root");
+        park_ev.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        park_ev.provider_metadata.insert(
+            ROOT_FANOUT_PARK_METADATA_KEY.to_owned(),
+            serde_json::to_string(&receipt).expect("receipt"),
+        );
+        let mut marker = Event::with_id("m-e2", "inv-e2");
+        marker.author = "user".to_owned();
+        marker.llm_response.content = Some(
+            Content::new("user")
+                .with_text("[Elitea nested HITL int-1] Resume the exact paused saved-agent calls."),
+        );
+        let mut dead_resp = Event::with_id("r-e2", "inv-e2");
+        dead_resp.branch = APPLICATION_BRANCH_ROOT.to_owned();
+        dead_resp.llm_response.content = Some(Content {
+            role: "tool".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: adk_rust::FunctionResponseData::new(
+                    super::super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME,
+                    json!({"response": "done"}),
+                ),
+                id: Some("call-1".to_owned()),
+                annotations: None,
+            }],
+        });
+        let batch_ev = test_replay_batch_event(
+            "b-e2",
+            "inv-e2",
+            "root-batch-1",
+            std::collections::BTreeSet::from(["int-1".to_owned()]),
+            std::collections::BTreeMap::from([("call-1".to_owned(), 1)]),
+            std::collections::BTreeMap::from([("call-2".to_owned(), 2)]),
+            owner_e2,
+        );
+        let events = vec![
+            root_call,
+            child_ev,
+            park_ev,
+            marker,
+            batch_ev,
+            test_completed_record(
+                "inv-root",
+                "int-1",
+                "call-1",
+                owner_e2.clone(),
+                json!({"ok": true}),
+            ),
+            dead_resp,
+        ];
+        (events, receipt)
+    }
+
+    #[test]
+    fn fanout_wake_live_prefix_preserves_launch_capability_call_across_dead_suffix() {
+        let owner_e2 = DispatchOwner::new("b".repeat(32), 2);
+        let args = json!({"kind": "pipeline", "id": 10, "task": "run"});
+        let (events, receipt) = dead_suffix_launch_fixture(&owner_e2, &args);
+        assert_eq!(
+            collect_root_launch_capability_calls(&events).expect("raw"),
+            Vec::new()
+        );
+        let (live, _park_index) =
+            live_fanout_wake_events(&events, &receipt, &owner_e2).expect("live slice");
+        let calls = collect_root_launch_capability_calls(live).expect("live calls");
+        assert_eq!(calls, vec![("call-1".to_owned(), args)]);
+    }
+
+    #[tokio::test]
+    async fn fresh_ordinary_run_stops_on_tripped_dispatch_abort_without_calling_llm() {
+        let request = ordinary_request(AgentExecutionKind::Application);
+        let profile = OrdinaryNoToolProfile::validate(&request).expect("profile");
+        let plan = OrdinaryNativeAgentPlan::from_authorized(
+            &request,
+            &profile,
+            &AuthorizedNativeCommandBinding::fixture(),
+            &request.payload.input_attachments,
+        )
+        .expect("plan");
+        plan.dispatch_abort.record_writer_not_current();
+        let llm_calls = Arc::new(AtomicUsize::new(0));
+        let model = CountingBoundModel(Arc::new(CountingLlm(Arc::clone(&llm_calls))));
+        let sessions: Arc<dyn adk_rust::session::SessionService> =
+            Arc::new(adk_rust::session::InMemorySessionService::new());
+        let assembled = assemble_ordinary_native_with_sessions(
+            model,
+            plan,
+            Vec::new(),
+            SensitiveToolCatalog::default(),
+            sessions,
+        )
+        .await
+        .expect("assembled");
+        let (mut run, mut projector, _completion) = assembled.start().expect("start");
+        let _ = projector
+            .start(chrono::Utc::now())
+            .expect("projector start");
+        let mut saw_err = false;
+        loop {
+            match run.next_event().await {
+                Ok(Some(_)) => {}
+                Ok(None) => break,
+                Err(err) => {
+                    assert_eq!(
+                        err.upstream_code(),
+                        Some(super::super::graph::fanout_control::WRITER_NOT_CURRENT_CODE)
+                    );
+                    saw_err = true;
+                    break;
+                }
+            }
+        }
+        assert!(saw_err, "tripped dispatch_abort must fail the fresh run");
+        assert_eq!(llm_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn code_admission_deadline_clamps_expired_deadline_to_now() {
+        let now = tokio::time::Instant::now();
+        let expired = code_admission_deadline_at(1_000, 2_000, now).expect("expired deadline");
+        assert_eq!(expired, now);
+        let exact = code_admission_deadline_at(2_000, 2_000, now).expect("boundary deadline");
+        assert_eq!(exact, now);
+        let future = code_admission_deadline_at(3_500, 2_000, now).expect("future deadline");
+        assert!(future > now);
     }
 }

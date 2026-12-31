@@ -128,9 +128,16 @@
 #   NATS_SIGNALS_VOLUME_MAX_PENDING  its MaxAckPending (default 1000)
 #   NATS_PRESENCE_TTL           ELITEA_CANVAS_PRESENCE TTL (default 2m — must
 #                               be at least elitea-main's 120s roster TTL)
-#   NATS_RT_VALIDATE_MAX_MSGS   } a command stream's capacity (MaxMsgs, 1..1024;
+#   NATS_RT_VALIDATE_MAX_MSGS   } a command stream's capacity (MaxMsgs, 1..1000000;
 #   NATS_RT_AGENT_MAX_MSGS      } default 1024). A full stream refuses the
 #   NATS_RT_INDEX_MAX_MSGS      } publish and the command waits in the outbox
+#   NATS_RT_<ROUTE>_MAX_BYTES   a command stream's MaxBytes (1048576..1099511627776,
+#                               default 67108864 = 64 MiB), reserved against max_file_store
+#   NATS_RT_<ROUTE>_MAX_PENDING the route's consumers' MaxAckPending (1..1000000,
+#                               default 1024), editable
+#   NATS_RT_<ROUTE>_MAX_WAITING the route's consumers' MaxWaiting (1..100000, default
+#                               512). The server cannot edit it on an existing
+#                               consumer; a difference is logged (NATS.md)
 #   NATS_RT_VALIDATE_MAX_AGE    } a command stream's MaxAge: the route's longest
 #   NATS_RT_AGENT_MAX_AGE       } execution deadline plus margin (defaults 3h,
 #   NATS_RT_INDEX_MAX_AGE       } 26h, 26h); elitea-main refuses less at boot
@@ -165,6 +172,15 @@ PRESENCE_TTL="${NATS_PRESENCE_TTL:-2m}"
 RT_VALIDATE_MAX_MSGS="${NATS_RT_VALIDATE_MAX_MSGS:-1024}"
 RT_AGENT_MAX_MSGS="${NATS_RT_AGENT_MAX_MSGS:-1024}"
 RT_INDEX_MAX_MSGS="${NATS_RT_INDEX_MAX_MSGS:-1024}"
+RT_VALIDATE_MAX_BYTES="${NATS_RT_VALIDATE_MAX_BYTES:-67108864}"   # 64 MiB
+RT_AGENT_MAX_BYTES="${NATS_RT_AGENT_MAX_BYTES:-67108864}"
+RT_INDEX_MAX_BYTES="${NATS_RT_INDEX_MAX_BYTES:-67108864}"
+RT_VALIDATE_MAX_PENDING="${NATS_RT_VALIDATE_MAX_PENDING:-1024}"
+RT_AGENT_MAX_PENDING="${NATS_RT_AGENT_MAX_PENDING:-1024}"
+RT_INDEX_MAX_PENDING="${NATS_RT_INDEX_MAX_PENDING:-1024}"
+RT_VALIDATE_MAX_WAITING="${NATS_RT_VALIDATE_MAX_WAITING:-512}"
+RT_AGENT_MAX_WAITING="${NATS_RT_AGENT_MAX_WAITING:-512}"
+RT_INDEX_MAX_WAITING="${NATS_RT_INDEX_MAX_WAITING:-512}"
 RT_VALIDATE_MAX_AGE="${NATS_RT_VALIDATE_MAX_AGE:-3h}"
 RT_AGENT_MAX_AGE="${NATS_RT_AGENT_MAX_AGE:-26h}"
 RT_INDEX_MAX_AGE="${NATS_RT_INDEX_MAX_AGE:-26h}"
@@ -548,21 +564,31 @@ bootstrap_gateway() {
 #   max-msgs-per-subject 1 + discard-per-subject
 #                      one live message per delivery subject; a PostgreSQL
 #                      re-offer of a live delivery is refused atomically
-#   max-bytes 64 MiB, max-msg-size 65536 (payload + headers,
+#   max-bytes          64 MiB by default (a setting, reserved against
+#                      max_file_store), max-msg-size 65536 (payload + headers,
 #                      max_transport_message_bytes)
 #   max-age            the route's deadline + margin: a safety net only
 #   dupe-window 2m     Nats-Msg-Id de-duplication for an ambiguous retry
 #   allow-direct       the producer reads a live copy back for its compare
 #   deny-delete/purge  only an ack removes a command
-rt_stream() {
-  name="$1"; route="$2"; max_msgs="$3"; max_age="$4"
-  case "$max_msgs" in
-    ''|*[!0-9]*) log "FAILED: ${name} max msgs '${max_msgs}' is not a positive integer"; exit 1 ;;
+# in_range LABEL VALUE MIN MAX: VALUE is a canonical positive integer from MIN
+# to MAX, or the script stops naming LABEL. The ranges are the Go side's
+# (internal/transport/commandbus/contract.go) and a test pins both.
+in_range() {
+  label="$1"; value="$2"; min="$3"; max="$4"
+  case "$value" in
+    ''|*[!0-9]*|0*) log "FAILED: ${label} '${value}' is not a positive integer"; exit 1 ;;
   esac
-  if [ "$max_msgs" -lt 1 ] || [ "$max_msgs" -gt 1024 ]; then
-    log "FAILED: ${name} max msgs ${max_msgs} is outside 1..1024"
+  if [ "${#value}" -gt 13 ] || [ "$value" -lt "$min" ] || [ "$value" -gt "$max" ]; then
+    log "FAILED: ${label} ${value} is outside ${min}..${max}"
     exit 1
   fi
+}
+
+rt_stream() {
+  name="$1"; route="$2"; max_msgs="$3"; max_age="$4"; max_bytes="$5"
+  in_range "${name} max msgs" "$max_msgs" 1 1000000
+  in_range "${name} max bytes" "$max_bytes" 1048576 1099511627776
   ensure_stream "$name" file \
     --subjects "elitea.rt.v1.${route}.d.*" \
     --subjects "elitea.rt.v1.${route}.g.*" \
@@ -572,7 +598,7 @@ rt_stream() {
     --discard-per-subject \
     --max-msgs-per-subject 1 \
     --max-msgs "${max_msgs}" \
-    --max-bytes 67108864 \
+    --max-bytes "${max_bytes}" \
     --max-msg-size 65536 \
     --max-age "${max_age}" \
     --dupe-window 2m \
@@ -589,19 +615,27 @@ rt_stream() {
 #   ack explicit, wait 60s   redelivery after twice the 30s claim lease; the
 #                            workers send +WPI every 5s for what they own
 #   max-deliver -1           PostgreSQL bounds retries, not the broker
-#   max-pending 1024         = the largest stream; never the binding limit
-#   max-waiting 512, max-pull-batch 64, max-pull-expire 30s
+#   max-pending 1024         by default (a setting, NATS_RT_<ROUTE>_MAX_PENDING)
+#   max-waiting 512          by default (NATS_RT_<ROUTE>_MAX_WAITING),
+#   max-pull-batch 64, max-pull-expire 30s
 # MaxWaiting is fixed at creation (the server refuses to edit it), so the
-# reconcile edits the rest; ensure_pull_consumer passes the same flags to
-# both, which is why the command bus has its own.
+# reconcile edits the rest and logs a line when the existing consumer's value
+# differs from the setting (NATS.md, "Raising MaxWaiting"); ensure_pull_consumer
+# passes the same flags to both, which is why the command bus has its own.
 ensure_rt_consumer() {
-  stream="$1"; durable="$2"; filter="$3"
+  stream="$1"; durable="$2"; filter="$3"; max_pending="$4"; max_waiting="$5"
+  in_range "${stream} max pending" "$max_pending" 1 1000000
+  in_range "${stream} max waiting" "$max_waiting" 1 100000
   if $NATS consumer info "$stream" "$durable" >/dev/null 2>&1; then
     log "consumer ${stream}/${durable} exists — reconciling its configuration"
+    current_waiting=$($NATS consumer info "$stream" "$durable" --json 2>/dev/null | sed -n 's/.*"max_waiting": *\([0-9][0-9]*\).*/\1/p' | head -n 1)
+    if [ -n "$current_waiting" ] && [ "$current_waiting" != "$max_waiting" ]; then
+      log "WARN: consumer ${stream}/${durable} has max-waiting ${current_waiting}, the setting is ${max_waiting}. The server cannot edit it on an existing consumer: see NATS.md, \"Raising MaxWaiting\"."
+    fi
     $NATS consumer edit "$stream" "$durable" \
       --wait 60s \
       --max-deliver=-1 \
-      --max-pending 1024 \
+      --max-pending "${max_pending}" \
       --max-pull-batch 64 \
       --max-pull-expire 30s \
       --force >/dev/null
@@ -615,8 +649,8 @@ ensure_rt_consumer() {
       --replay instant \
       --wait 60s \
       --max-deliver=-1 \
-      --max-pending 1024 \
-      --max-waiting 512 \
+      --max-pending "${max_pending}" \
+      --max-waiting "${max_waiting}" \
       --max-pull-batch 64 \
       --max-pull-expire 30s \
       --no-headers-only \
@@ -627,18 +661,18 @@ ensure_rt_consumer() {
 
 bootstrap_runtime() {
   expect 9
-  rt_stream ELITEA_RT_V1_VALIDATE validate "${RT_VALIDATE_MAX_MSGS}" "${RT_VALIDATE_MAX_AGE}"
-  rt_stream ELITEA_RT_V1_AGENT agent "${RT_AGENT_MAX_MSGS}" "${RT_AGENT_MAX_AGE}"
-  rt_stream ELITEA_RT_V1_INDEX index "${RT_INDEX_MAX_MSGS}" "${RT_INDEX_MAX_AGE}"
-  ensure_rt_consumer ELITEA_RT_V1_VALIDATE elitea-configuration-worker-v1 "elitea.rt.v1.validate.d.*"
-  ensure_rt_consumer ELITEA_RT_V1_AGENT elitea-agent-worker-v1 "elitea.rt.v1.agent.d.*"
-  ensure_rt_consumer ELITEA_RT_V1_INDEX elitea-index-worker-v1 "elitea.rt.v1.index.d.*"
+  rt_stream ELITEA_RT_V1_VALIDATE validate "${RT_VALIDATE_MAX_MSGS}" "${RT_VALIDATE_MAX_AGE}" "${RT_VALIDATE_MAX_BYTES}"
+  rt_stream ELITEA_RT_V1_AGENT agent "${RT_AGENT_MAX_MSGS}" "${RT_AGENT_MAX_AGE}" "${RT_AGENT_MAX_BYTES}"
+  rt_stream ELITEA_RT_V1_INDEX index "${RT_INDEX_MAX_MSGS}" "${RT_INDEX_MAX_AGE}" "${RT_INDEX_MAX_BYTES}"
+  ensure_rt_consumer ELITEA_RT_V1_VALIDATE elitea-configuration-worker-v1 "elitea.rt.v1.validate.d.*" "${RT_VALIDATE_MAX_PENDING}" "${RT_VALIDATE_MAX_WAITING}"
+  ensure_rt_consumer ELITEA_RT_V1_AGENT elitea-agent-worker-v1 "elitea.rt.v1.agent.d.*" "${RT_AGENT_MAX_PENDING}" "${RT_AGENT_MAX_WAITING}"
+  ensure_rt_consumer ELITEA_RT_V1_INDEX elitea-index-worker-v1 "elitea.rt.v1.index.d.*" "${RT_INDEX_MAX_PENDING}" "${RT_INDEX_MAX_WAITING}"
   # The governed durables (#1115). A legacy worker never binds them, so a
   # governed command waits for a governed worker instead of reaching one
   # that cannot verify its security context.
-  ensure_rt_consumer ELITEA_RT_V1_VALIDATE elitea-configuration-worker-governed-v1 "elitea.rt.v1.validate.g.*"
-  ensure_rt_consumer ELITEA_RT_V1_AGENT elitea-agent-worker-governed-v1 "elitea.rt.v1.agent.g.*"
-  ensure_rt_consumer ELITEA_RT_V1_INDEX elitea-index-worker-governed-v1 "elitea.rt.v1.index.g.*"
+  ensure_rt_consumer ELITEA_RT_V1_VALIDATE elitea-configuration-worker-governed-v1 "elitea.rt.v1.validate.g.*" "${RT_VALIDATE_MAX_PENDING}" "${RT_VALIDATE_MAX_WAITING}"
+  ensure_rt_consumer ELITEA_RT_V1_AGENT elitea-agent-worker-governed-v1 "elitea.rt.v1.agent.g.*" "${RT_AGENT_MAX_PENDING}" "${RT_AGENT_MAX_WAITING}"
+  ensure_rt_consumer ELITEA_RT_V1_INDEX elitea-index-worker-governed-v1 "elitea.rt.v1.index.g.*" "${RT_INDEX_MAX_PENDING}" "${RT_INDEX_MAX_WAITING}"
 
   assert_asset stream ELITEA_RT_V1_VALIDATE
   assert_asset stream ELITEA_RT_V1_AGENT

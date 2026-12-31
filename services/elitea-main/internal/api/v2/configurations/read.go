@@ -304,9 +304,34 @@ func writeCurrentConfigurationServiceErrorContext(ctx context.Context, w http.Re
 	case errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound):
 		writeCurrentConfigurationError(w, http.StatusNotFound, "Configuration not found")
 	default:
+		if answerAbandonedRead(ctx, w, err) {
+			return
+		}
 		slog.ErrorContext(ctx, "current configuration read failed", "error", err)
 		writeCurrentConfigurationError(w, http.StatusInternalServerError, "internal server error")
 	}
+}
+
+// StatusClientClosedRequest is the status of a read the caller abandoned. It
+// is nginx's name for it, and not a standard status: nobody is left to read it,
+// so it is for the access log and the status metrics, where an abandoned read
+// no longer counts as a server failure.
+const StatusClientClosedRequest = 499
+
+// answerAbandonedRead handles a read that failed because the caller went
+// away: the request's own context ended with context.Canceled (a browser tab
+// closed, a page left, a client's timeout). It logs at debug, answers 499 with
+// no body and reports true. Any other failure, a database error and the
+// request's own deadline included, reports false: it is a real failure and
+// stays a 500 at ERROR. A cancellation that did not come from the request's
+// context is not a client leaving, and is not taken for one.
+func answerAbandonedRead(ctx context.Context, w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, context.Canceled) || !errors.Is(ctx.Err(), context.Canceled) {
+		return false
+	}
+	slog.DebugContext(ctx, "configuration read abandoned by the caller", "error", err)
+	w.WriteHeader(StatusClientClosedRequest)
+	return true
 }
 
 func writeCurrentConfigurationError(w http.ResponseWriter, status int, message string) {

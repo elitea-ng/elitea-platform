@@ -70,8 +70,11 @@ function NoticeProbe(): ReactElement {
 
 async function confirmDelete(): Promise<void> {
   const user = userEvent.setup();
-  await waitFor(() => expect(screen.getByLabelText('delete entity')).not.toBeDisabled());
-  await user.click(screen.getByLabelText('delete entity'));
+  // Delete is a row of the More actions menu (#4978); it asks for the name before it deletes.
+  await user.click(await screen.findByRole('button', { name: 'More actions' }));
+  const row = await screen.findByRole('menuitem', { name: 'Delete' });
+  await waitFor(() => expect(row).not.toHaveAttribute('aria-disabled', 'true'));
+  await user.click(row);
   const dialog = await screen.findByRole('dialog');
   await user.type(within(dialog).getByLabelText('Name'), 'Ctx7');
   await user.click(within(dialog).getByRole('button', { name: 'Delete' }));

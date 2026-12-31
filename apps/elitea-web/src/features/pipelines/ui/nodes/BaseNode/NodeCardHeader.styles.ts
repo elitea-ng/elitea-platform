@@ -18,7 +18,7 @@
  *    `height` (which DO override the SVG's own size attributes via CSS) are
  *    used instead, at the same rem values, for the same visual result.
  *  - R-T6 (`no-mui-internal-selector`): the baseline's `& .MuiFormLabel-
- *    root: { color: 'text.primary' }` override on the rename `TextField` is
+ *    root` colour override on the rename `TextField` is
  *    dropped outright rather than reimplemented -- that `TextField` is
  *    always rendered with `label=""` (`NodeCardHeader.jsx:296`, unchanged
  *    here), so the baseline override colours a label that never renders any
@@ -72,7 +72,7 @@ export function nodeCardHeaderStyles(): NodeCardHeaderStyles {
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'center',
-      color: theme.vars.palette.primary.main,
+      color: theme.vars.palette.role.primaryText,
       width: '1.5rem',
       height: '1.5rem',
     }),
@@ -107,7 +107,7 @@ export function nodeCardHeaderStyles(): NodeCardHeaderStyles {
       overflowWrap: 'break-word',
       textOverflow: 'ellipsis',
       overflow: 'hidden',
-      color: theme.vars.palette.text.secondary,
+      color: theme.vars.palette.role.text,
     }),
     inputWrapper: { flex: 1 },
     rightSection: (theme: Theme) => ({

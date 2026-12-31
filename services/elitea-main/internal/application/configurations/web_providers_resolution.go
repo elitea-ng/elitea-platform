@@ -173,21 +173,9 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 	provider WebProvider,
 	depth int,
 ) (map[string]any, bool, error) {
-	configuration, found, err := source.FindConfigurationByType(ctx, w.request.ProjectID, provider.ConfigurationType, false)
+	configuration, found, err := findWebProviderConfiguration(ctx, source, w.request.ProjectID, provider)
 	if err != nil {
-		return nil, false, currentToolkitSettingsDependencyError(ctx, err)
-	}
-	if !found && provider.SharedAllowed {
-		publicProjectID, err := source.PublicProjectID(ctx)
-		if err != nil {
-			return nil, false, currentToolkitSettingsDependencyError(ctx, err)
-		}
-		if publicProjectID.Valid() && publicProjectID != w.request.ProjectID {
-			configuration, found, err = source.FindConfigurationByType(ctx, publicProjectID, provider.ConfigurationType, true)
-			if err != nil {
-				return nil, false, currentToolkitSettingsDependencyError(ctx, err)
-			}
-		}
+		return nil, false, err
 	}
 	if !found || IsRetiredConfigurationType(configuration.Type) {
 		return nil, false, nil
@@ -219,6 +207,35 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		data[CurrentFrozenConfigurationMarker] = true
 	}
 	return data, true, nil
+}
+
+// findWebProviderConfiguration is the configuration a provider is called with
+// in one project: the project's own, else a shared one in the public project
+// where the provider allows sharing. Resolving a toolkit and answering "is a
+// search provider connected" both read it here, so they cannot disagree.
+func findWebProviderConfiguration(
+	ctx context.Context,
+	source CurrentWebProviderSource,
+	projectID objectids.ProjectID,
+	provider WebProvider,
+) (CurrentExpansionConfiguration, bool, error) {
+	configuration, found, err := source.FindConfigurationByType(ctx, projectID, provider.ConfigurationType, false)
+	if err != nil {
+		return CurrentExpansionConfiguration{}, false, currentToolkitSettingsDependencyError(ctx, err)
+	}
+	if !found && provider.SharedAllowed {
+		publicProjectID, err := source.PublicProjectID(ctx)
+		if err != nil {
+			return CurrentExpansionConfiguration{}, false, currentToolkitSettingsDependencyError(ctx, err)
+		}
+		if publicProjectID.Valid() && publicProjectID != projectID {
+			configuration, found, err = source.FindConfigurationByType(ctx, publicProjectID, provider.ConfigurationType, true)
+			if err != nil {
+				return CurrentExpansionConfiguration{}, false, currentToolkitSettingsDependencyError(ctx, err)
+			}
+		}
+	}
+	return configuration, found, nil
 }
 
 func stringsToAny(values []string) []any {

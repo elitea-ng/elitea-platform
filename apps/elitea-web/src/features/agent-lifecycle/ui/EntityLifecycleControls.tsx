@@ -12,15 +12,17 @@ import { useAgentRegistry } from '../api/governanceApi';
 import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
 import { lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
+import { navigateToCopy } from '../lib/navigateToCopy';
 import { useAgentPublishPolicy, useLifecycleGrants, type AgentPublishPolicy, type LifecycleGrants } from '../model/useLifecycleGates';
 import { EntityLifecycleMenu, type EntityMenuActions, type PublishMenuActions } from './EntityLifecycleMenu';
-import { ForkEntityDialog, type ForkTargetProject } from './ForkEntityDialog';
+import type { ForkTargetProject } from './ForkEntityDialog';
 import { GovernanceDialog } from './GovernanceDialog';
 import { tierNeedsChangeRequest } from './governanceLabels';
 import { PublishVersionDialog } from './PublishVersionDialog';
 import { ReleaseHistoryDialog } from './ReleaseHistoryDialog';
 import { RequestPublishDialog } from './RequestPublishDialog';
 import { UnpublishVersionDialog } from './UnpublishVersionDialog';
+import { useForkFlow } from './useForkFlow';
 import { idOrNone, type VersionId } from '@elitea/client-core/ids';
 
 /**
@@ -57,8 +59,6 @@ export interface EntityLifecycleControlsProps {
   readonly activeVersionId: string | undefined;
   /** `application_versions.status` of the open version. */
   readonly activeVersionStatus: string | undefined;
-  /** The open version's Editor notes (`meta.notes`); the Fork dialog shows them read-only. */
-  readonly activeVersionNotes?: string | undefined;
   /** #1997 — adds "Compare versions" to the menu's VERSION group. The caller owns the comparison modal. */
   readonly onCompareVersions?: () => void;
   /**
@@ -66,6 +66,8 @@ export interface EntityLifecycleControlsProps {
    * Delete (the caller owns the confirmation dialog) and Run history (#3894).
    */
   readonly entityActions?: EntityMenuActions;
+  /** Opens the link of the copy that a fork made. A full navigation by default; a test passes its own. */
+  readonly openCopy?: (link: string) => void;
 }
 
 export function EntityLifecycleControls({
@@ -77,14 +79,13 @@ export function EntityLifecycleControls({
   tab,
   activeVersionId,
   activeVersionStatus,
-  activeVersionNotes,
   entityActions,
   onCompareVersions,
+  openCopy = navigateToCopy,
 }: EntityLifecycleControlsProps): ReactNode {
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
   const [publishOpen, setPublishOpen] = useState(false);
-  const [forkOpen, setForkOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [governanceOpen, setGovernanceOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
@@ -98,6 +99,18 @@ export function EntityLifecycleControls({
   const riskTier = registry.data?.risk_tier;
   const grants = useLifecycleGrants(projectId);
   const publishPolicy = useAgentPublishPolicy(projectId);
+  // The one Fork flow of every page: the dialog, the read of the document, the write.
+  const fork = useForkFlow({
+    kind: entity === 'agents' ? 'agent' : 'pipeline',
+    projectId,
+    entityId,
+    entityName,
+    versionId: idOrNone(activeVersionId),
+    projects,
+    link: entity,
+    openCopy,
+    onError: setError,
+  });
 
   const share = useCallback(
     (versionId: VersionId | undefined) => {
@@ -143,7 +156,7 @@ export function EntityLifecycleControls({
         {...forkHandler(grants.fork, () => {
           setError(undefined);
           setNotice(undefined);
-          setForkOpen(true);
+          fork.start();
         })}
         {...(hasVersionActions
           ? {
@@ -246,39 +259,7 @@ export function EntityLifecycleControls({
         versionId={versionId}
         onClose={() => setHistoryOpen(false)}
       />
-      <ForkEntityDialog
-        open={forkOpen}
-        entityName={entityName}
-        entityType={entity === 'agents' ? 'agent' : 'pipeline'}
-        notes={activeVersionNotes}
-        projects={projects}
-        defaultProjectId={projectId}
-        isForking={lifecycle.fork.isPending}
-        error={firstErrorMessage(lifecycle.fork.error, null)}
-        onClose={() => setForkOpen(false)}
-        onFork={(targetProjectId) => {
-          if (entityId === undefined) return;
-          lifecycle.fork.mutate(
-            { entityId: entityId, targetProjectId, versionId },
-            {
-              onSuccess: (outcome) => {
-                setForkOpen(false);
-                // 207 means SOME of it forked. Reporting that as a plain
-                // success hides the errors channel the server just sent.
-                setNotice(
-                  outcome.status === 207
-                    ? t(
-                        'features.agentLifecycle.notice.forkedPartly',
-                        'The copy was created, but part of it was not copied.',
-                      )
-                    : t('features.agentLifecycle.notice.forked', 'A copy was created in the chosen project.'),
-                );
-              },
-              onError: (cause) => setError(lifecycleErrorMessage(cause)),
-            },
-          );
-        }}
-      />
+      {fork.dialog}
     </Box>
   );
 }

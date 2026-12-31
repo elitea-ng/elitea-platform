@@ -11,14 +11,11 @@ import { t } from '@/shared/i18n';
 
 import {
   fetchExportDocument,
-  fetchForkDocument,
-  forkEntityWithNested,
   importEntities,
   publishVersion,
   runPublishValidation,
   unpublishVersion,
   type EntityExportDocument,
-  type ForkOutcome,
   type ImportOutcome,
   type PublishOutcome,
 } from '../api/lifecycleApi';
@@ -61,18 +58,10 @@ interface ValidateVariables {
   readonly category?: PublishCategory | '' | undefined;
 }
 
-interface ForkVariables {
-  readonly entityId: EntityId;
-  /** The version to copy; the newest when absent. */
-  readonly versionId?: VersionId | undefined;
-  readonly targetProjectId: string;
-}
-
 export interface EntityLifecycle {
   readonly validate: UseMutationResult<NormalizedPublishValidation, Error, ValidateVariables>;
   readonly publish: UseMutationResult<PublishOutcome, Error, PublishVariables>;
   readonly unpublish: UseMutationResult<void, Error, VersionId>;
-  readonly fork: UseMutationResult<ForkOutcome, Error, ForkVariables>;
   readonly exportDocument: (entityId: EntityId) => Promise<EntityExportDocument>;
 }
 
@@ -109,6 +98,21 @@ export function lifecycleErrorMessage(error: unknown): string {
     default:
       return serverMessage ?? t('features.agentLifecycle.error.unknown', 'The action could not be completed.');
   }
+}
+
+/**
+ * The text of a failed fork. A 403 here means the caller may not create in the
+ * chosen project (the route also needs `applications.create` there, #4975),
+ * not that publishing is blocked, so it has its own sentence.
+ */
+export function forkErrorMessage(error: unknown): string {
+  if (error instanceof EliteaApiError && error.failure.kind === 'http' && error.failure.status === 403) {
+    return t(
+      'features.agentLifecycle.error.forkForbidden',
+      'You cannot create in the chosen project. Ask a project admin for the permission to create, or choose another project.',
+    );
+  }
+  return lifecycleErrorMessage(error);
 }
 
 function transportFailureMessage(kind: 'auth' | 'network' | 'aborted'): string {
@@ -155,27 +159,14 @@ export function useEntityLifecycle(projectId: string | undefined, entityId: stri
     onSuccess: invalidate,
   });
 
-  const fork = useMutation<ForkOutcome, Error, ForkVariables>({
-    // Two calls, deliberately: the fork document must be READ from the source
-    // project with `?fork=true` before it is written to the target. The server
-    // fork handler reads only the body, so a fork built from anything else
-    // loses the parent pointers and every version variable.
-    mutationFn: async (variables) =>
-      forkEntityWithNested(
-        projectId ?? '',
-        variables.targetProjectId,
-        await fetchForkDocument(projectId ?? '', variables.entityId, variables.versionId),
-      ),
-  });
-
   const exportDocument = useCallback(
     (targetEntityId: EntityId) => fetchExportDocument(projectId ?? '', targetEntityId),
     [projectId],
   );
 
   return useMemo(
-    () => ({ validate, publish, unpublish, fork, exportDocument }),
-    [validate, publish, unpublish, fork, exportDocument],
+    () => ({ validate, publish, unpublish, exportDocument }),
+    [validate, publish, unpublish, exportDocument],
   );
 }
 

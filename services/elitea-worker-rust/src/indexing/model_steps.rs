@@ -1221,6 +1221,7 @@ fn classify_model_error(error: &AdkError, image: bool) -> CallFailure {
             | "model_gateway.budget_exhausted"
             | "model_gateway.member_budget_exhausted"
             | "model_gateway.project_budget_exhausted"
+            | "model_gateway.provider_quota_refused"
             | "model_gateway.resource_exhausted" => CallFailure::Fatal(error.code.to_owned()),
             _ => CallFailure::ImageSkip(SKIP_VISION_REFUSED),
         };

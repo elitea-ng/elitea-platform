@@ -422,7 +422,7 @@ endpoint addresses you list
 | `GATEWAY_SECURITY_SIGNALS_VOLUME` | GATEWAY | stream (subjects `gateway.security.volume.v1.*`, file, **discard new**, MaxAge `natsBootstrap.securitySignalsVolume.maxAge` (24h; whole hours, 1h or more, the chart refuses a value above the content stream's MaxAge), 256 MiB, 12m dedup) | the gateway's high-volume security signals (`resource.*`, `access.authn_*`; #2569), its own byte limit so a flood never refuses a content signal |
 | `GATEWAY_SECURITY_SIGNALS_VOLUME` / `security-signal-volume-ingest` | GATEWAY | durable pull consumer (explicit ack, AckWait 30s, MaxDeliver -1, MaxAckPending 1000) | elitea-main's second drain, through service imports from MAIN; it binds only |
 | `GATEWAY_BUDGET_DELTAS` / `budget-writeback` | GATEWAY | durable pull consumer (explicit ack, AckWait 30s, MaxDeliver -1 and MaxAckPending 40000; the scheduler defers with a 5s-to-60s backoff, and a delayed redelivery keeps its pending slot for the delay) | the scheduler's write-back drain; it binds only |
-| `ELITEA_RT_V1_{VALIDATE,AGENT,INDEX}` | RUNTIME | WorkQueue streams (discard new + per subject, 1 msg/subject, ≤1024 msgs, 64 MiB, 64 KiB msgs, MaxAge 3h/26h/26h, 2m dedup, allow_direct, deny delete/purge) | the runtime command bus, one stream per route |
+| `ELITEA_RT_V1_{VALIDATE,AGENT,INDEX}` | RUNTIME | WorkQueue streams (discard new + per subject, 1 msg/subject, ≤1,000,000 msgs (default 1024), `maxBytes` (default 64 MiB), 64 KiB msgs, MaxAge 3h/26h/26h, 2m dedup, allow_direct, deny delete/purge) | the runtime command bus, one stream per route |
 | `elitea-{configuration,agent,index}-worker-v1` | RUNTIME | durable pull consumers (AckWait 60s, MaxDeliver -1, MaxWaiting 512) | the workers' shared consumer, one per stream; they bind only |
 | `ELITEA_RT_V1_DEADLETTER` | WORKER | KV (TTL 7d, history 1) | poison commands the workers recorded |
 
@@ -568,6 +568,26 @@ each as the gateway would have published it, with attribution `reconciled`.
 It skips a row a coalescing window already stands for (its event id
 folded, or its time spanned by a window of its type and project), and it
 runs only alongside the drains.
+
+## Raising MaxWaiting
+
+`natsBootstrap.runtime.<route>.maxWaiting` (default 512, 1 to 100,000) is the
+number of pull requests the broker holds for a route's consumer at one time.
+The broker fixes it when the consumer is created, and the bootstrap Job only
+edits the settings JetStream lets an existing consumer change, so a new value
+does not reach a consumer that already exists. The Job logs a `WARN` line
+naming the route and both values when they differ. A default install never
+needs this section. To raise it:
+
+1. Set the new value in `natsBootstrap.runtime.<route>.maxWaiting`.
+2. Scale the route's workers to zero (their pulls end, and nothing is lost:
+   the commands stay in the stream and in the outbox).
+3. Delete the route's two consumers with `nats consumer rm` (the plain and the
+   governed one) as the bootstrap identity.
+4. Run the bootstrap Job again (a `helm upgrade` does). It creates the
+   consumers with the new value.
+5. Scale the workers back up. Unacknowledged commands are delivered again;
+   the worker's claim makes a second delivery harmless.
 
 ## NATS Server version
 

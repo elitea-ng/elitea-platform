@@ -20,6 +20,7 @@ import { DiscreteSlider } from '@/shared/ui/DiscreteSlider';
 import { FilterBar } from '@/shared/ui/filter-bar';
 import { FormFields, FormFieldset, FormSection } from '@/shared/ui/form-section';
 import { InputBase } from '@/shared/ui/InputBase';
+import { MultiSelect } from '@/shared/ui/MultiSelect';
 import { RadioButtonGroup } from '@/shared/ui/RadioButtonGroup';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { SingleSelect, type SingleSelectOption } from '@/shared/ui/SingleSelect';
@@ -123,6 +124,26 @@ const TEXT_BLOCKS = (['InputBase', 'TextField'] as const).flatMap((part) =>
   })),
 );
 
+/** The same looks as `TextField` in its outlined form, and the field with no frame. */
+const SHAPE_ROWS: readonly StateGridRow[] = (['small', 'medium'] as const).map((size) => ({
+  label: `InputBase · framed · ${size}`,
+  cell: (state: string) => {
+    // A framed field takes its lines from `expand`.
+    const { multiline, minRows, ...props } = (TEXT_STATES[state] ?? {}) as { multiline?: boolean; minRows?: number };
+    return (
+      <Field state={state}>
+        <InputBase
+          shape="framed"
+          {...TEXT_PROPS}
+          {...props}
+          size={size}
+          {...(multiline && minRows !== undefined ? { expand: { minRows } } : {})}
+        />
+      </Field>
+    );
+  },
+}));
+
 const LONG_TEXT_ROWS: readonly StateGridRow[] = [true, false].map((collapsed) => ({
   label: collapsed ? 'Collapsed' : 'Expanded',
   cell: (state) => (
@@ -156,6 +177,12 @@ export const TextFieldPage: Story = {
             <StateGrid transpose states={[...POINTER_STATES, ...Object.keys(TEXT_STATES)]} rows={rows} />
           </Example>
         ))}
+        <Example label="InputBase · framed, the label in the border">
+          <StateGrid transpose states={[...POINTER_STATES, ...Object.keys(TEXT_STATES)]} rows={SHAPE_ROWS} />
+        </Example>
+        <Example label="InputBase · bare, for a place that draws its own frame">
+          <InputBase shape="bare" label="Conversation name" defaultValue="Weekly report" />
+        </Example>
         <Example label="InputBase · long text with actions">
           <StateGrid states={POINTER_STATES} rows={LONG_TEXT_ROWS} />
         </Example>
@@ -174,7 +201,7 @@ export const TextFieldPage: Story = {
   ),
   // Focus, error and disabled of each field have a look of their own.
   play: async ({ canvasElement }) => {
-    for (const { label } of TEXT_BLOCKS.flatMap(({ rows }) => rows)) {
+    for (const { label } of [...TEXT_BLOCKS.flatMap(({ rows }) => rows), ...SHAPE_ROWS]) {
       await expectDrawn(canvasElement, label, [FOCUS, 'error', 'disabled']);
     }
   },
@@ -187,34 +214,61 @@ const AGENTS: SingleSelectOption[] = [
 ];
 const NO_AGENTS: SingleSelectOption[] = [];
 const SELECT_PROPS = { label: 'Agent', placeholder: 'Select an agent', options: AGENTS, onChange: noop };
-const SELECT_ROWS: readonly StateGridRow[] = [
-  {
-    label: 'SingleSelect',
+const SELECT_FORMS = [
+  { form: '', field: {} },
+  { form: ' · framed · small', field: { shape: 'framed', size: 'small', fullWidth: true } },
+  { form: ' · framed · medium', field: { shape: 'framed', size: 'medium', fullWidth: true } },
+] as const;
+const SELECT_ROWS: readonly StateGridRow[] = SELECT_FORMS.map(({ form, field }) => ({
+  label: `SingleSelect${form}`,
+  cell: (state) => (
+    <Field state={state}>
+      <SingleSelect
+        {...SELECT_PROPS}
+        field={field}
+        value={state === 'empty' || state === 'required' ? '' : 'analyst'}
+        disabled={state === 'disabled'}
+        required={state === 'required'}
+        {...(state === 'error' ? { error: 'Select an available agent' } : {})}
+      />
+    </Field>
+  ),
+}));
+const MULTI_ROWS: readonly StateGridRow[] = SELECT_FORMS.flatMap(({ form, field }) =>
+  (['chips', 'text'] as const).map((display) => ({
+    label: `MultiSelect${form} · ${display}`,
     cell: (state) => (
       <Field state={state}>
-        <SingleSelect
-          {...SELECT_PROPS}
-          value={state === 'empty' || state === 'required' ? '' : 'analyst'}
+        <MultiSelect
+          label="Agents"
+          placeholder="Select agents"
+          options={AGENTS}
+          onChange={noop}
+          display={display}
+          field={field}
+          value={state === 'empty' ? [] : ['analyst', 'editor']}
           disabled={state === 'disabled'}
-          required={state === 'required'}
-          {...(state === 'error' ? { error: 'Select an available agent' } : {})}
+          {...(state === 'error' ? { error: 'Select one agent' } : {})}
         />
       </Field>
     ),
-  },
-];
+  })),
+);
 const LIST_ROOM = { width: 240 };
 
 export const SelectPage: Story = {
   name: 'Select',
   render: () => (
-    <ElementPage title="Select" component="SingleSelect" about="One choice from a list that opens on demand.">
+    <ElementPage title="Select" component="SingleSelect, MultiSelect" about="One or several choices from a list that opens on demand.">
       <Schemes>
         <StateGrid
           transpose
           states={[...POINTER_STATES, 'empty', 'disabled', 'error', 'required']}
           rows={SELECT_ROWS}
         />
+        <Example label="MultiSelect">
+          <StateGrid transpose states={[...POINTER_STATES, 'empty', 'disabled', 'error']} rows={MULTI_ROWS} />
+        </Example>
         <Example label="SingleSelect · open: selected, with an icon and description, disabled">
           <OverlayFrame open="select" sx={LIST_ROOM}>
             <SingleSelect {...SELECT_PROPS} value="analyst" />
@@ -234,7 +288,9 @@ export const SelectPage: Story = {
     for (const { label } of AGENTS) {
       await waitFor(() => expect(canvas.getAllByRole('option', { name: new RegExp(label) }), label).toHaveLength(2));
     }
-    await expectDrawn(canvasElement, 'SingleSelect', [FOCUS, 'disabled', 'error']);
+    for (const { label } of [...SELECT_ROWS, ...MULTI_ROWS]) {
+      await expectDrawn(canvasElement, label, [FOCUS, 'disabled', 'error']);
+    }
   },
 };
 
@@ -259,6 +315,14 @@ const RADIO_GROUPS = [
     items: [
       { value: 'private', label: 'Private' },
       { value: 'team', label: 'Team', disabled: true },
+    ],
+  },
+  {
+    label: 'Column, with a note under an option',
+    direction: 'column',
+    items: [
+      { value: 'private', label: 'Private', after: <FormHelperText>Only you can use it</FormHelperText> },
+      { value: 'team', label: 'Team' },
     ],
   },
 ] as const;

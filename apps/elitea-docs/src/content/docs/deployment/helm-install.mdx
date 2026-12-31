@@ -243,6 +243,45 @@ No pod mounts a Kubernetes service-account token unless it calls the Kubernetes 
 
 `main.podLabels` adds labels to the elitea-main pods, for example `azure.workload.identity/use: "true"`, which Azure Workload Identity needs before it projects the federated token (put the client id in `main.serviceAccount.annotations` as `azure.workload.identity/client-id`). The labels are merged with the chart's own; a key the chart sets (`app.kubernetes.io/name`, `app.kubernetes.io/instance`, the selector) fails the render rather than being overridden. Quote a number (`"12345678"`): the schema refuses one unquoted.
 
+## The client address and `trustedProxyCidrs`
+
+elitea-main takes the address of a caller from the connection it was reached on. It believes the `X-Forwarded-For` header only when the connection comes from a proxy you named in `global.trustedProxyCidrs` (or `ELITEA_TRUSTED_PROXY_CIDRS`, or the `trusted_proxy_cidrs` of the authentication document). A header from any other peer is ignored, and the peer's own address is used.
+
+- **It is an installation setting, and the chart has no default for it.** No provider's ranges are listed for you, because a range that is right for one network is wrong for the next. An empty list means every request is keyed by the address of the last hop.
+- **List only addresses you control or your provider documents**: your ingress controller's pods, your load balancer's addresses, a CDN's published ranges. A range wider than that lets any host inside it choose the address that the per-address login limits and the audit trail record.
+- **A list that is too short** keys many people as one address: the proxy's own. They then share one login-attempt limit, and the audit trail shows the proxy, not the person.
+- **How to check the effect.** Sign in from a browser and read the address in the audit event of that sign-in. It must be your address, not the proxy's. Then send a request that sets its own `X-Forwarded-For: 203.0.113.9` from a host outside your ranges: the recorded address must still be the host's own, not `203.0.113.9`.
+
+## Long responses and proxies
+
+Some CDNs and proxies end a response that sends no bytes for a while; the limit depends on the plan, and one common figure is about 100 seconds. Server-sent event streams are not affected, because they send a comment line after 25 seconds of silence. A synchronous route that waits for a model or a tool before it answers can be.
+
+The routes of the contract that can wait longer than 100 seconds before the first byte:
+
+| Route | How long it may wait |
+|---|---|
+| `POST /elitea_core/predict_llm/prompt_lib/{project_id}` | The request's `await_task_timeout`, from 5 to 180 seconds, default 60. |
+
+Other synchronous routes are bounded below it (for example, `remote_toolkit_call` waits at most 60 seconds). Check the contract (`v2.yaml`) for a route you call that is not in this table, and check what your CDN plan allows. Where it allows less than 180 seconds, lower `await_task_timeout` in the callers, or use an agent run, which streams.
+
+The chart renders nothing for this unless you set it, and it names no provider.
+
+- **Standard Ingress.** `main.ingress.streamAnnotations` is a map of annotations added to the Ingress; a key in `main.ingress.annotations` wins over the same key. For ingress-nginx:
+
+  ```yaml
+  main:
+    ingress:
+      streamAnnotations:
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+        nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+        nginx.ingress.kubernetes.io/proxy-buffering: "off"
+        nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+  ```
+
+- **Gateway API.** `main.ingress.gateway.timeouts.request` and `.backendRequest` (durations such as `"600s"`, both unset by default) are rendered on the rule of the `HTTPRoute`. Whether a Gateway implementation honours them is its own matter. The `HTTPRoute` takes no `streamAnnotations`.
+
+The proxy or CDN in front of the cluster has limits of its own that no chart value changes.
+
 ## Pod security
 
 Every container the chart renders, init containers included, runs with the `restricted` Pod Security settings by default:
@@ -266,7 +305,7 @@ Third-party subcharts (NATS, Qdrant) keep their own values. The CI test `deploy/
 ```bash
 curl -si https://elitea.example.com/healthz   # 200 {"status":"ok"} with "vary: Origin"
 ```
-`/readyz` and `/startupz` are deliberately not routed by the edge: their bodies name each dependency's state. elitea-main answers them only inside the container, and the chart's startup and readiness probes run `elitea-main -healthcheck <path>` there.
+`/readyz` and `/startupz` are deliberately not routed by the edge: their bodies name each dependency's state. elitea-main answers them only inside the container. The chart's startup and readiness probes read elitea-main's admin port (`main.admin.port`, default `8081`), which is on no Service and no Ingress and answers a fixed body that names no dependency.
 </Step>
 <Step title="Console">
 `/console` — sign in as the account you named above.

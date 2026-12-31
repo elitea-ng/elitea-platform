@@ -7,27 +7,65 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { MAX_STREAM_RECONNECT_ATTEMPTS, streamReconnectDelayMs, withResumeCursor } from './resume';
+import { MAX_STREAM_RECONNECT_ATTEMPTS, OUTAGE_RETRY_MS, outageRetryDelayMs, streamReconnectDelayMs, withResumeCursor } from './resume';
+
+/** A seeded generator (mulberry32): the same draws on every run. */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 describe('streamReconnectDelayMs', () => {
-  it('backs off exponentially and STOPS — the bound is four attempts spanning 15s', () => {
-    const delays = [1, 2, 3, 4, 5, 6].map((attempt) => streamReconnectDelayMs(attempt));
-    expect(delays).toEqual([1_000, 2_000, 4_000, 8_000, undefined, undefined]);
+  it('keeps the ladder of ceilings 1, 2, 4, 8 s and STOPS after four attempts', () => {
+    const ceilings = [1, 2, 3, 4, 5, 6].map((attempt) => streamReconnectDelayMs(attempt, undefined, () => 0.999_999));
+    expect(ceilings).toEqual([1_000, 2_000, 4_000, 8_000, undefined, undefined]);
     expect(MAX_STREAM_RECONNECT_ATTEMPTS).toBe(4);
-    const total = delays.filter((delay): delay is number => delay !== undefined).reduce((sum, delay) => sum + delay, 0);
-    expect(total).toBe(15_000);
   });
 
-  it('never retries faster than 1s — an EventSource error exposes no Retry-After to read', () => {
+  it('is a full jitter: uniform from 0 up to the ceiling, never above it', () => {
+    const random = seeded(7);
     for (let attempt = 1; attempt <= MAX_STREAM_RECONNECT_ATTEMPTS; attempt += 1) {
-      expect(streamReconnectDelayMs(attempt)).toBeGreaterThanOrEqual(1_000);
+      const ceiling = Math.min(1_000 * 2 ** (attempt - 1), 8_000);
+      const draws = Array.from({ length: 500 }, () => streamReconnectDelayMs(attempt, undefined, random) ?? -1);
+      expect(Math.min(...draws)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...draws)).toBeLessThanOrEqual(ceiling);
+      // Spread: clients that lose one pod together do not come back together.
+      expect(new Set(draws).size).toBeGreaterThan(100);
+      expect(Math.max(...draws) - Math.min(...draws)).toBeGreaterThan(ceiling * 0.9);
     }
+  });
+
+  it('draws the lowest and the highest end of its range from the ends of the random source', () => {
+    expect(streamReconnectDelayMs(3, undefined, () => 0)).toBe(0);
+    expect(streamReconnectDelayMs(3, undefined, () => 0.999_999_999_9)).toBe(4_000);
+  });
+
+  it('never waits less than a Retry-After it was given, whatever the draw', () => {
+    expect(streamReconnectDelayMs(1, 7, () => 0)).toBe(7_000);
+    expect(streamReconnectDelayMs(4, 7, () => 0.999_999)).toBe(8_000);
+    expect(streamReconnectDelayMs(2, 0, () => 0)).toBe(0);
   });
 
   it('gives up on a nonsensical attempt number rather than retrying immediately', () => {
     expect(streamReconnectDelayMs(0)).toBeUndefined();
     expect(streamReconnectDelayMs(-1)).toBeUndefined();
     expect(streamReconnectDelayMs(1.5)).toBeUndefined();
+  });
+});
+
+describe('outageRetryDelayMs', () => {
+  it('is a full jitter below 30 s, and never below a Retry-After', () => {
+    const random = seeded(11);
+    const draws = Array.from({ length: 500 }, () => outageRetryDelayMs(undefined, random));
+    expect(Math.max(...draws)).toBeLessThanOrEqual(OUTAGE_RETRY_MS);
+    expect(Math.max(...draws)).toBeGreaterThan(25_000);
+    expect(Math.min(...draws)).toBeLessThan(5_000);
+    expect(outageRetryDelayMs(45, () => 0)).toBe(45_000);
   });
 });
 

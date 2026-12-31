@@ -113,7 +113,6 @@ export function AgentInternalToolSwitch({
         )}
         <Typography
           variant="bodyMedium"
-          color="text.secondary"
           sx={titleSx}
         >
           {title}
@@ -178,11 +177,11 @@ const containerSx: SxProps<Theme> = (theme: Theme) => ({
   backgroundColor: theme.vars.palette.background.userInputBackground,
   borderRadius: theme.vars.shape.radiusMd,
   height: '2.5rem',
-  padding: '0.75rem',
+  padding: 1.5,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '0.5rem',
+  gap: 1,
   width: '100%',
 });
 
@@ -191,11 +190,11 @@ const unavailableContainerSx: SxProps<Theme> = (theme: Theme) => ({
   backgroundColor: theme.vars.palette.background.userInputBackground,
   borderRadius: theme.vars.shape.radiusMd,
   height: '2.5rem',
-  padding: '0.75rem',
+  padding: 1.5,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: '0.5rem',
+  gap: 1,
   width: '100%',
   opacity: 0.5,
 });
@@ -203,7 +202,7 @@ const unavailableContainerSx: SxProps<Theme> = (theme: Theme) => ({
 const contentContainerSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
   flex: 1,
   minWidth: 0,
 };
@@ -218,7 +217,7 @@ const entityIconSx: SxProps<Theme> = (theme: Theme) => ({
   minWidth: '1.5rem',
   width: '1.5rem',
   height: '1.5rem',
-  marginRight: '0.5rem',
+  marginRight: 1,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',

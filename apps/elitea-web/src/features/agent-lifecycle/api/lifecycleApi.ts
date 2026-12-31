@@ -15,7 +15,7 @@ import type {
   TeamImportSetupResult,
 } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
-import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
+import { readableErrorMessage, serverErrorSentence } from '@/shared/api/serverErrorMessage';
 import { type AgentId, type EntityId, idOrNone, parseObjectId, type VersionId } from '@elitea/client-core/ids';
 
 /**
@@ -285,7 +285,7 @@ async function forkNestedRef(context: NestedForkContext, ref: NestedAgentRef, pa
 function relationRefusal(cause: unknown): string {
   const sentence = cause instanceof EliteaApiError && cause.failure.kind === 'http' ? serverErrorSentence(cause.failure.body) : undefined;
   if (sentence !== undefined) return sentence;
-  return cause instanceof Error ? cause.message : 'unknown error';
+  return readableErrorMessage(cause);
 }
 
 function sourceApplicationId(document: EntityExportDocument): AgentId | undefined {
@@ -339,7 +339,7 @@ export async function forkEntityWithNested(
     try {
       await forkNestedRef(context, ref, { applicationId, versionId }, added, failed);
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : 'unknown error';
+      const reason = readableErrorMessage(cause);
       failed.agents.push({ index: 0, name: String(ref.applicationId), msg: `Nested agent ${String(ref.applicationId)} was not forked or linked: ${reason}` });
     }
   }

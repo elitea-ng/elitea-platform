@@ -33,14 +33,15 @@ export interface IndexNameWrapperProps {
   readonly index: IndexRow | null | undefined;
 }
 
-const nameWrapperSx: SxProps<Theme> = { display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: '1rem' };
+const nameWrapperSx: SxProps<Theme> = { display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 2 };
 const progressWrapperSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   justifyContent: 'center',
   alignItems: 'center',
-  padding: '.25rem .75rem',
+  py: 0.5,
+  px: 1.5,
   borderRadius: theme.vars.shape.radiusLg,
-  gap: '0.5rem',
+  gap: 1,
 });
 
 export function IndexNameWrapper(props: IndexNameWrapperProps): ReactNode {
@@ -64,7 +65,6 @@ export function IndexNameWrapper(props: IndexNameWrapperProps): ReactNode {
     <Box sx={nameWrapperSx}>
       <Typography
         variant="headingSmall"
-        color="text.secondary"
       >
         {toDisplayString(index?.metadata['collection'])}
       </Typography>
@@ -74,10 +74,13 @@ export function IndexNameWrapper(props: IndexNameWrapperProps): ReactNode {
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
-            padding: '.25rem .75rem .25rem 0.25rem',
+            pt: 0.5,
+            pr: 1.5,
+            pb: 0.5,
+            pl: 0.5,
             borderRadius: (theme) => theme.vars.shape.radiusLg,
-            border: (theme) => `1px solid ${isFailed ? theme.vars.palette.error.main : theme.vars.palette.warning.main}`,
-            gap: '0.5rem',
+            border: (theme) => `1px solid ${isFailed ? theme.vars.palette.role.dangerFill : theme.vars.palette.role.warning}`,
+            gap: 1,
           }}
         >
           {isFailed ? (
@@ -86,7 +89,7 @@ export function IndexNameWrapper(props: IndexNameWrapperProps): ReactNode {
               // the screen reader would read the whole reason twice beside the visible text.
               title={<span>{failureReason ?? t('features.toolkits.indexNameWrapper.processingError', 'Index processing error')}</span>}
               disableTooltip
-              sx={{ color: 'error.main' }}
+              sx={{ color: 'role.danger' }}
             />
           ) : isPartlyOk ? (
             <AttentionIcon
@@ -101,7 +104,6 @@ export function IndexNameWrapper(props: IndexNameWrapperProps): ReactNode {
           )}
           <Typography
             variant="bodySmall"
-            color="text.secondary"
           >
             {badgeLabel}
           </Typography>
@@ -115,7 +117,6 @@ export function IndexNameWrapper(props: IndexNameWrapperProps): ReactNode {
           />
           <Typography
             variant="bodySmall"
-            color="text.secondary"
             sx={{ whiteSpace: 'nowrap' }}
           >
             {t('features.toolkits.indexNameWrapper.inProgress', 'In Progress')}

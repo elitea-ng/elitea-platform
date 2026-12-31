@@ -1,5 +1,5 @@
 {
-  "client_contract": "2.2",
+  "client_contract": "2.5",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -18558,6 +18558,7 @@
                   "type": "string",
                   "enum": [
                     "explicit",
+                    "governance_default",
                     "unlimited"
                   ]
                 },
@@ -24085,6 +24086,7 @@
                   "type": "string",
                   "enum": [
                     "explicit",
+                    "governance_default",
                     "unlimited"
                   ]
                 },
@@ -24430,6 +24432,7 @@
                   "type": "string",
                   "enum": [
                     "explicit",
+                    "governance_default",
                     "unlimited"
                   ]
                 },

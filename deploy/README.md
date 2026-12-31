@@ -806,6 +806,28 @@ replica opens its own pools, and 63 replicas do not fit a stock
 A per-principal or per-project value above `maxStreams` fails `helm
 template`, and the same check fails the process at boot.
 
+#### Stream limits of the private runtime listeners (ADR-0074)
+
+Main serves the worker over three private gRPC listeners. Each limits the
+streams that one connection may run at the same moment. A worker keeps one
+connection per listener and streams one run per Output stream, so the Output
+limit must cover the worker's `delivery_max_concurrency`.
+
+| values key | environment variable | default |
+| --- | --- | --- |
+| `main.runtime.grpc.outputMaxStreams` | `ELITEA_RUNTIME_GRPC_OUTPUT_MAX_STREAMS` | 32 |
+| `main.runtime.grpc.controlMaxStreams` | `ELITEA_RUNTIME_GRPC_CONTROL_MAX_STREAMS` | 32 |
+| `main.runtime.grpc.contentMaxStreams` | `ELITEA_RUNTIME_GRPC_CONTENT_MAX_STREAMS` | 16 |
+
+Each value is a whole number from 1 to 256. `helm template` refuses a value
+outside the range, a worker delivery cap above the Output limit, and limits
+whose frames (each stream can hold one 64 KiB request) exceed a quarter of
+`main.resources.requests.memory`. The chart gives the worker the same Output
+limit as `output_max_streams`; the worker refuses to start when
+`delivery_max_concurrency` is above it. A connection that reaches its age (30
+minutes) gets GOAWAY and its running streams finish; new calls use a new
+connection.
+
 #### The agent worker's delivery cap and replica sizing (issue #967)
 
 Each worker replica runs `delivery_max_concurrency` deliveries at once.
@@ -1311,6 +1333,43 @@ kubectl scale deployment/elitea-worker -n elitea --replicas=2
 A GitOps deployment changes `main.replicaCount` or `worker.replicaCount` in
 the Application values instead. The order is the same.
 
+## elitea-main performance settings (ADR-0075, ADR-0076)
+
+Each setting below keeps today's behaviour at its default unless the
+"default" column says otherwise.
+
+| values key | environment variable | default | what it does |
+| --- | --- | --- | --- |
+| `main.admin.port` | `ELITEA_ADMIN_ADDR` (`:<port>`; `off` switches the listener off) | 8081 | The probes' listener: `/healthz`, `/readyz` and `/startupz` with a fixed body that names no dependency. On no Service and no Ingress; the NetworkPolicy admits `networkPolicies.probeFrom` to it. The kubelet's startup and readiness probes read it, so no probe starts the binary. |
+
+| `main.autoscaling.behavior` | none (HPA `spec.behavior`) | `scaleDown.stabilizationWindowSeconds: 300` | A scale-down waits 300 s before it removes a pod, so a short drop in load does not rebuild pods the next wave needs. Scale-up is unchanged. `null` renders no behavior. Applies only with `main.autoscaling.enabled`. |
+| `main.goMemLimitPercent` | `GOMEMLIMIT` (bytes, derived) | 0 (off); `values-gke.yaml` sets 85 | The Go soft memory limit as a percent of `main.resources.limits.memory` (Gi or Mi), so the collector works harder before the kernel's OOM killer acts. `GOMAXPROCS` is not set: Go reads the CPU limit itself. |
+| `main.egressIdlePerHost` | `ELITEA_EGRESS_IDLE_PER_HOST` | 32 | Idle connections kept per destination host by the guarded outbound HTTP (model providers, MCP servers, webhooks). Go's own default is 2. A whole number from 1 to 4096; anything else stops the process at start. |
+| `main.webEdgeIdlePerHost` | `ELITEA_WEBEDGE_IDLE_PER_HOST` | 256 | Idle connections the browser edge keeps to the web container (only when `web.enabled` is true). A page load asks for dozens of files at once, all for this one host. A whole number from 1 to 4096; anything else stops the process at start. |
+| `notifications.sse.maxStreams` | `ELITEA_NOTIFICATION_SSE_MAX_STREAMS` | 64 | Notification streams one elitea-main pod keeps open. A cluster admits this times its replicas. A stream past the cap is refused with a 429 and the browser retries. |
+| `notifications.sse.maxStreamsPerUser` | `ELITEA_NOTIFICATION_SSE_MAX_PER_USER` | 4 | Notification streams one person may hold open on one pod (browser tabs). Must not exceed `maxStreams`; the render and elitea-main at start both refuse it. |
+| `main.ingress.streamAnnotations` | (Ingress annotations) | `{}` | Annotations for long responses on the standard Ingress (for ingress-nginx: `proxy-read-timeout`, `proxy-buffering: "off"`, `proxy-body-size`). `main.ingress.annotations` wins on a clash. Not used by the HTTPRoute. |
+| `main.ingress.gateway.timeouts.request`, `.backendRequest` | (HTTPRoute `timeouts`) | unset | Request timeouts on the HTTPRoute rule, as durations such as `600s`. Unset renders nothing. |
+
+Inside one request, elitea-main reads the caller's user row, the project row and
+the project permissions once, and asks the router for the route once, however
+many gates need them. Nothing is shared between requests, and a request that
+writes (POST, PUT, PATCH, DELETE) reads again every time. JSON answers of 1 KiB
+or more are gzip-compressed at level 1; smaller ones are not. A read that the
+caller abandons (the request's context is cancelled) is answered `499`, logged
+at debug level, and no longer counted as a server failure.
+
+The PDF engine is compiled once the pod's first readiness check has run, no
+longer in the same moment the process starts, so the first checks do not
+compete with it for the pod's CPU limit. A failure of the compile still only
+logs; the first PDF then compiles it.
+
+The load balancer health check of an installation is that installation's own
+setting. Point it at the public `/healthz` on port 8080: it is the only path
+the public port answers to every caller. `/readyz` and `/startupz` on the
+public port answer only a probe inside the container. The admin port is for
+the kubelet and must not be exposed outside the cluster.
+
 ## What a Kubernetes install does NOT give you
 
 Stated plainly, because the gap between compose and Helm is where deploys break:
@@ -1348,10 +1407,10 @@ Stated plainly, because the gap between compose and Helm is where deploys break:
   `deploy/gateway-api/httproute.yaml` is the same one-rule shape for a Gateway
   managed outside the release. `services/elitea-main/tests/deployedge/` drives
   the routing through the real router and holds the manifest to that shape
-  (#568). With the edge on, elitea-main's startup and readiness probes run
-  `/elitea-main -healthcheck <path>` inside the container, because the edge
-  refuses `/readyz` and `/startupz` to a non-loopback caller, the kubelet
-  included; and elitea-web's NetworkPolicy admits elitea-main only.
+  (#568). elitea-main's startup and readiness probes are httpGets on its admin
+  port (`main.admin.port`, `ELITEA_ADMIN_ADDR`, default 8081), which is on no
+  Service and no Ingress and answers a fixed body that names no dependency;
+  elitea-web's NetworkPolicy admits elitea-main only.
 - **GKE Ingress.** `main.ingress.gke.enabled` (or `className: gce`) puts
   elitea-main behind the standard Google Cloud load balancer, optionally behind
   a proxy of your own: the Service gets `cloud.google.com/neg` and a

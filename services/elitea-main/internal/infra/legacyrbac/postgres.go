@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 )
 
 // ErrPermissionDenied is the refusal sentinel of the auth.PermissionResolver
@@ -34,6 +35,9 @@ type PostgresResolver struct {
 	// time.Now). Access is the predicate, never a job, so a test clock past
 	// the expiry is enough to show an elevation grants nothing.
 	now func() time.Time
+	// requestScoped lets the resolver reuse what one request already read
+	// (request_scope.go). Only the pool-backed resolver sets it.
+	requestScoped bool
 }
 
 var (
@@ -46,10 +50,35 @@ func NewPostgresResolver(pool *pgxpool.Pool) *PostgresResolver {
 	if pool == nil {
 		return &PostgresResolver{}
 	}
-	return &PostgresResolver{store: pool}
+	return &PostgresResolver{store: pool, requestScoped: true}
 }
 
 func (r *PostgresResolver) ResolvePermissions(
+	ctx context.Context,
+	principal auth.User,
+	mode string,
+	projectID string,
+) (auth.PermissionResolution, error) {
+	scope := r.requestScope(ctx)
+	if scope == nil {
+		return r.resolvePermissions(ctx, principal, mode, projectID)
+	}
+	normalized, err := normalizeMode(mode)
+	if err != nil || normalized == auth.PermissionModeAdministration {
+		return r.resolvePermissions(ctx, principal, mode, projectID)
+	}
+	key := permissionKey{principal: principalFingerprint(principal), mode: normalized, project: projectID}
+	if cached, ok := scope.Fresh(key); ok {
+		return clonePermissions(cached.(auth.PermissionResolution)), nil
+	}
+	resolution, err := r.resolvePermissions(ctx, principal, mode, projectID)
+	if err == nil {
+		scope.PutFresh(key, clonePermissions(resolution))
+	}
+	return resolution, err
+}
+
+func (r *PostgresResolver) resolvePermissions(
 	ctx context.Context,
 	principal auth.User,
 	mode string,
@@ -744,6 +773,11 @@ SELECT user_id FROM token_owner`, id).Scan(&userID)
 }
 
 func (r *PostgresResolver) requireUser(ctx context.Context, userID objectids.UserID) (objectids.UserID, error) {
+	// The principal validator read this very row a moment ago in this request
+	// (reqscope.MarkUserActive): not asked twice.
+	if r.requestScoped && reqscope.UserKnownActive(ctx, userID.String()) {
+		return userID, nil
+	}
 	var found objectids.UserID
 	err := r.store.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__user WHERE id = $1 AND suspended = false`,

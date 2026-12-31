@@ -362,17 +362,17 @@ const containerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'flex-start',
-  paddingTop: '1rem',
+  paddingTop: 2,
 };
 
 const labelRowSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.5rem',
+  gap: 1,
 };
 
 const fieldRowSx: SxProps<Theme> = {
-  marginTop: '1rem',
+  marginTop: 2,
   display: 'flex',
   gap: '1.1875rem',
   width: '100%',
@@ -389,5 +389,5 @@ const valueWrapperSx: SxProps<Theme> = {
 };
 
 const selectSx: SxProps<Theme> = {
-  marginBottom: '0rem',
+  marginBottom: 0,
 };

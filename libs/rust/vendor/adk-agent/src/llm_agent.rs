@@ -38,6 +38,17 @@ pub type FreeIteration = Arc<dyn Fn(&[String]) -> bool + Send + Sync>;
 /// Default maximum number of LLM round-trips (iterations) before the agent stops.
 pub const DEFAULT_MAX_ITERATIONS: u32 = 100;
 
+/// Elitea patch (#4929): the `provider_metadata` key of the event that ends a
+/// run whose last permitted step was an answer without tools (see
+/// `LlmAgentBuilder::answer_at_step_limit`).
+pub const STEP_LIMIT_ANSWER_KEY: &str = "elitea_step_limit_answer";
+
+/// Elitea patch (#4929): the `GenerateContentConfig::extensions` key that
+/// asks the model route not to let the model call a tool in this request.
+/// Its value is the string `none`. The tool definitions stay in the request,
+/// so a history that holds tool calls or thinking is still accepted.
+pub const TOOL_CHOICE_EXTENSION: &str = "elitea_tool_choice";
+
 /// Default tool execution timeout (5 minutes).
 pub const DEFAULT_TOOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
@@ -323,6 +334,9 @@ pub struct LlmAgent {
     /// Elitea patch (ADR-0073): asked with the names of a step's calls once
     /// their results are in the history; `true` gives the iteration back.
     free_iteration: Option<FreeIteration>,
+    /// Elitea patch (#4929): the text that asks for the answer in the last
+    /// permitted step, which is sent without the ability to call a tool.
+    answer_at_limit: Option<Arc<str>>,
     /// Per-agent tool execution strategy override. When `Some`, overrides the
     /// `RunConfig` strategy for this agent's dispatch loop.
     tool_execution_strategy: Option<ToolExecutionStrategy>,
@@ -798,6 +812,8 @@ pub struct LlmAgentBuilder {
     /// Elitea patch (ADR-0073): asked with the names of a step's calls once
     /// their results are in the history; `true` gives the iteration back.
     free_iteration: Option<FreeIteration>,
+    /// Elitea patch (#4929): see `answer_at_step_limit`.
+    answer_at_limit: Option<String>,
     tool_execution_strategy: Option<ToolExecutionStrategy>,
     parallelize_agent_delegations: bool,
     input_guardrails: GuardrailSet,
@@ -854,6 +870,7 @@ impl LlmAgentBuilder {
             tool_call_confirmation: None,
             steering_source: None,
             free_iteration: None,
+            answer_at_limit: None,
             tool_execution_strategy: None,
             parallelize_agent_delegations: false,
             input_guardrails: GuardrailSet::new(),
@@ -1266,6 +1283,23 @@ impl LlmAgentBuilder {
         self
     }
 
+    /// Elitea patch (#4929): the last permitted step (`max_iterations`,
+    /// when it is at least 2 and the history ends with tool results) is one
+    /// model request that cannot call a tool and that carries `instruction`
+    /// as a last user message. A run that would have ended at its step limit
+    /// with an error then ends with an answer. The request goes through
+    /// `before_model` callbacks and the model like any other, so budgets and
+    /// admission apply to it. The instruction is part of the history. The tool
+    /// definitions stay in the request, with `TOOL_CHOICE_EXTENSION` set to
+    /// `none`; a call the model makes anyway is dropped. An answer without
+    /// text, or a request that fails, ends the run with the error of the step
+    /// limit, as without this option. A run that ends this way carries one
+    /// event with `STEP_LIMIT_ANSWER_KEY`. Unset, nothing changes.
+    pub fn answer_at_step_limit(mut self, instruction: impl Into<String>) -> Self {
+        self.answer_at_limit = Some(instruction.into());
+        self
+    }
+
     /// Require confirmation for all tool calls.
     pub fn require_tool_confirmation_for_all(mut self) -> Self {
         self.tool_confirmation_policy = ToolConfirmationPolicy::Always;
@@ -1525,6 +1559,7 @@ impl LlmAgentBuilder {
             tool_call_confirmation: self.tool_call_confirmation,
             steering_source: self.steering_source,
             free_iteration: self.free_iteration,
+            answer_at_limit: self.answer_at_limit.map(Arc::from),
             tool_execution_strategy: self.tool_execution_strategy,
             parallelize_agent_delegations: self.parallelize_agent_delegations,
             input_guardrails: Arc::new(self.input_guardrails),
@@ -2703,6 +2738,7 @@ impl Agent for LlmAgent {
         let tool_call_confirmation = self.tool_call_confirmation.clone();
         let steering_source = self.steering_source.clone();
         let free_iteration = self.free_iteration.clone();
+        let answer_at_limit = self.answer_at_limit.clone();
         let tool_guardrails = Arc::clone(&self.tool_guardrails);
         let output_guardrails = self.output_guardrails.clone();
         let agent_tool_execution_strategy = self.tool_execution_strategy;
@@ -2800,6 +2836,9 @@ impl Agent for LlmAgent {
             // Multi-turn loop with max iterations
             let mut iteration = 0;
             let mut schema_retry_count: usize = 0;
+            // Elitea patch (#4929): set when the last permitted step was an
+            // answer without tools and it produced one.
+            let mut limit_answered = false;
 
             loop {
                 // Cooperative cancellation: exit before starting another turn
@@ -2822,6 +2861,18 @@ impl Agent for LlmAgent {
                     ctx.run_config().cached_content.as_deref(),
                 );
 
+                // Elitea patch (#4929): the last permitted step of a run that
+                // has used tools is an answer, not another call.
+                let answering_at_limit = answer_at_limit.is_some()
+                    && max_iterations >= 2
+                    && iteration == max_iterations
+                    && conversation_history.iter().any(|content| {
+                        content
+                            .parts
+                            .iter()
+                            .any(|part| matches!(part, Part::FunctionResponse { .. }))
+                    });
+
                 let mut request = LlmRequest {
                     model: model.name().to_string(),
                     contents: conversation_history.clone(),
@@ -2839,6 +2890,19 @@ impl Agent for LlmAgent {
                 if let Err(error) = tool_setup.process_llm_request(&ctx, &mut request).await {
                     yield Err(error);
                     return;
+                }
+
+                if answering_at_limit && let Some(instruction) = answer_at_limit.as_deref() {
+                    tracing::warn!(
+                        agent.name = %agent_name,
+                        "the last permitted step is an answer without tools"
+                    );
+                    request.contents.push(Content::new("user").with_text(instruction));
+                    request
+                        .config
+                        .get_or_insert_with(Default::default)
+                        .extensions
+                        .insert(TOOL_CHOICE_EXTENSION.to_string(), serde_json::json!("none"));
                 }
 
                 // ===== ENHANCED PLUGIN: BEFORE MODEL CALL =====
@@ -3054,6 +3118,14 @@ impl Agent for LlmAgent {
                         }
 
                         normalize_option_content(&mut chunk.content);
+
+                        // Elitea patch (#4929): a call made in the answer step is
+                        // dropped; nothing would run it and no result would follow.
+                        if answering_at_limit && let Some(content) = chunk.content.as_mut() {
+                            content
+                                .parts
+                                .retain(|part| !matches!(part, Part::FunctionCall { .. }));
+                        }
 
                         // Accumulate content for conversation history (always needed)
                         if let Some(chunk_content) = chunk.content.clone() {
@@ -3273,6 +3345,21 @@ impl Agent for LlmAgent {
                 }
 
                 if !has_function_calls {
+                    if answering_at_limit {
+                        let answered = accumulated_content.as_ref().is_some_and(|content| {
+                            content.parts.iter().any(|part| {
+                                matches!(part, Part::Text { text } if !text.trim().is_empty())
+                            })
+                        });
+                        if !answered {
+                            yield Err(adk_core::AdkError::agent(
+                                format!("Max iterations ({max_iterations}) exceeded")
+                            ));
+                            return;
+                        }
+                        limit_answered = true;
+                    }
+
                     // ===== OUTPUT SCHEMA VALIDATION =====
                     // When output_schema is set, validate the response text against
                     // the schema. If invalid, retry with a correction prompt up to
@@ -3752,6 +3839,16 @@ impl Agent for LlmAgent {
                     // The model will see the tool response and generate text like "Started task X..."
                     // On next iteration, there won't be function calls, so we'll break naturally
                 }
+            }
+
+            // Elitea patch (#4929): the run's last permitted step was an answer.
+            if limit_answered {
+                let mut marker = Event::new(&invocation_id);
+                marker.author = agent_name.clone();
+                marker
+                    .provider_metadata
+                    .insert(STEP_LIMIT_ANSWER_KEY.to_string(), "true".to_string());
+                yield Ok(marker);
             }
 
             // ===== AFTER AGENT CALLBACKS =====

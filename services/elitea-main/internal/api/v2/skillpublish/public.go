@@ -325,7 +325,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 	// catalog is world-readable within the deployment, so the public payload
 	// carries presentation keys only — the same filter public_skill.py applies.
 	for key := range detail.Meta {
-		if strings.HasPrefix(key, "source_") || strings.HasPrefix(key, "parent_") || key == "published_by" {
+		if isLineageKey(key) {
 			delete(detail.Meta, key)
 		}
 	}

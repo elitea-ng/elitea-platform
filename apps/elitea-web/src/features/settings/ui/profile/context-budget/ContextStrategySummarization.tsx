@@ -132,29 +132,30 @@ const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    paddingRight: '1rem',
+    paddingRight: 2,
   },
   toggleSection: {
     display: 'flex',
     alignItems: 'center',
-    paddingLeft: '0.5rem',
+    paddingLeft: 1,
   },
   section: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
+    gap: 1,
   },
   sectionSummarizationInstruction: {
     gap: 0,
     marginBottom: '1.15rem',
   },
   formInput: {
-    padding: '0rem',
-    margin: '0rem',
+    padding: 0,
+    margin: 0,
   },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(2, 1fr)',
-    gap: '0rem 1rem',
+    rowGap: 0,
+    columnGap: 2,
   },
 };

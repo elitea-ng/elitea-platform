@@ -46,7 +46,9 @@ describe('Chats rows: activity status (client contract 1.12)', () => {
 
   it('draws the glyph, says it, and bolds an unread title', async () => {
     await render(<ConversationList rows={rows} now={NOW} onOpen={jest.fn()} empty={<Text>none</Text>} />);
-    for (const kind of ['running', 'needs_you', 'unread', 'done']) expect(screen.getAllByTestId(`activity-${kind}`, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+    for (const kind of ['running', 'needs_you', 'unread']) expect(screen.getAllByTestId(`activity-${kind}`, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+    // Nothing to do on a chat already read: no glyph.
+    expect(screen.queryByTestId('activity-done', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByRole('button', { name: 'Running one, Running, 1h' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Waiting one, Needs your input, 1h' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Unread one, Finished, unread, 1h' })).toBeTruthy();

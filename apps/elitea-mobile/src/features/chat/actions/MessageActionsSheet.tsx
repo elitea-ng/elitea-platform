@@ -19,7 +19,7 @@ import { ActionMenu, type ActionMenuItem } from '@/features/chat/ActionMenu';
 import { codeBlockLabel, type ActionPlan, type MessageActionKey } from '@/features/chat/actions/messageActions';
 import type { ChatMessage } from '@/features/chat/messageModel';
 import { useShareOut } from '@/security/policy';
-import { Button, haptic, ramp, Text, type IconName } from '@/ui';
+import { Button, haptic, ramp, Text, uiPlatform, type IconName } from '@/ui';
 import { markdownToPlainText } from './plainText';
 import type { ObjectId } from '@/api/ids';
 
@@ -50,6 +50,7 @@ export function MessageActionsSheet(props: MessageActionsSheetProps) {
 const LABELS: Record<Exclude<MessageActionKey, 'copy_code' | 'like' | 'dislike'>, string> = {
   copy: 'Copy',
   copy_text: 'Copy as plain text',
+  select_text: 'Select text',
   share: 'Share…',
   read_aloud: 'Read aloud',
   regenerate: 'Regenerate answer',
@@ -58,8 +59,9 @@ const LABELS: Record<Exclude<MessageActionKey, 'copy_code' | 'like' | 'dislike'>
 
 const ICONS: Record<Exclude<MessageActionKey, 'like' | 'dislike'>, IconName> = {
   copy: 'copy',
-  copy_text: 'copy',
+  copy_text: 'copyText',
   copy_code: 'code',
+  select_text: 'selectText',
   share: 'share',
   read_aloud: 'readAloud',
   regenerate: 'regenerate',
@@ -68,7 +70,7 @@ const ICONS: Record<Exclude<MessageActionKey, 'like' | 'dislike'>, IconName> = {
 
 /**
  * The long-press menu of a message (docs/design-system.md §4.6), a bottom sheet with SF Symbol
- * / Material Symbol rows: copy (the whole message, or one code block), share, read aloud,
+ * / Material Symbol rows: copy (the whole message, or one code block), select a part of the text, share, read aloud,
  * regenerate; and, for a persisted answer on client contract 1.3, the rating (Good / Bad) with
  * an optional comment for a Bad one. What is offered comes from `planActions`.
  */
@@ -76,6 +78,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
   const design = useDesign();
   const { colors, radius } = design;
   const queryClient = useQueryClient();
+  const [selecting, setSelecting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const rateable = plan.actions.includes('like');
   const feedback = useFeedback(projectId, message.id, rateable);
@@ -155,6 +158,9 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
           }),
         );
         break;
+      case 'select_text':
+        rows.push({ key: 'select_text', label: LABELS.select_text, icon: ICONS.select_text, onPress: () => setSelecting(true) });
+        break;
       case 'share':
         rows.push({ key: 'share', label: LABELS.share, icon: ICONS.share, onPress: () => void share() });
         break;
@@ -162,6 +168,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
         if (onReadAloud) {
           rows.push({
             key: 'read_aloud',
+            startsGroup: rows.length > 0,
             label: LABELS.read_aloud,
             icon: ICONS.read_aloud,
             onPress: () => {
@@ -175,6 +182,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
         if (onRegenerate) {
           rows.push({
             key: 'regenerate',
+            startsGroup: rows.length > 0,
             label: LABELS.regenerate,
             icon: ICONS.regenerate,
             onPress: () => {
@@ -188,6 +196,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
         if (onFork) {
           rows.push({
             key: 'fork',
+            startsGroup: rows.length > 0 && !plan.actions.includes('regenerate'),
             label: LABELS.fork,
             icon: ICONS.fork,
             onPress: () => {
@@ -200,6 +209,14 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
       default:
         break;
     }
+  }
+
+  if (selecting) {
+    return (
+      <ActionMenu visible title="Select text" items={[]} closeTitle="Done" onClose={onClose}>
+        <SelectableText text={message.role === 'assistant' ? markdownToPlainText(message.text) : message.text} />
+      </ActionMenu>
+    );
   }
 
   const header = (
@@ -267,7 +284,35 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
   );
 }
 
+/**
+ * The text with the system's selection handles. On iOS only a text view selects a part (a
+ * selectable `Text` copies all of it); on Android only a `Text` does (a read-only field cannot).
+ */
+function SelectableText({ text }: { text: string }) {
+  const { colors } = useDesign();
+  if (uiPlatform !== 'ios') {
+    return (
+      <Text variant="body" selectable testID="select-text">
+        {text}
+      </Text>
+    );
+  }
+  return (
+    <TextInput
+      testID="select-text"
+      value={text}
+      multiline
+      editable={false}
+      scrollEnabled={false}
+      accessibilityLabel={text}
+      maxFontSizeMultiplier={FONT_SCALE.body}
+      style={[styles.selectable, { color: colors.textPrimary }]}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
+  selectable: { ...ramp.body, padding: 0 },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   rating: { flexGrow: 1 },
   comment: { gap: 6 },

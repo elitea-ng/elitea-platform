@@ -131,4 +131,4 @@ export function CreateToolkitToolTabBar({
   );
 }
 
-const containerSx = { display: 'flex', alignItems: 'center', gap: '0.75rem' };
+const containerSx = { display: 'flex', alignItems: 'center', gap: 1.5 };

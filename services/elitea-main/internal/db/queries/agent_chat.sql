@@ -885,7 +885,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
   )
   -- The version's own internal-tool list, admitted by the SAME rule as the
@@ -924,7 +924,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
   )
   AND COALESCE(
@@ -1496,7 +1496,7 @@ LEFT JOIN LATERAL (
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
           )
     ) AS current_tool
@@ -2003,7 +2003,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
   )
   AND COALESCE(
@@ -2093,7 +2093,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
             )
         )
@@ -3276,7 +3276,7 @@ WITH resolved AS MATERIALIZED (
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
       )
       -- Admitted by the same rule as the conversation's own list: `internal_mcp`
@@ -3312,7 +3312,7 @@ WITH resolved AS MATERIALIZED (
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
       )
       AND COALESCE(
@@ -3652,7 +3652,7 @@ WITH resolved AS MATERIALIZED (
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
       )
       AND COALESCE(
@@ -3742,7 +3742,7 @@ WITH resolved AS MATERIALIZED (
                  -- make the resolver return zero rows and every send answer 422.
                  'ask_user', 'attachments', 'data_analysis', 'image_generation',
                  'internal_mcp', 'lazy_tools_mode', 'planner', 'project_context_builder',
-                 'pyodide', 'skills_builder', 'subagents', 'swarm'
+                 'pyodide', 'skills_builder', 'subagents', 'swarm', 'web_search'
              )
                 )
             )

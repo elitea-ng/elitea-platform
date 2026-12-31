@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, RefreshControl } from 'react-native';
+import { Alert } from 'react-native';
 
 import { useAgents } from '@/api/queries/agents';
 import {
@@ -13,7 +13,7 @@ import {
   useDelegationRefresh,
   type DelegationGrantView,
 } from '@/api/queries/delegation';
-import { useDesign } from '@/design/DesignProvider';
+import { PullRefresh } from '@/components/PullRefresh';
 import { calleeName, DelegationGrantsView } from '@/features/delegation/DelegationGrantsView';
 import { useDelegationAvailable } from '@/features/delegation/useDelegationAvailable';
 import { useShareOut } from '@/security/policy';
@@ -34,7 +34,6 @@ function nameParam(value: unknown): string {
  * and desktop. Online only: nothing here is kept on the device.
  */
 export default function AgentDelegationsScreen() {
-  const { colors } = useDesign();
   const { id, name, callee } = useLocalSearchParams<{ id: string; name?: string; callee?: string }>();
   const focusCalleeId = parseObjectId(callee);
   const applicationId = parseObjectId(id);
@@ -99,7 +98,7 @@ export default function AgentDelegationsScreen() {
 
   const refetch = () => {
     setNote(null);
-    void grants.refetch();
+    return grants.refetch();
   };
 
   if (applicationId === null || projectId === null || !supported || moved) {
@@ -158,7 +157,7 @@ export default function AgentDelegationsScreen() {
         onApprove={onApprove}
         onRevoke={onRevoke}
         onRetry={refetch}
-        refreshControl={<RefreshControl refreshing={grants.isRefetching} onRefresh={refetch} tintColor={colors.accent} />}
+        refreshControl={<PullRefresh refetch={refetch} />}
       />
     </>
   );

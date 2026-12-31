@@ -111,6 +111,7 @@ import type {
   GetWorkspaceHandoffDiffParams,
   GoalCheckResult,
   HandOffChatExecutionSteeringBody,
+  ImportConversationBody,
   InvalidClientVersionError,
   InvalidClientVersionResponse,
   ListAgentTeamsParams,
@@ -2742,7 +2743,7 @@ export const getUpdateConversationInternalToolsUrl = (
  * `ask_user`, `attachments`, `data_analysis`, `image_generation`,
  * `internal_mcp`, `lazy_tools_mode` (deprecated: accepted and ignored),
  * `planner`, `project_context_builder`, `pyodide`, `skills_builder`,
- * `subagents`, `swarm`. A name outside it, a missing or non-array `internal_tools`, or any
+ * `subagents`, `swarm`, `web_search`. A name outside it, a missing or non-array `internal_tools`, or any
  * other key answers 400 and writes nothing. Whether the configured
  * worker runs a tool is a separate question (runtime capabilities).
  *
@@ -4739,6 +4740,283 @@ export function useForkConversation<
     projectId,
     conversationId,
     forkConversationRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type importConversationResponse201 = {
+  data: ConversationSummary;
+  status: 201;
+};
+
+export type importConversationResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type importConversationResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type importConversationResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type importConversationResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type importConversationResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type importConversationResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type importConversationResponseSuccess =
+  importConversationResponse201 & {
+    headers: Headers;
+  };
+export type importConversationResponseError = (
+  | importConversationResponse400
+  | importConversationResponse401
+  | importConversationResponse403
+  | importConversationResponse413
+  | importConversationResponse429
+  | importConversationResponse500
+) & {
+  headers: Headers;
+};
+
+export type importConversationResponse =
+  importConversationResponseSuccess | importConversationResponseError;
+
+export const getImportConversationUrl = (projectId: string) => {
+  return `/elitea_core/conversation_import/prompt_lib/${projectId}`;
+};
+
+/**
+ * Makes a NEW private chat of the caller from a file that the chat export
+ * wrote: the JSON (`format=json`) or the archive with files
+ * (`format=zip`, whose `transcript.json` is read). The body is a
+ * multipart form with one `file` part.
+ *
+ * The file is untrusted. Only the title and, for each message, the role,
+ * the text and the time are read. No id, author, project, permission,
+ * feedback, metadata or tool call of the file reaches the new chat. A
+ * message is closed history: it has no run and nothing in it is executed.
+ * The messages of the person who imports are theirs, and the answers are
+ * the neutral assistant's. The files of an archive are not imported; the
+ * message that carried one keeps a line of text that names it. The chat is
+ * titled `Imported: ` and the title of the file. The rows are written in
+ * one transaction, so a refused or failed import leaves nothing behind.
+ *
+ * Limits: 64 MiB for the body, 16 MiB for the JSON, 10000 messages, 50
+ * named files and 1 MiB of text for each message. A server runs a few
+ * imports at a time and answers 429 with `Retry-After` when they are all
+ * taken. A role other than `user` or `assistant`, a
+ * time that is not RFC 3339 between 2000 and tomorrow, a text that is not
+ * valid UTF-8 or holds a NUL, a `message_count` that does not match the
+ * messages, and an archive without `transcript.json` are refused with
+ * 400 and a code that names the reason. Needs
+ * `models.chat.conversations.create`. The public project takes no import
+ * (403). The audit trail records `conversation.import`.
+ * @summary Import a chat from the file of the chat export
+ */
+export const importConversation = async (
+  projectId: string,
+  importConversationBody: ImportConversationBody,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<importConversationResponse> => {
+  const formData = new FormData();
+  formData.append(`file`, importConversationBody.file);
+
+  return eliteaFetch<importConversationResponse>(
+    getImportConversationUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      body: formData,
+    },
+  );
+};
+
+export const getImportConversationQueryKey = (
+  projectId: string,
+  importConversationBody?: ImportConversationBody,
+) => {
+  return [
+    "POST",
+    `/elitea_core/conversation_import/prompt_lib/${projectId}`,
+    importConversationBody,
+  ] as const;
+};
+
+export const getImportConversationQueryOptions = <
+  TData = Awaited<ReturnType<typeof importConversation>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  importConversationBody: ImportConversationBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importConversation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getImportConversationQueryKey(projectId, importConversationBody);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof importConversation>>
+  > = ({ signal }) =>
+    importConversation(projectId, importConversationBody, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof importConversation>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ImportConversationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof importConversation>>
+>;
+export type ImportConversationQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useImportConversation<
+  TData = Awaited<ReturnType<typeof importConversation>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  importConversationBody: ImportConversationBody,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importConversation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof importConversation>>,
+          TError,
+          Awaited<ReturnType<typeof importConversation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useImportConversation<
+  TData = Awaited<ReturnType<typeof importConversation>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  importConversationBody: ImportConversationBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importConversation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof importConversation>>,
+          TError,
+          Awaited<ReturnType<typeof importConversation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useImportConversation<
+  TData = Awaited<ReturnType<typeof importConversation>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  importConversationBody: ImportConversationBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importConversation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Import a chat from the file of the chat export
+ */
+
+export function useImportConversation<
+  TData = Awaited<ReturnType<typeof importConversation>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  importConversationBody: ImportConversationBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importConversation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getImportConversationQueryOptions(
+    projectId,
+    importConversationBody,
     options,
   );
 
@@ -7096,9 +7374,12 @@ export const getAddConversationParticipantsUrl = (
  *   a chat send to an application participant runs that version, and a
  *   participant without one cannot be targeted by a send.
  * - `toolkit`: `entity_meta.id` and `entity_meta.project_id`, as above.
- *   A conversation that holds a toolkit AND an agent is refused at send
- *   time with 422 (`agent_chat.sql`); a toolkit belongs in a model
- *   (ad-hoc) conversation.
+ *   A conversation may hold a toolkit AND an agent (since #3591): each
+ *   turn of the agent then gets the conversation's toolkits on top of
+ *   the tools of its version, a toolkit the version already holds only
+ *   once. A toolkit that is deleted, of another project, or not a
+ *   toolkit refuses the send with 422 `toolkit_invalid`; that is the
+ *   only refusal for the pair.
  * - `llm`: `entity_meta.model_name`.
  * - `dummy`: no keys.
  *

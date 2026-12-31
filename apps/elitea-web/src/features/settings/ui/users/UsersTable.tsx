@@ -139,7 +139,7 @@ export const UsersTable = memo(function UsersTable({
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
               fontSize: theme.typography.headingSmall.fontSize,
-              color: theme.vars.palette.text.primary,
+              color: theme.vars.palette.role.textMuted,
             }}
           >
             {String(params.value ?? '-')}
@@ -160,7 +160,7 @@ export const UsersTable = memo(function UsersTable({
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
               fontSize: theme.typography.headingSmall.fontSize,
-              color: theme.vars.palette.text.secondary,
+              color: theme.vars.palette.role.text,
             }}
           >
             {String(params.value ?? '-')}
@@ -183,7 +183,7 @@ export const UsersTable = memo(function UsersTable({
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
                 fontSize: theme.typography.headingSmall.fontSize,
-                color: theme.vars.palette.text.secondary,
+                color: theme.vars.palette.role.text,
               }}
             >
               {roles?.join(', ') ?? '-'}
@@ -249,7 +249,7 @@ export const UsersTable = memo(function UsersTable({
         },
       },
     ],
-    [actions, canEdit, users, theme.vars.palette.text.primary, theme.vars.palette.text.secondary, theme.typography.headingSmall.fontSize],
+    [actions, canEdit, users, theme.vars.palette.role.textMuted, theme.vars.palette.role.text, theme.typography.headingSmall.fontSize],
   );
 
   /* ── loading state ────────────────────────────────────────────────── */
@@ -262,13 +262,13 @@ export const UsersTable = memo(function UsersTable({
           height: '100%',
           justifyContent: 'center',
           alignItems: 'center',
-          gap: '0.5rem',
+          gap: 1,
           color: theme.vars.palette.text.disabled,
         }}
       >
         <Typography
           variant="bodyMedium"
-          sx={{ color: theme.vars.palette.text.secondary }}
+          sx={{ color: theme.vars.palette.role.text }}
         >
           {t('shared.ui.settings.users.noUsers', 'No members')}
         </Typography>

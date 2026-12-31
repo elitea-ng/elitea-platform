@@ -125,7 +125,7 @@ func TestImportAndForkRefuseOverBoundPipelineInstructions(t *testing.T) {
 		} {
 			t.Run(r.name+"/"+name, func(t *testing.T) {
 				pool := newImportLinkPool(t)
-				code, body := r.call(t, eliteacore.NewHandler(pool), tc.agentType, tc.instructions)
+				code, body := r.call(t, eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), tc.agentType, tc.instructions)
 				versions := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`)
 				if tc.refused {
 					text, ok := limitRefusalText(t, code, body)

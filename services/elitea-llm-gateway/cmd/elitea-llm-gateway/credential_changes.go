@@ -15,9 +15,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
 )
@@ -36,29 +39,87 @@ type credentialChangeCache interface {
 
 var _ credentialChangeCache = (*account.RemoteResolver)(nil)
 
-// credentialChanges applies the events to one cache.
+// modelListCache is the per-project model list the events also change
+// (issue #4851): a model row or a credential row of any project can change
+// which row a wire name resolves to, in the project itself and, through the
+// public project, in others.
+type modelListCache interface {
+	Flush() int
+}
+
+var _ modelListCache = (*llmproxy.ModelResolver)(nil)
+
+// credentialChanges applies the events to the caches. Either cache can be
+// nil: a gateway with no database has no model list, and one with no
+// credential service has no credential cache.
 type credentialChanges struct {
 	cache  credentialChangeCache
+	models modelListCache
 	logger *slog.Logger
+	// now is the clock of the reconnect throttle; nil is time.Now.
+	now func() time.Time
+
+	mu        sync.Mutex
+	lastFlush time.Time
+}
+
+// reconnectFlushInterval is the shortest time between two reconnect flushes of
+// the model lists. A connection that flaps would otherwise empty the lists at
+// every reconnect and send every request to the database at once. The 60 s
+// list lifetime bounds a missed event anyway.
+const reconnectFlushInterval = 30 * time.Second
+
+// flushModelsOnReconnect flushes the model lists unless one reconnect flush
+// ran within reconnectFlushInterval.
+func (c *credentialChanges) flushModelsOnReconnect() int {
+	if c.models == nil {
+		return 0
+	}
+	now := time.Now
+	if c.now != nil {
+		now = c.now
+	}
+	c.mu.Lock()
+	t := now()
+	if !c.lastFlush.IsZero() && t.Sub(c.lastFlush) < reconnectFlushInterval {
+		c.mu.Unlock()
+		return 0
+	}
+	c.lastFlush = t
+	c.mu.Unlock()
+	return c.models.Flush()
 }
 
 // onChange applies one payload. A payload that does not decode drops
 // nothing; it is counted and logged by class, never by content.
-func (c credentialChanges) onChange(data []byte) {
+func (c *credentialChanges) onChange(data []byte) {
 	change, err := natsconn.DecodeCredentialChange(data)
 	if err != nil {
 		metrics.CredentialChangeEvents.Inc("malformed")
 		c.logger.Warn("credential change event refused; the credential cache TTL applies", "error_class", decodeErrorClass(err))
 		return
 	}
-	c.cache.ApplyCredentialChange(change)
+	if c.cache != nil {
+		c.cache.ApplyCredentialChange(change)
+	}
+	// A vault change decides no model list; a model, a routing rule or a
+	// credential row does. The whole list is dropped, not one project's: a
+	// published model reaches every project, and a refill is one query per
+	// project.
+	if c.models != nil && (change.Models || change.ConfigurationID != "") {
+		c.models.Flush()
+	}
 	metrics.CredentialChangeEvents.Inc("applied")
 }
 
 // flush drops the whole cache: the connection was down, so an event can have
 // been lost.
-func (c credentialChanges) flush() {
-	dropped := c.cache.FlushCredentialCache()
+func (c *credentialChanges) flush() {
+	dropped := 0
+	if c.cache != nil {
+		dropped = c.cache.FlushCredentialCache()
+	}
+	dropped += c.flushModelsOnReconnect()
 	metrics.CredentialChangeEvents.Inc("flushed")
 	c.logger.Info("credential cache flushed: the NATS connection came back and credential change events can have been lost",
 		"dropped", dropped)
@@ -78,7 +139,7 @@ func decodeErrorClass(err error) string {
 // subscribe subscribes on nc and flushes the cache once, because entries
 // cached before the subscription can be stale. It reports whether the
 // subscription is in place.
-func (c credentialChanges) subscribe(nc server.NATSClient) bool {
+func (c *credentialChanges) subscribe(nc server.NATSClient) bool {
 	source, ok := nc.(credentialChangeSource)
 	if !ok {
 		c.logger.Error("credential change events: the NATS client cannot subscribe; only the credential cache TTL applies")
@@ -89,7 +150,10 @@ func (c credentialChanges) subscribe(nc server.NATSClient) bool {
 			"err", err)
 		return false
 	}
-	c.cache.FlushCredentialCache()
+	if c.cache != nil {
+		c.cache.FlushCredentialCache()
+	}
+	c.flushModelsOnReconnect()
 	c.logger.Info("credential change events subscribed: a credential change in elitea-main drops the cached secret",
 		"subject", natsconn.CredentialChangeSubject)
 	return true
@@ -97,7 +161,7 @@ func (c credentialChanges) subscribe(nc server.NATSClient) bool {
 
 // consumer is the natsConsumer the single NATS loop calls until the
 // subscription is in place.
-func (c credentialChanges) consumer(srv natsRedialer) natsConsumer {
+func (c *credentialChanges) consumer(srv natsRedialer) natsConsumer {
 	return func(ctx context.Context) bool {
 		nc, err := srv.RedialNATS(ctx)
 		if err != nil {
@@ -109,13 +173,13 @@ func (c credentialChanges) consumer(srv natsRedialer) natsConsumer {
 
 // startCredentialChanges registers the subscription on the NATS loop hub.
 // Without NATS it logs once that only the TTL applies. It takes the
-// concrete resolver, not credentialChangeCache: a nil *RemoteResolver in the
+// concrete resolvers, not the interfaces: a nil *RemoteResolver in the
 // interface would pass a nil check, and the gateway would subscribe and log
 // "subscribed" with no cache behind it.
 func startCredentialChanges(hub *rateLimitMonitor, srv natsRedialer, resolver *account.RemoteResolver,
-	natsConfigured bool, logger *slog.Logger,
+	models *llmproxy.ModelResolver, natsConfigured bool, logger *slog.Logger,
 ) {
-	if resolver == nil {
+	if resolver == nil && models == nil {
 		return
 	}
 	if !natsConfigured {
@@ -123,5 +187,12 @@ func startCredentialChanges(hub *rateLimitMonitor, srv natsRedialer, resolver *a
 			"applies only when the cached entry expires (GATEWAY_CREDENTIAL_CACHE_TTL)")
 		return
 	}
-	hub.subscribe(credentialChanges{cache: resolver, logger: logger}.consumer(srv))
+	changes := &credentialChanges{logger: logger}
+	if resolver != nil {
+		changes.cache = resolver
+	}
+	if models != nil {
+		changes.models = models
+	}
+	hub.subscribe(changes.consumer(srv))
 }

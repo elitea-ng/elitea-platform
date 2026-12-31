@@ -27,8 +27,15 @@ export const Easing = {
   bezier: () => identityEasing,
 };
 
-export function useSharedValue<T>(initial: T): { value: T } {
-  return { value: initial };
+export function useSharedValue<T>(initial: T): { value: T; get: () => T; set: (next: T) => void } {
+  const shared = {
+    value: initial,
+    get: () => shared.value,
+    set: (next: T) => {
+      shared.value = next;
+    },
+  };
+  return shared;
 }
 
 export function useAnimatedStyle<T>(factory: Factory<T>): T {

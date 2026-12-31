@@ -100,6 +100,9 @@ type Handler struct {
 	memoryUsers        MemoryUserJournal
 	pool               *pgxpool.Pool
 	permissionResolver auth.PermissionResolver
+	// forkHolds and forkChecksToolkits: see WithForkCreatePermissions.
+	forkHolds          func(r *http.Request, permission string) (bool, error)
+	forkChecksToolkits bool
 	// chainLinkKeys verify the re-anchor links of the audit chain
 	// (audit_chain.go); nil holds none.
 	chainLinkKeys chainlink.KeySource
@@ -341,6 +344,19 @@ func WithMaintenanceState(state func(context.Context) (platformconfig.Maintenanc
 func WithChainLinkKeys(keys chainlink.KeySource) Option {
 	return func(handler *Handler) {
 		handler.chainLinkKeys = keys
+	}
+}
+
+// WithForkCreatePermissions gives Fork the answer to "does the caller hold this
+// permission in the project of the route". Fork asks it for skills.create and
+// tools.create when the body carries skills or toolkits (#4975). checkToolkits
+// is false when FEATURE_FLAG_TOOLKIT_PROJECT_ACCESS turns the toolkit
+// permissions off, as it does for the toolkit routes. Without this option a
+// fork that carries skills or toolkits is refused.
+func WithForkCreatePermissions(holds func(r *http.Request, permission string) (bool, error), checkToolkits bool) Option {
+	return func(handler *Handler) {
+		handler.forkHolds = holds
+		handler.forkChecksToolkits = checkToolkits
 	}
 }
 
@@ -4392,7 +4408,10 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the request body must carry an applications array"})
 		return
 	}
-	if len(apps) == 0 {
+	// A fork of one skill or one toolkit has no agent: its `applications` array
+	// is empty and its `skills` or `toolkits` array holds the one entry. That
+	// body asks for something, so it goes on to the gates and the loops below.
+	if skillsToWrite, toolkitsToWrite := forkWrites(body); len(apps) == 0 && !skillsToWrite && !toolkitsToWrite {
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"result": importChannels[any](nil, nil, nil),
 			"errors": importChannels[any](nil, nil, nil),
@@ -4406,6 +4425,12 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forkProject, _ := objectids.Param[objectids.ProjectID](projectID)
+
+	// Before the first write: the skills and toolkits of this body need their
+	// own create permissions, read from the body decoded above (#4975).
+	if h.refuseForkWithoutCreate(w, r, body) {
+		return
+	}
 
 	resultAgents := make([]map[string]any, 0)
 	errorAgents := make([]any, 0)
@@ -4494,6 +4519,13 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		if skillName == "" {
 			skillName = fmt.Sprintf("skills entry %d", skillPosition)
 		}
+		if len(apps) == 0 && forkSkillIsFromProject(skill, projectID) {
+			errorSkills = append(errorSkills, map[string]any{
+				"index": skillErrorIndex, "name": skillName,
+				"msg": "Fork function has been failed: " + forkStandaloneSkillRefusal,
+			})
+			continue
+		}
 		if destinationOwnerErr != nil {
 			errorSkills = append(errorSkills, map[string]any{
 				"index": skillErrorIndex, "name": skillName,
@@ -4574,12 +4606,9 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		toolkitName, _ := toolkit["name"].(string)
-		toolkitType, _ := toolkit["type"].(string)
-		if toolkitType == "" {
-			toolkitType = "custom"
-		}
+		toolkitType := forkToolkitType(toolkit)
 		importUUID, _ := toolkit["import_uuid"].(string)
-		if toolkitType == "application" {
+		if toolkitType == forkSubAgentToolkitType {
 			// Not an error: the reference travels with the agent instead.
 			if importUUID != "" {
 				subAgentToolkitUUIDs[importUUID] = true

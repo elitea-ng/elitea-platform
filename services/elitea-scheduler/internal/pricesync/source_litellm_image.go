@@ -1,8 +1,6 @@
 package pricesync
 
 import (
-	"encoding/json"
-	"fmt"
 	"log/slog"
 	"math"
 	"regexp"
@@ -195,10 +193,15 @@ func imageRowProblem(model, size, quality string, perImage, perPixel *float64) s
 // image RawModelPrices, in a fixed order. Split from parseLiteLLM because the
 // two feed different tables.
 func parseLiteLLMImagePrices(body []byte) ([]RawModelPrice, error) {
-	var raw map[string]litellmEntry
-	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("litellm: decode: %w", err)
+	raw, err := decodeLiteLLM(body)
+	if err != nil {
+		return nil, err
 	}
+	return imagesFromSheet(raw), nil
+}
+
+// imagesFromSheet turns a decoded sheet into image RawModelPrices.
+func imagesFromSheet(raw map[string]litellmEntry) []RawModelPrice {
 	names := make([]string, 0, len(raw))
 	for name := range raw {
 		names = append(names, name)
@@ -235,5 +238,5 @@ func parseLiteLLMImagePrices(body []byte) ([]RawModelPrice, error) {
 			},
 		})
 	}
-	return out, nil
+	return out
 }

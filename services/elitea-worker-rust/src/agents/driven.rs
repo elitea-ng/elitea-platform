@@ -141,6 +141,20 @@ impl<T: Send + 'static> Future for DrivenTask<T> {
                         // ADR-0058 E6.9: and the tool call a refusal is noted on.
                         let work: BoxedWork<T> =
                             Box::pin(elitea_agent_runtime::tool_notice::carry(work));
+                        // Wave C: carry enclosing fan-out runner identity and
+                        // active child permit slot so nested runners behind
+                        // `tokio::spawn` hand off parked keys and avoid
+                        // 64-permit starvation deadlocks.
+                        let work: BoxedWork<T> = Box::pin(
+                            elitea_agent_runtime::graph::fanout::runner::carry_parent_hub_runner(
+                                work,
+                            ),
+                        );
+                        let work: BoxedWork<T> = Box::pin(
+                            elitea_agent_runtime::graph::fanout::admission::carry_active_child_permit(
+                                work,
+                            ),
+                        );
                         // ADR-0058 E8.21: and the run's trace anchor, so a
                         // span opened on the task stays in the run's trace.
                         let work = anchored(self.anchor.take(), work);

@@ -35,6 +35,12 @@ struct FakeState {
     renew_requests: Mutex<Vec<RenewLeaseRequestV1>>,
     clock_after_observe: Mutex<Option<(Arc<AtomicI64>, i64)>>,
     stall_renew: AtomicBool,
+    /// When each renewal call arrived (the paused clock of a test).
+    renew_times: Mutex<Vec<tokio::time::Instant>>,
+    /// The next renewals that fail as an unavailable Main.
+    renew_failures: AtomicUsize,
+    /// The next desired-state observations that fail as an unavailable Main.
+    observe_failures: AtomicUsize,
     /// An older Main replica: its strict codec refuses a renewal naming the
     /// egress proxy token's expiry (field 16) as an unknown field.
     refuse_renewal_field_16: AtomicBool,
@@ -72,6 +78,9 @@ impl Default for FakeState {
             renew_requests: Mutex::new(Vec::new()),
             clock_after_observe: Mutex::new(None),
             stall_renew: AtomicBool::new(false),
+            renew_times: Mutex::new(Vec::new()),
+            renew_failures: AtomicUsize::new(0),
+            observe_failures: AtomicUsize::new(0),
             refuse_renewal_field_16: AtomicBool::new(false),
             renew_started: Notify::new(),
             renew_active: AtomicBool::new(false),
@@ -189,6 +198,11 @@ impl ControlRpc for FakeRpc {
         request: Request<RenewLeaseRequestV1>,
     ) -> Result<Response<RenewLeaseResponseV1>, Status> {
         self.0.calls.lock().expect("calls").push("renew");
+        self.0
+            .renew_times
+            .lock()
+            .expect("renew times")
+            .push(tokio::time::Instant::now());
         let request = request.into_inner();
         let names_field_16 = request.egress_proxy_expires_at_unix_millis != 0;
         self.0
@@ -201,6 +215,9 @@ impl ControlRpc for FakeRpc {
             return Err(Status::internal(
                 "grpc: error unmarshalling request: strict protobuf contract violation: unknown field 16 in elitea.runtime.v1.RenewLeaseRequestV1",
             ));
+        }
+        if fails_once(&self.0.renew_failures) {
+            return Err(Status::unavailable("Main restarts"));
         }
         if self.0.stall_renew.load(Ordering::SeqCst) {
             self.0.renew_active.store(true, Ordering::SeqCst);
@@ -216,6 +233,9 @@ impl ControlRpc for FakeRpc {
         _request: Request<ObserveDesiredStateRequestV1>,
     ) -> Result<Response<ObserveDesiredStateResponseV1>, Status> {
         self.0.calls.lock().expect("calls").push("observe");
+        if fails_once(&self.0.observe_failures) {
+            return Err(Status::unavailable("Main restarts"));
+        }
         if let Some((clock, value)) = self
             .0
             .clock_after_observe
@@ -238,12 +258,28 @@ impl ControlRpc for FakeRpc {
     }
 }
 
+/// Take one planned failure, if any is left.
+fn fails_once(planned: &AtomicUsize) -> bool {
+    planned
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+            left.checked_sub(1)
+        })
+        .is_ok()
+}
+
 fn client(state: Arc<FakeState>) -> Arc<AgentControlClient<FakeRpc>> {
+    client_with_deadline(state, Duration::from_secs(1))
+}
+
+fn client_with_deadline(
+    state: Arc<FakeState>,
+    deadline: Duration,
+) -> Arc<AgentControlClient<FakeRpc>> {
     Arc::new(
         AgentControlClient::new(
             FakeRpc(state),
             ControlGrpcConfig {
-                deadline: Duration::from_secs(1),
+                deadline,
                 workload_session_id: "session-1".to_owned(),
                 producer_id: "producer-1".to_owned(),
             },
@@ -1493,4 +1529,152 @@ async fn lease_renewal_falls_back_for_an_older_main_replica() {
         Some(NOW + 30_000)
     );
     monitor.close().await.expect("close");
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_short_hiccup_of_main_is_waited_out_inside_one_poll() {
+    let state = Arc::new(FakeState::default());
+    state.renew_failures.store(2, Ordering::SeqCst);
+    state.observe_failures.store(1, Ordering::SeqCst);
+    let monitor = ClaimLeaseMonitor::start(
+        client(Arc::clone(&state)),
+        test_lease_starting_execution(NOW + 60_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+
+    monitor
+        .check_now()
+        .await
+        .expect("the poll survives the hiccup");
+    assert_eq!(
+        *state.calls.lock().expect("calls"),
+        ["renew", "renew", "renew", "observe", "observe"]
+    );
+    monitor.close().await.expect("the lease was never lost");
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_hiccup_is_not_waited_out_past_the_state_write_margin() {
+    let state = Arc::new(FakeState::default());
+    state.renew_failures.store(1, Ordering::SeqCst);
+    // Five seconds left on a ten second margin: there is no time to wait.
+    let monitor = ClaimLeaseMonitor::start(
+        client(Arc::clone(&state)),
+        test_lease_starting_execution(NOW + 5_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+
+    let error = monitor.check_now().await.expect_err("no time left to wait");
+    assert_eq!(error.code(), ClaimLeaseErrorCode::Control);
+    assert_eq!(*state.calls.lock().expect("calls"), ["renew"]);
+    assert!(matches!(
+        monitor.close().await,
+        Err(ClaimLeaseError::Control(_))
+    ));
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn the_waits_between_tries_double_up_to_the_cap() {
+    use super::agent_lease::FIXED_JITTER;
+    // The top of the jitter range, so each wait is its cap.
+    FIXED_JITTER.set(Some(1023));
+    let state = Arc::new(FakeState::default());
+    state.renew_failures.store(6, Ordering::SeqCst);
+    let monitor = ClaimLeaseMonitor::start(
+        client(Arc::clone(&state)),
+        test_lease_starting_execution(NOW + 60_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+
+    monitor
+        .check_now()
+        .await
+        .expect("the seventh try is answered");
+    FIXED_JITTER.set(None);
+    // The tries of this poll: six failures and the answer. (The periodic tick
+    // that fell due meanwhile polls once more at once; it is not one of them.)
+    let times: Vec<_> = state
+        .renew_times
+        .lock()
+        .expect("renew times")
+        .iter()
+        .copied()
+        .take(7)
+        .collect();
+    let gaps: Vec<Duration> = times.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    assert_eq!(
+        gaps,
+        [200, 400, 800, 1_600, 3_200, 5_000].map(Duration::from_millis)
+    );
+    monitor.close().await.expect("close");
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn a_call_that_hangs_is_cut_at_the_end_of_the_lease_less_the_margin() {
+    let state = Arc::new(FakeState::default());
+    state.stall_renew.store(true, Ordering::SeqCst);
+    // The control deadline (the longest allowed, 5 min) is longer than the lease: only the lease bounds
+    // the call. The wall clock follows the paused clock.
+    let started = tokio::time::Instant::now();
+    let clock = Arc::new(move || NOW + i64::try_from(started.elapsed().as_millis()).unwrap_or(0));
+    let monitor = ClaimLeaseMonitor::start(
+        client_with_deadline(Arc::clone(&state), Duration::from_mins(5)),
+        test_lease_starting_execution(NOW + 60_000),
+        clock,
+        config(Duration::from_secs(10)),
+    );
+
+    let error = monitor.check_now().await.expect_err("the call hangs");
+    assert_eq!(error.code(), ClaimLeaseErrorCode::Control);
+    // 60 s of lease less the 10 s margin; the poll then ends, it is not tried
+    // again with no time left.
+    assert_eq!(started.elapsed(), Duration::from_secs(50));
+    assert_eq!(*state.calls.lock().expect("calls"), ["renew"]);
+}
+
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn the_read_of_the_desired_state_is_judged_by_the_renewed_expiry() {
+    let state = Arc::new(FakeState::default());
+    // The lease held before the poll has 5 s left (less than the margin); the
+    // renewal grants 60 s. The read that follows may therefore be tried again.
+    state.observe_failures.store(1, Ordering::SeqCst);
+    let monitor = ClaimLeaseMonitor::start(
+        client(Arc::clone(&state)),
+        test_lease_starting_execution(NOW + 5_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+
+    monitor.check_now().await.expect("the read is tried again");
+    assert_eq!(
+        *state.calls.lock().expect("calls"),
+        ["renew", "observe", "observe"]
+    );
+    monitor.close().await.expect("close");
+}
+
+#[test]
+fn the_backoff_doubles_from_200_ms_to_a_5_s_cap_with_full_jitter() {
+    use super::agent_lease::transient_backoff;
+    let top = |attempt| transient_backoff(attempt, 1023);
+    assert_eq!(top(0), Duration::from_millis(200));
+    assert_eq!(top(1), Duration::from_millis(400));
+    assert_eq!(top(2), Duration::from_millis(800));
+    assert_eq!(top(4), Duration::from_millis(3_200));
+    assert_eq!(top(5), Duration::from_secs(5));
+    assert_eq!(top(u32::MAX), Duration::from_secs(5));
+    for attempt in 0..8 {
+        for sample in [0_u64, 1, 511, 512, 1023, 1024, u64::MAX] {
+            let wait = transient_backoff(attempt, sample);
+            assert!(wait >= Duration::from_millis(1), "never zero");
+            assert!(wait <= top(attempt), "never above the cap");
+        }
+        assert!(
+            transient_backoff(attempt, 0) < top(attempt),
+            "the jitter spreads"
+        );
+    }
 }

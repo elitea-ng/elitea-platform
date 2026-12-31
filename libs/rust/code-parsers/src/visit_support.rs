@@ -71,6 +71,13 @@ pub(crate) fn byte_len(node: Node<'_>) -> usize {
     node.byte_range().len()
 }
 
+#[allow(clippy::disallowed_methods)]
+#[inline]
+pub(crate) fn byte_bounds(node: Node<'_>) -> (usize, usize) {
+    let range = node.byte_range();
+    (range.start, range.end)
+}
+
 pub(crate) fn is_clean_member_key(s: &str) -> bool {
     let bytes = AsRef::<[u8]>::as_ref(s);
     if bytes.is_empty() {

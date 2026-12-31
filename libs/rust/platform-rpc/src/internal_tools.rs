@@ -570,6 +570,7 @@ impl InternalToolClient {
             launch_digest_sha256: resp.launch_digest_sha256,
             definition_sha256: resp.definition_sha256,
             admitted_depth: resp.admitted_depth,
+            durable_thread_supported: resp.durable_thread_supported,
         })
     }
 
@@ -764,6 +765,7 @@ pub struct AdmitDelegatedLaunchResponse {
     pub launch_digest_sha256: String,
     pub definition_sha256: String,
     pub admitted_depth: u32,
+    pub durable_thread_supported: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

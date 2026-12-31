@@ -1,5 +1,6 @@
 import { isStringLiteral, propertyKeyName } from '../lib/ast.mjs';
 import { REM_PX, nearestSteps, onScale, scaleFor, toUnits } from '../lib/spacing-scale.mjs';
+import { withStyleContext } from '../lib/style-context.mjs';
 
 /**
  * R-T9 (spec §4.4, amended by ADR-0062): spacing uses `theme.spacing(n)` or
@@ -19,10 +20,8 @@ import { REM_PX, nearestSteps, onScale, scaleFor, toUnits } from '../lib/spacing
  *   [spacing-off-scale] numbers MUI multiplies (`sx`, a JSX spacing prop,
  *                       `theme.spacing()` in a spacing value) that are not on
  *                       the brand scale (`unit` set).
- * An object is an `sx` value when it is typed as one (SX_TYPES) or when its
- * name is `sx` or ends in `Sx` (`const rowSx = {…}`, `<Card headerSx={…}>`,
- * `{ paperSx: {…} }`): the code names untyped sx objects so. A number in an
- * object with neither is not counted; rem and px strings are counted in any
+ * lib/style-context.mjs says which object is an `sx` value. A number in an
+ * object of unknown use is not counted; rem and px strings are counted in any
  * object.
  * Options: `{ "units": ["px", "rem"], "unit": 8 }`, and `extraSteps` for a
  * folder whose scale has more steps than the brand's (the desktop shell,
@@ -55,40 +54,8 @@ const JSX_SPACING_PROPS = new Set([...RATCHET_KEYS, 'spacing', 'rowSpacing', 'co
 const LENGTH_RE = /(?:^|[\s(,+*/])(-?(?:\d+\.?\d*|\.\d+))(rem|px)\b/g;
 const TEMPLATE_SPACING_RE =
   /(?:^|[;{\s])(?:margin|padding|gap|row-gap|column-gap)[a-z-]*\s*:([^;{}]*)/gi;
-/** Type names that mark an object as an `sx` value. */
-const SX_TYPES = new Set(['SxProps', 'SystemStyleObject', 'SxProp']);
-/** Names that mark an untyped object, prop or key as an `sx` value: `sx`, `rowSx`. */
-const SX_NAME_RE = /^sx$|Sx$/;
 
 const fmt = (n) => String(n);
-
-/** True when a TS type subtree names one of SX_TYPES anywhere. */
-function namesSxType(node) {
-  if (!node || typeof node !== 'object') return false;
-  if (node.type === 'TSTypeReference') {
-    const name = node.typeName?.type === 'TSQualifiedName' ? node.typeName.right?.name : node.typeName?.name;
-    if (SX_TYPES.has(name)) return true;
-  }
-  for (const key of Object.keys(node)) {
-    if (key === 'parent' || key === 'loc' || key === 'range') continue;
-    const child = node[key];
-    if (Array.isArray(child)) {
-      if (child.some(namesSxType)) return true;
-    } else if (child && typeof child === 'object' && typeof child.type === 'string' && namesSxType(child)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** `styled`, `styled.div`, `styled(X)` — the callee of a styled() style call. */
-function isStyledCallee(callee) {
-  if (!callee) return false;
-  if (callee.type === 'Identifier') return callee.name === 'styled';
-  if (callee.type === 'MemberExpression') return callee.object?.type === 'Identifier' && callee.object.name === 'styled';
-  if (callee.type === 'CallExpression') return isStyledCallee(callee.callee);
-  return false;
-}
 
 /** `x.spacing(...)` — theme.spacing or a callback's `t.spacing`. */
 function isSpacingCall(node) {
@@ -113,14 +80,6 @@ function ratchetVisitors(context, options) {
   const scale = unit ? [...scaleFor(unit), ...(options.extraSteps ?? [])] : null;
   /** Local names imported from a package that is not MUI (`@xyflow/react`'s `Background`). */
   const thirdParty = new Set();
-  /** Stack of style contexts: 'sx' (MUI multiplies a number), 'px' (a number is px). */
-  const stack = [];
-  const ctx = () => stack[stack.length - 1]?.kind ?? null;
-  const push = (node, kind) => stack.push({ node, kind });
-  const pop = (node) => {
-    if (stack.length && stack[stack.length - 1].node === node) stack.pop();
-  };
-
   /** The fix for a value of `units_` steps, in the words of its context: only `sx` takes a bare number. */
   const stepAdvice = (units_, kind) => {
     const n = fmt(units_);
@@ -223,7 +182,7 @@ function ratchetVisitors(context, options) {
     }
   }
 
-  return {
+  return withStyleContext((ctx) => ({
     ImportDeclaration(node) {
       const source = node.source?.value;
       if (typeof source !== 'string' || source.startsWith('.') || source.startsWith('@/') || source.startsWith('@mui/')) return;
@@ -231,8 +190,6 @@ function ratchetVisitors(context, options) {
     },
     JSXAttribute(node) {
       const name = node.name?.type === 'JSXIdentifier' ? node.name.name : null;
-      if (name && SX_NAME_RE.test(name)) push(node, 'sx');
-      else if (name === 'style') push(node, 'px');
       if (!name || !JSX_SPACING_PROPS.has(name)) return;
       const element = node.parent;
       const root = element?.type === 'JSXOpeningElement' ? jsxRootName(element.name) : null;
@@ -240,39 +197,11 @@ function ratchetVisitors(context, options) {
       const value = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value;
       analyze(value, name, 'sx');
     },
-    'JSXAttribute:exit': pop,
     Property(node) {
       const key = propertyKeyName(node);
-      if (key && SX_NAME_RE.test(key)) push(node, 'sx');
       if (!key || !RATCHET_KEYS.has(key)) return;
       analyze(node.value, key, ctx());
     },
-    'Property:exit': pop,
-    VariableDeclarator(node) {
-      const named = node.id?.type === 'Identifier' && SX_NAME_RE.test(node.id.name);
-      if (named || namesSxType(node.id?.typeAnnotation)) push(node, 'sx');
-    },
-    'VariableDeclarator:exit': pop,
-    TSSatisfiesExpression(node) {
-      if (namesSxType(node.typeAnnotation)) push(node, 'sx');
-    },
-    'TSSatisfiesExpression:exit': pop,
-    TSAsExpression(node) {
-      if (namesSxType(node.typeAnnotation)) push(node, 'sx');
-    },
-    'TSAsExpression:exit': pop,
-    ArrowFunctionExpression(node) {
-      if (namesSxType(node.returnType)) push(node, 'sx');
-    },
-    'ArrowFunctionExpression:exit': pop,
-    FunctionDeclaration(node) {
-      if (namesSxType(node.returnType)) push(node, 'sx');
-    },
-    'FunctionDeclaration:exit': pop,
-    CallExpression(node) {
-      if (isStyledCallee(node.callee)) push(node, 'px');
-    },
-    'CallExpression:exit': pop,
     TemplateElement(node) {
       const raw = node.value && (node.value.cooked ?? node.value.raw);
       if (typeof raw !== 'string') return;
@@ -280,7 +209,7 @@ function ratchetVisitors(context, options) {
         scanString(node, 'css template', declaration[1], 'template');
       }
     },
-  };
+  }));
 }
 
 export const rawPxSpacing = {

@@ -121,6 +121,17 @@ impl ParallelCheckpointAppender for PipelineGraphReceiptAuthority {
         // The store compares the expected parent identity under its writer lock.
         self.inner.append_after_head(expected, &candidate).await
     }
+
+    async fn settle_stopped_occurrence(
+        &self,
+        parent_thread_id: &str,
+        origin: &crate::agents::graph::ParallelChildOrigin,
+        child_threads: &[String],
+    ) -> Result<(), GraphError> {
+        self.inner
+            .settle_stopped_occurrence(parent_thread_id, origin, child_threads)
+            .await
+    }
 }
 
 fn retain_atomic_receipts(

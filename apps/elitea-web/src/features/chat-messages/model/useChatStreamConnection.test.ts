@@ -36,11 +36,16 @@ function handlers(): {
   readonly onNodeEvent: (frame: ExecutionEventData) => void;
   readonly onFailed: (frame: ExecutionEventData) => void;
   readonly onConnectionInterrupted: (reason: string) => void;
+  readonly restored: { count: number };
+  readonly onConnectionRestored: () => void;
 } {
   const nodeEvents: ExecutionEventData[] = [];
   const failures: ExecutionEventData[] = [];
   const lost: string[] = [];
+  const restored = { count: 0 };
   return {
+    restored,
+    onConnectionRestored: () => { restored.count += 1; },
     nodeEvents,
     failures,
     lost,
@@ -59,9 +64,13 @@ beforeEach(() => {
   };
   resetConfigForTests();
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  // The waits are full jitters (ADR-0076); the tests that count milliseconds
+  // draw the top of every range, and the jitter tests below set their own draw.
+  vi.spyOn(Math, "random").mockReturnValue(0.999_999_999);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   registry.restore();
   delete globals["elitea_ui_config"];
@@ -258,5 +267,105 @@ describe("useChatStreamConnection", () => {
     const reopened = registry.getOpen()[0]?.url ?? "";
     expect(reopened).toContain("/executions/00000007-0000-4000-8001-000000000000/exec-2/events");
     expect(reopened).not.toContain("cursor");
+  });
+
+  it("waits a full jitter, not a fixed step: the same drop reopens at different moments", () => {
+    for (const [draw, firstWait] of [[0, 0], [0.5, 500], [0.999_999_999, 1_000]] as const) {
+      vi.spyOn(Math, "random").mockReturnValue(draw);
+      const spies = handlers();
+      const { result, unmount } = renderHook(() => useChatStreamConnection(spies));
+      act(() => { result.current.open(EVENTS_URL); });
+      const before = registry.getSources().length;
+      act(() => { registry.fail(); });
+      if (firstWait > 0) {
+        act(() => { vi.advanceTimersByTime(firstWait - 1); });
+        expect(registry.getSources()).toHaveLength(before);
+      }
+      act(() => { vi.advanceTimersByTime(firstWait === 0 ? 0 : 1); });
+      expect(registry.getSources()).toHaveLength(before + 1);
+      unmount();
+    }
+  });
+
+  it("jitters the loop after the short ladder too (up to 30 s, not exactly 30 s)", () => {
+    const spies = handlers();
+    const { result } = renderHook(() => useChatStreamConnection(spies));
+    act(() => { result.current.open(EVENTS_URL); });
+    for (const delay of [1_000, 2_000, 4_000, 8_000]) {
+      act(() => { registry.fail(); });
+      act(() => { vi.advanceTimersByTime(delay); });
+    }
+    const before = registry.getSources().length;
+    vi.spyOn(Math, "random").mockReturnValue(0.25);
+    act(() => { registry.fail(); });
+    act(() => { vi.advanceTimersByTime(7_499); });
+    expect(registry.getSources()).toHaveLength(before);
+    act(() => { vi.advanceTimersByTime(2); });
+    expect(registry.getSources()).toHaveLength(before + 1);
+  });
+
+  it("retryNow reopens a lost stream at once, from the last cursor, and the restored callback fires when it works again", () => {
+    const spies = handlers();
+    const { result } = renderHook(() => useChatStreamConnection(spies));
+    act(() => { result.current.open(EVENTS_URL); });
+    act(() => { registry.emit("execution.node_event", JSON.stringify({ type: "x" }), "12"); });
+    for (const delay of [1_000, 2_000, 4_000, 8_000]) {
+      act(() => { registry.fail(); });
+      act(() => { vi.advanceTimersByTime(delay); });
+    }
+    act(() => { registry.fail(); });
+    expect(spies.lost).toEqual([CONNECTION_LOST]);
+    expect(registry.getOpen()).toHaveLength(0);
+    act(() => { result.current.retryNow(); });
+    expect(registry.getOpen()).toHaveLength(1);
+    expect(registry.getOpen()[0]?.url).toContain(`${EVENTS_URL}?cursor=12`);
+    expect(spies.restored.count).toBe(0);
+    act(() => { registry.emit("execution.node_event", JSON.stringify({ type: "y" }), "13"); });
+    expect(spies.restored.count).toBe(1);
+    // A pending long wait was cancelled: no second reopen follows.
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(registry.getOpen()).toHaveLength(1);
+  });
+
+  it("retryNow does nothing while a stream is open or after close", () => {
+    const spies = handlers();
+    const { result } = renderHook(() => useChatStreamConnection(spies));
+    act(() => { result.current.open(EVENTS_URL); });
+    const before = registry.getSources().length;
+    act(() => { result.current.retryNow(); });
+    expect(registry.getSources()).toHaveLength(before);
+    act(() => { result.current.close(); });
+    act(() => { result.current.retryNow(); });
+    expect(registry.getSources()).toHaveLength(before);
+  });
+
+  it("an outage ends with the run it was about: Stop (close) and the next send (open) both clear it", () => {
+    const spies = handlers();
+    const { result } = renderHook(() => useChatStreamConnection(spies));
+    const outage = (): void => {
+      act(() => { result.current.open(EVENTS_URL); });
+      for (const delay of [1_000, 2_000, 4_000, 8_000]) {
+        act(() => { registry.fail(); });
+        act(() => { vi.advanceTimersByTime(delay); });
+      }
+      act(() => { registry.fail(); });
+    };
+    outage();
+    expect(spies.lost).toHaveLength(1);
+    expect(spies.restored.count).toBe(0);
+    act(() => { result.current.close(); });
+    expect(spies.restored.count).toBe(1);
+    // A healthy run after it reports nothing lost.
+    act(() => { result.current.open(EVENTS_URL); });
+    expect(spies.restored.count).toBe(1);
+
+    outage();
+    expect(spies.lost).toHaveLength(2);
+    // The next send opens a new run without a close in between.
+    act(() => { result.current.open(EVENTS_URL); });
+    expect(spies.restored.count).toBe(2);
+    // Closing with nothing reported says nothing.
+    act(() => { result.current.close(); });
+    expect(spies.restored.count).toBe(2);
   });
 });

@@ -150,7 +150,8 @@ func TestStaticModelRowsIter_NextAndScan(t *testing.T) {
 	var title string
 	var data []byte
 	var shared bool
-	if err := it.Scan(&title, &data, &shared); err != nil {
+	var rowID string
+	if err := it.Scan(&title, &data, &shared, &rowID); err != nil {
 		t.Fatalf("Scan error: %v", err)
 	}
 	if title != "m1" {
@@ -164,7 +165,7 @@ func TestStaticModelRowsIter_NextAndScan(t *testing.T) {
 	if !it.Next() {
 		t.Fatal("Next() should return true for second row")
 	}
-	if err := it.Scan(&title, &data, &shared); err != nil {
+	if err := it.Scan(&title, &data, &shared, &rowID); err != nil {
 		t.Fatalf("Scan error: %v", err)
 	}
 	if title != "m2" {
@@ -197,7 +198,8 @@ func TestStaticModelQuerier_Query(t *testing.T) {
 		var title string
 		var data []byte
 		var shared bool
-		if scanErr := rows.Scan(&title, &data, &shared); scanErr != nil {
+		var rowID string
+		if scanErr := rows.Scan(&title, &data, &shared, &rowID); scanErr != nil {
 			t.Fatalf("Scan error: %v", scanErr)
 		}
 	}

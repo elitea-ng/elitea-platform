@@ -400,6 +400,12 @@ func (f FakeOpener) Open(context.Context, upgrade.Env) error {
 	return nil
 }
 
+// Start is the start step of one wave. The fake brings up nothing: the world's
+// replica counts change only at Open.
+func (f FakeOpener) Start(_ context.Context, _ upgrade.Env, wave int) error {
+	return f.W.call(fmt.Sprintf("Opener.Start.%d", wave))
+}
+
 func (f FakeOpener) Health(context.Context, upgrade.Env) error { return f.W.call("Opener.Health") }
 
 // FakeSurveyor answers a small deployment.

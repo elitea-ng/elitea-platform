@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { renderWithTheme } from '../lib/testTheme';
@@ -31,7 +31,7 @@ describe('StatusChip', () => {
     expect(container.querySelector('[aria-hidden="true"][data-tone]')).toBeNull();
   });
 
-  it('chip: an outlined pill with the word', () => {
+  it('chip: the word on a soft fill of its tone, with no dot and no outline', () => {
     renderWithTheme(
       <StatusChip
         tone="danger"
@@ -44,8 +44,67 @@ describe('StatusChip', () => {
     expect(chip).toHaveTextContent('Failed');
     expect(chip).toHaveAttribute('data-tone', 'danger');
     expect(chip).toHaveAttribute('data-variant', 'chip');
-    // The fill is a role (the colour of the legacy `background.eliteaDefault`), not a legacy id.
-    expect(getComputedStyle(chip).background).toContain('--el-palette-role-bg');
+    expect(chip.querySelector('[aria-hidden="true"]')).toBeNull();
+    const rules = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && Array.from(chip.classList).some((name) => rule.selectorText === `.${name}`))
+      .map((rule) => rule.cssText)
+      .join(' ');
+    expect(rules).toContain('--el-palette-role-danger');
+    expect(rules).not.toContain('border:');
+    // The word that a chosen row takes (`lib/rowFill`).
+    expect(rules).toMatch(/--status-ink-chosen: *color-mix\(in srgb, *var\(--el-palette-role-danger\) 60%/);
+    expect(rules).toContain('--el-shape-radiusSm');
+  });
+
+  it('chip: keeps the icon the caller gives', () => {
+    renderWithTheme(
+      <StatusChip
+        tone="danger"
+        label="Failed"
+        variant="chip"
+        icon={<svg data-testid="icon" />}
+      />,
+    );
+    expect(screen.getByTestId('icon')).toBeInTheDocument();
+  });
+
+  it('chip: an icon that a condition leaves out adds no dot', () => {
+    renderWithTheme(<StatusChip tone="danger" label="Failed" variant="chip" icon={null} data-testid="s" />);
+    expect(screen.getByTestId('s').querySelector('[aria-hidden="true"]')).toBeNull();
+    // Without a tooltip a status is no tab stop.
+    expect(screen.getByTestId('s')).not.toHaveAttribute('tabindex');
+  });
+
+  it('tooltip: describes the status and does not replace its word', async () => {
+    renderWithTheme(
+      <StatusChip
+        tone="warning"
+        label="Pending"
+        variant="chip"
+        tooltip="Waits for an owner"
+        data-testid="s"
+      />,
+    );
+    const chip = screen.getByTestId('s');
+    expect(chip).not.toHaveAttribute('aria-label');
+    expect(chip).toHaveAttribute('tabindex', '0');
+    fireEvent.mouseOver(chip);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Waits for an owner');
+    expect(chip).toHaveTextContent('Pending');
+  });
+
+  it('an empty tooltip adds no tab stop', () => {
+    renderWithTheme(
+      <StatusChip
+        tone="warning"
+        label="Pending"
+        variant="chip"
+        tooltip=""
+        data-testid="s"
+      />,
+    );
+    expect(screen.getByTestId('s')).not.toHaveAttribute('tabindex');
   });
 
   it('text: no outline', () => {

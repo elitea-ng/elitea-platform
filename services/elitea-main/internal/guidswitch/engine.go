@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 )
 
 // ErrNotConfirmed refuses a run that was not started with the confirmation.
@@ -63,6 +65,8 @@ type Options struct {
 	Confirm bool
 	// Parallel is the number of units that run at once. 0 means 8.
 	Parallel int
+	// ProgressEvery is how often a step logs "done of total". 0 means one minute.
+	ProgressEvery time.Duration
 	// LockWait is how long to wait for the advisory lock. 0 means 15 s.
 	LockWait time.Duration
 	// Preflight runs before the first change, after the list was checked. It does
@@ -282,13 +286,13 @@ var ErrDeferred = errors.New("guidswitch: the list has columns that this command
 var ErrBlocked = errors.New("blocked")
 
 // orderSteps puts the plug-ins around the built-in steps: Before steps run
-// after the map and before drop, After steps run after rename, the functions
+// after the map and before orphans and drop, After steps run after rename, the functions
 // step and the tenant baseline, and before the file and the clean-up.
 func orderSteps(before, after, last []Step, cleanup bool) []Step {
 	var all []Step
 	all = append(all, mapStep{}, marketplaceDigestsBefore{})
 	all = append(all, before...)
-	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, tenantBaselineStep{}, mediaURLsStep{}, teamMemberVersionsStep{}, marketplaceDigestsAfter{}, webhookDirectoryStep{})
+	all = append(all, orphansStep{}, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, tenantBaselineStep{}, mediaURLsStep{}, teamMemberVersionsStep{}, marketplaceDigestsAfter{}, webhookDirectoryStep{})
 	all = append(all, after...)
 	all = append(all, exportStep{})
 	all = append(all, last...)
@@ -394,6 +398,11 @@ func runStep(ctx context.Context, env *Env, step Step) error {
 	if err != nil {
 		return err
 	}
+	// One line a minute with done and total, on the clock: a conversion of a large
+	// installation runs for the better part of an hour, one project after another.
+	progress := migrate.StartProgress(ctx, env.Log, "guidswitch: step progress", len(units), env.Options.ProgressEvery, "step", step.Name())
+	defer progress.Stop()
+	progress.Add(len(finished))
 	groups := map[int][]Unit{}
 	for _, unit := range units {
 		if !finished[unit.Key] {
@@ -406,7 +415,7 @@ func runStep(ctx context.Context, env *Env, step Step) error {
 	}
 	sort.Ints(order)
 	for _, group := range order {
-		if err := runGroup(ctx, env, step.Name(), groups[group]); err != nil {
+		if err := runGroup(ctx, env, step.Name(), groups[group], progress); err != nil {
 			return err
 		}
 	}
@@ -422,7 +431,7 @@ func countUnits(groups map[int][]Unit) int {
 	return n
 }
 
-func runGroup(ctx context.Context, env *Env, step string, units []Unit) error {
+func runGroup(ctx context.Context, env *Env, step string, units []Unit, progress *migrate.Progress) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	workers := min(env.Options.Parallel, max(len(units), 1), runtime.NumCPU()*4)
@@ -439,6 +448,7 @@ func runGroup(ctx context.Context, env *Env, step string, units []Unit) error {
 					once.Do(func() { first = fmt.Errorf("unit %s: %w", unit.Key, err); cancel() })
 					return
 				}
+				progress.Add(1)
 			}
 		}()
 	}

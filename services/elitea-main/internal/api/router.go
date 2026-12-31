@@ -22,7 +22,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 
 	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
@@ -172,6 +171,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/projectbackup"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/reqscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
@@ -491,6 +491,10 @@ type RouterConfig struct {
 	// /elitea_core/runtime_capabilities. Nil answers with the deployment's
 	// model only.
 	ProjectImageModels v2toolkits.ProjectImageModelSource
+	// ProjectWebSearch says whether a project can run a web search, for the
+	// Web search module's switch (`web_search` of the same answer). Nil: the
+	// module reads unavailable.
+	ProjectWebSearch v2toolkits.ProjectWebSearchSource
 	// AllowProjectOwnLLMs is the deployment's project-own-LLM policy
 	// (ELITEA_ALLOW_PROJECT_OWN_LLMS), served by GET
 	// /elitea_core/runtime_capabilities as allow_project_own_llms. Nil leaves
@@ -1967,6 +1971,9 @@ func newToolkitHandler(
 	if cfg.ProjectImageModels != nil {
 		options = append(options, v2toolkits.WithProjectImageModels(cfg.ProjectImageModels))
 	}
+	if cfg.ProjectWebSearch != nil {
+		options = append(options, v2toolkits.WithProjectWebSearch(cfg.ProjectWebSearch))
+	}
 	if cfg.AllowProjectOwnLLMs != nil {
 		options = append(options, v2toolkits.WithAllowProjectOwnLLMs(*cfg.AllowProjectOwnLLMs))
 	}
@@ -1996,39 +2003,6 @@ func newToolkitHandler(
 		options = append(options, v2toolkits.WithToolkitCleanupJournal(journal))
 	}
 	return v2toolkits.NewHandler(cfg.Pool, options...)
-}
-
-// compressJSONResponses gzips a JSON API response when the caller asks for it.
-//
-// DEFECT this fixes: the router had no compression middleware at all, so every
-// JSON answer went over the wire verbatim. `GET /api/v2/configurations/available/`
-// alone is a 136 KB catalogue that compresses to about 17 KB, and the credential
-// form waits for the whole of it.
-//
-// The allow-list holds `application/json` only. Two response kinds must never be
-// compressed, and both are excluded by it:
-//
-//   - Server-sent events. `text/event-stream` is not in the list, so chi writes
-//     those through raw. `Flush` and `Unwrap` still reach the real writer
-//     (chi v5.1.0 middleware/compress.go), which is what `pkg/ssewriter` and
-//     `http.NewResponseController` need.
-//   - A byte-range answer. chi compresses by content type without reading the
-//     status code, so a 206 would be gzipped while `Content-Range` still
-//     described the raw object. This middleware skips any request that carries a
-//     `Range` header. The artifact object routes, the only 206 in the service
-//     (internal/api/v2/artifacts/objects.go), also sit outside this group.
-func compressJSONResponses() func(http.Handler) http.Handler {
-	compress := chimw.Compress(5, "application/json")
-	return func(next http.Handler) http.Handler {
-		compressed := compress(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Range") != "" {
-				next.ServeHTTP(w, r)
-				return
-			}
-			compressed.ServeHTTP(w, r)
-		})
-	}
 }
 
 // newProductionRouter is the single route composition NewRouter builds. It
@@ -2217,6 +2191,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// attach WithTrustedTraceContext explicitly.
 	r.Use(apimw.OtelMiddleware)
 	r.Use(apimw.Recover)
+	// What this request looks up once, its gates reuse (internal/reqscope):
+	// the route its path reaches, and, in a read-only request, the user and
+	// the permissions it has just read. Nothing in it outlives the request.
+	r.Use(reqscope.Middleware)
 	// The sink of the access refusal signals, before any gate runs.
 	r.Use(accesssignal.Middleware(cfg.AccessRefusals, cfg.AccessRefusalClientKey))
 
@@ -2857,6 +2835,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithListingSuspender(v2core.NewListingSuspender(cfg.SuspensionService)),
 		v2core.WithMemoryUserJournal(memoryUserJournal),
 		v2core.WithPermissionResolver(permissionResolver),
+		v2core.WithForkCreatePermissions(func(r *http.Request, permission string) (bool, error) {
+			return apimw.HoldsResolvedPermission(coreResolver, platformauth.PermissionModeDefault, permission)(r)
+		}, os.Getenv("FEATURE_FLAG_TOOLKIT_PROJECT_ACCESS") != "false"),
 		v2core.WithMaintenanceState(cfg.MaintenanceState),
 		v2core.WithObjectStore(cfg.ObjectStore),
 		v2core.WithInviteMailer(inviteMailer),
@@ -5405,7 +5386,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Get("/toolkit_validator/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.ValidateToolkit)
 				r.With(requireToolkitValidate).
 					Post("/toolkit_validator/prompt_lib/{projectID}/{toolkitID}", toolkitHandler.ValidateToolkit)
-				r.With(toolkitGate("models.applications.fork.post")).
+				// A fork makes a toolkit in the target project, so it takes the
+				// create permission of a toolkit as well (#4975).
+				r.With(toolkitGate("models.applications.fork.post"), toolkitGate("models.applications.tools.create")).
 					Post("/fork_toolkit/prompt_lib/{projectID}", toolkitHandler.ForkToolkit)
 				// The legacy runtime has test_toolkit_tool.py and no test_tool.py; both
 				// verbs here run one toolkit tool, so both take the string that
@@ -5774,6 +5757,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						Get("/conversations/prompt_lib/{projectID}", convHandler.List)
 					r.With(projectPermission("models.chat.conversations.create")).
 						Post("/conversations/prompt_lib/{projectID}", convHandler.Create)
+					// Chat import (#4834): the file of a chat export becomes a new private
+					// chat of the caller, written in one transaction. It creates a
+					// conversation, so it needs the create permission and nothing else; the
+					// file chooses no author, id or permission (conversations/import.go).
+					r.With(projectPermission("models.chat.conversations.create")).
+						Post("/conversation_import/prompt_lib/{projectID}", convHandler.Import)
 					r.With(requireConversationRead).
 						Get("/conversation/prompt_lib/{projectID}/{conversationID}", convHandler.Get)
 					r.With(projectPermission("models.chat.conversation.update")).
@@ -6195,8 +6184,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// writes no meta.parent_entity_id, and drops every version variable
 				// and tag. api/openapi/v2.yaml already describes this path as the
 				// Fork handler.
-				r.With(projectPermission("models.applications.fork.post")).
-					Post("/fork/prompt_lib/{projectID}", coreHandler.Fork)
+				//
+				// A fork writes into the target project, so it also takes the
+				// create permission of each thing it writes (#4975):
+				// applications.create at the gate, and skills.create and
+				// tools.create in the handler, which reads the body and so
+				// knows whether it carries skills or toolkits. fork.post alone
+				// is held by the Viewer role.
+				r.With(
+					projectPermission("models.applications.fork.post"),
+					projectPermission("models.applications.applications.create"),
+				).Post("/fork/prompt_lib/{projectID}", coreHandler.Fork)
 				r.With(requirePublish).Post("/publish/prompt_lib/{projectID}/{versionID}", coreHandler.Publish)
 				r.With(projectPermission("models.applications.unpublish.post")).
 					Post("/unpublish/prompt_lib/{projectID}/{versionID}", coreHandler.Unpublish)
@@ -6516,7 +6514,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// than in the skills block because none of it goes through
 				// SkillsRepo: publishing is cross-schema SQL, the way
 				// application publishing is.
-				skillPublishHandler := v2skillpublish.NewHandlerWithKeys(cfg.Pool, cfg.PublishValidationKeys)
+				skillPublishHandler := v2skillpublish.NewHandlerWithKeys(cfg.Pool, cfg.PublishValidationKeys).WithObjectStore(cfg.ObjectStore)
 
 				// The catalog reads are project-independent: they serve the
 				// public project's schema and take no {projectID}, so there is
@@ -6547,7 +6545,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/unpublish_skill/prompt_lib/{projectID}/{skillID}/{versionID}", skillPublishHandler.Unpublish)
 				r.With(requireSkillPublish).
 					Post("/publish_skill_validate/prompt_lib/{projectID}/{skillID}/{versionID}", skillPublishHandler.PublishValidate)
-				r.With(requireSkillFork).
+				// Attaching a public skill makes a skill in the project, so it
+				// takes the create permission of a skill as well (#4975).
+				r.With(requireSkillFork, projectPermission("models.applications.skills.create")).
 					Post("/attach_public_skill/prompt_lib/{projectID}", skillPublishHandler.AttachPublicSkill)
 				r.With(projectPermission("models.promptlib_shared.tags.list")).
 					Get("/skill_categories/prompt_lib/{projectID}", skillPublishHandler.SkillCategories)

@@ -1,3 +1,4 @@
+import { sizeRem } from '../sizes';
 import type { EliteaComponents } from '../theme-types';
 import { typeScale } from '../typeScale';
 
@@ -96,7 +97,7 @@ export const MuiTextField: EliteaComponents['MuiTextField'] = {
         },
         // Baseline `textFieldVariants.js:130-209` — number fields keep the
         // native spinners without these, which the baseline hides.
-        '& input': { height: '1.5rem' },
+        '& input': { height: sizeRem(24) },
         '& input[type=number]': { MozAppearance: 'textfield' },
         '& input[type=number]::-webkit-outer-spin-button, & input[type=number]::-webkit-inner-spin-button': {
           WebkitAppearance: 'none',

@@ -253,7 +253,7 @@ it('a pull to refresh clears a failed write banner', async () => {
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!());
   await settle();
   expect(await screen.findByRole('alert')).toBeTruthy();
-  await act(async () => screen.getByTestId('agent-memory-list').props.refreshControl.props.onRefresh());
+  await act(async () => screen.getByTestId('agent-memory-list').props.refreshControl.props.refetch());
   await settle();
   expect(screen.queryByRole('alert')).toBeNull();
 });

@@ -44,7 +44,6 @@ export function TextDiffHighlight({ original, modified, mode }: TextDiffHighligh
     <Typography
       component="div"
       variant="bodySmall"
-      color="text.secondary"
       sx={containerSx}
       data-testid={`text-diff-${mode}`}
     >

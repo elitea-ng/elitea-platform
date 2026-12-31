@@ -318,9 +318,9 @@ const addButtonSx: SxProps<Theme> = (theme: Theme) => ({
   fontWeight: 400,
   alignSelf: 'flex-start',
   background: 'transparent',
-  color: theme.vars.palette.text.secondary,
+  color: theme.vars.palette.role.text,
   textTransform: 'none',
-  border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `.0625rem solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusLg,
   marginTop: theme.spacing(0.75),
   gap: 0,
@@ -329,6 +329,6 @@ const addButtonSx: SxProps<Theme> = (theme: Theme) => ({
   },
   '&:hover': {
     background: theme.vars.palette.background.button.secondary.hover,
-    border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+    border: `.0625rem solid ${theme.vars.palette.role.border}`,
   },
 });

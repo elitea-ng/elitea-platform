@@ -4,9 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
@@ -90,5 +95,39 @@ func TestAnnounceNotProvenIsABlockAndALogRecord(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "NOT PROVEN BEFORE THE STOP") || !strings.Contains(logs.String(), `"level":"ERROR"`) {
 		t.Fatalf("the record: %q", logs.String())
+	}
+}
+
+// A check that ran out of time is not proven. It is never a refusal, and the
+// reason names the time and not only "context deadline exceeded".
+func TestSplitOpenErrorsKeepsTimeoutsOutOfTheRefusals(t *testing.T) {
+	doesNotOpen := errors.New("sealed secret does not open: table t, column c, key k")
+	missingColumn := &pgconn.PgError{Code: "42703", Message: "column does not exist"}
+	err := errors.Join(
+		fmt.Errorf("read the secrets: %w", context.DeadlineExceeded),
+		doesNotOpen,
+		missingColumn,
+		fmt.Errorf("read a page: %w", context.Canceled),
+	)
+	refusals, unproven := splitOpenErrors(err)
+	if len(refusals) != 1 || refusals[0] != doesNotOpen {
+		t.Fatalf("only the secret that does not open is a refusal, got %v", refusals)
+	}
+	if len(unproven) != 2 {
+		t.Fatalf("the two checks that could not run are not proven, got %v", unproven)
+	}
+	if got := notProvenReason(unproven[0], 2*time.Minute); !strings.Contains(got, "2m0s") || strings.Contains(got, "context deadline exceeded") {
+		t.Fatalf("the reason names the time: %q", got)
+	}
+	for _, code := range []string{"57014", "53200", "57P01", "08006", "40001"} {
+		if !cannotRun(fmt.Errorf("read: %w", &pgconn.PgError{Code: code})) {
+			t.Fatalf("the code %s is no answer of the data", code)
+		}
+	}
+	if cannotRun(&pgconn.PgError{Code: "23505"}) {
+		t.Fatal("a violated key is an answer of the data")
+	}
+	if cannotRun(doesNotOpen) || cannotRun(nil) {
+		t.Fatal("an answer of the data is not a check that could not run")
 	}
 }

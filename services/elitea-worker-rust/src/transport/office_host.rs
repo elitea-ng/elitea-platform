@@ -392,7 +392,8 @@ pub(crate) fn model_failure(error: &adk_rust::AdkError) -> OfficeHostError {
         TOOLKIT_BUDGET_EXHAUSTED_CODE => return OfficeHostError::toolkit_budget(),
         "model_gateway.budget_exhausted"
         | "model_gateway.member_budget_exhausted"
-        | "model_gateway.project_budget_exhausted" => {
+        | "model_gateway.project_budget_exhausted"
+        | "model_gateway.provider_quota_refused" => {
             (OfficeFailure::BudgetRefused, "office_host.budget_refused")
         }
         // Round 4: each reply cause its own kind and sentence. A cut reply,

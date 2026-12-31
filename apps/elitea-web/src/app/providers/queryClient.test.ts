@@ -117,3 +117,48 @@ describe('createAppQueryClient', () => {
     expect(second.getQueryData(['probe'])).toBeUndefined();
   });
 });
+
+describe('queries.retryDelay (ADR-0076 S7a, issue 4861)', () => {
+  function delayOf(failureCount: number, error: unknown): number {
+    const { retryDelay } = QUERY_DEFAULT_OPTIONS.queries ?? {};
+    if (typeof retryDelay !== 'function') throw new Error('queries.retryDelay is not a function');
+    return retryDelay(failureCount, error as Error);
+  }
+  function withRetryAfter(status: number, retryAfterSeconds: number): EliteaApiError {
+    return new EliteaApiError({ kind: 'http', status, url: 'https://example.test/api/v2/x', body: undefined, retryAfterSeconds });
+  }
+
+  it('is a full jitter below the library backoff: 0 up to 1 s after the first failure, 0 up to 2 s after the second', () => {
+    const draws = Array.from({ length: 400 }, () => delayOf(0, httpError(500)));
+    expect(Math.min(...draws)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...draws)).toBeLessThanOrEqual(1_000);
+    expect(new Set(draws).size).toBeGreaterThan(50);
+    expect(Math.max(...Array.from({ length: 400 }, () => delayOf(1, httpError(500))))).toBeLessThanOrEqual(2_000);
+    expect(Math.max(...Array.from({ length: 400 }, () => delayOf(9, httpError(500))))).toBeLessThanOrEqual(30_000);
+  });
+
+  it('never waits less than the Retry-After of a 503 or a 429 (7 s on a 503 delays at least 7 s)', () => {
+    for (let i = 0; i < 200; i += 1) {
+      expect(delayOf(0, withRetryAfter(503, 7))).toBeGreaterThanOrEqual(7_000);
+      expect(delayOf(0, withRetryAfter(429, 7))).toBeGreaterThanOrEqual(7_000);
+    }
+  });
+
+  it('does not retry at all when the server asks for more than two minutes: never sooner than asked', () => {
+    expect(shouldRetry(0, withRetryAfter(503, 120))).toBe(true);
+    expect(shouldRetry(0, withRetryAfter(503, 121))).toBe(false);
+    expect(shouldRetry(0, withRetryAfter(429, 3_600))).toBe(false);
+  });
+
+  it('a first retry of a 429 or 503 with no Retry-After waits at least a second, the jitter on top of it', () => {
+    for (const status of [429, 503]) {
+      const draws = Array.from({ length: 300 }, () => delayOf(0, httpError(status)));
+      expect(Math.min(...draws)).toBeGreaterThanOrEqual(1_000);
+      expect(Math.max(...draws)).toBeLessThanOrEqual(2_000);
+      expect(new Set(draws).size).toBeGreaterThan(50);
+    }
+    // Only a first retry, and only those two statuses.
+    expect(Math.min(...Array.from({ length: 400 }, () => delayOf(1, httpError(503))))).toBeLessThan(1_000);
+    expect(Math.min(...Array.from({ length: 400 }, () => delayOf(0, httpError(500))))).toBeLessThan(500);
+  });
+});

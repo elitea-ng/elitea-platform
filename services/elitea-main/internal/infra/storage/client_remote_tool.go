@@ -146,7 +146,7 @@ func (service *ClientApplicationVersionService) AuthorizeRemoteTool(
 	}
 
 	record, frozen, err := freezeSavedApplicationVersion(
-		ctx, service.versions, service.freezer, request.ProjectID, request.ActorID,
+		agentexecutionapp.WithoutWebSearchModule(ctx), service.versions, service.freezer, request.ProjectID, request.ActorID,
 		request.ApplicationID, request.VersionID, "", false,
 	)
 	if err != nil {

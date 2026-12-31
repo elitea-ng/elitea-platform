@@ -7,22 +7,19 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 
-import { ConfigurationTab, ExportToolkitButton, IndexesTab, ToolkitsControls, type ToolkitEditorDeps, useToolkitEdit } from '@/features/toolkits';
+import { ConfigurationTab, IndexesTab, type ToolkitEditorDeps, useToolkitEdit } from '@/features/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
 import { getListToolkitInstancesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { t } from '@/shared/i18n';
-import { ViewMode } from '@/shared/lib/enums';
-import { useCopyLinkMenuItem } from '@/shared/ui/ControlsDropdown';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { useUnsavedChangesNavBlocker } from '@/widgets/app-shell';
 import { PageToolbar, pageSx } from '@/widgets/page-header';
 
 import { useScheduleCredentialsSelectSlot, useToolkitCredentialPickerSlot } from './lib/credentialPickerSlots';
-import { useToolkitActionPermissions } from './lib/useToolkitHeaderActions';
 import { useConnectorRefusal } from './lib/useConnectorRefusal';
 import { useToolkitSaveControls } from './lib/useToolkitSaveControls';
 import { ToolkitSaveBar } from './ui/ToolkitSaveBar';
-import { ToolkitDeleteAction } from './ui/ToolkitDeleteAction';
+import { ToolkitActionsMenu } from './ui/ToolkitActionsMenu';
 import { useConfigurationTabSlots } from './lib/configurationTabSlots';
 import { useMcpLoadTools } from './lib/useMcpLoadTools';
 import { useIsTeamProject } from './lib/usePersonalProjectId';
@@ -33,10 +30,10 @@ import { useIndexesTabState } from './lib/useIndexesTabState';
 import type { IndexesTabState } from './lib/useIndexesTabState';
 import { useToolkitDetail } from './lib/useToolkitDetail';
 
-const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.5rem' };
+const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const contentSx: SxProps<Theme> = { flex: 1, minHeight: 0 };
 /** The refused save's own words. Without it a rejected `PUT` left the screen looking exactly like a successful one. */
-const saveErrorSx: SxProps<Theme> = { flexShrink: 0, padding: '0.5rem 1.5rem' };
+const saveErrorSx: SxProps<Theme> = { flexShrink: 0, py: 1, px: 3 };
 const indexesPanelSx: SxProps<Theme> = { height: '100%', display: 'flex', minHeight: 0 };
 
 export interface EditToolkitDeps {
@@ -155,25 +152,12 @@ function resolveTitle(isMCP: boolean, name: string | undefined): string {
  *      * The tab index could point at a panel that no longer exists once
  *        the gate can flip at runtime; `activeTab` collapses to
  *        Configuration instead of rendering an empty content area.
- *  - **`ToolkitsControls` IS now rendered** (regression fix, finding R3) —
- *    previously imported nowhere in this app, leaving it genuinely dead
- *    code. Export/Delete stay as the standalone `DeleteToolkitButton`/
- *    `ExportToolkitButton` icon buttons (same functional actions, a flat
- *    row instead of living inside the kebab — a disclosed layout
- *    simplification) with REAL `disabled` permission gating (finding R2):
- *    `./lib/useToolkitHeaderActions.ts`'s `useToolkitActionPermissions`
- *    reproduces the baseline `ToolkitsControls.
- *    jsx`'s own `checkPermission(PERMISSIONS.applications.{export,delete})
- *    && checkPermission(PERMISSIONS.toolkits.{export,delete})` gate via the
- *    real `usePermissionList` endpoint. `ToolkitsControls`'s own kebab now
- *    carries ONE real item, Copy Link (`@/shared/ui/ControlsDropdown`'s `useCopyLinkMenuItem`) — Pin,
- *    Fork, and the public-view Authors indicator remain genuinely
- *    unavailable: `usePin`/`useToolkitFork`-equivalent endpoints and an
- *    Authors/user-lookup UI have no port anywhere in this worktree (grepped:
- *    zero hits for either), and building either for real needs new files
- *    outside this cluster's owned scope (a `features/toolkits/api` pin/fork
- *    mutation wrapper, plus — for Fork — the baseline's unported
- *    `import-wizard` modal) — disclosed, not silently dropped.
+ *  - **`ToolkitsControls` IS rendered, with the whole menu (#4978).** The More
+ *    actions menu of the toolkit and MCP page holds Export, Fork, Copy link,
+ *    Pin to top and Delete (`./ui/ToolkitActionsMenu.tsx`), as the earlier app
+ *    had it. Export and Delete were icon buttons beside it and are not any more:
+ *    each action has one place. Their permission gates (finding R2) moved with
+ *    them. The Authors indicator of the public view is still unported.
  *  - **The Save/Cancel control IS now rendered** (`./ui/ToolkitSaveBar.tsx`,
  *    driven by `./lib/useToolkitSaveControls.ts`). It used to be missing
  *    outright: a saved toolkit could not be edited from its own page at all,
@@ -219,8 +203,6 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
   const isTeamProject = useIsTeamProject(projectId);
 
   const { detail, isFetching, isMissing } = useToolkitDetail(projectId, toolkitId);
-  const { canExport } = useToolkitActionPermissions(projectId);
-  const copyLinkMenuItems = useCopyLinkMenuItem(projectId);
   const navigate = useNavigate();
 
   /*
@@ -329,19 +311,10 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
         secondaryActions={
           toolkitId !== undefined && (
             <Box sx={actionsSx}>
-              <ExportToolkitButton
-                toolkitId={toolkitId}
-                name={detail?.name}
-                disabled={!canExport}
-              />
-              <ToolkitDeleteAction
+              <ToolkitActionsMenu
                 toolkitId={toolkitId}
                 detail={detail}
                 isMCP={isMCP}
-              />
-              <ToolkitsControls
-                viewMode={ViewMode.Owner}
-                menuItems={copyLinkMenuItems}
               />
               <ToolkitSaveBar
                 onSave={saveControls.onSave}

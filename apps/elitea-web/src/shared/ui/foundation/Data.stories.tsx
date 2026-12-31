@@ -185,6 +185,10 @@ export const TablePage: Story = {
     await expect(namesIn(tables[2])).toEqual(up.toReversed());
     await expectDrawn(canvasElement, 'row', ['hover', 'keyboard focus']);
     await expectDrawn(canvasElement, 'selected row', ['keyboard focus']);
+    // The plate alone: the checkbox of the selected row makes the two cells differ in any case.
+    const plateOf = (row: string) =>
+      getComputedStyle(cellOf(canvasElement, row, 'hover').querySelector('tbody tr') as Element, '::before').backgroundColor;
+    await expect(plateOf('selected row')).not.toBe(plateOf('row'));
   },
 };
 
@@ -230,6 +234,23 @@ export const ListRowPage: Story = {
               <ListRow primary="Meeting summary" onClick={noop} />
               <ListRow primary="Document search" onClick={noop} />
               <ListRow primary="Archive" disabled onClick={noop} />
+            </ListRows>
+          </Box>
+        </Example>
+        <Example label="ListRows · framed, two rows selected">
+          <Box sx={{ width: 360 }}>
+            <ListRows framed aria-label="Runs">
+              <ListRow primary="Invoice check" secondary="Updated 12 Dec 2026" selected onClick={noop} />
+              <ListRow primary="Release notes" secondary="Updated 11 Dec 2026" selected onClick={noop} />
+              <ListRow primary="Weekly report" secondary="Updated 10 Dec 2026" onClick={noop} />
+            </ListRows>
+          </Box>
+        </Example>
+        <Example label="ListRows · rows are links">
+          <Box sx={{ width: 360 }}>
+            <ListRows aria-label="Chats">
+              <ListRow primary="Release plan" href="#release-plan" selected />
+              <ListRow primary="Invoice triage" href="#invoice-triage" />
             </ListRows>
           </Box>
         </Example>
@@ -385,10 +406,10 @@ export const StatusPage: Story = {
     <ElementPage
       title="Status"
       component="StatusChip, StatusDot"
-      about="The state of an object, by tone, with an icon or a dot."
+      about="The state of an object, by tone: a chip with the word, or the word with an icon or a dot."
     >
       <Schemes>
-        <Example label="StatusChip · with a dot">
+        <Example label="StatusChip · no icon: a dot, and in a chip only the word">
           <StateGrid states={Object.keys(STATUS_FORMS)} rows={DOT_STATUSES} />
         </Example>
         <Example label="StatusChip · with an icon">
@@ -400,8 +421,9 @@ export const StatusPage: Story = {
       </Schemes>
     </ElementPage>
   ),
-  // The five tones are five colours, and a problem does not get the icon of a success.
+  // The five tones are five colours, a chip has no dot, and a problem does not get the icon of a success.
   play: async ({ canvasElement }) => {
+    await expect(cellOf(canvasElement, 'success · dot', 'chip').querySelector('[aria-hidden="true"]')).toBeNull();
     const looks = TONES.map(({ tone }) => lookOf(canvasElement, tone, 'dot'));
     await expect(new Set(looks).size).toBe(TONES.length);
     const icons = ['success', 'warning', 'danger'].map(

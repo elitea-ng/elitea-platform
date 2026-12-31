@@ -2663,8 +2663,14 @@ async fn budget_refusal_names_the_refusing_scope_without_leaking_the_body() {
             &br#"{"error":{"type":"budget_exceeded","code":"insufficient_quota","message":"secret provider text"}}"#[..],
             "model_gateway.budget_exhausted",
         ),
+        // The gateway marks a refusal the provider answered itself (#4904).
         (
             &br#"{"error":{"type":"budget_exceeded","code":"insufficient_quota","scope":"provider","message":"secret provider text"}}"#[..],
+            "model_gateway.provider_quota_refused",
+        ),
+        // A scope this worker does not know reads as no scope.
+        (
+            &br#"{"error":{"type":"budget_exceeded","code":"insufficient_quota","scope":"team","message":"secret provider text"}}"#[..],
             "model_gateway.budget_exhausted",
         ),
         (

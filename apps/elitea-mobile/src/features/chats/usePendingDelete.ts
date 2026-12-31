@@ -20,6 +20,8 @@ export interface PendingDelete<T, S> {
   start: (row: T) => void;
   /** Keeps the row: nothing is sent. */
   undo: () => void;
+  /** Sends the waiting delete now (the screen is no longer in front, so nobody can undo it). */
+  commitNow: () => void;
 }
 
 /**
@@ -115,8 +117,14 @@ export function usePendingDelete<T, S>(
     setPending(null);
   }, []);
 
+  const commitNow = useCallback(() => {
+    if (current.current === null) return;
+    flush();
+    setPending(null);
+  }, [flush]);
+
   // Leaving the screen sends a confirmed delete instead of dropping it.
   useEffect(() => flush, [flush]);
   const waiting = useMemo(() => (pending === null ? settling : [...settling, pending]), [pending, settling]);
-  return { pending: pending?.row ?? null, pendingScope: pending?.scope ?? null, waiting, start, undo };
+  return { pending: pending?.row ?? null, pendingScope: pending?.scope ?? null, waiting, start, undo, commitNow };
 }

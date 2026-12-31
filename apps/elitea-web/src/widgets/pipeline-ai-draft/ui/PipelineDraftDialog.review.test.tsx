@@ -120,7 +120,8 @@ describe('what a screen reader and a keyboard user get', () => {
     renderEdit({});
     await askWhenReady('Make it code');
     const heading = await screen.findByTestId('draft-review-heading');
-    expect(heading).toHaveFocus();
+    // The heading takes the focus in an effect, which may run after `findBy` has already returned.
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 
   it('announces the progress and the result in a status region that is there from the start', async () => {

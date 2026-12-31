@@ -132,6 +132,7 @@ updates:
       - /services/elitea-scheduler
       - /services/elitea-subapp-host
       - /services/elitea-egress-proxy
+      - /tools/loadgen
       - /libs/go/authlib
       - /libs/go/egresslib
       - /libs/go/eventslib
@@ -281,6 +282,18 @@ updates:
       # each one scans a lockfile that holds xberg.
       - dependency-name: xberg
         versions: [">= 1.4.0"]
+      # tree-sitter-swift 0.7.5 and later (measured 2026-12-31 on the nightly
+      # PR #4997 by running libs/rust/code-parsers' kotlin_swift_golden against
+      # 0.7.4, .5, .6, .7 and .8: only 0.7.4 passes). The grammar no longer
+      # puts `try` inside a call, so the range of `try JSONDecoder().decode(..)`
+      # starts at the callee (column 19) instead of at `try` (column 15) in
+      # every Swift `calls` relationship the Inventory and DeepWiki indexes
+      # store. Lift when the golden is regenerated on purpose with a decision
+      # on those stored ranges (a re-index of Swift repositories), and drop
+      # the `=0.7.4` pin of libs/rust/code-parsers with it. Same ignore in
+      # the three cargo entries that scan a lockfile holding the grammar.
+      - dependency-name: tree-sitter-swift
+        versions: [">= 0.7.5"]
       # desktop-control's Linux backend shares zbus with the vendored
       # agent-desktop-linux, which pins `=5.19.0`. Lift with its re-vendor.
       - dependency-name: zbus
@@ -364,6 +377,9 @@ updates:
       # xberg 1.4.0 and later: see the first cargo entry above.
       - dependency-name: xberg
         versions: [">= 1.4.0"]
+      # tree-sitter-swift 0.7.5 and later: see the first cargo entry above.
+      - dependency-name: tree-sitter-swift
+        versions: [">= 0.7.5"]
       # adk 3.0.0 is not taken (see the first cargo entry): the engines'
       # registry adk-* must be the same version as libs/rust/adk-gateway's
       # adk-core, which stays on the patched 2.3.0 line until the re-vendor.
@@ -445,6 +461,9 @@ updates:
       # xberg 1.4.0 and later: see the first cargo entry above.
       - dependency-name: xberg
         versions: [">= 1.4.0"]
+      # tree-sitter-swift 0.7.5 and later: see the first cargo entry above.
+      - dependency-name: tree-sitter-swift
+        versions: [">= 0.7.5"]
       # adk-agent, adk-runner and adk-sandbox are patched copies in
       # libs/rust/vendor applied through [patch.crates-io]; Dependabot cannot
       # move a path crate, so a bump of their pins resolves the unpatched
@@ -476,7 +495,7 @@ updates:
       - dependency-name: adk-anthropic
         versions: [">= 3.0.0"]
       # The desktop host links the vendored agent-desktop adapters, which
-      # depend on `windows` 0.62.2 (Windows) and `zbus =5.19.0` (Linux); one
+      # depend on `windows` 0.62.2 (Windows) and `zbus =5.19.2` (Linux); one
       # version of each in the tree. windows 0.101 / zbus 6 move with a
       # re-vendor of agent-desktop (libs/rust/vendor/README.md). Lift then.
       - dependency-name: windows
@@ -635,6 +654,16 @@ updates:
         versions: [">= 1.94.0"]
       - dependency-name: oxlint-tsgolint
         versions: [">= 7.0.2007"]
+      # @uiw/react-codemirror 4.25.20 (measured 2026-12-31 on the nightly PR
+      # #4997: EditorPanel.test.tsx "preserves exact commented CRLF YAML" fails
+      # on 4.25.20 and passes on 4.25.15 to 4.25.19). The editor hands back
+      # YAML with `\n` where the pipeline had `\r\n`, so opening a pipeline in
+      # the YAML tab would rewrite its line endings on save. Lift when a
+      # release keeps the line endings of the document it was given (or the
+      # pipeline editor normalises them on purpose, with a decision), then set
+      # the pin in apps/elitea-web/package.json.
+      - dependency-name: "@uiw/react-codemirror"
+        versions: [">= 4.25.20"]
 
   # /apps/elitea-docs is its own npm entry ONLY so that it can carry an ignore
   # the other npm directories must not: an `ignore` holds a package name in

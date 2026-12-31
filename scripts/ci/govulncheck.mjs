@@ -48,6 +48,7 @@ const SELF = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(SELF), "..", "..");
 export const GATEWAY = "services/elitea-llm-gateway";
 export const EXCLUDED_PREFIXES = new Map([
+  ["tools/loadgen/", "the load test seed: test tooling with the standard library only, in no shipped image"],
   ["libs/rust/local-tools/tests/fixtures/", "a Go project the Rust local tools parse in their tests"],
   ["scripts/eval/", "evaluation task workspaces, not shipped"],
 ]);

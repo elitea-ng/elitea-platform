@@ -45,6 +45,13 @@ func (o *Orchestrator) open(ctx context.Context) error {
 	}
 	r := o.newRunner(ctx, sess)
 	defer r.close()
+	// A server of the old version must never start on the converted database.
+	// The check changes nothing, so a refusal leaves the run as it was.
+	if v, ok := o.d.Opener.(VersionChecker); ok {
+		if err := v.CheckVersions(ctx, r.env()); err != nil {
+			return exit(ExitCode(err), err)
+		}
+	}
 	r.startHeartbeat()
 
 	if err := r.record(func(run *Run) { run.Phase = PhaseOpen; run.State = StateActive }); err != nil {

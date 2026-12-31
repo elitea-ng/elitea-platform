@@ -25,9 +25,12 @@ export interface NodeConfigPanelHeaderProps {
 const rootSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   alignItems: 'center',
-  gap: '0.75rem',
-  padding: '0.75rem 1rem 0.75rem 1.5rem',
-  borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  gap: 1.5,
+  pt: 1.5,
+  pr: 2,
+  pb: 1.5,
+  pl: 3,
+  borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
   flexShrink: 0,
 });
 
@@ -41,7 +44,7 @@ const textSectionSx: SxProps<Theme> = {
 const actionsSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.25rem',
+  gap: 0.5,
   flexShrink: 0,
 };
 
@@ -66,12 +69,12 @@ export const NodeConfigPanelHeader = memo(function NodeConfigPanelHeader({
     <Box sx={rootSx} data-testid="pipeline-node-panel-header">
       <NodeTypeIconTile type={type} />
       <Box sx={textSectionSx}>
-        <Typography variant="bodyMedium" color="text.secondary" noWrap data-testid="pipeline-node-panel-type">
+        <Typography variant="bodyMedium" noWrap data-testid="pipeline-node-panel-type">
           {typeName}
         </Typography>
         {description ? (
           <Tooltip title={description} placement="bottom-start">
-            <Typography variant="bodySmall" color="text.primary" noWrap data-testid="pipeline-node-panel-description">
+            <Typography variant="bodySmall" noWrap data-testid="pipeline-node-panel-description">
               {description}
             </Typography>
           </Tooltip>

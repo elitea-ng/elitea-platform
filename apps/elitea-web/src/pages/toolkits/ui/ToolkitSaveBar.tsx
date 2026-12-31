@@ -86,6 +86,6 @@ export function ToolkitSaveBar({ onSave, onDiscard, canSave, isSaving, credentia
 
 const containerSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: theme.spacing(1) });
 
-const warningSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.warning.main, maxWidth: theme.spacing(40) });
+const warningSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.warning, maxWidth: theme.spacing(40) });
 
 const spinnerSx: SxProps<Theme> = (theme: Theme) => ({ marginLeft: theme.spacing(1) });

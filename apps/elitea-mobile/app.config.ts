@@ -263,6 +263,13 @@ const eas = resolveEasLink();
 assertBuildWorkerBrand(eas);
 const updates = updatesConfig(eas);
 
+/** The iOS build number of this build (`IOS_BUILD_NUMBER`): every upload of one version needs a higher one. */
+function iosBuildNumber(): string {
+  const value = process.env.IOS_BUILD_NUMBER?.trim() || '1';
+  if (!/^[1-9]\d{0,8}$/.test(value)) throw new Error(`IOS_BUILD_NUMBER must be a whole number above 0, not "${value}"`);
+  return value;
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: identity.displayName,
@@ -282,6 +289,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: 'automatic',
   ios: {
     bundleIdentifier: identity.bundleId,
+    // One number for the app and its widget extension: App Store Connect wants them equal (ITMS-90473).
+    buildNumber: iosBuildNumber(),
     privacyManifests: privacyManifests(updates?.enabled === true),
     supportsTablet: true,
     ...(associatedDomains.length ? { associatedDomains } : {}),
@@ -306,6 +315,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // (OpenSSL, libsodium, a JS cipher) ever lands in the iOS build. Owner-confirmed before
       // the first submission (release checklist).
       ITSAppUsesNonExemptEncryption: false,
+      // A workspace server may run on the user's own network; iOS shows this text when it asks.
+      // Without it the development launcher's own text would ship in the store build.
+      NSLocalNetworkUsageDescription: `${identity.displayName} connects to a workspace server on your local network.`,
     },
   },
   android: {

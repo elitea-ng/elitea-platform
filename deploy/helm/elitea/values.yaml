@@ -2095,19 +2095,36 @@ natsBootstrap:
   # The runtime command bus (docs/runtime-command-bus.md). The stream shape is
   # fixed by the contract; these are the per-route knobs.
   runtime:
-    # maxMsgs: the route's live-command capacity (1..1024). A full stream
+    # maxMsgs: the route's live-command capacity (1..1000000). A full stream
     # refuses the publish and the command waits in PostgreSQL's outbox.
+    # maxBytes: the stream's byte limit, a whole number of bytes or a number
+    # with KiB, MiB, GiB or TiB ("64MiB"; 1 MiB..1 TiB). It is RESERVED against
+    # the server's max_file_store together with the other streams, and the
+    # render refuses a sum that does not fit the bundled NATS file store.
+    # maxPending: the route's consumers' MaxAckPending (1..1000000); the
+    # reconcile edits it. maxWaiting: their MaxWaiting (1..100000), fixed at
+    # creation: raising it needs the steps in NATS.md ("Raising MaxWaiting").
+    # The defaults are the values the stack always ran with.
     # maxAge: a safety net that removes only commands PostgreSQL has already
     # expired — the route's longest execution deadline plus margin.
     # elitea-main refuses to start when maxAge is below its deadline + 2h.
     validate:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "3h"     # validation deadline 1m
     agent:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "26h"    # agent and tool-run deadline 24h
     index:
       maxMsgs: 1024
+      maxBytes: "64MiB"
+      maxPending: 1024
+      maxWaiting: 512
       maxAge: "26h"    # index ingest deadline 24h
     # ELITEA_RT_V1_DEADLETTER: how long a poison command's record is kept.
     deadLetterTtl: "168h"
@@ -2444,6 +2461,27 @@ upgrade:
   # namespace (an object store, for example) has that label too: name it here.
   # The pods of a Deployment named here are not counted as writers either.
   exempt: []
+  # Where the upgrade pods run. Each one that is left empty takes elitea-main's
+  # value (main.nodeSelector, main.tolerations, main.priorityClassName), so the
+  # defaults change nothing. Set them when the job must not depend on the node
+  # pool of the servers it stops: the upgrade runs for as long as the window
+  # (about two hours for a large installation), and a node of a managed
+  # cluster can be replaced or drained in that time. The pod is then started
+  # again on another node and the run goes on from its record; give the job a
+  # pool that is not scaled down, or a priorityClassName that the cluster does
+  # not evict first.
+  nodeSelector: {}
+  tolerations: []
+  priorityClassName: ""
+  # Whether the start steps and the open step compare the image of each
+  # Deployment with the image of the new manifest before they start it. The
+  # comparison tolerates another registry or path in front of the last segment
+  # of the name, and a digest after the tag. Turn it off (false) only when
+  # something else rewrites the image address in a way that no longer matches
+  # (a registry mirror, a digest pin, an admission webhook) AND you have checked
+  # by hand that every Deployment of the release shows the new release. With it
+  # off a Deployment of the old version can start on the converted database.
+  verifyImages: true
   # The resources of every upgrade workload (the container "elitea-upgrade").
   # The conversion runs 8 units at once, the object copy runs 32 workers, and the
   # self-check starts a whole elitea-main, so this is not the size of the old
@@ -3059,6 +3097,19 @@ vault:
     # the mode must be 0444; the render refuses 0440 then.
     defaultMode: 0440
 
+# The notification stream caps of each elitea-main pod (ELITEA_NOTIFICATION_SSE_*).
+# Every browser tab of a signed-in person holds one stream open for its
+# notifications; each costs a connection and a goroutine of the pod it reached.
+# The caps are per pod, so a cluster admits maxStreams times its replicas. A
+# person above maxStreamsPerUser, or a pod above maxStreams, is refused with a
+# 429. A refused browser tries again 4 times with growing waits, then gives up
+# until it comes back online or the tab becomes visible again. maxStreamsPerUser must not exceed maxStreams; the
+# render refuses it, and elitea-main refuses it at start.
+notifications:
+  sse:
+    maxStreams: 64
+    maxStreamsPerUser: 4
+
 main:
   # The API. Everything else is optional next to it.
   enabled: true
@@ -3209,6 +3260,16 @@ main:
     gatewayApi: false
     className: ""
     annotations: {}
+    # Annotations for long responses, on the standard Ingress only (ignored when
+    # gatewayApi: true). Empty by default; the chart names no controller. A key
+    # in `annotations` above wins over the same key here. For ingress-nginx:
+    #   streamAnnotations:
+    #     nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    #     nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    #     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    #     nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+    # See "Long responses and proxies" in the deployment guide.
+    streamAnnotations: {}
     path: /
     pathType: Prefix
     hosts: []
@@ -3273,6 +3334,16 @@ main:
       name: ""
       namespace: ""
       sectionName: ""
+      # Request timeouts of the HTTPRoute rule (Gateway API `timeouts`), as
+      # durations such as "300s". Both are unset by default and render nothing.
+      # `request` bounds the whole request; `backendRequest` bounds one try
+      # against elitea-main. Answers that send no bytes for a long time (a
+      # synchronous route that runs for minutes) need them above that time;
+      # whether a Gateway implementation supports them is its own matter.
+      # See "Long responses and proxies" in the deployment guide.
+      timeouts:
+        request: ""
+        backendRequest: ""
 
     # cert-manager issues the TLS Secret named in ingress.tls[].secretName
     # (standard Ingress path only). Set ONE of issuer / clusterIssuer and the
@@ -4996,6 +5067,20 @@ main:
       maxStreamsPerPrincipal: 16
       maxStreamsPerProject: 128
 
+    # Concurrent HTTP/2 streams per connection on the three private listeners
+    # (1..256). A worker keeps one connection per listener and streams one run
+    # per Output stream, so Output must cover its delivery cap
+    # (worker.runtime.limits.delivery_max_concurrency, 32); the render refuses
+    # a delivery cap above it, and the worker refuses it at start. A stream
+    # still open when its connection reaches its age (30 minutes) is not cut:
+    # the connection gets GOAWAY and new calls use a new one. Together the
+    # three limits may hold at most a quarter of main.resources.requests.memory
+    # (each stream can hold one 64 KiB frame).
+    grpc:
+      outputMaxStreams: 32
+      controlMaxStreams: 32
+      contentMaxStreams: 16
+
     # The four agent turn routes — the chat send path.
     agentExecutionDispatch:
       enabled: true
@@ -6022,24 +6107,19 @@ main:
         cpu: "1"
         memory: 512Mi
 
-  # With web.enabled (the browser edge on), the startup and readiness probes
-  # run `/elitea-main -healthcheck <path>` inside the container instead of an
-  # httpGet: elitea-main refuses /readyz and /startupz to every non-loopback
-  # caller, the kubelet included. Their paths must then be /readyz,
-  # /startupz or /healthz, the only ones -healthcheck reads.
+  # The startup and readiness probes are httpGets on the admin listener
+  # (main.admin.port, ELITEA_ADMIN_ADDR): 200 or 503 with a fixed body that
+  # names no dependency. The listener is on no Service and no Ingress. The
+  # public /readyz and /startupz stay container-local (their bodies name each
+  # dependency's state), so the paths here must be /readyz, /startupz or
+  # /healthz, the three the admin listener answers. Liveness reads the public
+  # /healthz.
   #
-  # `-healthcheck <path>` NEEDS AN IMAGE THAT READS THE PATH (the release that
-  # made elitea-main the browser edge, or later; docs/UPGRADING.md "One edge
-  # route"). An older binary ignores the argument and always reads /readyz, so
-  # a startup probe on it fails until the database answers and a slow
-  # database crash-loops the pod. Keep main.image.tag at that release or
-  # later while web.enabled is true.
+  # AN IMAGE WITHOUT THE ADMIN LISTENER NEVER BECOMES READY: keep main.image.tag
+  # at the release that added it or later (docs/upgrading/2026-12-30-4847-main-admin-port.md).
   #
-  # timeoutSeconds is the probe's own, httpGet or exec; an exec probe starts
-  # the binary, so it gets more than the kubelet's 1-second default.
-  # execCommand is the binary the exec probes run (the image's entrypoint).
+  # timeoutSeconds is the probe's own; 3 seconds leaves room for a busy pod.
   probes:
-    execCommand: /elitea-main
     startup:
       path: /startupz
       initialDelaySeconds: 2
@@ -6049,13 +6129,24 @@ main:
     liveness:
       path: /healthz
       periodSeconds: 10
-      timeoutSeconds: 1
+      timeoutSeconds: 3
       failureThreshold: 3
     readiness:
       path: /readyz
       periodSeconds: 5
       timeoutSeconds: 3
       failureThreshold: 2
+
+  # The probes' listener (ELITEA_ADMIN_ADDR). It listens on this port inside
+  # the pod, is not on the Service or the Ingress, and the NetworkPolicy admits
+  # only networkPolicies.probeFrom to it. It must differ from the public port
+  # (8080), from main.auditExport.metrics.port and from every
+  # main.runtime.listeners.* port (9443-9446): the chart refuses a clash, and
+  # elitea-main refuses it at start. If the port cannot be bound at run time,
+  # only an error is logged: the public API keeps serving and the readiness
+  # probe, which reads this port, fails by itself.
+  admin:
+    port: 8081
 
   # Surge one new pod before an old one stops (the default), or, where the
   # cluster has no room for the extra pod, maxSurge 0 / maxUnavailable 1:
@@ -6097,6 +6188,38 @@ main:
     maxReplicas: 8
     targetCPUUtilizationPercentage: 70
     targetMemoryUtilizationPercentage: 80
+    # The HPA's spec.behavior, rendered as written. The default holds a
+    # scale-down back for 300 seconds, so a short drop in load does not remove
+    # pods that the next wave has to rebuild; scale-up is untouched. Set it to
+    # null to render no behavior at all.
+    behavior:
+      scaleDown:
+        stabilizationWindowSeconds: 300
+
+  # GOMEMLIMIT as a percent of main.resources.limits.memory (Gi or Mi), so the
+  # Go collector works harder before the kernel's OOM killer acts. 0 (the
+  # default) sets nothing. values-gke.yaml sets 75. Go reads the CPU limit
+  # itself, so GOMAXPROCS is not set here.
+  #
+  # GOMEMLIMIT counts only the memory the Go runtime manages (heap, stacks,
+  # runtime structures). The PDF engine (PDFium compiled to WebAssembly, run by
+  # wazero) keeps its compiled machine code in memory mapped outside the Go
+  # heap, which the limit does not count; its linear memory is an ordinary Go
+  # allocation, which it does count. The rest of the container's limit must
+  # therefore hold that compiled code, the thread stacks and the program
+  # itself: do not set the percent above 75 without measuring a PDF load.
+  goMemLimitPercent: 0
+
+  # ELITEA_EGRESS_IDLE_PER_HOST: idle connections kept per destination host by
+  # elitea-main's guarded outbound HTTP (model providers, MCP servers, webhooks).
+  # Go keeps 2 by default, so a burst of parallel calls to one host opened and
+  # closed connections faster than it reused them. A whole number from 1 to 4096.
+  egressIdlePerHost: 32
+
+  # ELITEA_WEBEDGE_IDLE_PER_HOST: idle connections the browser edge keeps to the
+  # web container (only when web.enabled is true). A page load asks for dozens of
+  # files at once, all for this one host. A whole number from 1 to 4096.
+  webEdgeIdlePerHost: 256
 
   # Rendered only while the component's floor (autoscaling.minReplicas, else
   # replicaCount) is above one: minAvailable 1 over a single replica would
@@ -6223,9 +6346,10 @@ web:
     VITE_CLIENT_TRACE_CONTEXT: "false"
 
   probes:
-    # There is no /healthz in this image and no `location /` in spa.conf, so the
-    # container root returns 404 — probing "/" would fail a perfectly healthy
-    # pod. /app/index.html is served by the SPA-shell location block.
+    # There is no `location /` in spa.conf, so the container root returns 404 —
+    # probing "/" would fail a perfectly healthy pod. /app/index.html is served by
+    # the SPA-shell location block. The image also answers /healthz from memory
+    # (#4857); the probes move to it with #4909, not here.
     liveness:
       path: /app/index.html
       periodSeconds: 20
@@ -6358,8 +6482,10 @@ scheduler:
       cpu: "500m"
       memory: 256Mi
 
-  # The scheduler's shutdown path cancels the run context and closes the pool;
-  # there are no long-lived client streams to drain, unlike the gateway.
+  # The scheduler's shutdown path cancels the run context, waits for the budget
+  # write-back consumer to finish the group of deltas it is applying (at most
+  # 22 s), closes NATS and the pool; there are no long-lived client streams to
+  # drain, unlike the gateway. Keep this above 30 if you lengthen that wait.
   terminationGracePeriodSeconds: 30
 
   # Rendered into the ConfigMap and consumed via envFrom, mirroring
@@ -6402,6 +6528,9 @@ scheduler:
     PRICE_SYNC_LITELLM: "true"
     PRICE_SYNC_SEED: "true"
     PRICE_SYNC_LITELLM_URL: ""
+    # The largest price sheet, in bytes, the sync reads (ADR-0078, issue 4876).
+    # A longer answer is an error that is logged and tried again at the next run.
+    PRICE_SYNC_LITELLM_MAX_BYTES: "16777216"
 
     # Budget write-back consumer (design §8.6). Requires BOTH the flag AND
     # a NATS URL; with either unset the consumer never starts. ON by default
@@ -6501,6 +6630,12 @@ scheduler:
     # old. "0" keeps seen notifications forever. The same routine deletes the
     # notifications of a deleted person that a hold kept, once it is released.
     NOTIFICATION_RETENTION_DAYS: "90"
+    # ADR-0078 (issue 4872): the MaxAge of the delta stream as the dedup
+    # ledger's retention (gateway.processed_event_ids) reads it when the
+    # scheduler cannot read the stream itself. The chart fills it from
+    # natsBootstrap.deltas.maxAge unless it is set here. "0" (no age limit)
+    # makes the routine delete nothing.
+    ELITEA_PROCESSED_EVENTS_STREAM_MAX_AGE: ""
 
     # Tracing (issue #250): same OTLP collector endpoint and kill switch as
     # the `main.env` map — see that chart's values.yaml for the
@@ -8627,6 +8762,24 @@ vector:
   # Example: ["text-embedding-3-small:1536", "bge-m3:1024"]
   allowedSpaces: []
 
+  # Request and concurrency bounds of elitea-vector (ADR-0077). They protect
+  # the pod's memory limit: one upsert batch needs a small multiple of its
+  # own size while it is converted and sent to Qdrant.
+  limits:
+    # ELITEA_VECTOR_MAX_MESSAGE_BYTES: the largest request message the server
+    # decodes, which bounds one upsert batch (1 to 67108864; default 16 MiB).
+    # The Rust clients split their batches below 8 MiB. A larger message is
+    # refused and the error names this limit.
+    maxMessageBytes: 16777216
+    # ELITEA_VECTOR_MAX_PARALLEL_UPSERTS: upsert batches worked on at once per
+    # replica (1 to 1024). Another batch waits up to 10 seconds for its turn
+    # and is then refused with RESOURCE_EXHAUSTED, which the caller retries.
+    maxParallelUpserts: 8
+  # TOKIO_WORKER_THREADS of the pod: the threads of the async runtime. 0 (the
+  # default) leaves it to the runtime, which uses the number of CPUs the
+  # container sees; set it when the CPU limit is much lower than the node.
+  workerThreads: 0
+
   collection:
     # Applied when elitea-vector creates a collection on demand. Keep it at or
     # below qdrant.replicaCount (the render refuses more): a factor above the
@@ -9060,6 +9213,21 @@ worker:
     # that each wait out an in-flight turn.
     cooldownSeconds: 300
 
+    # How fast the fleet gives pods up (#4844). Every pod removed drains for
+    # up to limits.shutdown_timeout_millis and then drops the turns still
+    # running, so a drop in the queue never removes many pods at once: in each
+    # period at most scaleDownMaxPods pods AND at most scaleDownMaxPercent of
+    # the fleet (the stricter of the two, selectPolicy Min).
+    scaleDownMaxPods: 1
+    scaleDownMaxPercent: 25
+    scaleDownPeriodSeconds: 60
+
+  # The cluster autoscaler never moves a worker pod to pack nodes while this is
+  # false (the pod carries cluster-autoscaler.kubernetes.io/safe-to-evict:
+  # "false"): a move ends its running turns after the drain time. true leaves
+  # the pod without the annotation.
+  safeToEvict: false
+
   # The worker drains on SIGTERM for limits.shutdown_timeout_millis (30s):
   # in-flight turns that finish in time settle; one still running is dropped
   # with no ack and reclaimed after the claim lease (it resumes only where
@@ -9443,6 +9611,39 @@ worker:
     # `read_tools` and `call_tool` when the definitions are large, `full` always
     # sends every definition.
     toolSurface: ""
+    # How the streamed text of a model turn reaches the chat (ADR-0074). A
+    # model sends its answer in many small pieces; one output frame per piece
+    # costs one disk write and one round trip to elitea-main each. The worker
+    # gathers the pieces of one answer into fewer frames:
+    #   * The first piece of an answer, and the first after a tool call or after
+    #     a change between the thinking text and the answer text, goes out at
+    #     once, so the first words never wait. Gathering starts with the second.
+    #   * A gathered frame goes out after `outputDeltaFlushMillis` or when it
+    #     holds `outputDeltaFlushBytes` of text, whichever is first, and before
+    #     any other frame of the run: a tool call, a pause, the end of the turn,
+    #     an error, a cancellation. The text is exactly the text streamed, in
+    #     the same order; the screen shows the same words in larger steps.
+    #   * A gathered frame is sent before it is written to the worker's disk
+    #     spool, and written there when elitea-main has not acknowledged it
+    #     after half a second, on any error, or before the worker stops.
+    #   * A Stop drops the text still held, up to the last
+    #     `outputDeltaFlushMillis` or `outputDeltaFlushBytes` of the answer. The
+    #     stop itself is delivered.
+    #   * A worker that is killed loses the held text and can lose the one frame
+    #     that was sent but not yet acknowledged, so the chat may miss them. The
+    #     run is recovered as a new claim from the last frame elitea-main holds,
+    #     and writes that text again.
+    # outputDeltaFlushMillis: 10..1000, or 0 for one frame per piece (the
+    # setting of earlier versions). outputDeltaFlushBytes: 512..16384, counted
+    # as the bytes the text takes in the frame. Both are written to runtime.json
+    # (`output_delta_flush_millis`, `output_delta_flush_bytes`) only when they
+    # are not the default. A worker of an earlier version refuses a key it does
+    # not know: set a non-default value only after every worker runs this
+    # version, and remove it before going back to an earlier version.
+    # Metrics: elitea_worker_output_batches_total,
+    # elitea_worker_output_batch_bytes, elitea_worker_spool_fsync_total.
+    outputDeltaFlushMillis: 100
+    outputDeltaFlushBytes: 4096
     # Indexing only (main.runtime.indexIngestDispatch; ADR-0030 I1, ADR-0031): where
     # the worker finds elitea-vector, as `host:port`, reached with the
     # worker's own runtime mTLS identity (agent-worker-client.crt, issued by

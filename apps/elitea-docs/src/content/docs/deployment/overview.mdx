@@ -78,6 +78,9 @@ An OCI chart reference resolves by SemVer, so `--version <tag>` is required in p
 <Step title="`image.tag` is stamped at package time">
 The in-repo chart defaults to `"latest"`; the published chart's `image.tag` is rewritten to the release version so it never installs a stale cached layer.
 </Step>
+<Step title="The published chart has no template comments">
+The published chart is the in-repo chart without the explanatory comments in its `templates/` folder, because Helm stores every release in one Secret of 1 MiB at most and those comments were about a sixth of what it stores. It renders the same manifests, byte for byte, and CI checks that on every change. To read the comments, read the chart in git; an install from a clone or Argo CD with a git source uses that chart.
+</Step>
 <Step title="Verify the signature">
 ```bash
 cosign verify ghcr.io/elitea-ng/charts/elitea:<tag> \

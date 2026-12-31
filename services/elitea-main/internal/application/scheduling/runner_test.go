@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -507,3 +508,54 @@ func testConfig(instance string) Config {
 }
 
 var _ Store = (*memoryStore)(nil)
+
+// namedRetry is a handler error that names its own retry delay.
+type namedRetry struct{ after time.Duration }
+
+func (e namedRetry) Error() string             { return "try again later" }
+func (e namedRetry) RetryAfter() time.Duration { return e.after }
+
+// A handler error that names a delay releases its occurrence for that delay,
+// not for the configured one; a delay that is not sane falls back to the
+// configured one (ADR-0078, issue 4875).
+func TestRunnerReleasesWithTheDelayTheHandlerErrorNames(t *testing.T) {
+	for name, tc := range map[string]struct {
+		returned error
+		want     time.Duration
+	}{
+		"named":     {namedRetry{after: 4300 * time.Millisecond}, 4300 * time.Millisecond},
+		"wrapped":   {fmt.Errorf("pass: %w", namedRetry{after: 900 * time.Millisecond}), 900 * time.Millisecond},
+		"too short": {namedRetry{after: 0}, 100 * time.Millisecond},
+		"too long":  {namedRetry{after: 2 * time.Hour}, 100 * time.Millisecond},
+		"unnamed":   {errors.New("boom"), 100 * time.Millisecond},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+			store := newMemoryStore(now)
+			job := Job{
+				ID: "pipeline.schedule.scan.v1", Revision: "r1", Mode: ModeDurableAdmission,
+				Schedule: intervalSchedule(time.Minute), Timeout: time.Second,
+				Handler: HandlerFunc(func(context.Context, Occurrence) (Outcome, error) { return "", tc.returned }),
+			}
+			config := testConfig("main-a")
+			registry, err := NewRegistry(config.LeaseDuration, job)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runner, err := NewRunner(store, registry, config, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result, err := runner.Tick(context.Background(), now); err != nil || result.Released != 1 {
+				t.Fatalf("tick result=%+v error=%v", result, err)
+			}
+			store.mu.Lock()
+			defer store.mu.Unlock()
+			for _, occurrence := range store.occurrences {
+				if got := occurrence.nextAttempt.Sub(now); got != tc.want {
+					t.Fatalf("the occurrence waits %s, want %s", got, tc.want)
+				}
+			}
+		})
+	}
+}

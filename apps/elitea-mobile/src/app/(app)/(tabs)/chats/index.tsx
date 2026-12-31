@@ -1,55 +1,42 @@
 import { router, Stack, useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { speaksContract } from '@/api/discovery';
 import { flattenConversationPages, useConversations, useLocalWorkConversations } from '@/api/queries/conversations';
-import { FORK_BUSY_TEXT, forkStillInScope, runFork } from '@/api/queries/forkConversation';
-import { queryClient } from '@/api/queryClient';
+import { FORK_BUSY_TEXT } from '@/api/queries/forkConversation';
 import { OfflineNotice } from '@/components/OfflineNotice';
 import { StatusScreen } from '@/components/StatusScreen';
+import { PullRefresh } from '@/components/PullRefresh';
 import { useDesign } from '@/design/DesignProvider';
-import { ACTION_REFUSED_BODY, ACTION_RETRY_BODY, actionFailedTitle } from '@/features/chats/actionCopy';
-import { buildChatRows, buildSearchRows } from '@/features/chats/chatListModel';
+import { buildChatRows } from '@/features/chats/chatListModel';
 import { ThreadView } from '@/features/chat/ThreadView';
-import { ConversationList, type ChatListItem, type ChatRowActions } from '@/features/chats/ConversationList';
-import { UNTITLED } from '@/features/chats/ConversationRow';
+import { ConversationList, type ChatListItem } from '@/features/chats/ConversationList';
 import { isOfflineError, OFFLINE_EMPTY } from '@/features/chats/offlineEmpty';
-import { UndoToast } from '@/features/chats/UndoToast';
-import {
-  useArchiveAvailable,
-  useArchivedListAvailable,
-  useConversationSearch,
-  useListActionsAvailable,
-  useSavedPinnedRows,
-} from '@/features/chats/useChatListData';
-import { usePendingDelete } from '@/features/chats/usePendingDelete';
-import { clearSelectedChat, selectChat, useSelectedChat } from '@/features/chats/selectedChat';
+import { useArchivedListAvailable, useListActionsAvailable, useSavedPinnedRows } from '@/features/chats/useChatListData';
+import { useChatRowActions } from '@/features/chats/useChatRowActions';
+import { selectChat, useSelectedChat } from '@/features/chats/selectedChat';
 import { isTwoPane, listPaneWidth, useScreenWidth } from '@/features/chats/twoPane';
 import { HANDOFF_CONTRACT } from '@/features/localWork/model';
+import { WithMessageBar } from '@/features/messageBar/DockedMessageBar';
+import { ProjectChip, projectSwitcherOptions, useProjectLabel } from '@/features/projects/ProjectChip';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { WorkspacePill } from '@/features/workspaces/WorkspacePill';
-import { log } from '@/lib/log';
 import { useCoarseClock } from '@/lib/useCoarseClock';
-import { getSession, useSession } from '@/state/session';
+import { useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
-import { runConversationAction, subscribeActionFailures, useConversationOverlay } from '@/sync/appConversationOps';
-import { Button, EmptyState, haptic, ListRow, ListSection, searchBarOptions, SegmentedControl } from '@/ui';
+import { useConversationOverlay } from '@/sync/appConversationOps';
+import { bottomBarsClearance, Button, EmptyState, ListRow, ListSection, SegmentedControl } from '@/ui';
 import { identity } from '@/config/identity';
-import type { ObjectId } from '@/api/ids';
-
-interface DeleteScope {
-  workspaceId: string | null;
-  projectId: ObjectId | null;
-}
-const sameDeleteScope = (a: DeleteScope, b: DeleteScope) => a.workspaceId === b.workspaceId && a.projectId === b.projectId;
 
 /**
  * The signed-in user's conversations in the selected project: Pinned on top, then by day;
  * rename, pin, archive (client contract 1.10, with a link to Archived chats) and delete (swipe, long press, accessibility actions; queued on the device and
- * sent when the workspace can take them); and full-text search over the titles and messages
- * kept on the device, which works offline (src/db/search.ts).
+ * sent when the workspace can take them). Search is its own tab (src/app/(app)/(tabs)/search),
+ * which finds chats by their titles and messages kept on the device (src/db/search.ts) and the
+ * Marketplace's agents; the field that sat above this list is gone. Chats / Local work and the
+ * Archived chats row stay here.
  *
  * At regular width (iPad full screen, 2/3 Split View, a wide Stage Manager window; issue #15)
  * the list and the selected chat sit side by side: a tap opens the chat in the detail column.
@@ -60,6 +47,7 @@ const sameDeleteScope = (a: DeleteScope, b: DeleteScope) => a.workspaceId === b.
  */
 export default function ConversationsScreen() {
   const design = useDesign();
+  const { accessibilityLayout } = design;
   const { colors } = design;
   const selection = useProjectSelection();
   const projectId = selection.projectId;
@@ -70,22 +58,17 @@ export default function ConversationsScreen() {
   const localWorkOffered = speaksContract(workspace?.discovery, HANDOFF_CONTRACT.major, HANDOFF_CONTRACT.minor);
   const [filter, setFilter] = useState<'chats' | 'local_work'>('chats');
   const localWorkOnly = localWorkOffered && filter === 'local_work';
-  const localWork = useLocalWorkConversations(projectId, localWorkOnly);
+  // Read once with the screen: the filter shows only to a person who has such threads.
+  const localWork = useLocalWorkConversations(projectId, localWorkOffered);
+  const showFilter = localWorkOnly || (localWorkOffered && flattenConversationPages(localWork.data?.pages).length > 0);
   const conversations = localWorkOnly ? localWork : chats;
   const all = flattenConversationPages(conversations.data?.pages);
   const offline = conversations.data?.pages.some((page) => page.offline === true) ?? false;
-  const [query, setQuery] = useState('');
-  const searching = query.trim() !== '';
   const actionsAvailable = useListActionsAvailable();
   const archivedListAvailable = useArchivedListAvailable();
-  const archiveAvailable = useArchiveAvailable(projectId);
-  // Fork (client contract 1.11): the whole history into a new chat, opened at once.
-  const forkAvailable = speaksContract(workspace?.discovery, 1, 11);
-  // The row being forked (busy until the new chat opens); one fork at a time.
-  const [forkingId, setForkingId] = useState<ObjectId | null>(null);
   const overlay = useConversationOverlay(projectId);
   const savedPinned = useSavedPinnedRows(projectId, actionsAvailable);
-  const hits = useConversationSearch(projectId, query, localWorkOnly ? 'local_work' : 'chat');
+  const project = useProjectLabel();
   const workspaceId = useSession((session) => session.workspaceId);
   const deleteScope = useMemo(() => ({ workspaceId, projectId }), [workspaceId, projectId]);
   const screen = useScreenWidth();
@@ -106,53 +89,14 @@ export default function ConversationsScreen() {
       router.push({ pathname: '/c/[id]', params: { id: String(selectedId) } });
     }
   }, [screen.measured, twoPane, focused, selectedId]);
-  // The delete goes to the project (and workspace) the row was in when it was confirmed:
-  // conversation ids are per project, so the same id elsewhere is another chat.
-  const removal = usePendingDelete<ChatListItem, DeleteScope>(deleteScope, (row, scope) => {
-    if (scope.projectId === null) return;
-    if (getSession().workspaceId !== scope.workspaceId) {
-      // Switched workspace (or signed out) inside the window: the session and store are
-      // another workspace's now, so the id means nothing there. Never send it.
-      log.warn('pending delete dropped: workspace changed', { conversationId: row.id });
-      return;
-    }
-    // Returned, so the row stays hidden until the list shows the delete (queued) or it is sent.
-    return runConversationAction(scope.projectId, row.id, { kind: 'delete' }).then((result) => {
-      if (result === 'failed') Alert.alert(actionFailedTitle({ kind: 'delete' }), ACTION_RETRY_BODY);
-    });
-  }, sameDeleteScope);
-  const hidden = useMemo(
-    () => new Set(removal.waiting.filter((item) => item.scope.projectId === projectId).map((item) => item.row.id)),
-    [removal.waiting, projectId],
-  );
+  const { actions, hidden, forkingId, toast } = useChatRowActions(projectId, { localWorkOnly, onOpen: (id) => open({ id }) });
   const rows = useMemo(
-    () =>
-      searching
-        ? buildSearchRows({ hits, loaded: all, query, overlay, hidden, now, localWork: localWorkOnly })
-        : buildChatRows({ loaded: all, savedPinned: actionsAvailable && !localWorkOnly ? savedPinned : [], overlay, hidden, now, localWork: localWorkOnly }),
-    [searching, hits, all, query, overlay, hidden, savedPinned, actionsAvailable, localWorkOnly, now],
+    () => buildChatRows({ loaded: all, savedPinned: actionsAvailable && !localWorkOnly ? savedPinned : [], overlay, hidden, now, localWork: localWorkOnly }),
+    [all, overlay, hidden, savedPinned, actionsAvailable, localWorkOnly, now],
   );
 
-  // A queued action the workspace refused: the list goes back to what it says; say why. A screen
-  // pushed over this one (Archived chats) is asked first and may take it (src/sync/actionFailures.ts).
-  useEffect(
-    () =>
-      subscribeActionFailures((op) => {
-        if (op.projectId !== projectId) return false;
-        Alert.alert(actionFailedTitle(op.action), ACTION_REFUSED_BODY);
-        return true;
-      }),
-    [projectId],
-  );
-
-  // The native search field lives in the navigation bar (iOS UISearchController, Android
-  // header search view). It searches the titles and messages kept on the device (the
-  // encrypted store's full-text index), so it works offline too.
-  // Two panes share one navigation bar: an inline title there, so the bar keeps one height and
-  // the detail column (which starts under it) does not move while the list scrolls.
-  const header = (
-    <Stack.Screen options={{ ...searchBarOptions(design, { placeholder: 'Search chats', onChange: setQuery }), headerLargeTitle: !twoPane }} />
-  );
+  // At accessibility text sizes the switcher does not fit the bar: it is the list's first line.
+  const header = <Stack.Screen options={accessibilityLayout ? {} : projectSwitcherOptions(project)} />;
 
   if (selection.noProject) {
     return <StatusScreen title="No active project" body="Your account has no active project in this workspace." />;
@@ -183,78 +127,6 @@ export default function ConversationsScreen() {
     );
   }
 
-  const confirmDelete = (row: ChatListItem): Promise<boolean> =>
-    new Promise((resolve) => {
-      if (projectId === null) {
-        resolve(false);
-        return;
-      }
-      // Delete always asks first (§4.11), then waits out a short Undo before it is sent.
-      Alert.alert(
-        `Delete “${row.name || UNTITLED}”?`,
-        'The chat and its messages are deleted in this workspace, on every device.',
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-          {
-            text: 'Delete',
-            style: 'destructive',
-            onPress: () => {
-              haptic('swipeActionThreshold');
-              // The open chat is going: the detail column closes with it.
-              clearSelectedChat(deleteScope, row.id);
-              removal.start(row);
-              resolve(true);
-            },
-          },
-        ],
-        { cancelable: true, onDismiss: () => resolve(false) },
-      );
-    });
-
-  const actions: ChatRowActions = {
-    onDelete: projectId === null ? null : confirmDelete,
-    // Pin and rename are the Chats list's; the Local work list offers Delete only.
-    onTogglePin:
-      actionsAvailable && !localWorkOnly && projectId !== null
-        ? (row) => {
-            haptic('tabOrChipChange');
-            const action = { kind: 'pin', pinned: row.pinned !== true } as const;
-            void runConversationAction(projectId, row.id, action).then((result) => {
-              if (result === 'failed') Alert.alert(actionFailedTitle(action), ACTION_RETRY_BODY);
-            });
-          }
-        : null,
-    onRename: actionsAvailable && !localWorkOnly ? (row) => router.push({ pathname: '/rename', params: { id: String(row.id), name: row.name ?? '' } }) : null,
-    // Archive (client contract 1.10): queued like pin, so it works offline; the row leaves at once.
-    onToggleArchive:
-      archiveAvailable && !localWorkOnly && projectId !== null
-        ? (row) => {
-            haptic('tabOrChipChange');
-            const action = { kind: 'archive', archived: true } as const;
-            void runConversationAction(projectId, row.id, action).then((result) => {
-              if (result === 'failed') Alert.alert(actionFailedTitle(action), ACTION_RETRY_BODY);
-            });
-          }
-        : null,
-    onFork:
-      forkAvailable && !localWorkOnly && projectId !== null
-        ? (row) => {
-            if (forkingId !== null) return;
-            setForkingId(row.id);
-            // The new chat opens only in the workspace and project the fork started in: ids are
-            // per project, so after a switch the same id is another chat.
-            const scope = deleteScope;
-            void runFork(queryClient, projectId, row.id)
-              .then((result) => {
-                if (!result.ok) Alert.alert("Couldn't fork the chat", result.message);
-                else if (forkStillInScope(scope)) open({ id: result.row.id });
-                else log.info('fork done after a scope switch; not opened', { conversationId: result.row.id });
-              })
-              .finally(() => setForkingId(null));
-          }
-        : null,
-  };
-
   function open(row: Pick<ChatListItem, 'id'>) {
     if (twoPane) selectChat(deleteScope, row.id);
     else router.push({ pathname: '/c/[id]', params: { id: String(row.id) } });
@@ -265,7 +137,6 @@ export default function ConversationsScreen() {
       <ConversationList
         rows={rows}
         now={now}
-        results={searching}
         onOpen={open}
         selectedId={twoPane ? selectedId : null}
         opensInPlace={twoPane}
@@ -274,17 +145,17 @@ export default function ConversationsScreen() {
         busyText={FORK_BUSY_TEXT}
         // Offline too: the actions are queued on the device and sent on reconnect.
         actions={actions}
-        refreshControl={
-          <RefreshControl
-            refreshing={conversations.isRefetching && !conversations.isFetchingNextPage}
-            onRefresh={() => void conversations.refetch()}
-            tintColor={colors.accent}
-          />
-        }
+        refreshControl={<PullRefresh refetch={conversations.refetch} />}
+        bottomInset={bottomBarsClearance()}
         header={
           <>
+            {accessibilityLayout ? (
+              <View style={styles.project}>
+                <ProjectChip label={project} />
+              </View>
+            ) : null}
             <WorkspacePill />
-            {localWorkOffered ? (
+            {showFilter ? (
               <View style={styles.filter}>
                 <SegmentedControl
                   accessibilityLabel="Show"
@@ -298,11 +169,6 @@ export default function ConversationsScreen() {
               </View>
             ) : null}
             <OfflineNotice visible={offline} />
-            {archivedListAvailable && !localWorkOnly && !searching ? (
-              <ListSection style={styles.archivedLink}>
-                <ListRow title="Archived chats" icon="archive" onPress={() => router.push('/archived')} testID="archived-chats-link" />
-              </ListSection>
-            ) : null}
           </>
         }
         onEndReached={() => {
@@ -311,9 +177,7 @@ export default function ConversationsScreen() {
           }
         }}
         empty={
-          searching ? (
-            <EmptyState mark="small" title={`Nothing found for “${query.trim()}”`} body="Try another word from the chat's title or its messages." />
-          ) : localWorkOnly ? (
+          localWorkOnly ? (
             <EmptyState
               title="No Local work yet"
               body={`Threads you start in the ${identity.shortName} desktop app appear here. Send one to the cloud to continue it from your phone.`}
@@ -321,32 +185,36 @@ export default function ConversationsScreen() {
           ) : (
             <EmptyState
               title="Ask me anything"
-              body="Your conversations with workspace agents will appear here."
-              action={{ title: 'New chat', onPress: () => router.push('/new') }}
+              body="Write in the Message bar below. Your chats appear here."
             />
           )
         }
-        footer={conversations.isFetchingNextPage ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : undefined}
+        footer={
+          <>
+            {conversations.isFetchingNextPage ? <ActivityIndicator style={styles.footer} color={colors.accent} /> : null}
+            {/* At the end: it is looked for rarely, and the newest chats come first. */}
+            {archivedListAvailable && !localWorkOnly && !conversations.hasNextPage ? (
+              <ListSection style={styles.archivedLink}>
+                <ListRow title="Archived chats" icon="archive" onPress={() => router.push('/archived')} testID="archived-chats-link" />
+              </ListSection>
+            ) : null}
+          </>
+        }
       />
-      <UndoToast
-        text={removal.pending ? 'Chat deleted' : null}
-        subject={removal.pending}
-        subjectName={removal.pending ? removal.pending.name || UNTITLED : null}
-        onUndo={removal.undo}
-      />
+      {toast}
     </>
   );
 
   if (!twoPane) {
     return (
-      <>
+      <WithMessageBar>
         {header}
         {list}
-      </>
+      </WithMessageBar>
     );
   }
   return (
-    <>
+    <WithMessageBar>
       {header}
       <View testID="chats-two-pane" style={[styles.row, { backgroundColor: colors.background }]} onLayout={screen.onLayout}>
         <View
@@ -368,7 +236,7 @@ export default function ConversationsScreen() {
           )}
         </SafeAreaView>
       </View>
-    </>
+    </WithMessageBar>
   );
 }
 
@@ -376,6 +244,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   footer: { padding: 16 },
   filter: { paddingHorizontal: 16, paddingBottom: 8 },
+  project: { paddingHorizontal: 8, alignItems: 'flex-start' },
   archivedLink: { marginHorizontal: 16, marginBottom: 12 },
   flex: { flex: 1 },
   row: { flex: 1, flexDirection: 'row' },

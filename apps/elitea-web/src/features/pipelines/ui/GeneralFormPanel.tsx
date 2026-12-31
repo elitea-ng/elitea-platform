@@ -79,7 +79,7 @@ const containerSx = (isSmallWindow: boolean, collapsed: boolean): SxProps<Theme>
   display: 'flex',
   flexDirection: 'column',
   boxSizing: 'border-box',
-  gap: '1.5rem',
+  gap: 3,
 });
 const collapseButtonSx: SxProps<Theme> = { padding: '0', marginLeft: '0', position: 'absolute', top: '0', right: '0', zIndex: 100 };
 

@@ -57,7 +57,7 @@ func forkBody(variableName string) map[string]any {
 // assertion below is a row the import path never writes.
 func TestForkWritesWhatTheImportCannot(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := forkRouter(eliteacore.NewHandler(pool), true)
+	router := forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), true)
 
 	recorder := forkDo(t, router, forkBody("api_token"))
 	if recorder.Code != http.StatusCreated {
@@ -141,7 +141,7 @@ WHERE vta.version_id = $1`, versionID).Scan(&tagName, &tagData); err != nil {
 // "best-effort insert", so the caller got 201 and an agent that cannot run.
 func TestForkReportsAFailedVariableInsert(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := forkRouter(eliteacore.NewHandler(pool), true)
+	router := forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), true)
 
 	roundTripExec(t, pool, `
 ALTER TABLE p_00000000000000000000000000000001.application_variables ADD CONSTRAINT variable_must_fail CHECK (name <> 'api_token')`)
@@ -178,7 +178,7 @@ ALTER TABLE p_00000000000000000000000000000001.application_variables ADD CONSTRA
 // and produced an agent with no version at all.
 func TestForkReportsAFailedVersionInsert(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := forkRouter(eliteacore.NewHandler(pool), true)
+	router := forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), true)
 
 	roundTripExec(t, pool, `
 ALTER TABLE p_00000000000000000000000000000001.application_versions ADD CONSTRAINT version_must_fail CHECK (name <> 'latest')`)
@@ -204,7 +204,7 @@ ALTER TABLE p_00000000000000000000000000000001.application_versions ADD CONSTRAI
 // unreadable identifier gave the copy to user 1.
 func TestForkRefusesWithNoPrincipal(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := forkRouter(eliteacore.NewHandler(pool), false)
+	router := forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), false)
 
 	recorder := forkDo(t, router, forkBody("api_token"))
 	if recorder.Code != http.StatusUnauthorized {
@@ -220,7 +220,7 @@ func TestForkRefusesWithNoPrincipal(t *testing.T) {
 // which the wizard reads as a completed fork.
 func TestForkRefusesABodyWithNoApplications(t *testing.T) {
 	pool := newImportLinkPool(t)
-	router := forkRouter(eliteacore.NewHandler(pool), true)
+	router := forkRouter(eliteacore.NewHandler(pool, eliteacore.WithForkCreatePermissions(allowForkCreates, true)), true)
 
 	recorder := forkDo(t, router, map[string]any{"agents": []any{map[string]any{"name": "a"}}})
 	if recorder.Code != http.StatusBadRequest {

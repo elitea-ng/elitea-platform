@@ -91,12 +91,9 @@ type webhookRunCounts struct {
 	ProjectInFlight int
 }
 
-// webhookRunCountsOf reads the counts. chat_conversations.created_at is a
-// `timestamp` without a time zone that holds the UTC wall clock, so the window
-// is cut from now() AT TIME ZONE 'UTC', as it is for an agent trigger.
-func (h *Handler) webhookRunCountsOf(ctx context.Context, schema, webhookID string) (webhookRunCounts, error) {
-	var counts webhookRunCounts
-	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
+// webhookRunCountsSQL names the source as a literal for the partial index
+// chat_conversations_pipeline_trigger_idx (tenant 0286); see previousRunActiveSQL.
+const webhookRunCountsSQL = `
 WITH runs AS (
     SELECT conversation.meta ->> 'trigger_id' AS webhook_id,
            conversation.created_at,
@@ -107,16 +104,23 @@ WITH runs AS (
                   AND NOT (response.meta ? 'hitl_interrupt' OR response.meta ? 'hitl_interrupts')
            ) AS running
       FROM %[1]s.chat_conversations AS conversation
-     WHERE conversation.source = $1
-       AND conversation.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)
+     WHERE conversation.source = 'pipeline_trigger'
+       AND conversation.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($2::interval, $3::interval)
        AND conversation.meta ->> 'trigger_id' IN (SELECT id::text FROM %[1]s.inbound_webhooks)
 )
-SELECT count(*) FILTER (WHERE webhook_id = $2
-                          AND created_at > (now() AT TIME ZONE 'UTC') - $3::interval),
-       count(*) FILTER (WHERE webhook_id = $2 AND running),
+SELECT count(*) FILTER (WHERE webhook_id = $1
+                          AND created_at > (now() AT TIME ZONE 'UTC') - $2::interval),
+       count(*) FILTER (WHERE webhook_id = $1 AND running),
        count(*) FILTER (WHERE running)
-  FROM runs`, schema),
-		TriggerConversationSource, webhookID, agentTriggerWindow, agentTriggerInFlightHorizon,
+  FROM runs`
+
+// webhookRunCountsOf reads the counts. chat_conversations.created_at is a
+// `timestamp` without a time zone that holds the UTC wall clock, so the window
+// is cut from now() AT TIME ZONE 'UTC', as it is for an agent trigger.
+func (h *Handler) webhookRunCountsOf(ctx context.Context, schema, webhookID string) (webhookRunCounts, error) {
+	var counts webhookRunCounts
+	err := h.pool.QueryRow(ctx, fmt.Sprintf(webhookRunCountsSQL, schema),
+		webhookID, agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&counts.Recent, &counts.InFlight, &counts.ProjectInFlight)
 	if err != nil {
 		return webhookRunCounts{}, fmt.Errorf("pipelinetriggers: read the webhook run counts: %w", err)

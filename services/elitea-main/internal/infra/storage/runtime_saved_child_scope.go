@@ -437,6 +437,9 @@ func savedToolSelectionBy(raw []byte, alias string, project objectids.ProjectID,
 	}
 	return selected, nil
 }
+
+const maxParallelBranches = 16
+
 func savedChildEdge(raw []byte, family scope.OriginalFamily, project objectids.ProjectID) (SavedChild, error) {
 	if family.Kind == "agent_native" {
 		return savedNativeToolSelection(raw, family.NodeID, project)
@@ -485,7 +488,7 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project objectids.P
 			return SavedChild{}, scope.ErrDenied
 		}
 		branches := node["branches"]
-		if branches == nil || branches.Kind != yaml.SequenceNode || int(family.Ordinal) >= len(branches.Content) {
+		if branches == nil || branches.Kind != yaml.SequenceNode || len(branches.Content) > maxParallelBranches || family.Ordinal >= maxParallelBranches || int(family.Ordinal) >= len(branches.Content) {
 			return SavedChild{}, scope.ErrDenied
 		}
 		branch, err := scopeYAMLFields(branches.Content[family.Ordinal])
@@ -502,8 +505,8 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project objectids.P
 	switch scalar(owned["type"]) {
 	case "agent":
 		return savedToolSelection(raw, scalar(owned["tool"]), project)
-	case "http", "db":
-		// 5d-3/5e-4: direct HTTP Request or DB Action node owned by a Parallel
+	case "http", "db", "code":
+		// Direct HTTP Request, DB Action, or Code node owned by a Parallel
 		// branch or Map worker. The node lives directly in the parent pipeline;
 		// no child application edge exists.
 		return SavedChild{}, nil

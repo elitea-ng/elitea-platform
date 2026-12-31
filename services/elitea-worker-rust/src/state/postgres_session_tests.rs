@@ -74,6 +74,31 @@ impl IsolatedPostgres {
     }
 }
 
+impl IsolatedPostgres {
+    /// Ends every server backend of this database, as a failover does, and
+    /// waits until none is left.
+    pub(crate) async fn terminate_backends(&self) {
+        let mut admin = crate::test_pg::connect(&self.admin_options)
+            .await
+            .expect("connect the administrator");
+        for _ in 0..100 {
+            let remaining: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM (SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+                 WHERE datname = $1 AND pid <> pg_backend_pid()) AS ended",
+            )
+            .bind(&self.database_name)
+            .fetch_one(&mut admin)
+            .await
+            .expect("end the backends");
+            if remaining == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the backends of the database did not end");
+    }
+}
+
 impl Drop for IsolatedPostgres {
     fn drop(&mut self) {
         let admin_options = self.admin_options.clone();

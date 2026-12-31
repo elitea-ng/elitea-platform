@@ -4,16 +4,19 @@
 //
 // # Where the numbers come from
 //
-// Two tables, and only two:
+// The tables it reads:
 //
 //   - gateway.project_budget — the AUTHORED limit. The gateway's failmode store
 //     point-reads this exact row on every LLM call
 //     (services/elitea-llm-gateway/internal/failmode/store.go, snapshotSQL), so
 //     a limit written here takes effect on the next call rather than at the next
-//     period. That is the whole reason the port lands on this table instead of
-//     gateway.governance_config, which elitea-main writes and nothing reads
-//     (#218). Adding a second write-only config path was the one thing issue
-//     #246 asked this change not to do.
+//     period. Every write of this package lands on this table, and only on it.
+//   - gateway.governance_config — read here, never written: the platform's
+//     default budget. The gateway holds a project that has no row in
+//     gateway.project_budget to the narrowest enabled `budget` rule that
+//     selects it, and these reads report that limit as `governance_default`
+//     (platform_default.go). The limit counts per project, not per member, and
+//     a rule stored with another period is enforced as monthly.
 //   - gateway.llm_budget_accumulators — the ACCRUED spend, one row per
 //     (scope, scope_id, period_start). The gateway publishes billing deltas onto
 //     the GATEWAY_BUDGET_DELTAS stream and elitea-scheduler's budgetwriteback
@@ -108,10 +111,11 @@ const budgetScopeUser = "user"
 // enforce USD regardless.
 const defaultCurrency = "USD"
 
-// Limit sources reported as `limit_source`, narrowed from the reference's three
-// to two. The legacy "default" meant a platform-wide LiteLLM fallback limit;
-// this platform has no such fallback — gateway.project_budget is the only limit
-// there is — so a project either has an explicit one or is unlimited.
+// Limit sources reported as `limit_source`: `explicit` for the project's own
+// row, which is enforced, `governance_default` for a project with no row that
+// the platform default budget holds (platform_default.go), and `unlimited` for
+// neither. The member reads report `explicit` and `unlimited` only: the
+// platform default is a limit per project, not per member.
 const (
 	limitSourceExplicit  = "explicit"
 	limitSourceUnlimited = "unlimited"

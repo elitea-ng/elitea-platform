@@ -15,7 +15,7 @@ import {
 } from '@elitea/client-core/stream';
 
 import type { ExecutionFailed, Frame, NodeEvent } from '@/features/chat/frames';
-import { budgetRefusalText, budgetScopeOf, type BudgetScope } from '@/features/usage/budgetRefusal';
+import { budgetRefusalText, budgetScopeOf, providerQuotaText, type BudgetScope } from '@/features/usage/budgetRefusal';
 import { CAP_REACHED_CODE, capReachedNotice } from '@/features/chat/blockedNotice';
 import { skippedOfFrame } from '@/features/chat/skippedNotice';
 import {
@@ -25,6 +25,7 @@ import {
   reduceToolFrame,
   type ToolStep,
   type TurnPause,
+  toolWords,
 } from '@/features/chat/toolActivity';
 
 /**
@@ -81,7 +82,7 @@ export interface TurnError {
 export interface TurnState {
   phase: TurnPhase;
   content: string;
-  /** One-line progress ("Using web_search…"), or null. */
+  /** One-line progress ("Using jira_get_issue…"), or null. */
   status: string | null;
   error: TurnError | null;
   /** Incremented when frames were lost (replay reset): refill from REST. */
@@ -215,6 +216,11 @@ function executionFailure(failure: ExecutionFailed): TurnError {
     // A policy outcome, not a fault: a plain message, and retrying cannot help. `budget` marks it for the notices route.
     return { message: budgetRefusalText(budget), retryable: false, budget, ...notice };
   }
+  const providerQuota = providerQuotaText(failure.code);
+  if (providerQuota !== null) {
+    // The provider's own quota, not a budget of this workspace: its sentence, no usage card, and a retry cannot help.
+    return { message: providerQuota, retryable: false, ...noticeCode(failure.code), ...notice };
+  }
   const message = failure.safe_message?.trim() || GENERIC_FAILURE;
   if (failure.code === CAP_REACHED_CODE) {
     // A cap an administrator set: retrying cannot help; the notice names the cap.
@@ -303,7 +309,8 @@ function reduceNode(streaming: TurnState, node: NodeEvent): TurnState {
     if (node.type === FRAME_TYPE.AgentToolStart) {
       const started = tools.find((t) => t.status === 'running' && t.id === tools[tools.length - 1]?.id);
       const label = started?.displayName ?? started?.name;
-      return { ...streaming, tools, status: label ? `Using ${label}…` : 'Using a tool…' };
+      const busy = (started && toolWords(started.name)?.busy) ?? `Using ${label ?? 'a tool'}`;
+      return { ...streaming, tools, status: `${busy}…` };
     }
     const running = tools.some((t) => t.status === 'running');
     return { ...streaming, tools, status: running ? streaming.status : null };

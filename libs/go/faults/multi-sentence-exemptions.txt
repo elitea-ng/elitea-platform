@@ -31,6 +31,7 @@ runtime.invalid_input
 runtime.model_access_denied
 runtime.model_budget_exhausted.member
 runtime.model_budget_exhausted.project
+runtime.model_budget_exhausted.provider
 runtime.model_budget_exhausted.unknown
 runtime.model_provider_failure
 runtime.model_rate_limited

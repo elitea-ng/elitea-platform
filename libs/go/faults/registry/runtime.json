@@ -362,6 +362,16 @@
       "wire_code": "RUNTIME_ERROR_CODE_V1_MODEL_BUDGET_EXHAUSTED"
     },
     {
+      "code": "runtime.model_budget_exhausted.provider",
+      "sentence": "The model provider refused the request because of its own quota or billing. Ask an administrator to check the provider account.",
+      "action": "Check the quota and billing of the provider account.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "ModelBudgetExhausted(Provider)",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_MODEL_BUDGET_EXHAUSTED"
+    },
+    {
       "code": "runtime.model_guardrail_blocked",
       "sentence": "A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.",
       "action": "Read the gateway's guardrail verdict for this support reference to see which control and stage blocked the content.",

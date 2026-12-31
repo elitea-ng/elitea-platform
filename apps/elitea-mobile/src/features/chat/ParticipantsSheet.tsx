@@ -16,6 +16,7 @@ import {
   wholeTeamOutcomeText,
   type Participant,
 } from '@/api/queries/participants';
+import { addToolkitParticipant, useToolkits } from '@/api/queries/toolkits';
 import { setConversationLead } from '@/api/queries/conversationActions';
 import {
   CONVERSATION_SKILL_LIMIT,
@@ -51,10 +52,10 @@ const KIND_LABEL: Record<string, string> = {
   llm: 'Model',
 };
 
-/** Who can be removed from mobile: people (not me) and agents. Toolkits and models are web-only. */
+/** Who can be removed from mobile: people (not me), agents and toolkits. Models are web-only. */
 export function isRemovable(participant: Participant, selfUserId: ObjectId | null): boolean {
   if (participant.entity_name === 'user') return participantUserId(participant) !== selfUserId;
-  return participant.entity_name === 'application' || participant.entity_name === 'pipeline';
+  return ['application', 'pipeline', 'toolkit'].includes(participant.entity_name);
 }
 
 export interface ParticipantsSheetProps {
@@ -71,11 +72,6 @@ export interface ParticipantsSheetProps {
   toolkitIssues?: ReadonlyMap<ObjectId, string>;
   selfUserId: ObjectId | null;
   offline: boolean;
-  /**
-   * False next to toolkits: the server refuses a turn that mixes toolkits and
-   * agents, so "Add agent" is replaced by a note saying why.
-   */
-  canAddAgent?: boolean;
   /** Re-read the conversation after a change. */
   onChanged: () => void;
   /** An agent was added: address it. */
@@ -158,7 +154,15 @@ export function ParticipantsSheet(props: ParticipantsSheetProps) {
   );
 }
 
-type Mode = 'list' | 'people' | 'agents' | 'skills';
+type Mode = 'list' | 'people' | 'agents' | 'toolkits' | 'skills';
+
+const MODE_TITLE: Record<Mode, string> = {
+  list: 'Participants',
+  people: 'Add people',
+  agents: 'Add agent',
+  toolkits: 'Add toolkit',
+  skills: 'Add skill',
+};
 
 function SheetBody({
   onClose,
@@ -168,7 +172,6 @@ function SheetBody({
   toolkitIssues,
   selfUserId,
   offline,
-  canAddAgent = true,
   onChanged,
   onAgentAdded,
   conversationMeta,
@@ -184,6 +187,7 @@ function SheetBody({
   const [error, setError] = useState<string | null>(null);
   const candidates = useParticipantCandidates(projectId, conversationId, mode === 'people' ? query : '', !offline);
   const agents = useAgents(mode === 'agents' && !offline ? projectId : null, query);
+  const toolkits = useToolkits(mode === 'toolkits' && !offline ? projectId : null, query);
   const peopleAvailable = candidates.data !== null;
   // #3964: "Whole team (N)" on top of the unsearched people list. N is read by walking the pages once.
   const teamShown = mode === 'people' && query.trim() === '' && !offline && candidates.data !== undefined && candidates.data !== null;
@@ -274,7 +278,8 @@ function SheetBody({
 
   const confirmRemove = (participant: Participant) => {
     const name = participantName(participant) ?? 'this participant';
-    Alert.alert(`Remove ${name}?`, 'They will no longer be part of this conversation.', [
+    const toolkit = participant.entity_name === 'toolkit';
+    Alert.alert(`Remove ${name}?`, toolkit ? 'Its tools can no longer be used in this conversation.' : 'They will no longer be part of this conversation.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => run(() => removeParticipant(projectId, conversationId, participant.id)) },
     ]);
@@ -298,7 +303,9 @@ function SheetBody({
     participants.filter((p) => p.entity_name === 'application' || p.entity_name === 'pipeline').map((p) => parseObjectId(p.entity_meta?.id)),
   );
 
-  const title = mode === 'people' ? 'Add people' : mode === 'agents' ? 'Add agent' : mode === 'skills' ? 'Add skill' : 'Participants';
+  const attachedToolkitIds = new Set(participants.filter((p) => p.entity_name === 'toolkit').map((p) => parseObjectId(p.entity_meta?.id)));
+
+  const title = MODE_TITLE[mode];
   const back = () => {
     setMode('list');
     setQuery('');
@@ -424,11 +431,8 @@ function SheetBody({
           {teamView ? null : (
           <ListSection>
             {peopleAvailable ? <ListRow icon="personAdd" title="Add people" disabled={offline} onPress={() => setMode('people')} /> : null}
-            {canAddAgent ? (
-              <ListRow icon="agent" title="Add agent" disabled={offline} onPress={() => setMode('agents')} />
-            ) : (
-              <ListRow icon="info" title="Agents can't join a conversation with toolkits." />
-            )}
+            <ListRow icon="agent" title="Add agent" disabled={offline} onPress={() => setMode('agents')} />
+            <ListRow icon="toolkit" title="Add toolkit" disabled={offline} onPress={() => setMode('toolkits')} />
           </ListSection>
           )}
           {pinList !== null ? (
@@ -473,7 +477,7 @@ function SheetBody({
           <View style={[styles.search, { backgroundColor: colors.surfaceSunken, borderColor: colors.separatorStrong, borderRadius: radius.md }]}>
             <Icon name="search" size={18} tone="secondary" />
             <TextInput
-              accessibilityLabel={mode === 'people' ? 'Search people' : mode === 'skills' ? 'Search skills' : 'Search agents'}
+              accessibilityLabel={`Search ${mode}`}
               placeholder="Search"
               placeholderTextColor={colors.textTertiary}
               autoFocus
@@ -535,6 +539,23 @@ function SheetBody({
                     />
                   )),
                   ]
+                : mode === 'toolkits'
+                ? (toolkits.data ?? []).map((toolkit) => {
+                    const here = attachedToolkitIds.has(toolkit.id);
+                    return (
+                      <ListRow
+                        key={toolkit.id}
+                        title={toolkit.name}
+                        subtitle={toolkit.description || toolkit.type || null}
+                        value={here ? 'Already here' : null}
+                        trailing={here ? undefined : <Icon name="plus" size={20} tone="accent" />}
+                        accessibilityLabel={here ? `${toolkit.name}, already here` : `Add ${toolkit.name}`}
+                        disabled={here || busy}
+                        chevron={false}
+                        onPress={() => run(async () => void (await addToolkitParticipant(projectId, conversationId, toolkit.id)))}
+                      />
+                    );
+                  })
                 : (agents.data ?? []).map((a) => {
                     const here = attachedAgentIds.has(a.id);
                     return (
@@ -558,7 +579,15 @@ function SheetBody({
                     );
                   })}
             </ListSection>
-            {(mode === 'people' ? candidates.isLoading : mode === 'skills' ? skillOptions.isLoading : agents.isLoading) ? <ActivityIndicator color={colors.accent} /> : null}
+            {{ list: false, people: candidates.isLoading, agents: agents.isLoading, toolkits: toolkits.isLoading, skills: skillOptions.isLoading }[mode] ? (
+              <ActivityIndicator color={colors.accent} />
+            ) : null}
+            {mode === 'toolkits' && toolkits.isError ? <Text tone="secondary">{participantErrorText(toolkits.error)}</Text> : null}
+            {mode === 'toolkits' && toolkits.data?.length === 0 ? (
+              <Text tone="secondary">
+                {query.trim() === '' ? 'This project has no toolkits yet. Create one on the web, for example Web search.' : 'No toolkit found.'}
+              </Text>
+            ) : null}
           </ScrollView>
         </>
       )}

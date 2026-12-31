@@ -324,7 +324,7 @@ export function ToolActionsSelector(props: ToolActionsSelectorProps): ReactNode 
 }
 
 function containerSx(shouldUseAccordionView: boolean) {
-  return { marginTop: '1rem', padding: shouldUseAccordionView ? undefined : '0 0 0 0.75rem' };
+  return { marginTop: 2, padding: shouldUseAccordionView ? undefined : '0 0 0 0.75rem' };
 }
 
 function loadToolsButtonSx(disabled: boolean) {
@@ -334,7 +334,7 @@ function loadToolsButtonSx(disabled: boolean) {
     // scale (`variant="labelSmall"`), not the user-agent button font.
     border: 'none',
     font: 'inherit',
-    color: !disabled ? theme.vars.palette.text.secondary : theme.vars.palette.text.button.disabled,
+    color: !disabled ? theme.vars.palette.role.text : theme.vars.palette.text.button.disabled,
     cursor: !disabled ? 'pointer' : 'default',
     height: '1.75rem',
     boxSizing: 'border-box' as const,

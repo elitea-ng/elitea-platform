@@ -28,7 +28,7 @@ export interface AddOptionalParameterButtonProps {
 const rowSx: SxProps<Theme> = {
   display: 'flex',
   alignItems: 'center',
-  gap: '0.5rem',
+  gap: 1,
   alignSelf: 'flex-start',
 };
 
@@ -98,7 +98,7 @@ export const AddOptionalParameterButton = memo(function AddOptionalParameterButt
             onClick={handleSelect(key)}
             data-testid={testIdPrefix ? `${testIdPrefix}-optional-parameter-${key}` : `pipeline-optional-parameter-${key}`}
           >
-            <Typography variant="bodyMedium" color="text.secondary">
+            <Typography variant="bodyMedium">
               {label}
             </Typography>
           </MenuItem>

@@ -118,7 +118,7 @@ export function DecisionOutputs(props: DecisionOutputsProps): ReactNode {
 
   return (
     <Box sx={styles.decisionOutputsContainer}>
-      <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+      <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
         <HeadingChip label={t('pipelines.flowEditor.decisionNode.decisionOutputs', 'Decision outputs')} />
         {decisionOutputsInfo ? (
           <InfoTooltip
@@ -225,18 +225,20 @@ function decisionOutputsStyles(): DecisionOutputsStyles {
       display: 'flex',
       flexDirection: 'column',
       width: '100%',
-      padding: '.5rem 0rem',
-      gap: '.5rem',
+      py: 1,
+      px: 0,
+      gap: 1,
       overflow: 'hidden',
     },
     outputsBorderContainer: (theme: Theme) => ({
       width: '100%',
       borderRadius: theme.vars.shape.radiusMd,
-      border: `.0625rem solid ${theme.vars.palette.border.lines}`,
+      border: `.0625rem solid ${theme.vars.palette.role.border}`,
       display: 'flex',
       alignItems: 'center',
-      padding: '.75rem 1rem',
-      gap: '.5rem',
+      py: 1.5,
+      px: 2,
+      gap: 1,
       boxSizing: 'border-box',
       flexWrap: 'wrap',
     }),

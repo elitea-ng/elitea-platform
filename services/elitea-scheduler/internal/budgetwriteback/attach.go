@@ -76,6 +76,32 @@ func (s *Status) set(state string, attempts int, err error) {
 	}
 }
 
+// detachedFor reports how long the consumer has been configured but not
+// attached (waiting for NATS or the consumer, or refused). ok is false while
+// it is attached or disabled, which are not a detached drain.
+func (s *Status) detachedFor() (time.Duration, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != StateWaiting && s.state != StateMisconfigured {
+		return 0, false
+	}
+	return s.now().Sub(s.since), true
+}
+
+// WaitStopped waits for done to close, at most timeout, and reports whether it
+// did. The scheduler waits for the write-back supervisor this way before it
+// closes NATS and the pool (ADR-0078, issue 4874).
+func WaitStopped(done <-chan struct{}, timeout time.Duration) bool {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
 // SetMisconfigured records a configuration the scheduler refused.
 func (s *Status) SetMisconfigured(err error) { s.set(StateMisconfigured, 0, err) }
 

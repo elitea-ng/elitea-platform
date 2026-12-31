@@ -735,6 +735,7 @@ impl Llm for EliteaOpenAiCompatibleModel {
             tools_sent = surface.sent,
             tool_definition_bytes = surface.bytes,
             streaming = stream,
+            step_limit_answer = tools_forbidden(&request),
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
             retryable = tracing::field::Empty,
@@ -1019,7 +1020,7 @@ fn encode_request_body(
         );
         body.insert(
             "tool_choice".to_owned(),
-            serde_json::Value::String("auto".to_owned()),
+            serde_json::Value::String(tool_choice_for(request).to_owned()),
         );
     }
     if let Some(schema) = request
@@ -1693,7 +1694,38 @@ fn generation_config_matches(
         && (config.response_schema == invocation.response_schema
             || (invocation.allow_text_continuation && config.response_schema.is_none()))
         && config.cached_content.is_none()
-        && config.extensions.is_empty()
+        && extensions_admitted(&config.extensions)
+}
+
+/// The extension that asks for an answer without a tool call (#4929): the
+/// last permitted step of a run. It is the only extension a request may carry.
+fn extensions_admitted(extensions: &serde_json::Map<String, serde_json::Value>) -> bool {
+    extensions.is_empty()
+        || (extensions.len() == 1
+            && extensions
+                .get(adk_rust::agent::TOOL_CHOICE_EXTENSION)
+                .is_some_and(|value| value.as_str() == Some("none")))
+}
+
+/// Whether the request asks that the model calls no tool (#4929). The tool
+/// definitions stay in the request: the history holds calls and results that
+/// need them on some routes.
+pub(super) fn tools_forbidden(request: &LlmRequest) -> bool {
+    request.config.as_ref().is_some_and(|config| {
+        config
+            .extensions
+            .get(adk_rust::agent::TOOL_CHOICE_EXTENSION)
+            .is_some_and(|value| value.as_str() == Some("none"))
+    })
+}
+
+/// The wire value of `tool_choice` for a request that carries tools.
+fn tool_choice_for(request: &LlmRequest) -> &'static str {
+    if tools_forbidden(request) {
+        "none"
+    } else {
+        "auto"
+    }
 }
 
 fn invalid_llm_request() -> AdkError {
@@ -1850,7 +1882,8 @@ pub(super) fn budget_refusal_error(body: &[u8]) -> AdkError {
 }
 
 /// The refusal of the budget `scope` names. A provider's own quota refusal
-/// (no scope) is unscoped: no ceiling of this platform refused.
+/// carries the scope `provider`; one without a scope (an older gateway) is
+/// unscoped. No ceiling of this platform refused either.
 fn budget_error(scope: BudgetScope) -> AdkError {
     model_error(
         ErrorCategory::InvalidInput,
@@ -1858,6 +1891,9 @@ fn budget_error(scope: BudgetScope) -> AdkError {
         match scope {
             BudgetScope::Member => "the member model budget is exhausted",
             BudgetScope::Project => "the project model budget is exhausted",
+            BudgetScope::Provider => {
+                "the model provider refused the request because of its own quota or billing"
+            }
             BudgetScope::Unscoped => "the model budget is exhausted",
         },
     )
@@ -2521,6 +2557,12 @@ fn encode_responses_request_body(
                 SchemaProfile::for_model(&invocation.model_name),
             )?,
         );
+        if tools_forbidden(request) {
+            body.insert(
+                "tool_choice".to_owned(),
+                serde_json::Value::String("none".to_owned()),
+            );
+        }
     }
 
     insert_responses_generation_options(&mut body, request, invocation);
