@@ -9,6 +9,7 @@ use reqwest::{Method, Url};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+use super::send_once::SendOnceTransport;
 use super::toolset::{Account, Failure};
 use crate::toolkits::families::microsoft_graph_common::{
     Collected, Endpoint, GRAPH_ORIGIN, GraphBody, GraphClient, GraphClientOptions, GraphError,
@@ -62,6 +63,10 @@ impl GraphAccount {
     }
 
     fn client(&self, preferences: &[&str]) -> GraphClient {
+        self.client_over(Arc::clone(&self.transport), preferences)
+    }
+
+    fn client_over(&self, transport: Arc<dyn GraphTransport>, preferences: &[&str]) -> GraphClient {
         let mut prefer = IMMUTABLE_IDS.to_owned();
         for preference in preferences {
             prefer.push_str(", ");
@@ -71,7 +76,7 @@ impl GraphAccount {
             Endpoint::graph(),
             self.access_token.clone(),
             None,
-            Arc::clone(&self.transport),
+            transport,
             GraphClientOptions {
                 default_headers: vec![("Prefer".to_owned(), prefer)],
                 ..GraphClientOptions::default()
@@ -158,7 +163,30 @@ impl GraphAccount {
             .map_err(|error| self.explain(error, needed))
     }
 
-    /// A change. The answer is empty for a request Graph only accepts.
+    /// A read that Graph takes as a `POST` with a query as its body.
+    pub(in crate::toolkits) async fn query(
+        &self,
+        url: Url,
+        preferences: &[&str],
+        body: Value,
+        needed: &str,
+    ) -> Result<Map<String, Value>, Failure> {
+        let request = GraphRequest {
+            method: Method::POST,
+            url,
+            headers: Vec::new(),
+            body: GraphBody::Json(body),
+        };
+        self.client(preferences)
+            .request(request)
+            .await
+            .map_err(|error| self.explain(error, needed))?
+            .json_object()
+            .map_err(Failure::from)
+    }
+
+    /// A change, which is sent once (`send_once`). The answer is empty for a
+    /// request Graph only accepts, and for one whose answer cannot be read.
     pub(in crate::toolkits) async fn change(
         &self,
         method: Method,
@@ -173,8 +201,9 @@ impl GraphAccount {
             headers: Vec::new(),
             body: body.map_or(GraphBody::Empty, GraphBody::Json),
         };
+        let transport = Arc::new(SendOnceTransport::new(Arc::clone(&self.transport)));
         let response = self
-            .client(preferences)
+            .client_over(transport, preferences)
             .request(request)
             .await
             .map_err(|error| self.explain(error, needed))?;
@@ -195,16 +224,18 @@ fn without_hint(error: &GraphError) -> String {
 }
 
 /// Whether the answer to a change was lost, so it may have been made.
-pub(in crate::toolkits) const fn may_have_happened(failure: &Failure) -> bool {
-    matches!(
-        failure.graph_kind(),
-        Some(
-            GraphErrorKind::Timeout
-                | GraphErrorKind::ConnectionLost
-                | GraphErrorKind::Unavailable
-                | GraphErrorKind::InvalidResponse
-        )
-    )
+pub(in crate::toolkits) fn may_have_happened(failure: &Failure) -> bool {
+    failure.graph_kind() == Some(GraphErrorKind::ConnectionLost)
+}
+
+/// A change with no clear answer, told in the words of the family: what may
+/// have happened, and where the person looks. Every other failure stays.
+pub(in crate::toolkits) fn when_unclear(failure: Failure, sentence: &str) -> Failure {
+    if may_have_happened(&failure) {
+        Failure::Graph(GraphError::new(GraphErrorKind::ConnectionLost, sentence))
+    } else {
+        failure
+    }
 }
 
 /// An item id as Graph writes one, which is safe in a path.

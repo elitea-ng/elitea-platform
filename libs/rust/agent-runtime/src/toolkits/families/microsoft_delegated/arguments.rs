@@ -216,7 +216,7 @@ mod tests {
         );
         assert!(!read.flag("unread"));
         assert_eq!(read.text("sort"), Some("path"));
-        assert!(read.list("to").is_empty());
+        assert_eq!(read.list("to"), [] as [&str; 0]);
 
         let read = Arguments::read(
             &schema(),
