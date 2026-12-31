@@ -294,6 +294,79 @@ async fn a_refused_embedding_model_does_not_end_a_question_the_chat_model_answer
     }
 }
 
+/// The same notice on the way out of a question that fails: the embedding
+/// model was refused, the chat model then ended the run without an answer,
+/// and the person still reads that only the word search was used.
+#[tokio::test]
+async fn a_failed_question_still_says_that_only_the_word_search_was_used() {
+    let (_, base) = half_refusing_gateway(403).await;
+    let embedder = embedder_of(&base);
+    let script = json!([
+        {"content": "", "tool_calls": [{"id": "c1", "name": "search_docs", "arguments": {"query": "notes", "k": 3}}]},
+        {"content": ""},
+    ]);
+    let spec = ask::ask_spec(
+        &request(),
+        None,
+        "gpt-4o",
+        false,
+        true,
+        Limits::default(),
+        clock(),
+    )
+    .expect("spec");
+    let model = common::ScriptedModel::new(&script);
+    let (context, mut receiver, _) = common::context();
+    let result = ask::run_agent(
+        &spec,
+        &request(),
+        &model,
+        &common::replay_index(),
+        &embedder,
+        &context,
+    )
+    .await;
+    assert!(result.is_err(), "the chat model gave no answer");
+    let shown = thinking(&common::drain(&mut receiver)).join("\n");
+    assert_eq!(shown.matches("Word search only").count(), 1, "{shown}");
+}
+
+/// One embedder belongs to one question: what it learned of a refusal is
+/// forgotten with it. A second question's embedder asks the model again,
+/// and within a question every clone of the embedder shares one memory.
+#[tokio::test]
+async fn a_refusal_is_remembered_for_one_question_only() {
+    let (calls, base) = refusing_gateway("member").await;
+    let stop = StopSignal::default();
+    let first = embedder_of(&base);
+    let same_question = first.clone();
+    assert_eq!(first.query("q", &stop).await, Ok(None));
+    assert_eq!(same_question.query("q", &stop).await, Ok(None));
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "one memory in a question");
+    let next_question = embedder_of(&base);
+    assert_eq!(next_question.query("q", &stop).await, Ok(None));
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "a new question asks again");
+}
+
+/// The model service not admitting this workload (a restarting listener, a
+/// certificate being rotated) is not a refusal the question remembers for
+/// good: the model is asked again by the next search, and ends only at the
+/// third refusal in a row.
+#[test]
+fn a_refused_certificate_is_asked_again_until_the_third_time() {
+    // The embedder reads the wording of an admission refusal as the engine's
+    // own; this pins the rule without a certificate: three in a row end it.
+    use elitea_deepwiki_engine::llm::refusal_text::{AdmissionStep, AdmissionStreak};
+    let streak = AdmissionStreak::default();
+    let refused = elitea_deepwiki_engine::errors::EngineError::new(
+        elitea_deepwiki_engine::errors::ErrorType::Runtime,
+        "Embedding inference refused: the model service at gw did not admit this engine's client certificate: x",
+    );
+    assert_eq!(streak.failed(&refused), AdmissionStep::Again);
+    assert_eq!(streak.failed(&refused), AdmissionStep::Again);
+    assert!(matches!(streak.failed(&refused), AdmissionStep::Final(_)));
+}
+
 #[tokio::test]
 async fn a_refused_wiki_resolution_reads_as_the_sentence() {
     for (scope, kind, _) in KINDS {
@@ -350,6 +423,7 @@ async fn a_refused_build_stops_at_the_first_page_and_says_why() {
             settings: parity::page_settings(&dump.identity),
             stop: StopSignal::default(),
             thinking: None,
+            admission: elitea_deepwiki_engine::llm::refusal_text::AdmissionStreak::default(),
         });
         let error = generate_pages(generator, &dump.structure, &dump.repo_context)
             .await
@@ -431,6 +505,7 @@ async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
         settings: parity::page_settings(&dump.identity),
         stop: StopSignal::default(),
         thinking: None,
+        admission: elitea_deepwiki_engine::llm::refusal_text::AdmissionStreak::default(),
     });
     let generated = generate_pages(generator, &dump.structure, &dump.repo_context)
         .await
@@ -442,6 +517,11 @@ async fn a_build_whose_budget_runs_out_keeps_the_pages_it_wrote() {
         .filter(|p| p.status == elitea_deepwiki_engine::wiki::spec::PageStatus::Completed)
         .count();
     assert_eq!(completed, MAX_CONCURRENCY, "the pages written are kept");
+    assert_eq!(
+        generated.cut_short.as_deref(),
+        Some(expected),
+        "the build says it was cut short, which keeps the published wiki"
+    );
     assert_eq!(generated.pages.len(), pages, "every page has its place");
     assert_eq!(generated.page_errors.len(), pages - completed);
     assert!(

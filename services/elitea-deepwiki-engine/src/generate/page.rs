@@ -328,6 +328,7 @@ async fn run(
         settings: PageSettings::new(repository.clone()).with_record(wiki_id.clone()),
         stop: context.stop_signal(),
         thinking: Some(Arc::new(move |text: String| thinking.thinking(text))),
+        admission: crate::llm::refusal_text::AdmissionStreak::default(),
     });
     let drafted =
         generate_pages(generator, &target.structure(), &target.repository_context).await?;

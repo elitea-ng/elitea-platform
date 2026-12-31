@@ -645,7 +645,7 @@ pub async fn run_agent<S: IndexStore, M: Model>(
         Mode::Ask => "Processing your question...",
         Mode::Research => "Starting deep research analysis...",
     });
-    let events = agent::Events::new(context, spec.mode, spec.clock.clone());
+    let mut events = agent::Events::new(context, spec.mode, spec.clock.clone());
     start_steps(spec.mode, &events, &request.question);
     if !store.wiki_exists().await? {
         let message = format!(
@@ -660,6 +660,9 @@ pub async fn run_agent<S: IndexStore, M: Model>(
             // The person reads the sentence of a refusal by the platform's
             // budget or the model provider, in the step and in the failure.
             let error = crate::llm::refusal_text::in_plain_words(error);
+            // A question that ends here still says that its search had no
+            // vectors, when that is so.
+            events.word_search_notice(embedder);
             if error != EngineError::cancelled() {
                 let title = if spec.mode == Mode::Ask {
                     "Ask Failed"

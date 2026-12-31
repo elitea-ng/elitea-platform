@@ -771,6 +771,28 @@ async fn a_budget_or_credential_refusal_ends_the_extraction_without_retries() {
     }
 }
 
+/// The model service not admitting this workload (a listener that restarts,
+/// a certificate being rotated) is no refusal that ends the run: the call
+/// keeps its attempts and, failing, is counted for the next run.
+#[test]
+fn a_refused_client_certificate_does_not_halt_the_run() {
+    let admission = EngineError::new(
+        ErrorType::Runtime,
+        "Chat completion inference refused: the model service at gw did not admit this engine's client certificate: PermissionDenied",
+    );
+    assert!(halting(&admission).is_none());
+    assert!(matches!(
+        classify(admission),
+        Unanswered::Transient(_)
+    ));
+    // Words of an upstream body that only quote it are no admission refusal.
+    let quoted = EngineError::new(
+        ErrorType::Runtime,
+        "Chat completion inference failed: HTTP 502 for model 'm': the model service at gw did not admit this engine's client certificate: x",
+    );
+    assert!(halting(&quoted).is_none());
+}
+
 #[test]
 fn only_final_refusals_halt_and_halting_is_idempotent() {
     assert!(halting(&EngineError::new(ErrorType::Runtime, "HTTP 502")).is_none());

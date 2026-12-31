@@ -275,6 +275,14 @@ impl<'c> Events<'c> {
         }
     }
 
+    /// The note that the search had no vectors, once, when the embedding
+    /// model was refused: on the way out of a question, whatever ended it.
+    pub fn word_search_notice(&mut self, embedder: &Embedder) {
+        if let Some(text) = embedder.word_search_notice() {
+            self.note("Word search only", &text);
+        }
+    }
+
     /// A note of the run itself, not of a tool: one step of the answer.
     fn note(&mut self, title: &str, content: &str) {
         self.step += 1;
@@ -672,9 +680,7 @@ pub async fn run<S: IndexStore, M: Model>(
     }
     // The embedding model was refused: the search was by words only, and the
     // person reads why, once, in the sentence of the registry.
-    if let Some(text) = embedder.word_search_notice() {
-        events.note("Word search only", &text);
-    }
+    events.word_search_notice(embedder);
     Ok(Outcome {
         answer,
         todos,

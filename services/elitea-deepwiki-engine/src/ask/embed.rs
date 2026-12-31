@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::errors::EngineError;
-use crate::llm::refusal_text::{refusal_within, sentence};
+use crate::llm::refusal_text::{AdmissionStep, AdmissionStreak, refusal_within, sentence};
 use crate::llm::{EmbeddingClient, FinalRefusal};
 use crate::runner::StopSignal;
 
@@ -59,6 +59,9 @@ fn is_stop(error: &EngineError) -> bool {
 pub struct Refused {
     seen: Arc<OnceLock<FinalRefusal>>,
     told: Arc<AtomicBool>,
+    /// The model service not admitting this workload, in a row: asked again
+    /// by the next search, final at the third.
+    admission: AdmissionStreak,
 }
 
 impl Refused {
@@ -123,14 +126,34 @@ impl Embedder {
             Self::Fixed(function) => Ok(Some(texts.iter().map(|t| function(t)).collect())),
             Self::Client(_, refused) if refused.known() => Ok(None),
             Self::Client(client, refused) => match client.embed_documents(texts, stop).await {
-                Ok(vectors) => Ok(Some(
-                    vectors
-                        .into_iter()
-                        .map(|v| v.into_iter().map(f64::from).collect())
-                        .collect(),
-                )),
+                Ok(vectors) => {
+                    refused.admission.succeeded();
+                    Ok(Some(
+                        vectors
+                            .into_iter()
+                            .map(|v| v.into_iter().map(f64::from).collect())
+                            .collect(),
+                    ))
+                }
                 Err(error) if is_stop(&error) => Err(error),
                 Err(error) => {
+                    match refused.admission.failed(&error) {
+                        AdmissionStep::Other => {}
+                        AdmissionStep::Again => {
+                            // Our own hop was refused for a moment: no vectors
+                            // for this search, and the model is asked again by
+                            // the next one.
+                            tracing::warn!(error = %error, "the model service did not admit this workload; this search goes on with word search");
+                            return Ok(None);
+                        }
+                        AdmissionStep::Final(last) => {
+                            if let Some(refusal) = refusal_within(&last) {
+                                refused.remember(refusal);
+                            }
+                            tracing::warn!(error = %error, "the model service did not admit this workload three times in a row; the question goes on with word search");
+                            return Ok(None);
+                        }
+                    }
                     if let Some(refusal) = refusal_within(&error) {
                         refused.remember(refusal);
                         tracing::warn!(

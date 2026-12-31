@@ -556,6 +556,7 @@ impl Pipeline<'_> {
             settings: PageSettings::new(repository.clone()).with_record(wiki_id.clone()),
             stop: context.stop_signal(),
             thinking: Some(Arc::new(move |text: String| thinking.thinking(text))),
+            admission: crate::llm::refusal_text::AdmissionStreak::default(),
         });
         let identity = WikiIdentity {
             repository: repository.clone(),
@@ -584,9 +585,26 @@ impl Pipeline<'_> {
             )));
         }
         context.thinking(format!("[worker] Wiki ID for folder structure: {wiki_id}"));
+        // A build that a refusal cut short does not replace the wiki that is
+        // published for its source (its pages, its search, its answers and
+        // its tools stay as they were); the first build of a source is
+        // published as it is.
+        let held_back = match pages.pages.cut_short.clone() {
+            Some(sentence) => {
+                let exists = match slot.as_ref() {
+                    Some(build) => build.wiki_is_published().await.unwrap_or(true),
+                    None => true,
+                };
+                (!crate::wiki::pages::replaces_complete_wiki(&pages.pages, exists))
+                    .then_some(sentence)
+            }
+            None => None,
+        };
         let mut result = pages.composed.result;
-        self.index_sections(&mut result, slot, &embeddings, round)
-            .await?;
+        if held_back.is_none() {
+            self.index_sections(&mut result, slot, &embeddings, round)
+                .await?;
+        }
 
         // The publish, before the result line; never for a result the
         // host could not read.
@@ -595,9 +613,16 @@ impl Pipeline<'_> {
         // The critical section: a stop that arrives from here on waits for
         // the publish. A publish that committed reports its result; one
         // that did not reports the stop.
-        (self.job.on_publishing)(true);
-        let committed = self.publish(&mut result, slot, &embeddings).await;
-        (self.job.on_publishing)(false);
+        let committed = if let Some(sentence) = held_back {
+            report_error(&mut result, &held_back_message(&sentence));
+            context.thinking("The build was cut short; the published wiki is kept as it was");
+            false
+        } else {
+            (self.job.on_publishing)(true);
+            let committed = self.publish(&mut result, slot, &embeddings).await;
+            (self.job.on_publishing)(false);
+            committed
+        };
         if !committed && context.stop_signal().is_requested() {
             return Err(EngineError::cancelled());
         }
@@ -882,6 +907,14 @@ impl Pipeline<'_> {
     }
 }
 
+/// What the result says when a build cut short by a refusal left the published
+/// wiki as it was.
+fn held_back_message(sentence: &str) -> String {
+    format!(
+        "This build stopped early: {sentence} The wiki that was published before is kept as it was, so its pages, search and answers are unchanged. Fix the cause and build again."
+    )
+}
+
 /// Add `message` to the result's in-band `errors`.
 fn report_error(result: &mut Map<String, Value>, message: &str) {
     match result.get_mut("errors") {
@@ -998,6 +1031,14 @@ mod tests {
             ),
             EngineError::cancelled()
         );
+    }
+
+    #[test]
+    fn a_held_back_build_says_what_was_kept_and_what_to_do() {
+        let said = held_back_message("Your budget is spent.");
+        assert!(said.contains("Your budget is spent."), "{said}");
+        assert!(said.contains("kept as it was"), "{said}");
+        assert!(said.contains("build again"), "{said}");
     }
 
     #[test]

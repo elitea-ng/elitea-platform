@@ -638,8 +638,9 @@ pub enum FinalRefusal {
     /// HTTP 402, with the ceiling it names ([`BudgetScope::Unscoped`]: a
     /// provider's own quota, or a gateway that names no scope).
     Budget(BudgetScope),
-    /// HTTP 401: the credential was refused; or the model service did not
-    /// admit this workload's client certificate.
+    /// HTTP 401: the credential was refused. (The model service refusing this
+    /// workload's own client certificate is no final refusal: see
+    /// [`admission_refusal`].)
     Credential,
     /// HTTP 403: the gateway refused access (a policy that does not permit
     /// this model, credential or workload for the project).
@@ -659,7 +660,10 @@ pub fn final_refusal(error: &EngineError) -> Option<FinalRefusal> {
             "The member model budget is exhausted" => BudgetScope::Member,
             "The project model budget is exhausted" => BudgetScope::Project,
             "The provider model quota is exhausted" => BudgetScope::Provider,
-            _ => BudgetScope::Unscoped,
+            "The model budget is exhausted" => BudgetScope::Unscoped,
+            // Not a head this module writes: words a caller or an upstream
+            // body put in front are not read.
+            _ => return None,
         }));
     }
     if !head.ends_with(" inference refused") {
@@ -676,9 +680,24 @@ pub fn final_refusal(error: &EngineError) -> Option<FinalRefusal> {
             _ => None,
         };
     }
-    (rest.starts_with(" the model service at ")
-        && rest.contains(" did not admit this engine's client certificate: "))
-    .then_some(FinalRefusal::Credential)
+    None
+}
+
+/// Whether `error` is the model service refusing this workload's own client
+/// certificate (`Call::transport_error`): a refusal of our own hop, not of the
+/// caller's budget, credential or access. A restarting listener or a
+/// certificate that is being rotated answers this way for a moment, so it is
+/// no [`FinalRefusal`]: a caller asks again after a delay, and ends only when
+/// it keeps coming (three in a row). Read from this module's wording, as
+/// [`final_refusal`] is: never from the upstream text after it.
+#[must_use]
+pub fn admission_refusal(error: &EngineError) -> bool {
+    let Some((head, rest)) = error.message.split_once(':') else {
+        return false;
+    };
+    head.ends_with(" inference refused")
+        && rest.starts_with(" the model service at ")
+        && rest.contains(" did not admit this engine's client certificate: ")
 }
 
 /// Whether `error` is a failure a later attempt may not meet: a timeout,
@@ -693,6 +712,9 @@ pub fn transient_failure(error: &EngineError) -> bool {
         && (message.contains("' hit a timeout after ")
             || message.contains("' hit a gateway timeout (HTTP "))
     {
+        return true;
+    }
+    if admission_refusal(error) {
         return true;
     }
     let Some((head, rest)) = message.split_once(':') else {
@@ -1206,7 +1228,15 @@ mod tests {
             &tonic::Status::permission_denied("client certificate not admitted"),
             1,
         );
-        assert_eq!(final_refusal(&certificate), Some(FinalRefusal::Credential));
+        // Our own hop's certificate is not final: it is asked again later.
+        assert_eq!(final_refusal(&certificate), None);
+        assert!(admission_refusal(&certificate));
+        assert!(transient_failure(&certificate));
+        // Upstream text that quotes the wording is not it.
+        let quoted = call.protocol_error(
+            "x: the model service at h did not admit this engine's client certificate: y",
+        );
+        assert!(!admission_refusal(&quoted));
         for code in [400, 404, 408, 429, 500, 503, 504] {
             assert_eq!(status(code, b"{}"), None, "HTTP {code}");
         }
