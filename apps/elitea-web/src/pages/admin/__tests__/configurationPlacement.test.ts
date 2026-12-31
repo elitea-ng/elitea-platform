@@ -16,6 +16,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { groupPolicySections } from '../AgentPolicies';
 import { adminConsoleNavItems, visibleConsoleNavAreas, type ConsoleItemLevel } from '../adminConsoleAreas';
 import type { AdminConfigSection } from '../api/adminConfigurationApi';
 import { SETTING_CONSOLE_ITEMS, bestHomeLevel, homeOf, isOwnPage, placedSectionIds, sectionLocation, type SectionHome } from '../configurationPlacement';
@@ -147,5 +148,23 @@ describe('Configuration keeps few sections and links to no page', () => {
     for (const id of ['guardrails', 'mcp_servers', 'web_search', 'circuit_breaker', 'session_policy', 'entitlement_export', 'security_signals']) {
       expect(onConfiguration).not.toContain(id);
     }
+  });
+});
+
+describe('Agent rules keeps its tabs short', () => {
+  it('gives every section of the server a tab, and no tab more than six', () => {
+    // The group word of each section is in the server's table; the golden list holds the ids and the page.
+    const source = readFileSync(join(process.cwd(), '../../services/elitea-main/internal/api/v2/admin/config_schemas.go'), 'utf8');
+    const groups = Object.fromEntries([...source.matchAll(/"(\w+)":\s+policyGroup(Limits|Approvals|Content|Runtime),/g)].map((found) => [found[1], found[2]?.toLowerCase()]));
+    expect(Object.keys(groups).length).toBeGreaterThan(10);
+    const sections = GOLDEN.sections
+      .filter((section) => homeOf(section) === 'agent-rules')
+      .map((section): AdminConfigSection => {
+        const group = groups[section.id];
+        return { id: section.id, title: section.id, level: 'write', ...(group === undefined ? {} : { group }) };
+      });
+    const tabs = groupPolicySections(sections);
+    expect(tabs.map((tab) => tab.id)).toEqual(['limits', 'approvals', 'content', 'runtime']);
+    for (const tab of tabs) expect(tab.sections.length, tab.id).toBeLessThanOrEqual(6);
   });
 });
