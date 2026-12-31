@@ -171,6 +171,9 @@ pub(crate) enum UnsupportedSetting {
     /// A read only toolkit whose selected tools all change something
     /// (`toolkits::toolkit_access`).
     AccessReadOnly,
+    /// A type that must have the Access setting and has no rules for it in
+    /// this build (`toolkits::toolkit_access`): never built without a limit.
+    AccessRulesMissing,
 }
 
 impl UnsupportedSetting {
@@ -202,7 +205,8 @@ impl UnsupportedSetting {
         self.is_invalid_configuration()
             || matches!(
                 self,
-                Self::ProviderToolkitRefused
+                Self::AccessRulesMissing
+                    | Self::ProviderToolkitRefused
                     | Self::ProviderToolkitUnavailable
                     | Self::ProviderToolkitNotLent
                     | Self::ProviderToolkitNotGoverned
@@ -258,6 +262,9 @@ impl UnsupportedSetting {
             }
             Self::ToolkitSettings => {
                 "the toolkit's settings or its credential are not usable: check the credential it uses and its settings, then save the toolkit again"
+            }
+            Self::AccessRulesMissing => {
+                "this version of the platform does not say which tools of this toolkit type only read, so the toolkit was left out; tell an administrator"
             }
             Self::AccessReadOnly => {
                 "the toolkit's Access is Read only and every tool it selects changes something, so no tool is left: set Access to Read and write, or select a tool that reads, then save the toolkit again"

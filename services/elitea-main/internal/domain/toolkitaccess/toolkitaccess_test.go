@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
 
@@ -18,6 +19,33 @@ func TestContractCopyIsCurrent(t *testing.T) {
 	if !bytes.Equal(shared, contractJSON) {
 		t.Fatal("internal/domain/toolkitaccess/toolkit-access-v1.json differs from " +
 			"libs/proto/contracts/toolkit-access-v1.json; copy the contract over")
+	}
+}
+
+// The worker names the toolkit types that must have the setting and refuses one
+// with no entry. Main's copy has an entry for each of the same names, and for no
+// other type.
+func TestTheContractListsTheTypesTheWorkerRequires(t *testing.T) {
+	t.Parallel()
+	source, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "libs", "rust", "agent-runtime", "src", "toolkits", "toolkit_access.rs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := regexp.MustCompile(`(?s)const ACCESS_TYPES: &\[&str\] = &\[(.*?)\];`).FindSubmatch(source)
+	if list == nil {
+		t.Fatal("ACCESS_TYPES is not in toolkit_access.rs")
+	}
+	required := regexp.MustCompile(`"([a-z0-9_]+)"`).FindAllSubmatch(list[1], -1)
+	if len(required) == 0 {
+		t.Fatal("ACCESS_TYPES names no type")
+	}
+	for _, name := range required {
+		if _, listed := toolkits[string(name[1])]; !listed {
+			t.Errorf("%s must have the access setting and has no entry in the contract", name[1])
+		}
+	}
+	if len(toolkits) != len(required) {
+		t.Errorf("the contract lists %d types and the worker requires %d", len(toolkits), len(required))
 	}
 }
 

@@ -20,7 +20,9 @@
 //! policy asks for their categories only from the high tier, and a plain model
 //! chat is below it, so `ToolAdmissionPolicy` asks for them at every tier.
 //!
-//! A new toolkit type adds one entry to the contract and nothing here. Main
+//! A new toolkit type adds one entry to the contract and its name to
+//! [`ACCESS_TYPES`]. The name is what makes a lost entry loud: a named type the
+//! contract does not list is refused, never built without a limit. Main
 //! reads the same contract in
 //! `services/elitea-main/internal/domain/toolkitaccess`.
 
@@ -36,6 +38,10 @@ use crate::tool_category::canonical_key;
 
 const CONTRACT: &str = include_str!("../../../../proto/contracts/toolkit-access-v1.json");
 const CONTRACT_NAME: &str = "elitea.toolkit-access.v1";
+
+/// The toolkit types that must have the setting. Main's `toolkitaccess` test
+/// reads this list.
+const ACCESS_TYPES: &[&str] = &["outlook"];
 
 /// The settings key that holds the choice.
 const ACCESS_SETTING: &str = "access";
@@ -128,6 +134,10 @@ pub(crate) fn always_asks(tool_type: &str) -> Option<&'static HashSet<Box<str>>>
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct NothingAllowed;
 
+/// The contract has no entry for a type that must have the setting.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct RulesMissing;
+
 /// The access one toolkit was saved with, against the tools of its type.
 #[derive(Clone, Copy)]
 pub(crate) struct AccessScope {
@@ -137,11 +147,26 @@ pub(crate) struct AccessScope {
 
 impl AccessScope {
     /// The scope of a toolkit, or `None` for a type without the setting.
-    pub(crate) fn of(tool_type: &str, settings: &Map<String, Value>) -> Option<Self> {
-        Some(Self {
-            access: Access::from_settings(settings),
-            rules: RULES.get(tool_type)?,
-        })
+    pub(crate) fn of(
+        tool_type: &str,
+        settings: &Map<String, Value>,
+    ) -> Result<Option<Self>, RulesMissing> {
+        Self::within(&RULES, tool_type, settings)
+    }
+
+    fn within(
+        rules: &'static HashMap<String, AccessRules>,
+        tool_type: &str,
+        settings: &Map<String, Value>,
+    ) -> Result<Option<Self>, RulesMissing> {
+        match rules.get(tool_type) {
+            Some(rules) => Ok(Some(Self {
+                access: Access::from_settings(settings),
+                rules,
+            })),
+            None if ACCESS_TYPES.contains(&tool_type) => Err(RulesMissing),
+            None => Ok(None),
+        }
     }
 
     /// Whether the toolkit may offer and run the tool. A tool the contract

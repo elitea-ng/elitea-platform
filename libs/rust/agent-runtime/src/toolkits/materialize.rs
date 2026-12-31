@@ -69,7 +69,7 @@ use super::governed::github_wait;
 use super::governed::{GovernedBuild, GovernedError, GovernedOperationClient, is_credential_free};
 use super::policy::ToolAdmissionPolicy;
 use super::snapshot::{AdmittedToolSnapshot, FrozenToolKind, FrozenToolReference};
-use super::toolkit_access::{AccessScope, NothingAllowed, REASON_READ_ONLY};
+use super::toolkit_access::{AccessScope, NothingAllowed, REASON_READ_ONLY, RulesMissing};
 
 const MAX_AGENT_TOOLSETS: usize = 1_024;
 
@@ -1313,9 +1313,9 @@ fn withheld_by_access(
     reference: &FrozenToolReference<'_>,
     selected: &[Box<str>],
 ) -> Vec<(String, LeftOutReason, &'static str)> {
-    let Some(access) = reference
+    let Some(Ok(Some(access))) = reference
         .settings()
-        .and_then(|settings| AccessScope::of(reference.tool_type(), settings))
+        .map(|settings| AccessScope::of(reference.tool_type(), settings))
     else {
         return Vec::new();
     };
@@ -1463,7 +1463,10 @@ async fn materialize(
         return Err(unsupported_toolkit());
     }
     let stored = reference.settings().ok_or_else(invalid_configuration)?;
-    let Some(access) = AccessScope::of(reference.tool_type(), stored) else {
+    let access = AccessScope::of(reference.tool_type(), stored).map_err(|RulesMissing| {
+        ToolsetMaterializationError::refused(UnsupportedSetting::AccessRulesMissing)
+    })?;
+    let Some(access) = access else {
         return materialize_family(
             reference,
             stored,

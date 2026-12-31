@@ -1,5 +1,6 @@
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use adk_core::{ErrorCategory, ReadonlyContext, Tool, ToolContext, Toolset};
 use adk_tool::{FunctionTool, SimpleToolContext};
@@ -7,8 +8,8 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use super::{
-    ACCESS_REFUSED, AccessScope, CONTRACT, GuardedTool, NothingAllowed, RULES, always_asks,
-    parse_contract, settings_property,
+    ACCESS_REFUSED, ACCESS_TYPES, AccessRules, AccessScope, CONTRACT, GuardedTool, NothingAllowed,
+    RULES, RulesMissing, always_asks, parse_contract, settings_property,
 };
 use crate::approval_policy::{ApprovalPolicy, ApprovalRule, RiskTier};
 use crate::toolkits::policy::ToolAdmissionPolicy;
@@ -22,7 +23,9 @@ fn object(value: &Value) -> Map<String, Value> {
 }
 
 fn scope(settings: &Value) -> AccessScope {
-    AccessScope::of("outlook", &object(settings)).expect("a type with the setting")
+    AccessScope::of("outlook", &object(settings))
+        .expect("rules")
+        .expect("a type with the setting")
 }
 
 fn selected(settings: &Value) -> Result<Vec<String>, NothingAllowed> {
@@ -106,6 +109,36 @@ fn the_compiled_in_contract_is_well_formed() {
     }
 }
 
+/// A lost entry, or a contract that does not read at all, must not turn into a
+/// toolkit with no limit.
+#[test]
+fn a_type_that_must_have_the_setting_is_refused_without_rules() {
+    static NONE: LazyLock<HashMap<String, AccessRules>> = LazyLock::new(HashMap::new);
+    assert!(!ACCESS_TYPES.is_empty());
+    for tool_type in ACCESS_TYPES {
+        assert!(
+            matches!(AccessScope::of(tool_type, &Map::new()), Ok(Some(_))),
+            "{tool_type} has no entry in the contract"
+        );
+        for settings in [json!({}), json!({"access": "read_write"})] {
+            assert!(
+                matches!(
+                    AccessScope::within(&NONE, tool_type, &object(&settings)),
+                    Err(RulesMissing)
+                ),
+                "{tool_type} is built without a limit"
+            );
+        }
+    }
+    // The other way too: a listed type is one of the names.
+    for tool_type in RULES.keys() {
+        assert!(
+            ACCESS_TYPES.contains(&tool_type.as_str()),
+            "{tool_type} is not in ACCESS_TYPES"
+        );
+    }
+}
+
 #[test]
 fn a_malformed_contract_is_not_read() {
     let with = |read: Value, change: Value, asks: Value| {
@@ -144,7 +177,7 @@ fn a_type_that_is_not_listed_has_no_access_setting() {
     // SharePoint toolkits were saved before the setting existed: they keep
     // their change tools.
     for tool_type in ["sharepoint", "github", "mcp", ""] {
-        assert!(AccessScope::of(tool_type, &Map::new()).is_none());
+        assert!(matches!(AccessScope::of(tool_type, &Map::new()), Ok(None)));
         assert!(always_asks(tool_type).is_none());
         assert!(settings_property(tool_type).is_none());
     }
