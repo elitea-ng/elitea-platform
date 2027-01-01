@@ -98,20 +98,29 @@ fn the_line_table_is_counted_against_the_result_limit() {
 
 #[test]
 fn columns_past_the_fact_limit_are_dropped() {
-    let mut sql = String::from("CREATE TABLE dbo.t (\n");
-    for i in 0..200 {
-        writeln!(sql, "  c{i} int,").expect("write to a string");
+    let mut alter_sql = String::new();
+    for i in 0..20 {
+        writeln!(alter_sql, "ALTER TABLE dbo.t ADD c{i} int;\nGO").expect("write to a string");
     }
-    sql.push_str("  last int);\nGO\n");
     let mut o = limited(|l| l.max_facts_per_file = 10);
     o.dialect_hint = Some(SqlDialect::TSql);
-    let result = parse_sql_file("t.sql", &sql, &o);
+    let result = parse_sql_file("t.sql", &alter_sql, &o);
     assert!(result.limits_hit.contains(&LimitHit::MaxFactsPerFile));
     assert!(
         result.declarations.len() <= 10,
         "{}",
         result.declarations.len()
     );
+
+    let mut inline_sql = String::from("CREATE TABLE dbo.t (\n");
+    for i in 0..200 {
+        writeln!(inline_sql, "  c{i} int,").expect("write to a string");
+    }
+    inline_sql.push_str("  last int);\nGO\n");
+    let mut bo = limited(|l| l.max_result_bytes = 2_000);
+    bo.dialect_hint = Some(SqlDialect::TSql);
+    let bres = parse_sql_file("tb.sql", &inline_sql, &bo);
+    assert!(bres.limits_hit.contains(&LimitHit::MaxResultBytes));
 }
 
 #[test]
@@ -209,14 +218,11 @@ class User(Base):
     let results = extract_sqlalchemy_sql("models.py", py, &SqlParseOptions::default());
     assert_eq!(results.len(), 1);
     let col = |label: &str| {
-        results[0]
-            .declarations
+        let tbl = find_decl(&results[0], SqlDeclKind::Table);
+        tbl.columns
             .iter()
-            .filter(|d| d.kind == SqlDeclKind::Column)
-            .find(|d| {
-                d.name.as_ref().is_some_and(|n| {
-                    &py[n.span.start_byte as usize..n.span.end_byte as usize] == label
-                })
+            .find(|c| {
+                &py[c.name.span().start_byte as usize..c.name.span().end_byte as usize] == label
             })
             .unwrap_or_else(|| panic!("no column {label}"))
     };

@@ -2,9 +2,10 @@
 //! opt-in gate, constraints, module constants, `CRLF` raw spans, and limits).
 
 use elitea_code_parsers::sql_ast::{
-    Certainty, DeclOp, DescriptionTarget, LimitHit, NamePart, NameSegment, OrmFramework,
-    PlaceholderStyle, SqlDeclKind, SqlLimits, SqlOrigin, SqlParseOptions, SqlSpan,
-    UncertaintyReason, extract_sqlalchemy_sql, extract_sqlalchemy_sql_if_enabled,
+    Certainty, ColumnDecl, DeclOp, DescriptionTarget, LimitHit, NamePart, NameSegment,
+    OrmFramework, PlaceholderStyle, SqlDeclKind, SqlDeclaration, SqlFileParseResult, SqlLimits,
+    SqlOrigin, SqlParseOptions, SqlSpan, UncertaintyReason, extract_sqlalchemy_sql,
+    extract_sqlalchemy_sql_if_enabled,
 };
 use elitea_code_parsers::{ParseOptions, Sources, parser_for};
 use std::collections::BTreeMap;
@@ -90,11 +91,12 @@ class Folder(Base):
             ..
         } if class_name == "Folder" && bases.as_slice() == ["Base"]
     ));
-    assert_eq!(r.declarations.len(), 5);
+    assert_eq!(r.declarations.len(), 3);
 
     let tbl = &r.declarations[0];
     assert_eq!(tbl.kind, SqlDeclKind::Table);
     assert_eq!(tbl.op, DeclOp::Create);
+    assert_eq!(tbl.columns.len(), 2);
     let tbl_name = tbl.name.as_ref().expect("table name");
     assert_eq!(
         tbl_name.schema,
@@ -113,27 +115,34 @@ class Folder(Base):
     );
     assert_span_text(tbl_name.span, py, "folders", (41, 48, 2, 21, 2, 28));
 
-    let col_id = &r.declarations[1];
-    assert_eq!(col_id.kind, SqlDeclKind::Column);
+    let col_id = &tbl.columns[0];
     assert_eq!(col_id.data_type.as_deref(), Some("Integer"));
     assert_eq!(col_id.nullable, None);
-    let col_id_name = col_id.name.as_ref().expect("id col name");
+    let col_id_name = r.column_full_name(tbl, col_id).expect("id full name");
     assert_span_text(col_id_name.span, py, "id", (94, 96, 4, 4, 4, 6));
+    assert_span_text(col_id.name.span(), py, "id", (94, 96, 4, 4, 4, 6));
+    assert_span_text(
+        col_id.span(),
+        py,
+        "id: Mapped[int] = mapped_column(Integer, primary_key=True)",
+        (94, 152, 4, 4, 4, 62),
+    );
 
-    let pk = &r.declarations[2];
+    let pk = &r.declarations[1];
     assert_eq!(pk.kind, SqlDeclKind::PrimaryKey);
     assert_eq!(pk.name, None);
     assert_eq!(pk.own_columns.len(), 1);
     assert_span_text(pk.own_columns[0].span, py, "id", (94, 96, 4, 4, 4, 6));
 
-    let col_owner = &r.declarations[3];
-    assert_eq!(col_owner.kind, SqlDeclKind::Column);
+    let col_owner = &tbl.columns[1];
     assert_eq!(col_owner.data_type.as_deref(), Some("Integer"));
     assert_eq!(col_owner.nullable, Some(false));
-    let owner_name = col_owner.name.as_ref().expect("owner_id col name");
+    let owner_name = r
+        .column_full_name(tbl, col_owner)
+        .expect("owner_id full name");
     assert_span_text(owner_name.span, py, "owner_id", (173, 181, 5, 20, 5, 28));
 
-    let fk = &r.declarations[4];
+    let fk = &r.declarations[2];
     assert_eq!(fk.kind, SqlDeclKind::ForeignKey);
     assert_eq!(fk.name, None);
     assert_span_text(
@@ -163,7 +172,7 @@ class Item(Base):
     let results = extract_sqlalchemy_sql("items.py", py, &SqlParseOptions::default());
     assert_eq!(results.len(), 1);
     let decls = &results[0].declarations;
-    assert_eq!(decls.len(), 3);
+    assert_eq!(decls.len(), 2);
 
     let tbl = &decls[0];
     assert_eq!(tbl.certainty, Certainty::Certain);
@@ -178,8 +187,21 @@ class Item(Base):
                 && p.span.start_byte == 78
                 && p.span.end_byte == 96
     ));
+    assert_eq!(tbl.columns.len(), 1);
+    let col_full = results[0]
+        .column_full_name(tbl, &tbl.columns[0])
+        .expect("inline column full name");
+    assert!(matches!(
+        &col_full.column,
+        Some(NameSegment::Identifier(part)) if part.text == "folder_id"
+    ));
+    assert!(matches!(
+        &col_full.schema,
+        Some(NameSegment::Placeholder(p))
+            if p.name.as_deref() == Some("conf.TENANT_SCHEMA")
+    ));
 
-    let fk = &decls[2];
+    let fk = &decls[1];
     assert_eq!(fk.kind, SqlDeclKind::ForeignKey);
     assert_eq!(fk.certainty, Certainty::Certain);
     let fk_target = fk.target_name.as_ref().expect("fk target");
@@ -288,10 +310,20 @@ class Note(Dated, Base):
             ..
         } if class_name == "Note" && bases.as_slice() == ["Dated", "Base"]
     ));
-    assert_eq!(note.declarations.len(), 3);
+    assert_eq!(note.declarations.len(), 2);
     assert_eq!(note.declarations[0].kind, SqlDeclKind::Table);
-    assert_eq!(note.declarations[1].kind, SqlDeclKind::Column);
-    assert_eq!(note.declarations[2].kind, SqlDeclKind::PrimaryKey);
+    assert_eq!(note.declarations[0].columns.len(), 1);
+    assert_eq!(
+        note.column_full_name(&note.declarations[0], &note.declarations[0].columns[0])
+            .and_then(|n| n.column)
+            .map(|c| match c {
+                NameSegment::Identifier(p) => p.text,
+                _ => String::new(),
+            })
+            .as_deref(),
+        Some("id")
+    );
+    assert_eq!(note.declarations[1].kind, SqlDeclKind::PrimaryKey);
 }
 
 #[test]
@@ -312,11 +344,7 @@ class Helper:\r\n    pass\r\n\r\nREASSIGNED = \"first\"\r\nif dynamic_flag:\r\n 
         DescriptionTarget::Object(tbl) if tbl.schema.as_ref().is_some_and(|s| matches!(s, NameSegment::Identifier(p) if p.text == "billing"))
     ));
     assert_eq!(inv.descriptions[0].text, "Customer invoices");
-    assert!(
-        inv.declarations
-            .iter()
-            .any(|d| d.kind == SqlDeclKind::Column && d.has_default)
-    );
+    assert!(inv.declarations[0].columns.iter().any(|c| c.has_default));
     assert!(
         inv.declarations
             .iter()
@@ -354,7 +382,8 @@ fn limits_bound_oversized_and_fact_heavy_models() {
 class Big(Base):
     __tablename__ = \"big\"
     a = Column(Integer, primary_key=True)
-    b = Column(Integer)
+    b = Column(Integer, unique=True)
+    c = Column(Integer, ForeignKey(\"other.id\"), index=True)
 ";
     let file_opts = SqlParseOptions {
         limits: SqlLimits {
@@ -389,7 +418,12 @@ class Big(Base):
     let res = extract_sqlalchemy_sql("big.py", py, &fact_opts);
     assert_eq!(res.len(), 1);
     assert!(res[0].limits_hit.contains(&LimitHit::MaxFactsPerFile));
-    assert_eq!(res[0].fact_count(), 2);
+    assert_eq!(res[0].fact_count(), 0);
+    assert!(
+        res[0].declarations.is_empty(),
+        "decls={:?}",
+        res[0].declarations
+    );
     assert!(res[0].dropped.declarations >= 2);
 }
 
@@ -436,6 +470,122 @@ fn json_subset_diff(
     }
 }
 
+fn hydrate_sa_names(val: &mut serde_json::Value) {
+    match val {
+        serde_json::Value::Object(map) => {
+            if map.contains_key("object") && map.contains_key("span") {
+                for key in [
+                    "server", "database", "schema", "package", "column", "db_link",
+                ] {
+                    map.entry(key).or_insert(serde_json::Value::Null);
+                }
+            }
+            for child in map.values_mut() {
+                hydrate_sa_names(child);
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for item in arr {
+                hydrate_sa_names(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn expand_sa_col_decl(
+    res: &SqlFileParseResult,
+    parent: &SqlDeclaration,
+    col: &ColumnDecl,
+) -> SqlDeclaration {
+    SqlDeclaration {
+        id: 0,
+        statement_idx: parent.statement_idx,
+        migration_section: parent.migration_section,
+        placement: parent.placement,
+        kind: SqlDeclKind::Column,
+        op: DeclOp::Create,
+        name: res.column_full_name(parent, col),
+        parent_id: Some(parent.id),
+        span: col.name.span(),
+        statement_span: parent.statement_span,
+        data_type: col.data_type.clone(),
+        nullable: col.nullable,
+        has_default: col.has_default,
+        columns: Vec::new(),
+        own_columns: Vec::new(),
+        target_name: None,
+        target_columns: Vec::new(),
+        table_relation: None,
+        trigger_action: None,
+        params: Vec::new(),
+        return_type: None,
+        certainty: col.certainty,
+    }
+}
+
+fn hydrate_sa_decl(val: &mut serde_json::Value) {
+    let Some(map) = val.as_object_mut() else {
+        return;
+    };
+    for (key, default) in [
+        ("migration_section", serde_json::json!("None")),
+        (
+            "placement",
+            serde_json::json!({
+                "scope_idx": 0,
+                "if_exists_clause": false,
+                "conditional": false,
+            }),
+        ),
+        ("name", serde_json::Value::Null),
+        ("parent_id", serde_json::Value::Null),
+        ("data_type", serde_json::Value::Null),
+        ("nullable", serde_json::Value::Null),
+        ("has_default", serde_json::Value::Bool(false)),
+        ("columns", serde_json::json!([])),
+        ("own_columns", serde_json::json!([])),
+        ("target_name", serde_json::Value::Null),
+        ("target_columns", serde_json::json!([])),
+        ("table_relation", serde_json::Value::Null),
+        ("trigger_action", serde_json::Value::Null),
+        ("params", serde_json::json!([])),
+        ("return_type", serde_json::Value::Null),
+        ("certainty", serde_json::json!("Certain")),
+    ] {
+        map.entry(key).or_insert(default);
+    }
+}
+
+fn expand_result_for_sa_fixture(res: &SqlFileParseResult) -> serde_json::Value {
+    let mut keyed: Vec<((u8, u32, u8), serde_json::Value)> = Vec::new();
+    for gd in &res.declarations {
+        let mut v = serde_json::to_value(gd).expect("serialize decl");
+        hydrate_sa_names(&mut v);
+        hydrate_sa_decl(&mut v);
+        let rank = u8::from(gd.kind != SqlDeclKind::Table);
+        keyed.push(((rank, gd.span.start_byte, rank), v));
+        for col in &gd.columns {
+            let cd = expand_sa_col_decl(res, gd, col);
+            let mut cv = serde_json::to_value(&cd).expect("serialize col decl");
+            hydrate_sa_names(&mut cv);
+            hydrate_sa_decl(&mut cv);
+            keyed.push(((1u8, col.span().start_byte, 0u8), cv));
+        }
+    }
+    keyed.sort_by_key(|(key, _)| *key);
+    let expanded_decls: Vec<serde_json::Value> = keyed.into_iter().map(|(_, val)| val).collect();
+    let mut out = serde_json::to_value(res).expect("serialize result");
+    hydrate_sa_names(&mut out);
+    if let Some(obj) = out.as_object_mut() {
+        obj.insert(
+            "declarations".to_owned(),
+            serde_json::Value::Array(expanded_decls),
+        );
+    }
+    out
+}
+
 fn check_sqlalchemy_case(case_dir: &std::path::Path, case_name: &str) -> Result<String, String> {
     let py_path = case_dir.join(format!("{case_name}.py"));
     let json_path = case_dir.join(format!("{case_name}.json"));
@@ -448,7 +598,8 @@ fn check_sqlalchemy_case(case_dir: &std::path::Path, case_name: &str) -> Result<
 
     let results =
         extract_sqlalchemy_sql(&format!("{case_name}.py"), &py, &SqlParseOptions::default());
-    let actual_results = serde_json::to_value(&results).expect("serialize results");
+    let actual_results =
+        serde_json::Value::Array(results.iter().map(expand_result_for_sa_fixture).collect());
     let expected = &doc["expected"];
 
     let mut errs = Vec::new();

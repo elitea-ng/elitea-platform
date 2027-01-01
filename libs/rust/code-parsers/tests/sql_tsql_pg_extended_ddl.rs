@@ -97,6 +97,40 @@ fn event_str(ev: TriggerEvent) -> &'static str {
     }
 }
 
+fn format_decl_columns(
+    line: &mut String,
+    d: &elitea_code_parsers::sql_ast::SqlDeclaration,
+    kids: &BTreeMap<u32, Vec<&elitea_code_parsers::sql_ast::SqlDeclaration>>,
+) {
+    if !d.columns.is_empty() || kids.contains_key(&d.id) {
+        let mut cols: Vec<String> = d
+            .columns
+            .iter()
+            .map(|c| {
+                let mut col = seg_str(&c.name);
+                if !c.certainty.is_certain() {
+                    col.push('?');
+                }
+                col
+            })
+            .collect();
+        if let Some(children) = kids.get(&d.id) {
+            cols.extend(children.iter().map(|k| {
+                let n = k.name.as_ref().expect("kid col name");
+                let mut col = seg_str(n.column.as_ref().unwrap_or(&n.object));
+                if !matches!(k.certainty, Certainty::Certain) {
+                    col.push('?');
+                }
+                col
+            }));
+        }
+        let _ = write!(line, " ({})", cols.join(","));
+    } else if !d.own_columns.is_empty() {
+        let cols: Vec<String> = d.own_columns.iter().map(|c| seg_str(&c.name)).collect();
+        let _ = write!(line, " ({})", cols.join(","));
+    }
+}
+
 fn format_decl_line(
     d: &elitea_code_parsers::sql_ast::SqlDeclaration,
     by_id: &BTreeMap<u32, &elitea_code_parsers::sql_ast::SqlDeclaration>,
@@ -122,23 +156,7 @@ fn format_decl_line(
     {
         let _ = write!(line, " of {}", nm(parent_name, false));
     }
-    if let Some(children) = kids.get(&d.id) {
-        let cols: Vec<String> = children
-            .iter()
-            .map(|k| {
-                let n = k.name.as_ref().expect("kid col name");
-                let mut col = seg_str(n.column.as_ref().unwrap_or(&n.object));
-                if !matches!(k.certainty, Certainty::Certain) {
-                    col.push('?');
-                }
-                col
-            })
-            .collect();
-        let _ = write!(line, " ({})", cols.join(","));
-    } else if !d.own_columns.is_empty() {
-        let cols: Vec<String> = d.own_columns.iter().map(|c| seg_str(&c.name)).collect();
-        let _ = write!(line, " ({})", cols.join(","));
-    }
+    format_decl_columns(&mut line, d, kids);
     if !d.params.is_empty() {
         let params: Vec<String> = d
             .params
@@ -2610,18 +2628,29 @@ fn check_tsql_column_type_and_option_edges() {
     assert_eq!(r_q2.counts.known_unsupported, 2);
     assert_eq!(r_q2.counts.not_read, 0);
     let check_col_dt = |table: &str, col: &str, expected: &str| {
-        let found = r_q2
-            .declarations
-            .iter()
-            .find(|d| {
-                d.kind == SqlDeclKind::Column
-                    && d.name.as_ref().is_some_and(|n| {
-                        seg_str(&n.object) == table
-                            && n.column.as_ref().is_some_and(|c| seg_str(c) == col)
-                    })
+        let inline_dt = r_q2.declarations.iter().find_map(|d| {
+            let tbl_match = d.name.as_ref().is_some_and(|n| seg_str(&n.object) == table);
+            if !tbl_match {
+                return None;
+            }
+            d.columns.iter().find_map(|c| {
+                let full = r_q2.column_full_name(d, c)?;
+                let col_match = full.column.as_ref().is_some_and(|cn| seg_str(cn) == col);
+                col_match.then_some(c.data_type.as_deref())
             })
+        });
+        let standalone_dt = r_q2.declarations.iter().find_map(|d| {
+            (d.kind == SqlDeclKind::Column
+                && d.name.as_ref().is_some_and(|n| {
+                    seg_str(&n.object) == table
+                        && n.column.as_ref().is_some_and(|c| seg_str(c) == col)
+                }))
+            .then_some(d.data_type.as_deref())
+        });
+        let found_dt = inline_dt
+            .or(standalone_dt)
             .unwrap_or_else(|| panic!("missing {table}.{col}"));
-        assert_eq!(found.data_type.as_deref(), Some(expected));
+        assert_eq!(found_dt, Some(expected));
     };
     check_col_dt("s2", "S", "xml");
     check_col_dt("t6", "j", "national character varying(10)");

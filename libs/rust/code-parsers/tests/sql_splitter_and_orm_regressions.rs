@@ -281,13 +281,32 @@ fn sqlalchemy_never_falls_back_to_attribute_for_unresolved_col_and_skips_comment
     })
     .expect("BadCols class result");
 
-    let cols: Vec<_> = bad_cls
+    let bad_tbl = bad_cls
+        .declarations
+        .iter()
+        .find(|d| d.kind == SqlDeclKind::Table)
+        .expect("BadCols Table");
+    let inline_cols: Vec<_> = bad_tbl
+        .columns
+        .iter()
+        .map(|c| {
+            (
+                c.certainty,
+                c.name.clone(),
+                bad_cls.column_full_name(bad_tbl, c),
+            )
+        })
+        .collect();
+    let standalone_cols: Vec<_> = bad_cls
         .declarations
         .iter()
         .filter(|d| d.kind == SqlDeclKind::Column)
         .collect();
     for attr in ["owner", "a", "b", "c"] {
-        let fabricated = cols.iter().any(|d| {
+        let fabricated_inline = inline_cols
+            .iter()
+            .any(|(cert, seg, _)| *cert == Certainty::Certain && seg_label(seg) == attr);
+        let fabricated_standalone = standalone_cols.iter().any(|d| {
             d.certainty == Certainty::Certain
                 && d.name
                     .as_ref()
@@ -295,31 +314,29 @@ fn sqlalchemy_never_falls_back_to_attribute_for_unresolved_col_and_skips_comment
                     .is_some_and(|c| seg_label(c) == attr)
         });
         assert!(
-            !fabricated,
+            !fabricated_inline && !fabricated_standalone,
             "must not emit Certain fallback column `{attr}`"
         );
     }
 
-    let c_col = cols
+    let c_col = inline_cols
         .iter()
-        .find(|d| {
-            d.name
-                .as_ref()
-                .and_then(|n| n.column.as_ref())
-                .is_some_and(|c| seg_label(c) == "X")
-        })
+        .find(|(_, seg, _)| seg_label(seg) == "X")
         .expect("quoted_name X column");
     assert!(matches!(
-        c_col.name.as_ref().and_then(|n| n.column.as_ref()),
+        &c_col.1,
+        NameSegment::Identifier(p) if p.quoted && p.text == "X"
+    ));
+    assert!(matches!(
+        c_col.2.as_ref().and_then(|n| n.column.as_ref()),
         Some(NameSegment::Identifier(p)) if p.quoted && p.text == "X"
     ));
 
-    assert!(cols.iter().any(|d| {
-        d.name
-            .as_ref()
-            .and_then(|n| n.column.as_ref())
-            .is_some_and(|c| seg_label(c) == "real_d")
-    }));
+    assert!(
+        inline_cols
+            .iter()
+            .any(|(_, seg, _)| seg_label(seg) == "real_d")
+    );
 
     let core_tbl = res
         .iter()
@@ -549,8 +566,73 @@ fn context_interning_and_max_result_bytes_prevent_memory_blowup() {
     };
     let py_res = extract_sqlalchemy_sql("giant.py", &py, &py_opts);
     assert_eq!(py_res.len(), 1);
-    assert!(py_res[0].limits_hit.contains(&LimitHit::MaxResultBytes));
-    assert!(py_res[0].dropped.declarations > 0);
+    assert!(
+        py_res[0].limits_hit.is_empty(),
+        "limits_hit={:?}",
+        py_res[0].limits_hit
+    );
+    assert_eq!(py_res[0].declarations.len(), 1);
+    assert_eq!(py_res[0].declarations[0].columns.len(), 40);
     let py_bytes = serde_json::to_vec(&py_res[0]).expect("serialize py").len();
-    assert!(py_bytes <= 250 * 1024, "SQLAlchemy output {py_bytes} > cap");
+    assert!(
+        py_bytes <= 200 * 1024,
+        "compacted 40-col 64KiB model output {py_bytes} > 200 KiB"
+    );
+
+    let mut fk_py = String::from("from sqlalchemy import Column, ForeignKey, Integer\nBIG = \"");
+    for _ in 0..64 * 1024 {
+        fk_py.push('a');
+    }
+    fk_py.push_str(".id\"\nclass GiantFk(Base):\n    __tablename__ = \"giant_fk\"\n");
+    for i in 0..40 {
+        let _ = writeln!(fk_py, "    c{i} = Column(Integer, ForeignKey(BIG))");
+    }
+    let fk_res = extract_sqlalchemy_sql("giant_fk.py", &fk_py, &py_opts);
+    assert_eq!(fk_res.len(), 1);
+    let fk_bytes = serde_json::to_vec(&fk_res[0])
+        .expect("serialize fk_res")
+        .len();
+    assert!(
+        fk_bytes <= 250 * 1024,
+        "SQLAlchemy shared-const FK output {fk_bytes} > cap"
+    );
+}
+
+#[test]
+fn inline_giant_fk_literals_hit_max_result_bytes() {
+    use std::fmt::Write;
+    let py_opts = SqlParseOptions {
+        limits: SqlLimits {
+            max_result_bytes: 200 * 1024,
+            ..SqlLimits::default()
+        },
+        ..SqlParseOptions::default()
+    };
+    let big_inline = format!("{}.id", "a".repeat(64 * 1024));
+    let mut inline_fk_py = String::from(
+        "from sqlalchemy import Column, ForeignKey, Integer\nclass GiantInlineFk(Base):\n    __tablename__ = \"giant_inline_fk\"\n",
+    );
+    for i in 0..40 {
+        let _ = writeln!(
+            inline_fk_py,
+            "    c{i} = Column(Integer, ForeignKey(\"{big_inline}\"))"
+        );
+    }
+    let inline_fk_res = extract_sqlalchemy_sql("giant_inline_fk.py", &inline_fk_py, &py_opts);
+    assert_eq!(inline_fk_res.len(), 1);
+    assert!(
+        inline_fk_res[0]
+            .limits_hit
+            .contains(&LimitHit::MaxResultBytes),
+        "expected MaxResultBytes on inline 64KiB FKs: {:?}",
+        inline_fk_res[0].limits_hit
+    );
+    assert!(inline_fk_res[0].dropped.declarations > 0);
+    let inline_fk_bytes = serde_json::to_vec(&inline_fk_res[0])
+        .expect("serialize inline_fk_res")
+        .len();
+    assert!(
+        inline_fk_bytes <= 250 * 1024,
+        "SQLAlchemy inline FK output {inline_fk_bytes} > cap"
+    );
 }

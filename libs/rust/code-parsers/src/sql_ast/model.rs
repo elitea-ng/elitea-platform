@@ -1,4 +1,4 @@
-//! Version 2 structured SQL & ORM result model (`SQL_RESULT_SCHEMA_VERSION = 2`).
+//! Version 3 structured SQL & ORM result model (`SQL_RESULT_SCHEMA_VERSION = 3`).
 //!
 //! Boundary invariants:
 //! - Pure UTF-8 input with original line endings (`CRLF` / `LF`) and leading BOM offsets preserved.
@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Current serialized schema version for [`SqlFileParseResult`].
-pub const SQL_RESULT_SCHEMA_VERSION: u32 = 2;
+pub const SQL_RESULT_SCHEMA_VERSION: u32 = 3;
 /// Current extraction rule version for stored index invalidation alongside grammar versions.
 pub const SQL_RULES_VERSION: u32 = 1;
 
@@ -27,8 +27,14 @@ pub const DEFAULT_MAX_FACTS_PER_FILE: u32 = 50_000;
 pub const DEFAULT_MAX_RESULT_BYTES: usize = 32 * 1024 * 1024;
 /// Default maximum AST recursion depth before refusing a hostile file.
 pub const DEFAULT_MAX_TREE_DEPTH: usize = 128;
-/// Default parse budget per file in milliseconds.
+/// Default maximum parse budget per file in milliseconds.
 pub const DEFAULT_MAX_PARSE_TIME_MS: u64 = 5_000;
+/// Default maximum number of active savepoints tracked per open transaction.
+pub const DEFAULT_MAX_SAVEPOINTS: usize = 1_024;
+
+const fn default_max_savepoints() -> usize {
+    DEFAULT_MAX_SAVEPOINTS
+}
 
 /// Per-file safety and resource budgets enforced across SQL and ORM extractors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +47,8 @@ pub struct SqlLimits {
     pub max_result_bytes: usize,
     pub max_tree_depth: usize,
     pub max_parse_time_ms: u64,
+    #[serde(default = "default_max_savepoints")]
+    pub max_savepoints: usize,
 }
 
 impl Default for SqlLimits {
@@ -54,6 +62,7 @@ impl Default for SqlLimits {
             max_result_bytes: DEFAULT_MAX_RESULT_BYTES,
             max_tree_depth: DEFAULT_MAX_TREE_DEPTH,
             max_parse_time_ms: DEFAULT_MAX_PARSE_TIME_MS,
+            max_savepoints: DEFAULT_MAX_SAVEPOINTS,
         }
     }
 }
@@ -115,6 +124,7 @@ pub enum LimitHit {
     MaxResultBytes,
     MaxTreeDepth,
     MaxParseTimeMs,
+    MaxSavepoints,
 }
 
 /// Counts of statements or facts omitted after hitting [`SqlLimits`].
@@ -140,16 +150,28 @@ pub enum UncertaintyReason {
     DialectFallbackGeneral,
     OwnerIsNotATable,
     UnsupportedConstruct,
+    TruncatedByLimit,
+}
+
+fn is_default<T: PartialEq + Default>(val: &T) -> bool {
+    *val == T::default()
 }
 
 /// Binary certainty model: either `Certain` or `Uncertain(reason)` (no float score).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Certainty {
+    #[default]
     Certain,
     Uncertain(UncertaintyReason),
 }
 
 impl Certainty {
+    /// Returns `true` when this certainty is [`Certainty::Certain`].
+    #[must_use]
+    pub const fn is_certain(self) -> bool {
+        matches!(self, Self::Certain)
+    }
+
     /// Upgrades `Certain` to `Uncertain(ExternalPlaceholder)` if `segment` is a placeholder or mixed segment.
     ///
     /// Enforces in one place that a placeholder inside an identifier forces uncertainty when checked.
@@ -342,12 +364,18 @@ impl NameSegment {
 /// `name.column` holds the column part and span, and `name.span` equals the column's span.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SqlName {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<NameSegment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<NameSegment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<NameSegment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package: Option<NameSegment>,
     pub object: NameSegment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub column: Option<NameSegment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub db_link: Option<NameSegment>,
     pub span: SqlSpan,
 }
@@ -447,11 +475,20 @@ pub enum SqlOrigin {
 }
 
 /// Active migration direction section inside a migration script.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum MigrationSection {
+    #[default]
     None,
     Up,
     Down,
+}
+
+impl MigrationSection {
+    /// Returns `true` when no migration section marker is active (`MigrationSection::None`).
+    #[must_use]
+    pub const fn is_none(self) -> bool {
+        matches!(self, Self::None)
+    }
 }
 
 /// Recognized SQL migration runner tool.
@@ -595,6 +632,14 @@ pub struct DeclPlacement {
     pub conditional: bool,
 }
 
+impl DeclPlacement {
+    /// Returns `true` when `scope_idx == 0`, `!if_exists_clause`, and `!conditional`.
+    #[must_use]
+    pub const fn is_default(self) -> bool {
+        self.scope_idx == 0 && !self.if_exists_clause && !self.conditional
+    }
+}
+
 /// Kind of declared SQL or ORM object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SqlDeclKind {
@@ -679,8 +724,42 @@ pub struct TriggerAction {
     pub executes_args: Option<CallArgs>,
 }
 
+/// Compact column declaration stored on its owning [`SqlDeclaration`] (`Table`, `TempTable`,
+/// `TableVar`, `MaterializedView`, composite `Type`, or `SQLAlchemy` table).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColumnDecl {
+    pub name: NameSegment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decl_span: Option<SqlSpan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nullable: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub has_default: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub certainty: Certainty,
+}
+
+impl ColumnDecl {
+    /// Returns the declaration span (falling back to the column name span when omitted).
+    #[must_use]
+    pub const fn span(&self) -> SqlSpan {
+        match self.decl_span {
+            Some(s) => s,
+            None => self.name.span(),
+        }
+    }
+}
+
 /// One declared database object, column, constraint, index, or routine.
 ///
+/// - Inline columns declared inside `CREATE TABLE` / `DECLARE @t TABLE` / `CREATE TYPE ... AS TABLE` /
+///   `CREATE MATERIALIZED VIEW ... (cols)` / composite `CREATE TYPE` / `SQLAlchemy` tabled models live
+///   on `columns` rather than separate [`SqlDeclKind::Column`] items; reconstruct any column's full
+///   qualified name with [`SqlFileParseResult::column_full_name`].
+/// - Standalone [`SqlDeclKind::Column`] declarations remain for `ALTER TABLE` / `ALTER TYPE` column
+///   operations, `sp_rename` columns, and `no_table` ORM mixin columns.
 /// - `name` is `None` for unnamed constraints/indexes and for `no_table` ORM mixin columns
 ///   (whose column identifier is carried in `own_columns[0]`).
 /// - `target_name` holds the referenced table for `ForeignKey`, the indexed table for `Index`,
@@ -690,24 +769,41 @@ pub struct TriggerAction {
 pub struct SqlDeclaration {
     pub id: u32,
     pub statement_idx: u32,
+    #[serde(default, skip_serializing_if = "is_default")]
     pub migration_section: MigrationSection,
+    #[serde(default, skip_serializing_if = "is_default")]
     pub placement: DeclPlacement,
     pub kind: SqlDeclKind,
     pub op: DeclOp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<SqlName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<u32>,
     pub span: SqlSpan,
     pub statement_span: SqlSpan,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nullable: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_default")]
     pub has_default: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<ColumnDecl>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own_columns: Vec<ColumnRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_name: Option<SqlName>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_columns: Vec<ColumnRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table_relation: Option<TableRelation>,
-    pub trigger_action: Option<TriggerAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger_action: Option<Box<TriggerAction>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub params: Vec<RoutineParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub return_type: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
     pub certainty: Certainty,
 }
 
@@ -896,7 +992,7 @@ pub struct UnreadDataBlock {
 }
 
 /// Complete parse/extraction result for a single SQL file or ORM model.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SqlFileParseResult {
     pub file_path: String,
     pub provenance: ParserProvenance,
@@ -917,6 +1013,62 @@ pub struct SqlFileParseResult {
     pub usages: Vec<SqlUsage>,
     pub lineage: Vec<ColumnLineage>,
     pub descriptions: Vec<SqlDescription>,
+}
+
+impl<'de> Deserialize<'de> for SqlFileParseResult {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct RawSqlFileParseResult {
+            file_path: String,
+            provenance: ParserProvenance,
+            origin: SqlOrigin,
+            recognition: DialectRecognition,
+            rules: DialectNameRules,
+            scopes: Vec<EnclosingScope>,
+            contexts: Vec<StatementContext>,
+            counts: StatementCounts,
+            limits_hit: Vec<LimitHit>,
+            dropped: DroppedCounts,
+            migration_markers: Vec<MigrationMarker>,
+            statements: Vec<StatementMeta>,
+            unread_data: Vec<UnreadDataBlock>,
+            skipped: Vec<SkippedStatement>,
+            dynamic_sql: Vec<DynamicSqlSite>,
+            declarations: Vec<SqlDeclaration>,
+            usages: Vec<SqlUsage>,
+            lineage: Vec<ColumnLineage>,
+            descriptions: Vec<SqlDescription>,
+        }
+
+        let raw = RawSqlFileParseResult::deserialize(deserializer)?;
+        if raw.provenance.schema_version != SQL_RESULT_SCHEMA_VERSION {
+            return Err(serde::de::Error::custom(format!(
+                "unsupported SQL result schema_version {}: expected {}",
+                raw.provenance.schema_version, SQL_RESULT_SCHEMA_VERSION
+            )));
+        }
+        Ok(Self {
+            file_path: raw.file_path,
+            provenance: raw.provenance,
+            origin: raw.origin,
+            recognition: raw.recognition,
+            rules: raw.rules,
+            scopes: raw.scopes,
+            contexts: raw.contexts,
+            counts: raw.counts,
+            limits_hit: raw.limits_hit,
+            dropped: raw.dropped,
+            migration_markers: raw.migration_markers,
+            statements: raw.statements,
+            unread_data: raw.unread_data,
+            skipped: raw.skipped,
+            dynamic_sql: raw.dynamic_sql,
+            declarations: raw.declarations,
+            usages: raw.usages,
+            lineage: raw.lineage,
+            descriptions: raw.descriptions,
+        })
+    }
 }
 
 impl SqlFileParseResult {
@@ -971,22 +1123,47 @@ impl SqlFileParseResult {
     pub fn fact_count(&self) -> usize {
         self.declarations.len() + self.usages.len() + self.lineage.len() + self.descriptions.len()
     }
+
+    /// Reconstructs the full qualified [`SqlName`] of an inline [`ColumnDecl`] from its owning `parent` declaration.
+    #[must_use]
+    pub fn column_full_name(&self, parent: &SqlDeclaration, col: &ColumnDecl) -> Option<SqlName> {
+        let tbl = parent.name.as_ref()?;
+        let mut schema = tbl.schema.clone();
+        if schema.is_none()
+            && let SqlOrigin::OrmClass {
+                table_schema: Some(ts),
+                ..
+            } = &self.origin
+        {
+            schema = Some(ts.clone());
+        }
+        Some(SqlName {
+            server: tbl.server.clone(),
+            database: tbl.database.clone(),
+            schema,
+            package: tbl.package.clone(),
+            object: tbl.object.clone(),
+            column: Some(col.name.clone()),
+            db_link: tbl.db_link.clone(),
+            span: col.name.span(),
+        })
+    }
 }
 
 pub(crate) fn estimate_segment_bytes(seg: &NameSegment) -> usize {
     match seg {
-        NameSegment::Identifier(part) => 112 + part.text.len(),
-        NameSegment::Placeholder(ph) => 128 + ph.name.as_ref().map_or(0, String::len),
+        NameSegment::Identifier(part) => 156 + part.text.len(),
+        NameSegment::Placeholder(ph) => 160 + ph.name.as_ref().map_or(0, String::len),
         NameSegment::Mixed {
             written,
             placeholders,
             ..
-        } => 128 + written.len() + placeholders.len() * 128,
+        } => 160 + written.len() + placeholders.len() * 160,
     }
 }
 
 pub(crate) fn estimate_sql_name_bytes(name: &SqlName) -> usize {
-    let mut sum = 128;
+    let mut sum = 116;
     for seg in [
         name.server.as_ref(),
         name.database.as_ref(),
@@ -1002,6 +1179,15 @@ pub(crate) fn estimate_sql_name_bytes(name: &SqlName) -> usize {
         sum += estimate_segment_bytes(seg);
     }
     sum
+}
+
+pub(crate) fn estimate_column_decl_bytes(col: &ColumnDecl) -> usize {
+    36 + estimate_segment_bytes(&col.name)
+        + usize::from(col.decl_span.is_some()) * 112
+        + col.data_type.as_ref().map_or(0, |s| 16 + s.len())
+        + usize::from(col.nullable.is_some()) * 16
+        + usize::from(col.has_default) * 20
+        + usize::from(!col.certainty.is_certain()) * 32
 }
 
 pub(crate) fn estimate_context_bytes(ctx: &StatementContext) -> usize {
@@ -1040,20 +1226,31 @@ pub(crate) fn estimate_scope_bytes(scope: &EnclosingScope) -> usize {
 }
 
 pub(crate) fn estimate_decl_bytes(decl: &SqlDeclaration) -> usize {
-    let mut sum = 320
+    let mut sum = 350
         + decl.name.as_ref().map_or(0, estimate_sql_name_bytes)
         + decl.target_name.as_ref().map_or(0, estimate_sql_name_bytes)
-        + decl.data_type.as_ref().map_or(0, String::len)
-        + decl.return_type.as_ref().map_or(0, String::len)
+        + decl.data_type.as_ref().map_or(0, |s| 16 + s.len())
+        + decl.return_type.as_ref().map_or(0, |s| 16 + s.len())
+        + usize::from(decl.parent_id.is_some()) * 20
+        + usize::from(decl.nullable.is_some()) * 16
+        + usize::from(decl.has_default) * 20
+        + usize::from(!decl.migration_section.is_none()) * 24
+        + usize::from(!decl.placement.is_default()) * 72
+        + usize::from(!decl.certainty.is_certain()) * 32
+        + decl
+            .columns
+            .iter()
+            .map(estimate_column_decl_bytes)
+            .sum::<usize>()
         + decl
             .own_columns
             .iter()
-            .map(|c| 96 + estimate_segment_bytes(&c.name))
+            .map(|c| 116 + estimate_segment_bytes(&c.name))
             .sum::<usize>()
         + decl
             .target_columns
             .iter()
-            .map(|c| 96 + estimate_segment_bytes(&c.name))
+            .map(|c| 116 + estimate_segment_bytes(&c.name))
             .sum::<usize>()
         + decl
             .params
@@ -1094,7 +1291,7 @@ pub(crate) const fn estimate_base_envelope_bytes(file_path_len: usize) -> usize 
     768 + file_path_len * 2
 }
 
-pub(crate) const ESTIMATE_STMT_META_BYTES: usize = 160;
+pub(crate) const ESTIMATE_STMT_META_BYTES: usize = 208;
 pub(crate) const ESTIMATE_UNREAD_DATA_BYTES: usize = 128;
 pub(crate) const ESTIMATE_SKIPPED_BYTES: usize = 144;
 pub(crate) const ESTIMATE_DYNAMIC_SITE_BYTES: usize = 256;

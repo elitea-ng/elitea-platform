@@ -82,6 +82,7 @@ fn check_sql_name(raw: &str, tag: &str, name: &SqlName) {
 fn check_decl_invariants(
     case_id: &str,
     raw: &str,
+    res: &SqlFileParseResult,
     d: &elitea_code_parsers::sql_ast::SqlDeclaration,
     parent_ids_with_children: &HashSet<u32>,
 ) {
@@ -89,6 +90,16 @@ fn check_decl_invariants(
     check_span(raw, case_id, d.statement_span);
     if let Some(n) = &d.name {
         check_sql_name(raw, case_id, n);
+    }
+    for col in &d.columns {
+        check_span(raw, case_id, col.span());
+        check_seg(raw, case_id, &col.name);
+        if d.name.is_some() {
+            let full = res
+                .column_full_name(d, col)
+                .unwrap_or_else(|| panic!("{case_id}: missing inline column_full_name"));
+            check_sql_name(raw, case_id, &full);
+        }
     }
     if let Some(tn) = &d.target_name {
         check_sql_name(raw, case_id, tn);
@@ -192,7 +203,7 @@ fn assert_ast_invariants(case_id: &str, raw: &str, opts: &SqlParseOptions) -> Sq
     }
 
     for d in &res.declarations {
-        check_decl_invariants(case_id, raw, d, &parent_ids_with_children);
+        check_decl_invariants(case_id, raw, &res, d, &parent_ids_with_children);
     }
 
     for desc in &res.descriptions {

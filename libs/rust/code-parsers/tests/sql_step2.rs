@@ -1,8 +1,9 @@
 //! Step 2 SQL AST integration tests (`TSql` & `Postgres`) and env-gated external fixture verifier.
 
 use elitea_code_parsers::sql_ast::{
-    Certainty, DeclOp, DescriptionTarget, DynamicSqlForm, EnclosingScope, NameSegment, ParamMode,
-    SkipReason, SqlDeclKind, SqlDialect, SqlFileParseResult, SqlName, SqlParseOptions, SqlSpan,
+    Certainty, ColumnDecl, DeclOp, DeclPlacement, DescriptionTarget, DynamicSqlForm,
+    EnclosingScope, MigrationSection, NameSegment, ParamMode, SkipReason, SqlDeclKind,
+    SqlDeclaration, SqlDialect, SqlFileParseResult, SqlName, SqlParseOptions, SqlSpan,
     StatementOutcome, TableRelation, TriggerEvent, TriggerTiming, extract_sqlalchemy_sql,
     parse_sql_file,
 };
@@ -445,6 +446,15 @@ fn count_uncertain_names(res: &SqlFileParseResult) -> usize {
         {
             count += 1;
         }
+        for col in &d.columns {
+            if matches!(col.certainty, Certainty::Uncertain(_))
+                || res
+                    .column_full_name(d, col)
+                    .is_some_and(|n| n.has_placeholder())
+            {
+                count += 1;
+            }
+        }
     }
     for desc in &res.descriptions {
         let has_ph = match &desc.target {
@@ -677,13 +687,136 @@ fn compare_statements(
     }
 }
 
+fn hydrate_sql_names_in_value(val: &mut Value) {
+    match val {
+        Value::Object(map) => {
+            if map.contains_key("object") && map.contains_key("span") {
+                for key in [
+                    "server", "database", "schema", "package", "column", "db_link",
+                ] {
+                    map.entry(key).or_insert(Value::Null);
+                }
+            }
+            for child in map.values_mut() {
+                hydrate_sql_names_in_value(child);
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                hydrate_sql_names_in_value(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn hydrate_decl_value(val: &mut Value) {
+    hydrate_sql_names_in_value(val);
+    if let Some(obj) = val.as_object_mut() {
+        obj.entry("migration_section")
+            .or_insert_with(|| json!(MigrationSection::None));
+        obj.entry("placement")
+            .or_insert_with(|| serde_json::to_value(DeclPlacement::default()).unwrap());
+        for key in [
+            "name",
+            "parent_id",
+            "data_type",
+            "nullable",
+            "target_name",
+            "table_relation",
+            "trigger_action",
+            "return_type",
+        ] {
+            obj.entry(key).or_insert(Value::Null);
+        }
+        obj.entry("has_default").or_insert(Value::Bool(false));
+        for key in ["own_columns", "target_columns", "params"] {
+            obj.entry(key).or_insert_with(|| Value::Array(Vec::new()));
+        }
+        obj.entry("certainty")
+            .or_insert_with(|| json!(Certainty::Certain));
+    }
+}
+
+fn inline_col_as_decl(
+    got: &SqlFileParseResult,
+    parent: &SqlDeclaration,
+    col: &ColumnDecl,
+) -> SqlDeclaration {
+    SqlDeclaration {
+        id: 0,
+        statement_idx: parent.statement_idx,
+        migration_section: parent.migration_section,
+        placement: parent.placement,
+        kind: SqlDeclKind::Column,
+        op: DeclOp::Create,
+        name: got.column_full_name(parent, col),
+        parent_id: Some(parent.id),
+        span: col.span(),
+        statement_span: parent.statement_span,
+        data_type: col.data_type.clone(),
+        nullable: col.nullable,
+        has_default: col.has_default,
+        columns: Vec::new(),
+        own_columns: Vec::new(),
+        target_name: None,
+        target_columns: Vec::new(),
+        table_relation: None,
+        trigger_action: None,
+        params: Vec::new(),
+        return_type: None,
+        certainty: col.certainty,
+    }
+}
+
+struct ExpandedDecl {
+    orig_id: Option<u32>,
+    parent_id: Option<u32>,
+    scope_idx: u32,
+    sort_key: (u8, u32, u8),
+    value: Value,
+}
+
+fn expand_decls_for_fixture(got: &SqlFileParseResult, is_python: bool) -> Vec<ExpandedDecl> {
+    let mut expanded = Vec::new();
+    for gd in &got.declarations {
+        let mut p_val = serde_json::to_value(gd).unwrap();
+        hydrate_decl_value(&mut p_val);
+        let rank = u8::from(gd.kind != SqlDeclKind::Table);
+        expanded.push(ExpandedDecl {
+            orig_id: Some(gd.id),
+            parent_id: gd.parent_id,
+            scope_idx: gd.placement.scope_idx,
+            sort_key: (rank, gd.span.start_byte, rank),
+            value: p_val,
+        });
+        for col in &gd.columns {
+            let col_decl = inline_col_as_decl(got, gd, col);
+            let mut c_val = serde_json::to_value(&col_decl).unwrap();
+            hydrate_decl_value(&mut c_val);
+            expanded.push(ExpandedDecl {
+                orig_id: None,
+                parent_id: Some(gd.id),
+                scope_idx: gd.placement.scope_idx,
+                sort_key: (1, col.span().start_byte, 0),
+                value: c_val,
+            });
+        }
+    }
+    if is_python {
+        expanded.sort_by_key(|d| d.sort_key);
+    }
+    expanded
+}
+
 fn compare_declarations(
     exp_decls: &[Value],
     got: &SqlFileParseResult,
+    is_python: bool,
     prefix: &str,
     errs: &mut Vec<String>,
 ) {
-    let kept_decls: Vec<_> = got.declarations.iter().collect();
+    let kept_decls = expand_decls_for_fixture(got, is_python);
 
     if kept_decls.len() != exp_decls.len() {
         errs.push(format!(
@@ -695,21 +828,25 @@ fn compare_declarations(
     }
     let mut id_to_idx = BTreeMap::new();
     for (i, d) in kept_decls.iter().enumerate() {
-        id_to_idx.insert(d.id, i);
+        if let Some(id) = d.orig_id {
+            id_to_idx.insert(id, i);
+        }
     }
     for (idx, (gd, wd)) in kept_decls.iter().zip(exp_decls.iter()).enumerate() {
-        let mut g_val = serde_json::to_value(gd).unwrap();
+        let mut g_val = gd.value.clone();
         let obj = g_val.as_object_mut().unwrap();
         if let Some(pid) = gd.parent_id
             && let Some(&pidx) = id_to_idx.get(&pid)
         {
             obj.insert("parent".to_owned(), json!(pidx));
         }
-        if let Some(scope) = got.scope(gd.placement.scope_idx) {
+        if let Some(scope) = got.scope(gd.scope_idx) {
+            let mut scope_val = serde_json::to_value(scope).unwrap();
+            hydrate_sql_names_in_value(&mut scope_val);
             obj["placement"]
                 .as_object_mut()
                 .unwrap()
-                .insert("enclosing".to_owned(), serde_json::to_value(scope).unwrap());
+                .insert("enclosing".to_owned(), scope_val);
         }
         if let Some(mc) = wd.get("mixed_column") {
             let got_col = &obj["name"]["column"]["Mixed"];
@@ -791,6 +928,7 @@ fn compare_single_result(
                         .unwrap()
                         .insert("enclosing".to_owned(), serde_json::to_value(scope).unwrap());
                 }
+                hydrate_sql_names_in_value(&mut g_val);
                 check_subset_json(&format!("{prefix}.dynamic_sql[{idx}]"), &g_val, wd, errs);
             }
         } else {
@@ -802,7 +940,8 @@ fn compare_single_result(
         }
     }
     if let Some(exp_descs) = want.get("descriptions") {
-        let got_descs = serde_json::to_value(&got.descriptions).unwrap();
+        let mut got_descs = serde_json::to_value(&got.descriptions).unwrap();
+        hydrate_sql_names_in_value(&mut got_descs);
         check_array_exact(
             &format!("{prefix}.descriptions"),
             &got_descs,
@@ -813,7 +952,7 @@ fn compare_single_result(
     if let Some(exp_decls) = want.get("declarations").and_then(Value::as_array)
         && is_ast_ddl_dialect
     {
-        compare_declarations(exp_decls, got, prefix, errs);
+        compare_declarations(exp_decls, got, is_python, prefix, errs);
     }
 }
 

@@ -101,6 +101,40 @@ fn event_str(ev: TriggerEvent) -> &'static str {
     }
 }
 
+fn format_decl_columns(
+    line: &mut String,
+    d: &elitea_code_parsers::sql_ast::SqlDeclaration,
+    kids: &BTreeMap<u32, Vec<&elitea_code_parsers::sql_ast::SqlDeclaration>>,
+) {
+    if !d.columns.is_empty() || kids.contains_key(&d.id) {
+        let mut cols: Vec<String> = d
+            .columns
+            .iter()
+            .map(|c| {
+                let mut col = seg_str(&c.name);
+                if !c.certainty.is_certain() {
+                    col.push('?');
+                }
+                col
+            })
+            .collect();
+        if let Some(children) = kids.get(&d.id) {
+            cols.extend(children.iter().map(|k| {
+                let n = k.name.as_ref().expect("kid col name");
+                let mut col = seg_str(n.column.as_ref().unwrap_or(&n.object));
+                if !matches!(k.certainty, Certainty::Certain) {
+                    col.push('?');
+                }
+                col
+            }));
+        }
+        let _ = write!(line, " ({})", cols.join(","));
+    } else if !d.own_columns.is_empty() {
+        let cols: Vec<String> = d.own_columns.iter().map(|c| seg_str(&c.name)).collect();
+        let _ = write!(line, " ({})", cols.join(","));
+    }
+}
+
 fn format_decl_line(
     d: &elitea_code_parsers::sql_ast::SqlDeclaration,
     by_id: &BTreeMap<u32, &elitea_code_parsers::sql_ast::SqlDeclaration>,
@@ -126,23 +160,7 @@ fn format_decl_line(
     {
         let _ = write!(line, " of {}", nm(parent_name, false));
     }
-    if let Some(children) = kids.get(&d.id) {
-        let cols: Vec<String> = children
-            .iter()
-            .map(|k| {
-                let n = k.name.as_ref().expect("kid col name");
-                let mut col = seg_str(n.column.as_ref().unwrap_or(&n.object));
-                if !matches!(k.certainty, Certainty::Certain) {
-                    col.push('?');
-                }
-                col
-            })
-            .collect();
-        let _ = write!(line, " ({})", cols.join(","));
-    } else if !d.own_columns.is_empty() {
-        let cols: Vec<String> = d.own_columns.iter().map(|c| seg_str(&c.name)).collect();
-        let _ = write!(line, " ({})", cols.join(","));
-    }
+    format_decl_columns(&mut line, d, kids);
     if !d.params.is_empty() {
         let params: Vec<String> = d
             .params
@@ -748,7 +766,7 @@ const DOCUMENTED_OVERRIDES: &[DocumentedOverride] = &[
     },
     DocumentedOverride {
         id: "p20",
-        reason: "Transaction-local search_path verified explicitly in dedicated assertion",
+        reason: "Transaction-local search_path verified explicitly in dedicated assertion; ROLLBACK TO SAVEPOINT s1 marks `DROP TABLE x3` uncertain",
         expected: &[
             "C Table x1 (id)",
             "C Table x2 (id)",

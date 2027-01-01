@@ -15,7 +15,7 @@ use super::model::{
     MigrationSection, MigrationTool, NamePart, NameSegment, ParserProvenance,
     SQL_RESULT_SCHEMA_VERSION, SQL_RULES_VERSION, SkipReason, SkippedStatement, SqlDialect,
     SqlFileParseResult, SqlOrigin, SqlParseOptions, SqlSpan, StatementContext, StatementCounts,
-    StatementMeta, StatementOutcome, UnreadDataBlock,
+    StatementMeta, StatementOutcome, UncertaintyReason, UnreadDataBlock,
 };
 use super::postgres::{PgSessionState, parse_postgres_statement};
 use super::tsql::parse_tsql_batch;
@@ -461,15 +461,24 @@ pub(crate) enum TsqlFlowSkip {
     Uncertain,
 }
 
+/// Tracks T-SQL transaction nesting (`@@TRANCOUNT`) and savepoints within a batch or routine.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct TsqlTxState {
+    pub(crate) depth: u32,
+    pub(crate) savepoints_overflowed: bool,
+    pub(crate) outer_start: Option<(usize, usize)>,
+    pub(crate) outer_name: Option<Vec<u8>>,
+    pub(crate) savepoints: Vec<(Vec<u8>, (usize, usize))>,
+}
+
 pub(crate) struct ParseSession<'a> {
     pub(crate) dialect: SqlDialect,
     pub(crate) current_context: &'a mut StatementContext,
     pub(crate) current_section: MigrationSection,
     pub(crate) tsql_quoted_identifier_off: &'a mut bool,
     pub(crate) tsql_noexec: &'a mut TsqlFlowSkip,
-    /// Where the outermost open transaction began (declarations, descriptions) and
-    /// how deep `BEGIN TRAN` is nested.
-    pub(crate) tsql_tx_start: &'a mut Option<(usize, usize, u32)>,
+    pub(crate) tsql_tx: &'a mut TsqlTxState,
+    pub(crate) tsql_cond_start: &'a mut Option<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -521,7 +530,8 @@ struct LexState<'a> {
     liquibase_end_delim: Option<Vec<u8>>,
     tsql_quoted_identifier_off: bool,
     tsql_noexec: TsqlFlowSkip,
-    tsql_tx_start: Option<(usize, usize, u32)>,
+    tsql_tx: TsqlTxState,
+    tsql_cond_start: Option<(usize, usize)>,
 }
 
 impl<'a> LexState<'a> {
@@ -547,7 +557,8 @@ impl<'a> LexState<'a> {
             liquibase_end_delim: None,
             tsql_quoted_identifier_off: false,
             tsql_noexec: TsqlFlowSkip::None,
-            tsql_tx_start: None,
+            tsql_tx: TsqlTxState::default(),
+            tsql_cond_start: None,
         }
     }
 
@@ -1083,7 +1094,33 @@ fn is_sqlcmd_client_line(trimmed: &[u8], dialect: SqlDialect) -> bool {
     )
 }
 
-fn maybe_update_psql_connect(state: &mut LexState<'_>, line_start: usize, line_end_pos: usize) {
+fn reset_pg_session_on_connect(
+    ctx: &mut SqlBuildCtx<'_>,
+    state: &mut LexState<'_>,
+    new_db: Option<NameSegment>,
+) {
+    if let Some((d0, desc0)) = state.pg_session.tx_start.take() {
+        if has_truncating_limit(ctx) || state.pg_session.savepoints_overflowed {
+            ctx.mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+        } else {
+            ctx.mark_all_range_uncertain_unsupported(d0, desc0);
+        }
+    }
+    state.current_context.search_path.clear();
+    state.current_context.schema = None;
+    state.pg_session = PgSessionState::default();
+    if let Some(seg) = new_db {
+        state.current_context.database = Some(seg);
+    }
+    state.current_context.certainty = recompute_context_certainty(&state.current_context);
+}
+
+fn maybe_update_psql_connect(
+    ctx: &mut SqlBuildCtx<'_>,
+    state: &mut LexState<'_>,
+    line_start: usize,
+    line_end_pos: usize,
+) {
     let (ts, te) = trim_ascii_range(state.bytes, line_start, line_end_pos);
     let trimmed = slice_bytes(state.bytes, ts, te);
     if trimmed.first() != Some(&b'\\') {
@@ -1101,7 +1138,7 @@ fn maybe_update_psql_connect(state: &mut LexState<'_>, line_start: usize, line_e
     while p < te && state.bytes[p].is_ascii_whitespace() {
         p += 1;
     }
-    while p < te && state.bytes[p] == b'-' {
+    while p + 1 < te && state.bytes[p] == b'-' && !state.bytes[p + 1].is_ascii_whitespace() {
         while p < te && !state.bytes[p].is_ascii_whitespace() {
             p += 1;
         }
@@ -1109,15 +1146,15 @@ fn maybe_update_psql_connect(state: &mut LexState<'_>, line_start: usize, line_e
             p += 1;
         }
     }
-    if p >= te || state.bytes[p] == b'-' {
+    if p >= te {
         return;
     }
-    if let Some((seg, _)) = parse_name_segment(state.src, p, te, state.lines) {
-        state.current_context.search_path.clear();
-        state.current_context.schema = None;
-        state.pg_session = PgSessionState::default();
-        state.current_context.database = Some(seg);
-        state.current_context.certainty = recompute_context_certainty(&state.current_context);
+    let keep_current_db =
+        state.bytes[p] == b'-' && (p + 1 >= te || state.bytes[p + 1].is_ascii_whitespace());
+    if keep_current_db {
+        reset_pg_session_on_connect(ctx, state, None);
+    } else if let Some((seg, _)) = parse_name_segment(state.src, p, te, state.lines) {
+        reset_pg_session_on_connect(ctx, state, Some(seg));
     }
 }
 
@@ -1134,7 +1171,12 @@ fn emit_client_command_line(
     if ctx.hit_max_statements() {
         return false;
     }
-    let context_idx = ctx.intern_context(state.current_context.clone());
+    if ctx.is_budget_exhausted() {
+        ctx.drop_statement_due_to_budget();
+        return false;
+    }
+    let stmt_cp = ctx.begin_stmt();
+    let context_idx = ctx.intern_context_ref(&state.current_context);
     let span = state.lines.span(ts, te);
     let idx = u32::try_from(ctx.result.statements.len()).unwrap_or(u32::MAX);
     ctx.result.counts.seen = ctx.result.counts.seen.saturating_add(1);
@@ -1149,7 +1191,7 @@ fn emit_client_command_line(
         ctx.result.counts.read_no_graph_facts =
             ctx.result.counts.read_no_graph_facts.saturating_add(1);
     } else {
-        ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
+        ctx.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
     }
     pushed
 }
@@ -1291,7 +1333,7 @@ fn handle_line_start_directive(
     }
 
     if is_psql_client_line(trimmed, state.dialect) && !state.has_code() {
-        maybe_update_psql_connect(state, ts, te);
+        maybe_update_psql_connect(ctx, state, ts, te);
         emit_client_command_line(ctx, state, ts, te);
         state.reset_stmt();
         return Some(next_line);
@@ -1985,10 +2027,14 @@ fn record_skipped_statement(
     if ctx.hit_max_statements() {
         return;
     }
+    if ctx.is_budget_exhausted() {
+        ctx.drop_statement_due_to_budget();
+        return;
+    }
+    let stmt_cp = ctx.begin_stmt();
     let context_idx = ctx.intern_context(context.clone());
     let stmt_idx = u32::try_from(ctx.result.statements.len()).unwrap_or(u32::MAX);
     ctx.result.counts.seen = ctx.result.counts.seen.saturating_add(1);
-    ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
     if ctx.push_stmt_meta(StatementMeta {
         statement_idx: stmt_idx,
         span,
@@ -2001,6 +2047,13 @@ fn record_skipped_statement(
             span,
             reason,
         });
+        if let Some(limit) = ctx.stmt_limit_hit() {
+            ctx.rollback_stmt(stmt_cp, limit);
+        } else {
+            ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
+        }
+    } else {
+        ctx.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
     }
 }
 
@@ -2010,6 +2063,12 @@ fn emit_non_ast_chunk(
     start: usize,
     end: usize,
 ) {
+    if ctx.is_budget_exhausted() {
+        if !ctx.hit_max_statements() {
+            ctx.drop_statement_due_to_budget();
+        }
+        return;
+    }
     let chunk_len = end.saturating_sub(start);
     let span = state.lines.span(start, end);
     let chunk_bytes = slice_bytes(state.bytes, start, end);
@@ -2052,6 +2111,7 @@ fn emit_non_ast_chunk(
         );
         return;
     }
+    let stmt_cp = ctx.begin_stmt();
     let context_idx = ctx.intern_context(state.current_context.clone());
     let stmt_idx = u32::try_from(ctx.result.statements.len()).unwrap_or(u32::MAX);
     ctx.result.counts.seen = ctx.result.counts.seen.saturating_add(1);
@@ -2062,8 +2122,22 @@ fn emit_non_ast_chunk(
         migration_section: state.current_section,
         context_idx,
     }) {
-        ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
+        ctx.rollback_stmt(stmt_cp, LimitHit::MaxResultBytes);
         return;
+    }
+    if let Some(form) = dyn_form {
+        ctx.push_dynamic_sql(DynamicSqlSite {
+            statement_idx: stmt_idx,
+            migration_section: state.current_section,
+            scope_idx: 0,
+            form,
+            span,
+            statement_span: span,
+        });
+        if let Some(limit) = ctx.stmt_limit_hit() {
+            ctx.rollback_stmt(stmt_cp, limit);
+            return;
+        }
     }
     match outcome {
         StatementOutcome::ReadWithFacts => {
@@ -2080,16 +2154,6 @@ fn emit_non_ast_chunk(
         StatementOutcome::NotRead => {
             ctx.result.counts.not_read = ctx.result.counts.not_read.saturating_add(1);
         }
-    }
-    if let Some(form) = dyn_form {
-        ctx.push_dynamic_sql(DynamicSqlSite {
-            statement_idx: stmt_idx,
-            migration_section: state.current_section,
-            scope_idx: 0,
-            form,
-            span,
-            statement_span: span,
-        });
     }
 }
 
@@ -2123,7 +2187,8 @@ fn flush_current_chunk(ctx: &mut SqlBuildCtx<'_>, state: &mut LexState<'_>) {
                 current_section: state.current_section,
                 tsql_quoted_identifier_off: &mut state.tsql_quoted_identifier_off,
                 tsql_noexec: &mut state.tsql_noexec,
-                tsql_tx_start: &mut state.tsql_tx_start,
+                tsql_tx: &mut state.tsql_tx,
+                tsql_cond_start: &mut state.tsql_cond_start,
             };
             parse_tsql_batch(ctx, chunk, start, &mut session);
         }
@@ -2134,7 +2199,8 @@ fn flush_current_chunk(ctx: &mut SqlBuildCtx<'_>, state: &mut LexState<'_>) {
                 current_section: state.current_section,
                 tsql_quoted_identifier_off: &mut state.tsql_quoted_identifier_off,
                 tsql_noexec: &mut state.tsql_noexec,
-                tsql_tx_start: &mut state.tsql_tx_start,
+                tsql_tx: &mut state.tsql_tx,
+                tsql_cond_start: &mut state.tsql_cond_start,
             };
             parse_postgres_statement(ctx, chunk, start, &mut state.pg_session, &mut session);
         }
@@ -2143,10 +2209,85 @@ fn flush_current_chunk(ctx: &mut SqlBuildCtx<'_>, state: &mut LexState<'_>) {
     state.reset_stmt();
 }
 
+pub(crate) fn has_truncating_limit(ctx: &SqlBuildCtx<'_>) -> bool {
+    ctx.result.limits_hit.iter().any(|limit| {
+        matches!(
+            limit,
+            LimitHit::MaxStatements
+                | LimitHit::MaxFactsPerFile
+                | LimitHit::MaxResultBytes
+                | LimitHit::MaxParseTimeMs
+                | LimitHit::MaxFileBytes
+        )
+    })
+}
+
+fn finalize_open_state_on_limit(ctx: &mut SqlBuildCtx<'_>, state: &mut LexState<'_>) {
+    if !has_truncating_limit(ctx) {
+        return;
+    }
+    if let Some((d0, desc0)) = state.tsql_tx.outer_start.take() {
+        ctx.mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+    }
+    if let Some((d0, desc0)) = state.tsql_cond_start.take() {
+        ctx.mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+    }
+    if let Some((d0, desc0)) = state.pg_session.tx_start.take() {
+        ctx.mark_range_uncertain(d0, desc0, UncertaintyReason::TruncatedByLimit);
+    }
+}
+
+fn flush_and_consume_copy(
+    ctx: &mut SqlBuildCtx<'_>,
+    state: &mut LexState<'_>,
+    copy_delim_end: usize,
+    non_copy_next: usize,
+) -> usize {
+    let was_copy = state.copy_state == CopyHeaderState::Confirmed;
+    let stmts_before = ctx.result.statements.len();
+    flush_current_chunk(ctx, state);
+    if !was_copy {
+        return non_copy_next;
+    }
+    let hdr_idx = (ctx.result.statements.len() > stmts_before)
+        .then(|| ctx.result.statements.last())
+        .flatten()
+        .filter(|last| last.outcome != StatementOutcome::NotRead)
+        .map(|last| last.statement_idx);
+    consume_copy_data_block(ctx, state, hdr_idx, copy_delim_end)
+}
+
+fn skip_copy_data_block(ctx: &mut SqlBuildCtx<'_>, bytes: &[u8], mut p: usize) -> usize {
+    let mut iter = 0usize;
+    while p < bytes.len() {
+        iter = iter.wrapping_add(1);
+        if iter.trailing_zeros() >= 8 && ctx.is_timed_out() {
+            ctx.result.record_limit_hit(LimitHit::MaxParseTimeMs);
+            return bytes.len();
+        }
+        let le = line_end(bytes, p);
+        let no_cr = if le > p && bytes[le - 1] == b'\r' {
+            le - 1
+        } else {
+            le
+        };
+        let next_p = if le < bytes.len() {
+            le + 1
+        } else {
+            bytes.len()
+        };
+        if slice_bytes(bytes, p, no_cr) == b"\\." {
+            return next_p;
+        }
+        p = next_p;
+    }
+    bytes.len()
+}
+
 fn consume_copy_data_block(
     ctx: &mut SqlBuildCtx<'_>,
     state: &LexState<'_>,
-    header_stmt_idx: u32,
+    header_stmt_idx: Option<u32>,
     after_semi: usize,
 ) -> usize {
     let bytes = state.bytes;
@@ -2162,6 +2303,9 @@ fn consume_copy_data_block(
         return after_semi;
     }
     p += 1;
+    let Some(header_stmt_idx) = header_stmt_idx.filter(|_| !ctx.is_budget_exhausted()) else {
+        return skip_copy_data_block(ctx, bytes, p);
+    };
     let data_start = p;
     let mut last_data_end = data_start;
     let mut row_count = 0u32;
@@ -2521,6 +2665,7 @@ pub fn parse_sql_file(file_path: &str, input: &str, opts: &SqlParseOptions) -> S
         iter += 1;
         if iter.trailing_zeros() >= 8 && ctx.is_timed_out() {
             finish_parse_timeout(&mut ctx, &state, bytes.len());
+            finalize_open_state_on_limit(&mut ctx, &mut state);
             return ctx.finish();
         }
         if let Some(next) = handle_line_start_directive(&mut ctx, &mut state, cur) {
@@ -2530,14 +2675,7 @@ pub fn parse_sql_file(file_path: &str, input: &str, opts: &SqlParseOptions) -> S
         if should_split_on_delim(&state)
             && let Some(next) = match_custom_delim(bytes, cur, bytes.len(), &state.active_delim)
         {
-            let was_copy = state.copy_state == CopyHeaderState::Confirmed;
-            flush_current_chunk(&mut ctx, &mut state);
-            cur = if was_copy && let Some(last_stmt) = ctx.result.statements.last() {
-                let hdr_idx = last_stmt.statement_idx;
-                consume_copy_data_block(&mut ctx, &state, hdr_idx, next)
-            } else {
-                next
-            };
+            cur = flush_and_consume_copy(&mut ctx, &mut state, next, next);
             continue;
         }
         let b = bytes[cur];
@@ -2555,16 +2693,9 @@ pub fn parse_sql_file(file_path: &str, input: &str, opts: &SqlParseOptions) -> S
             && b == b'\\'
             && is_psql_inline_exec_terminator(bytes, cur)
         {
-            let was_copy = state.copy_state == CopyHeaderState::Confirmed;
-            flush_current_chunk(&mut ctx, &mut state);
             let le = line_end(bytes, cur);
             let next_line = if le < bytes.len() { le + 1 } else { le };
-            cur = if was_copy && let Some(last_stmt) = ctx.result.statements.last() {
-                let hdr_idx = last_stmt.statement_idx;
-                consume_copy_data_block(&mut ctx, &state, hdr_idx, next_line)
-            } else {
-                next_line
-            };
+            cur = flush_and_consume_copy(&mut ctx, &mut state, le, next_line);
             continue;
         }
         if is_ident_start(b) {
@@ -2581,5 +2712,6 @@ pub fn parse_sql_file(file_path: &str, input: &str, opts: &SqlParseOptions) -> S
     }
 
     flush_current_chunk(&mut ctx, &mut state);
+    finalize_open_state_on_limit(&mut ctx, &mut state);
     ctx.finish()
 }
