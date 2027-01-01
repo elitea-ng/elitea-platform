@@ -569,6 +569,7 @@ func TestAnotherVaultOfTheTargetProviderEndsThePassAtOnce(t *testing.T) {
 	_, err := Rewrap(ctx, f.pool, f.options("transit"))
 	require.NoError(t, err)
 	f.other.mu.Lock()
+	f.other.version = 2
 	f.other.unwrapErr = objectroots.NewError(objectroots.ErrMisconfigured, "transit", "unwrap", "the stored root key id is not a key of the configured vault", 0, "")
 	f.other.mu.Unlock()
 	f.other.unwrapSeen = 0
