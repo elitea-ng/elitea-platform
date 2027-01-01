@@ -11,6 +11,7 @@ import FormHelperText, { formHelperTextClasses } from '@mui/material/FormHelperT
 import InputAdornment from '@mui/material/InputAdornment';
 import Radio from '@mui/material/Radio';
 import Slider, { sliderClasses } from '@mui/material/Slider';
+import { switchClasses } from '@mui/material/Switch';
 import { ThemeProvider, type Theme } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 
@@ -420,6 +421,22 @@ const SWITCH_ROWS: readonly StateGridRow[] = SIZES.flatMap((size) =>
   })),
 );
 
+/** The box of each size is MUI's own, so nothing beside a switch moves. */
+const SWITCH_BOXES = { small: [40, 24], medium: [58, 38] } as const;
+
+/** The knob lies on the track with 2px of it around, at the start when the switch is off and at the end when it is on. */
+async function expectKnobInTrack(cell: HTMLElement, size: (typeof SIZES)[number], checked: boolean): Promise<void> {
+  const boxOf = (name: 'root' | 'track' | 'thumb') =>
+    cell.querySelector(`.${switchClasses[name]}`)?.getBoundingClientRect() ?? new DOMRect();
+  const [root, track, knob] = [boxOf('root'), boxOf('track'), boxOf('thumb')];
+  const sides = [knob.left - track.left, track.right - knob.right];
+  const [start, end] = getComputedStyle(cell).direction === 'rtl' ? sides.toReversed() : sides;
+  const free = track.width - track.height;
+  await expect([root.width, root.height], `${size}, box`).toEqual(SWITCH_BOXES[size]);
+  await expect([knob.top - track.top, track.bottom - knob.bottom], `${size}, above and below`).toEqual([2, 2]);
+  await expect([start, end], `${size}, ${checked ? 'on' : 'off'}`).toEqual(checked ? [2 + free, 2] : [2, 2 + free]);
+}
+
 export const SwitchPage: Story = {
   name: 'Switch',
   render: () => (
@@ -429,9 +446,13 @@ export const SwitchPage: Story = {
       </Schemes>
     </ElementPage>
   ),
-  // The disabled state is drawn, and a switch that is on does not look like one that is off.
+  // The disabled state is drawn, a switch that is on does not look like one that is off, and the knob stays in the track.
   play: async ({ canvasElement }) => {
     for (const size of SIZES) {
+      for (const state of ['default', 'disabled']) {
+        await expectKnobInTrack(cellOf(canvasElement, `${size} · off`, state), size, false);
+        await expectKnobInTrack(cellOf(canvasElement, `${size} · on`, state), size, true);
+      }
       await expectDrawn(canvasElement, `${size} · on`, ['disabled']);
       await expect(lookOf(canvasElement, `${size} · on`, 'default'), size).not.toBe(
         lookOf(canvasElement, `${size} · off`, 'default'),
