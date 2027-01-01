@@ -310,7 +310,8 @@ type SearchCapabilitiesOutcome struct {
 	Items         []CapabilityEntry
 	TotalMatching uint32
 	// ProjectItems and ProjectNames are what the project has, when a search by
-	// words found nothing: the number of findable items and some of their names. The service makes Note of them.
+	// words found nothing: the number of findable items and some of their
+	// names. The service makes Note of them.
 	ProjectItems int
 	ProjectNames []string
 	// Note is a sentence for the model beside the rows.

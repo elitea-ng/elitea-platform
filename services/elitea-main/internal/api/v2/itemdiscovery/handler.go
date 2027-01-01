@@ -6,11 +6,12 @@
 //
 // The body is {"discovery_off": true or false}; the answer is the new value.
 // An MCP toolkit is off until somebody switches it on, so for it "on" is stored
-// as an explicit false; for every other item it is the absence of the key. These routes are the only writers of the meta key discovery_off: a
-// general save of the item keeps the stored value. The router applies the
-// permission that edits the item (a version update, a toolkit update); the
-// handler refuses a published version, which is read-only, and records the
-// change in the audit trail.
+// as an explicit false; for every other item it is the absence of the key.
+// These routes are the only writers of the meta key discovery_off: a general
+// save of the item keeps the stored value. The router applies the permission
+// that edits the item (a version update, a toolkit update); the handler refuses
+// a published version, which is read-only, and records the change in the audit
+// trail.
 package itemdiscovery
 
 import (

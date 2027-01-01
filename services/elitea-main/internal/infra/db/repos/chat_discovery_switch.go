@@ -101,10 +101,11 @@ func (r *ChatDiscoverySwitchRepository) WithToolkitRules(rules *chatdiscoveryapp
 
 // ProjectHasFindable is true when Auto-discovery can find an agent, a pipeline
 // or, in the mode that finds them, a toolkit in the project, by the rule of the
-// list, the search and the launch (findableApplications, findableToolkits). It is a fact of the project and holds no right: it
-// asks for no person, so it knows no folder restriction. It then errs to "there
-// is something" for a person whose folders hide every item, and that person's
-// list is empty. It never errs the other way.
+// list, the search and the launch (findableApplications, findableToolkits). It
+// is a fact of the project and holds no right: it asks for no person, so it
+// knows no folder restriction. It then errs to "there is something" for a person
+// whose folders hide every item, and that person's list is empty. It never errs
+// the other way.
 //
 // Skills do not count. A chat without Auto-discovery has them too: a plain model
 // chat gets the project's skills through list_skills and load_skill.
